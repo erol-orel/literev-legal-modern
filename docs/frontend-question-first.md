@@ -112,3 +112,32 @@ build).
   [rag-evaluation](rag-evaluation.md).
 
 The IA itself is done: the answer is the page.
+
+## The research assistant applies the same shape
+
+The legal research assistant ([legal-research](legal-research.md)) needs no
+project: it is the first item of the sidebar, and both `/` and the login
+redirect land on it. It follows the same three states.
+
+| Route                       | Page                             | Shows                                                                                                                                                                                                        |
+| --------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/research/`                | `pages/research-page.tsx`        | The composer (question box, Ctrl/⌘ + Enter, example questions, language and source filters grouped by court level) and the previous research with status, relative date and delete.                          |
+| `/research/<id>/`           | `pages/research-detail-page.tsx` | While running, a six-step stepper (planning → verifying) over memo-shaped skeletons, polled every ~2 s; when done, the memo; when failed, the error with retry and "edit the question".                      |
+| `/decision/<source>/<key>/` | `pages/decision-page.tsx`        | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, and an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it). |
+
+The memo (`components/research/memo-view.tsx`) reads top-down: short answer
+(with a verified-citations summary), facts and facts to establish, issues
+(analysis, conclusion, confidence), legal bases (article text collapsible,
+Fedlex link), case law grouped federal / cantonal / international (holding,
+relevance, pinpoint, quote marked verified or not, amounts, open in the decision
+viewer), amounts, arguments for and against, procedure and deadlines, court
+preparation (a checklist to tick), risks, the verification panel and the
+collapsed search trace. Section headings follow the memo language (fr/de/it,
+English otherwise); the app chrome stays English. `[L1]` / `[S1]` markers become
+chips that name the source in a tooltip and scroll to and highlight the cited
+item. The Markdown fields are parsed by `lib/markdown.ts` into a small syntax
+tree rendered as React elements — never as HTML — so model output cannot inject
+markup. Actions: copy as text, Word export, print (chrome hidden, collapsed
+parts expanded), a follow-up question (linked through `parent`, with the memo's
+suggested questions as one-click chips) and "open as project", which opens
+`/search/?q=<question>`.

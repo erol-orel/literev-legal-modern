@@ -1,0 +1,357 @@
+import {
+  ChevronDown,
+  CornerDownLeft,
+  Lightbulb,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+
+import { ResearchFilters } from "@/components/research/research-filters";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { useAppContext } from "@/hooks/use-app-context";
+import { ApiError } from "@/lib/api-client";
+import { QUERY_LANGUAGES } from "@/lib/research-labels";
+import { QUESTION_MAX_LENGTH, validateQuestion } from "@/lib/research-memo";
+import { cn } from "@/lib/utils";
+
+const EXAMPLES: Array<{ language: string; question: string }> = [
+  {
+    language: "fr",
+    question:
+      "Éventuelle indemnisation d'une prostituée qui a fait 4,5 mois de détention préventive",
+  },
+  {
+    language: "fr",
+    question:
+      "Dans quel délai un locataire genevois peut-il contester la résiliation de son bail, et devant quelle autorité ?",
+  },
+  {
+    language: "de",
+    question:
+      "Ist eine fristlose Kündigung wegen wiederholter Arbeitsverweigerung ohne vorgängige Verwarnung gerechtfertigt?",
+  },
+  {
+    language: "it",
+    question:
+      "Quando può essere revocato un permesso di dimora dopo una condanna penale?",
+  },
+];
+
+export interface ComposerSubmission {
+  question: string;
+  /** Empty when every source is selected (no restriction). */
+  sources: string[];
+  /** Empty when every language is selected (no restriction). */
+  languages: string[];
+}
+
+function errorMessages(error: unknown): string[] {
+  if (error instanceof ApiError) return error.messages;
+  if (error instanceof Error && error.message) return [error.message];
+  return ["Something went wrong. Please try again."];
+}
+
+/**
+ * The research composer: one large question box (Ctrl/⌘ + Enter submits),
+ * example questions to start from, and optional language and source
+ * filters. Validation runs on submit and stays next to the field.
+ */
+export function QuestionComposer({
+  initialQuestion = "",
+  onSubmit,
+  submitting,
+  error,
+}: {
+  initialQuestion?: string;
+  onSubmit: (submission: ComposerSubmission) => void;
+  submitting: boolean;
+  error: unknown;
+}) {
+  const { search } = useAppContext();
+  const sources = search.sources;
+  const ids = useId();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const [question, setQuestion] = useState(initialQuestion);
+  const [questionError, setQuestionError] = useState<string | null>(null);
+  const [filterError, setFilterError] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selectedSources, setSelectedSources] = useState<Set<string>>(
+    () => new Set(sources.map((source) => source.value)),
+  );
+  const [selectedLanguages, setSelectedLanguages] = useState<Set<string>>(
+    () => new Set(QUERY_LANGUAGES),
+  );
+
+  const allSources = selectedSources.size === sources.length;
+  const allLanguages = selectedLanguages.size === QUERY_LANGUAGES.length;
+  const filtersSummary = [
+    sources.length === 0
+      ? null
+      : allSources
+      ? "All sources"
+      : `${selectedSources.size} of ${sources.length} sources`,
+    allLanguages
+      ? "FR · DE · IT"
+      : QUERY_LANGUAGES.filter((l) => selectedLanguages.has(l))
+          .map((l) => l.toUpperCase())
+          .join(" · ") || "No language",
+  ]
+    .filter(Boolean)
+    .join(" — ");
+
+  const filterProblem = (languages: Set<string>, chosen: Set<string>) =>
+    languages.size === 0
+      ? "Choose at least one search language."
+      : sources.length > 0 && chosen.size === 0
+      ? "Choose at least one source."
+      : null;
+
+  const submit = () => {
+    if (submitting) return;
+    const questionProblem = validateQuestion(question);
+    const filtersProblem = filterProblem(selectedLanguages, selectedSources);
+    setQuestionError(questionProblem);
+    setFilterError(filtersProblem);
+    if (questionProblem) {
+      textareaRef.current?.focus();
+      return;
+    }
+    if (filtersProblem) {
+      setFiltersOpen(true);
+      return;
+    }
+    onSubmit({
+      question: question.trim(),
+      sources: allSources
+        ? []
+        : sources.map((s) => s.value).filter((v) => selectedSources.has(v)),
+      languages: allLanguages
+        ? []
+        : QUERY_LANGUAGES.filter((language) => selectedLanguages.has(language)),
+    });
+  };
+
+  const onFormSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    submit();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      submit();
+    }
+  };
+
+  const pickExample = (example: string) => {
+    setQuestion(example);
+    setQuestionError(null);
+    const textarea = textareaRef.current;
+    if (textarea) {
+      textarea.focus();
+      // Put the caret at the end so the lawyer can refine the example.
+      requestAnimationFrame(() =>
+        textarea.setSelectionRange(example.length, example.length),
+      );
+    }
+  };
+
+  const hintId = `${ids}-hint`;
+  const errorId = `${ids}-error`;
+  const serverErrors = error ? errorMessages(error) : [];
+  const nearLimit = question.length > QUESTION_MAX_LENGTH * 0.9;
+
+  return (
+    <Card>
+      <CardContent className="p-5 sm:p-6">
+        <form onSubmit={onFormSubmit} noValidate className="space-y-4">
+          <div className="space-y-2">
+            <Label
+              htmlFor={`${ids}-question`}
+              className="text-base font-semibold"
+            >
+              Your legal question
+            </Label>
+            <Textarea
+              id={`${ids}-question`}
+              ref={textareaRef}
+              rows={5}
+              value={question}
+              onChange={(event) => {
+                setQuestion(event.target.value);
+                if (questionError && !validateQuestion(event.target.value)) {
+                  setQuestionError(null);
+                }
+              }}
+              onKeyDown={onKeyDown}
+              placeholder="Décrivez la situation et la question juridique, p. ex. « Le locataire peut-il obtenir une baisse de loyer pour des travaux dans l'immeuble ? »"
+              aria-invalid={questionError ? true : undefined}
+              aria-describedby={questionError ? `${hintId} ${errorId}` : hintId}
+              className="min-h-[8.5rem] resize-y text-base leading-relaxed"
+              autoFocus
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <p id={hintId}>
+                French, German or Italian. The memo is written in the language
+                of your question.
+              </p>
+              {nearLimit && (
+                <p
+                  className={cn(
+                    "tabular-nums",
+                    question.length > QUESTION_MAX_LENGTH && "text-destructive",
+                  )}
+                >
+                  {question.length.toLocaleString("en-US")} /{" "}
+                  {QUESTION_MAX_LENGTH.toLocaleString("en-US")}
+                </p>
+              )}
+            </div>
+            {questionError && (
+              <p
+                id={errorId}
+                role="alert"
+                className="text-sm font-medium text-destructive"
+              >
+                {questionError}
+              </p>
+            )}
+          </div>
+
+          {serverErrors.length > 0 && (
+            <Alert variant="destructive">
+              <AlertTitle>The research could not be started</AlertTitle>
+              <AlertDescription>
+                {serverErrors.map((message, index) => (
+                  <p key={index}>{message}</p>
+                ))}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="space-y-2">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Lightbulb className="size-3.5" aria-hidden /> Try an example
+            </p>
+            <ul className="grid gap-2 md:grid-cols-2">
+              {EXAMPLES.map((example) => (
+                <li key={example.question}>
+                  <button
+                    type="button"
+                    onClick={() => pickExample(example.question)}
+                    lang={example.language}
+                    className="flex h-full w-full items-start gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-left text-sm text-foreground/90 transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-foreground"
+                  >
+                    <Badge
+                      variant="outline"
+                      className="mt-0.5 shrink-0 uppercase"
+                    >
+                      {example.language}
+                    </Badge>
+                    <span>{example.question}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="rounded-lg border">
+            <button
+              type="button"
+              aria-expanded={filtersOpen}
+              aria-controls={`${ids}-filters`}
+              onClick={() => setFiltersOpen((open) => !open)}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm"
+            >
+              <SlidersHorizontal
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+              <span className="font-medium text-foreground">Filters</span>
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                {filtersSummary}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground transition-transform",
+                  filtersOpen && "rotate-180",
+                )}
+                aria-hidden
+              />
+            </button>
+            <div
+              id={`${ids}-filters`}
+              hidden={!filtersOpen}
+              className="border-t px-3 py-3"
+            >
+              <ResearchFilters
+                sources={sources}
+                selectedSources={selectedSources}
+                onSourcesChange={(next) => {
+                  setSelectedSources(next);
+                  if (filterError)
+                    setFilterError(filterProblem(selectedLanguages, next));
+                }}
+                selectedLanguages={selectedLanguages}
+                onLanguagesChange={(next) => {
+                  setSelectedLanguages(next);
+                  if (filterError)
+                    setFilterError(filterProblem(next, selectedSources));
+                }}
+              />
+            </div>
+            {filterError && (
+              <p
+                role="alert"
+                className="border-t px-3 py-2 text-sm font-medium text-destructive"
+              >
+                {filterError}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="hidden items-center gap-1 text-xs text-muted-foreground sm:flex">
+              <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[0.7rem]">
+                Ctrl
+              </kbd>
+              /
+              <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[0.7rem]">
+                ⌘
+              </kbd>
+              +
+              <kbd className="inline-flex items-center rounded border bg-muted px-1.5 py-0.5 font-mono text-[0.7rem]">
+                Enter <CornerDownLeft className="ml-0.5 size-3" aria-hidden />
+              </kbd>
+              to start
+            </p>
+            <Button
+              type="submit"
+              size="lg"
+              disabled={submitting}
+              className="ml-auto"
+            >
+              {submitting && (
+                <Spinner className="size-4 text-primary-foreground" />
+              )}
+              {submitting ? "Starting…" : "Start research"}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

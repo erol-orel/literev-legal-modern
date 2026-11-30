@@ -168,3 +168,32 @@
     @apply rounded bg-warning/25 px-0.5 py-px text-foreground;
   }
 }
+
+/*
+ * Printing (e.g. a research memo): always dark ink on white paper, whatever
+ * the screen theme. The dark palette falls back to the light one.
+ */
+@media print {
+  :root,
+  .dark {
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --primary: 224 64% 43%;
+    --secondary: 210 40% 96%;
+    --secondary-foreground: 222 47% 18%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 40%;
+    --accent: 210 40% 94%;
+    --destructive: 0 72% 45%;
+    --success: 152 55% 32%;
+    --warning: 32 95% 38%;
+    --border: 214 32% 85%;
+  }
+
+  html {
+    color-scheme: light;
+    background-color: hsl(var(--background));
+  }
+}

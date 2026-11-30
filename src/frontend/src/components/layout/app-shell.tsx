@@ -13,9 +13,9 @@ export function AppShell() {
     <RequireAuth>
       <div className="min-h-screen bg-background">
         <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
-        <div className="flex min-h-screen flex-col lg:pl-64">
+        <div className="flex min-h-screen flex-col lg:pl-64 print:!pl-0">
           <Topbar onOpenNav={() => setNavOpen(true)} />
-          <main className="flex-1 px-4 py-6 lg:px-8 lg:py-8">
+          <main className="flex-1 px-4 py-6 lg:px-8 lg:py-8 print:p-0">
             <div className="mx-auto w-full max-w-6xl animate-fade-in">
               <Outlet />
             </div>

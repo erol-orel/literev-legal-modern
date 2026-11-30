@@ -1,4 +1,4 @@
-import { History, Loader, Search, X } from "lucide-react";
+import { History, Loader, Scale, Search, X } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
 import { Logo } from "@/components/layout/logo";
@@ -24,6 +24,12 @@ export function Sidebar({
 
   const items: NavItem[] = [
     {
+      to: urls.research,
+      label: "Research",
+      icon: Scale,
+      description: "Ask a legal question, get a memo",
+    },
+    {
       to: urls.search,
       label: "New search",
       icon: Search,
@@ -48,7 +54,7 @@ export function Sidebar({
       {/* Mobile scrim */}
       <div
         className={cn(
-          "fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity lg:hidden",
+          "fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity lg:hidden print:hidden",
           open ? "opacity-100" : "pointer-events-none opacity-0",
         )}
         onClick={onClose}
@@ -57,12 +63,12 @@ export function Sidebar({
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-sidebar text-sidebar-foreground transition-transform lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-sidebar text-sidebar-foreground transition-transform lg:translate-x-0 print:hidden",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
         <div className="flex h-16 items-center justify-between px-5">
-          <NavLink to={urls.search} onClick={onClose}>
+          <NavLink to={urls.research} onClick={onClose}>
             <Logo />
           </NavLink>
           <Button

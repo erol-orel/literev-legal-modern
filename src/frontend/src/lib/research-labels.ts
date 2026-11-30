@@ -1,0 +1,415 @@
+import type {
+  AmountUnit,
+  CourtLevel,
+  IssueConfidence,
+  ResearchPipelineStage,
+} from "@/api/research";
+import type { Source } from "@/lib/context";
+
+/*
+ * Memo section headings and field labels follow the memo's own language
+ * (fr/de/it, English as the fallback), so a French question yields a memo a
+ * Geneva lawyer can hand over as is. The surrounding app chrome (buttons,
+ * navigation, progress) stays in the app's language.
+ */
+
+export type MemoLanguage = "fr" | "de" | "it" | "en";
+
+export interface MemoLabels {
+  locale: string;
+  /** Label/value separator: French typography puts a space before the colon. */
+  colon: string;
+  question: string;
+  shortAnswer: string;
+  facts: string;
+  assumptions: string;
+  missingFacts: string;
+  issues: string;
+  analysis: string;
+  conclusion: string;
+  confidence: string;
+  confidenceLevels: Record<IssueConfidence, string>;
+  legalBases: string;
+  noLegalBases: string;
+  relevance: string;
+  caseLaw: string;
+  noCaseLaw: string;
+  levels: Record<CourtLevel, string>;
+  holding: string;
+  quoteVerified: string;
+  quoteUnverified: string;
+  amountsAwarded: string;
+  amounts: string;
+  amountUnits: Record<AmountUnit, string>;
+  arguments: string;
+  argumentsFor: string;
+  argumentsAgainst: string;
+  procedure: string;
+  deadline: string;
+  courtPreparation: string;
+  checklist: string;
+  evidence: string;
+  clientQuestions: string;
+  pleadingOutline: string;
+  risks: string;
+  verification: string;
+  citationsVerified: string;
+  quotesVerified: string;
+  unsupportedStatements: string;
+  warnings: string;
+  allVerified: string;
+  searchTrace: string;
+  queries: string;
+  sourcesSearched: string;
+  decisionsConsidered: string;
+  statutesConsidered: string;
+  followUpQuestions: string;
+  sources: string;
+}
+
+const LABELS: Record<MemoLanguage, MemoLabels> = {
+  fr: {
+    locale: "fr-CH",
+    colon: " : ",
+    question: "Question",
+    shortAnswer: "Réponse courte",
+    facts: "Faits",
+    assumptions: "Hypothèses retenues",
+    missingFacts: "Faits à établir",
+    issues: "Questions juridiques",
+    analysis: "Analyse",
+    conclusion: "Conclusion",
+    confidence: "Degré de confiance",
+    confidenceLevels: { high: "élevé", medium: "moyen", low: "faible" },
+    legalBases: "Bases légales",
+    noLegalBases: "Aucune disposition légale pertinente n'a été trouvée.",
+    relevance: "Pertinence",
+    caseLaw: "Jurisprudence",
+    noCaseLaw:
+      "Aucune décision pertinente n'a été trouvée dans les sources consultées.",
+    levels: {
+      federal: "Jurisprudence fédérale",
+      cantonal: "Jurisprudence cantonale",
+      international: "Jurisprudence internationale",
+    },
+    holding: "Solution",
+    quoteVerified: "Extrait vérifié",
+    quoteUnverified: "Extrait non vérifié",
+    amountsAwarded: "Montants alloués",
+    amounts: "Montants",
+    amountUnits: { per_day: "par jour", total: "au total", percent: "%" },
+    arguments: "Arguments",
+    argumentsFor: "Pour",
+    argumentsAgainst: "Contre",
+    procedure: "Procédure et délais",
+    deadline: "Délai",
+    courtPreparation: "Préparation de l'audience",
+    checklist: "Liste de contrôle",
+    evidence: "Pièces à réunir",
+    clientQuestions: "Questions au client",
+    pleadingOutline: "Plan de plaidoirie",
+    risks: "Risques",
+    verification: "Vérification",
+    citationsVerified: "Références vérifiées",
+    quotesVerified: "Extraits vérifiés",
+    unsupportedStatements: "Affirmations sans source",
+    warnings: "Avertissements",
+    allVerified: "Toutes les références et tous les extraits ont été vérifiés.",
+    searchTrace: "Traçabilité de la recherche",
+    queries: "Requêtes",
+    sourcesSearched: "Sources consultées",
+    decisionsConsidered: "Décisions examinées",
+    statutesConsidered: "Dispositions examinées",
+    followUpQuestions: "Questions de suivi",
+    sources: "Sources",
+  },
+  de: {
+    locale: "de-CH",
+    colon: ": ",
+    question: "Frage",
+    shortAnswer: "Kurzantwort",
+    facts: "Sachverhalt",
+    assumptions: "Annahmen",
+    missingFacts: "Abzuklärende Tatsachen",
+    issues: "Rechtsfragen",
+    analysis: "Analyse",
+    conclusion: "Ergebnis",
+    confidence: "Verlässlichkeit",
+    confidenceLevels: { high: "hoch", medium: "mittel", low: "gering" },
+    legalBases: "Rechtsgrundlagen",
+    noLegalBases: "Es wurden keine einschlägigen Bestimmungen gefunden.",
+    relevance: "Bedeutung",
+    caseLaw: "Rechtsprechung",
+    noCaseLaw:
+      "In den durchsuchten Quellen wurden keine einschlägigen Entscheide gefunden.",
+    levels: {
+      federal: "Bundesrechtsprechung",
+      cantonal: "Kantonale Rechtsprechung",
+      international: "Internationale Rechtsprechung",
+    },
+    holding: "Ergebnis",
+    quoteVerified: "Zitat überprüft",
+    quoteUnverified: "Zitat nicht überprüft",
+    amountsAwarded: "Zugesprochene Beträge",
+    amounts: "Beträge",
+    amountUnits: { per_day: "pro Tag", total: "insgesamt", percent: "%" },
+    arguments: "Argumente",
+    argumentsFor: "Dafür",
+    argumentsAgainst: "Dagegen",
+    procedure: "Verfahren und Fristen",
+    deadline: "Frist",
+    courtPreparation: "Vorbereitung der Verhandlung",
+    checklist: "Checkliste",
+    evidence: "Beweismittel",
+    clientQuestions: "Fragen an die Mandantschaft",
+    pleadingOutline: "Gliederung des Plädoyers",
+    risks: "Risiken",
+    verification: "Überprüfung",
+    citationsVerified: "Verweise überprüft",
+    quotesVerified: "Zitate überprüft",
+    unsupportedStatements: "Aussagen ohne Quelle",
+    warnings: "Warnungen",
+    allVerified: "Alle Verweise und Zitate wurden überprüft.",
+    searchTrace: "Suchprotokoll",
+    queries: "Suchanfragen",
+    sourcesSearched: "Durchsuchte Quellen",
+    decisionsConsidered: "Geprüfte Entscheide",
+    statutesConsidered: "Geprüfte Bestimmungen",
+    followUpQuestions: "Weiterführende Fragen",
+    sources: "Quellen",
+  },
+  it: {
+    locale: "it-CH",
+    colon: ": ",
+    question: "Domanda",
+    shortAnswer: "Risposta breve",
+    facts: "Fatti",
+    assumptions: "Ipotesi",
+    missingFacts: "Fatti da accertare",
+    issues: "Questioni giuridiche",
+    analysis: "Analisi",
+    conclusion: "Conclusione",
+    confidence: "Grado di affidabilità",
+    confidenceLevels: { high: "elevato", medium: "medio", low: "basso" },
+    legalBases: "Basi legali",
+    noLegalBases: "Non è stata trovata alcuna disposizione pertinente.",
+    relevance: "Pertinenza",
+    caseLaw: "Giurisprudenza",
+    noCaseLaw:
+      "Nelle fonti consultate non è stata trovata alcuna decisione pertinente.",
+    levels: {
+      federal: "Giurisprudenza federale",
+      cantonal: "Giurisprudenza cantonale",
+      international: "Giurisprudenza internazionale",
+    },
+    holding: "Decisione",
+    quoteVerified: "Estratto verificato",
+    quoteUnverified: "Estratto non verificato",
+    amountsAwarded: "Importi accordati",
+    amounts: "Importi",
+    amountUnits: { per_day: "al giorno", total: "in totale", percent: "%" },
+    arguments: "Argomenti",
+    argumentsFor: "A favore",
+    argumentsAgainst: "Contro",
+    procedure: "Procedura e termini",
+    deadline: "Termine",
+    courtPreparation: "Preparazione dell'udienza",
+    checklist: "Lista di controllo",
+    evidence: "Mezzi di prova",
+    clientQuestions: "Domande al cliente",
+    pleadingOutline: "Schema dell'arringa",
+    risks: "Rischi",
+    verification: "Verifica",
+    citationsVerified: "Riferimenti verificati",
+    quotesVerified: "Estratti verificati",
+    unsupportedStatements: "Affermazioni senza fonte",
+    warnings: "Avvertenze",
+    allVerified: "Tutti i riferimenti e gli estratti sono stati verificati.",
+    searchTrace: "Traccia della ricerca",
+    queries: "Ricerche",
+    sourcesSearched: "Fonti consultate",
+    decisionsConsidered: "Decisioni esaminate",
+    statutesConsidered: "Disposizioni esaminate",
+    followUpQuestions: "Domande successive",
+    sources: "Fonti",
+  },
+  en: {
+    locale: "en-GB",
+    colon: ": ",
+    question: "Question",
+    shortAnswer: "Short answer",
+    facts: "Facts",
+    assumptions: "Assumptions",
+    missingFacts: "Facts to establish",
+    issues: "Legal issues",
+    analysis: "Analysis",
+    conclusion: "Conclusion",
+    confidence: "Confidence",
+    confidenceLevels: { high: "high", medium: "medium", low: "low" },
+    legalBases: "Legal bases",
+    noLegalBases: "No relevant statutory provision was found.",
+    relevance: "Relevance",
+    caseLaw: "Case law",
+    noCaseLaw: "No relevant decision was found in the sources searched.",
+    levels: {
+      federal: "Federal case law",
+      cantonal: "Cantonal case law",
+      international: "International case law",
+    },
+    holding: "Holding",
+    quoteVerified: "Quote verified",
+    quoteUnverified: "Quote not verified",
+    amountsAwarded: "Amounts awarded",
+    amounts: "Amounts",
+    amountUnits: { per_day: "per day", total: "total", percent: "%" },
+    arguments: "Arguments",
+    argumentsFor: "For",
+    argumentsAgainst: "Against",
+    procedure: "Procedure and deadlines",
+    deadline: "Deadline",
+    courtPreparation: "Court preparation",
+    checklist: "Checklist",
+    evidence: "Evidence to gather",
+    clientQuestions: "Questions for the client",
+    pleadingOutline: "Pleading outline",
+    risks: "Risks",
+    verification: "Verification",
+    citationsVerified: "Citations verified",
+    quotesVerified: "Quotes verified",
+    unsupportedStatements: "Unsupported statements",
+    warnings: "Warnings",
+    allVerified: "Every citation and quote was verified.",
+    searchTrace: "Search trace",
+    queries: "Queries",
+    sourcesSearched: "Sources searched",
+    decisionsConsidered: "Decisions considered",
+    statutesConsidered: "Statutes considered",
+    followUpQuestions: "Follow-up questions",
+    sources: "Sources",
+  },
+};
+
+/** Map any language code (`fr`, `fr-CH`, `DE`) onto a supported memo language. */
+export function memoLanguage(
+  language: string | null | undefined,
+): MemoLanguage {
+  const code = (language ?? "").slice(0, 2).toLowerCase();
+  return code === "fr" || code === "de" || code === "it" ? code : "en";
+}
+
+export function memoLabels(language: string | null | undefined): MemoLabels {
+  return LABELS[memoLanguage(language)];
+}
+
+/** A decision date in the memo's locale (`1 mars 2021`); raw value if unparseable. */
+export function formatMemoDate(
+  value: string | null | undefined,
+  labels: MemoLabels,
+): string {
+  if (!value) return "";
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = new Date(isDateOnly ? `${value}T00:00:00` : value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(labels.locale, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
+
+/** `CHF 200 par jour`, `CHF 25 000 au total`, `15 %`. */
+export function formatAmount(
+  amount: { amount: number; currency: string; unit: AmountUnit },
+  labels: MemoLabels,
+): string {
+  const value = new Intl.NumberFormat(labels.locale, {
+    maximumFractionDigits: 2,
+  }).format(amount.amount);
+  if (amount.unit === "percent") return `${value} %`;
+  const money = amount.currency ? `${amount.currency} ${value}` : value;
+  return `${money} ${labels.amountUnits[amount.unit]}`;
+}
+
+/** The six pipeline stages as shown in the progress stepper (app chrome). */
+export const RESEARCH_STAGE_INFO: ReadonlyArray<{
+  stage: ResearchPipelineStage;
+  label: string;
+  description: string;
+}> = [
+  {
+    stage: "planning",
+    label: "Planning",
+    description: "Reading the question: facts, legal issues and searches",
+  },
+  {
+    stage: "statutes",
+    label: "Statutes",
+    description: "Resolving the legal bases and their text",
+  },
+  {
+    stage: "case_law",
+    label: "Case law",
+    description: "Searching federal, cantonal and ECHR decisions",
+  },
+  {
+    stage: "reading",
+    label: "Reading",
+    description: "Extracting holdings, quotes and amounts",
+  },
+  {
+    stage: "writing",
+    label: "Writing",
+    description: "Drafting the memo",
+  },
+  {
+    stage: "verifying",
+    label: "Verifying",
+    description: "Checking every citation and quote",
+  },
+];
+
+export const LANGUAGE_NAMES: Record<string, string> = {
+  fr: "French",
+  de: "German",
+  it: "Italian",
+  en: "English",
+};
+
+export const COURT_LEVEL_NAMES: Record<CourtLevel, string> = {
+  federal: "Federal",
+  cantonal: "Cantonal",
+  international: "International",
+};
+
+/** Query languages the research engine searches in. */
+export const QUERY_LANGUAGES = ["fr", "de", "it"] as const;
+
+export interface SourceGroup {
+  level: string;
+  label: string;
+  sources: Source[];
+}
+
+const LEVEL_ORDER = ["federal", "cantonal", "international"];
+
+/** Bootstrap sources grouped Federal → Cantonal → International → other. */
+export function groupSourcesByLevel(sources: Source[]): SourceGroup[] {
+  const groups = new Map<string, Source[]>();
+  for (const source of sources) {
+    const level =
+      source.level && LEVEL_ORDER.includes(source.level)
+        ? source.level
+        : "other";
+    groups.set(level, [...(groups.get(level) ?? []), source]);
+  }
+  return [...LEVEL_ORDER, "other"]
+    .filter((level) => groups.has(level))
+    .map((level) => ({
+      level,
+      label:
+        level === "other"
+          ? "Other courts"
+          : `${COURT_LEVEL_NAMES[level as CourtLevel]} courts`,
+      sources: groups.get(level) ?? [],
+    }));
+}
