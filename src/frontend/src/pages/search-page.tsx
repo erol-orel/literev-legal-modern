@@ -7,7 +7,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "@/components/common/page-header";
 import { SourcePicker } from "@/components/search/source-picker";
@@ -64,13 +64,16 @@ export function SearchPage() {
   const { api: apiUrls, search } = useAppContext();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   // The registry from Django (literev.libs.sources), in server order.
   const sources = search.sources;
 
+  // Computed once on mount: `?q=` (e.g. the research memo's "Open as
+  // project") seeds the question; later URL changes never overwrite input.
   const [form, setForm] = useState<FormState>(() => ({
     projectName: "",
-    naturalLanguageQuery: "",
+    naturalLanguageQuery: searchParams.get("q") ?? "",
     query: "",
     rangeBeginDate: "2000-01-01",
     rangeEndDate: today(),
