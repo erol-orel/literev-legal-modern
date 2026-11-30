@@ -122,12 +122,12 @@ class PublicFrontendView(FrontendView):
 
 
 class HomeFrontendView(FrontendView):
-    """Serve the public home, or send authenticated users to search."""
+    """Serve the public home, or send authenticated users to research."""
 
     def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
         """Redirect authenticated users away from the public landing page."""
         if request.user.is_authenticated:
-            return redirect("search")
+            return redirect("research")
 
         return super().dispatch(request, *args, **kwargs)
 

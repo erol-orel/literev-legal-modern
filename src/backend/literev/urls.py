@@ -189,6 +189,17 @@ urlpatterns: list[URL] = [
         name="status-view",
     ),
     path("", home_frontend_app, name="home"),
+    path("research/", authenticated_frontend_app, name="research"),
+    path(
+        "research/<int:research_id>/",
+        authenticated_frontend_app,
+        name="research-detail-page",
+    ),
+    path(
+        "decision/<str:source>/<path:record_key>/",
+        authenticated_frontend_app,
+        name="decision-page",
+    ),
     path("search/", authenticated_frontend_app, name="search"),
     path("running/", authenticated_frontend_app, name="running"),
     path("historicalpage/", authenticated_frontend_app, name="historicalpage"),

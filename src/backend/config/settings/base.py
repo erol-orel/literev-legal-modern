@@ -457,7 +457,7 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 SITE_ID = 1
 
-LOGIN_REDIRECT_URL = "/search/"
+LOGIN_REDIRECT_URL = "/research/"
 LOGOUT_REDIRECT_URL = "/"
 
 # Allauth configuration
