@@ -49,12 +49,44 @@ _SECTION_LABELS: tuple[tuple[str, str], ...] = (
 _HEADING_RGB = (0x1E, 0x3A, 0x8A)  # matches the app's primary blue
 
 
-def _as_text(value: Any) -> str:
+def as_text(value: Any) -> str:
+    """Flatten ``value`` (scalar, list or ``None``) into stripped text."""
     if isinstance(value, (list, tuple)):
         return " ".join(str(item) for item in value).strip()
     if value is None:
         return ""
     return str(value).strip()
+
+
+def new_memo_document(title: str) -> tuple[Any, Any]:
+    """Start a Word memo with the app's styling and return it.
+
+    Calibri 11 body text and a level-0 ``title`` in the app's primary blue.
+    Returns ``(document, heading_color)`` so callers can colour their own
+    headings the same way. ``python-docx`` is imported here, lazily, for the
+    reason given at the top of this module.
+    """
+    from docx import Document
+    from docx.shared import Pt, RGBColor
+
+    heading_color = RGBColor(*_HEADING_RGB)
+    document = Document()
+
+    normal = document.styles["Normal"]
+    normal.font.name = "Calibri"
+    normal.font.size = Pt(11)
+
+    heading = document.add_heading(title, level=0)
+    for run in heading.runs:
+        run.font.color.rgb = heading_color
+    return document, heading_color
+
+
+def document_bytes(document: Any) -> bytes:
+    """Serialise a ``python-docx`` document to ``.docx`` bytes."""
+    buffer = BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
 
 
 def parse_sections(answer_text: str) -> dict[str, str] | None:
@@ -83,7 +115,7 @@ def parse_sections(answer_text: str) -> dict[str, str] | None:
         text = ""
         for key in keys:
             if key in parsed:
-                text = _as_text(parsed[key])
+                text = as_text(parsed[key])
                 if text:
                     break
         result[field] = text
@@ -103,7 +135,7 @@ def _swiss_citation(answer: dict[str, Any]) -> str:
         # The memo is still worth generating without the canonical citation.
         return ""
     for source in (answer.get("citation"), answer.get("answer")):
-        found = extract_citations(_as_text(source))
+        found = extract_citations(as_text(source))
         if found:
             return format_citation(found[0])
     return ""
@@ -111,10 +143,10 @@ def _swiss_citation(answer: dict[str, Any]) -> str:
 
 def _add_meta_line(document: Any, answer: dict[str, Any]) -> str:
     parts = [
-        _as_text(answer.get("procedure_type")),
-        _as_text(answer.get("decision_type")),
-        _as_text(answer.get("result")),
-        _as_text(answer.get("decision_date")),
+        as_text(answer.get("procedure_type")),
+        as_text(answer.get("decision_type")),
+        as_text(answer.get("result")),
+        as_text(answer.get("decision_date")),
     ]
     return " · ".join(part for part in parts if part)
 
@@ -147,14 +179,14 @@ def _add_table(
             value = row.get(column, "")
             if column == "references" and isinstance(value, list):
                 cells[index].text = ", ".join(
-                    _as_text(ref.get("procedure_type"))
+                    as_text(ref.get("procedure_type"))
                     for ref in value
                     if isinstance(ref, dict)
                 )
             elif isinstance(value, (list, tuple)):
-                cells[index].text = ", ".join(_as_text(item) for item in value)
+                cells[index].text = ", ".join(as_text(item) for item in value)
             else:
-                cells[index].text = _as_text(value)
+                cells[index].text = as_text(value)
 
 
 def build_report_docx(payload: dict[str, Any]) -> bytes:
@@ -164,26 +196,14 @@ def build_report_docx(payload: dict[str, Any]) -> bytes:
     runtime lacking it can still serve the rest of the app and only this export
     fails.
     """
-    from docx import Document
-    from docx.shared import Pt, RGBColor
+    document, heading_color = new_memo_document("LiteRev — Analyse juridique")
 
-    heading_color = RGBColor(*_HEADING_RGB)
-    document = Document()
-
-    normal = document.styles["Normal"]
-    normal.font.name = "Calibri"
-    normal.font.size = Pt(11)
-
-    title = document.add_heading("LiteRev — Analyse juridique", level=0)
-    for run in title.runs:
-        run.font.color.rgb = heading_color
-
-    question = _as_text(payload.get("question"))
+    question = as_text(payload.get("question"))
     if question:
         document.add_heading("Question", level=1)
         document.add_paragraph(question)
 
-    summary = _as_text(payload.get("summary"))
+    summary = as_text(payload.get("summary"))
     if summary:
         document.add_heading("Réponse", level=1)
         document.add_paragraph(summary)
@@ -205,7 +225,7 @@ def build_report_docx(payload: dict[str, Any]) -> bytes:
         verdict.add_run("Verdict — ").bold = True
         verdict.add_run(" · ".join(parts))
 
-    regle_droit = _as_text(payload.get("regle_droit"))
+    regle_droit = as_text(payload.get("regle_droit"))
     if regle_droit:
         document.add_heading("Règle de droit", level=1)
         document.add_paragraph(regle_droit)
@@ -214,14 +234,14 @@ def build_report_docx(payload: dict[str, Any]) -> bytes:
     rendered = [
         c
         for c in considerations
-        if isinstance(c, dict) and _as_text(c.get("text"))
+        if isinstance(c, dict) and as_text(c.get("text"))
     ]
     if rendered:
         document.add_heading("Considérations clés", level=1)
         for consideration in rendered:
             percent = consideration.get("percent", 0) or 0
             paragraph = document.add_paragraph(style="List Bullet")
-            paragraph.add_run(_as_text(consideration.get("text")))
+            paragraph.add_run(as_text(consideration.get("text")))
             paragraph.add_run(f"  ({round(float(percent))}%)").italic = True
 
     _add_table(document, "Éléments clés", payload.get("key_elements") or [])
@@ -244,7 +264,7 @@ def build_report_docx(payload: dict[str, Any]) -> bytes:
             for run in heading.runs:
                 run.font.color.rgb = heading_color
 
-            sections = parse_sections(_as_text(answer.get("answer")))
+            sections = parse_sections(as_text(answer.get("answer")))
             if sections:
                 for field, label in _SECTION_LABELS:
                     text = sections.get(field, "")
@@ -253,15 +273,13 @@ def build_report_docx(payload: dict[str, Any]) -> bytes:
                         paragraph.add_run(f"{label} : ").bold = True
                         paragraph.add_run(text)
             else:
-                plain = _as_text(answer.get("answer"))
+                plain = as_text(answer.get("answer"))
                 if plain:
                     document.add_paragraph(plain)
 
-            citation = _as_text(answer.get("citation"))
+            citation = as_text(answer.get("citation"))
             if citation:
                 quote = document.add_paragraph(f"« {citation} »")
                 quote.style = "Intense Quote"
 
-    buffer = BytesIO()
-    document.save(buffer)
-    return buffer.getvalue()
+    return document_bytes(document)
