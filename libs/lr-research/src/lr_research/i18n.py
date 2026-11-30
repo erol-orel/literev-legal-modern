@@ -1,0 +1,487 @@
+"""Language detection and the engine's fixed texts in fr / de / it / en.
+
+Progress messages, warnings, the statements the engine inserts itself and the
+disclaimer are written here once per language so that a memo is entirely in
+the question's language, whatever the model does.
+"""
+
+from __future__ import annotations
+
+import re
+
+SUPPORTED_LANGUAGES: tuple[str, ...] = ("fr", "de", "it", "en")
+SWISS_LANGUAGES: tuple[str, ...] = ("fr", "de", "it")
+LANGUAGE_NAMES: dict[str, str] = {
+    "fr": "French",
+    "de": "German",
+    "it": "Italian",
+    "en": "English",
+}
+
+_STOPWORDS: dict[str, frozenset[str]] = {
+    "fr": frozenset(
+        "le la les de des du un une et est qui que pour dans en au aux par "
+        "sur pas été son sa ses il elle peut quelle quel quels après avec "
+        "ou ne se ce cette mon ma mes notre nos leur leurs y a d l j s".split()
+    ),
+    "de": frozenset(
+        "der die das und ist nicht ein eine einer eines zu mit für von im "
+        "den dem des auf wird wurde bei nach als wie kann hat sich hat ich "
+        "sie er es wir welche welcher was wenn oder auch nur über".split()
+    ),
+    "it": frozenset(
+        "il lo la gli le di del della dei delle un una e è che per con non "
+        "nel nella al alla da sono ha stato può quale dopo come anche se "
+        "ma più suo sua questo questa".split()
+    ),
+    "en": frozenset(
+        "the of and to in is for on with that by an be was has what which "
+        "can after who does how a are my our their his her it this there "
+        "or if any".split()
+    ),
+}
+_WORD_RE = re.compile(r"[a-zà-öø-ÿß]+")
+
+
+def guess_language(text: str, default: str = "fr") -> str:
+    """Guess the language of a short legal question.
+
+    Parameters
+    ----------
+    text
+        The question.
+    default
+        Returned when no language stands out.
+
+    Returns
+    -------
+    str
+        ``fr``, ``de``, ``it`` or ``en``.
+    """
+    words = _WORD_RE.findall((text or "").lower())
+    scores = {
+        lang: sum(1 for word in words if word in stopwords)
+        for lang, stopwords in _STOPWORDS.items()
+    }
+    lowered = (text or "").lower()
+    scores["de"] += 2 * sum(lowered.count(ch) for ch in "äöüß")
+    scores["fr"] += sum(lowered.count(ch) for ch in "éêçû")
+    best = max(scores.values())
+    if best == 0:
+        return default
+    winners = [lang for lang in SUPPORTED_LANGUAGES if scores[lang] == best]
+    return default if default in winners else winners[0]
+
+
+def normalize_language(value: object, default: str) -> str:
+    """Return ``value`` as a supported language code, or ``default``."""
+    if isinstance(value, str):
+        code = value.strip().lower()[:2]
+        if code in SUPPORTED_LANGUAGES:
+            return code
+    return default
+
+
+_MESSAGES: dict[str, dict[str, str]] = {
+    # Progress -----------------------------------------------------------
+    "progress.planning.start": {
+        "fr": "Analyse de la question…",
+        "de": "Analyse der Fragestellung…",
+        "it": "Analisi della domanda…",
+        "en": "Analysing the question…",
+    },
+    "progress.planning.done": {
+        "fr": "Plan de recherche établi — questions juridiques : {issues}",
+        "de": "Rechercheplan erstellt — Rechtsfragen: {issues}",
+        "it": "Piano di ricerca stabilito — questioni giuridiche: {issues}",
+        "en": "Research plan ready — legal issues: {issues}",
+    },
+    "progress.statutes.start": {
+        "fr": "Recherche des dispositions légales…",
+        "de": "Suche nach den einschlägigen Gesetzesbestimmungen…",
+        "it": "Ricerca delle disposizioni legali…",
+        "en": "Looking up the statutory provisions…",
+    },
+    "progress.statutes.step": {
+        "fr": "Recherche des dispositions légales ({done}/{total})…",
+        "de": "Suche nach den Gesetzesbestimmungen ({done}/{total})…",
+        "it": "Ricerca delle disposizioni legali ({done}/{total})…",
+        "en": "Looking up the statutory provisions ({done}/{total})…",
+    },
+    "progress.statutes.done": {
+        "fr": "Dispositions légales retenues : {count}",
+        "de": "Berücksichtigte Gesetzesbestimmungen: {count}",
+        "it": "Disposizioni legali considerate: {count}",
+        "en": "Statutory provisions retained: {count}",
+    },
+    "progress.case_law.start": {
+        "fr": "Recherche de jurisprudence ({languages})…",
+        "de": "Rechtsprechungssuche ({languages})…",
+        "it": "Ricerca giurisprudenziale ({languages})…",
+        "en": "Searching case law ({languages})…",
+    },
+    "progress.case_law.step": {
+        "fr": "Recherche de jurisprudence ({languages}) : requête "
+        "{done}/{total}…",
+        "de": "Rechtsprechungssuche ({languages}): Abfrage {done}/{total}…",
+        "it": "Ricerca giurisprudenziale ({languages}): interrogazione "
+        "{done}/{total}…",
+        "en": "Searching case law ({languages}): query {done}/{total}…",
+    },
+    "progress.case_law.done": {
+        "fr": "Décisions trouvées : {considered} ; retenues pour lecture : "
+        "{kept}",
+        "de": "Gefundene Entscheide: {considered}; zur Lektüre ausgewählt: "
+        "{kept}",
+        "it": "Decisioni trovate: {considered}; selezionate per la lettura: "
+        "{kept}",
+        "en": "Decisions found: {considered}; selected for reading: {kept}",
+    },
+    "progress.reading.step": {
+        "fr": "Lecture des décisions ({done}/{total})…",
+        "de": "Lektüre der Entscheide ({done}/{total})…",
+        "it": "Lettura delle decisioni ({done}/{total})…",
+        "en": "Reading the decisions ({done}/{total})…",
+    },
+    "progress.writing.start": {
+        "fr": "Rédaction de la note de recherche…",
+        "de": "Redaktion des Recherchememos…",
+        "it": "Redazione della nota di ricerca…",
+        "en": "Writing the research memo…",
+    },
+    "progress.verifying.start": {
+        "fr": "Vérification des citations, des extraits et des montants…",
+        "de": "Prüfung der Verweise, Zitate und Beträge…",
+        "it": "Verifica dei rinvii, degli estratti e degli importi…",
+        "en": "Checking citations, quotations and amounts…",
+    },
+    "progress.verifying.done": {
+        "fr": "Note de recherche terminée",
+        "de": "Recherchememo fertiggestellt",
+        "it": "Nota di ricerca completata",
+        "en": "Research memo completed",
+    },
+    # Stage names (used in error messages) -------------------------------
+    "stage.planning": {
+        "fr": "analyse de la question",
+        "de": "Analyse der Frage",
+        "it": "analisi della domanda",
+        "en": "planning",
+    },
+    "stage.statutes": {
+        "fr": "dispositions légales",
+        "de": "Gesetzesbestimmungen",
+        "it": "disposizioni legali",
+        "en": "statutes",
+    },
+    "stage.case_law": {
+        "fr": "recherche de jurisprudence",
+        "de": "Rechtsprechungssuche",
+        "it": "ricerca giurisprudenziale",
+        "en": "case-law search",
+    },
+    "stage.reading": {
+        "fr": "lecture des décisions",
+        "de": "Lektüre der Entscheide",
+        "it": "lettura delle decisioni",
+        "en": "reading",
+    },
+    "stage.writing": {
+        "fr": "rédaction",
+        "de": "Redaktion",
+        "it": "redazione",
+        "en": "writing",
+    },
+    "stage.verifying": {
+        "fr": "vérification",
+        "de": "Prüfung",
+        "it": "verifica",
+        "en": "verification",
+    },
+    # Errors -------------------------------------------------------------
+    "error.empty_question": {
+        "fr": "La question est vide.",
+        "de": "Die Frage ist leer.",
+        "it": "La domanda è vuota.",
+        "en": "The question is empty.",
+    },
+    "error.llm": {
+        "fr": "Le modèle de langage a échoué à l'étape « {stage} » : {error}",
+        "de": "Das Sprachmodell ist im Schritt «{stage}» gescheitert: {error}",
+        "it": "Il modello linguistico non è riuscito nella fase «{stage}»: "
+        "{error}",
+        "en": "The language model failed at the {stage} stage: {error}",
+    },
+    "error.invalid_output": {
+        "fr": "Réponse inexploitable du modèle de langage à l'étape "
+        "« {stage} », même après une nouvelle tentative : {error}",
+        "de": "Unbrauchbare Antwort des Sprachmodells im Schritt «{stage}», "
+        "auch nach einem zweiten Versuch: {error}",
+        "it": "Risposta inutilizzabile del modello linguistico nella fase "
+        "«{stage}», anche dopo un secondo tentativo: {error}",
+        "en": "Unusable language-model reply at the {stage} stage, even "
+        "after a retry: {error}",
+    },
+    "error.search": {
+        "fr": "La recherche de jurisprudence a échoué pour toutes les "
+        "requêtes : {error}",
+        "de": "Die Rechtsprechungssuche ist für alle Abfragen "
+        "fehlgeschlagen: {error}",
+        "it": "La ricerca giurisprudenziale non è riuscita per nessuna "
+        "interrogazione: {error}",
+        "en": "The case-law search failed for every query: {error}",
+    },
+    "error.unexpected": {
+        "fr": "Erreur inattendue à l'étape « {stage} » : {error}",
+        "de": "Unerwarteter Fehler im Schritt «{stage}»: {error}",
+        "it": "Errore imprevisto nella fase «{stage}»: {error}",
+        "en": "Unexpected error at the {stage} stage: {error}",
+    },
+    # Warnings -----------------------------------------------------------
+    "warn.citation_dropped": {
+        "fr": "Renvoi [{id}] supprimé : il ne correspond à aucune source "
+        "récupérée.",
+        "de": "Verweis [{id}] entfernt: Er entspricht keiner gefundenen "
+        "Quelle.",
+        "it": "Rinvio [{id}] rimosso: non corrisponde ad alcuna fonte "
+        "reperita.",
+        "en": "Citation [{id}] removed: it matches no retrieved source.",
+    },
+    "warn.quote_dropped": {
+        "fr": "Extrait attribué à {decision} introuvable dans le texte de la "
+        "décision : supprimé.",
+        "de": "Das {decision} zugeschriebene Zitat findet sich nicht im "
+        "Text des Entscheids: entfernt.",
+        "it": "Estratto attribuito a {decision} non reperito nel testo della "
+        "decisione: rimosso.",
+        "en": "Quotation attributed to {decision} not found in the "
+        "decision's text: removed.",
+    },
+    "warn.quote_unverified": {
+        "fr": "Extrait de {decision} non retrouvé mot pour mot dans la "
+        "décision : à contrôler avant toute utilisation.",
+        "de": "Zitat aus {decision} nicht wörtlich im Entscheid gefunden: "
+        "vor jeder Verwendung zu überprüfen.",
+        "it": "Estratto di {decision} non reperito alla lettera nella "
+        "decisione: da verificare prima di ogni utilizzo.",
+        "en": "Quotation from {decision} not found word for word in the "
+        "decision: check it before use.",
+    },
+    "warn.amount_dropped": {
+        "fr": "Montant {amount} attribué à {decision} introuvable dans le "
+        "texte de la décision : supprimé.",
+        "de": "Der {decision} zugeschriebene Betrag {amount} findet sich "
+        "nicht im Text des Entscheids: entfernt.",
+        "it": "Importo {amount} attribuito a {decision} non reperito nel "
+        "testo della decisione: rimosso.",
+        "en": "Amount {amount} attributed to {decision} not found in the "
+        "decision's text: removed.",
+    },
+    "warn.pinpoint_dropped": {
+        "fr": "Renvoi « {pinpoint} » de {decision} introuvable dans le texte "
+        "de la décision : supprimé.",
+        "de": "Fundstelle «{pinpoint}» von {decision} nicht im Text des "
+        "Entscheids gefunden: entfernt.",
+        "it": "Rinvio «{pinpoint}» di {decision} non reperito nel testo "
+        "della decisione: rimosso.",
+        "en": 'Pinpoint "{pinpoint}" for {decision} not found in the '
+        "decision's text: removed.",
+    },
+    "warn.read_failed": {
+        "fr": "Lecture automatique de {decision} impossible : seuls ses "
+        "métadonnées et son résumé sont repris.",
+        "de": "{decision} konnte nicht automatisch ausgewertet werden: Nur "
+        "die Metadaten und die Zusammenfassung werden übernommen.",
+        "it": "Lettura automatica di {decision} non riuscita: sono ripresi "
+        "solo i metadati e il riassunto.",
+        "en": "{decision} could not be read automatically: only its "
+        "metadata and summary are included.",
+    },
+    "warn.search_failed": {
+        "fr": "La recherche « {query} » ({language}) a échoué ; elle est "
+        "ignorée.",
+        "de": "Die Suche «{query}» ({language}) ist fehlgeschlagen und wird "
+        "übergangen.",
+        "it": "La ricerca «{query}» ({language}) non è riuscita ed è "
+        "ignorata.",
+        "en": 'The search "{query}" ({language}) failed and was skipped.',
+    },
+    "warn.statutes_unavailable": {
+        "fr": "La base légale n'a pas pu être entièrement consultée : "
+        "certaines dispositions n'ont pas pu être vérifiées.",
+        "de": "Die Gesetzesdatenbank konnte nicht vollständig abgefragt "
+        "werden: Einzelne Bestimmungen konnten nicht überprüft werden.",
+        "it": "La banca dati legislativa non ha potuto essere consultata "
+        "interamente: alcune disposizioni non hanno potuto essere "
+        "verificate.",
+        "en": "The statute database could not be fully consulted: some "
+        "provisions could not be checked.",
+    },
+    "warn.statute_not_found": {
+        "fr": "Disposition « {reference} » introuvable dans la base légale : "
+        "elle n'est pas citée.",
+        "de": "Bestimmung «{reference}» nicht in der Gesetzesdatenbank "
+        "gefunden: Sie wird nicht zitiert.",
+        "it": "Disposizione «{reference}» non reperita nella banca dati "
+        "legislativa: non è citata.",
+        "en": 'Provision "{reference}" not found in the statute database: '
+        "it is not cited.",
+    },
+    "warn.reference_unparsed": {
+        "fr": "Référence « {reference} » non reconnue : elle n'est pas citée.",
+        "de": "Verweis «{reference}» nicht erkannt: Er wird nicht zitiert.",
+        "it": "Riferimento «{reference}» non riconosciuto: non è citato.",
+        "en": 'Reference "{reference}" not recognised: it is not cited.',
+    },
+    "warn.subdivision_not_found": {
+        "fr": "« {reference} » : subdivision introuvable dans le texte de "
+        "l'article ; le renvoi est ramené à « {label} ».",
+        "de": "«{reference}»: Unterteilung im Artikeltext nicht gefunden; "
+        "der Verweis lautet neu «{label}».",
+        "it": "«{reference}»: suddivisione non reperita nel testo "
+        "dell'articolo; il rinvio è ricondotto a «{label}».",
+        "en": '"{reference}": subdivision not found in the article\'s '
+        'text; the reference is reduced to "{label}".',
+    },
+    "warn.number_unsourced": {
+        "fr": "« {value} » ne figure dans aucune source récupérée : calcul "
+        "ou estimation à vérifier.",
+        "de": "«{value}» ist in keiner gefundenen Quelle enthalten: "
+        "Berechnung oder Schätzung überprüfen.",
+        "it": "«{value}» non figura in alcuna fonte reperita: calcolo o "
+        "stima da verificare.",
+        "en": '"{value}" appears in no retrieved source: check the '
+        "computation or estimate.",
+    },
+    "warn.quoted_text_unsourced": {
+        "fr": "Passage entre guillemets introuvable dans les sources "
+        "citées : « {excerpt} ».",
+        "de": "Zitierte Passage in den angeführten Quellen nicht gefunden: "
+        "«{excerpt}».",
+        "it": "Passaggio tra virgolette non reperito nelle fonti citate: "
+        "«{excerpt}».",
+        "en": 'Quoted passage not found in the cited sources: "{excerpt}".',
+    },
+    "warn.deadline_unsourced": {
+        "fr": "Délai sans base légale citée (« {step} ») : à vérifier.",
+        "de": "Frist ohne zitierte gesetzliche Grundlage («{step}»): zu "
+        "überprüfen.",
+        "it": "Termine senza base legale citata («{step}»): da verificare.",
+        "en": 'Time limit with no cited legal basis ("{step}"): to be '
+        "verified.",
+    },
+    "warn.issue_not_written": {
+        "fr": "La question {id} n'a pas été traitée lors de la rédaction : "
+        "elle figure sans analyse.",
+        "de": "Die Frage {id} wurde bei der Redaktion nicht behandelt: Sie "
+        "erscheint ohne Analyse.",
+        "it": "La questione {id} non è stata trattata nella redazione: "
+        "figura senza analisi.",
+        "en": "Issue {id} was not addressed when the memo was written: it "
+        "is listed without analysis.",
+    },
+    # Statements the engine inserts --------------------------------------
+    "statement.no_decision_issue": {
+        "fr": "Aucune décision pertinente n'a été trouvée dans les sources "
+        "consultées pour cette question.",
+        "de": "Zu dieser Frage wurde in den durchsuchten Quellen kein "
+        "einschlägiger Entscheid gefunden.",
+        "it": "Nelle fonti consultate non è stata trovata alcuna decisione "
+        "pertinente per questa questione.",
+        "en": "No relevant decision was found in the sources searched for "
+        "this issue.",
+    },
+    "statement.no_decision_memo": {
+        "fr": "Aucune décision pertinente n'a été trouvée dans les sources "
+        "consultées ; ce qui suit repose uniquement sur les dispositions "
+        "légales citées.",
+        "de": "In den durchsuchten Quellen wurde kein einschlägiger "
+        "Entscheid gefunden; das Folgende stützt sich ausschliesslich auf "
+        "die zitierten Gesetzesbestimmungen.",
+        "it": "Nelle fonti consultate non è stata trovata alcuna decisione "
+        "pertinente; quanto segue si fonda unicamente sulle disposizioni "
+        "legali citate.",
+        "en": "No relevant decision was found in the sources searched; what "
+        "follows rests solely on the statutory provisions cited.",
+    },
+    "statement.no_sources": {
+        "fr": "Aucune décision ni disposition légale pertinente n'a été "
+        "trouvée dans les sources consultées ; la question ne peut pas être "
+        "tranchée sur cette base.",
+        "de": "In den durchsuchten Quellen wurden weder einschlägige "
+        "Entscheide noch Gesetzesbestimmungen gefunden; die Frage kann auf "
+        "dieser Grundlage nicht beantwortet werden.",
+        "it": "Nelle fonti consultate non sono state trovate né decisioni "
+        "né disposizioni legali pertinenti; la questione non può essere "
+        "risolta su questa base.",
+        "en": "Neither a relevant decision nor a relevant statutory "
+        "provision was found in the sources searched; the question cannot "
+        "be answered on this basis.",
+    },
+    "statement.issue_not_analysed": {
+        "fr": "Cette question n'a pas pu être analysée automatiquement ; à "
+        "examiner directement dans les sources listées.",
+        "de": "Diese Frage konnte nicht automatisch analysiert werden; sie "
+        "ist direkt anhand der aufgeführten Quellen zu prüfen.",
+        "it": "Questa questione non ha potuto essere analizzata "
+        "automaticamente; da esaminare direttamente nelle fonti elencate.",
+        "en": "This issue could not be analysed automatically; examine it "
+        "directly in the sources listed.",
+    },
+    "statute.found_by_search": {
+        "fr": "Disposition trouvée par recherche pour la question {issue} ; "
+        "pertinence à confirmer.",
+        "de": "Bei der Suche zur Frage {issue} gefundene Bestimmung; "
+        "Einschlägigkeit zu bestätigen.",
+        "it": "Disposizione trovata tramite ricerca per la questione "
+        "{issue}; pertinenza da confermare.",
+        "en": "Provision found by searching for issue {issue}; relevance "
+        "to be confirmed.",
+    },
+    "decision.not_read": {
+        "fr": "Décision non analysée automatiquement ; à lire directement.",
+        "de": "Entscheid nicht automatisch ausgewertet; direkt zu lesen.",
+        "it": "Decisione non analizzata automaticamente; da leggere "
+        "direttamente.",
+        "en": "Decision not analysed automatically; read it directly.",
+    },
+    "disclaimer": {
+        "fr": "Note de recherche générée automatiquement, à l'usage exclusif "
+        "de professionnels du droit. Elle ne constitue pas un avis "
+        "juridique : vérifier chaque source citée et l'état actuel du droit "
+        "avant tout usage.",
+        "de": "Automatisch erstelltes Recherchememo, ausschliesslich für "
+        "juristische Fachpersonen. Es stellt keine Rechtsberatung dar: Vor "
+        "jeder Verwendung sind sämtliche zitierten Quellen und der aktuelle "
+        "Rechtsstand zu überprüfen.",
+        "it": "Nota di ricerca generata automaticamente, a uso esclusivo di "
+        "professionisti del diritto. Non costituisce una consulenza legale: "
+        "verificare ogni fonte citata e lo stato attuale del diritto prima "
+        "di qualsiasi utilizzo.",
+        "en": "Automatically generated research memo, for legal "
+        "professionals only. It is not legal advice: check every cited "
+        "source and the current state of the law before relying on it.",
+    },
+}
+
+
+def t(key: str, language: str, /, **values: object) -> str:
+    """Return the fixed text ``key`` in ``language``, formatted.
+
+    Parameters
+    ----------
+    key
+        Message key, e.g. ``"progress.reading.step"``.
+    language
+        ``fr``, ``de``, ``it`` or ``en``; anything else falls back to French.
+    **values
+        Placeholder values.
+
+    Returns
+    -------
+    str
+        The formatted message.
+    """
+    texts = _MESSAGES[key]
+    template = texts.get(language) or texts["fr"]
+    return template.format(**values) if values else template

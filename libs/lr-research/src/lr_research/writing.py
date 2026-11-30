@@ -1,0 +1,180 @@
+"""Writing stage: the model writes the memo from the numbered sources.
+
+The model writes only the analytical parts of the memo. The records of the
+statutes and decisions (``legal_bases``, ``case_law``), the verification
+report, the search trace and the disclaimer are filled by the engine.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from lr_contracts.research import LLMPort
+
+from .llm import SchemaError, as_text, as_text_list, call_json
+from .model import AmountGroup, Plan, ReadDecision, StatuteEntry
+from .prompts import writing_messages
+
+WRITE_MAX_TOKENS = 12000
+CONFIDENCE_LEVELS = ("high", "medium", "low")
+
+
+def citation_ids(value: object) -> list[str]:
+    """Normalize a ``citations`` list: ``["[s1]", "L2"]`` -> ``["S1", "L2"]``.
+
+    Entries that are not ids are kept upper-cased so that verification can
+    report them; non-strings are dropped.
+    """
+    ids: list[str] = []
+    for entry in value if isinstance(value, list) else []:
+        if not isinstance(entry, str):
+            continue
+        token = entry.strip().strip("[]").replace(" ", "").upper()
+        if token and token not in ids:
+            ids.append(token)
+    return ids
+
+
+def _confidence(value: object) -> str:
+    text = as_text(value, 20).lower()
+    return text if text in CONFIDENCE_LEVELS else "low"
+
+
+def _cited_items(
+    value: object, fields: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for entry in value if isinstance(value, list) else []:
+        if isinstance(entry, str):
+            entry = {fields[0]: entry}
+        if not isinstance(entry, dict):
+            continue
+        item: dict[str, Any] = {
+            name: as_text(entry.get(name), 4000) for name in fields
+        }
+        if not any(item.values()):
+            continue
+        item["citations"] = citation_ids(entry.get("citations"))
+        items.append(item)
+    return items[:30]
+
+
+def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
+    value = raw.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
+    """Normalize the model's memo JSON.
+
+    Parameters
+    ----------
+    raw
+        The model's JSON object.
+
+    Returns
+    -------
+    dict[str, Any]
+        The analytical part of the memo, with every key of the schema present.
+
+    Raises
+    ------
+    SchemaError
+        When ``short_answer`` is empty or ``issues`` is not a list.
+    """
+    short_answer = as_text(raw.get("short_answer"), 6000)
+    if not short_answer:
+        raise SchemaError('"short_answer" is missing or empty')
+    raw_issues = raw.get("issues")
+    if not isinstance(raw_issues, list):
+        raise SchemaError('"issues" must be a list with one entry per issue')
+    issues: list[dict[str, Any]] = []
+    for entry in raw_issues:
+        if not isinstance(entry, dict):
+            continue
+        issues.append(
+            {
+                "id": as_text(entry.get("id"), 10).upper(),
+                "question": as_text(entry.get("question"), 600),
+                "analysis": as_text(entry.get("analysis"), 15000),
+                "conclusion": as_text(entry.get("conclusion"), 3000),
+                "confidence": _confidence(entry.get("confidence")),
+                "citations": citation_ids(entry.get("citations")),
+            }
+        )
+    facts = _section(raw, "facts")
+    amounts = _section(raw, "amounts")
+    arguments = _section(raw, "arguments")
+    preparation = _section(raw, "court_preparation")
+    return {
+        "title": as_text(raw.get("title"), 200),
+        "short_answer": short_answer,
+        "facts": {
+            "summary": as_text(facts.get("summary"), 4000),
+            "assumptions": as_text_list(facts.get("assumptions")),
+            "missing_facts": as_text_list(facts.get("missing_facts")),
+        },
+        "issues": issues,
+        "amounts": {
+            "summary": as_text(amounts.get("summary"), 6000),
+            "items": _cited_items(amounts.get("items"), ("label", "value")),
+        },
+        "arguments": {
+            "for": _cited_items(arguments.get("for"), ("text",)),
+            "against": _cited_items(arguments.get("against"), ("text",)),
+        },
+        "procedure": _cited_items(
+            raw.get("procedure"), ("step", "details", "deadline")
+        ),
+        "court_preparation": {
+            "checklist": as_text_list(preparation.get("checklist")),
+            "evidence": as_text_list(preparation.get("evidence")),
+            "client_questions": as_text_list(
+                preparation.get("client_questions")
+            ),
+            "pleading_outline": as_text_list(
+                preparation.get("pleading_outline")
+            ),
+        },
+        "risks": as_text_list(raw.get("risks")),
+        "follow_up_questions": as_text_list(raw.get("follow_up_questions")),
+    }
+
+
+def write_memo(
+    question: str,
+    *,
+    plan: Plan,
+    statutes: list[StatuteEntry],
+    decisions: list[ReadDecision],
+    quantum: list[AmountGroup],
+    llm: LLMPort,
+    parent_context: str,
+) -> dict[str, Any]:
+    """Run the writing stage.
+
+    Returns
+    -------
+    dict[str, Any]
+        The validated analytical part of the memo.
+
+    Raises
+    ------
+    ValueError
+        When the reply is unusable even after the repair retry.
+    """
+    system, user = writing_messages(
+        question,
+        plan=plan,
+        statutes=statutes,
+        decisions=decisions,
+        quantum=quantum,
+        parent_context=parent_context,
+    )
+    return call_json(
+        llm,
+        system=system,
+        user=user,
+        validate=validate_written,
+        max_tokens=WRITE_MAX_TOKENS,
+    )

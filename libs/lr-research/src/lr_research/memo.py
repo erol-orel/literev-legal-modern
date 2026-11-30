@@ -1,0 +1,239 @@
+"""Assemble the memo dict (docs/legal-research.md, "Memo (result)").
+
+The analytical fields come from the writing stage; the records of statutes
+and decisions, the search trace and the disclaimer come from the engine's own
+data, so the model never writes a source record.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from lr_contracts.research import CaseLawHit
+
+from .case_law import CaseLawResult
+from .i18n import t
+from .model import LEVELS, Plan, ReadDecision, StatuteEntry
+from .references import format_label
+
+CANTONS = frozenset(
+    "AG AI AR BE BL BS FR GE GL GR JU LU NE NW OW SG SH SO SZ TG TI UR VD "
+    "VS ZG ZH".split()
+)
+
+
+def canton_of(hit: CaseLawHit) -> str:
+    """Return the decision's canton.
+
+    A ``canton`` attribute on the hit wins when present; otherwise federal
+    decisions are ``CH``, international ones have none, and cantonal ones take
+    the canton prefix of their source key (``vd_tc`` → ``VD``) when it is one.
+    """
+    explicit = getattr(hit, "canton", None)
+    if isinstance(explicit, str) and explicit:
+        return explicit
+    if hit.level == "federal":
+        return "CH"
+    if hit.level == "cantonal":
+        prefix = hit.source.split("_", 1)[0].upper()
+        return prefix if prefix in CANTONS else ""
+    return ""
+
+
+def _number(value: float) -> int | float:
+    return int(value) if float(value).is_integer() else value
+
+
+def legal_basis_record(entry: StatuteEntry) -> dict[str, Any]:
+    """The memo record of one statute article."""
+    article = entry.article
+    return {
+        "id": entry.id,
+        "label": format_label(article, entry.paragraph, entry.letter),
+        "sr": article.sr,
+        "act": article.act_abbr,
+        "article": article.article,
+        "paragraph": entry.paragraph,
+        "letter": entry.letter,
+        "heading": article.heading,
+        "text": article.text,
+        "url": article.url,
+        "relevance": entry.relevance,
+    }
+
+
+def case_law_record(decision: ReadDecision) -> dict[str, Any]:
+    """The memo record of one decision."""
+    hit = decision.candidate.hit
+    return {
+        "id": decision.id,
+        "source": hit.source,
+        "record_key": hit.record_key,
+        "court": hit.court,
+        "level": hit.level,
+        "canton": canton_of(hit),
+        "citation": hit.citation,
+        "decision_date": hit.decision_date or "",
+        "language": hit.language,
+        "url": hit.url,
+        "holding": decision.holding,
+        "relevance": decision.relevance,
+        "pinpoint": decision.pinpoint,
+        "quote": decision.quote,
+        "quote_verified": decision.quote_verified,
+        "amounts": [
+            {
+                "amount": _number(amount.amount),
+                "currency": amount.currency,
+                "unit": amount.unit,
+                "context": amount.context,
+            }
+            for amount in decision.amounts
+        ],
+    }
+
+
+def reconcile_issues(
+    plan: Plan, written: list[dict[str, Any]], warnings: list[str]
+) -> list[dict[str, Any]]:
+    """Align the written issues with the planned ones.
+
+    Written issues are matched by id; issues with an unknown or duplicate id
+    fill the planned issues the writer skipped, in order, and any left over
+    are appended with new ids. A planned issue nobody wrote is kept with an
+    explicit "not analysed" statement and a warning.
+    """
+    language = plan.language
+    planned_ids = [issue.id for issue in plan.issues]
+    by_id: dict[str, dict[str, Any]] = {}
+    spare: list[dict[str, Any]] = []
+    for issue in written:
+        if issue["id"] in planned_ids and issue["id"] not in by_id:
+            by_id[issue["id"]] = issue
+        else:
+            spare.append(issue)
+    result: list[dict[str, Any]] = []
+    for planned in plan.issues:
+        found = by_id.get(planned.id) or (spare.pop(0) if spare else None)
+        if found is None:
+            warnings.append(
+                t("warn.issue_not_written", language, id=planned.id)
+            )
+            found = {
+                "question": planned.question,
+                "analysis": t("statement.issue_not_analysed", language),
+                "conclusion": "",
+                "confidence": "low",
+                "citations": [],
+            }
+        issue = {**found, "id": planned.id}
+        issue["question"] = issue["question"] or planned.question
+        result.append(issue)
+    for extra in spare:
+        if extra["analysis"] or extra["conclusion"]:
+            result.append({**extra, "id": f"I{len(result) + 1}"})
+    return result
+
+
+def search_trace(
+    case_law: CaseLawResult,
+    decisions: list[ReadDecision],
+    statutes_considered: int,
+) -> dict[str, Any]:
+    """The memo's ``search_trace``, with per-level coverage.
+
+    ``levels`` and ``sources_without_results`` are additions to the schema
+    in docs/legal-research.md: per court level, how many decisions the
+    searches ``found``, how many were ``read`` and how many were
+    ``retained`` in the memo; and the searched sources that returned nothing.
+    """
+    levels = {
+        level: {
+            "found": sum(1 for c in case_law.ranked if c.hit.level == level),
+            "read": sum(1 for c in case_law.selected if c.hit.level == level),
+            "retained": sum(
+                1 for d in decisions if d.candidate.hit.level == level
+            ),
+        }
+        for level in LEVELS
+    }
+    return {
+        "queries": [
+            {"language": search.language, "query": search.query}
+            for search in case_law.searches
+        ],
+        "sources_searched": list(case_law.sources_searched),
+        "decisions_considered": len(case_law.ranked),
+        "statutes_considered": statutes_considered,
+        "levels": levels,
+        "sources_without_results": list(case_law.sources_without_results),
+    }
+
+
+def assemble_memo(
+    *,
+    question: str,
+    plan: Plan,
+    written: dict[str, Any],
+    statutes: list[StatuteEntry],
+    decisions: list[ReadDecision],
+    case_law: CaseLawResult,
+    statutes_considered: int,
+    warnings: list[str],
+) -> dict[str, Any]:
+    """Build the memo dict; ``verification`` is filled by the verifying stage.
+
+    Parameters
+    ----------
+    question
+        The lawyer's question.
+    plan
+        The research plan.
+    written
+        Output of the writing stage.
+    statutes, decisions
+        Numbered sources.
+    case_law
+        Outcome of the case-law stage.
+    statutes_considered
+        Distinct statute articles retrieved.
+    warnings
+        Collects warnings raised while assembling.
+
+    Returns
+    -------
+    dict[str, Any]
+        The memo, with every key of the schema.
+    """
+    language = plan.language
+    facts = written["facts"]
+    return {
+        "language": language,
+        "title": written["title"] or plan.title or question.strip()[:120],
+        "short_answer": written["short_answer"],
+        "facts": {
+            "summary": facts["summary"] or plan.facts,
+            "assumptions": facts["assumptions"] or list(plan.assumptions),
+            "missing_facts": facts["missing_facts"]
+            or list(plan.missing_facts),
+        },
+        "issues": reconcile_issues(plan, written["issues"], warnings),
+        "legal_bases": [legal_basis_record(entry) for entry in statutes],
+        "case_law": [case_law_record(decision) for decision in decisions],
+        "amounts": written["amounts"],
+        "arguments": written["arguments"],
+        "procedure": written["procedure"],
+        "court_preparation": written["court_preparation"],
+        "risks": written["risks"],
+        "follow_up_questions": written["follow_up_questions"],
+        "verification": {
+            "citations_total": 0,
+            "citations_verified": 0,
+            "quotes_total": 0,
+            "quotes_verified": 0,
+            "unsupported_statements": [],
+            "warnings": [],
+        },
+        "search_trace": search_trace(case_law, decisions, statutes_considered),
+        "disclaimer": t("disclaimer", language),
+    }

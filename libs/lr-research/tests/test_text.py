@@ -1,0 +1,164 @@
+"""Tests of normalization, quote matching, sentences, numbers, excerpts."""
+
+from __future__ import annotations
+
+from lr_research.i18n import guess_language
+from lr_research.text import (
+    extract_number_words,
+    extract_numbers,
+    format_number,
+    match_quote,
+    normalize,
+    query_terms,
+    split_sentences,
+    window_spans,
+)
+
+SOURCE = (
+    "3.1 Selon l'art. 429 al. 1 let. c CPP, le prévenu acquitté a droit à "
+    "une réparation du tort moral. En règle\ngénérale, un montant de 200 fr. "
+    "par jour en cas de détention injustifiée de courte durée constitue une "
+    "indem-\nnité appropriée, dans la mesure où il n\u2019existe pas de "
+    "circonstances particulières."
+)
+
+
+def test_normalize_folds_layout_and_typography() -> None:
+    assert normalize("  L\u2019indem-\n nité «due»  ") == 'l\'indemnité "due"'
+    assert normalize("A\u00adB  C") == "ab c"
+
+
+def test_exact_quote_is_verified_and_returned_as_in_the_source() -> None:
+    match = match_quote(
+        "En règle générale, un montant de 200 fr. par jour en cas de "
+        "détention injustifiée de courte durée constitue une indemnité "
+        "appropriée",
+        SOURCE,
+    )
+    assert match.score == 100.0
+    assert match.text == (
+        "En règle générale, un montant de 200 fr. par jour en cas de "
+        "détention injustifiée de courte durée constitue une indemnité "
+        "appropriée"
+    )
+
+
+def test_quote_with_typographic_variants_and_case_is_verified() -> None:
+    match = match_quote(
+        "« dans la mesure où il n'existe pas de circonstances particulières »",
+        SOURCE,
+    )
+    assert match.score == 100.0
+    assert match.text == (
+        "dans la mesure où il n\u2019existe pas de circonstances particulières"
+    )
+
+
+def test_elided_quote_matches_each_segment() -> None:
+    match = match_quote(
+        "le prévenu acquitté a droit à une réparation du tort moral […] un "
+        "montant de 200 fr. par jour",
+        SOURCE,
+    )
+    assert match.score == 100.0
+    assert " […] " in match.text
+
+
+def test_slightly_altered_quote_is_a_near_miss() -> None:
+    match = match_quote(
+        "En règle générale, un montant de 200 francs par jour en cas de "
+        "détention injustifiée de courte durée constitue une indemnité "
+        "adéquate",
+        SOURCE,
+    )
+    assert 75.0 <= match.score < 100.0
+
+
+def test_invented_quote_is_not_found() -> None:
+    match = match_quote(
+        "Le Tribunal fédéral accorde toujours mille francs par jour à toute "
+        "personne détenue à tort",
+        SOURCE,
+    )
+    assert match.score < 75.0
+    assert match_quote("", SOURCE).score == 0.0
+    assert match_quote("une réparation", "").score == 0.0
+
+
+def test_translated_quote_is_not_found() -> None:
+    match = match_quote(
+        "As a rule, an amount of CHF 200 per day of unjustified detention "
+        "of short duration is appropriate",
+        SOURCE,
+    )
+    assert match.score < 75.0
+
+
+def test_split_sentences_respects_legal_abbreviations() -> None:
+    text = (
+        "Selon l'art. 429 al. 1 let. c CPP, le prévenu a droit à une "
+        "réparation [L1]. Le Tribunal fédéral l'a confirmé (ATF 143 IV 339 "
+        "consid. 3.1) [S1]. Nach E. 4.1 gilt dies auch. Reste ouvert.\n"
+        "- Point de liste sans renvoi\n## Titre"
+    )
+    assert split_sentences(text) == [
+        "Selon l'art. 429 al. 1 let. c CPP, le prévenu a droit à une "
+        "réparation [L1].",
+        "Le Tribunal fédéral l'a confirmé (ATF 143 IV 339 consid. 3.1) [S1].",
+        "Nach E. 4.1 gilt dies auch.",
+        "Reste ouvert.",
+        "Point de liste sans renvoi",
+        "Titre",
+    ]
+
+
+def test_markers_after_the_period_stay_with_their_sentence() -> None:
+    assert split_sentences("Premier point établi. [S1] Second point.") == [
+        "Premier point établi. [S1]",
+        "Second point.",
+    ]
+
+
+def test_extract_numbers_reads_swiss_formats() -> None:
+    values = extract_numbers(
+        "CHF 27'000.-, Fr. 1\u2019500.50, 4,5 mois, 14 000 francs, 200.--, 1.000"
+    )
+    assert {27000.0, 1500.5, 4.5, 14000.0, 200.0, 1.0, 1000.0} <= values
+    assert extract_number_words("dans le délai de dix jours") == {10}
+    assert extract_number_words("innert zwanzig Tagen") == {20}
+
+
+def test_format_number() -> None:
+    assert format_number(27000) == "27'000"
+    assert format_number(4.5) == "4.5"
+    assert format_number(200.0) == "200"
+
+
+def test_window_spans_centre_on_dense_terms() -> None:
+    filler = "Lorem ipsum dolor sit amet. " * 200
+    text = (
+        filler + "La réparation du tort moral pour la détention provisoire "
+        "injustifiée est fixée à 200 fr. par jour. " + filler
+    )
+    terms = query_terms(["tort moral détention provisoire"])
+    assert terms == ["tort", "moral", "detention", "provisoire"]
+    spans = window_spans(text, terms, window=400, budget=600)
+    assert len(spans) == 1
+    [(start, end)] = spans
+    assert "200 fr. par jour" in text[start:end]
+    assert end - start <= 420
+    assert window_spans(text, ["introuvable"], window=400, budget=600) == []
+
+
+def test_guess_language() -> None:
+    assert (
+        guess_language(
+            "éventuelle indemnisation d'une prostituée qui a fait 4,5 mois de "
+            "détention préventive"
+        )
+        == "fr"
+    )
+    assert guess_language("Entschädigung für die Untersuchungshaft") == "de"
+    assert guess_language("indennità per la carcerazione preventiva") == "it"
+    assert guess_language("compensation for the pre-trial detention") == "en"
+    assert guess_language("429 CPP") == "fr"

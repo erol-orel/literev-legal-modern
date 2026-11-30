@@ -1,0 +1,100 @@
+"""Public configuration objects of the research engine.
+
+``ResearchPorts`` bundles the three outside-world ports from
+``lr_contracts.research``; ``ResearchOptions`` tunes a run; ``ResearchError``
+is the single exception type ``run_research`` raises.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from lr_contracts.research import CaseLawSearchPort, LLMPort, StatutePort
+
+STAGES: tuple[tuple[str, int, int], ...] = (
+    ("planning", 0, 15),
+    ("statutes", 15, 30),
+    ("case_law", 30, 55),
+    ("reading", 55, 80),
+    ("writing", 80, 95),
+    ("verifying", 95, 100),
+)
+"""Pipeline stages with their progress range ``(stage, start, end)``."""
+
+
+@dataclass(frozen=True, slots=True)
+class ResearchPorts:
+    """The ports the engine talks to.
+
+    Parameters
+    ----------
+    case_law
+        Full-text search over the case-law indexes.
+    statutes
+        Lookup and search over the statute index.
+    llm
+        Chat model returning JSON objects.
+    """
+
+    case_law: CaseLawSearchPort
+    statutes: StatutePort
+    llm: LLMPort
+
+
+@dataclass(frozen=True, slots=True)
+class ResearchOptions:
+    """Tuning knobs for one research run.
+
+    Parameters
+    ----------
+    sources
+        Case-law source keys to search; ``None`` (or empty) searches every
+        source the case-law port knows. Passing the explicit list also makes
+        ``search_trace.sources_without_results`` complete.
+    languages
+        Query languages for the Swiss sources (``fr``, ``de``, ``it``).
+    include_international
+        Also query the ECHR source (``echr``) in English.
+    max_decisions
+        Number of decisions read in depth.
+    per_level_min
+        Keep at least this many federal, cantonal and international decisions
+        when the search found them.
+    max_workers
+        Concurrent searches and LLM reads.
+    parent_context
+        Previous question and memo summary when this run is a follow-up.
+    """
+
+    sources: tuple[str, ...] | None = None
+    languages: tuple[str, ...] = ("fr", "de", "it")
+    include_international: bool = True
+    max_decisions: int = 12
+    per_level_min: int = 2
+    max_workers: int = 4
+    parent_context: str = ""
+
+
+class ResearchError(Exception):
+    """A research run failed at ``stage``.
+
+    Parameters
+    ----------
+    stage
+        Pipeline stage that failed (one of the names in ``STAGES``).
+    message
+        Human-readable explanation, in the question's language when known.
+    """
+
+    stage: str
+
+    def __init__(self, stage: str, message: str) -> None:
+        super().__init__(message)
+        self.stage = stage
+        self.message = message
+
+    def __str__(self) -> str:
+        return self.message
+
+    def __reduce__(self) -> tuple[type[ResearchError], tuple[str, str]]:
+        return (ResearchError, (self.stage, self.message))

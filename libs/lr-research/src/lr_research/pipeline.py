@@ -1,0 +1,368 @@
+"""``run_research``: plan, retrieve, read, write and verify a research memo."""
+
+from __future__ import annotations
+
+import logging
+
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+from .case_law import SearchUnavailable, search_case_law
+from .i18n import SWISS_LANGUAGES, guess_language, t
+from .memo import assemble_memo
+from .model import ReadDecision
+from .options import ResearchError, ResearchOptions, ResearchPorts
+from .planning import plan_research
+from .quantum import aggregate_amounts
+from .reading import read_decisions
+from .statutes import resolve_statutes
+from .text import extract_number_words, extract_numbers
+from .verifying import VerificationInput, verify_memo
+from .writing import write_memo
+
+logger = logging.getLogger(__name__)
+
+ProgressCallback = Callable[[str, int, str], None]
+T = TypeVar("T")
+
+_LLM_STAGES = {"planning", "writing"}
+_RELEVANCE_ORDER = {"high": 0, "medium": 1, "low": 2}
+
+
+class _ProgressError(Exception):
+    """Carries an exception raised by the caller's progress callback."""
+
+    def __init__(self, original: Exception) -> None:
+        super().__init__(str(original))
+        self.original = original
+
+
+class _Progress:
+    """Reports progress with percents that never go backwards."""
+
+    def __init__(self, callback: ProgressCallback | None) -> None:
+        self.callback = callback
+        self.percent = 0
+
+    def __call__(self, stage: str, percent: int, message: str) -> None:
+        self.percent = max(self.percent, min(100, int(percent)))
+        if self.callback is None:
+            return
+        try:
+            self.callback(stage, self.percent, message)
+        except Exception as exc:
+            raise _ProgressError(exc) from exc
+
+    def steps(
+        self,
+        stage: str,
+        start: int,
+        span: int,
+        message: Callable[[int, int], str],
+    ) -> Callable[[int, int], None]:
+        """Return an ``on_step(done, total)`` reporter for ``stage``."""
+
+        def report(done: int, total: int) -> None:
+            self(
+                stage,
+                start + span * done // max(total, 1),
+                message(done, total),
+            )
+
+        return report
+
+
+def _stage(stage: str, language: str, action: Callable[[], T]) -> T:
+    """Run one stage and turn its failures into :class:`ResearchError`."""
+    try:
+        return action()
+    except (ResearchError, _ProgressError):
+        raise
+    except SearchUnavailable as exc:
+        raise ResearchError(
+            stage, t("error.search", language, error=exc)
+        ) from exc
+    except ValueError as exc:
+        logger.exception("Research stage %s failed", stage)
+        key = (
+            "error.invalid_output"
+            if stage in _LLM_STAGES
+            else "error.unexpected"
+        )
+        name = t(f"stage.{stage}", language)
+        raise ResearchError(
+            stage, t(key, language, stage=name, error=exc)
+        ) from exc
+    except Exception as exc:
+        logger.exception("Research stage %s failed", stage)
+        key = "error.llm" if stage in _LLM_STAGES else "error.unexpected"
+        name = t(f"stage.{stage}", language)
+        raise ResearchError(
+            stage, t(key, language, stage=name, error=exc)
+        ) from exc
+
+
+def _languages(values: tuple[str, ...]) -> list[str]:
+    languages: list[str] = []
+    for value in values:
+        code = str(value).strip().lower()[:2]
+        if code in SWISS_LANGUAGES and code not in languages:
+            languages.append(code)
+    return languages or list(SWISS_LANGUAGES)
+
+
+def _number_and_order(reads: list[ReadDecision]) -> list[ReadDecision]:
+    """Drop irrelevant decisions and number the others ``S1``….
+
+    Order: relevance (high, medium, low), then leading decisions first,
+    then retrieval rank.
+    """
+    kept = [
+        (index, read)
+        for index, read in enumerate(reads)
+        if read.relevance_level != "none"
+    ]
+    kept.sort(
+        key=lambda pair: (
+            _RELEVANCE_ORDER.get(pair[1].relevance_level, 2),
+            not pair[1].candidate.leading,
+            pair[0],
+        )
+    )
+    numbered = [read for _, read in kept]
+    for number, read in enumerate(numbered, start=1):
+        read.id = f"S{number}"
+    return numbered
+
+
+def run_research(
+    question: str,
+    ports: ResearchPorts,
+    options: ResearchOptions = ResearchOptions(),
+    on_progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
+    """Research a legal question and return the memo.
+
+    Parameters
+    ----------
+    question
+        The lawyer's question, in French, German, Italian or English.
+    ports
+        Case-law search, statute lookup and chat model.
+    options
+        Sources, languages and limits of the run.
+    on_progress
+        Called as ``on_progress(stage, percent, message)`` with the stages
+        and percent ranges of docs/legal-research.md, from the calling
+        thread, with non-decreasing percents. Exceptions it raises propagate
+        unchanged (which lets the caller cancel a run).
+
+    Returns
+    -------
+    dict[str, Any]
+        The memo, matching "Memo (result)" in docs/legal-research.md.
+
+    Raises
+    ------
+    ResearchError
+        When a stage fails; ``stage`` names it.
+    """
+    try:
+        return _run(question, ports, options, _Progress(on_progress))
+    except _ProgressError as exc:
+        raise exc.original from None
+
+
+def _run(
+    question: str,
+    ports: ResearchPorts,
+    options: ResearchOptions,
+    progress: _Progress,
+) -> dict[str, Any]:
+    text = (question or "").strip()
+    guessed = guess_language(text)
+    if not text:
+        raise ResearchError("planning", t("error.empty_question", guessed))
+    languages = _languages(options.languages)
+    sources = tuple(options.sources) if options.sources else None
+    parent_context = options.parent_context or ""
+    max_workers = max(1, options.max_workers)
+
+    progress("planning", 0, t("progress.planning.start", guessed))
+    plan = _stage(
+        "planning",
+        guessed,
+        lambda: plan_research(
+            text,
+            ports.llm,
+            languages=languages,
+            include_international=options.include_international,
+            parent_context=parent_context,
+            fallback_language=guessed,
+        ),
+    )
+    lang = plan.language
+    progress(
+        "planning",
+        14,
+        t("progress.planning.done", lang, issues=len(plan.issues)),
+    )
+
+    progress("statutes", 15, t("progress.statutes.start", lang))
+    statutes = _stage(
+        "statutes",
+        lang,
+        lambda: resolve_statutes(
+            plan,
+            ports.statutes,
+            languages=languages,
+            on_step=progress.steps(
+                "statutes",
+                15,
+                14,
+                lambda done, total: t(
+                    "progress.statutes.step", lang, done=done, total=total
+                ),
+            ),
+        ),
+    )
+    progress(
+        "statutes",
+        29,
+        t("progress.statutes.done", lang, count=len(statutes.entries)),
+    )
+
+    searched_languages = list(languages)
+    if options.include_international and (
+        sources is None or "echr" in sources
+    ):
+        searched_languages.append("en")
+    label = ", ".join(searched_languages)
+    progress(
+        "case_law", 30, t("progress.case_law.start", lang, languages=label)
+    )
+    case_law = _stage(
+        "case_law",
+        lang,
+        lambda: search_case_law(
+            plan,
+            ports.case_law,
+            languages=languages,
+            sources=sources,
+            include_international=options.include_international,
+            max_decisions=max(1, options.max_decisions),
+            per_level_min=max(0, options.per_level_min),
+            max_workers=max_workers,
+            on_step=progress.steps(
+                "case_law",
+                30,
+                24,
+                lambda done, total: t(
+                    "progress.case_law.step",
+                    lang,
+                    languages=label,
+                    done=done,
+                    total=total,
+                ),
+            ),
+        ),
+    )
+    progress(
+        "case_law",
+        54,
+        t(
+            "progress.case_law.done",
+            lang,
+            considered=len(case_law.ranked),
+            kept=len(case_law.selected),
+        ),
+    )
+
+    def reading_message(done: int, total: int) -> str:
+        return t("progress.reading.step", lang, done=done, total=total)
+
+    progress("reading", 55, reading_message(0, len(case_law.selected)))
+    reads = _stage(
+        "reading",
+        lang,
+        lambda: read_decisions(
+            case_law.selected,
+            question=text,
+            plan=plan,
+            case_law=ports.case_law,
+            llm=ports.llm,
+            max_workers=max_workers,
+            on_step=progress.steps("reading", 55, 24, reading_message),
+        ),
+    )
+    decisions = _number_and_order(reads)
+    quantum = aggregate_amounts(decisions)
+
+    progress("writing", 80, t("progress.writing.start", lang))
+    written = _stage(
+        "writing",
+        lang,
+        lambda: write_memo(
+            text,
+            plan=plan,
+            statutes=statutes.entries,
+            decisions=decisions,
+            quantum=quantum,
+            llm=ports.llm,
+            parent_context=parent_context,
+        ),
+    )
+
+    progress("verifying", 95, t("progress.verifying.start", lang))
+    warnings = list(statutes.warnings) + list(case_law.warnings)
+    for decision in decisions:
+        warnings += decision.warnings
+
+    def verify() -> dict[str, Any]:
+        memo = assemble_memo(
+            question=text,
+            plan=plan,
+            written=written,
+            statutes=statutes.entries,
+            decisions=decisions,
+            case_law=case_law,
+            statutes_considered=statutes.considered,
+            warnings=warnings,
+        )
+        source_texts = {e.id: e.article.text for e in statutes.entries}
+        source_texts.update(
+            {
+                d.id: "\n\n".join(
+                    part
+                    for part in (d.source_text, d.candidate.hit.summary)
+                    if part
+                )
+                for d in decisions
+            }
+        )
+        corpus = extract_numbers(f"{text}\n{parent_context}")
+        for source_text in source_texts.values():
+            corpus |= extract_numbers(source_text)
+            corpus |= extract_number_words(source_text)
+        for decision in decisions:
+            corpus |= {round(a.amount, 2) for a in decision.amounts}
+        verify_memo(
+            memo,
+            VerificationInput(
+                language=lang,
+                known_ids=set(source_texts),
+                issue_decisions={
+                    issue.id: [d.id for d in decisions if issue.id in d.issues]
+                    for issue in plan.issues
+                },
+                source_texts=source_texts,
+                number_corpus=corpus,
+                has_statutes=bool(statutes.entries),
+                warnings=warnings,
+            ),
+        )
+        return memo
+
+    memo = _stage("verifying", lang, verify)
+    progress("verifying", 100, t("progress.verifying.done", lang))
+    return memo
