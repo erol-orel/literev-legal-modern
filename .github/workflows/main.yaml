@@ -254,6 +254,7 @@ jobs:
           - lr-rag
           - lr-refinement
           - lr-legal
+          - lr-echr
     steps:
       - uses: actions/checkout@v4
 
@@ -520,6 +521,7 @@ jobs:
             lr-rag
             lr-refinement
             lr-legal
+            lr-echr
           )
           {
             echo "## Coverage summary"

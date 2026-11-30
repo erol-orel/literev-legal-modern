@@ -1,0 +1,66 @@
+"""European Court of Human Rights case law from HUDOC.
+
+Framework-free building blocks for importing judgments and decisions of the
+ECtHR (and of the former European Commission of Human Rights) into the app's
+``echr`` case-law index:
+
+- :mod:`lr_echr.query` builds HUDOC search queries;
+- :mod:`lr_echr.client` pages through results and fetches document text
+  politely (throttling, retries with backoff, timeouts);
+- :mod:`lr_echr.text` turns HUDOC HTML into clean plain text;
+- :mod:`lr_echr.citation` writes case names and citations as lawyers do;
+- :mod:`lr_echr.mapping` builds the Elasticsearch document.
+"""
+
+from lr_echr.citation import (
+    COMMISSION_NAMES,
+    COURT_NAMES,
+    CaseName,
+    article_label,
+    case_name,
+    format_application_numbers,
+    format_citation,
+    format_date,
+    respondent_name,
+    title_case_name,
+)
+from lr_echr.client import HudocClient, HudocError
+from lr_echr.mapping import CREDIT, SOURCE_KEY, map_record
+from lr_echr.query import (
+    COLLECTIONS,
+    HUDOC_RESULTS_URL,
+    HUDOC_TEXT_URL,
+    LANGUAGE_CODES,
+    HudocQuery,
+    build_params,
+    build_query,
+)
+from lr_echr.records import HudocRecord
+from lr_echr.text import html_to_text
+
+__all__ = [
+    "COLLECTIONS",
+    "COMMISSION_NAMES",
+    "COURT_NAMES",
+    "CREDIT",
+    "HUDOC_RESULTS_URL",
+    "HUDOC_TEXT_URL",
+    "LANGUAGE_CODES",
+    "SOURCE_KEY",
+    "CaseName",
+    "HudocClient",
+    "HudocError",
+    "HudocQuery",
+    "HudocRecord",
+    "article_label",
+    "build_params",
+    "build_query",
+    "case_name",
+    "format_application_numbers",
+    "format_citation",
+    "format_date",
+    "html_to_text",
+    "map_record",
+    "respondent_name",
+    "title_case_name",
+]

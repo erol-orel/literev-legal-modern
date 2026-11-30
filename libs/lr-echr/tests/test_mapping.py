@@ -1,0 +1,389 @@
+# The tests quote French court texts verbatim (typographic apostrophes).
+# ruff: noqa: RUF001
+"""Tests for mapping HUDOC records to the case-law document schema."""
+
+from __future__ import annotations
+
+import dataclasses
+
+from typing import Any, Callable
+
+import pytest
+
+from lr_echr.mapping import (
+    CREDIT,
+    conclusion_keywords,
+    conclusion_outcomes,
+    first_sentence,
+    fit_items,
+    map_record,
+    split_conclusion,
+    subject_line,
+)
+from lr_echr.records import HudocRecord
+from lr_echr.text import html_to_text
+
+# Fields read by ``lr_search.collectors`` plus the optional contract fields
+# (docs/legal-research.md, "Case-law indexes").
+CONTRACT_FIELDS = {
+    "record_key",
+    "document_text",
+    "document",
+    "collector_name",
+    "decision_date",
+    "decision_type",
+    "procedure_type",
+    "descriptors",
+    "standards",
+    "result",
+    "summary",
+    "language",
+    "court",
+    "canton",
+    "citation",
+    "url",
+    "title",
+}
+
+ROUX_CONCLUSION = (
+    "Violation de l'article 3 - Interdiction de la torture (Article 3 - "
+    "Traitement dégradant;Traitement inhumain) (Volet matériel);Violation de "
+    "l'article 3 - Interdiction de la torture (Article 3 - Enquête effective) "
+    "(Volet procédural)"
+)
+ALONSO_CONCLUSION = (
+    "Remainder inadmissible (Art. 35) Admissibility criteria;(Art. 35-3-a) "
+    "Ratione materiae;Violation of Article 11 - Freedom of assembly and "
+    "association (Article 11 - Positive obligations;Article 11-1 - Freedom of "
+    "association;Freedom of peaceful assembly);Non-pecuniary damage - award "
+    "(Article 41 - Non-pecuniary damage;Just satisfaction)"
+)
+
+
+def mapped(
+    records: dict[str, HudocRecord],
+    load_html: Callable[[str], str],
+    itemid: str,
+    fixture: str,
+) -> dict[str, Any]:
+    text = html_to_text(load_html(fixture))
+    document = map_record(records[itemid], text)
+    assert document is not None
+    return document
+
+
+def test_swiss_article_5_judgment_in_french(
+    records: dict[str, HudocRecord], load_html: Callable[[str], str]
+) -> None:
+    document = mapped(
+        records, load_html, "001-231077", "001-231077_il2_fre.html"
+    )
+    assert CONTRACT_FIELDS <= set(document)
+    assert document["document_text"].startswith("TROISIÈME SECTION")
+    assert {
+        key: value for key, value in document.items() if key != "document_text"
+    } == {
+        "record_key": "001-231077",
+        "document": "",
+        "collector_name": "echr",
+        "decision_date": "2024-02-20",
+        "decision_type": "36609/16",
+        "procedure_type": "Arrêt (Chambre)",
+        "descriptors": (
+            "Interdiction de la torture; Traitement dégradant; Traitement "
+            "inhumain; Droit à la liberté et à la sûreté; Privation de "
+            "liberté; Arrestation ou détention régulières; Aliéné; Contrôle "
+            "à bref délai"
+        ),
+        "standards": "art. 3 CEDH; art. 5 § 1 let. e CEDH; art. 5 § 4 CEDH",
+        "result": (
+            "Violation de l'article 3 - Interdiction de la torture; Violation "
+            "de l'article 5 - Droit à la liberté et à la sûreté"
+        ),
+        "summary": (
+            "Violation de l'article 3 - Interdiction de la torture (Article 3 "
+            "- Traitement dégradant; Traitement inhumain) (Volet matériel); "
+            "Violation de l'article 5 - Droit à la liberté et à la sûreté "
+            "(Article 5-1 - Privation de liberté; Arrestation ou détention "
+            "régulières; Article 5-1-e - Aliéné); Violation de l'article 5 - "
+            "Droit à la liberté et à la sûreté (Article 5-4 - Contrôle à bref "
+            "délai)"
+        ),
+        "language": "fr",
+        "court": "Cour européenne des droits de l'homme",
+        "canton": "",
+        "citation": "I.L. c. Suisse (n° 2), n° 36609/16, 20 février 2024",
+        "url": "https://hudoc.echr.coe.int/fre?i=001-231077",
+        "title": (
+            "L’affaire concerne la régularité de la détention du requérant "
+            "dans le cadre d’une mesure thérapeutique institutionnelle qui "
+            "avait été prononcée à son égard, les conditions dans lesquelles "
+            "s’est déroulée cette détention, et la durée de l’examen de la "
+            "demande de mise en liberté formée par l’intéressé."
+        ),
+        "ecli": "ECLI:CE:ECHR:2024:0220JUD003660916",
+        "importance": 4,
+        "articles": ["3", "5", "5-1", "5-1-e", "5-4"],
+        "application_numbers": ["36609/16"],
+        "respondents": ["CHE"],
+        "credit": CREDIT,
+    }
+
+
+def test_english_committee_judgment(
+    records: dict[str, HudocRecord], load_html: Callable[[str], str]
+) -> None:
+    document = mapped(
+        records, load_html, "001-253455", "001-253455_roux_eng.html"
+    )
+    assert document["language"] == "en"
+    assert document["court"] == "European Court of Human Rights"
+    assert document["procedure_type"] == "Judgment (Committee)"
+    assert document["citation"] == (
+        "Roux v. Switzerland, no. 45008/22, 12 November 2026"
+    )
+    assert document["url"] == "https://hudoc.echr.coe.int/eng?i=001-253455"
+    assert document["title"] == (
+        "The applicant alleges that he was subjected to ill-treatment by the "
+        "police and that the investigation into his allegations failed to "
+        "comply with Article 3 of the Convention."
+    )
+    assert document["result"] == (
+        "Violation of Article 3 - Prohibition of torture"
+    )
+    assert document["descriptors"] == (
+        "Prohibition of torture; Degrading treatment; Inhuman treatment; "
+        "Effective investigation"
+    )
+    assert document["standards"] == "Art. 3 ECHR"
+
+
+def test_several_applications(
+    records: dict[str, HudocRecord], load_html: Callable[[str], str]
+) -> None:
+    document = mapped(
+        records,
+        load_html,
+        "001-253228",
+        "001-253228_alonso_radesca_eng.html",
+    )
+    assert document["decision_type"] == "38204/19, 30379/21, 30786/21"
+    assert document["application_numbers"] == [
+        "38204/19",
+        "30379/21",
+        "30786/21",
+    ]
+    assert document["citation"] == (
+        "Alonso Radesca and Others v. Switzerland, nos. 38204/19 and "
+        "2 others, 5 November 2026"
+    )
+    assert document["standards"] == (
+        "Art. 35 § 3 (a) ECHR; Art. 11 § 1 ECHR; Art. 11 § 2 ECHR; "
+        "Art. 41 ECHR"
+    )
+    assert document["result"] == (
+        "Remainder inadmissible; Violation of Article 11 - Freedom of "
+        "assembly and association; Non-pecuniary damage - award"
+    )
+
+
+def test_court_decision_uses_the_complaint_as_title(
+    records: dict[str, HudocRecord], load_html: Callable[[str], str]
+) -> None:
+    document = mapped(
+        records, load_html, "001-177720", "001-177720_clavien_fre.html"
+    )
+    assert document["procedure_type"] == "Décision (Chambre)"
+    assert document["citation"] == (
+        "Clavien c. Suisse (déc.), n° 16730/15, 12 septembre 2017"
+    )
+    assert document["result"] == "Irrecevable"
+    assert document["title"].startswith(
+        "Invoquant l’article 6 § 1 de la Convention, le requérant se plaint "
+        "d’avoir été privé de son droit d’accès à un tribunal"
+    )
+    assert len(document["title"]) <= 300
+    assert document["title"].endswith("…")
+
+
+def test_commission_decision(
+    records: dict[str, HudocRecord], load_html: Callable[[str], str]
+) -> None:
+    document = mapped(
+        records, load_html, "001-24341", "001-24341_ps_commission_fre.html"
+    )
+    assert document["court"] == "Commission européenne des droits de l'homme"
+    assert document["procedure_type"] == "Décision de la Commission"
+    assert document["citation"] == (
+        "P.S. c. Suisse, n° 12425/86, décision de la Commission du "
+        "2 avril 1990"
+    )
+    # No summary paragraph: the outcome serves as title.
+    assert document["title"] == "Recevable"
+    assert document["decision_date"] == "1990-04-02"
+
+
+def test_grand_chamber_judgment_without_text_summary(
+    records: dict[str, HudocRecord],
+) -> None:
+    document = map_record(records["001-99817"], "JUDGMENT\n\nThe facts.")
+    assert document is not None
+    assert document["procedure_type"] == "Judgment (Grand Chamber)"
+    assert document["citation"] == (
+        "Neulinger and Shuruk v. Switzerland [GC], no. 41615/07, 6 July 2010"
+    )
+    assert document["importance"] == 1
+    assert document["summary"] == (
+        "Violation of Art. 8 (in case of enforcement of the Federal Court's "
+        "judgment)"
+    )
+    assert document["title"] == "Violation of Art. 8"
+
+
+def test_document_without_text_is_not_mapped(
+    records: dict[str, HudocRecord],
+) -> None:
+    # 001-253732 (Roux c. Suisse) had no published text when recorded.
+    assert map_record(records["001-253732"], "") is None
+    assert map_record(records["001-253732"], " \n\n ") is None
+
+
+def test_title_falls_back_to_the_case_name(
+    records: dict[str, HudocRecord],
+) -> None:
+    record = dataclasses.replace(records["001-253455"], conclusion="")
+    document = map_record(record, "Some text.")
+    assert document is not None
+    assert document["title"] == "Roux v. Switzerland"
+    assert document["result"] == ""
+    assert document["summary"] == ""
+    assert document["descriptors"] == ""
+
+
+def test_collector_name_and_missing_date(
+    records: dict[str, HudocRecord],
+) -> None:
+    record = dataclasses.replace(records["001-253455"], decision_date=None)
+    document = map_record(record, "Text.", collector_name="echr_test")
+    assert document is not None
+    assert document["collector_name"] == "echr_test"
+    assert document["decision_date"] is None
+
+
+def test_fields_fit_the_document_model_columns(
+    records: dict[str, HudocRecord],
+) -> None:
+    record = dataclasses.replace(
+        records["001-253228"],
+        application_numbers=tuple(f"{n}/20" for n in range(10000, 10060)),
+        articles=tuple(f"{n}-1-a" for n in range(1, 60)),
+        conclusion=";".join(
+            f"Violation of Article {n} - Right" for n in range(60)
+        ),
+    )
+    document = map_record(record, "Text.")
+    assert document is not None
+    assert len(document["decision_type"]) <= 256
+    assert document["decision_type"].endswith(", …")
+    assert len(document["result"]) <= 256
+    assert len(document["standards"]) <= 512
+    assert len(document["procedure_type"]) <= 256
+    assert len(document["record_key"]) <= 256
+
+
+# -- helpers ----------------------------------------------------------------
+
+
+def test_split_conclusion_respects_brackets() -> None:
+    assert split_conclusion(ROUX_CONCLUSION) == [
+        "Violation de l'article 3 - Interdiction de la torture (Article 3 - "
+        "Traitement dégradant; Traitement inhumain) (Volet matériel)",
+        "Violation de l'article 3 - Interdiction de la torture (Article 3 - "
+        "Enquête effective) (Volet procédural)",
+    ]
+    assert split_conclusion(ALONSO_CONCLUSION)[0] == (
+        "Remainder inadmissible (Art. 35) Admissibility criteria "
+        "(Art. 35-3-a) Ratione materiae"
+    )
+    assert split_conclusion("irrecevable") == ["Irrecevable"]
+    # HUDOC thesaurus qualifiers are dropped.
+    assert split_conclusion(
+        "No violation of Article 10 - Freedom of expression -{General} "
+        "(Article 10-1 - Freedom of expression -{General})"
+    ) == [
+        "No violation of Article 10 - Freedom of expression "
+        "(Article 10-1 - Freedom of expression)"
+    ]
+    assert split_conclusion(
+        "Violation de l'article 10 - Liberté d'expression-{général}"
+    ) == ["Violation de l'article 10 - Liberté d'expression"]
+    assert split_conclusion("") == []
+    assert split_conclusion("Partly admissible;;Partly inadmissible") == [
+        "Partly admissible",
+        "Partly inadmissible",
+    ]
+
+
+def test_conclusion_outcomes_and_keywords() -> None:
+    items = split_conclusion(ALONSO_CONCLUSION)
+    assert conclusion_outcomes(items) == [
+        "Remainder inadmissible",
+        "Violation of Article 11 - Freedom of assembly and association",
+        "Non-pecuniary damage - award",
+    ]
+    assert conclusion_keywords(items) == [
+        "Freedom of assembly and association",
+        "Positive obligations",
+        "Freedom of association",
+        "Freedom of peaceful assembly",
+        "Non-pecuniary damage",
+        "Just satisfaction",
+    ]
+    assert conclusion_outcomes(["(only details)"]) == ["only details"]
+
+
+@pytest.mark.parametrize(
+    "paragraph, expected",
+    [
+        (
+            "The case concerns no. 12345/19. It was lodged by Mr. X.",
+            "The case concerns no. 12345/19.",
+        ),
+        (
+            "La requête concerne M. X. et la détention. Elle a été jugée.",
+            "La requête concerne M. X. et la détention.",
+        ),
+        (
+            "Le requérant se plaint « d’un traitement inhumain. » Il invoque",
+            "Le requérant se plaint « d’un traitement inhumain. »",
+        ),
+        ("No full stop at all", "No full stop at all"),
+    ],
+)
+def test_first_sentence(paragraph: str, expected: str) -> None:
+    assert first_sentence(paragraph) == expected
+
+
+def test_first_sentence_is_shortened() -> None:
+    sentence = first_sentence("word " * 200, limit=40)
+    assert len(sentence) <= 40
+    assert sentence.endswith("word…")
+
+
+def test_subject_line_from_summary_page() -> None:
+    text = (
+        "SUMMARY[1]\n\nJudgment delivered by a Chamber\n\n"
+        "Switzerland – criminal sanction on heirs for tax evasion. More.\n\n"
+        "I. ARTICLE 6 § 2"
+    )
+    assert subject_line(text) == (
+        "Switzerland – criminal sanction on heirs for tax evasion."
+    )
+    assert subject_line("EN FAIT\n\n1. Le requérant est né en 1950.") == ""
+
+
+def test_fit_items() -> None:
+    assert fit_items(["a", "b"], 10) == "a; b"
+    assert fit_items(["aaaa", "bbbb", "cccc"], 12) == "aaaa; …"
+    assert fit_items(["word " * 10], 12) == "word word…"
+    assert fit_items([], 5) == ""

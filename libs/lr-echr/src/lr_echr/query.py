@@ -1,0 +1,212 @@
+"""Build HUDOC search queries.
+
+HUDOC (https://hudoc.echr.coe.int) answers ``GET /app/query/results`` with a
+JSON page of metadata rows. The request takes a query in HUDOC's own syntax
+(``field="value"`` clauses joined with ``AND`` / ``OR`` / ``NOT``), the list of
+columns to return (``select``), a mandatory ``sort`` (the endpoint answers 404
+without it) and ``start`` / ``length`` for paging::
+
+    {"resultcount": 1426,
+     "results": [{"columns": {"itemid": "001-253455", ...}}, ...]}
+
+The filters below were checked against the live API (2026): ``respondent``
+holds ISO 3166 alpha-3 codes, ``documentcollectionid2`` the collection and
+formation (``JUDGMENTS``, ``DECISIONS``, ``GRANDCHAMBER``, ``CHAMBER``,
+``COMMITTEE``, ...), ``languageisocode`` the document language (``FRE``,
+``ENG``), ``kpdate`` the date of the judgment or decision, and ``article="5"``
+matches Article 5 and every paragraph of it (``5-1``, ``5-1-c``, ...).
+"""
+
+from __future__ import annotations
+
+import datetime
+import re
+
+from dataclasses import dataclass
+
+HUDOC_RESULTS_URL = "https://hudoc.echr.coe.int/app/query/results"
+HUDOC_TEXT_URL = "https://hudoc.echr.coe.int/app/conversion/docx/html/body"
+
+# HUDOC language codes this package maps, and the app's language codes.
+LANGUAGE_CODES: dict[str, str] = {"FRE": "fr", "ENG": "en"}
+
+# Collections and formations accepted as ``documentcollectionid2`` filters.
+COLLECTIONS: frozenset[str] = frozenset(
+    {
+        "JUDGMENTS",
+        "DECISIONS",
+        "GRANDCHAMBER",
+        "CHAMBER",
+        "COMMITTEE",
+        "ADMISSIBILITY",
+        "ADMISSIBILITYCOM",
+        "DECCOMMISSION",
+    }
+)
+
+# Metadata columns requested for every record (see ``records.HudocRecord``).
+SELECT_COLUMNS: tuple[str, ...] = (
+    "itemid",
+    "docname",
+    "appno",
+    "doctype",
+    "doctypebranch",
+    "documentcollectionid2",
+    "kpdate",
+    "judgementdate",
+    "decisiondate",
+    "languageisocode",
+    "respondent",
+    "importance",
+    "conclusion",
+    "article",
+    "ecli",
+    "separateopinion",
+    "isplaceholder",
+)
+
+# Newest first. Verified stable across pages; the client still de-duplicates.
+DEFAULT_SORT = "kpdate Descending"
+
+# Excludes press releases and the legacy Commission report collections, as the
+# HUDOC web interface does.
+_BASE_CLAUSE = (
+    "contentsitename:ECHR AND "
+    "(NOT (doctype=PR OR doctype=HFCOMOLD OR doctype=HECOMOLD))"
+)
+_RESPONDENT_RE = re.compile(r"^[A-Z]{3}$")
+_ARTICLE_RE = re.compile(r"^(?:P\d+-)?\d+(?:-[0-9a-z]+)*$")
+
+
+@dataclass(frozen=True, slots=True)
+class HudocQuery:
+    """Filters for a HUDOC search.
+
+    Parameters
+    ----------
+    respondents
+        Respondent states as ISO alpha-3 codes (``CHE`` for Switzerland).
+    collections
+        Collections or formations to include (any of :data:`COLLECTIONS`).
+        ``JUDGMENTS`` and ``DECISIONS`` cover every formation; Commission
+        decisions (before November 1998) are part of ``DECISIONS``.
+    languages
+        HUDOC language codes (keys of :data:`LANGUAGE_CODES`).
+    since, until
+        Inclusive bounds on the judgment / decision date.
+    articles
+        Convention articles in HUDOC notation (``5``, ``5-5``, ``P1-1``);
+        a document matches when it concerns any of them.
+    """
+
+    respondents: tuple[str, ...] = ("CHE",)
+    collections: tuple[str, ...] = ("JUDGMENTS", "DECISIONS")
+    languages: tuple[str, ...] = ("FRE", "ENG")
+    since: datetime.date | None = None
+    until: datetime.date | None = None
+    articles: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        for respondent in self.respondents:
+            if not _RESPONDENT_RE.match(respondent):
+                raise ValueError(
+                    f"Invalid respondent state {respondent!r}: expected an "
+                    "ISO 3166 alpha-3 code such as 'CHE'."
+                )
+        for collection in self.collections:
+            if collection not in COLLECTIONS:
+                raise ValueError(
+                    f"Unknown HUDOC collection {collection!r}; expected one "
+                    f"of {', '.join(sorted(COLLECTIONS))}."
+                )
+        for language in self.languages:
+            if language not in LANGUAGE_CODES:
+                raise ValueError(
+                    f"Unsupported HUDOC language {language!r}; expected one "
+                    f"of {', '.join(LANGUAGE_CODES)}."
+                )
+        for article in self.articles:
+            if not _ARTICLE_RE.match(article):
+                raise ValueError(
+                    f"Invalid Convention article {article!r}: use HUDOC "
+                    "notation such as '5', '5-5' or 'P1-1'."
+                )
+        if not self.collections:
+            raise ValueError("At least one HUDOC collection is required.")
+        if not self.languages:
+            raise ValueError("At least one HUDOC language is required.")
+        if self.since and self.until and self.since > self.until:
+            raise ValueError("'since' must not be after 'until'.")
+
+
+def _or_clause(field: str, values: tuple[str, ...]) -> str:
+    return "(" + " OR ".join(f'({field}="{value}")' for value in values) + ")"
+
+
+def _date_value(day: datetime.date) -> str:
+    return f"{day.isoformat()}T00:00:00.0Z"
+
+
+def build_query(query: HudocQuery) -> str:
+    """Return the HUDOC query string for ``query``.
+
+    Parameters
+    ----------
+    query
+        The filters to apply.
+
+    Returns
+    -------
+    str
+        A query such as ``contentsitename:ECHR AND (...) AND
+        ((respondent="CHE")) AND ((languageisocode="FRE") OR ...)``.
+    """
+    clauses = [_BASE_CLAUSE]
+    if query.respondents:
+        clauses.append(_or_clause("respondent", query.respondents))
+    clauses.append(_or_clause("documentcollectionid2", query.collections))
+    clauses.append(_or_clause("languageisocode", query.languages))
+    if query.since or query.until:
+        bounds = []
+        if query.since:
+            bounds.append(f'kpdate>="{_date_value(query.since)}"')
+        if query.until:
+            bounds.append(f'kpdate<="{_date_value(query.until)}"')
+        clauses.append("(" + " AND ".join(bounds) + ")")
+    if query.articles:
+        clauses.append(_or_clause("article", query.articles))
+    return " AND ".join(clauses)
+
+
+def build_params(
+    query: HudocQuery,
+    *,
+    start: int = 0,
+    length: int = 500,
+    sort: str = DEFAULT_SORT,
+) -> dict[str, str]:
+    """Return the request parameters for one page of results.
+
+    Parameters
+    ----------
+    query
+        The filters to apply.
+    start
+        Zero-based offset of the first row.
+    length
+        Number of rows in the page.
+    sort
+        HUDOC sort expression; the endpoint requires one.
+
+    Returns
+    -------
+    dict[str, str]
+        Parameters for ``GET`` :data:`HUDOC_RESULTS_URL`.
+    """
+    return {
+        "query": build_query(query),
+        "select": ",".join(SELECT_COLUMNS),
+        "sort": sort,
+        "start": str(start),
+        "length": str(length),
+    }
