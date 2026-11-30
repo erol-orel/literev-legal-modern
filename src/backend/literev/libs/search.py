@@ -8,62 +8,22 @@ from django.contrib.auth.models import User
 from django.utils import timezone
 
 from literev.libs.parsing import process_search_query
+from literev.libs.sources import SOURCES
 from literev.libs.utils import get_number_documents
 from literev.models import Project
 
-SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = (
-    ("chambre_administrative", "Chambre Administrative"),
-    ("chambre_penale", "Chambre Penale"),
-    ("chambre_civile", "Chambre Civile"),
-    # Swiss federal courts, populated via `manage.py import_entscheidsuche`.
-    ("bundesgericht", "Tribunal fédéral (Bundesgericht)"),
-    ("atf", "Tribunal fédéral — arrêts principaux (ATF)"),
-    ("bundesverwaltungsgericht", "Tribunal administratif fédéral"),
-    ("bundesstrafgericht", "Tribunal pénal fédéral"),
-    ("bundespatentgericht", "Tribunal fédéral des brevets"),
-    # Cantonal courts (Romandie / bilingual), keyed by the lower-cased
-    # entscheidsuche `hierarchy[1]` code and imported the same way. See
-    # `entscheidsuche.CANTONAL_SPIDERS` for the spider -> source-key mapping.
-    ("vd_tc", "Vaud — Tribunal cantonal"),
-    ("fr_tc", "Fribourg — Tribunal cantonal"),
-    ("ne_tc", "Neuchâtel — Tribunal cantonal"),
-    ("ju_tc", "Jura — Tribunal cantonal"),
-    ("vs_tc", "Valais — Tribunal cantonal"),
-    ("vs_bzg", "Valais — Tribunaux de district"),
-    ("ge_tapi", "Genève — Tribunal administratif de première instance"),
-    ("ge_tp", "Genève — Tribunal pénal"),
-    ("be_vg", "Berne — Tribunal administratif"),
+SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = tuple(
+    (source.key, source.label) for source in SOURCES
 )
 SEARCH_SOURCE_VALUES = {value for value, _label in SEARCH_SOURCE_OPTIONS}
 
 # Sources eligible for the section-based ``CustomRagAnswersGenerator``, whose
 # per-source Chroma collection carries ``section`` metadata (Majeure /
 # Mineure-Faits / Mineure-Subsommation / Conclusion). The Geneva chambers
-# always ship section embeddings; the federal sources join transparently once
-# their section embeddings are built and otherwise fall back to the generic RAG
+# always ship section embeddings; other sources join transparently once their
+# section embeddings are built and otherwise fall back to the generic RAG
 # manager (see ``literev.libs.chroma_utils.has_section_collection``).
-SECTION_SOURCES = {
-    "chambre_administrative",
-    "chambre_penale",
-    "chambre_civile",
-    "bundesgericht",
-    "atf",
-    "bundesverwaltungsgericht",
-    "bundesstrafgericht",
-    "bundespatentgericht",
-    # Cantonal courts — eligible for section RAG once their section embeddings
-    # are built; until then they use the generic RAG manager (graceful
-    # fallback), so they are searchable immediately after import.
-    "vd_tc",
-    "fr_tc",
-    "ne_tc",
-    "ju_tc",
-    "vs_tc",
-    "vs_bzg",
-    "ge_tapi",
-    "ge_tp",
-    "be_vg",
-}
+SECTION_SOURCES = {source.key for source in SOURCES if source.section_rag}
 
 
 class SearchPayload(TypedDict):
@@ -89,10 +49,19 @@ class SearchPreview(TypedDict):
 
 
 def get_search_source_options() -> list[dict[str, str]]:
-    """Return the supported jurisprudence source options."""
+    """Return the supported jurisprudence source options.
+
+    Each option carries the court ``level`` and ``canton`` so the UI can group
+    the list.
+    """
     return [
-        {"value": value, "label": label}
-        for value, label in SEARCH_SOURCE_OPTIONS
+        {
+            "value": source.key,
+            "label": source.label,
+            "level": source.level,
+            "canton": source.canton,
+        }
+        for source in SOURCES
     ]
 
 

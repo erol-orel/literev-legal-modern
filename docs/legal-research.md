@@ -1,0 +1,307 @@
+# Legal research assistant
+
+A lawyer types a question in plain language, for example « éventuelle
+indemnisation d'une prostituée qui a fait 4,5 mois de détention préventive »,
+and gets back a research memo: the short answer, the legal issues, the statutes
+with their text, the relevant decisions of the Federal Supreme Court, the
+cantonal courts and the European Court of Human Rights, the amounts courts
+award, the arguments on both sides, the procedure and deadlines, and a
+preparation checklist for the hearing. Every statement in the memo points to a
+statute article or a decision that the lawyer can open in one click.
+
+Unlike the project workflow (boolean query → clustering → refinement → RAG over
+a selected set), the research assistant needs no setup: it plans its own
+searches across all sources. A memo can be handed off to a project for a deeper,
+document-by-document review.
+
+This document is the contract between the pieces that build it. Field names,
+endpoint paths and JSON keys below are binding; change them here first.
+
+## Pieces and ownership
+
+| Piece              | Location                                                             | Responsibility                                                     |
+| ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Source registry    | `src/backend/literev/libs/sources.py`                                | One `SourceInfo` per case-law index: label, level, canton          |
+| Cantonal courts    | `literev/libs/entscheidsuche.py`, `import_entscheidsuche`            | All cantonal courts on entscheidsuche.ch, registered as sources    |
+| ECHR               | `libs/lr-echr/`, `manage.py import_echr`                             | HUDOC judgments and decisions into the `echr` case-law index       |
+| Statutes           | `libs/lr-fedlex/`, `manage.py import_fedlex`                         | Federal acts from Fedlex, one ES document per article and language |
+| Research engine    | `libs/lr-research/`                                                  | Framework-free pipeline: plan, retrieve, read, write, verify       |
+| Django integration | `literev/libs/research/`, `literev/api/research.py`, `LegalResearch` | Adapters for the ports, model, Celery task, REST API, Word export  |
+| Frontend           | `src/frontend/src/pages/research-*.tsx`, `components/research/`      | Question composer, progress, memo, sources, history                |
+
+Shared types and ports live in `lr_contracts.research`: `CaseLawHit`,
+`StatuteArticle`, `StatuteParagraph`, `CaseLawSearchPort`, `StatutePort`,
+`LLMPort`. The engine depends only on those ports.
+
+## Data
+
+### Case-law indexes
+
+One Elasticsearch index per source; the index name is the source key from
+`literev.libs.sources.SOURCES`. Every importer writes documents with the
+existing fields read by `lr_search.collectors`:
+
+`record_key`, `document_text`, `document`, `collector_name`, `decision_date`,
+`decision_type`, `procedure_type`, `descriptors`, `standards`, `result`,
+`summary`, `language`.
+
+Importers should also set these optional fields when the source provides them
+(the research assistant displays them and falls back gracefully when absent):
+
+| Field      | Example                                                                      | Meaning                         |
+| ---------- | ---------------------------------------------------------------------------- | ------------------------------- |
+| `court`    | `Tribunal fédéral`                                                           | Court name as shown to users    |
+| `canton`   | `GE`, `CH`, empty for international courts                                   | Jurisdiction                    |
+| `citation` | `6B_1234/2020`, `ATF 147 IV 73`, `CEDH, X c. Suisse, n° 12345/19, 12.1.2021` | How a lawyer cites the decision |
+| `url`      | `https://entscheidsuche.ch/docs/...html`                                     | Public link to the original     |
+| `title`    | short subject line                                                           | Displayed under the citation    |
+
+The ECHR source key is `echr` (level `international`, canton empty).
+
+### Statute index `fedlex_articles`
+
+One document per article per language. Document id: `{sr}:{lang}:{article}` (for
+example `312.0:fr:429`).
+
+| Field          | Type    | Example                                                                                     |
+| -------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `sr`           | keyword | `312.0`                                                                                     |
+| `act_abbr`     | keyword | `CPP` (abbreviation in `lang`)                                                              |
+| `act_abbrs`    | keyword | `["CPP", "StPO"]` (all languages, for lookup)                                               |
+| `act_title`    | text    | `Code de procédure pénale suisse`                                                           |
+| `lang`         | keyword | `fr`, `de`, `it`                                                                            |
+| `article`      | keyword | `429`, `5a`                                                                                 |
+| `article_sort` | integer | `429` (numeric part, for ordering)                                                          |
+| `heading`      | text    | `Prétentions`                                                                               |
+| `text`         | text    | full article text, paragraphs separated by newlines                                         |
+| `paragraphs`   | object  | `[{"number": "1", "text": "...", "letters": [["a", "..."]]}]`                               |
+| `section_path` | text    | `["Titre 10 Frais de procédure, indemnités et réparation du tort moral", "Chapitre 3 ..."]` |
+| `url`          | keyword | Fedlex URL of the act with the article anchor                                               |
+| `version_date` | keyword | date of the consolidated version                                                            |
+
+`lr_fedlex` also provides `parse_reference("art. 429 al. 1 let. c CPP")` →
+`(act="CPP", article="429", paragraph="1", letter="c")`, recognising French,
+German and Italian forms (`Art. 429 Abs. 1 lit. c StPO`,
+`art. 429 cpv. 1 lett. c CPP`) and the common act abbreviations (CPP/StPO,
+CP/StGB, CC/ZGB, CO/OR, Cst./BV, LTF/BGG, CEDH/EMRK/CEDU, LP/SchKG, LAVI/OHG,
+LEI/AIG, …) mapped to SR numbers.
+
+## Pipeline
+
+`lr_research.run_research(question, ports, options, on_progress)` runs these
+stages and reports progress through the callback
+(`on_progress(stage: str, percent: int, message: str)`):
+
+| Stage       | Percent | What happens                                                                                                                                                                                                |
+| ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues; for each issue the candidate legal bases (article references) and keyword search queries in French, German and Italian.  |
+| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate.                                                                                             |
+| `case_law`  | 30–55   | Run each query through `CaseLawSearchPort.search` in each language; merge by `(source, record_key)`; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court. |
+| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the matched passages and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                  |
+| `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
+| `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
+
+The engine must never invent a source: anything the LLM cites that was not
+retrieved is dropped and reported in `verification.warnings`. When the corpus
+has nothing relevant for an issue, the memo says so instead of answering from
+the model's memory.
+
+## REST API
+
+All endpoints require authentication; a research belongs to its creator and only
+its creator can read or delete it.
+
+| Method | Path                                                 | Body / query                                                                | Response                                 |
+| ------ | ---------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------- |
+| POST   | `/api/project/research/`                             | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int}` | `201` research object (status `pending`) |
+| GET    | `/api/project/research/`                             | —                                                                           | list of research summaries, newest first |
+| GET    | `/api/project/research/<id>/`                        | —                                                                           | research object                          |
+| DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                    |
+| GET    | `/api/project/research/<id>/report.docx/`            | —                                                                           | Word memo                                |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                          |
+| GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                 |
+
+`parent` makes the new research a follow-up: the engine receives the parent's
+question and memo summary as context.
+
+Research summary (list items):
+
+```json
+{
+  "id": 12,
+  "question": "...",
+  "title": "Indemnisation pour 4,5 mois de détention provisoire",
+  "status": "completed",
+  "created_at": "2026-11-30T10:00:00Z",
+  "parent": null
+}
+```
+
+Research object:
+
+```json
+{
+  "id": 12,
+  "question": "...",
+  "title": "...",
+  "status": "pending | running | completed | failed",
+  "stage": "planning | statutes | case_law | reading | writing | verifying | done",
+  "progress": 0,
+  "message": "Recherche de jurisprudence (fr, de, it)…",
+  "error": "",
+  "parent": null,
+  "options": { "sources": [], "languages": [] },
+  "created_at": "...",
+  "updated_at": "...",
+  "result": null
+}
+```
+
+Decision object:
+
+```json
+{
+  "source": "bundesgericht",
+  "record_key": "CH_BGer_006_6B-1234-2020_2021-03-01",
+  "court": "Tribunal fédéral",
+  "level": "federal",
+  "canton": "CH",
+  "citation": "6B_1234/2020",
+  "decision_date": "2021-03-01",
+  "language": "fr",
+  "title": "...",
+  "url": "https://...",
+  "text": "full text"
+}
+```
+
+## Memo (`result`)
+
+Text fields are Markdown. Inline citations use `[L1]` for statutes and `[S1]`
+for decisions; the frontend turns them into links to the corresponding item.
+
+```json
+{
+  "language": "fr",
+  "title": "Indemnisation pour 4,5 mois de détention provisoire",
+  "short_answer": "Markdown, 3–8 sentences, with [L1]/[S1] citations.",
+  "facts": {
+    "summary": "Facts as understood from the question.",
+    "assumptions": ["Assumption the analysis relies on"],
+    "missing_facts": [
+      "Fact the lawyer must establish, e.g. how the proceedings ended"
+    ]
+  },
+  "issues": [
+    {
+      "id": "I1",
+      "question": "Droit à une indemnité pour la détention subie",
+      "analysis": "Markdown with citations",
+      "conclusion": "Markdown",
+      "confidence": "high | medium | low",
+      "citations": ["L1", "S2"]
+    }
+  ],
+  "legal_bases": [
+    {
+      "id": "L1",
+      "label": "Art. 429 al. 1 let. c CPP",
+      "sr": "312.0",
+      "act": "CPP",
+      "article": "429",
+      "paragraph": "1",
+      "letter": "c",
+      "heading": "Prétentions",
+      "text": "Article text as stored",
+      "url": "https://www.fedlex.admin.ch/...#art_429",
+      "relevance": "Why it matters here"
+    }
+  ],
+  "case_law": [
+    {
+      "id": "S1",
+      "source": "bundesgericht",
+      "record_key": "...",
+      "court": "Tribunal fédéral",
+      "level": "federal | cantonal | international",
+      "canton": "CH",
+      "citation": "6B_1234/2020",
+      "decision_date": "2021-03-01",
+      "language": "fr",
+      "url": "https://...",
+      "holding": "What the court decided, in one or two sentences",
+      "relevance": "Why it matters for this question",
+      "pinpoint": "consid. 2.3",
+      "quote": "Verbatim excerpt",
+      "quote_verified": true,
+      "amounts": [
+        {
+          "amount": 200,
+          "currency": "CHF",
+          "unit": "per_day | total | percent",
+          "context": "tort moral pour détention injustifiée"
+        }
+      ]
+    }
+  ],
+  "amounts": {
+    "summary": "Markdown: the ranges courts award and how they are computed",
+    "items": [{ "label": "Tort moral", "value": "CHF …", "citations": ["S1"] }]
+  },
+  "arguments": {
+    "for": [{ "text": "Markdown", "citations": ["S1"] }],
+    "against": [{ "text": "Markdown", "citations": ["L2"] }]
+  },
+  "procedure": [
+    {
+      "step": "Requête d'indemnisation",
+      "details": "Markdown",
+      "deadline": "…",
+      "citations": ["L1"]
+    }
+  ],
+  "court_preparation": {
+    "checklist": ["…"],
+    "evidence": ["Documents to gather"],
+    "client_questions": ["Questions to ask the client"],
+    "pleading_outline": ["Outline of the oral argument"]
+  },
+  "risks": ["Markdown"],
+  "follow_up_questions": ["Suggested next questions"],
+  "verification": {
+    "citations_total": 14,
+    "citations_verified": 14,
+    "quotes_total": 6,
+    "quotes_verified": 5,
+    "unsupported_statements": ["Sentence that cites no source"],
+    "warnings": ["Dropped citation S9: not among the retrieved decisions"]
+  },
+  "search_trace": {
+    "queries": [
+      {
+        "language": "fr",
+        "query": "indemnité détention provisoire injustifiée tort moral"
+      }
+    ],
+    "sources_searched": ["bundesgericht", "echr", "..."],
+    "decisions_considered": 87,
+    "statutes_considered": 12
+  },
+  "disclaimer": "Short professional-use disclaimer in the memo language"
+}
+```
+
+The memo is written in the language of the question. Sources in other languages
+are cited as they are; quotes stay in their original language.
+
+## Frontend
+
+- `/research` — composer with example questions, source and language filters,
+  and the list of previous research.
+- `/research/:id` — progress while running (stages above), then the memo in
+  reading order: short answer, issues, legal bases, case law (grouped by level),
+  amounts, arguments, procedure, court preparation, risks, verification. Each
+  `[L…]`/`[S…]` marker links to its item; decisions open in the decision viewer.
+  Actions: copy, Word export, follow-up question, open the searches as a
+  project.
+- `/decision/:source/*` — full-text viewer for any case-law index document.
