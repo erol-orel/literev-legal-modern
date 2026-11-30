@@ -799,6 +799,77 @@ groups:
 
           echo "[II] Federal embeddings done for index '${IDX}'."
 
+  echr:
+    tasks:
+      import:
+        help: |
+          Import European Court of Human Rights judgments and decisions from
+          HUDOC into the echr Elasticsearch index (default: every Swiss case in
+          French and English). Re-runs overwrite; --skip-existing true only
+          fetches documents not indexed yet. See docs/echr-integration.md.
+          e.g. makim echr.import --article 5 --limit 20
+          e.g. makim echr.import --since 2026-01-01 --skip-existing true
+        env-file: .env
+        args:
+          respondent:
+            help: Respondent state(s), ISO alpha-3 codes separated by commas.
+            type: string
+            default: "CHE"
+            required: false
+          languages:
+            help: HUDOC languages separated by commas (fre, eng).
+            type: string
+            default: "fre,eng"
+            required: false
+          since:
+            help: Only documents dated on or after this ISO date (empty = all).
+            type: string
+            default: ""
+            required: false
+          until:
+            help: Only documents dated on or before this ISO date (empty = all).
+            type: string
+            default: ""
+            required: false
+          article:
+            help: Convention article(s) in HUDOC notation, e.g. 5 or 5-5,P1-1.
+            type: string
+            default: ""
+            required: false
+          limit:
+            help: Stop after N imported documents (0 = no limit).
+            type: string
+            default: "0"
+            required: false
+          skip-existing:
+            help: Skip documents already in the index (true or false).
+            type: string
+            default: "false"
+            required: false
+        run: |
+          CMD="python manage.py import_echr --respondent ${{ args.respondent }} --languages ${{ args.languages }} --limit ${{ args.limit }}"
+          if [[ -n "${{ args.since }}" ]]; then
+            CMD="$CMD --since ${{ args.since }}"
+          fi
+          if [[ -n "${{ args.until }}" ]]; then
+            CMD="$CMD --until ${{ args.until }}"
+          fi
+          if [[ -n "${{ args.article }}" ]]; then
+            CMD="$CMD --article ${{ args.article }}"
+          fi
+          if [[ "${{ args.skip_existing }}" == "true" ]]; then
+            CMD="$CMD --skip-existing"
+          fi
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            export POSTGRES_HOST=localhost
+            $CMD
+          fi
+          echo "[II] ECHR import done."
+
   containers:
     tasks:
       wait:

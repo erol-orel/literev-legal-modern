@@ -85,6 +85,15 @@ SOURCES: tuple[SourceInfo, ...] = (
     ),
     SourceInfo("ge_tp", "Genève — Tribunal pénal", "cantonal", "GE"),
     SourceInfo("be_vg", "Berne — Tribunal administratif", "cantonal", "BE"),
+    # European Court of Human Rights (and former Commission) decisions from
+    # HUDOC, in French and English, populated via `manage.py import_echr`.
+    SourceInfo(
+        "echr",
+        "Cour européenne des droits de l'homme (CourEDH)",
+        "international",
+        "",
+        section_rag=False,
+    ),
 )
 
 SOURCES_BY_KEY: dict[str, SourceInfo] = {

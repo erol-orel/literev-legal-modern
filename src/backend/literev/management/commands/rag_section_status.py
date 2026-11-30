@@ -20,6 +20,7 @@ from literev.libs.chroma_utils import (
     has_section_collection,
 )
 from literev.libs.search import SECTION_SOURCES
+from literev.libs.sources import SOURCES
 
 
 class Command(BaseCommand):
@@ -57,6 +58,15 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(line))
                 if source in CHAMBER_COLLECTION_FALLBACKS:
                     degraded_chambers.append(source)
+
+        generic_by_design = sorted(
+            source.key for source in SOURCES if not source.section_rag
+        )
+        if generic_by_design:
+            self.stdout.write(
+                "  Generic pipeline by design (no section embeddings): "
+                + ", ".join(generic_by_design)
+            )
 
         self.stdout.write("")
         if degraded_chambers:
