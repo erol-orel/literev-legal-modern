@@ -2,8 +2,20 @@
 
 ## What The System Does
 
-`literev-legal` helps users search, normalize, cluster, refine, and question French legal decisions.
-The repository now has a split application layout: `src/backend/` contains the Django application, while `src/frontend/` contains the React frontend used for the gradual hybrid migration away from Django templates. Public marketing routes plus the authenticated `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/` workflows already render through a minimal Django generic template and are routed inside React. The migrated routes now share a React-owned navbar, shell, and client-side auth guard that mirrors Django login boundaries. Application workflow templates have been retired from `src/backend/literev/templates/`, Django/allauth pages remain server-rendered, and the core reusable algorithms live in standalone libraries under repo-root `libs/` so they can be tested without importing Django.
+`literev-legal` helps users search, normalize, cluster, refine, and question
+French legal decisions. The repository now has a split application layout:
+`src/backend/` contains the Django application, while `src/frontend/` contains
+the React frontend used for the gradual hybrid migration away from Django
+templates. Public marketing routes plus the authenticated `/search/`,
+`/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`,
+`/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and
+`/rag/<project_id>/` workflows already render through a minimal Django generic
+template and are routed inside React. The migrated routes now share a
+React-owned navbar, shell, and client-side auth guard that mirrors Django login
+boundaries. Application workflow templates have been retired from
+`src/backend/literev/templates/`, Django/allauth pages remain server-rendered,
+and the core reusable algorithms live in standalone libraries under repo-root
+`libs/` so they can be tested without importing Django.
 
 ## Source Roots
 
@@ -53,9 +65,16 @@ libs/
     pyproject.toml        standalone library metadata
     src/lr_legal/         French legal sentence splitting and extraction
     tests/                package-local unit tests
+  lr-research/
+    pyproject.toml        standalone library metadata
+    src/lr_research/      legal research engine: plan, retrieve, read, write, verify
+    tests/                package-local unit tests (fake ports, no network)
 ```
 
-The repository relies on the installed Python environment to expose both the Django app package and the extracted libraries (directory/distribution names like `lr-legal`, import packages like `lr_legal`); the entrypoints do not mutate `sys.path` at runtime.
+The repository relies on the installed Python environment to expose both the
+Django app package and the extracted libraries (directory/distribution names
+like `lr-legal`, import packages like `lr_legal`); the entrypoints do not mutate
+`sys.path` at runtime.
 
 ## Dependency Direction
 
@@ -76,12 +95,16 @@ src/backend/config + src/backend/literev
 
 Rules:
 
-- Code under `libs/` must not import Django, DRF, Celery, `django.conf.settings`, or modules from `src/backend/literev/`.
+- Code under `libs/` must not import Django, DRF, Celery,
+  `django.conf.settings`, or modules from `src/backend/literev/`.
 - Django-aware, app-local helper logic belongs in `src/backend/literev/libs/`.
 - Reusable framework-free code belongs in repo-root `libs/lr-*`.
-- Compatibility wrappers may still exist in legacy modules during the cutover, but they should delegate into repo-root `libs/` rather than hosting new shared logic.
+- Compatibility wrappers may still exist in legacy modules during the cutover,
+  but they should delegate into repo-root `libs/` rather than hosting new shared
+  logic.
 
-The import-boundary check in `tests/import_boundaries/` enforces this rule in CI.
+The import-boundary check in `tests/import_boundaries/` enforces this rule in
+CI.
 
 ## Runtime Architecture
 
@@ -167,12 +190,29 @@ Question + selected corpus
   -> Django app coordinates model calls, persistence, and result presentation
 ```
 
+### 6. Legal Research Assistant
+
+```text
+Lawyer's question
+  -> lr_research plans issues, legal bases and searches (LLM port)
+  -> lr_research resolves statutes and searches case law (statute / case-law ports)
+  -> lr_research reads the best decisions, writes the memo, verifies every citation
+  -> Django app adapts the ports, runs the Celery task, stores and serves the memo
+```
+
+See [legal-research.md](legal-research.md) and `libs/lr-research/README.md`.
+
 ## Testing and CI
 
 The test split now mirrors the architecture:
 
-- `libs/lr-*/tests/`: framework-free unit suites colocated with each extracted library.
-- `src/backend/literev/tests/`: Django integration tests for views, tasks, models, and adapters.
+- `libs/lr-*/tests/`: framework-free unit suites colocated with each extracted
+  library.
+- `src/backend/literev/tests/`: Django integration tests for views, tasks,
+  models, and adapters.
 - `tests/import_boundaries/`: enforcement that `libs/` stays Django-free.
 
-The main GitHub Actions workflow now detects which `lr-*` library directories changed, runs only the affected lib suites plus the boundary checks on pull requests, and runs the full app suite when Django-side code or shared tooling changes.
+The main GitHub Actions workflow now detects which `lr-*` library directories
+changed, runs only the affected lib suites plus the boundary checks on pull
+requests, and runs the full app suite when Django-side code or shared tooling
+changes.
