@@ -14,6 +14,7 @@ from lr_contracts.research import CaseLawHit
 from .case_law import CaseLawResult
 from .i18n import t
 from .model import LEVELS, Plan, ReadDecision, StatuteEntry
+from .quantum import build_comparables
 from .references import format_label
 
 CANTONS = frozenset(
@@ -81,12 +82,24 @@ def case_law_record(decision: ReadDecision) -> dict[str, Any]:
         "pinpoint": decision.pinpoint,
         "quote": decision.quote,
         "quote_verified": decision.quote_verified,
+        "points": [
+            {
+                "rule": point.rule,
+                "quote": point.quote,
+                "pinpoint": point.pinpoint,
+                "quote_verified": True,
+            }
+            for point in decision.points
+        ],
+        "cited": list(decision.cited),
         "amounts": [
             {
                 "amount": _number(amount.amount),
                 "currency": amount.currency,
                 "unit": amount.unit,
                 "context": amount.context,
+                "days": _number(amount.days) if amount.days else None,
+                "basis": amount.basis,
             }
             for amount in decision.amounts
         ],
@@ -170,6 +183,45 @@ def search_trace(
     }
 
 
+def engine_gaps(
+    plan: Plan,
+    issue_status: dict[str, str],
+    case_law: CaseLawResult,
+) -> list[str]:
+    """What the research could not cover, stated by the engine itself."""
+    language = plan.language
+    gaps = [t("gap.cantonal_law", language)]
+    for issue in plan.issues:
+        status = issue_status.get(issue.id, "none")
+        if status == "none":
+            gaps.append(
+                t(
+                    "gap.no_decision",
+                    language,
+                    id=issue.id,
+                    question=issue.question,
+                )
+            )
+        elif status == "not_read":
+            gaps.append(
+                t(
+                    "gap.not_read",
+                    language,
+                    id=issue.id,
+                    question=issue.question,
+                )
+            )
+    if case_law.sources_without_results:
+        gaps.append(
+            t(
+                "gap.sources_without_results",
+                language,
+                sources=", ".join(case_law.sources_without_results),
+            )
+        )
+    return gaps
+
+
 def assemble_memo(
     *,
     question: str,
@@ -180,6 +232,7 @@ def assemble_memo(
     case_law: CaseLawResult,
     statutes_considered: int,
     warnings: list[str],
+    issue_status: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Build the memo dict; ``verification`` is filled by the verifying stage.
 
@@ -199,6 +252,8 @@ def assemble_memo(
         Distinct statute articles retrieved.
     warnings
         Collects warnings raised while assembling.
+    issue_status
+        Per issue: ``retained``, ``not_read`` or ``none`` (for the gaps).
 
     Returns
     -------
@@ -207,10 +262,15 @@ def assemble_memo(
     """
     language = plan.language
     facts = written["facts"]
+    gaps = list(written["gaps"])
+    for gap in engine_gaps(plan, issue_status or {}, case_law):
+        if gap not in gaps:
+            gaps.append(gap)
     return {
         "language": language,
         "title": written["title"] or plan.title or question.strip()[:120],
         "short_answer": written["short_answer"],
+        "assessment": written["assessment"],
         "facts": {
             "summary": facts["summary"] or plan.facts,
             "assumptions": facts["assumptions"] or list(plan.assumptions),
@@ -220,11 +280,16 @@ def assemble_memo(
         "issues": reconcile_issues(plan, written["issues"], warnings),
         "legal_bases": [legal_basis_record(entry) for entry in statutes],
         "case_law": [case_law_record(decision) for decision in decisions],
-        "amounts": written["amounts"],
+        "amounts": {
+            **written["amounts"],
+            "comparables": build_comparables(decisions),
+        },
         "arguments": written["arguments"],
         "procedure": written["procedure"],
         "court_preparation": written["court_preparation"],
+        "draft": written["draft"],
         "risks": written["risks"],
+        "gaps": gaps,
         "follow_up_questions": written["follow_up_questions"],
         "verification": {
             "citations_total": 0,

@@ -21,7 +21,7 @@ from .references import (
 
 logger = logging.getLogger(__name__)
 
-MAX_STATUTES = 16
+MAX_STATUTES = 28
 SEARCH_RESULTS_PER_ISSUE = 2
 STATUTE_SEARCH_SIZE = 5
 

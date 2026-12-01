@@ -14,6 +14,7 @@ from research_fixtures import (
     french_corpus,
 )
 
+from lr_research import statutes as statutes_stage
 from lr_research.case_law import Search, merge_hits
 from lr_research.llm import SchemaError, call_json
 from lr_research.model import (
@@ -23,9 +24,19 @@ from lr_research.model import (
     PlannedIssue,
     ReadDecision,
 )
-from lr_research.planning import clean_query, validate_plan
-from lr_research.quantum import aggregate_amounts, categorize
-from lr_research.statutes import check_subdivision, resolve_statutes
+from lr_research.planning import (
+    MAX_BASES_PER_ISSUE,
+    MAX_ISSUES,
+    MAX_QUERIES_PER_LANGUAGE,
+    clean_query,
+    validate_plan,
+)
+from lr_research.quantum import build_comparables, rate_groups
+from lr_research.statutes import (
+    MAX_STATUTES,
+    check_subdivision,
+    resolve_statutes,
+)
 
 
 class ScriptedLLM:
@@ -189,56 +200,266 @@ def test_resolve_statutes_dedupes_checks_and_searches() -> None:
     assert ("CPP", "429", "fr") in port.get_calls
 
 
-def test_categorize_heads_of_loss() -> None:
-    assert categorize("tort moral pour 70 jours") == "moral"
-    assert categorize("Genugtuung für Untersuchungshaft") == "moral"
-    assert categorize("perte de gain") == "material"
-    assert categorize("Erwerbsausfall") == "material"
-    assert categorize("frais de défense") == "costs"
-    assert categorize("") == "other"
+def _read(candidate: Any, identifier: str, *amounts: Amount) -> ReadDecision:
+    return ReadDecision(
+        candidate=candidate,
+        ok=True,
+        holding="",
+        relevance="",
+        relevance_level="high",
+        stance="neutral",
+        pinpoint="",
+        quote="",
+        quote_verified=False,
+        amounts=list(amounts),
+        issues=["I1"],
+        source_text="",
+        id=identifier,
+    )
 
 
-def test_aggregate_amounts_groups_and_orders() -> None:
-
+def test_comparables_never_mix_legal_bases() -> None:
     [candidate] = merge_hits(
         [Search("fr", "q", None, ("I1",), False)], [[french_corpus()[0].hit]]
     )
-
-    def decision(identifier: str, *amounts: Amount) -> ReadDecision:
-        return ReadDecision(
-            candidate=candidate,
-            ok=True,
-            holding="",
-            relevance="",
-            relevance_level="high",
-            stance="neutral",
-            pinpoint="",
-            quote="",
-            quote_verified=False,
-            amounts=list(amounts),
-            issues=["I1"],
-            source_text="",
-            id=identifier,
-        )
-
-    per_day = Amount(200, "CHF", "per_day", "tort moral", "moral")
-    groups = aggregate_amounts(
-        [
-            decision(
-                "S1",
-                per_day,
-                Amount(5000, "CHF", "total", "perte de gain", "material"),
+    decisions = [
+        _read(
+            candidate,
+            "S1",
+            Amount(
+                200,
+                "CHF",
+                "per_day",
+                "tort moral",
+                basis="art. 429 al. 1 let. c CPP",
             ),
-            decision(
-                "S2", Amount(100, "CHF", "per_day", "tort moral", "moral")
+            Amount(5000, "CHF", "total", "perte de gain"),
+        ),
+        _read(
+            candidate,
+            "S2",
+            Amount(
+                14000,
+                "CHF",
+                "total",
+                "Genugtuung",
+                days=70,
+                basis="Art. 429 Abs. 1 lit. c StPO",
             ),
-            decision("S3", per_day),
-        ]
-    )
-    assert [(g.category, g.unit) for g in groups] == [
-        ("moral", "per_day"),
-        ("material", "total"),
+        ),
+        _read(
+            candidate,
+            "S3",
+            Amount(
+                35, "CHF", "per_day", "Überhaft", basis="art. 431 al. 2 CPP"
+            ),
+        ),
     ]
-    assert groups[0].values == (200, 100, 200)
-    assert groups[0].decision_ids == ("S1", "S2", "S3")
-    assert groups[0].contexts[1] == "[S2] tort moral"
+    rows = build_comparables(decisions)
+    assert [
+        (r["source_id"], r["amount"], r["days"], r["daily_rate"]) for r in rows
+    ] == [
+        ("S1", 200, None, 200),
+        ("S1", 5000, None, None),
+        ("S2", 14000, 70, 200),
+        ("S3", 35, None, 35),
+    ]
+    assert rows[0]["court"] == "Tribunal fédéral" and rows[0]["year"] == 2017
+
+    groups = rate_groups(rows)
+    # Art. 429 al. 1 let. c CPP and Art. 429 Abs. 1 lit. c StPO are one
+    # basis; the 35 fr. for excess detention (art. 431) stays apart.
+    assert [(g.basis, g.rates, g.source_ids) for g in groups] == [
+        ("art. 429 al. 1 let. c CPP", (200.0, 200.0), ("S1", "S2")),
+        ("art. 431 al. 2 CPP", (35.0,), ("S3",)),
+    ]
+
+
+def _issue(number: int, **extra: Any) -> dict[str, Any]:
+    return {
+        "question": f"Question {number}",
+        "queries": {"fr": ["q"]},
+        **extra,
+    }
+
+
+def test_validate_plan_caps_and_warns() -> None:
+    plan = validate_plan(
+        {
+            "language": "fr",
+            "scenarios": [f"Scénario {n}" for n in range(8)],
+            "issues": [
+                _issue(
+                    1,
+                    legal_bases=[f"art. {n} CO" for n in range(1, 15)],
+                    queries={"fr": [f"requête {n}" for n in range(6)]},
+                ),
+                *[_issue(n) for n in range(2, 11)],
+            ],
+        },
+        query_languages=["fr"],
+        fallback_language="fr",
+    )
+    assert len(plan.issues) == MAX_ISSUES == 8
+    assert len(plan.issues[0].bases) == MAX_BASES_PER_ISSUE
+    assert len(plan.issues[0].queries["fr"]) == MAX_QUERIES_PER_LANGUAGE
+    assert plan.warnings == [
+        "Analyse limitée aux 8 premières questions juridiques sur 10 "
+        "proposées.",
+        "Dispositions proposées limitées à 12 par question.",
+        "Une partie des requêtes de recherche proposées n'a pas été exécutée "
+        "(nombre limité par langue).",
+        "Analyse limitée aux 6 premiers scénarios proposés.",
+    ]
+    assert [s.id for s in plan.scenarios] == ["A", "B", "C", "D", "E", "F"]
+
+
+def test_validate_plan_reads_scenarios_terminology_and_echr() -> None:
+    raw = {
+        "language": "fr",
+        "terminology": ["détention préventive → détention provisoire"],
+        "scenarios": [
+            {"id": "A", "condition": "Acquittement"},
+            {"id": "A", "condition": "Condamnation"},
+            {"condition": ""},
+        ],
+        "regime_changes": [
+            {"act": "CPP", "since": "2011"},
+            {"act": "", "since": "2020-01-01"},
+        ],
+        "issues": [
+            _issue(
+                1,
+                queries={"fr": ["q"], "en": ["Article 5 § 5 compensation"]},
+                echr_queries={
+                    "en": ["Switzerland Article 5 § 5"],
+                    "fr": ["Suisse article 5 § 5 réparation"],
+                },
+            )
+        ],
+    }
+    plan = validate_plan(raw, query_languages=["fr"], fallback_language="fr")
+    assert plan.terminology == ["détention préventive → détention provisoire"]
+    assert [(s.id, s.condition) for s in plan.scenarios] == [
+        ("A", "Acquittement"),
+        ("B", "Condamnation"),
+    ]
+    assert [(c.act, c.since) for c in plan.regime_changes] == [
+        ("CPP", "2011-01-01")
+    ]
+    [issue] = plan.issues
+    assert issue.echr_queries == {
+        "en": ["Switzerland Article 5 § 5", "Article 5 § 5 compensation"],
+        "fr": ["Suisse article 5 § 5 réparation"],
+    }
+    assert "en" not in issue.queries
+
+    national = validate_plan(
+        raw,
+        query_languages=["fr"],
+        fallback_language="fr",
+        international=False,
+    )
+    assert not any(national.issues[0].echr_queries.values())
+
+
+def test_statutes_are_capped_with_a_warning(monkeypatch: Any) -> None:
+    assert MAX_STATUTES == 28
+    monkeypatch.setattr(statutes_stage, "MAX_STATUTES", 2)
+    plan = _plan(
+        PlannedIssue(
+            "I1",
+            "Tort moral",
+            bases=[
+                PlannedBasis("art. 429 al. 1 let. c CPP", ""),
+                PlannedBasis("art. 430 al. 1 let. a CPP", ""),
+                PlannedBasis("art. 5 par. 5 CEDH", ""),
+            ],
+        )
+    )
+    result = resolve_statutes(
+        plan,
+        FakeStatutes([ART_429, ART_430, ART_5_CEDH]),
+        languages=["fr"],
+        on_step=lambda d, n: None,
+    )
+    assert [e.id for e in result.entries] == ["L1", "L2"]
+    assert result.considered == 3
+    assert any("2" in w and "3" in w for w in result.warnings)
+
+
+def test_written_memo_optional_parts_are_normalized() -> None:
+    from lr_research.writing import validate_written
+
+    written = validate_written(
+        {
+            "short_answer": "Réponse [L1].",
+            "issues": [],
+            "amounts": {
+                "items": [
+                    {
+                        "label": "A",
+                        "value": "CHF 1",
+                        "days": 135,
+                        "basis": "x",
+                    },
+                    {"label": "B", "value": "CHF 2", "days": True},
+                    {"label": "C", "value": "CHF 3", "days": -4},
+                    "CHF 4 par jour",
+                ]
+            },
+            "assessment": {
+                "scenarios": [
+                    {
+                        "id": "a",
+                        "condition": "Acquittement",
+                        "citations": "L1",
+                    },
+                    {"id": "B", "condition": "", "outcome": ""},
+                    "not an object",
+                ],
+                "chances": {"rating": "Excellent"},
+                "next_action": "Déposer la requête",
+            },
+            "draft": {"title": "Requête", "outline": "1. Conclusions"},
+            "gaps": "Droit cantonal",
+        }
+    )
+    assert [(i["label"], i["days"]) for i in written["amounts"]["items"]] == [
+        ("A", 135),
+        ("B", None),
+        ("C", None),
+        ("CHF 4 par jour", None),
+    ]
+    assessment = written["assessment"]
+    assert assessment["scenarios"] == [
+        {
+            "id": "A",
+            "condition": "Acquittement",
+            "outcome": "",
+            "amount_range": "",
+            "citations": [],
+        }
+    ]
+    assert assessment["chances"] == {"rating": "uncertain", "reason": ""}
+    assert assessment["next_action"] == {
+        "action": "Déposer la requête",
+        "deadline": "",
+        "citations": [],
+    }
+    assert written["draft"] == {
+        "title": "Requête",
+        "outline": ["1. Conclusions"],
+    }
+    assert written["gaps"] == ["Droit cantonal"]
+
+    bare = validate_written({"short_answer": "Réponse.", "issues": []})
+    assert bare["assessment"]["scenarios"] == []
+    assert bare["draft"] == {"title": "", "outline": []}
+    assert bare["gaps"] == []
+    with pytest.raises(
+        SchemaError, match='"assessment" must be a JSON object'
+    ):
+        validate_written(
+            {"short_answer": "R.", "issues": [], "assessment": ["x"]}
+        )

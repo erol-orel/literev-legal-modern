@@ -36,6 +36,10 @@ RANK_K = 5
 ISSUE_BONUS = 1.0
 LEADING_BONUS = 0.75
 ADVERSE_MIN = 2
+SCORE_FLOOR = 0.25
+"""Per-level quotas only take decisions scoring at least this share of the
+best decision's score."""
+FORMER_LAW_FACTOR = 0.5
 
 _LEADING_RE = re.compile(
     r"\b(?:ATF|BGE|DTF)\s+\d{1,3}\s+(?:I[AV]?|II|III|IV|V)\b", re.IGNORECASE
@@ -126,40 +130,68 @@ def build_searches(
     international = tuple(
         s for s in INTERNATIONAL_SOURCES if sources is None or s in sources
     )
-    query_languages = list(languages)
-    if include_international and international:
-        query_languages.append("en")
+    use_echr = include_international and bool(international)
     merged: dict[tuple[str, frozenset[str]], Search] = {}
     order: list[tuple[str, frozenset[str]]] = []
-    depth = max(
-        [len(q) for i in plan.issues for q in i.queries.values()]
-        + [len(q) for i in plan.issues for q in i.adverse_queries.values()]
-        + [0]
-    )
+
+    def add(
+        lang: str,
+        query: str,
+        scope: tuple[str, ...] | None,
+        issue_id: str,
+        adverse: bool,
+    ) -> None:
+        target = "echr" if scope == international else "ch"
+        key = (f"{lang}:{target}", _query_key(lang, query)[1])
+        known = merged.get(key)
+        if known is None:
+            merged[key] = Search(lang, query, scope, (issue_id,), adverse)
+            order.append(key)
+        elif issue_id not in known.issues:
+            merged[key] = Search(
+                lang,
+                known.query,
+                scope,
+                (*known.issues, issue_id),
+                known.adverse,
+            )
+
+    pools = [i.queries for i in plan.issues] + [
+        i.adverse_queries for i in plan.issues
+    ]
+    if use_echr:
+        pools += [i.echr_queries for i in plan.issues]
+    depth = max([len(q) for pool in pools for q in pool.values()] + [0])
     for rank in range(depth):
-        for adverse in (False, True):
+        for kind in ("rule", "adverse", "echr"):
+            if kind == "echr" and not use_echr:
+                continue
             for issue in plan.issues:
-                pool = issue.adverse_queries if adverse else issue.queries
-                for lang in query_languages:
+                if kind == "echr":
+                    for lang, queries in issue.echr_queries.items():
+                        if rank < len(queries):
+                            add(
+                                lang,
+                                queries[rank],
+                                international,
+                                issue.id,
+                                False,
+                            )
+                    continue
+                pool = (
+                    issue.adverse_queries
+                    if kind == "adverse"
+                    else issue.queries
+                )
+                for lang in languages:
                     queries = pool.get(lang, [])
-                    if rank >= len(queries):
-                        continue
-                    query = queries[rank]
-                    key = _query_key(lang, query)
-                    scope = international if lang == "en" else sources
-                    known = merged.get(key)
-                    if known is None:
-                        merged[key] = Search(
-                            lang, query, scope, (issue.id,), adverse
-                        )
-                        order.append(key)
-                    elif issue.id not in known.issues:
-                        merged[key] = Search(
+                    if rank < len(queries):
+                        add(
                             lang,
-                            known.query,
-                            scope,
-                            (*known.issues, issue.id),
-                            known.adverse,
+                            queries[rank],
+                            sources,
+                            issue.id,
+                            kind == "adverse",
                         )
     searches = [merged[key] for key in order]
     return searches[:MAX_SEARCHES], len(searches)
@@ -182,6 +214,27 @@ def final_score(candidate: Candidate) -> float:
     return (
         candidate.score + bonus + (LEADING_BONUS if candidate.leading else 0)
     )
+
+
+def apply_regime_changes(
+    candidates: list[Candidate], plan: Plan
+) -> list[Candidate]:
+    """Down-weight decisions taken before the governing law applied.
+
+    When the planner reports that the law governing the issues changed on a
+    date (for example the CPP on 1 January 2011), a decision dated before
+    that date keeps only ``FORMER_LAW_FACTOR`` of its score. Candidates are
+    returned re-ranked.
+    """
+    dates = [change.since for change in plan.regime_changes]
+    if not dates:
+        return candidates
+    cutoff = max(dates)
+    for candidate in candidates:
+        decided = candidate.hit.decision_date or ""
+        if decided and decided[:10] < cutoff:
+            candidate.score *= FORMER_LAW_FACTOR
+    return sorted(candidates, key=lambda c: (-final_score(c), c.order))
 
 
 def _level_ranks(hits: list[CaseLawHit]) -> dict[tuple[str, str], int]:
@@ -310,8 +363,16 @@ def select_decisions(
             if issue_id in candidate.issues:
                 take(candidate)
                 break
+    # Quotas never bring in decisions far below the best one: a generic
+    # ECtHR hit is not worth a reading slot because it is international.
+    floor = SCORE_FLOOR * max((final_score(c) for c in ranked), default=0.0)
     pools = {
-        level: [c for c in ranked if c.hit.level == level] for level in LEVELS
+        level: [
+            c
+            for c in ranked
+            if c.hit.level == level and final_score(c) >= floor
+        ]
+        for level in LEVELS
     }
     for level in LEVELS:
         have = sum(1 for c in chosen if c.hit.level == level)
@@ -402,7 +463,7 @@ def search_case_law(
         )
         for index in sorted(failed)
     ]
-    ranked = merge_hits(searches, results)
+    ranked = apply_regime_changes(merge_hits(searches, results), plan)
     selected = select_decisions(
         ranked,
         max_decisions=max_decisions,
@@ -414,7 +475,7 @@ def search_case_law(
         searched = list(sources)
     else:
         searched = sorted(with_hits)
-        if any(s.language == "en" for s in searches):
+        if any(s.sources == INTERNATIONAL_SOURCES for s in searches):
             searched += [s for s in INTERNATIONAL_SOURCES if s not in searched]
     without = [source for source in searched if source not in with_hits]
     return CaseLawResult(

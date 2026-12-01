@@ -1,12 +1,15 @@
 """Reading stage: the model reads each kept decision; the engine checks it.
 
 For each decision the model receives the issues it matched and the best
-passages (the search highlights, or windows cut around the query terms in the
-full text, plus the end of the decision where the operative part states the
-amounts). It extracts the holding, relevance, stance, pinpoint, one verbatim
-quote and the amounts awarded. The engine then checks the quote, every amount
-and the pinpoint against the decision's text and drops or flags what it
-cannot find. A failing read never stops the run.
+passages (the search highlights, windows cut around the query terms in the
+full text, and the end of the decision where the operative part states the
+amounts; leading decisions get twice the budget). It extracts the holding,
+relevance, stance, one verbatim quote, rules of practice with their quotes,
+the leading decisions the court relies on, and the amounts awarded with the
+days they compensate and their legal basis. The engine then checks every
+quote, amount, day count, basis and cited decision against the decision's own
+text, takes the pinpoint from the considérant under which the verified quote
+stands, and drops what it cannot find. A failing read never stops the run.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+import unicodedata
 
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
@@ -21,6 +25,7 @@ from typing import Any
 
 from lr_contracts.research import CaseLawSearchPort, LLMPort
 
+from .citations import find_decision_citations
 from .i18n import t
 from .llm import SchemaError, as_text, call_json
 from .model import (
@@ -29,18 +34,20 @@ from .model import (
     Amount,
     Candidate,
     Plan,
+    Point,
     ReadDecision,
 )
 from .prompts import reading_messages
-from .quantum import categorize
+from .references import canonical_act, find_references, parse_reference
 from .text import (
     QUOTE_MIN_SCORE,
     best_quote_match,
+    day_values,
     format_number,
+    heading_before,
     money_values,
     number_values,
     percent_values,
-    pinpoint_found,
     query_terms,
     window_spans,
 )
@@ -48,10 +55,12 @@ from .text import (
 logger = logging.getLogger(__name__)
 
 MAX_READ_CHARS = 12000
-MIN_PASSAGE_CHARS = 1500
+LEADING_READ_CHARS = 24000
 WINDOW_CHARS = 1600
 TAIL_CHARS = 1500
-READ_MAX_TOKENS = 1500
+READ_MAX_TOKENS = 2500
+MAX_POINTS = 3
+MAX_CITED = 8
 _CURRENCIES = {
     "CHF": "CHF",
     "FR": "CHF",
@@ -79,6 +88,16 @@ _UNITS = {
     "percentage": "percent",
     "%": "percent",
 }
+_AMOUNT_RE = re.compile(
+    r"\d[\d'\N{RIGHT SINGLE QUOTATION MARK}\N{NO-BREAK SPACE}"
+    r"\N{NARROW NO-BREAK SPACE} ]*(?:[.,]\d+)?"
+)
+_PINPOINT_PREFIX = {"de": "E.", "en": "§", "fr": "consid.", "it": "consid."}
+
+
+def read_budget(candidate: Candidate) -> int:
+    """Characters the model reads from a decision (more for leading ones)."""
+    return LEADING_READ_CHARS if candidate.leading else MAX_READ_CHARS
 
 
 def build_excerpts(
@@ -98,36 +117,39 @@ def build_excerpts(
     Returns
     -------
     list[tuple[str, str]]
-        ``(label, text)`` pairs within ``MAX_READ_CHARS``.
+        ``(label, text)`` pairs within :func:`read_budget`: the search
+        passages, then (when they fill less than half the budget) windows of
+        the full text where the terms are densest, then the decision's end.
     """
+    budget = read_budget(candidate)
     excerpts: list[tuple[str, str]] = []
     used = 0
     for passage in candidate.passages:
-        if used >= MAX_READ_CHARS:
+        if used >= budget:
             break
-        piece = passage[: MAX_READ_CHARS - used]
+        piece = passage[: budget - used]
         excerpts.append((str(len(excerpts) + 1), piece))
         used += len(piece)
     if not full_text:
         return excerpts
     covered_until = 0
-    if used < MIN_PASSAGE_CHARS:
-        if len(full_text) <= MAX_READ_CHARS - used:
+    if used < budget // 2:
+        if len(full_text) <= budget - used:
             return [*excerpts, ("Full text", full_text.strip())]
         tail = TAIL_CHARS if len(full_text) > 2 * WINDOW_CHARS else 0
-        budget = MAX_READ_CHARS - used - tail
+        room = budget - used - tail
         spans = window_spans(
-            full_text, terms, window=WINDOW_CHARS, budget=budget
-        ) or [(0, budget)]
+            full_text, terms, window=WINDOW_CHARS, budget=room
+        ) or [(0, room)]
         for start, end in spans:
             excerpts.append(
                 (str(len(excerpts) + 1), full_text[start:end].strip())
             )
             used += end - start
         covered_until = spans[-1][1]
-    budget = min(TAIL_CHARS, MAX_READ_CHARS - used)
-    if budget >= 300 and len(full_text) > budget:
-        start = max(covered_until, len(full_text) - budget)
+    room = min(TAIL_CHARS, budget - used)
+    if room >= 300 and len(full_text) > room:
+        start = max(covered_until, len(full_text) - room)
         space = full_text.find(" ", start)
         ending = full_text[space:].strip() if space >= 0 else ""
         if ending:
@@ -140,8 +162,7 @@ def _parse_amount(value: object) -> float | None:
         return None
     if isinstance(value, (int, float)):
         return float(value) if value > 0 else None
-    text = as_text(value, 60)
-    match = re.search(r"\d[\d'\u2019\u00a0\u202f ]*(?:[.,]\d+)?", text)
+    match = _AMOUNT_RE.search(as_text(value, 60))
     if not match:
         return None
     values = number_values(match.group(0).strip())
@@ -169,10 +190,24 @@ def _amounts(value: object) -> list[dict[str, Any]]:
                 "amount": amount,
                 "currency": currency,
                 "unit": unit,
+                "days": _parse_amount(entry.get("days")),
+                "basis": as_text(entry.get("basis"), 120),
                 "context": as_text(entry.get("context"), 400),
             }
         )
     return amounts[:12]
+
+
+def _points(value: object) -> list[dict[str, str]]:
+    points: list[dict[str, str]] = []
+    for entry in value if isinstance(value, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        rule = as_text(entry.get("rule"), 500)
+        quote = as_text(entry.get("quote"), 1200)
+        if rule and quote:
+            points.append({"rule": rule, "quote": quote})
+    return points[:MAX_POINTS]
 
 
 def validate_reading(
@@ -190,6 +225,7 @@ def validate_reading(
     level = as_text(raw.get("relevance_level"), 20).lower()
     stance = as_text(raw.get("stance"), 20).lower()
     issues = raw.get("issues")
+    cited = raw.get("cited")
     return {
         "relevance_level": level if level in RELEVANCE_LEVELS else "low",
         "stance": stance if stance in STANCES else "neutral",
@@ -200,9 +236,15 @@ def validate_reading(
         ],
         "holding": as_text(raw.get("holding"), 1200),
         "relevance": as_text(raw.get("relevance"), 800),
-        "pinpoint": as_text(raw.get("pinpoint"), 80),
         "quote": as_text(raw.get("quote"), 1500),
+        "points": _points(raw.get("points")),
+        "cited": [
+            as_text(entry, 120)
+            for entry in (cited if isinstance(cited, list) else [])
+            if as_text(entry, 120)
+        ][:MAX_CITED],
         "amounts": _amounts(raw.get("amounts")),
+        "former_law": raw.get("former_law") is True,
     }
 
 
@@ -244,7 +286,7 @@ def read_one(
     question
         The lawyer's question.
     plan
-        The research plan (issues, memo language).
+        The research plan (issues, memo language, regime changes).
     case_law
         Case-law port, for the full text.
     llm
@@ -262,6 +304,65 @@ def read_one(
     except Exception:
         logger.exception("Reading %s failed", candidate.display)
         return _unread(candidate, plan.language, "")
+
+
+class _Evidence:
+    """The decision's own text, for checking what the model extracted."""
+
+    def __init__(self, text: str, candidate: Candidate) -> None:
+        self.text = unicodedata.normalize("NFC", text)
+        self.candidate = candidate
+        self.money = money_values(self.text)
+        self.percents = percent_values(self.text)
+        self.days = day_values(self.text)
+
+    def quote(self, quote: str) -> tuple[str, str]:
+        """The verified source wording of ``quote`` and its pinpoint."""
+        if not quote:
+            return "", ""
+        match = best_quote_match(quote, [self.text])
+        if match.score < QUOTE_MIN_SCORE or not match.text:
+            return "", ""
+        hit = self.candidate.hit
+        paragraphs = hit.level == "international"
+        number = heading_before(self.text, match.start, paragraphs=paragraphs)
+        if not number:
+            return match.text, ""
+        prefix = (
+            "§"
+            if paragraphs
+            else _PINPOINT_PREFIX.get(hit.language, "consid.")
+        )
+        return match.text, f"{prefix} {number}"
+
+    def basis(self, basis: str) -> str:
+        """``basis`` when it names an article the decision itself cites."""
+        reference = parse_reference(basis)
+        if reference is None:
+            return ""
+        for found in find_references(self.text):
+            for cited in found.references:
+                if cited.article == reference.article and (
+                    canonical_act(cited.act).lower()
+                    == canonical_act(reference.act).lower()
+                ):
+                    return basis
+        return ""
+
+    def cited(self, entries: list[str]) -> list[str]:
+        """The cited decisions found in the text, as the text writes them."""
+        in_text = {c.key: c for c in find_decision_citations(self.text)}
+        found: list[str] = []
+        for entry in entries:
+            for citation in find_decision_citations(entry):
+                source = in_text.get(citation.key)
+                if source is None:
+                    continue
+                label = self.text[source.start : source.stop].strip(" ,;")
+                label = re.sub(r"\s+", " ", label)
+                if label not in found:
+                    found.append(label)
+        return found
 
 
 def _read(
@@ -297,6 +398,7 @@ def _read(
         issues=issues,
         candidate=candidate,
         excerpts=excerpts,
+        regime_changes=plan.regime_changes,
     )
     try:
         data = call_json(
@@ -310,22 +412,28 @@ def _read(
         logger.exception("Reading %s failed", candidate.display)
         return _unread(candidate, language, source_text)
 
+    evidence = _Evidence(source_text, candidate)
     warnings: list[str] = []
-    quote = ""
-    if data["quote"]:
-        match = best_quote_match(data["quote"], [source_text])
-        if match.score >= QUOTE_MIN_SCORE and match.text:
-            quote = match.text
-        else:
+    quote, pinpoint = evidence.quote(data["quote"])
+    if data["quote"] and not quote:
+        warnings.append(
+            t("warn.quote_dropped", language, decision=candidate.display)
+        )
+    points: list[Point] = []
+    for entry in data["points"]:
+        point_quote, point_pinpoint = evidence.quote(entry["quote"])
+        if not point_quote:
             warnings.append(
-                t("warn.quote_dropped", language, decision=candidate.display)
+                t("warn.point_dropped", language, decision=candidate.display)
             )
-    money = money_values(source_text)
-    percents = percent_values(source_text)
+            continue
+        points.append(Point(entry["rule"], point_quote, point_pinpoint))
     amounts: list[Amount] = []
     for entry in data["amounts"]:
         value = round(entry["amount"], 2)
-        found = value in (percents if entry["unit"] == "percent" else money)
+        found = value in (
+            evidence.percents if entry["unit"] == "percent" else evidence.money
+        )
         if not found:
             shown = format_number(entry["amount"])
             label = (
@@ -342,26 +450,19 @@ def _read(
                 )
             )
             continue
+        days = entry["days"]
         amounts.append(
             Amount(
                 amount=entry["amount"],
                 currency=entry["currency"],
                 unit=entry["unit"],
                 context=entry["context"],
-                category=categorize(entry["context"]),
+                days=days
+                if days is not None and days in evidence.days
+                else None,
+                basis=evidence.basis(entry["basis"]),
             )
         )
-    pinpoint = data["pinpoint"]
-    if pinpoint and not pinpoint_found(pinpoint, source_text):
-        warnings.append(
-            t(
-                "warn.pinpoint_dropped",
-                language,
-                pinpoint=pinpoint,
-                decision=candidate.display,
-            )
-        )
-        pinpoint = ""
     return ReadDecision(
         candidate=candidate,
         ok=True,
@@ -376,6 +477,9 @@ def _read(
         issues=data["issues"] or list(candidate.issues),
         source_text=source_text,
         warnings=warnings,
+        points=points,
+        cited=evidence.cited(data["cited"]),
+        former_law=data["former_law"],
     )
 
 
@@ -392,7 +496,9 @@ def read_decisions(
     """Read the selected decisions concurrently.
 
     ``on_step(done, total)`` is called from the calling thread as each read
-    completes. Results keep the order of ``candidates``.
+    completes. Results keep the order of ``candidates``. When ``on_step``
+    raises (the run is cancelled), reads not yet started never call the
+    model and the engine does not wait for the ones in flight.
     """
     if not candidates:
         return []
@@ -400,8 +506,6 @@ def read_decisions(
     stop = threading.Event()
 
     def guarded(candidate: Candidate) -> ReadDecision | None:
-        # A read that has not started when the run is cancelled never calls
-        # the model.
         if stop.is_set():
             return None
         return read_one(
@@ -420,8 +524,6 @@ def read_decisions(
             results[futures[future]] = future.result()
             on_step(done, len(candidates))
     except BaseException:
-        # Cancelled (or failed): drop the queued reads and do not wait for
-        # the ones already running.
         stop.set()
         pool.shutdown(wait=False, cancel_futures=True)
         raise

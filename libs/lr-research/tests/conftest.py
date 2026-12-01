@@ -16,12 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from research_fixtures import (
-    ART_5_CEDH,
-    ART_51,
-    ART_396,
-    ART_429,
-    ART_430,
-    ART_431,
+    ALL_ARTICLES,
     FakeLLM,
     FakeStatutes,
     StoredDecision,
@@ -39,9 +34,7 @@ def corpus() -> list[StoredDecision]:
 
 @pytest.fixture
 def statutes() -> FakeStatutes:
-    return FakeStatutes(
-        [ART_429, ART_430, ART_431, ART_396, ART_51, ART_5_CEDH]
-    )
+    return FakeStatutes(ALL_ARTICLES)
 
 
 @pytest.fixture

@@ -7,9 +7,12 @@ from dataclasses import replace
 from typing import Any
 
 from research_fixtures import (
+    ATF_TEXT,
     GE_TEXT,
+    READINGS,
     FakeCaseLaw,
     FakeLLM,
+    atf_143_iv_339,
     french_corpus,
     plan_response,
     writing_response,
@@ -17,8 +20,14 @@ from research_fixtures import (
 
 from lr_research.case_law import Search, merge_hits
 from lr_research.model import Plan, PlannedIssue
-from lr_research.reading import build_excerpts, pinpoint_found, read_one
-from lr_research.text import query_terms
+from lr_research.reading import (
+    LEADING_READ_CHARS,
+    MAX_READ_CHARS,
+    build_excerpts,
+    read_budget,
+    read_one,
+)
+from lr_research.text import pinpoint_found, query_terms
 
 
 def _plan() -> Plan:
@@ -39,7 +48,7 @@ def _plan() -> Plan:
 
 def _geneva_candidate(passages: tuple[str, ...] = ()) -> Any:
     stored = next(
-        d for d in french_corpus() if d.hit.citation == "ACPR/123/2021"
+        d for d in french_corpus() if d.hit.citation == "ACPR/9001/2099"
     )
     hit = stored.hit
     if passages:
@@ -65,7 +74,6 @@ GOOD = {
     "issues": ["I2", "I9"],
     "holding": "Perte de gain rejetée faute de preuve.",
     "relevance": "Preuve des revenus (I2).",
-    "pinpoint": "consid. 4",
     "quote": "« Elle n\u2019a toutefois produit aucune pièce établissant les "
     "revenus tirés de son activité de prostitution »",
     "amounts": [
@@ -73,6 +81,8 @@ GOOD = {
             "amount": "14'000",
             "currency": "fr.",
             "unit": "total",
+            "days": 70,
+            "basis": "art. 429 al. 1 let. c CPP",
             "context": "tort moral",
         },
         {"amount": 50, "currency": "CHF", "unit": "%", "context": "réduction"},
@@ -99,8 +109,10 @@ def test_read_one_verifies_quote_and_amounts() -> None:
     assert [(a.amount, a.currency, a.unit) for a in decision.amounts] == [
         (14000.0, "CHF", "total")
     ]
-    assert decision.amounts[0].category == "moral"
+    assert decision.amounts[0].days == 70
+    assert decision.amounts[0].basis == "art. 429 al. 1 let. c CPP"
     assert any("50" in w for w in decision.warnings)
+    # The pinpoint is the considérant under which the quote stands.
     assert decision.pinpoint == "consid. 4"
     assert decision.source_text == GE_TEXT
 
@@ -125,7 +137,7 @@ def test_near_miss_quote_is_dropped() -> None:
     assert any("introuvable" in w for w in decision.warnings)
 
 
-def test_invented_quote_and_pinpoint_are_dropped() -> None:
+def test_invented_quote_is_dropped_and_model_pinpoints_ignored() -> None:
     reply = {
         **GOOD,
         "quote": "La Chambre accorde toujours mille francs par jour.",
@@ -140,8 +152,9 @@ def test_invented_quote_and_pinpoint_are_dropped() -> None:
         llm=_reader(reply),
     )
     assert decision.quote == "" and decision.quote_verified is False
+    # Without a verified quote there is no pinpoint, whatever the model says.
     assert decision.pinpoint == ""
-    assert len(decision.warnings) == 2
+    assert len(decision.warnings) == 1
 
 
 def test_quote_is_checked_against_passages_when_text_is_unavailable() -> None:
@@ -155,7 +168,7 @@ def test_quote_is_checked_against_passages_when_text_is_unavailable() -> None:
         question="Q",
         plan=_plan(),
         case_law=FakeCaseLaw(
-            french_corpus(), unavailable_texts=["ACPR_123_2021"]
+            french_corpus(), unavailable_texts=["ACPR_9001_2099"]
         ),
         llm=llm,
     )
@@ -186,7 +199,7 @@ def test_failing_llm_gives_an_unread_record() -> None:
     assert decision.relevance_level == "low"
     assert decision.issues == ["I2"]
     assert decision.warnings == [
-        "Lecture automatique de ACPR/123/2021 impossible : seuls ses "
+        "Lecture automatique de ACPR/9001/2099 impossible : seuls ses "
         "métadonnées et son résumé sont repris."
     ]
 
@@ -219,7 +232,7 @@ def test_unreadable_decision_without_any_text() -> None:
         question="Q",
         plan=_plan(),
         case_law=FakeCaseLaw(
-            french_corpus(), unavailable_texts=["ACPR_123_2021"]
+            french_corpus(), unavailable_texts=["ACPR_9001_2099"]
         ),
         llm=llm,
     )
@@ -280,3 +293,89 @@ def test_pinpoint_found() -> None:
     assert not pinpoint_found("consid. 3.2", text)
     assert pinpoint_found("§ 45", text)
     assert pinpoint_found("dispositif", text)
+
+
+def _atf_candidate() -> Any:
+    [candidate] = merge_hits(
+        [Search("fr", "429 CPP tort moral", None, ("I1",), False)],
+        [[atf_143_iv_339().hit]],
+    )
+    return candidate
+
+
+def test_pinpoints_come_from_the_quotes_position() -> None:
+    decision = read_one(
+        _atf_candidate(),
+        question="Q",
+        plan=_plan(),
+        case_law=FakeCaseLaw(french_corpus()),
+        llm=_reader(READINGS["ATF 143 IV 339"]),
+    )
+    assert decision.quote_verified and decision.pinpoint == "consid. 3.1"
+    assert [(p.pinpoint, p.quote[:22]) for p in decision.points] == [
+        ("consid. 3.1", "Le taux journalier n'e"),
+        ("consid. 3.1", "lorsque la durée de dé"),
+        ("consid. 3.2", "une appréhension, suiv"),
+    ]
+    # Cited decisions are kept as the decision itself writes them.
+    assert decision.cited == ["6B_909/2015", "ATF 113 Ib 155 consid. 3b"]
+    [amount] = decision.amounts
+    assert (amount.amount, amount.unit, amount.days, amount.basis) == (
+        200,
+        "per_day",
+        None,
+        "art. 429 al. 1 let. c CPP",
+    )
+
+
+def test_points_cited_days_and_basis_are_checked() -> None:
+    reply = READINGS["ACPR/9001/2099"]
+    decision = read_one(
+        _geneva_candidate(),
+        question="Q",
+        plan=_plan(),
+        case_law=FakeCaseLaw(french_corpus()),
+        llm=_reader(reply),
+    )
+    # The invented rule of practice is dropped with a warning.
+    assert [p.pinpoint for p in decision.points] == ["consid. 4"]
+    assert any("Règle de pratique" in w for w in decision.warnings)
+    # ATF 146 IV 231 is not cited by the decision.
+    assert decision.cited == ["ATF 143 IV 339 consid. 3.1"]
+    [total] = decision.amounts
+    assert (total.amount, total.days) == (14000, 70)
+
+    wrong = {
+        **reply,
+        "points": [],
+        "amounts": [
+            {
+                "amount": 14000,
+                "currency": "CHF",
+                "unit": "total",
+                "days": 135,
+                "basis": "art. 431 al. 2 CPP",
+                "context": "tort moral",
+            }
+        ],
+    }
+    decision = read_one(
+        _geneva_candidate(),
+        question="Q",
+        plan=_plan(),
+        case_law=FakeCaseLaw(french_corpus()),
+        llm=_reader(wrong),
+    )
+    # A day count or basis the decision does not state is not kept.
+    [amount] = decision.amounts
+    assert amount.days is None and amount.basis == ""
+
+
+def test_leading_decisions_get_a_longer_reading_budget() -> None:
+    atf = _atf_candidate()
+    geneva = _geneva_candidate()
+    assert atf.leading and not geneva.leading
+    assert read_budget(atf) == LEADING_READ_CHARS == 2 * MAX_READ_CHARS
+    assert read_budget(geneva) == MAX_READ_CHARS
+    excerpts = build_excerpts(atf, ATF_TEXT, ["tort"])
+    assert excerpts == [("Full text", ATF_TEXT.strip())]

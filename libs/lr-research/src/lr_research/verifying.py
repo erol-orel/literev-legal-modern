@@ -70,6 +70,11 @@ from .text import (
 
 _VALID_ID_RE = re.compile(r"^[LS]\d{1,4}$")
 _ADJACENT_MARKER_RE = re.compile(r"\s*,?\s*\[([LS]\d{1,4})\]")
+_CITED_IN_RE = re.compile(
+    r"\s*,?\s*(?:\(?\s*)?(?:cit[ée]e?s?|cited|zitiert|citat[oaie])\s+"
+    r"(?:in|dans|par|by|im|in\s+der|nel(?:la)?|da)?\s*\[(S\d{1,4})\]",
+    re.IGNORECASE,
+)
 _MARKDOWN_RE = re.compile(r"[*_`]+")
 MIN_STATEMENT_WORDS = 6
 
@@ -250,6 +255,16 @@ def _units(memo: dict[str, Any]) -> Iterator[_Unit]:
             yield _Unit(argument, ("text",), True)
     for step in memo["procedure"]:
         yield _Unit(step, ("step", "details", "deadline"), True)
+    assessment = memo.get("assessment")
+    if assessment:
+        for scenario in assessment["scenarios"]:
+            yield _Unit(
+                scenario, ("condition", "outcome", "amount_range"), True
+            )
+        yield _Unit(assessment["chances"], ("reason",), False)
+        yield _Unit(assessment["next_action"], ("action", "deadline"), True)
+    if memo.get("draft"):
+        yield _Unit(memo["draft"], ("title",), False)
 
 
 def _string_lists(memo: dict[str, Any]) -> Iterator[list[str]]:
@@ -264,6 +279,10 @@ def _string_lists(memo: dict[str, Any]) -> Iterator[list[str]]:
         yield memo["court_preparation"][key]
     yield memo["risks"]
     yield memo["follow_up_questions"]
+    if memo.get("draft"):
+        yield memo["draft"]["outline"]
+    if "gaps" in memo:
+        yield memo["gaps"]
 
 
 @dataclass(slots=True)
@@ -292,6 +311,14 @@ def _fields(memo: dict[str, Any]) -> Iterator[_Field]:
             yield _Field(entries, index)
 
 
+def _reader_fields(decision: dict[str, Any]) -> Iterator[_Field]:
+    """The texts the reader wrote about one decision."""
+    yield _Field(decision, "holding")
+    yield _Field(decision, "relevance")
+    for point in decision.get("points", []):
+        yield _Field(point, "rule")
+
+
 def _drop_empty_entries(memo: dict[str, Any]) -> None:
     for entries in _string_lists(memo):
         entries[:] = [entry for entry in entries if entry.strip()]
@@ -311,6 +338,12 @@ def _drop_empty_entries(memo: dict[str, Any]) -> None:
             step.get(k, "").strip() for k in ("step", "details", "deadline")
         )
     ]
+    if memo.get("assessment"):
+        memo["assessment"]["scenarios"] = [
+            scenario
+            for scenario in memo["assessment"]["scenarios"]
+            if scenario["condition"].strip() or scenario["outcome"].strip()
+        ]
 
 
 # Checks ------------------------------------------------------------------------
@@ -331,6 +364,8 @@ class _Log:
 
 def _excerpt(text: str, limit: int = 140) -> str:
     text = _MARKDOWN_RE.sub("", re.sub(r"\s+", " ", text)).strip()
+    # A removed marker leaves "mois ." behind: close the gap.
+    text = re.sub(r" +([.,])(?=\s|$)", r"\1", text)
     if len(text) <= limit:
         return text
     return text[: limit - 1].rsplit(" ", 1)[0] + "…"
@@ -435,6 +470,11 @@ def check_text(
         found = index.match_decision(citation)
         if found is None:
             if own_id is not None and index.cites_in_text(own_id, citation):
+                continue
+            # "ATF 146 IV 231 consid. 2.3.2, cité in [S1]": allowed when S1's
+            # own text cites that decision.
+            relay = _CITED_IN_RE.match(text, citation.stop)
+            if relay and index.cites_in_text(relay.group(1), citation):
                 continue
             remove(
                 citation.start,
@@ -548,8 +588,9 @@ def unsupported_statements(
     Sentences of the short answer, issue analyses, the amounts summary and
     the risks are checked one by one; an issue's conclusion when the issue
     cites nothing at all; arguments, amount items and procedure steps as a
-    whole. Facts, preparation lists and follow-up questions are not legal
-    assertions and are not listed. Short sentences, questions, sentences
+    whole, and each scenario outcome without citations. Facts, preparation
+    lists, the outline of the draft filing and follow-up questions are not
+    legal assertions and are not listed. Short sentences, questions, sentences
     ending with a colon and the engine's own statements are ignored.
     """
     ignored = {normalize(statement) for statement in statements}
@@ -581,6 +622,11 @@ def unsupported_statements(
                 part for part in (step["step"], step["details"]) if part
             )
             add([_plain(text)])
+    assessment = memo.get("assessment")
+    if assessment:
+        for scenario in assessment["scenarios"]:
+            if not scenario["citations"] and scenario["outcome"]:
+                add([_plain(scenario["outcome"])])
     return found
 
 
@@ -594,12 +640,21 @@ class Grounds:
     ``money`` holds the amounts extracted from the decisions read, the sums
     written next to a currency in the retrieved texts and every number of
     the question; ``days`` the durations of the question (in days) and the
-    numbers of days in the retrieved statutes.
+    numbers of days in the retrieved statutes; ``estimates`` the products of
+    a duration of the question and a daily rate the decisions awarded, so an
+    estimated range ("CHF 13'500 - 27'000") is grounded even when its
+    computation is not written out.
     """
 
     money: frozenset[float]
     days: frozenset[float]
     question: frozenset[float]
+    estimates: frozenset[float] = frozenset()
+
+
+def _is_estimate(value: float, estimates: frozenset[float]) -> bool:
+    tolerance = max(0.5, 0.01 * value)
+    return any(abs(estimate - value) <= tolerance for estimate in estimates)
 
 
 def _is_product(value: float, money: set[float], factors: set[float]) -> bool:
@@ -614,20 +669,23 @@ def _is_product(value: float, money: set[float], factors: set[float]) -> bool:
 
 def _figure_texts(
     memo: dict[str, Any],
-) -> Iterator[tuple[str, list[str], str]]:
-    """Every model-written text, with its unit's citations and, for the
-    ``deadline`` field of a procedure step, the step's name."""
+) -> Iterator[tuple[_Field, list[str], str]]:
+    """Every model-written text, with its unit's citations and, for a
+    ``deadline`` field (procedure step, next action), the step's name."""
     for item in _fields(memo):
         citations = (
             item.unit.container.get("citations", []) if item.unit else []
         )
         step = ""
         if item.key == "deadline" and item.unit is not None:
-            step = item.unit.container.get("step", "") or item.get()
-        yield item.get(), citations, step
+            container = item.unit.container
+            step = (
+                container.get("step", "") or container.get("action", "")
+            ) or item.get()
+        yield item, citations, step
     for decision in memo["case_law"]:
-        yield decision["holding"], [decision["id"]], ""
-        yield decision["relevance"], [decision["id"]], ""
+        for item in _reader_fields(decision):
+            yield item, [decision["id"]], ""
 
 
 def _check_deadline(
@@ -636,11 +694,14 @@ def _check_deadline(
     index: SourceIndex,
     log: _Log,
     label: str,
-) -> None:
-    """A time limit must cite the statute whose text states it."""
+) -> bool:
+    """A time limit must cite the statute whose text states it.
+
+    Returns whether it does; a warning is logged when not.
+    """
     if not statute_ids:
         log.add("warn.deadline_unsourced", step=label)
-        return
+        return False
     allowed: dict[str, set[float]] = {}
     for source_id in statute_ids:
         for unit, values in durations_by_unit(index.text(source_id)).items():
@@ -652,13 +713,21 @@ def _check_deadline(
                 excerpt=label,
                 ids=", ".join(statute_ids),
             )
+            return False
+    return True
 
 
 def check_figures(
     memo: dict[str, Any], index: SourceIndex, grounds: Grounds, log: _Log
 ) -> None:
-    """Flag time limits without their statute and ungrounded figures."""
-    for text, unit_citations, step in _figure_texts(memo):
+    """Flag time limits without their statute and ungrounded figures.
+
+    A ``deadline`` field whose time limit is not stated by the statute it
+    cites is also marked "to be verified" in the memo itself.
+    """
+    for item, unit_citations, step in _figure_texts(memo):
+        text = item.get()
+        doubtful = False
         for start, end in sentence_spans(text):
             sentence = text[start:end]
             ids = marker_ids(sentence) or [
@@ -668,14 +737,14 @@ def check_figures(
             deadline = bool(durations_by_unit(sentence)) and bool(
                 step or _DEADLINE_RE.search(sentence)
             )
-            if deadline:
-                _check_deadline(
-                    sentence,
-                    statute_ids,
-                    index,
-                    log,
-                    _excerpt(f"{step} : {sentence}" if step else sentence),
-                )
+            if deadline and not _check_deadline(
+                sentence,
+                statute_ids,
+                index,
+                log,
+                _excerpt(f"{step} : {sentence}" if step else sentence),
+            ):
+                doubtful = True
             cited_days: set[float] = set()
             for source_id in ids:
                 if source_id in index.decisions:
@@ -689,6 +758,7 @@ def check_figures(
                 if all(
                     values & grounds.money
                     or any(_is_product(v, operands, factors) for v in values)
+                    or any(_is_estimate(v, grounds.estimates) for v in values)
                     for values in figure.values
                 ):
                     continue
@@ -702,6 +772,10 @@ def check_figures(
                 ):
                     continue
                 log.add("warn.number_unsourced", value=figure.label)
+        if doubtful and item.key == "deadline":
+            flag = t("deadline.to_verify", log.language)
+            if not text.rstrip().endswith(flag):
+                item.set(f"{text.rstrip()} {flag}")
 
 
 # Orchestration -----------------------------------------------------------------
@@ -723,13 +797,17 @@ class VerificationInput:
     statements: list[str] = field(default_factory=list)
 
 
-def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
-    """Run every check, edit the memo in place, fill ``verification``."""
-    language = data.language
-    index = data.index
+def _normalize_all_markers(
+    memo: dict[str, Any],
+    index: SourceIndex,
+    report: MarkerReport,
+) -> tuple[int, int]:
+    """Make every citation marker canonical; count the citations.
+
+    Returns ``(total, verified)``: the citations the model made and those
+    naming a retrieved source.
+    """
     known = index.known
-    log = _Log(language, list(data.warnings))
-    report = MarkerReport()
     total = verified = 0
 
     def pinpoint_ok(source_id: str, pinpoint: str) -> bool:
@@ -766,30 +844,34 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
             total += len(local.cited)
             verified += sum(1 for i in local.cited if i in known)
     for decision in memo["case_law"]:
-        for name in ("holding", "relevance"):
-            decision[name] = tidy_removed(
-                normalize_markers(
-                    decision[name], set(), pinpoint_ok, MarkerReport()
-                ),
-                DROPPED,
+        for field_ in _reader_fields(decision):
+            field_.set(
+                tidy_removed(
+                    normalize_markers(
+                        field_.get(), set(), pinpoint_ok, MarkerReport()
+                    ),
+                    DROPPED,
+                )
             )
+    return total, verified
 
-    normalized = {
-        issue["id"]: (issue["analysis"], issue["conclusion"])
-        for issue in memo["issues"]
-    }
-    for item in _fields(memo):
-        item.set(check_text(item.get(), index, log))
-    for decision in memo["case_law"]:
-        for name in ("holding", "relevance"):
-            decision[name] = check_text(
-                decision[name], index, log, own_id=decision["id"]
-            )
 
-    statements = list(data.statements)
+def _state_gaps(
+    memo: dict[str, Any],
+    data: VerificationInput,
+    log: _Log,
+    normalized: dict[str, tuple[str, str]],
+) -> list[str]:
+    """Open issues without decisions (and a memo without any) with the
+    engine's statement; remove case law cited from memory there.
+
+    Returns the statements the engine inserted.
+    """
+    language = data.language
+    known = data.index.known
     no_decision = t("statement.no_decision_issue", language)
     not_read = t("statement.decisions_not_read", language)
-    statements += [no_decision, not_read]
+    statements = [*data.statements, no_decision, not_read]
     if not memo["case_law"]:
         for item in _fields(memo):
             item.set(remove_case_law_sentences(item.get(), log))
@@ -798,27 +880,26 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         cites_decision = any(
             i.startswith("S") for i in marker_ids(issue["analysis"])
         ) or any(i.startswith("S") and i in known for i in issue["citations"])
-        if status != "retained" and not cites_decision:
-            issue["analysis"] = remove_case_law_sentences(
-                issue["analysis"], log
-            )
-            issue["conclusion"] = remove_case_law_sentences(
-                issue["conclusion"], log
-            )
-            # Something was deleted from an issue without decisions: what
-            # remains was not enough for the model's own confidence.
-            if (issue["analysis"], issue["conclusion"]) != normalized.get(
-                issue["id"]
-            ):
-                issue["confidence"] = "low"
-            elif issue["confidence"] == "high":
-                issue["confidence"] = "medium"
-            statement = not_read if status == "not_read" else no_decision
-            issue["analysis"] = ensure_statement(issue["analysis"], statement)
+        if status == "retained" or cites_decision:
+            continue
+        issue["analysis"] = remove_case_law_sentences(issue["analysis"], log)
+        issue["conclusion"] = remove_case_law_sentences(
+            issue["conclusion"], log
+        )
+        # Something was deleted from an issue without decisions: what
+        # remains was not enough for the model's own confidence.
+        if (issue["analysis"], issue["conclusion"]) != normalized.get(
+            issue["id"]
+        ):
+            issue["confidence"] = "low"
+        elif issue["confidence"] == "high":
+            issue["confidence"] = "medium"
+        statement = not_read if status == "not_read" else no_decision
+        issue["analysis"] = ensure_statement(issue["analysis"], statement)
     if not memo["case_law"]:
         key = (
             "statement.no_decision_memo"
-            if index.statutes
+            if data.index.statutes
             else "statement.no_sources"
         )
         statement = t(key, language)
@@ -826,12 +907,17 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         memo["short_answer"] = ensure_statement(
             memo["short_answer"], statement
         )
+    return statements
 
-    _drop_empty_entries(memo)
+
+def _sync_citations(memo: dict[str, Any], known: set[str]) -> None:
+    """Each ``citations`` list: the markers of its texts, then the rest of
+    the model's list, retrieved sources only. An issue citing nothing has
+    low confidence."""
     for unit in _units(memo):
         if not unit.has_citations:
             continue
-        ids = []
+        ids: list[str] = []
         for name in unit.fields:
             ids += [
                 i
@@ -845,6 +931,30 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
     for issue in memo["issues"]:
         if not issue["citations"]:
             issue["confidence"] = "low"
+
+
+def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
+    """Run every check, edit the memo in place, fill ``verification``."""
+    index = data.index
+    log = _Log(data.language, list(data.warnings))
+    report = MarkerReport()
+    total, verified = _normalize_all_markers(memo, index, report)
+
+    normalized = {
+        issue["id"]: (issue["analysis"], issue["conclusion"])
+        for issue in memo["issues"]
+    }
+    for item in _fields(memo):
+        item.set(check_text(item.get(), index, log))
+    for decision in memo["case_law"]:
+        for field_ in _reader_fields(decision):
+            field_.set(
+                check_text(field_.get(), index, log, own_id=decision["id"])
+            )
+    statements = _state_gaps(memo, data, log, normalized)
+
+    _drop_empty_entries(memo)
+    _sync_citations(memo, index.known)
 
     for source_id in report.dropped:
         log.add("warn.citation_dropped", id=source_id)

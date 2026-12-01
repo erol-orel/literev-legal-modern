@@ -21,23 +21,22 @@ ATF = DecisionSource(
     id="S1",
     keys=frozenset({"atf:143:IV:339"}),
     text=ATF_TEXT,
-    haystack="atf 143 iv 339",
+    haystack="atf 143 iv 339 6b 478 2016",
     level="federal",
-    days=frozenset({22.0}),
 )
 GENEVA = DecisionSource(
     id="S2",
-    keys=frozenset({"cant:ACPR2021123"}),
+    keys=frozenset({"cant:ACPR20999001"}),
     text=GE_TEXT,
-    haystack="acpr1232021",
+    haystack="acpr 9001 2099",
     level="cantonal",
     days=frozenset({70.0}),
 )
 ECHR = DecisionSource(
     id="S3",
-    keys=frozenset({"app:0/19", "echr:ab:ch"}),
+    keys=frozenset({"app:99999/99", "echr:ab:ch"}),
     text="45. The Court reiterates that Article 5 § 5 applies.",
-    haystack="ab v switzerland no 0000019",
+    haystack="ab v switzerland no 99999 99",
     level="international",
 )
 
@@ -251,13 +250,13 @@ def test_echr_names_and_application_numbers() -> None:
         case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
         short_answer=(
             "Le droit à réparation est subsidiaire (A.B. c. Suisse, no "
-            "00000/19, § 45) [S3]. La Cour l'a rappelé dans Buzadji c. "
+            "99999/99, § 45) [S3]. La Cour l'a rappelé dans Buzadji c. "
             "République de Moldova. Voir aussi la requête no 12345/20."
         ),
     )
     _verify(memo)
     assert memo["short_answer"] == (
-        "Le droit à réparation est subsidiaire (A.B. c. Suisse, no 00000/19, "
+        "Le droit à réparation est subsidiaire (A.B. c. Suisse, no 99999/99, "
         "§ 45) [S3]."
     )
 

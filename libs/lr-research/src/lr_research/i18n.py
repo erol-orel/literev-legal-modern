@@ -379,6 +379,49 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "reperita.",
         "en": 'Sentence removed: "{citation}" matches no retrieved source.',
     },
+    "warn.plan_issues_truncated": {
+        "fr": "Analyse limitée aux {kept} premières questions juridiques sur "
+        "{total} proposées.",
+        "de": "Analyse auf die ersten {kept} von {total} vorgeschlagenen "
+        "Rechtsfragen beschränkt.",
+        "it": "Analisi limitata alle prime {kept} questioni giuridiche su "
+        "{total} proposte.",
+        "en": "Analysis limited to the first {kept} of {total} legal issues "
+        "proposed.",
+    },
+    "warn.plan_bases_truncated": {
+        "fr": "Dispositions proposées limitées à {kept} par question.",
+        "de": "Vorgeschlagene Bestimmungen auf {kept} pro Frage beschränkt.",
+        "it": "Disposizioni proposte limitate a {kept} per questione.",
+        "en": "Proposed provisions limited to {kept} per issue.",
+    },
+    "warn.plan_queries_truncated": {
+        "fr": "Une partie des requêtes de recherche proposées n'a pas été "
+        "exécutée (nombre limité par langue).",
+        "de": "Ein Teil der vorgeschlagenen Suchabfragen wurde nicht "
+        "ausgeführt (Anzahl pro Sprache begrenzt).",
+        "it": "Una parte delle interrogazioni proposte non è stata eseguita "
+        "(numero limitato per lingua).",
+        "en": "Some of the proposed search queries were not run (limited "
+        "number per language).",
+    },
+    "warn.plan_scenarios_truncated": {
+        "fr": "Analyse limitée aux {kept} premiers scénarios proposés.",
+        "de": "Analyse auf die ersten {kept} vorgeschlagenen Szenarien "
+        "beschränkt.",
+        "it": "Analisi limitata ai primi {kept} scenari proposti.",
+        "en": "Analysis limited to the first {kept} scenarios proposed.",
+    },
+    "warn.point_dropped": {
+        "fr": "Règle de pratique attribuée à {decision} écartée : son extrait "
+        "est introuvable dans le texte de la décision.",
+        "de": "Praxisregel zu {decision} verworfen: Ihr Zitat findet sich "
+        "nicht im Text des Entscheids.",
+        "it": "Regola di prassi attribuita a {decision} scartata: il suo "
+        "estratto non si trova nel testo della decisione.",
+        "en": "Rule of practice attributed to {decision} dropped: its quote "
+        "is not in the decision's text.",
+    },
     "warn.unsupported_removed": {
         "fr": "Phrase supprimée : elle ne renvoyait qu'à des sources "
         "inexistantes — « {excerpt} ».",
@@ -423,6 +466,12 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Aus dem Text entfernte externe Links: {count}.",
         "it": "Link esterni rimossi dal testo: {count}.",
         "en": "External links removed from the text: {count}.",
+    },
+    "deadline.to_verify": {
+        "fr": "(à vérifier)",
+        "de": "(zu überprüfen)",
+        "it": "(da verificare)",
+        "en": "(to be verified)",
     },
     "warn.deadline_figure": {
         "fr": "Délai à vérifier : la durée indiquée ne figure pas dans la "
@@ -521,6 +570,38 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "automaticamente; da esaminare direttamente nelle fonti elencate.",
         "en": "This issue could not be analysed automatically; examine it "
         "directly in the sources listed.",
+    },
+    "gap.cantonal_law": {
+        "fr": "Le droit cantonal (lois, règlements, tarifs) n'est pas couvert "
+        "par la base légale consultée : à vérifier séparément.",
+        "de": "Kantonales Recht (Gesetze, Verordnungen, Tarife) ist in der "
+        "abgefragten Gesetzesdatenbank nicht enthalten: separat zu prüfen.",
+        "it": "Il diritto cantonale (leggi, regolamenti, tariffe) non è "
+        "coperto dalla banca dati consultata: da verificare separatamente.",
+        "en": "Cantonal law (statutes, regulations, tariffs) is not covered "
+        "by the statute database: check it separately.",
+    },
+    "gap.no_decision": {
+        "fr": "Aucune décision pertinente trouvée pour {id} ({question}).",
+        "de": "Kein einschlägiger Entscheid gefunden zu {id} ({question}).",
+        "it": "Nessuna decisione pertinente trovata per {id} ({question}).",
+        "en": "No relevant decision found for {id} ({question}).",
+    },
+    "gap.not_read": {
+        "fr": "Des décisions ont été trouvées pour {id} ({question}) mais "
+        "n'ont pas pu être analysées.",
+        "de": "Zu {id} ({question}) wurden Entscheide gefunden, aber nicht "
+        "ausgewertet.",
+        "it": "Per {id} ({question}) sono state trovate decisioni non "
+        "analizzate.",
+        "en": "Decisions were found for {id} ({question}) but could not be "
+        "analysed.",
+    },
+    "gap.sources_without_results": {
+        "fr": "Aucune décision trouvée dans : {sources}.",
+        "de": "Keine Entscheide gefunden in: {sources}.",
+        "it": "Nessuna decisione trovata in: {sources}.",
+        "en": "No decision found in: {sources}.",
     },
     "statute.found_by_search": {
         "fr": "Disposition trouvée par recherche pour la question {issue} ; "

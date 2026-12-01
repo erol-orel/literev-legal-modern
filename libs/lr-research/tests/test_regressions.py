@@ -15,12 +15,8 @@ from typing import Any
 import pytest
 
 from research_fixtures import (
-    ART_5_CEDH,
-    ART_51,
-    ART_396,
+    ALL_ARTICLES,
     ART_429,
-    ART_430,
-    ART_431,
     QUESTION,
     FakeCaseLaw,
     FakeLLM,
@@ -53,12 +49,13 @@ from lr_research.model import (
     Plan,
     PlannedBasis,
     PlannedIssue,
+    Point,
     ReadDecision,
     StatuteEntry,
 )
 from lr_research.planning import PLANNING_MAX_TOKENS, validate_plan
 from lr_research.prompts import fit_writing_messages
-from lr_research.quantum import aggregate_amounts
+from lr_research.quantum import build_comparables
 from lr_research.text import (
     _normalized_source,
     day_values,
@@ -76,7 +73,7 @@ from lr_research.verifying import (
     verify_memo,
 )
 
-ALL_STATUTES = [ART_429, ART_430, ART_431, ART_396, ART_51, ART_5_CEDH]
+ALL_STATUTES = list(ALL_ARTICLES)
 
 
 def _run(
@@ -358,7 +355,7 @@ def test_mosaic_quotes_are_rejected(quote: str) -> None:
 def test_a_quote_with_the_negation_dropped_is_not_kept() -> None:
     def reader(system: str, user: str) -> dict[str, Any]:
         reply = dict(reading_response(system, user))
-        if "Citation: ACPR/123/2021" in user:
+        if "Citation: ACPR/9001/2099" in user:
             reply["quote"] = (
                 "La recourante a produit des pièces établissant les revenus "
                 "tirés de son activité de prostitution"
@@ -367,7 +364,7 @@ def test_a_quote_with_the_negation_dropped_is_not_kept() -> None:
 
     memo, _ = _run(reader=reader)
     geneva = next(
-        d for d in memo["case_law"] if d["citation"] == "ACPR/123/2021"
+        d for d in memo["case_law"] if d["citation"] == "ACPR/9001/2099"
     )
     assert geneva["quote"] == ""
 
@@ -425,7 +422,7 @@ def test_memo_quotations_in_any_style_are_removed_when_unfound() -> None:
 def test_pinpoint_must_be_a_heading_not_a_cited_considerant() -> None:
     def reader(system: str, user: str) -> dict[str, Any]:
         reply = dict(reading_response(system, user))
-        if "Citation: 6B_1001/2020" in user:
+        if "Citation: 6B_9001/2099" in user:
             reply["pinpoint"] = "consid. 4.1"
         return reply
 
@@ -438,9 +435,11 @@ def test_pinpoint_must_be_a_heading_not_a_cited_considerant() -> None:
     )
     memo, _ = _run(reader=reader, corpus=corpus)
     fault = next(
-        d for d in memo["case_law"] if d["citation"] == "6B_1001/2020"
+        d for d in memo["case_law"] if d["citation"] == "6B_9001/2099"
     )
-    assert fault["pinpoint"] == ""
+    # The model's pinpoint is ignored: the engine takes the considérant under
+    # which the verified quote stands, never a number cited in the text.
+    assert fault["pinpoint"] == "consid. 2.3"
 
 
 # M8 / M9 / M10 / M11 -------------------------------------------------------------------
@@ -579,7 +578,8 @@ def test_odd_planner_and_reader_shapes_are_tolerated() -> None:
         reader=reader,
         writer=lambda s, u: {"short_answer": "Réponse [L1].", "issues": []},
     )
-    assert memo["language"] == "fr"
+    # "German" names the language in English: it is understood.
+    assert memo["language"] == "de"
     assert len(memo["case_law"][0]["holding"]) <= 1200
 
 
@@ -699,11 +699,15 @@ def test_queries_are_deduplicated_and_capped() -> None:
                 lang: [f"terme{n} variante{k} indemnité" for k in range(4)]
                 # Same words as the first query, in another order.
                 + [f"indemnité variante0 terme{n}"]
-                for lang in ("fr", "de", "it", "en")
+                for lang in ("fr", "de", "it")
             },
             adverse_queries={
                 lang: [f"réduction{n} faute", f"refus{n} faute"]
-                for lang in ("fr", "de", "it", "en")
+                for lang in ("fr", "de", "it")
+            },
+            echr_queries={
+                "en": [f"term{n} variant{k} compensation" for k in range(4)]
+                + [f"compensation variant0 term{n}"]
             },
         )
         for n in range(1, 9)
@@ -715,7 +719,7 @@ def test_queries_are_deduplicated_and_capped() -> None:
         sources=None,
         include_international=True,
     )
-    assert planned == 8 * 4 * (4 + 2)
+    assert planned == 8 * (3 * (4 + 2) + 4)
     assert len(searches) == MAX_SEARCHES
     first_round = searches[: 8 * 4]
     assert {s.issues[0] for s in first_round} == {f"I{n}" for n in range(1, 9)}
@@ -765,7 +769,7 @@ def test_writing_brief_fits_the_context_budget() -> None:
             from_plan=n < 8,
             id=f"L{n + 1}",
         )
-        for n in range(16)
+        for n in range(28)
     ]
     hit = french_corpus()[0].hit
     decisions = [
@@ -785,7 +789,19 @@ def test_writing_brief_fits_the_context_budget() -> None:
             pinpoint="consid. 3.1",
             quote="q" * 380,
             quote_verified=True,
-            amounts=[Amount(200, "CHF", "per_day", "c" * 150, "moral")] * 2,
+            amounts=[
+                Amount(
+                    200,
+                    "CHF",
+                    "per_day",
+                    "c" * 150,
+                    days=135,
+                    basis="art. 429 al. 1 let. c CPP",
+                )
+            ]
+            * 2,
+            points=[Point("p" * 200, "q" * 300, "consid. 3.1")] * 3,
+            cited=["ATF 143 IV 339 consid. 3.1"] * 8,
             issues=["I1"],
             source_text="",
             id=f"S{n + 1}",
@@ -799,10 +815,10 @@ def test_writing_brief_fits_the_context_budget() -> None:
         plan=plan,
         statutes=statutes,
         decisions=decisions,
-        quantum=aggregate_amounts(decisions),
+        comparables=build_comparables(decisions),
         parent_context="p " * 2000,
         issue_status={},
     )
     assert len(system) + len(user) <= budget
-    assert "[L16]" in user and "[S12]" in user
+    assert "[L28]" in user and "[S12]" in user
     assert PLANNING_MAX_TOKENS >= 9000

@@ -65,3 +65,51 @@ fédéral, in all three languages; grow the set whenever a real answer is wrong
 (add it as a case so the mistake can't silently return). Pair this with
 `scripts/bench_retrieval.py` (latency + recall on the raw index) and you can
 measure both halves of the system — retrieval and answering — on every change.
+
+## Research memos (`lr-research`)
+
+The legal research assistant (see [legal-research.md](legal-research.md)) has
+its own gold set and scorer, because a memo is judged differently from a
+verdict: a specialist checks whether it cites the provisions and leading
+decisions they would cite, makes the points they would make, and holds up to its
+own verification.
+
+- **Gold set** — `scripts/research_gold_set.json`: eight questions across fields
+  of law (criminal procedure, employment, tenancy, debt enforcement,
+  immigration, family, data protection, civil liability) in French, German and
+  Italian. Each case lists `must_cite_statutes`, `must_cite_decisions` (with
+  their considérants), `key_points` a specialist would make, and the
+  `verified_sources` the labels were checked against.
+- **Scorer** — `scripts/eval_research.py`, standalone (no Django; it imports the
+  framework-free `lr_research` parsers, from the checkout when the library is
+  not installed).
+
+| Metric               | Question it answers                                                                                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Statutes recall**  | Of the gold provisions (one per paragraph or letter), how many are in the memo's `legal_bases`? A whole paragraph covers its letters; the wrong paragraph does not count.                                        |
+| **Decisions recall** | Of the gold decisions, how many did the memo retrieve and analyse (`case_law`), matched by citation? `mentioned` also counts those only named, e.g. « cité in [S1] ».                                            |
+| **Pinpoints**        | Of the gold decisions retrieved, how many carry the gold considérant (record pinpoint or a rule of practice)?                                                                                                    |
+| **Key points**       | Of the gold points, how many does the memo cover? Matched by language-neutral keywords — the decisions, articles and figures a point names — at least half of them; points without such keywords are not scored. |
+| **Verification**     | The memo's own ratios: citations and quotes verified, number of warnings and of unsupported statements.                                                                                                          |
+
+Statutes and decisions recall are the research-quality signals (planning,
+search, citation chaining); key points move with the writing prompt; the
+verification columns show how much the checks had to remove.
+
+```bash
+# Score memos saved as <case id>.json (the API's `result`, or the bare memo):
+python scripts/eval_research.py --memos memos/ --json scores.json
+
+# Run the engine on the gold questions first, with real ports. The factory
+# returns lr_research.ResearchPorts (for example a module that calls
+# django.setup() and builds the Django adapters):
+python scripts/eval_research.py --ports my_ports:build --memos memos/
+
+# One case only:
+python scripts/eval_research.py --memos memos/ --only G1-crim-detention-compensation
+```
+
+The table lists each case and the macro averages, then what each memo missed
+(provisions, decisions, key point numbers). Keyword coverage is a proxy: read
+the uncovered points before concluding that the memo is wrong. Add a case
+whenever a real memo misses something a specialist would have found.

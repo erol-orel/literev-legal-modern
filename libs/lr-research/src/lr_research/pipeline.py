@@ -8,7 +8,8 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from .case_law import SearchUnavailable, search_case_law
-from .citations import decision_keys, name_words
+from .chaining import cited_targets, dedupe_reads, find_cited, read_keys
+from .citations import name_words
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR
 from .memo import assemble_memo
@@ -16,7 +17,7 @@ from .model import ReadDecision
 from .options import ResearchError, ResearchOptions, ResearchPorts
 from .planning import plan_research
 from .prompts import fit_writing_messages
-from .quantum import aggregate_amounts
+from .quantum import build_comparables
 from .reading import read_decisions
 from .statutes import resolve_statutes
 from .text import clear_caches, day_values, durations_in_days
@@ -304,11 +305,36 @@ def _run(
             case_law=ports.case_law,
             llm=ports.llm,
             max_workers=max_workers,
-            on_step=progress.steps("reading", 55, 24, reading_message),
+            on_step=progress.steps("reading", 55, 19, reading_message),
         ),
     )
-    decisions = _number_and_order(reads)
-    quantum = aggregate_amounts(decisions)
+
+    def follow_citations() -> list[ReadDecision]:
+        known: set[str] = set()
+        for read in reads:
+            known |= read_keys(read)
+        chained = find_cited(
+            ports.case_law,
+            cited_targets(reads, known),
+            first_order=len(case_law.ranked),
+        )
+        if not chained:
+            return []
+        case_law.selected.extend(chained)
+        case_law.ranked.extend(chained)
+        return read_decisions(
+            chained,
+            question=text,
+            plan=plan,
+            case_law=ports.case_law,
+            llm=ports.llm,
+            max_workers=max_workers,
+            on_step=progress.steps("reading", 74, 5, reading_message),
+        )
+
+    reads += _stage("reading", lang, follow_citations)
+    decisions = _number_and_order(dedupe_reads(reads))
+    comparables = build_comparables(decisions)
 
     issue_status = {
         issue.id: (
@@ -335,7 +361,7 @@ def _run(
         plan=plan,
         statutes=statutes.entries,
         decisions=decisions,
-        quantum=quantum,
+        comparables=comparables,
         parent_context=parent_context,
         issue_status=issue_status,
     )
@@ -361,7 +387,9 @@ def _run(
     progress("writing", 94, t("progress.writing.done", lang))
 
     progress("verifying", 95, t("progress.verifying.start", lang))
-    warnings = list(statutes.warnings) + list(case_law.warnings)
+    warnings = (
+        list(plan.warnings) + list(statutes.warnings) + list(case_law.warnings)
+    )
     for decision in decisions:
         warnings += decision.warnings
 
@@ -375,6 +403,7 @@ def _run(
             case_law=case_law,
             statutes_considered=statutes.considered,
             warnings=warnings,
+            issue_status=issue_status,
         )
         statute_texts = [entry.article.text for entry in statutes.entries]
         decision_texts = [decision.source_text for decision in decisions]
@@ -382,7 +411,7 @@ def _run(
             [
                 DecisionSource(
                     id=decision.id,
-                    keys=frozenset(decision_keys(decision.candidate.hit)),
+                    keys=frozenset(read_keys(decision)),
                     text=decision.source_text,
                     haystack=name_words(
                         f"{decision.candidate.hit.citation} "
@@ -406,9 +435,22 @@ def _run(
                 for a in decision.amounts
                 if a.unit != "percent"
             }
-        days = durations_in_days(text)
+        asked_days = durations_in_days(text)
+        days = set(asked_days)
         for statute_text in statute_texts:
             days |= day_values(statute_text)
+        # An estimate of the client's claim: a duration of the question times
+        # a daily rate the decisions awarded ("135 jours x 200 fr.").
+        rates = {
+            float(row["daily_rate"])
+            for row in comparables
+            if row["daily_rate"] is not None
+        }
+        estimates = {
+            round(duration * rate, 2)
+            for duration in asked_days
+            for rate in rates
+        }
         verify_memo(
             memo,
             VerificationInput(
@@ -419,6 +461,7 @@ def _run(
                     money=frozenset(money),
                     days=frozenset(days),
                     question=frozenset(asked),
+                    estimates=frozenset(estimates),
                 ),
                 warnings=warnings,
                 statements=[t("statement.issue_not_analysed", lang)],

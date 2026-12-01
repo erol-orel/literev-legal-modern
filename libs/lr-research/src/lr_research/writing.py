@@ -57,6 +57,63 @@ def _cited_items(
     return items[:30]
 
 
+def _days(value: object) -> int | float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value <= 0:
+        return None
+    return int(value) if float(value).is_integer() else value
+
+
+def _amount_items(value: object) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for entry in value if isinstance(value, list) else []:
+        for item in _cited_items([entry], ("label", "value")):
+            details = entry if isinstance(entry, dict) else {}
+            item["days"] = _days(details.get("days"))
+            item["basis"] = as_text(details.get("basis"), 120)
+            items.append(item)
+    return items[:30]
+
+
+RATINGS = ("good", "uncertain", "poor")
+
+
+def _assessment(value: dict[str, Any]) -> dict[str, Any]:
+    scenarios = []
+    for entry in _list(value, "scenarios"):
+        if not isinstance(entry, dict):
+            continue
+        scenario = {
+            "id": as_text(entry.get("id"), 3).upper(),
+            "condition": as_text(entry.get("condition"), 600),
+            "outcome": as_text(entry.get("outcome"), 3000),
+            "amount_range": as_text(entry.get("amount_range"), 200),
+            "citations": citation_ids(entry.get("citations")),
+        }
+        if scenario["condition"] or scenario["outcome"]:
+            scenarios.append(scenario)
+    chances = value.get("chances")
+    chances = chances if isinstance(chances, dict) else {}
+    rating = as_text(chances.get("rating"), 20).lower()
+    action = value.get("next_action")
+    if isinstance(action, str):
+        action = {"action": action}
+    action = action if isinstance(action, dict) else {}
+    return {
+        "scenarios": scenarios[:6],
+        "chances": {
+            "rating": rating if rating in RATINGS else "uncertain",
+            "reason": as_text(chances.get("reason"), 1500),
+        },
+        "next_action": {
+            "action": as_text(action.get("action"), 1000),
+            "deadline": as_text(action.get("deadline"), 600),
+            "citations": citation_ids(action.get("citations")),
+        },
+    }
+
+
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
     value = raw.get(key)
     if value is None:
@@ -125,15 +182,19 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
     amounts = _section(raw, "amounts")
     arguments = _section(raw, "arguments")
     preparation = _section(raw, "court_preparation")
+    assessment = _section(raw, "assessment")
+    draft = _section(raw, "draft")
     for key in ("for", "against"):
         _list(arguments, key)
     _list(amounts, "items")
     _list(raw, "procedure")
-    for key in ("risks", "follow_up_questions"):
+    for key in ("risks", "follow_up_questions", "gaps"):
         _list(raw, key, strings=True)
+    _list(draft, "outline", strings=True)
     return {
         "title": as_text(raw.get("title"), 200),
         "short_answer": short_answer,
+        "assessment": _assessment(assessment),
         "facts": {
             "summary": as_text(facts.get("summary"), 4000),
             "assumptions": as_text_list(facts.get("assumptions")),
@@ -142,7 +203,7 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
         "issues": issues,
         "amounts": {
             "summary": as_text(amounts.get("summary"), 6000),
-            "items": _cited_items(amounts.get("items"), ("label", "value")),
+            "items": _amount_items(amounts.get("items")),
         },
         "arguments": {
             "for": _cited_items(arguments.get("for"), ("text",)),
@@ -161,7 +222,12 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
                 preparation.get("pleading_outline")
             ),
         },
+        "draft": {
+            "title": as_text(draft.get("title"), 300),
+            "outline": as_text_list(draft.get("outline"), limit=30, size=3000),
+        },
         "risks": as_text_list(raw.get("risks")),
+        "gaps": as_text_list(raw.get("gaps")),
         "follow_up_questions": as_text_list(raw.get("follow_up_questions")),
     }
 

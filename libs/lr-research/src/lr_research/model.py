@@ -23,9 +23,11 @@ class PlannedBasis:
 class PlannedIssue:
     """One legal issue of the research plan.
 
-    ``queries`` searches for the governing rule and supporting decisions;
-    ``adverse_queries`` searches for decisions that reduced or refused such
-    claims, so the memo can face the other side's best authority.
+    ``queries`` searches the Swiss sources for the governing rule and
+    supporting decisions, one list per language; ``adverse_queries`` searches
+    for decisions that reduced or refused such claims, so the memo can face
+    the other side's best authority; ``echr_queries`` searches the ECHR
+    source, in English and in French.
     """
 
     id: str
@@ -33,6 +35,26 @@ class PlannedIssue:
     bases: list[PlannedBasis] = field(default_factory=list)
     queries: dict[str, list[str]] = field(default_factory=dict)
     adverse_queries: dict[str, list[str]] = field(default_factory=dict)
+    echr_queries: dict[str, list[str]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class Scenario:
+    """One state of a fact the answer depends on (``A``: acquittal…)."""
+
+    id: str
+    condition: str
+
+
+@dataclass(frozen=True, slots=True)
+class RegimeChange:
+    """The date from which the law governing the issues applies.
+
+    Decisions before ``since`` applied the former law and rank lower.
+    """
+
+    act: str
+    since: str
 
 
 @dataclass(slots=True)
@@ -47,6 +69,10 @@ class Plan:
     issues: list[PlannedIssue]
     procedure: list[str]
     evidence: list[str]
+    terminology: list[str] = field(default_factory=list)
+    scenarios: list[Scenario] = field(default_factory=list)
+    regime_changes: list[RegimeChange] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -75,6 +101,7 @@ class Candidate:
     adverse_score: float = 0.0
     adverse: bool = False
     leading: bool = False
+    chained: bool = False
 
     @property
     def key(self) -> tuple[str, str]:
@@ -89,13 +116,28 @@ class Candidate:
 
 @dataclass(frozen=True, slots=True)
 class Amount:
-    """A sum a court awarded, as extracted and checked."""
+    """A sum a court awarded, as extracted and checked.
+
+    ``days`` is the number of days (of detention, of the period) the sum
+    compensates when the decision states it; ``basis`` the legal basis the
+    court applied (``art. 429 al. 1 let. c CPP``) when stated.
+    """
 
     amount: float
     currency: str
     unit: str
     context: str
-    category: str
+    days: float | None = None
+    basis: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Point:
+    """A rule of practice a decision states, with its verified quote."""
+
+    rule: str
+    quote: str
+    pinpoint: str
 
 
 @dataclass(slots=True)
@@ -115,16 +157,7 @@ class ReadDecision:
     issues: list[str]
     source_text: str
     warnings: list[str] = field(default_factory=list)
+    points: list[Point] = field(default_factory=list)
+    cited: list[str] = field(default_factory=list)
+    former_law: bool = False
     id: str = ""
-
-
-@dataclass(frozen=True, slots=True)
-class AmountGroup:
-    """Amounts of one kind across the decisions read."""
-
-    category: str
-    unit: str
-    currency: str
-    values: tuple[float, ...]
-    decision_ids: tuple[str, ...]
-    contexts: tuple[str, ...]

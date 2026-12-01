@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from lr_contracts.research import StatuteArticle
 
@@ -339,6 +339,13 @@ _COMMENT_RE = re.compile(r"\([^()]*[A-Za-zÀ-ÿ]{2,}[^()]*\)")
 _ABBREVIATION_RE = re.compile(
     r"(?:[A-ZÄÖÜ][a-zäöüéè]*[A-Z][A-Za-zäöüéè]*|[A-Z]{2,})\.?"
 )
+# "art. 63 AIG i.V.m. art. 62 AIG": read as a list of articles.
+_JOINT_RE = re.compile(
+    r"\b(?:i\.\s?V\.\s?m\.?|iVm|in\s+Verbindung\s+mit|en\s+relation\s+"
+    r"avec|en\s+lien\s+avec|in\s+combinato\s+disposto\s+con|in\s+"
+    r"relazione\s+con|read\s+with|in\s+conjunction\s+with)",
+    re.IGNORECASE,
+)
 _ANCHOR_RE = re.compile(
     r"\b(?:art(?:icles?|ikel|icol[oi]|t|s)?)\.?\s*(?=\d)", re.IGNORECASE
 )
@@ -387,6 +394,66 @@ def canonical_act(abbreviation: str) -> str:
     return _ACT_ALIASES.get(key, abbreviation.strip())
 
 
+@dataclass
+class _ArticleList:
+    """What :func:`_parse_articles` has read so far."""
+
+    items: list[tuple[str, str, str]] = field(default_factory=list)
+    article: str = ""
+    paragraph: str = ""
+    letter: str = ""
+    expect_range_end: bool = False
+    # After "al. 1 et" / "Abs. 1-": the next number is a paragraph.
+    next_paragraph: str = ""
+
+    def flush(self) -> None:
+        if self.article:
+            self.items.append((self.article, self.paragraph, self.letter))
+        self.article = self.paragraph = self.letter = ""
+
+    def same_article(self, paragraph: str = "") -> None:
+        """Close the current item and open another one of the same article."""
+        article = self.article
+        self.flush()
+        self.article, self.paragraph = article, paragraph
+
+    def paragraph_number(self, number: str) -> bool:
+        """A paragraph after « al. 1 et » or « Abs. 1- »; ``False`` ends."""
+        if not _PARAGRAPH_RE.match(number):
+            return False
+        if (
+            self.next_paragraph == "range"
+            and self.paragraph.isdigit()
+            and number.isdigit()
+        ):
+            first = int(self.paragraph)
+            for step in range(first + 1, min(int(number), first + 10) + 1):
+                self.same_article(str(step))
+        else:
+            self.same_article(number)
+        self.next_paragraph = ""
+        return True
+
+    def article_number(self, number: str) -> bool:
+        """An article, or the end of a range of articles; ``False`` ends."""
+        if self.expect_range_end and self.items and _ARTICLE_RE.match(number):
+            first_text = self.items[-1][0]
+            if first_text.isdigit() and number.isdigit():
+                first, last = int(first_text), int(number)
+                if 0 < last - first <= 5:
+                    self.items.extend(
+                        (str(n), "", "") for n in range(first + 1, last + 1)
+                    )
+                self.expect_range_end = False
+                return True
+        self.expect_range_end = False
+        if not _ARTICLE_RE.match(number):
+            return False
+        self.flush()
+        self.article = number
+        return True
+
+
 def _parse_articles(
     tokens: list[_Token], index: int
 ) -> tuple[list[tuple[str, str, str]], int]:
@@ -395,81 +462,95 @@ def _parse_articles(
     Returns the ``(article, paragraph, letter)`` triples and the index of the
     first token after the list.
     """
-    items: list[tuple[str, str, str]] = []
-    article = paragraph = letter = ""
-    expect_range_end = False
-
-    def flush() -> None:
-        nonlocal article, paragraph, letter
-        if article:
-            items.append((article, paragraph, letter))
-        article = paragraph = letter = ""
-
+    state = _ArticleList()
     while index < len(tokens):
         token = tokens[index]
         key = token.key
         nxt = tokens[index + 1] if index + 1 < len(tokens) else None
-        if token.is_number:
-            number = _normalise_number(token.text)
-            if expect_range_end and items and _ARTICLE_RE.match(number):
-                first_text = items[-1][0]
-                if first_text.isdigit() and number.isdigit():
-                    first, last = int(first_text), int(number)
-                    if 0 < last - first <= 5:
-                        items.extend(
-                            (str(n), "", "")
-                            for n in range(first + 1, last + 1)
-                        )
-                    expect_range_end = False
-                    index += 1
-                    continue
-            expect_range_end = False
-            if not _ARTICLE_RE.match(number):
+        separator = key in _CONNECTORS or token.text in {",", ";"}
+        if token.is_number and state.next_paragraph and state.article:
+            if not state.paragraph_number(_normalise_number(token.text)):
                 break
-            flush()
-            article = number
+        elif token.is_number:
+            if not state.article_number(_normalise_number(token.text)):
+                break
         elif (
             key in _PARAGRAPH_MARKERS
-            and article
+            and state.article
             and nxt is not None
             and nxt.is_number
         ):
             if _PARAGRAPH_RE.match(_normalise_number(nxt.text)):
-                paragraph = _normalise_number(nxt.text)
+                state.paragraph = _normalise_number(nxt.text)
             index += 1
-        elif key in _LETTER_MARKERS and article and nxt is not None:
+        elif key in _LETTER_MARKERS and state.article and nxt is not None:
             value = nxt.text.lower().rstrip(".")
             if _LETTER_RE.match(value):
-                letter = value
+                state.letter = value
                 index += 1
-        elif token.text == "(" and article and index + 2 < len(tokens):
+        elif token.text == "(" and state.article and index + 2 < len(tokens):
             inner, closing = tokens[index + 1], tokens[index + 2]
             if closing.text != ")":
                 break
-            if inner.is_number and not paragraph:
-                paragraph = _normalise_number(inner.text)
+            if inner.is_number and not state.paragraph:
+                state.paragraph = _normalise_number(inner.text)
             elif _LETTER_RE.match(inner.text.lower()):
-                letter = inner.text.lower()
+                state.letter = inner.text.lower()
             index += 2
         elif key in _SEQUELS or (
             key == "et" and nxt is not None and nxt.key == "seq"
         ):
             if key == "et":
                 index += 1
-        elif (key in _CONNECTORS or token.text in {",", ";", "/"}) and (
+        elif (
+            separator
+            and state.paragraph
+            and not state.letter
+            and nxt is not None
+            and nxt.is_number
+        ):
+            # "art. 42 al. 1 et 2 CO": paragraphs, not articles.
+            state.next_paragraph = "list"
+        elif (
+            token.text in {"-", "\N{EN DASH}"}
+            and state.paragraph
+            and not state.letter
+        ):
+            # "Art. 337 Abs. 1-3 OR"
+            state.next_paragraph = "range"
+        elif (separator or token.text == "/") and (
             nxt is not None and (nxt.is_number or nxt.key in _PREFIXES)
         ):
-            flush()
-        elif token.text in {"-", "\N{EN DASH}"} and article:
-            flush()
-            expect_range_end = True
-        elif key in _PREFIXES:
-            pass
-        else:
+            state.flush()
+        elif (
+            separator
+            and state.article
+            and nxt is not None
+            and nxt.key in _PARAGRAPH_MARKERS
+        ):
+            # "art. 431 al. 1, al. 2 et al. 3 CPP": another paragraph of the
+            # same article.
+            state.same_article()
+        elif (
+            separator
+            and state.article
+            and state.letter
+            and nxt is not None
+            and _LETTER_RE.match(nxt.text.lower().rstrip("."))
+            and (index + 2 >= len(tokens) or not tokens[index + 2].is_number)
+        ):
+            # "let. a, b et c": another letter of the same paragraph.
+            state.same_article(state.paragraph)
+            state.letter = nxt.text.lower().rstrip(".")
+            index += 1
+        elif token.text in {"-", "\N{EN DASH}"} and state.article:
+            state.flush()
+            state.expect_range_end = True
+        elif key not in _PREFIXES:
             break
         index += 1
-    flush()
-    return items, index
+    state.flush()
+    return state.items, index
 
 
 def _parse_act(
@@ -564,6 +645,7 @@ def _parse(text: str) -> _Parsed:
         .replace("\N{NO-BREAK SPACE}", " ")
         .replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")
     )
+    cleaned = _JOINT_RE.sub(" et ", cleaned)
     tokens = _tokens(cleaned)
     if not tokens:
         return _Parsed((), 0, True)

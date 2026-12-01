@@ -195,3 +195,54 @@ def test_find_references_in_prose() -> None:
         "Art. 5 Abs. 5 EMRK",
     ]
     assert text[found[0].start : found[0].end] == found[0].text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "art. 429 al. 1 et 2 CPP",
+            [("CPP", "429", "1", ""), ("CPP", "429", "2", "")],
+        ),
+        (
+            "Art. 336 Abs. 1-3 OR",
+            [
+                ("CO", "336", "1", ""),
+                ("CO", "336", "2", ""),
+                ("CO", "336", "3", ""),
+            ],
+        ),
+        (
+            "art. 429 al. 1 let. a, b et c CPP",
+            [
+                ("CPP", "429", "1", "a"),
+                ("CPP", "429", "1", "b"),
+                ("CPP", "429", "1", "c"),
+            ],
+        ),
+        (
+            "art. 429 al. 1, al. 2 CPP",
+            [("CPP", "429", "1", ""), ("CPP", "429", "2", "")],
+        ),
+        (
+            "Art. 337c Abs. 1 i.V.m. Art. 337 OR",
+            [("CO", "337c", "1", ""), ("CO", "337", "", "")],
+        ),
+        (
+            "art. 271 en relation avec art. 271a CO",
+            [("CO", "271", "", ""), ("CO", "271a", "", "")],
+        ),
+        (
+            "art. 82 cpv. 1 in combinato disposto con art. 80 LEF",
+            [("LP", "82", "1", ""), ("LP", "80", "", "")],
+        ),
+        (
+            "Article 5 § 5 read with Article 5 § 1 ECHR",
+            [("CEDH", "5", "5", ""), ("CEDH", "5", "1", "")],
+        ),
+    ],
+)
+def test_lists_ranges_and_joint_references(
+    text: str, expected: list[tuple[str, str, str, str]]
+) -> None:
+    assert _parts(text) == expected

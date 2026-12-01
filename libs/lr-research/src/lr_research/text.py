@@ -123,10 +123,13 @@ class QuoteMatch:
     text
         The source characters that matched, segments joined by ``" […] "``;
         empty when nothing was found.
+    start
+        Where the match begins in the NFC form of the source, or ``-1``.
     """
 
     score: float
     text: str
+    start: int = -1
 
 
 _ELLIPSIS_RE = re.compile(
@@ -256,6 +259,7 @@ def match_quote(quote: str, source: str) -> QuoteMatch:
         return QuoteMatch(0.0, "")
     scores: list[float] = []
     pieces: list[str] = []
+    first = -1
     start, limit = 0, len(norm_source)
     for segment in segments:
         found = _locate(segment, norm_source, start, limit)
@@ -268,9 +272,11 @@ def match_quote(quote: str, source: str) -> QuoteMatch:
             return QuoteMatch(0.0, "")
         scores.append(score)
         pieces.append(_tidy(base[index[begin] : index[end - 1] + 1]))
+        if first < 0:
+            first = index[begin]
         start = end
         limit = min(len(norm_source), end + MAX_SEGMENT_GAP + len(segment) * 2)
-    return QuoteMatch(min(scores), " […] ".join(pieces))
+    return QuoteMatch(min(scores), " […] ".join(pieces), first)
 
 
 QUOTE_MIN_SCORE = 90.0
@@ -309,9 +315,14 @@ _HEADING_RE = re.compile(r"^\s*#{1,6}\s*")
 _EMPTY_LINE_RE = re.compile(r"\s*(?:[-*+•]|\d{1,2}[.)]|#{1,6})?\s*")
 
 
+_ELISION_RE = re.compile(r"^\w{1,5}['\N{RIGHT SINGLE QUOTATION MARK}]")
+
+
 def _is_abbreviation(before: str) -> bool:
     words = before.rsplit(None, 1)
     word = (words[-1] if words else "").strip('([«"*_').lower()
+    # "l'art.", "dell'art.": the elided article does not change the word.
+    word = _ELISION_RE.sub("", word)
     return word in _ABBREVIATIONS or (len(word) == 1 and word.isalpha())
 
 
@@ -387,6 +398,61 @@ def pinpoint_numbers(pinpoint: str) -> list[str]:
     return _PINPOINT_NUMBER_RE.findall(pinpoint or "")
 
 
+def _heads_here(text: str, start: int) -> bool:
+    """Whether a number at ``start`` of ``text`` opens a line or sentence."""
+    stripped = text[:start].rstrip(" \t")
+    if stripped.endswith("§"):
+        stripped = stripped[:-1].rstrip(" \t")
+    if not stripped or stripped.endswith("\n"):
+        return True
+    if stripped[-1] in ".:;!?»)]" and not _is_abbreviation(stripped[:-1]):
+        previous = stripped[:-1].rsplit(None, 1)
+        word = previous[-1] if previous else ""
+        return not re.fullmatch(r"[\dIVXLC]+", word)
+    return False
+
+
+_HEADING_NUMBER_RE = re.compile(
+    r"(?<![\w.])(\d{1,3}(?:\.\d{1,2})*[a-z]?)(?:\.|\))?(?=\s)"
+)
+
+
+def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
+    """The number of the last considérant heading before ``position``.
+
+    Parameters
+    ----------
+    text
+        The decision's text (NFC form, as used by :func:`match_quote`).
+    position
+        Where the passage of interest starts.
+    paragraphs
+        ``True`` for judgments numbered by paragraph (ECtHR ``§ 45``),
+        where headings may go up to 999; considérants otherwise go up to 99.
+
+    Returns
+    -------
+    str
+        For example ``"3.1"``, or ``""`` when no heading precedes.
+    """
+    found = ""
+    for match in _HEADING_NUMBER_RE.finditer(text, 0, max(0, position)):
+        number = match.group(1)
+        if paragraphs:
+            # "45. The Court" or "§ 45": a bare number opening a wrapped line
+            # ("paragraphs 1, 2,\n3 or 4") is not a paragraph number.
+            before = text[: match.start()].rstrip(" \t")
+            if not match.group(0).endswith((".", ")")) and not before.endswith(
+                "§"
+            ):
+                continue
+        elif int(re.split(r"\D", number, maxsplit=1)[0]) > 99:
+            continue
+        if _heads_here(text, match.start()):
+            found = number
+    return found
+
+
 def heading_found(number: str, text: str) -> bool:
     """Whether ``number`` heads a considérant or paragraph of ``text``.
 
@@ -397,19 +463,10 @@ def heading_found(number: str, text: str) -> bool:
     pattern = re.compile(
         rf"(?<![\w.]){re.escape(number)}(?:\.|\))?(?=\s|$)", re.IGNORECASE
     )
-    for match in pattern.finditer(text or ""):
-        before = text[: match.start()]
-        stripped = before.rstrip(" \t")
-        if stripped.endswith("§"):
-            stripped = stripped[:-1].rstrip(" \t")
-        if not stripped or stripped.endswith("\n"):
-            return True
-        if stripped[-1] in ".:;!?»)]" and not _is_abbreviation(stripped[:-1]):
-            previous = stripped[:-1].rsplit(None, 1)
-            word = previous[-1] if previous else ""
-            if not re.fullmatch(r"[\dIVXLC]+", word):
-                return True
-    return False
+    return any(
+        _heads_here(text, match.start())
+        for match in pattern.finditer(text or "")
+    )
 
 
 def pinpoint_found(pinpoint: str, text: str) -> bool:
