@@ -9,7 +9,13 @@ search / cluster / RAG pipeline and the research assistant.
 The endpoint only accepts ``POST /_search``: there is no scroll, so pages are
 fetched with ``search_after`` on a stable sort (date, then id). Every query is
 limited to the decision indexes (``--index-prefix``), because the endpoint
-also serves embedding chunks.
+also serves embedding chunks. A page that reports a timeout or a failed
+decision shard is retried, then fails the court; paging stops only on an
+empty page.
+
+entscheidsuche cuts the stored text at 100,000 characters; for those
+decisions the original document (HTML or PDF) is downloaded and its full text
+extracted. When that fails the cut text is indexed with ``truncated: true``.
 
 Examples
 --------
@@ -26,14 +32,14 @@ Import every registered court of Vaud and Geneva, decided since 2020::
 
     python manage.py import_entscheidsuche --canton VD,GE --from-date 2020-01-01
 
-Import every registered court (about 800,000 decisions)::
+Rebuild the Valais indexes from scratch, swapping them in atomically::
 
-    python manage.py import_entscheidsuche --all
+    python manage.py import_entscheidsuche --source vs_tc,vs_bzg \
+        --recreate-index
 
 Documents are indexed under their ``record_key``, so a re-run overwrites
-rather than duplicates. A failed bulk action is logged and counted; a court
-whose import fails is reported and the run carries on with the next court,
-then exits with an error listing the failed courts.
+rather than duplicates. The command exits with an error when a court fails
+or when more bulk actions failed than ``--max-failures`` allows.
 """
 
 from __future__ import annotations
@@ -42,6 +48,7 @@ import dataclasses
 import datetime
 import json
 import logging
+import time
 
 from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Sequence
@@ -64,9 +71,11 @@ from literev.libs.entscheidsuche import (
     DEFAULT_SOURCE_URL,
     SOURCE_FIELDS,
     SUPPORTED_LANGUAGES,
+    UNDATED_PLACEHOLDER,
     EntscheidsucheCourt,
     map_hit,
 )
+from literev.libs.entscheidsuche_text import document_to_text
 from literev.libs.sources import SOURCES_BY_KEY
 
 logger = logging.getLogger(__name__)
@@ -74,7 +83,12 @@ logger = logging.getLogger(__name__)
 DEFAULT_SOURCE = "bundesgericht"
 _DEFAULT_BATCH_SIZE = 100
 _DEFAULT_BULK_SIZE = 500
+_DEFAULT_DELAY_S = 0.2
 _REQUEST_TIMEOUT_S = 120
+_PAGE_ATTEMPTS = 3
+_PAGE_RETRY_BACKOFF_S = 5.0
+_FULL_TEXT_MIN_RATIO = 0.9
+USER_AGENT = "literev-legal-importer/1.0"
 # Same fields and boosts as the entscheidsuche.ch search box.
 QUERY_FIELDS: tuple[str, ...] = (
     "title.*^5",
@@ -86,7 +100,15 @@ QUERY_FIELDS: tuple[str, ...] = (
 
 
 class SourceQueryError(RuntimeError):
-    """The entscheidsuche endpoint answered with an error."""
+    """The entscheidsuche endpoint answered with an error or partial data."""
+
+
+class PartialPage(SourceQueryError):
+    """A page timed out or missed a decision shard; worth retrying."""
+
+
+class ImportFailed(RuntimeError):
+    """A court's import did not complete; its index was left unchanged."""
 
 
 @dataclass(slots=True)
@@ -94,12 +116,16 @@ class CourtStats:
     """Counters for one court's import."""
 
     matching: int = 0
+    seen: int = 0
     mapped: int = 0
     without_text: int = 0
     other_language: int = 0
     outside_dates: int = 0
+    full_text: int = 0
+    truncated: int = 0
     indexed: int = 0
     failed: int = 0
+    limited: bool = False
 
 
 def bulk_actions(
@@ -204,6 +230,13 @@ def build_source_query(
     The language filter also lets through records whose recorded language is
     not de/fr/it (missing or mis-detected): ``map_hit`` re-detects their
     language from the text and the importer keeps the requested one.
+
+    The date filter is widened to whole years, and to the following
+    1 January, and keeps undated records: upstream stores year-only dates
+    as 1 January (an ATF decided in June 2017 is dated 2017-01-01, one
+    decided in December 2016 is in the 2017 volume) and undated records as
+    ``2021-01-01`` or without date. The importer then filters on the date
+    read from each decision.
     """
     filters: list[dict[str, Any]] = []
     if index_prefix:
@@ -233,13 +266,28 @@ def build_source_query(
                 }
             }
         )
-    date_range: dict[str, str] = {}
+    window: dict[str, str] = {}
     if from_date:
-        date_range["gte"] = from_date.isoformat()
+        window["gte"] = f"{from_date.year:04d}-01-01"
     if to_date:
-        date_range["lte"] = to_date.isoformat()
-    if date_range:
-        filters.append({"range": {"date": date_range}})
+        window["lte"] = f"{to_date.year + 1:04d}-01-01"
+    if window:
+        filters.append(
+            {
+                "bool": {
+                    "should": [
+                        {"range": {"date": window}},
+                        {"term": {"date": UNDATED_PLACEHOLDER}},
+                        {
+                            "bool": {
+                                "must_not": [{"exists": {"field": "date"}}]
+                            }
+                        },
+                    ],
+                    "minimum_should_match": 1,
+                }
+            }
+        )
 
     bool_query: dict[str, Any] = {"filter": filters}
     sort: list[dict[str, str]] = [{"date": "desc"}, {"id": "asc"}]
@@ -257,6 +305,111 @@ def build_source_query(
     return {"query": {"bool": bool_query}, "sort": sort}
 
 
+def in_date_range(
+    document: dict[str, Any],
+    from_date: datetime.date | None,
+    to_date: datetime.date | None,
+) -> bool:
+    """Whether a mapped decision lies in the date range.
+
+    The exact date is compared when known, else the year; a decision with
+    neither cannot be shown to lie in a range.
+    """
+    day = document.get("decision_date")
+    year = document.get("decision_year")
+    if day:
+        return (not from_date or day >= from_date.isoformat()) and (
+            not to_date or day <= to_date.isoformat()
+        )
+    if year:
+        return (not from_date or year >= from_date.year) and (
+            not to_date or year <= to_date.year
+        )
+    return False
+
+
+def check_page(payload: Any, index_prefix: str) -> None:
+    """Raise for an error page, or :class:`PartialPage` for a partial one.
+
+    A page is partial when the search timed out or a shard of a decision
+    index (``index_prefix``) failed; failures of other indexes on the shared
+    endpoint (embedding chunks) do not affect the decisions.
+    """
+    if not isinstance(payload, dict) or "error" in payload:
+        raise SourceQueryError(f"Search failed: {str(payload)[:500]}")
+    if payload.get("timed_out"):
+        raise PartialPage("Search timed out upstream.")
+    shards = payload.get("_shards") or {}
+    failures = shards.get("failures") or []
+    if shards.get("failed") and not failures:
+        raise PartialPage(f"{shards['failed']} shard(s) failed upstream.")
+    relevant = [
+        failure
+        for failure in failures
+        if not failure.get("index")
+        or str(failure.get("index")).startswith(index_prefix)
+    ]
+    if relevant:
+        reason = relevant[0].get("reason") or relevant[0]
+        raise PartialPage(
+            f"{len(relevant)} decision shard(s) failed upstream: "
+            f"{str(reason)[:300]}"
+        )
+
+
+class Throttle:
+    """Keep at least ``delay`` seconds between upstream requests."""
+
+    def __init__(self, delay: float) -> None:
+        self.delay = delay
+        self._last = 0.0
+
+    def wait(self) -> None:
+        pause = self._last + self.delay - time.monotonic()
+        if pause > 0:
+            time.sleep(pause)
+        self._last = time.monotonic()
+
+
+def fetch_page(
+    session: requests.Session,
+    search_url: str,
+    body: dict[str, Any],
+    *,
+    verify: bool,
+    index_prefix: str,
+    throttle: Throttle,
+    attempts: int = _PAGE_ATTEMPTS,
+) -> dict[str, Any]:
+    """POST one search page, retrying timeouts and decision-shard failures."""
+    for attempt in range(1, attempts + 1):
+        throttle.wait()
+        response = session.post(
+            search_url, json=body, timeout=_REQUEST_TIMEOUT_S, verify=verify
+        )
+        if response.status_code >= 400:
+            raise SourceQueryError(
+                f"HTTP {response.status_code} from {search_url}: "
+                f"{response.text[:500]}"
+            )
+        payload = response.json()
+        try:
+            check_page(payload, index_prefix)
+        except PartialPage:
+            if attempt == attempts:
+                raise
+            logger.warning(
+                "Partial page from %s (attempt %s/%s), retrying.",
+                search_url,
+                attempt,
+                attempts,
+            )
+            time.sleep(_PAGE_RETRY_BACKOFF_S * attempt)
+            continue
+        return payload
+    raise SourceQueryError("unreachable")  # pragma: no cover
+
+
 def iter_decisions(
     session: requests.Session,
     search_url: str,
@@ -265,13 +418,17 @@ def iter_decisions(
     batch_size: int,
     verify: bool,
     stats: CourtStats,
+    index_prefix: str = DECISION_INDEX_PREFIX,
+    throttle: Throttle | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Yield the decision ``_source`` dicts matching ``body``, page by page.
 
-    Pages with ``search_after`` on the body's sort. The total number of
-    matching decisions is stored in ``stats.matching`` once the first page
-    arrives.
+    Pages with ``search_after`` on the body's sort until a page comes back
+    empty. The number of matching decisions is stored in ``stats.matching``
+    once the first page arrives and the number of records received in
+    ``stats.seen``.
     """
+    throttle = throttle or Throttle(0)
     search_after: list[Any] | None = None
     while True:
         page: dict[str, Any] = {
@@ -282,17 +439,14 @@ def iter_decisions(
         }
         if search_after is not None:
             page["search_after"] = search_after
-        response = session.post(
-            search_url, json=page, timeout=_REQUEST_TIMEOUT_S, verify=verify
+        payload = fetch_page(
+            session,
+            search_url,
+            page,
+            verify=verify,
+            index_prefix=index_prefix,
+            throttle=throttle,
         )
-        if response.status_code >= 400:
-            raise SourceQueryError(
-                f"HTTP {response.status_code} from {search_url}: "
-                f"{response.text[:500]}"
-            )
-        payload = response.json()
-        if not isinstance(payload, dict) or "error" in payload:
-            raise SourceQueryError(f"Search failed: {str(payload)[:500]}")
         hits = payload.get("hits", {})
         if search_after is None:
             total = hits.get("total", {})
@@ -300,30 +454,118 @@ def iter_decisions(
                 total.get("value", 0) if isinstance(total, dict) else total
             )
         page_hits = hits.get("hits", [])
+        if not page_hits:
+            return
         for hit in page_hits:
+            stats.seen += 1
             source = hit.get("_source")
             if isinstance(source, dict):
                 yield source
-        if len(page_hits) < batch_size:
-            return
         search_after = page_hits[-1].get("sort")
         if not search_after:
-            return
+            raise SourceQueryError(
+                "A page came back without sort values: cannot page further."
+            )
 
 
 def source_session() -> requests.Session:
-    """HTTP session retrying transient entscheidsuche failures."""
+    """HTTP session retrying transient entscheidsuche failures.
+
+    It identifies itself with :data:`USER_AGENT`, plus the deployment's
+    contact URL when ``ENTSCHEIDSUCHE_CONTACT_URL`` is set.
+    """
     retry = Retry(
         total=5,
         backoff_factor=2,
         status_forcelist=(429, 500, 502, 503, 504),
-        allowed_methods=frozenset({"POST"}),
+        allowed_methods=frozenset({"GET", "POST"}),
         raise_on_status=False,
     )
     session = requests.Session()
     session.mount("https://", HTTPAdapter(max_retries=retry))
     session.mount("http://", HTTPAdapter(max_retries=retry))
+    contact = str(getattr(settings, "ENTSCHEIDSUCHE_CONTACT_URL", "") or "")
+    session.headers["User-Agent"] = (
+        f"{USER_AGENT} (+{contact})" if contact else USER_AGENT
+    )
     return session
+
+
+def fetch_full_text(
+    session: requests.Session,
+    url: str,
+    *,
+    verify: bool,
+    throttle: Throttle,
+) -> str | None:
+    """Download an original decision document and extract its text.
+
+    Returns ``None`` when the download or the extraction fails.
+    """
+    throttle.wait()
+    try:
+        response = session.get(url, timeout=_REQUEST_TIMEOUT_S, verify=verify)
+    except requests.RequestException as error:
+        logger.warning("Full text of %s not downloaded: %s", url, error)
+        return None
+    if response.status_code >= 400:
+        logger.warning(
+            "Full text of %s not downloaded: HTTP %s",
+            url,
+            response.status_code,
+        )
+        return None
+    try:
+        return document_to_text(
+            response.content, response.headers.get("Content-Type", "")
+        )
+    except Exception as error:
+        logger.warning("Full text of %s not extracted: %s", url, error)
+        return None
+
+
+def is_complete_text(full_text: str, cut_text: str) -> bool:
+    """Whether a text extracted from the original can replace the cut one.
+
+    The original is complete by definition, but its extraction may differ in
+    layout (whitespace) or miss scanned pages: it is taken when it holds at
+    least :data:`_FULL_TEXT_MIN_RATIO` of the cut text's letters.
+    """
+    letters = sum(char.isalpha() for char in full_text)
+    return letters >= _FULL_TEXT_MIN_RATIO * sum(
+        char.isalpha() for char in cut_text
+    )
+
+
+def swap_alias(client: Any, alias: str, new_index: str) -> list[str]:
+    """Point ``alias`` at ``new_index`` and drop what it named before.
+
+    One atomic ``_aliases`` call: the previous indexes of the alias, or a
+    concrete index called ``alias`` (first migration), are removed in the
+    same request that adds the alias, so searches never see a gap.
+
+    Returns
+    -------
+    list[str]
+        The indexes that were removed.
+    """
+    client.indices.refresh(index=new_index)
+    actions: list[dict[str, Any]] = [
+        {"add": {"index": new_index, "alias": alias}}
+    ]
+    if client.indices.exists_alias(name=alias):
+        previous = sorted(client.indices.get_alias(name=alias))
+    elif client.indices.exists(index=alias):
+        previous = [alias]
+    else:
+        previous = []
+    actions += [
+        {"remove_index": {"index": index}}
+        for index in previous
+        if index != new_index
+    ]
+    client.indices.update_aliases(actions=actions)
+    return [index for index in previous if index != new_index]
 
 
 def _iso_date(value: str) -> datetime.date:
@@ -331,6 +573,27 @@ def _iso_date(value: str) -> datetime.date:
         return datetime.date.fromisoformat(value)
     except ValueError as error:
         raise ValueError(f"not an ISO date (YYYY-MM-DD): {value}") from error
+
+
+def _non_negative_int(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise ValueError(f"must be 0 or more: {value}")
+    return number
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise ValueError(f"must be 1 or more: {value}")
+    return number
+
+
+def _non_negative_float(value: str) -> float:
+    number = float(value)
+    if number < 0:
+        raise ValueError(f"must be 0 or more: {value}")
+    return number
 
 
 class Command(BaseCommand):
@@ -402,21 +665,39 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             "--batch-size",
-            type=int,
+            type=_positive_int,
             default=_DEFAULT_BATCH_SIZE,
-            help="Decisions per search page.",
+            help="Decisions per search page (1 or more).",
         )
         parser.add_argument(
             "--bulk-size",
-            type=int,
+            type=_positive_int,
             default=_DEFAULT_BULK_SIZE,
-            help="Documents per Elasticsearch _bulk request.",
+            help="Documents per Elasticsearch _bulk request (1 or more).",
         )
         parser.add_argument(
             "--limit",
-            type=int,
+            type=_non_negative_int,
             default=0,
             help="Stop after N documents per court (0 = no limit).",
+        )
+        parser.add_argument(
+            "--max-failures",
+            type=_non_negative_int,
+            default=0,
+            help=(
+                "Bulk actions allowed to fail before the run fails "
+                "(default 0)."
+            ),
+        )
+        parser.add_argument(
+            "--delay",
+            type=_non_negative_float,
+            default=_DEFAULT_DELAY_S,
+            help=(
+                "Seconds between requests to entscheidsuche "
+                f"(default {_DEFAULT_DELAY_S})."
+            ),
         )
         parser.add_argument(
             "--source-url",
@@ -435,8 +716,17 @@ class Command(BaseCommand):
             "--recreate-index",
             action="store_true",
             help=(
-                "Delete each target index before importing, dropping "
-                "documents that no longer belong to the court."
+                "Import into a new index and swap it in (alias named after "
+                "the source key) once the court imported without errors, "
+                "dropping documents that no longer belong to the court."
+            ),
+        )
+        parser.add_argument(
+            "--allow-partial-recreate",
+            action="store_true",
+            help=(
+                "Allow --recreate-index with --query, --limit, --language or "
+                "dates, replacing the whole index with that subset."
             ),
         )
         parser.add_argument(
@@ -475,8 +765,8 @@ class Command(BaseCommand):
         """Index ``documents`` via the ES ``_bulk`` helper in chunks.
 
         Individual failed actions (e.g. a mapping conflict) are logged and
-        counted rather than aborting the import; a transport failure that
-        survives the retries aborts this court.
+        counted; a transport failure that survives the retries aborts this
+        court.
         """
         from elasticsearch.helpers import streaming_bulk
 
@@ -508,6 +798,7 @@ class Command(BaseCommand):
         index: str,
         options: dict[str, Any],
         stats: CourtStats,
+        fetch: Any,
     ) -> Iterator[dict[str, Any]]:
         language: str = options["language"]
         from_date: datetime.date | None = options["from_date"]
@@ -521,14 +812,27 @@ class Command(BaseCommand):
             if language != "all" and document["language"] != language:
                 stats.other_language += 1
                 continue
-            date = document["decision_date"]
-            if (from_date or to_date) and (
-                date is None
-                or (from_date and date < from_date.isoformat())
-                or (to_date and date > to_date.isoformat())
+            if (from_date or to_date) and not in_date_range(
+                document, from_date, to_date
             ):
                 stats.outside_dates += 1
                 continue
+            if document["truncated"]:
+                full_text = fetch(document["url"])
+                if full_text is not None:
+                    complete = map_hit(
+                        source,
+                        collector_name=index,
+                        court=court,
+                        full_text=full_text,
+                    )
+                    if complete is not None and is_complete_text(
+                        complete["document_text"], document["document_text"]
+                    ):
+                        document = complete
+                        stats.full_text += 1
+                if document["truncated"]:
+                    stats.truncated += 1
             if options["dry_run"] and stats.mapped < 3:
                 preview = {
                     **document,
@@ -540,17 +844,20 @@ class Command(BaseCommand):
             stats.mapped += 1
             yield document
             if limit and stats.mapped >= limit:
+                stats.limited = True
                 return
 
     def _import_court(
         self,
         court: EntscheidsucheCourt,
-        index: str,
+        target: str,
         session: requests.Session,
         client: Any,
         options: dict[str, Any],
     ) -> CourtStats:
         stats = CourtStats()
+        verify = not options["insecure"]
+        throttle = Throttle(options["delay"])
         body = build_source_query(
             court,
             language=options["language"],
@@ -564,24 +871,98 @@ class Command(BaseCommand):
             options["source_url"].rstrip("/") + "/_search",
             body,
             batch_size=options["batch_size"],
-            verify=not options["insecure"],
+            verify=verify,
             stats=stats,
+            index_prefix=options["index_prefix"],
+            throttle=throttle,
         )
+
+        def fetch(url: str) -> str | None:
+            return fetch_full_text(
+                session, url, verify=verify, throttle=throttle
+            )
+
+        write_index = target
+        if client is not None and options["recreate_index"]:
+            stamp = datetime.datetime.now(datetime.timezone.utc)
+            write_index = f"{target}-{stamp:%Y%m%d%H%M%S}"
         documents = self._mapped_documents(
-            decisions, court, index, options, stats
+            decisions, court, target, options, stats, fetch
         )
         if client is None:
             for _ in documents:
                 pass
-        else:
-            if options["recreate_index"]:
-                client.indices.delete(index=index, ignore_unavailable=True)
+        elif write_index == target:
             self._bulk_index(
-                client, index, documents, options["bulk_size"], stats
+                client, target, documents, options["bulk_size"], stats
+            )
+        else:
+            try:
+                self._bulk_index(
+                    client,
+                    write_index,
+                    documents,
+                    options["bulk_size"],
+                    stats,
+                )
+                if stats.failed > options["max_failures"]:
+                    raise ImportFailed(
+                        f"{stats.failed} bulk action(s) failed; "
+                        f"'{target}' was left unchanged."
+                    )
+            except BaseException:
+                client.indices.delete(
+                    index=write_index, ignore_unavailable=True
+                )
+                raise
+            removed = swap_alias(client, target, write_index)
+            self.stdout.write(
+                f"{target}: alias now points to {write_index}"
+                + (f" (removed {', '.join(removed)})" if removed else "")
+                + "."
+            )
+        if not stats.limited and stats.seen != stats.matching:
+            self.stderr.write(
+                f"{target}: warning: entscheidsuche reported "
+                f"{stats.matching} matching decisions but sent {stats.seen}."
             )
         return stats
 
     # -- entry point -----------------------------------------------------
+
+    def _check_options(
+        self, courts: list[EntscheidsucheCourt], options: dict[str, Any]
+    ) -> None:
+        if options["index"] and len(courts) != 1:
+            raise CommandError("--index needs exactly one court.")
+        if (
+            options["from_date"]
+            and options["to_date"]
+            and options["from_date"] > options["to_date"]
+        ):
+            raise CommandError("--from-date is after --to-date.")
+        partial = [
+            name
+            for name, active in (
+                ("--query", bool(options["query"])),
+                ("--limit", bool(options["limit"])),
+                ("--language", options["language"] != "all"),
+                ("--from-date", bool(options["from_date"])),
+                ("--to-date", bool(options["to_date"])),
+            )
+            if active
+        ]
+        if (
+            options["recreate_index"]
+            and partial
+            and not options["allow_partial_recreate"]
+        ):
+            raise CommandError(
+                "--recreate-index with "
+                + ", ".join(partial)
+                + " would replace the whole index with a subset; add "
+                "--allow-partial-recreate if that is intended."
+            )
 
     def handle(self, *args: Any, **options: Any) -> None:
         try:
@@ -593,14 +974,7 @@ class Command(BaseCommand):
             )
         except ValueError as error:
             raise CommandError(str(error)) from error
-        if options["index"] and len(courts) != 1:
-            raise CommandError("--index needs exactly one court.")
-        if (
-            options["from_date"]
-            and options["to_date"]
-            and options["from_date"] > options["to_date"]
-        ):
-            raise CommandError("--from-date is after --to-date.")
+        self._check_options(courts, options)
 
         from elasticsearch import ApiError, TransportError
 
@@ -614,14 +988,15 @@ class Command(BaseCommand):
         failures: list[str] = []
         totals = CourtStats()
         for court in courts:
-            index = options["index"] or court.source
+            target = options["index"] or court.source
             try:
                 stats = self._import_court(
-                    court, index, session, client, options
+                    court, target, session, client, options
                 )
             except (
                 requests.RequestException,
                 SourceQueryError,
+                ImportFailed,
                 ApiError,
                 TransportError,
             ) as error:
@@ -629,19 +1004,26 @@ class Command(BaseCommand):
                 self.stderr.write(f"{court.source}: import failed: {error}")
                 continue
             for counter in dataclasses.fields(CourtStats):
+                if counter.name == "limited":
+                    continue
                 name = counter.name
                 setattr(
                     totals, name, getattr(totals, name) + getattr(stats, name)
                 )
-            self.stdout.write(self._summary(index, stats, dry_run))
+            self.stdout.write(self._summary(target, stats, dry_run))
 
         if len(courts) > 1:
             self.stdout.write(
                 self._summary(f"{len(courts)} courts", totals, dry_run)
             )
+        if totals.failed > options["max_failures"]:
+            failures.append(
+                f"{totals.failed} bulk action(s) failed "
+                f"(--max-failures {options['max_failures']})"
+            )
         if failures:
             raise CommandError(
-                f"{len(failures)} court(s) failed: " + "; ".join(failures)
+                f"{len(failures)} problem(s): " + "; ".join(failures)
             )
 
     def _summary(self, target: str, stats: CourtStats, dry_run: bool) -> str:
@@ -652,13 +1034,18 @@ class Command(BaseCommand):
             f"{stats.other_language} in another language, "
             f"{stats.outside_dates} outside the dates"
         )
-        failed = f", {stats.failed} failed" if stats.failed else ""
+        extras = ""
+        if stats.full_text or stats.truncated:
+            extras += (
+                f"; full text downloaded for {stats.full_text}, "
+                f"{stats.truncated} left truncated"
+            )
+        if stats.failed:
+            extras += f"; {stats.failed} failed"
         line = (
             f"{target}: {stats.matching} matching, {verb} {count} "
-            f"({skipped}{failed})."
+            f"({skipped}{extras})."
         )
-        return (
-            self.style.SUCCESS(line)
-            if not failed
-            else self.style.WARNING(line)
-        )
+        if stats.failed or stats.truncated:
+            return self.style.WARNING(line)
+        return self.style.SUCCESS(line)

@@ -20,10 +20,11 @@ Confirmed live schema (November 2026) of a decision ``_source``::
       "title":     {"de": "...", "fr": "...", "it": "..."},
       "meta":      {"de": "...", "fr": "...", "it": "..."},
       "attachment": {
-        "language":     "fr",
-        "content_type": "text/html; charset=UTF-8",
-        "content_url":  "https://www.entscheidsuche.ch/docs/CH_BGer/....html",
-        "content":      "<full extracted text>"
+        "language":       "fr",
+        "content_type":   "text/html; charset=UTF-8",
+        "content_url":    "https://www.entscheidsuche.ch/docs/CH_BGer/....html",
+        "content_length": 13958,
+        "content":        "<extracted text, cut at 100,000 characters>"
       }
     }
 
@@ -41,20 +42,30 @@ Data quirks handled here, all verified against the live data:
   they are skipped.
 * ``attachment.language`` outside de/fr/it (or missing, as for Obwalden) is
   re-detected from the text.
-* Undated records have an id ending in ``_nodate`` and the placeholder date
-  ``2021-01-01``; their ``decision_date`` is left empty, except for leading
-  decisions whose year follows from the volume number.
-* Leading decisions (ATF) only carry the volume year as date; the exact date
-  is read from the decision header when it is there.
-* The Valais records all sit under ``VS_BZG``; the cantonal court's decisions
-  are told apart from the district courts' by the ``KGVS`` marker in ``meta``.
+* Dates: undated records have an id ending in ``_nodate`` (or
+  ``_0000-00-00``) and the placeholder date ``2021-01-01`` or none; records
+  whose upstream date is a 1 January (a public holiday) only carry their year
+  (ATF and TPF volumes, Thurgau's yearbooks). The decision date is read from
+  the text (``Urteil vom 16. September 2014``, ``Obergericht, 9. März 2005``,
+  ``6B_478/2016 du 8 juin 2017``); when only the year is known it goes to
+  ``decision_year`` and ``decision_date`` stays empty (see
+  :func:`decision_date`).
+* Some courts file several bodies under one code: Valais (cantonal court,
+  district courts, tax appeal commission and labour court all under
+  ``VS_BZG``) and Appenzell Ausserrhoden (court and government decisions of
+  the ARGVP collection under ``AR_KG``) are split by the first word of
+  ``meta`` (``KGVS``, ``TDSIO``, ``KRK``, ``OG``...).
+* Text cleaning (site navigation, PDF settings, neighbouring collection
+  entries) lives in :mod:`literev.libs.entscheidsuche_text`.
 
-This module is pure and unit-tested; the network paging and the indexing live
-in the ``import_entscheidsuche`` management command.
+This module is pure and unit-tested; the network paging, the full-text
+downloads and the indexing live in the ``import_entscheidsuche`` management
+command.
 """
 
 from __future__ import annotations
 
+import datetime
 import html
 import re
 
@@ -62,6 +73,17 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Literal
 
+from rapidfuzz import fuzz
+
+from literev.libs.entscheidsuche_text import (
+    has_usable_text,
+    is_truncated,
+    repair_mojibake,
+    strip_pdf_settings,
+    strip_site_chrome,
+    trim_collection_entry,
+    trim_numbered_entry,
+)
 from literev.libs.sources import SOURCES_BY_KEY
 
 SUPPORTED_LANGUAGES: tuple[str, ...] = ("de", "fr", "it")
@@ -71,6 +93,8 @@ DEFAULT_SOURCE_URL = "https://entscheidsuche.ch/_search_KI.php/elasticsearch"
 # Decision indexes on that endpoint (one per scraper, e.g.
 # ``entscheidsuche.v2-ch_bger``); everything else is embedding chunks.
 DECISION_INDEX_PREFIX = "entscheidsuche.v2-"
+# Placeholder date of undated records upstream.
+UNDATED_PLACEHOLDER = "2021-01-01"
 
 # Fields of a decision that :func:`map_hit` reads; requesting only these keeps
 # the import payload small.
@@ -86,11 +110,9 @@ SOURCE_FIELDS: tuple[str, ...] = (
     "attachment.language",
     "attachment.content",
     "attachment.content_url",
+    "attachment.content_type",
+    "attachment.content_length",
 )
-
-# Records whose text has fewer letters than this are placeholders (scanned PDF
-# without OCR, "RÉPUBLIQUE ET CANTON DE GENÈVE POUVOIR JUDICIAIRE", "[...]").
-MIN_TEXT_LETTERS = 200
 
 CitationStyle = Literal["case_number", "federal_court", "leading_decision"]
 
@@ -103,37 +125,46 @@ class CourtSelector:
     ----------
     code
         entscheidsuche ``hierarchy`` code, at court (``ZH_OG``) or chamber
-        (``CH_BGE_012``) level.
-    meta_token
-        When set, only records whose ``meta`` contains this word.
-    without_meta_token
-        When set, only records whose ``meta`` lacks this word.
+        (``GE_CJ_014``) level.
+    meta
+        When set, only records whose ``meta`` starts with one of these words
+        (case-insensitive); a trailing ``*`` matches a prefix (``TD*`` for
+        ``TDSIO``, ``TDMAR``...).
     """
 
     code: str
-    meta_token: str = ""
-    without_meta_token: str = ""
+    meta: tuple[str, ...] = ()
 
     def matches(self, source: dict[str, Any]) -> bool:
         """Return whether the record ``source`` is selected."""
         if self.code not in _hierarchy(source):
             return False
-        words = _meta_words(source)
-        if self.meta_token and self.meta_token.lower() not in words:
-            return False
-        if self.without_meta_token:
-            return self.without_meta_token.lower() not in words
-        return True
+        if not self.meta:
+            return True
+        return any(
+            _word_matches(word, pattern)
+            for word in _meta_first_words(source)
+            for pattern in self.meta
+        )
 
     def es_filter(self) -> dict[str, Any]:
         """Return the Elasticsearch clause selecting the same records."""
         clause: dict[str, Any] = {
             "filter": [{"term": {"hierarchy": self.code}}]
         }
-        if self.meta_token:
-            clause["filter"].append(_meta_match(self.meta_token))
-        if self.without_meta_token:
-            clause["must_not"] = [_meta_match(self.without_meta_token)]
+        if self.meta:
+            clause["filter"].append(
+                {
+                    "bool": {
+                        "should": [
+                            _first_word_query(f"meta.{lang}", pattern)
+                            for lang in SUPPORTED_LANGUAGES
+                            for pattern in self.meta
+                        ],
+                        "minimum_should_match": 1,
+                    }
+                }
+            )
         return {"bool": clause}
 
 
@@ -157,6 +188,10 @@ class EntscheidsucheCourt:
         (``case_number``), as a Federal Supreme Court case number
         (``federal_court``) or as an ATF/BGE/DTF reference
         (``leading_decision``).
+    collection
+        Whether the court's records are entries of a printed collection
+        whose texts are page slices (see
+        :func:`~literev.libs.entscheidsuche_text.trim_collection_entry`).
     """
 
     source: str
@@ -164,6 +199,7 @@ class EntscheidsucheCourt:
     name: str = ""
     excluded_codes: tuple[str, ...] = ()
     citation_style: CitationStyle = "case_number"
+    collection: bool = False
 
     @property
     def codes(self) -> tuple[str, ...]:
@@ -197,6 +233,18 @@ class EntscheidsucheCourt:
         return {"bool": clause}
 
 
+@dataclass(frozen=True, slots=True)
+class DecisionDate:
+    """When a decision was taken, as precisely as it is known.
+
+    ``day`` is the ISO date when the day is known; ``year`` is set whenever
+    the year is known, with or without the day.
+    """
+
+    day: str | None
+    year: int | None
+
+
 def _court(code: str) -> EntscheidsucheCourt:
     """A cantonal court read from one ``hierarchy[1]`` code."""
     return EntscheidsucheCourt(code.lower(), (CourtSelector(code),))
@@ -225,6 +273,7 @@ FEDERAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
         (CourtSelector("CH_BGB"),),
         name="Tribunal fédéral",
         citation_style="leading_decision",
+        collection=True,
     ),
     EntscheidsucheCourt(
         "bundesverwaltungsgericht",
@@ -249,8 +298,8 @@ FEDERAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
 )
 
 # Every cantonal court with published decisions (live hierarchy aggregation,
-# November 2026), one source per ``hierarchy[1]`` code. The Geneva Cour de
-# justice (GE_CJ) is left out: its chambers ship as the chambre_* sources.
+# November 2026), one source per ``hierarchy[1]`` code; see
+# docs/federal-court-integration.md for the rule and the exceptions.
 CANTONAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
     *(
         _court(code)
@@ -261,9 +310,6 @@ CANTONAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
             "AG_AK",
             "AG_AUK",
             "AI_BZG",
-            "AI_XX",
-            "AR_OG",
-            "AR_KG",
             "BE_OG",
             "BE_VG",
             "BE_SRK",
@@ -342,15 +388,36 @@ CANTONAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
             "ZH_BRK",
         )
     ),
-    # entscheidsuche files every Valais decision under VS_BZG (chamber 999,
-    # "autres"); VS_TC is empty. The cantonal court's decisions carry "KGVS"
-    # in `meta`, the district courts' a "TD..." code (TDSIO, TDMAR, ...).
+    # The ARGVP collection (AR_KG_005) mixes decisions of the Obergericht
+    # (meta "OG"), of the Kantonsgericht ("KG") and of the government
+    # ("Verwaltung", not registered).
+    EntscheidsucheCourt(
+        "ar_og",
+        (CourtSelector("AR_OG"), CourtSelector("AR_KG", meta=("OG",))),
+    ),
+    EntscheidsucheCourt("ar_kg", (CourtSelector("AR_KG", meta=("KG",)),)),
+    # Geneva Cour de justice: only the chambers that are certainly not part
+    # of the chambre_* sources (Cour de droit public, ATAS and ACST series).
+    _court("GE_CJ_014"),
+    _court("GE_CJ_015"),
+    # entscheidsuche files every Valais decision under VS_BZG (chamber 999);
+    # the body is the first word of `meta`: KGVS (cantonal court), TD*/BG*
+    # (district courts: TDSIO, TDMAR, BGVIS...), KRK (tax appeal
+    # commission), TRA (labour court).
     EntscheidsucheCourt(
         "vs_tc",
-        (CourtSelector("VS_TC"), CourtSelector("VS_BZG", meta_token="KGVS")),
+        (CourtSelector("VS_TC"), CourtSelector("VS_BZG", meta=("KGVS",))),
     ),
     EntscheidsucheCourt(
-        "vs_bzg", (CourtSelector("VS_BZG", without_meta_token="KGVS"),)
+        "vs_bzg", (CourtSelector("VS_BZG", meta=("TD*", "BG*")),)
+    ),
+    EntscheidsucheCourt(
+        "vs_srk",
+        (CourtSelector("VS_SRK"), CourtSelector("VS_BZG", meta=("KRK",))),
+    ),
+    EntscheidsucheCourt(
+        "vs_ag",
+        (CourtSelector("VS_AG"), CourtSelector("VS_BZG", meta=("TRA",))),
     ),
 )
 
@@ -369,7 +436,11 @@ _ADMINISTRATION = "administrative authority, not a court"
 # not registered, with the reason. Together with the registered courts this
 # covers every code of the live hierarchy aggregation.
 UNREGISTERED_CODES: dict[str, str] = {
-    "GE_CJ": "overlaps the chambre_* Geneva sources (internal corpus)",
+    "GE_CJ": (
+        "chambers in or possibly in the chambre_* Geneva sources (internal "
+        "corpus); GE_CJ_014 and GE_CJ_015 are registered separately"
+    ),
+    "AI_XX": "annual reports: each record is a whole volume of decisions",
     "OW_OG": "abstracts only: no decision text on entscheidsuche",
     "OW_VB": "abstracts only: no decision text on entscheidsuche",
     "OW_VG": "abstracts only: no decision text on entscheidsuche",
@@ -424,7 +495,8 @@ _LEADING_DECISION_RE = re.compile(
 _BGER_CURRENT_RE = re.compile(r"(\d{1,2}[A-Z])[ _](\d+)/(\d{4})")
 _BGER_BEFORE_2007_RE = re.compile(r"(\d{1,2}[A-Z])[-.](\d+)/(\d{4})")
 _EVG_RE = re.compile(r"([A-Z]{1,2})[ _](\d+)/(\d{4})")
-
+# ARGVP entries are numbered within the collection: "ARGVP 1988 3009".
+_ARGVP_RE = re.compile(r"^ARGVP (?:18|19|20)\d{2} (\d{3,5})$")
 _TAG_RE = re.compile(r"<[^>]+>")
 _ABSTRACT_HEADER_RE = re.compile(r"^\s*(?:Regeste|Regesto|Résumé)\b\s*:?")
 _TRANSLATION_NOTE_RE = re.compile(
@@ -434,18 +506,45 @@ _TRANSLATION_NOTE_RE = re.compile(
     re.IGNORECASE,
 )
 _SEGMENT_SPLIT_RE = re.compile(r"\s*;;\s*|\s+\|\s+")
+# Scraper debris found in abstracts (Graubünden's PKG entries).
+_JUNK_SEGMENT_RE = re.compile(
+    r"java\.util\.|\\x3C|siehe PKG-Dokument"
+    r"|^Praxis (?:des )?(?:Kantons|Verwaltungs)gericht\w*$",
+    re.IGNORECASE,
+)
+# A list of provisions such as Geneva's "CP.139; CP.146; LMDPu10".
+_PROVISION_RE = re.compile(r"[A-Z][A-Za-z]{0,10}\.?\d+[A-Za-z0-9.]*")
+# A segment that only names the decision type ("Arrêt de la Chambre pénale du
+# Tribunal cantonal", "Urteil des I. Verwaltungsgerichtshofes").
+_HEADING_SEGMENT_RE = re.compile(
+    r"^(?:Arrêt|Jugement|Décision|Ordonnance|Urteil|Entscheid|Beschluss"
+    r"|Sentenza|Decisione)\s+(?:de|des|du|der|della|del|dell['\u2019])\b",
+    re.IGNORECASE,
+)
 _SUBJECT_HEADING_RE = re.compile(
     r"^\s*(?:Objet|Gegenstand|Oggetto)\s*(?::\s*(?P<inline>.*\S))?\s*$"
 )
+_SUBJECT_LEAD_RE = re.compile(
+    r"^\s*(?:betreffend|concernant|concernente)\s+(?P<subject>\S.*?)\s*$",
+    re.IGNORECASE,
+)
+_SUBJECT_PARENTHESES_RE = re.compile(r"^\s*\((?P<subject>[^()]{8,250})\)\s*$")
 _TITLE_MAX_CHARS = 200
+_WORD_RE = re.compile(r"[^\W\d_]{3}")
+_SOFT_HYPHEN_RE = re.compile("\u00ad\\s*")
+# An abstract segment this long that the text starts with is an excerpt
+# (compared fuzzily: OCR variants of the same start differ slightly).
+_EXCERPT_MIN_CHARS = 150
+_EXCERPT_SIMILARITY = 85
 # A sentence ends at ., ! or ? followed by an upper-case word ("al. 1",
-# "let. c" and "Art. 215" do not end one), unless the period closes one of
-# these abbreviations (German capitalises nouns: "i.V.m. Art. 3").
+# "let. c" and "Art. 215" do not end one), unless the period closes an
+# abbreviation, an ordinal ("vom 21. März") or a Roman numeral ("II. Kammer").
 _SENTENCE_END_RE = re.compile(r"[.!?]\s+(?=[A-ZÀ-ÖØ-Þ])")
 _ABBREVIATIONS = frozenset(
     "art abs al let lit ziff ch cpv lett n nr no consid cons e s p ss ff "
     "seg segg vgl cf bzw resp etc dr me mme m i.v.m z.b u.a d.h i.s sog".split()
 )
+_ORDINAL_RE = re.compile(r"^(?:\d{1,2}|[IVXLC]+)$")
 _MIN_SENTENCE_CHARS = 40
 
 _MONTHS: dict[str, int] = {
@@ -469,10 +568,40 @@ _MONTHS: dict[str, int] = {
     )
     for name in names
 }
-_HEADER_DATE_RE = re.compile(
-    r"(?:\b(?:du|vom|del)\s+|\bdell['\u2019]\s*)"
-    r"(\d{1,2})(?:er|°|\.)?\s+([^\W\d_]+)\s+(\d{4})\b"
+_DATE = (
+    r"(?:(?P<day>\d{1,2})(?:er|°|\.)?\s+(?P<month>[^\W\d_]+)\s+(?P<year>\d{4})"
+    r"|(?P<nday>\d{1,2})\.(?P<nmonth>\d{1,2})\.(?P<nyear>\d{4}))"
 )
+# "du 8 juin 2017", "vom 7. Dezember 2018", "dell'11 gennaio 2019".
+_PREPOSITION_DATE_RE = re.compile(
+    r"(?:\b(?:du|vom|del)\s+|\bdell['\u2019]\s*)" + _DATE
+)
+# "Urteil vom 16. September 2014", "ENTSCHEID vom 2. Mai 2017", "Arrêt du
+# 31 octobre 2025", "Entscheid des Verwaltungsgerichts VG.2021.168/E vom 27.
+# Oktober 2021", "Zirkulationsbeschluss vom 8. Juni 2011".
+_DECISION_DATE_RE = re.compile(
+    r"(?i:\b\w*(?:urteil|urtheil|entscheid|beschluss|verfügung|arrêt"
+    r"|jugement|décision|ordonnance|sentenza|decisione|decreto|ordinanza"
+    r"|giudizio))\b[\s\S]{0,100}?(?:\b(?:vom|du|del)\s+|\bdell['\u2019]\s*)"
+    + _DATE
+)
+# Thurgau yearbooks close with "Obergericht, 9. März 2005, ZR.2005.1".
+_COURT_COMMA_DATE_RE = re.compile(
+    r"\b[A-ZÄÖÜ][\wäöü-]*(?:gericht|präsidium|kommission)\w*,\s+" + _DATE
+)
+# The ARGVP collection closes an entry with "KGP 20.09.2005" or
+# "OGer28.5.1913 (RBer 1912/13, S. 40)".
+_ABBREVIATION_DATE_RE = re.compile(
+    r"\b[A-Z][A-Za-z]{1,4}\s*(?P<nday>\d{1,2})\.(?P<nmonth>\d{1,2})\."
+    r"(?P<nyear>\d{4})\b"
+)
+_HEAD_CHARS = 1500
+_STRICT_HEAD_CHARS = 800
+_TAIL_CHARS = 1200
+# Without a known year only the closing line is trusted: earlier in the
+# tail, dates of cited decisions abound.
+_STRICT_TAIL_CHARS = 250
+_FIRST_DECISION_YEAR = 1875
 
 
 def _hierarchy(source: dict[str, Any]) -> list[str]:
@@ -482,19 +611,35 @@ def _hierarchy(source: dict[str, Any]) -> list[str]:
     return []
 
 
-def _meta_words(source: dict[str, Any]) -> set[str]:
+def _meta_first_words(source: dict[str, Any]) -> set[str]:
     meta = source.get("meta")
     values = meta.values() if isinstance(meta, dict) else [meta]
-    return {
-        word.lower()
-        for value in values
-        if isinstance(value, str)
-        for word in re.findall(r"\w+", value)
-    }
+    words = set()
+    for value in values:
+        if isinstance(value, str):
+            found = re.findall(r"\w+", value)
+            if found:
+                words.add(found[0].lower())
+    return words
 
 
-def _meta_match(token: str) -> dict[str, Any]:
-    return {"multi_match": {"query": token, "fields": ["meta.*"]}}
+def _word_matches(word: str, pattern: str) -> bool:
+    pattern = pattern.lower()
+    if pattern.endswith("*"):
+        return word.startswith(pattern[:-1])
+    return word == pattern
+
+
+def _first_word_query(field: str, pattern: str) -> dict[str, Any]:
+    """Match records whose ``field`` starts with ``pattern`` (see above)."""
+    value = pattern.lower()
+    if value.endswith("*"):
+        span: dict[str, Any] = {
+            "span_multi": {"match": {"prefix": {field: {"value": value[:-1]}}}}
+        }
+    else:
+        span = {"span_term": {field: value}}
+    return {"span_first": {"match": span, "end": 1}}
 
 
 def court_for_record(source: dict[str, Any]) -> EntscheidsucheCourt | None:
@@ -560,6 +705,18 @@ def detect_text_language(text: str) -> str:
     return code if code in SUPPORTED_LANGUAGES else ""
 
 
+def _clearly_other_language(text: str, lang: str) -> bool:
+    """Whether a short text is, with high confidence, not in ``lang``."""
+    if not lang or len(text.split()) < 2:
+        return False
+    values = _language_detector().compute_language_confidence_values(text)
+    if not values:
+        return False
+    best = values[0]
+    code = str(best.language.iso_code_639_1.name).lower()
+    return code != lang and best.value >= 0.9
+
+
 def resolve_language(source: dict[str, Any], text: str) -> str:
     """Return the recorded language, re-detected from ``text`` if unusable."""
     return detect_language(source) or detect_text_language(text)
@@ -586,42 +743,96 @@ def _localized(value: Any, lang: str) -> str:
     return ""
 
 
-def _clean_abstract(value: str) -> str:
-    """Strip markup, the ``Regeste`` heading and repeated segments."""
+def _abstract_segments(value: str) -> list[str]:
+    """Strip markup, headings, notes and debris; split into segments."""
     text = html.unescape(_TAG_RE.sub(" ", value))
     text = _TRANSLATION_NOTE_RE.sub(" ", text)
     text = _ABSTRACT_HEADER_RE.sub("", text)
     segments: list[str] = []
     for segment in _SEGMENT_SPLIT_RE.split(text):
         cleaned = " ".join(segment.split())
-        if cleaned and cleaned not in segments:
+        if (
+            cleaned
+            and cleaned not in segments
+            and not _JUNK_SEGMENT_RE.search(cleaned)
+        ):
             segments.append(cleaned)
-    return " | ".join(segments)
+    return segments
 
 
-def _localized_abstract(source: dict[str, Any], lang: str) -> str:
-    """The cleaned abstract in ``lang``, falling back to fr/de/it."""
+def _localized_abstract(source: dict[str, Any], lang: str) -> list[str]:
+    """The abstract segments in ``lang``, falling back to fr/de/it."""
     value = source.get("abstract") or source.get("Abstract")
     if isinstance(value, str):
-        return _clean_abstract(value)
+        return _abstract_segments(value)
     if not isinstance(value, dict):
-        return ""
+        return []
     ordered = [lang] if lang else []
     ordered += ["fr", "de", "it"]
     for key in ordered:
         candidate = value.get(key)
         if isinstance(candidate, str):
-            cleaned = _clean_abstract(candidate)
-            if cleaned:
-                return cleaned
-    return ""
+            segments = _abstract_segments(candidate)
+            if segments:
+                return segments
+    return []
+
+
+def _provisions(segment: str) -> list[str] | None:
+    """The provisions of a segment that is only a list of them, else None."""
+    tokens = [token for token in re.split(r"[;,]\s*", segment) if token]
+    if tokens and all(_PROVISION_RE.fullmatch(token) for token in tokens):
+        return tokens
+    return None
+
+
+def _normalized(text: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", text.lower()).split())
+
+
+def _summarize(
+    segments: list[str], texts: tuple[str, ...], lang: str
+) -> tuple[list[str], list[str]]:
+    """Split abstract segments into summary segments and provisions.
+
+    Dropped: long segments that only copy the start of one of ``texts``
+    (the text before and after cleaning; Valais stores the first 500
+    characters as abstract; a short heading that the text opens with, or a
+    regeste the text quotes further down, is kept), and segments clearly
+    written in another language than the decision (Fribourg's German
+    keywords on French decisions).
+    """
+    starts = [_normalized(text[:1000]) for text in texts]
+    summary: list[str] = []
+    provisions: list[str] = []
+    for segment in segments:
+        listed = _provisions(segment)
+        if listed is not None:
+            for provision in listed:
+                if provision not in provisions:
+                    provisions.append(provision)
+            continue
+        prefix = _normalized(segment)[:120]
+        if len(segment) >= _EXCERPT_MIN_CHARS and any(
+            fuzz.ratio(prefix, start[: len(prefix)]) >= _EXCERPT_SIMILARITY
+            for start in starts
+        ):
+            continue
+        if _clearly_other_language(segment, lang):
+            continue
+        summary.append(segment)
+    return summary, provisions
 
 
 def _first_sentence(text: str) -> str:
     for match in _SENTENCE_END_RE.finditer(text):
         head = text[: match.start()]
-        last_word = head.rsplit(None, 1)[-1].lower() if head.strip() else ""
-        if len(head) < _MIN_SENTENCE_CHARS or last_word in _ABBREVIATIONS:
+        last_word = head.rsplit(None, 1)[-1] if head.strip() else ""
+        if (
+            len(head) < _MIN_SENTENCE_CHARS
+            or last_word.lower() in _ABBREVIATIONS
+            or _ORDINAL_RE.fullmatch(last_word)
+        ):
             continue
         return text[: match.start() + 1]
     return text
@@ -642,10 +853,12 @@ def _shorten(text: str, limit: int = _TITLE_MAX_CHARS) -> str:
 
 
 def _subject_from_text(text: str) -> str:
-    """Return the ``Objet`` / ``Gegenstand`` / ``Oggetto`` line of a decision.
+    """Return the subject line a decision states near its top.
 
-    Federal decisions state their subject under that heading near the top;
-    the first paragraph after it is the subject.
+    In order: the paragraph under an ``Objet`` / ``Gegenstand`` / ``Oggetto``
+    heading (Federal Supreme Court), a ``betreffend …`` / ``concernant …``
+    line (Zurich), or a line in parentheses (Valais:
+    ``(contrat de travail ; résiliation abusive [art. 336 CO])``).
     """
     lines = text[:6000].splitlines()
     for index, line in enumerate(lines):
@@ -657,12 +870,38 @@ def _subject_from_text(text: str) -> str:
         paragraph: list[str] = []
         for following in lines[index + 1 :]:
             stripped = following.strip()
+            if not paragraph and not _WORD_RE.search(stripped):
+                # Blank lines, or the case number of joined cases
+                # ("6B_333/2025") above each subject.
+                continue
             if stripped:
                 paragraph.append(stripped)
-            elif paragraph:
+            else:
                 break
         return " ".join(" ".join(paragraph).split()).strip(" ,;")
+    for pattern in (_SUBJECT_LEAD_RE, _SUBJECT_PARENTHESES_RE):
+        for line in lines[:150]:
+            match = pattern.match(line)
+            if match and _WORD_RE.search(match.group("subject")):
+                return " ".join(match.group("subject").split()).strip(" ,;")
     return ""
+
+
+def _title(
+    summary: list[str], text: str, provisions: list[str], entry: str = ""
+) -> str:
+    topical = [s for s in summary if not _HEADING_SEGMENT_RE.match(s)]
+    if topical:
+        return _shorten(topical[0])
+    if entry and text.startswith(entry):
+        # A numbered collection entry opens with its title sentence.
+        return _shorten(" ".join(text[len(entry) :].split()))
+    subject = _subject_from_text(text)
+    if subject:
+        return _shorten(subject)
+    if provisions:
+        return _shorten("; ".join(provisions))
+    return _shorten(summary[0]) if summary else ""
 
 
 def _attachment_text(source: dict[str, Any]) -> str:
@@ -676,14 +915,12 @@ def _attachment_text(source: dict[str, Any]) -> str:
     )
 
 
-def _has_usable_text(text: str) -> bool:
-    letters = 0
-    for char in text:
-        if char.isalpha():
-            letters += 1
-            if letters >= MIN_TEXT_LETTERS:
-                return True
-    return False
+def needs_full_text(source: dict[str, Any]) -> bool:
+    """Whether the record's text was cut by entscheidsuche and has a URL."""
+    attachment = _attachment(source)
+    return bool(_first_str(attachment.get("content_url"))) and is_truncated(
+        _attachment_text(source), attachment.get("content_length")
+    )
 
 
 def _case_numbers(source: dict[str, Any]) -> list[str]:
@@ -770,18 +1007,65 @@ def citation(
     return references[0]
 
 
-def _header_date(text: str, year_range: range) -> str:
-    """Find the decision date in the header of a leading decision."""
-    header = text[:1500]
-    regeste = re.search(r"\bReg(?:este|esto)\b", header)
+def _match_date(match: re.Match[str]) -> datetime.date | None:
+    groups = match.groupdict()
+    try:
+        if groups.get("nyear"):
+            return datetime.date(
+                int(groups["nyear"]),
+                int(groups["nmonth"]),
+                int(groups["nday"]),
+            )
+        month = _MONTHS.get((groups.get("month") or "").lower())
+        if month is None:
+            return None
+        return datetime.date(int(groups["year"]), month, int(groups["day"]))
+    except (TypeError, ValueError):
+        return None
+
+
+def _find_date(
+    region: str, patterns: tuple[re.Pattern[str], ...], years: range
+) -> datetime.date | None:
+    """The first date in ``region`` matched by one of ``patterns``."""
+    found: list[tuple[int, datetime.date]] = []
+    for pattern in patterns:
+        for match in pattern.finditer(region):
+            date = _match_date(match)
+            if date is not None and date.year in years:
+                found.append((match.start(), date))
+    return min(found)[1] if found else None
+
+
+def _date_in_text(text: str, years: range, *, strict: bool) -> str | None:
+    """Find the decision date in the head, then the tail of ``text``.
+
+    ``strict`` (year unknown) only accepts a date tied to the decision
+    (``Urteil vom …``) near the top, or the closing line of the text.
+    """
+    head = text[: _STRICT_HEAD_CHARS if strict else _HEAD_CHARS]
+    regeste = re.search(r"\bReg(?:este|esto)\b", head)
     if regeste:
-        header = header[: regeste.start()]
-    for match in _HEADER_DATE_RE.finditer(header):
-        day, month_name, year = match.groups()
-        month = _MONTHS.get(month_name.lower())
-        if month and int(year) in year_range and 1 <= int(day) <= 31:
-            return f"{int(year):04d}-{month:02d}-{int(day):02d}"
-    return ""
+        head = head[: regeste.start()]
+    head_patterns: tuple[re.Pattern[str], ...] = (
+        (_DECISION_DATE_RE,)
+        if strict
+        else (_DECISION_DATE_RE, _PREPOSITION_DATE_RE)
+    )
+    tail_patterns = (
+        _DECISION_DATE_RE,
+        _COURT_COMMA_DATE_RE,
+        _ABBREVIATION_DATE_RE,
+    )
+    tail = text.rstrip()[-(_STRICT_TAIL_CHARS if strict else _TAIL_CHARS) :]
+    for region, patterns in (
+        (head, head_patterns),
+        (tail, tail_patterns),
+    ):
+        date = _find_date(region, patterns, years)
+        if date is not None:
+            return date.isoformat()
+    return None
 
 
 def decision_date(
@@ -789,34 +1073,49 @@ def decision_date(
     text: str,
     references: list[str],
     style: CitationStyle,
-) -> str | None:
-    """Return the ISO decision date, or ``None`` when it is unknown.
+) -> DecisionDate:
+    """Return when the decision was taken, as precisely as it is known.
 
-    Undated records (id ending in ``_nodate``, placeholder date upstream)
-    return ``None``. Leading decisions are dated from their header
-    (``6B_478/2016 du 8 juin 2017``) or, failing that, their volume year.
+    A full upstream date other than 1 January is taken as is. Otherwise the
+    date is read from the text: for a known year (an ATF or TPF volume, a
+    1 January date, which upstream uses when only the year is known) any
+    date of that year or the one before in the header or the closing line;
+    for an undated record only a date tied to the decision near the top or
+    in the closing line. Failing that only the known year is returned. No
+    year is guessed from a collection's volume: the ARGVP 1988 volume, for
+    one, republishes decisions from 1913 to 1978.
     """
     record_id = _first_str(source.get("id"))
     raw = _first_str(source.get("date"), source.get("Datum"))[:10]
-    undated = record_id.endswith("_nodate") or not raw
-    if style != "leading_decision":
-        return None if undated else raw
-    volume_year = 0
-    for reference in references:
-        parts = _leading_decision_parts(reference)
-        if parts:
-            volume_year = parts[0] + _LEADING_DECISION_FIRST_YEAR
-            break
-    if not volume_year:
-        return None if undated else raw
-    # Volume N gathers the decisions of year N + 1874, plus a few from the
-    # end of the previous year.
-    exact = _header_date(text, range(volume_year - 1, volume_year + 1))
-    if exact:
-        return exact
-    if undated or raw.endswith("-01-01"):
-        return f"{volume_year:04d}-01-01"
-    return raw
+    valid = bool(
+        re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw)
+    ) and not raw.startswith("0000")
+    undated = (
+        not valid
+        or record_id.endswith(("_nodate", "_0000-00-00"))
+        or raw == UNDATED_PLACEHOLDER
+    )
+    known_year: int | None = None
+    if style == "leading_decision":
+        for reference in references:
+            parts = _leading_decision_parts(reference)
+            if parts:
+                known_year = parts[0] + _LEADING_DECISION_FIRST_YEAR
+                break
+    if not undated and not raw.endswith("-01-01"):
+        return DecisionDate(raw, int(raw[:4]))
+    if known_year is None and not undated:
+        known_year = int(raw[:4])
+    if known_year is not None:
+        day = _date_in_text(
+            text, range(known_year - 1, known_year + 1), strict=False
+        )
+        return DecisionDate(day, int(day[:4]) if day else known_year)
+    latest = datetime.date.today().year + 1
+    day = _date_in_text(text, range(_FIRST_DECISION_YEAR, latest), strict=True)
+    if day:
+        return DecisionDate(day, int(day[:4]))
+    return DecisionDate(None, None)
 
 
 def _procedure_type(
@@ -841,11 +1140,39 @@ def _canton(source: dict[str, Any]) -> str:
     return canton.upper()[:2]
 
 
+def _entry_number(references: list[str]) -> str:
+    for reference in references:
+        match = _ARGVP_RE.match(reference)
+        if match:
+            return match.group(1)
+    return ""
+
+
+def _clean_text(
+    text: str, references: list[str], court: EntscheidsucheCourt | None
+) -> str:
+    text = repair_mojibake(text)
+    # Soft hyphens of PDF line breaks split words ("Scheidungs\xad
+    # verfahrens"); joining them keeps the words searchable.
+    text = _SOFT_HYPHEN_RE.sub("", text)
+    text = strip_site_chrome(text, references)
+    text = strip_pdf_settings(text)
+    if (court is not None and court.collection) or any(
+        reference.startswith("TPF ") for reference in references
+    ):
+        text = trim_collection_entry(text)
+    number = _entry_number(references)
+    if number:
+        text = trim_numbered_entry(text, number)
+    return text
+
+
 def map_hit(
     source: dict[str, Any],
     *,
     collector_name: str,
     court: EntscheidsucheCourt | None = None,
+    full_text: str | None = None,
 ) -> dict[str, Any] | None:
     """Map an entscheidsuche ``_source`` to the app's ES document schema.
 
@@ -858,6 +1185,11 @@ def map_hit(
     court
         The registered court being imported; resolved from the record when
         omitted.
+    full_text
+        The complete text extracted from the original document, for records
+        whose ``attachment.content`` hit the cap (see
+        :func:`needs_full_text`). Without it such a record is indexed with
+        its cut text and ``truncated`` set.
 
     Returns
     -------
@@ -865,17 +1197,30 @@ def map_hit(
         The document, or ``None`` for records without a signature or usable
         text (the collector skips documents that lack ``document_text``).
     """
-    text = _attachment_text(source)
     signature = _first_str(source.get("id"), source.get("Signatur"))
-    if not signature or not _has_usable_text(text):
+    if not signature:
         return None
-
     if court is None:
         court = court_for_record(source)
+    case_numbers = _case_numbers(source)
+    if full_text is not None:
+        text, truncated = full_text, False
+    else:
+        text = _attachment_text(source)
+        truncated = needs_full_text(source)
+    original = text[:3000]
+    text = _clean_text(text, case_numbers, court)
+    if not has_usable_text(text):
+        return None
+
     style = court.citation_style if court else "case_number"
     lang = resolve_language(source, text)
-    case_numbers = _case_numbers(source)
-    abstract = _localized_abstract(source, lang)
+    # The abstract is compared with the text before and after cleaning: a
+    # page-slice abstract repeats the uncut start.
+    summary, provisions = _summarize(
+        _localized_abstract(source, lang), (original, text), lang
+    )
+    date = decision_date(source, text, case_numbers, style)
     return {
         "record_key": signature,
         "document_text": text,
@@ -883,17 +1228,21 @@ def map_hit(
         # body via the document viewer's raw-text fallback.
         "document": "",
         "collector_name": collector_name,
-        "decision_date": decision_date(source, text, case_numbers, style),
+        "decision_date": date.day,
+        "decision_year": date.year,
         "decision_type": case_numbers[0] if case_numbers else "",
         "procedure_type": _procedure_type(source, lang, court),
         "descriptors": _localized(source.get("title"), lang),
-        "standards": "",
+        "standards": ";".join(provisions),
         "result": "",
-        "summary": abstract,
+        "summary": " | ".join(summary),
         "language": lang,
         "court": court.court_name if court else "",
         "canton": _canton(source),
         "citation": citation(case_numbers, lang, style),
         "url": _first_str(_attachment(source).get("content_url")),
-        "title": _shorten(abstract or _subject_from_text(text)),
+        "title": _title(
+            summary, text, provisions, _entry_number(case_numbers)
+        ),
+        "truncated": truncated,
     }

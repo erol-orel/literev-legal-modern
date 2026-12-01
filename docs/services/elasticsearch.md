@@ -114,7 +114,7 @@ An intermediate normalized file `{index_name}_parsed_{TIMESTAMP}.json` is saved 
 
 ## Importing court decisions from entscheidsuche.ch
 
-**Files:** [`src/backend/literev/management/commands/import_entscheidsuche.py`](../../src/backend/literev/management/commands/import_entscheidsuche.py) (paging, bulk indexing) and [`src/backend/literev/libs/entscheidsuche.py`](../../src/backend/literev/libs/entscheidsuche.py) (court list, record mapping). Full guide: [federal-court-integration.md](../federal-court-integration.md).
+**Files:** [`src/backend/literev/management/commands/import_entscheidsuche.py`](../../src/backend/literev/management/commands/import_entscheidsuche.py) (paging, full-text downloads, bulk indexing, alias swap), [`src/backend/literev/libs/entscheidsuche.py`](../../src/backend/literev/libs/entscheidsuche.py) (court list, record mapping) and [`src/backend/literev/libs/entscheidsuche_text.py`](../../src/backend/literev/libs/entscheidsuche_text.py) (text extraction and cleaning). Full guide: [federal-court-integration.md](../federal-court-integration.md).
 
 ```bash
 cd src/backend
@@ -123,13 +123,16 @@ python manage.py import_entscheidsuche --source bundesgericht,atf --language fr 
 python manage.py import_entscheidsuche --canton VD,GE --from-date 2020-01-01
 python manage.py import_entscheidsuche --all             # every registered court
 python manage.py import_entscheidsuche --source zh_og --limit 5 --dry-run
+python manage.py import_entscheidsuche --canton VS --recreate-index  # rebuild
 ```
 
-- **Source:** the public endpoint `https://entscheidsuche.ch/_search_KI.php/elasticsearch` (`POST /_search` only). Scroll is not available there, so the importer pages with `search_after` (sort: score with `--query`, then date, then id) and limits every query to the decision indexes (`_index` prefix `entscheidsuche.v2-`; the endpoint also serves embedding chunks). Transient 429/5xx answers are retried.
-- **Destination:** one index per court, named after the source key (`--index` overrides it for a single court). Documents are bulk-indexed (`--bulk-size`, default 500) under their `record_key`, so re-runs overwrite instead of duplicating; `--recreate-index` drops the index first.
-- **Failures:** a failed bulk action is logged and counted; a court whose import fails is reported and the run continues, then exits non-zero listing the failed courts.
-- **Fields:** the collector fields of [Raw Document Format](#raw-document-format) (`record_key`, `document_text`, `collector_name`, `decision_date`, `decision_type`, `procedure_type`, `descriptors`, `summary`, `language`, …) plus `court`, `canton`, `citation`, `url` and `title` (see [legal-research.md](../legal-research.md)). `document` is empty: the plain text is rendered.
-- **Mapping:** dynamic. `decision_date` becomes a `date`; every other field is `text` with a `.keyword` sub-field, so exact filters use `canton.keyword`, `language.keyword`, `citation.keyword`, `record_key.keyword`. Undated decisions have no `decision_date` and are skipped by date-range queries.
+- **Source:** the public endpoint `https://entscheidsuche.ch/_search_KI.php/elasticsearch` (`POST /_search` only). Scroll is not available there, so the importer pages with `search_after` (sort: score with `--query`, then date, then id) until an empty page, and limits every query to the decision indexes (`_index` prefix `entscheidsuche.v2-`; the endpoint also serves embedding chunks). Pages that time out or lose a decision shard are retried, then fail the court; 429/5xx answers are retried by the HTTP session. Requests are spaced by `--delay` (default 0.2 s) and carry the User-Agent `literev-legal-importer/1.0 (+<ENTSCHEIDSUCHE_CONTACT_URL>)`.
+- **Full text:** entscheidsuche cuts the text at 100,000 characters (about 10,800 decisions); the importer downloads those originals (HTML or PDF) and indexes their full text, else the cut text with `truncated: true`.
+- **Destination:** one index per court, named after the source key (`--index` overrides it for a single court). Documents are bulk-indexed (`--bulk-size`, default 500) under their `record_key`, so re-runs overwrite instead of duplicating. `--recreate-index` imports into a new `<key>-<timestamp>` index and, only if the court imported without errors, swaps the alias `<key>` onto it in one atomic `_aliases` call that also removes the previous index (or, the first time, the concrete index called `<key>`); on failure the new index is deleted and the old one stays. It refuses `--query`, `--limit`, `--language` and dates unless `--allow-partial-recreate` is given.
+- **Failures:** a failed bulk action is logged and counted, and the run exits non-zero when more actions failed than `--max-failures` (default 0); a court whose import fails is reported and the run continues, then exits non-zero listing the problems.
+- **Fields:** the collector fields of [Raw Document Format](#raw-document-format) (`record_key`, `document_text`, `collector_name`, `decision_date`, `decision_type`, `procedure_type`, `descriptors`, `summary`, `standards`, `language`, …) plus `court`, `canton`, `citation`, `url`, `title` (see [legal-research.md](../legal-research.md)), `decision_year` and `truncated`. `document` is empty: the plain text is rendered. `decision_date` is set only when the day is known; `decision_year` also when only the year is.
+- **Mapping:** dynamic. `decision_date` becomes a `date`, `decision_year` a number, `truncated` a boolean; every other field is `text` with a `.keyword` sub-field, so exact filters use `canton.keyword`, `language.keyword`, `citation.keyword`, `record_key.keyword`.
+- **Date filter of searches:** `lr_query.date_range_filter` matches a document whose `decision_date` is in the range or, without `decision_date`, whose `decision_year` is in the range's years or missing, so undated decisions are no longer dropped by date-bounded searches.
 
 Makim wrapper: `makim federal.import` (same options, runs in the app container when `USE_CONTAINER=true`).
 
