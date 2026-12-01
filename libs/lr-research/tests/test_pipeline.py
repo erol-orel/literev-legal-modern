@@ -280,9 +280,12 @@ def test_unsupported_statements_numbers_and_deadlines_are_flagged(
     unsupported = verification["unsupported_statements"]
     warnings = verification["warnings"]
 
-    assert (
-        "Le montant journalier est souvent réduit pour une détention de "
-        "plusieurs mois." in unsupported
+    # Its only citation ([S99]) did not exist: the sentence is gone.
+    assert "souvent réduit" not in memo["short_answer"]
+    assert any(
+        "ne renvoyait qu'à des sources inexistantes" in w
+        and "souvent réduit" in w
+        for w in warnings
     )
     assert any("pièces justificatives" in s for s in unsupported)
     assert (
@@ -321,7 +324,7 @@ def test_writing_brief_carries_quantum_adverse_and_leading(
     assert "(adverse:" in brief
     assert "Verbatim quote (checked against the decision)" in brief
     assert "Le Tribunal cantonal a toujours accordé" not in brief
-    assert "Aucune décision pertinente" in system
+    assert "Never name a decision or an article that is not listed" in system
     assert "court holidays" in system
 
 
@@ -445,7 +448,13 @@ def test_empty_case_law_gives_explicit_no_decision_statements(
     statutes,
 ) -> None:
     def writer(system: str, user: str) -> dict[str, Any]:
-        assert user.count("Decisions: NO DECISION FOUND") == 3
+        assert (
+            user.count(
+                "Decisions: none — begin the analysis with exactly: "
+                '"Aucune décision pertinente'
+            )
+            == 3
+        )
         return {
             "title": "Indemnisation",
             "short_answer": "Le droit à une réparation découle de la loi [L1].",
@@ -480,15 +489,17 @@ def test_empty_case_law_gives_explicit_no_decision_statements(
     for issue in memo["issues"]:
         assert issue["analysis"].startswith(statement)
         assert issue["confidence"] == "low"
+    # Case law from memory is deleted, with a warning.
+    assert memo["issues"][0]["analysis"] == statement
+    assert any(
+        "Phrase supprimée faute de décision" in w and "200 fr." in w
+        for w in memo["verification"]["warnings"]
+    )
     # Issues the writer skipped are listed, without analysis, with a warning.
     assert memo["issues"][1]["question"].startswith(
         "Indemnisation de la perte"
     )
     assert any("I2" in w for w in memo["verification"]["warnings"])
-    assert any(
-        "CHF" not in w and "200 fr." in w
-        for w in memo["verification"]["warnings"]
-    )
     assert statement not in memo["verification"]["unsupported_statements"]
     assert memo["search_trace"]["levels"]["federal"]["found"] == 0
 
@@ -577,7 +588,10 @@ def test_case_law_outage_raises_research_error(llm, corpus, statutes) -> None:
             llm, corpus, statutes, case_law=FakeCaseLaw(corpus, fail_all=True)
         )
     assert info.value.stage == "case_law"
-    assert "elasticsearch unavailable" in str(info.value)
+    assert str(info.value) == (
+        "La recherche de jurisprudence est indisponible : aucune requête "
+        "n'a abouti."
+    )
 
 
 def test_statute_outage_is_a_warning(llm, corpus) -> None:
@@ -603,8 +617,12 @@ def test_planning_failure_raises_research_error(corpus, statutes) -> None:
     with pytest.raises(ResearchError) as info:
         _run(llm, corpus, statutes)
     assert info.value.stage == "planning"
-    assert "API key rejected" in str(info.value)
-    assert str(info.value).startswith("Le modèle de langage a échoué")
+    # Technical details are logged, never shown to the lawyer.
+    assert "API key" not in str(info.value)
+    assert str(info.value).startswith(
+        "Le modèle de langage n'a pas répondu à l'étape « analyse de la "
+        "question »"
+    )
 
 
 def test_unrepairable_writing_raises_research_error(corpus, statutes) -> None:
@@ -620,7 +638,10 @@ def test_unrepairable_writing_raises_research_error(corpus, statutes) -> None:
         _run(llm, corpus, statutes)
     assert info.value.stage == "writing"
     assert len(llm.stage_calls("writing")) == 2
-    assert "short_answer" in str(info.value)
+    assert '"short_answer" is missing' in llm.stage_calls("writing")[1][2]
+    assert str(info.value).startswith(
+        "Le modèle de langage a rendu une réponse inexploitable"
+    )
 
 
 def test_planning_without_issues_is_repaired_then_fails(
@@ -697,9 +718,7 @@ def test_german_question_gets_a_german_memo(corpus, statutes) -> None:
     )
     [(_, writing_system, writing_user)] = llm.stage_calls("writing")
     assert "MEMO LANGUAGE: German (de)" in writing_user
-    assert (
-        "Zu dieser Frage wurde in den durchsuchten Quellen" in writing_system
-    )
+    assert "Never name a decision or an article" in writing_system
     assert memo["language"] == "de"
     assert memo["disclaimer"].startswith(
         "Automatisch erstelltes Recherchememo"

@@ -12,10 +12,8 @@ from typing import Any
 from lr_contracts.research import LLMPort
 
 from .llm import SchemaError, as_text, as_text_list, call_json
-from .model import AmountGroup, Plan, ReadDecision, StatuteEntry
-from .prompts import writing_messages
 
-WRITE_MAX_TOKENS = 12000
+WRITE_MAX_TOKENS = 10000
 CONFIDENCE_LEVELS = ("high", "medium", "low")
 
 
@@ -61,7 +59,24 @@ def _cited_items(
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
     value = raw.get(key)
-    return value if isinstance(value, dict) else {}
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise SchemaError(f'"{key}" must be a JSON object')
+    return value
+
+
+def _list(
+    raw: dict[str, Any], key: str, *, strings: bool = False
+) -> list[Any]:
+    value = raw.get(key)
+    if value is None:
+        return []
+    if strings and isinstance(value, str):
+        return [value]
+    if not isinstance(value, list):
+        raise SchemaError(f'"{key}" must be a JSON list')
+    return value
 
 
 def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
@@ -91,7 +106,11 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
     issues: list[dict[str, Any]] = []
     for entry in raw_issues:
         if not isinstance(entry, dict):
-            continue
+            raise SchemaError(
+                'each entry of "issues" must be an object with "id", '
+                '"question", "analysis", "conclusion", "confidence" and '
+                '"citations"'
+            )
         issues.append(
             {
                 "id": as_text(entry.get("id"), 10).upper(),
@@ -106,6 +125,12 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
     amounts = _section(raw, "amounts")
     arguments = _section(raw, "arguments")
     preparation = _section(raw, "court_preparation")
+    for key in ("for", "against"):
+        _list(arguments, key)
+    _list(amounts, "items")
+    _list(raw, "procedure")
+    for key in ("risks", "follow_up_questions"):
+        _list(raw, key, strings=True)
     return {
         "title": as_text(raw.get("title"), 200),
         "short_answer": short_answer,
@@ -142,16 +167,14 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def write_memo(
-    question: str,
-    *,
-    plan: Plan,
-    statutes: list[StatuteEntry],
-    decisions: list[ReadDecision],
-    quantum: list[AmountGroup],
     llm: LLMPort,
-    parent_context: str,
+    *,
+    system: str,
+    user: str,
+    max_tokens: int,
+    retry_max_tokens: int,
 ) -> dict[str, Any]:
-    """Run the writing stage.
+    """Run the writing stage with prompts built by the pipeline.
 
     Returns
     -------
@@ -163,18 +186,11 @@ def write_memo(
     ValueError
         When the reply is unusable even after the repair retry.
     """
-    system, user = writing_messages(
-        question,
-        plan=plan,
-        statutes=statutes,
-        decisions=decisions,
-        quantum=quantum,
-        parent_context=parent_context,
-    )
     return call_json(
         llm,
         system=system,
         user=user,
         validate=validate_written,
-        max_tokens=WRITE_MAX_TOKENS,
+        max_tokens=max_tokens,
+        retry_max_tokens=retry_max_tokens,
     )

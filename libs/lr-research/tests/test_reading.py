@@ -105,7 +105,7 @@ def test_read_one_verifies_quote_and_amounts() -> None:
     assert decision.source_text == GE_TEXT
 
 
-def test_near_miss_quote_is_kept_unverified() -> None:
+def test_near_miss_quote_is_dropped() -> None:
     reply = {
         **GOOD,
         "quote": "Elle n'a jamais produit le moindre document établissant les "
@@ -119,9 +119,10 @@ def test_near_miss_quote_is_kept_unverified() -> None:
         case_law=FakeCaseLaw(french_corpus()),
         llm=_reader(reply),
     )
-    assert decision.quote_verified is False
-    assert decision.quote.startswith("Elle n'a jamais produit le moindre")
-    assert any("non retrouvé mot pour mot" in w for w in decision.warnings)
+    # Only verbatim quotes survive: a model's paraphrase may invert the
+    # holding ("a droit" for "n'a pas droit").
+    assert decision.quote == "" and decision.quote_verified is False
+    assert any("introuvable" in w for w in decision.warnings)
 
 
 def test_invented_quote_and_pinpoint_are_dropped() -> None:

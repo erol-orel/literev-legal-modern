@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from lr_research.i18n import guess_language
 from lr_research.text import (
-    extract_number_words,
+    durations_in_days,
     extract_numbers,
+    find_days,
+    find_money,
     format_number,
+    heading_found,
     match_quote,
     normalize,
+    percent_values,
     query_terms,
-    split_sentences,
+    sentence_spans,
     window_spans,
 )
 
@@ -94,6 +98,10 @@ def test_translated_quote_is_not_found() -> None:
     assert match.score < 75.0
 
 
+def split_sentences(text: str) -> list[str]:
+    return [text[start:end] for start, end in sentence_spans(text)]
+
+
 def test_split_sentences_respects_legal_abbreviations() -> None:
     text = (
         "Selon l'art. 429 al. 1 let. c CPP, le prévenu a droit à une "
@@ -124,8 +132,6 @@ def test_extract_numbers_reads_swiss_formats() -> None:
         "CHF 27'000.-, Fr. 1\u2019500.50, 4,5 mois, 14 000 francs, 200.--, 1.000"
     )
     assert {27000.0, 1500.5, 4.5, 14000.0, 200.0, 1.0, 1000.0} <= values
-    assert extract_number_words("dans le délai de dix jours") == {10}
-    assert extract_number_words("innert zwanzig Tagen") == {20}
 
 
 def test_format_number() -> None:
@@ -162,3 +168,46 @@ def test_guess_language() -> None:
     assert guess_language("indennità per la carcerazione preventiva") == "it"
     assert guess_language("compensation for the pre-trial detention") == "en"
     assert guess_language("429 CPP") == "fr"
+
+
+def test_heading_found_only_for_considerant_headings() -> None:
+    text = (
+        "le recourant se plaint.\n2.1 Selon la jurisprudence (ATF 146 IV 231 "
+        "consid. 2.3.1; 143 IV 339 consid. 3.1; arrêt 6B_984/2018 consid. "
+        "5.1), le montant est fixé. 2.2 Le Tribunal fédéral confirme.\n"
+        "3. Le recours est rejeté. Voir art. 3.4 Le texte.\n45. The Court."
+    )
+    for number in ("2.1", "2.2", "3", "45"):
+        assert heading_found(number, text), number
+    for number in ("2.3.1", "3.1", "5.1", "3.4", "7"):
+        assert not heading_found(number, text), number
+
+
+def test_find_money_reads_ranges_and_multipliers() -> None:
+    def values(text: str) -> list[list[float]]:
+        return [[sorted(v)[0] for v in f.values] for f in find_money(text)]
+
+    assert values("CHF 200 par jour") == [[200.0]]
+    assert values("200 fr. par jour") == [[200.0]]
+    assert values("Fr. 200.-- pro Tag") == [[200.0]]
+    assert values("de 100 à 200 fr. par jour") == [[100.0, 200.0]]
+    assert values("entre 100 et 200 francs") == [[100.0, 200.0]]
+    assert values("CHF 100-200") == [[100.0, 200.0]]
+    assert values("1,5 million de francs") == [[1500000.0]]
+    assert values("CHF 2 Mio.") == [[2000000.0]]
+    assert values("page 200 du dossier, 2021, art. 429 CPP") == []
+
+
+def test_find_days_and_durations() -> None:
+    assert [f.label for f in find_days("dans le délai de dix jours")] == [
+        "dix jours"
+    ]
+    assert [
+        sorted(v)[0]
+        for f in find_days("innert zwanzig Tagen")
+        for v in f.values
+    ] == [20.0]
+    assert find_days("dès le 30 juin") == []
+    months = durations_in_days("4,5 mois de détention préventive")
+    assert min(months) == 126 and max(months) == 140
+    assert percent_values("réduite de moitié, soit 50 %") == {50.0}

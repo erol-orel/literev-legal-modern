@@ -4,15 +4,53 @@ from __future__ import annotations
 
 from typing import Any
 
+from research_fixtures import ART_396, ART_429, ART_430, ATF_TEXT, GE_TEXT
+
+from lr_research.markers import MarkerReport, normalize_markers
 from lr_research.verifying import (
+    DecisionSource,
+    Grounds,
+    SourceIndex,
+    StatuteSource,
     VerificationInput,
-    clean_citations,
-    clean_markers,
-    unsourced_numbers,
-    unsourced_quotations,
-    unsupported_statements,
+    find_quotations,
     verify_memo,
 )
+
+ATF = DecisionSource(
+    id="S1",
+    keys=frozenset({"atf:143:IV:339"}),
+    text=ATF_TEXT,
+    haystack="atf 143 iv 339",
+    level="federal",
+    days=frozenset({22.0}),
+)
+GENEVA = DecisionSource(
+    id="S2",
+    keys=frozenset({"cant:ACPR2021123"}),
+    text=GE_TEXT,
+    haystack="acpr1232021",
+    level="cantonal",
+    days=frozenset({70.0}),
+)
+ECHR = DecisionSource(
+    id="S3",
+    keys=frozenset({"app:0/19", "echr:ab:ch"}),
+    text="45. The Court reiterates that Article 5 § 5 applies.",
+    haystack="ab v switzerland no 0000019",
+    level="international",
+)
+
+
+def _index() -> SourceIndex:
+    return SourceIndex(
+        [ATF, GENEVA, ECHR],
+        [
+            StatuteSource("L1", ART_429),
+            StatuteSource("L2", ART_430),
+            StatuteSource("L3", ART_396),
+        ],
+    )
 
 
 def _memo(**overrides: Any) -> dict[str, Any]:
@@ -39,63 +77,315 @@ def _memo(**overrides: Any) -> dict[str, Any]:
 
 
 def _issue(
-    analysis: str, citations: list[str], confidence: str = "high"
+    analysis: str,
+    citations: list[str],
+    confidence: str = "high",
+    issue_id: str = "I1",
+    conclusion: str = "",
 ) -> dict[str, Any]:
     return {
-        "id": "I1",
+        "id": issue_id,
         "question": "Q",
         "analysis": analysis,
-        "conclusion": "",
+        "conclusion": conclusion,
         "confidence": confidence,
         "citations": citations,
     }
 
 
-def test_clean_markers_drops_unknown_ids_and_splits_lists() -> None:
-    dropped: list[str] = []
-    text, cited = clean_markers(
-        "Le droit existe [L1, S9]. Montant établi [S9]. Voir [s2; L1] et "
-        "[S7 et S2].\nFin [S9]",
-        {"L1", "S2"},
-        dropped,
+def _record(source: DecisionSource, holding: str = "") -> dict[str, Any]:
+    return {
+        "id": source.id,
+        "holding": holding,
+        "relevance": "",
+        "quote": "",
+        "quote_verified": False,
+    }
+
+
+def _verify(
+    memo: dict[str, Any],
+    *,
+    status: dict[str, str] | None = None,
+    money: set[float] | None = None,
+    days: set[float] | None = None,
+    question: set[float] | None = None,
+) -> dict[str, Any]:
+    verify_memo(
+        memo,
+        VerificationInput(
+            language="fr",
+            index=_index(),
+            issue_status=status or {"I1": "retained"},
+            grounds=Grounds(
+                money=frozenset(money if money is not None else {200.0}),
+                days=frozenset(days if days is not None else {10.0}),
+                question=frozenset(question or set()),
+            ),
+            warnings=["avertissement antérieur"],
+        ),
+    )
+    return memo["verification"]
+
+
+def _ok(source_id: str, pinpoint: str) -> bool:
+    return source_id == "S1" and pinpoint == "consid. 3.1"
+
+
+# Markers ------------------------------------------------------------------------
+
+
+def test_markers_ranges_pinpoints_parentheses_and_unknown_ids() -> None:
+    report = MarkerReport()
+    text = normalize_markers(
+        "Voir [S1-S3] et [S9\N{EN DASH}S12], [S1, consid. 3.1], "
+        "[S1, consid. 7.4], [S77 consid. 2], (S2), (S88), [S1234] et "
+        "[L1; S1].",
+        {"S1", "S2", "S3", "L1"},
+        _ok,
+        report,
+    )
+    assert "[S1] [S2] [S3]" in text
+    assert "[S1] (consid. 3.1)" in text
+    assert "consid. 7.4" not in text
+    assert "S77" not in text and "S88" not in text and "S1234" not in text
+    assert "[S2]" in text and "(S2)" not in text
+    assert "[L1] [S1]" in text
+    assert report.dropped == ["S9", "S10", "S11", "S12", "S77", "S88", "S1234"]
+    assert report.bad_pinpoints == [
+        ("S1", "consid. 7.4"),
+        ("S77", "consid. 2"),
+    ]
+
+
+def test_markdown_links_and_urls_are_removed() -> None:
+    report = MarkerReport()
+    text = normalize_markers(
+        "Voir [S1](https://evil.example/x) et [ici](http://a.b/c) ou "
+        "https://example.org/page.",
+        {"S1"},
+        _ok,
+        report,
+    )
+    assert text == "Voir [S1] et ici."
+    assert report.links_removed == 3
+
+
+def test_prose_brackets_keep_their_words() -> None:
+    report = MarkerReport()
+    text = normalize_markers(
+        "Le principe (voir notamment l'analyse en S1 et S9) s'applique.",
+        {"S1"},
+        _ok,
+        report,
     )
     assert text == (
-        "Le droit existe [L1]. Montant établi. Voir [S2] [L1] et [S2].\nFin"
+        "Le principe (voir notamment l'analyse en [S1] et) s'applique."
     )
-    assert cited == ["L1", "S9", "S2", "S7"]
-    assert dropped == ["S9", "S7"]
+    assert report.dropped == ["S9"]
 
 
-def test_clean_markers_leaves_other_brackets_alone() -> None:
-    text, cited = clean_markers(
-        "« un montant […] approprié » [voir note]", {"L1"}, []
-    )
-    assert text == "« un montant […] approprié » [voir note]"
-    assert cited == []
+# Prose citations ------------------------------------------------------------------
 
 
-def test_clean_citations_counts_per_unit_and_fills_lists() -> None:
+def test_unretrieved_decisions_and_articles_cited_in_prose_are_removed() -> (
+    None
+):
     memo = _memo(
-        short_answer="Droit à réparation [L1] [S1] [S3].",
-        issues=[_issue("Analyse [S1].", ["L1", "S5", "ATF 143 IV 339"])],
-        arguments={
-            "for": [{"text": "Taux de référence [S1].", "citations": []}],
-            "against": [],
-        },
-        risks=["Réduction [S2]"],
+        case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
+        short_answer=(
+            "La réparation est due [L1]. Selon l'ATF 999 IV 1 consid. 7.4 "
+            "[S1], la cliente a droit à 500 fr. par jour. L'art. 999 al. 3 "
+            "CPP [L1] prévoit un délai de 30 jours. Le taux usuel est de "
+            "200 fr. par jour (ATF 143 IV 339 consid. 3.1) [S1]."
+        ),
+        risks=[
+            "Le Tribunal fédéral a jugé dans l'ATF 140 IV 74 que la "
+            "prostitution exclut toute indemnité.",
+            "Voir aussi l'arrêt 6B_1234/2020.",
+        ],
+        follow_up_questions=["Quelle est la portée de l'art. 432 CPP ?"],
     )
-    tally = clean_citations(memo, {"L1", "S1", "S2"})
+    verification = _verify(memo)
 
-    # short answer 3 ids (2 ok), issue {S1, L1, S5} (2 ok), argument 1, risk 1.
-    assert (tally.total, tally.verified) == (8, 6)
-    assert tally.dropped == ["S3", "S5"]
-    assert memo["issues"][0]["citations"] == ["S1", "L1"]
-    assert memo["arguments"]["for"][0]["citations"] == ["S1"]
-    assert memo["short_answer"] == "Droit à réparation [L1] [S1]."
+    assert memo["short_answer"] == (
+        "La réparation est due [L1]. Le taux usuel est de 200 fr. par jour "
+        "(ATF 143 IV 339 consid. 3.1) [S1]."
+    )
+    assert memo["risks"] == []
+    assert memo["follow_up_questions"] == []
+    warnings = " ".join(verification["warnings"])
+    for label in (
+        "ATF 999 IV 1",
+        "art. 999 al. 3 CPP",
+        "ATF 140 IV 74",
+        "6B_1234/2020",
+        "art. 432 CPP",
+    ):
+        assert label in warnings
 
 
-def test_unsupported_statements() -> None:
+def test_prose_pinpoints_and_adjacent_markers_are_checked() -> None:
     memo = _memo(
+        case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
+        short_answer=(
+            "Le principe est posé dans l'ATF 143 IV 339 consid. 7.4 [S2]. "
+            "L'art. 430 al. 1 let. a CPP [L1] permet une réduction. "
+            "L'art. 429 al. 4 CPP [L1] est invoqué."
+        ),
+    )
+    verification = _verify(memo)
+    assert memo["short_answer"] == (
+        "Le principe est posé dans l'ATF 143 IV 339 [S1]. L'art. 430 al. 1 "
+        "let. a CPP [L2] permet une réduction."
+    )
+    warnings = " ".join(verification["warnings"])
+    assert "consid. 7.4" in warnings
+    assert "[S1], non à [S2]" in warnings
+    assert "[L2], non à [L1]" in warnings
+    assert "art. 429 al. 4 CPP" in warnings
+
+
+def test_echr_names_and_application_numbers() -> None:
+    memo = _memo(
+        case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
+        short_answer=(
+            "Le droit à réparation est subsidiaire (A.B. c. Suisse, no "
+            "00000/19, § 45) [S3]. La Cour l'a rappelé dans Buzadji c. "
+            "République de Moldova. Voir aussi la requête no 12345/20."
+        ),
+    )
+    _verify(memo)
+    assert memo["short_answer"] == (
+        "Le droit à réparation est subsidiaire (A.B. c. Suisse, no 00000/19, "
+        "§ 45) [S3]."
+    )
+
+
+def test_reader_fields_may_cite_what_the_decision_itself_cites() -> None:
+    memo = _memo(
+        case_law=[
+            _record(
+                ATF,
+                "Rappelant l'art. 429 al. 1 let. c CPP, le TF fixe 200 fr. "
+                "par jour. Il renvoie à l'ATF 999 IV 1.",
+            )
+        ]
+    )
+    _verify(memo)
+    assert memo["case_law"][0]["holding"] == (
+        "Rappelant l'art. 429 al. 1 let. c CPP, le TF fixe 200 fr. par jour."
+    )
+
+
+# Quotations ---------------------------------------------------------------------
+
+
+def test_quotations_in_every_style_are_checked() -> None:
+    text = (
+        "Le TF retient « un montant de 200 fr. par jour en cas de détention "
+        "injustifiée de courte durée » [S1]. Das Bundesgericht hält fest: "
+        "„Personen in Untersuchungshaft erhalten stets tausend Franken pro "
+        'Tag“ [S1]. The court held: "detained persons always receive one '
+        'thousand francs per day" [S1]. Il a dit « toujours mille francs '
+        "par jour » [S1]."
+    )
+    assert len(find_quotations(text)) == 4
+    memo = _memo(issues=[_issue(text, ["S1"])])
+    verification = _verify(memo)
+    assert memo["issues"][0]["analysis"] == (
+        "Le TF retient « un montant de 200 fr. par jour en cas de détention "
+        "injustifiée de courte durée » [S1]."
+    )
+    assert (
+        sum(
+            "Phrase supprimée : le passage cité" in w
+            for w in verification["warnings"]
+        )
+        == 3
+    )
+
+
+def test_verified_quotation_takes_the_source_wording() -> None:
+    memo = _memo(
+        amounts={
+            "summary": "Le TF juge « qu\N{RIGHT SINGLE QUOTATION MARK}un montant de 200 fr. par jour en cas "
+            "de détention injustifiée de courte durée » est approprié [S1].",
+            "items": [],
+        }
+    )
+    _verify(memo)
+    assert (
+        "« qu'un montant de 200 fr. par jour en cas de détention injustifiée "
+        "de courte durée »" not in memo["amounts"]["summary"]
+    )
+    assert "un montant de 200 fr. par jour" in memo["amounts"]["summary"]
+
+
+# No decision ---------------------------------------------------------------------
+
+
+def test_no_decision_issue_loses_case_law_sentences() -> None:
+    memo = _memo(
+        case_law=[_record(ATF)],
+        issues=[
+            _issue(
+                "Le prévenu acquitté a droit à une réparation [L1]. Le "
+                "Tribunal fédéral alloue en règle générale 200 fr. par jour.",
+                ["L1"],
+                issue_id="I2",
+                conclusion="Selon la jurisprudence, 200 fr. par jour.",
+            )
+        ],
+    )
+    verification = _verify(memo, status={"I2": "none"})
+    issue = memo["issues"][0]
+    assert issue["analysis"] == (
+        "Aucune décision pertinente n'a été trouvée dans les sources "
+        "consultées pour cette question.\n\nLe prévenu acquitté a droit à une "
+        "réparation [L1]."
+    )
+    assert issue["conclusion"] == ""
+    assert issue["confidence"] == "low"
+    assert any(
+        "Phrase supprimée faute de décision" in w
+        for w in verification["warnings"]
+    )
+
+
+def test_decisions_found_but_not_read_are_named_as_such() -> None:
+    memo = _memo(
+        case_law=[_record(ATF)],
+        issues=[_issue("Analyse sur la loi [L1].", ["L1"], issue_id="I3")],
+    )
+    _verify(memo, status={"I3": "not_read"})
+    assert memo["issues"][0]["analysis"].startswith(
+        "Des décisions portant sur cette question ont été trouvées"
+    )
+    assert memo["issues"][0]["confidence"] == "medium"
+
+
+def test_memo_without_decisions_says_so_everywhere() -> None:
+    memo = _memo(
+        short_answer="Selon la jurisprudence constante, 200 fr. par jour. La "
+        "loi prévoit une réparation [L1].",
+        risks=["Le Tribunal fédéral pourrait réduire le montant de moitié."],
+    )
+    _verify(memo, status={})
+    assert memo["short_answer"] == (
+        "Aucune décision pertinente n'a été trouvée dans les sources "
+        "consultées ; ce qui suit repose uniquement sur les dispositions "
+        "légales citées.\n\nLa loi prévoit une réparation [L1]."
+    )
+    assert memo["risks"] == []
+
+
+# Unsupported statements ------------------------------------------------------------
+
+
+def test_unsupported_statements_cover_every_legal_field() -> None:
+    memo = _memo(
+        case_law=[_record(ATF)],
         short_answer=(
             "La cliente a droit à une réparation du tort moral [L1]. Le "
             "montant dépend fortement de la durée de la détention subie. "
@@ -104,118 +394,149 @@ def test_unsupported_statements() -> None:
         ),
         issues=[
             _issue(
-                "Aucune décision pertinente n'a été trouvée dans les sources "
-                "consultées pour cette question.\n\nLe juge statue d'office "
-                "sur les prétentions du prévenu acquitté.",
+                "Analyse étayée par la loi [L1].",
+                ["L1"],
+                conclusion="La cliente obtiendra certainement gain de cause.",
+            ),
+            _issue(
+                "Analyse sans aucune source citée dans ce paragraphe.",
                 [],
-            )
+                issue_id="I2",
+                conclusion="Le juge statue librement sur ce point précis.",
+            ),
         ],
+        amounts={
+            "summary": "Les montants varient beaucoup selon les cantons suisses.",
+            "items": [
+                {"label": "Tort moral", "value": "CHF 200", "citations": []}
+            ],
+        },
+        procedure=[
+            {
+                "step": "Requête",
+                "details": "Adresser la requête à l'autorité pénale.",
+                "deadline": "",
+                "citations": [],
+            }
+        ],
+        risks=["Une réduction pour faute reste toujours possible ici."],
         arguments={
-            "for": [{"text": "Argument sourcé.", "citations": ["S1"]}],
+            "for": [{"text": "Argument sourcé [S1].", "citations": []}],
             "against": [
                 {"text": "L'État invoquera la faute.", "citations": []}
             ],
         },
     )
-    assert unsupported_statements(
-        memo,
-        [
-            "Aucune décision pertinente n'a été trouvée dans les sources "
-            "consultées pour cette question."
-        ],
-    ) == [
+    verification = _verify(memo, status={"I1": "retained", "I2": "retained"})
+    assert verification["unsupported_statements"] == [
         "Le montant dépend fortement de la durée de la détention subie.",
         "Classement partiel de la procédure pénale en cours",
-        "Le juge statue d'office sur les prétentions du prévenu acquitté.",
+        "Analyse sans aucune source citée dans ce paragraphe.",
+        "Le juge statue librement sur ce point précis.",
+        "Les montants varient beaucoup selon les cantons suisses.",
+        "Une réduction pour faute reste toujours possible ici.",
         "L'État invoquera la faute.",
+        "Tort moral : CHF 200",
+        "Requête — Adresser la requête à l'autorité pénale.",
     ]
+    assert memo["arguments"]["for"][0]["citations"] == ["S1"]
 
 
-def test_unsourced_numbers() -> None:
+def test_engine_fallback_statement_is_not_unsupported() -> None:
+    fallback = (
+        "Cette question n'a pas pu être analysée automatiquement ; à examiner "
+        "directement dans les sources listées."
+    )
+    memo = _memo(case_law=[_record(ATF)], issues=[_issue(fallback, [])])
+    verify_memo(
+        memo,
+        VerificationInput(
+            language="fr",
+            index=_index(),
+            issue_status={"I1": "retained"},
+            grounds=Grounds(frozenset(), frozenset(), frozenset()),
+            warnings=[],
+            statements=[fallback],
+        ),
+    )
+    assert memo["verification"]["unsupported_statements"] == []
+
+
+# Figures and deadlines ---------------------------------------------------------------
+
+
+def test_money_is_grounded_only_by_sourced_amounts() -> None:
     memo = _memo(
+        case_law=[_record(ATF)],
         short_answer=(
             "Le taux est de 200 fr. par jour [S1]. Pour 135 jours, "
-            "l'estimation est de 135 \u00d7 CHF 200 = CHF 27'000 [S1]. Certains "
-            "tribunaux allouent CHF 350 par jour. Délai de 30 jours. Un "
-            "montant de EUR 5'000 a été alloué. Soit 90 jours de détention."
+            "l'estimation est de 135 \N{MULTIPLICATION SIGN} 200 = CHF 27'000 "
+            "[S1]. Certains tribunaux allouent CHF 350 par jour [S1]. Un "
+            "montant de EUR 5'000 a été alloué [S1]. Les montants vont de 100 "
+            "à 200 fr. [S1]. Soit 1,5 million de francs [S1]."
         ),
-        amounts={
-            "summary": "",
-            "items": [
-                {"label": "Total", "value": "Fr. 14'000.--", "citations": []}
-            ],
-        },
     )
-    # 4.5 (months, from the question) grounds "135 jours"; 3 grounds "90".
-    corpus = {200.0, 14000.0, 3.0, 4.5}
-    assert unsourced_numbers(memo, corpus) == ["CHF 350", "EUR 5'000"]
-
-
-def test_unsourced_quotations() -> None:
-    sources = {
-        "S1": "En règle générale, un montant de 200 fr. par jour en cas de "
-        "détention injustifiée de courte durée constitue une indemnité "
-        "appropriée.",
-        "L1": "Le prévenu acquitté a droit à une réparation du tort moral.",
-    }
-    memo = _memo(
-        short_answer=(
-            "Le Tribunal fédéral retient « un montant de 200 fr. par jour en "
-            "cas de détention injustifiée de courte durée » [S1].\n\n"
-            "Il ajoute « que la jurisprudence accorde systématiquement mille "
-            "francs par jour » [S1].\n\nSans renvoi : « Le prévenu acquitté "
-            "a droit à une réparation du tort moral »."
-        )
-    )
-    assert unsourced_quotations(memo, sources) == [
-        "que la jurisprudence accorde systématiquement mille francs par jour"
+    verification = _verify(memo, days=set(range(126, 141)))
+    flagged = [
+        w for w in verification["warnings"] if "ne figure dans aucune" in w
+    ]
+    assert flagged == [
+        "« CHF 350 » ne figure dans aucune source récupérée : calcul ou "
+        "estimation à vérifier.",
+        "« EUR 5'000 » ne figure dans aucune source récupérée : calcul ou "
+        "estimation à vérifier.",
+        "« 100 à 200 fr. » ne figure dans aucune source récupérée : calcul ou "
+        "estimation à vérifier.",
+        "« 1,5 million de francs » ne figure dans aucune source récupérée : "
+        "calcul ou estimation à vérifier.",
     ]
 
 
-def test_verify_memo_enforces_no_decision_statements_and_caps_confidence() -> (
-    None
-):
+def test_day_counts_and_time_limits() -> None:
     memo = _memo(
-        short_answer="Réponse fondée sur la loi [L1].",
-        issues=[
-            _issue("Le droit découle de la loi [L1].", ["L1"]),
-            {**_issue("Analyse sans source.", [], "high"), "id": "I2"},
-        ],
+        case_law=[_record(ATF), _record(GENEVA)],
+        short_answer=(
+            "La Chambre a jugé une détention de 70 jours [S2]. Une détention "
+            "de 90 jours est comparable. Le recours doit être déposé dans "
+            "les 10 jours [L3]. Le délai de recours est de 30 jours [L3]. "
+            "Le recours au Tribunal fédéral doit être déposé dans les 20 "
+            "jours."
+        ),
         procedure=[
             {
                 "step": "Recours",
                 "details": "",
                 "deadline": "10 jours",
-                "citations": [],
+                "citations": ["L3"],
             }
         ],
     )
-    verify_memo(
-        memo,
-        VerificationInput(
-            language="fr",
-            known_ids={"L1"},
-            issue_decisions={"I1": [], "I2": []},
-            source_texts={"L1": "dans le délai de dix jours"},
-            number_corpus={10.0},
-            has_statutes=True,
-            warnings=["avertissement antérieur"],
-        ),
+    verification = _verify(memo)
+    warnings = verification["warnings"]
+    assert not any("70 jours" in w for w in warnings)
+    assert any("« 90 jours »" in w for w in warnings)
+    assert not any("dans les 10 jours" in w for w in warnings)
+    assert any(
+        "Délai à vérifier" in w and "30 jours" in w and "L3" in w
+        for w in warnings
     )
-    statement = (
-        "Aucune décision pertinente n'a été trouvée dans les sources "
-        "consultées pour cette question."
+    assert any(
+        "Délai sans base légale" in w and "20 jours" in w for w in warnings
     )
-    first, second = memo["issues"]
-    assert first["analysis"].startswith(statement)
-    assert first["confidence"] == "medium"
-    assert second["analysis"].startswith(statement)
-    assert second["confidence"] == "low"
-    assert memo["short_answer"].startswith("Aucune décision pertinente")
-    verification = memo["verification"]
+    assert not any("« 10 jours" in w for w in warnings)
+
+
+def test_counts_and_citation_lists() -> None:
+    memo = _memo(
+        case_law=[_record(ATF)],
+        short_answer="Droit à réparation [L1] [S1] [S7].",
+        issues=[_issue("Analyse [S1].", ["L1", "S5", "ATF 143 IV 339"])],
+        risks=["Réduction possible [L2]."],
+    )
+    verification = _verify(memo)
+    # short answer 3 ids (2 ok), issue {S1, L1, S5} (2 ok), risk 1.
+    assert verification["citations_total"] == 7
+    assert verification["citations_verified"] == 5
+    assert memo["issues"][0]["citations"] == ["S1", "L1"]
+    assert memo["short_answer"] == "Droit à réparation [L1] [S1]."
     assert verification["warnings"][0] == "avertissement antérieur"
-    assert any("Recours" in w for w in verification["warnings"])
-    assert (
-        verification["citations_total"] == verification["citations_verified"]
-    )
-    assert "Analyse sans source." not in verification["unsupported_statements"]

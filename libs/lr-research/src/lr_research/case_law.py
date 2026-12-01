@@ -23,6 +23,7 @@ from lr_contracts.research import CaseLawHit, CaseLawSearchPort
 
 from .i18n import t
 from .model import LEVELS, Candidate, Plan
+from .text import fold
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,8 @@ INTERNATIONAL_SOURCES: tuple[str, ...] = ("echr",)
 """Source keys searched with the English queries."""
 
 SEARCH_SIZE = 20
+MAX_SEARCHES = 60
+RANK_K = 5
 ISSUE_BONUS = 1.0
 LEADING_BONUS = 0.75
 ADVERSE_MIN = 2
@@ -86,14 +89,20 @@ def clean_passage(text: str) -> str:
     return re.sub(r"[ \t]+", " ", _TAG_RE.sub("", text or "")).strip()
 
 
+def _query_key(language: str, query: str) -> tuple[str, frozenset[str]]:
+    """Queries with the same words (in any order) are the same search."""
+    words = {w for w in re.findall(r"\w+", fold(query)) if len(w) > 2}
+    return language, frozenset(words or {fold(query).strip()})
+
+
 def build_searches(
     plan: Plan,
     *,
     languages: list[str],
     sources: tuple[str, ...] | None,
     include_international: bool,
-) -> list[Search]:
-    """List the searches to run, deduplicated by language and query.
+) -> tuple[list[Search], int]:
+    """List the searches to run, deduplicated and capped.
 
     Parameters
     ----------
@@ -108,9 +117,11 @@ def build_searches(
 
     Returns
     -------
-    list[Search]
-        In plan order: issue by issue, language by language, supporting
-        queries before adverse ones.
+    tuple[list[Search], int]
+        The searches, best first, and how many were planned. Queries with
+        the same words are merged; the order takes each issue's first query
+        in every language before any second query, so the cap of
+        ``MAX_SEARCHES`` trims the least useful ones.
     """
     international = tuple(
         s for s in INTERNATIONAL_SOURCES if sources is None or s in sources
@@ -118,33 +129,40 @@ def build_searches(
     query_languages = list(languages)
     if include_international and international:
         query_languages.append("en")
-    merged: dict[tuple[str, str], Search] = {}
-    for issue in plan.issues:
-        for lang in query_languages:
-            scope = international if lang == "en" else sources
-            for adverse, pool in (
-                (False, issue.queries),
-                (True, issue.adverse_queries),
-            ):
-                for query in pool.get(lang, []):
-                    key = (lang, query.lower())
+    merged: dict[tuple[str, frozenset[str]], Search] = {}
+    order: list[tuple[str, frozenset[str]]] = []
+    depth = max(
+        [len(q) for i in plan.issues for q in i.queries.values()]
+        + [len(q) for i in plan.issues for q in i.adverse_queries.values()]
+        + [0]
+    )
+    for rank in range(depth):
+        for adverse in (False, True):
+            for issue in plan.issues:
+                pool = issue.adverse_queries if adverse else issue.queries
+                for lang in query_languages:
+                    queries = pool.get(lang, [])
+                    if rank >= len(queries):
+                        continue
+                    query = queries[rank]
+                    key = _query_key(lang, query)
+                    scope = international if lang == "en" else sources
                     known = merged.get(key)
                     if known is None:
                         merged[key] = Search(
                             lang, query, scope, (issue.id,), adverse
                         )
-                    else:
-                        issues = known.issues
-                        if issue.id not in issues:
-                            issues = (*issues, issue.id)
+                        order.append(key)
+                    elif issue.id not in known.issues:
                         merged[key] = Search(
                             lang,
                             known.query,
                             scope,
-                            issues,
-                            known.adverse or adverse,
+                            (*known.issues, issue.id),
+                            known.adverse,
                         )
-    return list(merged.values())
+    searches = [merged[key] for key in order]
+    return searches[:MAX_SEARCHES], len(searches)
 
 
 def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
@@ -166,10 +184,36 @@ def final_score(candidate: Candidate) -> float:
     )
 
 
+def _level_ranks(hits: list[CaseLawHit]) -> dict[tuple[str, str], int]:
+    """Rank of each hit within its court level, best first.
+
+    Scores of different levels (separate sub-searches, reranker logits) are
+    not comparable, so only the order within a level is used.
+    """
+    by_level: dict[str, list[tuple[int, CaseLawHit]]] = {}
+    for position, hit in enumerate(hits):
+        by_level.setdefault(hit.level, []).append((position, hit))
+    ranks: dict[tuple[str, str], int] = {}
+    for entries in by_level.values():
+        entries.sort(
+            key=lambda pair: (
+                -(pair[1].score if math.isfinite(pair[1].score) else -1e18),
+                pair[0],
+            )
+        )
+        for rank, (_, hit) in enumerate(entries):
+            ranks.setdefault((hit.source, hit.record_key), rank)
+    return ranks
+
+
 def merge_hits(
     searches: list[Search], results: list[list[CaseLawHit]]
 ) -> list[Candidate]:
     """Merge search results into ranked candidates.
+
+    Each search contributes ``(RANK_K + 1) / (RANK_K + 1 + rank)`` to a
+    decision, where ``rank`` is its position within its court level in that
+    search; contributions add up over searches.
 
     Parameters
     ----------
@@ -185,18 +229,14 @@ def merge_hits(
     """
     candidates: dict[tuple[str, str], Candidate] = {}
     for search, hits in zip(searches, results, strict=True):
-        scores = [h.score for h in hits if math.isfinite(h.score)]
-        top = max(scores, default=0.0)
+        ranks = _level_ranks(hits)
         seen: set[tuple[str, str]] = set()
-        for rank, hit in enumerate(hits):
+        for hit in hits:
             key = (hit.source, hit.record_key)
             if key in seen:
                 continue
             seen.add(key)
-            if top > 0 and math.isfinite(hit.score):
-                norm = max(0.0, min(1.0, hit.score / top))
-            else:
-                norm = 1.0 / (1 + rank)
+            norm = (RANK_K + 1) / (RANK_K + 1 + ranks[key])
             candidate = candidates.get(key)
             if candidate is None:
                 candidate = Candidate(
@@ -204,16 +244,23 @@ def merge_hits(
                 )
                 candidates[key] = candidate
             candidate.score += norm
+            if search.adverse:
+                candidate.adverse_score += norm
             for issue_id in search.issues:
                 if issue_id not in candidate.issues:
                     candidate.issues.append(issue_id)
             if search.query not in candidate.queries:
                 candidate.queries.append(search.query)
-            candidate.adverse = candidate.adverse or search.adverse
             for passage in hit.passages:
                 cleaned = clean_passage(passage)
                 if cleaned and cleaned not in candidate.passages:
                     candidate.passages.append(cleaned)
+    for candidate in candidates.values():
+        # Found mainly by the searches for decisions that reduced or refused
+        # such claims.
+        candidate.adverse = candidate.adverse_score > (
+            candidate.score - candidate.adverse_score
+        )
     return sorted(
         candidates.values(), key=lambda c: (-final_score(c), c.order)
     )
@@ -243,9 +290,10 @@ def select_decisions(
     Returns
     -------
     list[Candidate]
-        The selection, in rank order. After the level minimum come up to
-        ``ADVERSE_MIN`` decisions found by adverse queries, then one decision
-        per uncovered issue, then the best remaining ones.
+        The selection, in rank order: first the best decision of every
+        issue that has one (so no issue is left unread while decisions
+        exist), then the level minimum, then up to ``ADVERSE_MIN`` decisions
+        found mainly by adverse queries, then the best remaining ones.
     """
     chosen: list[Candidate] = []
     keys: set[tuple[str, str]] = set()
@@ -255,25 +303,29 @@ def select_decisions(
             chosen.append(candidate)
             keys.add(candidate.key)
 
+    for issue_id in issue_ids:
+        if any(issue_id in c.issues for c in chosen):
+            continue
+        for candidate in ranked:
+            if issue_id in candidate.issues:
+                take(candidate)
+                break
     pools = {
         level: [c for c in ranked if c.hit.level == level] for level in LEVELS
     }
-    for rank in range(per_level_min):
-        for level in LEVELS:
-            if rank < len(pools[level]):
-                take(pools[level][rank])
+    for level in LEVELS:
+        have = sum(1 for c in chosen if c.hit.level == level)
+        for candidate in pools[level]:
+            if have >= per_level_min:
+                break
+            if candidate.key not in keys:
+                take(candidate)
+                have += 1
     missing_adverse = ADVERSE_MIN - sum(1 for c in chosen if c.adverse)
     for candidate in [c for c in ranked if c.adverse and c.key not in keys][
         : max(0, missing_adverse)
     ]:
         take(candidate)
-    for issue_id in issue_ids:
-        if any(issue_id in c.issues for c in chosen):
-            continue
-        for candidate in ranked:
-            if issue_id in candidate.issues and candidate.key not in keys:
-                take(candidate)
-                break
     for candidate in ranked:
         take(candidate)
     rank_of = {c.key: index for index, c in enumerate(ranked)}
@@ -300,7 +352,7 @@ def search_case_law(
         When every search failed.
     """
     language = plan.language
-    searches = build_searches(
+    searches, planned = build_searches(
         plan,
         languages=languages,
         sources=sources,
@@ -309,29 +361,39 @@ def search_case_law(
     results: list[list[CaseLawHit]] = [[] for _ in searches]
     failed: dict[int, Exception] = {}
     if searches:
-        with ThreadPoolExecutor(
+        pool = ThreadPoolExecutor(
             max_workers=max(1, min(max_workers, len(searches)))
-        ) as pool:
-            futures: dict[Future[list[CaseLawHit]], int] = {
-                pool.submit(_run, port, search): index
-                for index, search in enumerate(searches)
-            }
-            try:
-                for done, future in enumerate(as_completed(futures), start=1):
-                    index = futures[future]
-                    try:
-                        results[index] = future.result()
-                    except Exception as exc:
-                        logger.exception("Case-law search failed")
-                        failed[index] = exc
-                    on_step(done, len(searches))
-            except BaseException:
-                for future in futures:
-                    future.cancel()
-                raise
+        )
+        futures: dict[Future[list[CaseLawHit]], int] = {
+            pool.submit(_run, port, search): index
+            for index, search in enumerate(searches)
+        }
+        try:
+            for done, future in enumerate(as_completed(futures), start=1):
+                index = futures[future]
+                try:
+                    results[index] = future.result()
+                except Exception as exc:
+                    logger.exception("Case-law search failed")
+                    failed[index] = exc
+                on_step(done, len(searches))
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+        pool.shutdown(wait=True)
     if searches and len(failed) == len(searches):
         raise SearchUnavailable(str(next(iter(failed.values()))))
-    warnings = [
+    warnings = []
+    if planned > len(searches):
+        warnings.append(
+            t(
+                "warn.searches_truncated",
+                language,
+                kept=len(searches),
+                total=planned,
+            )
+        )
+    warnings += [
         t(
             "warn.search_failed",
             language,

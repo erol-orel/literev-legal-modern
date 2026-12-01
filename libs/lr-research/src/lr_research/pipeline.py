@@ -8,17 +8,29 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from .case_law import SearchUnavailable, search_case_law
+from .citations import decision_keys, name_words
 from .i18n import SWISS_LANGUAGES, guess_language, t
+from .llm import RETRY_TOKEN_FACTOR
 from .memo import assemble_memo
 from .model import ReadDecision
 from .options import ResearchError, ResearchOptions, ResearchPorts
 from .planning import plan_research
+from .prompts import fit_writing_messages
 from .quantum import aggregate_amounts
 from .reading import read_decisions
 from .statutes import resolve_statutes
-from .text import extract_number_words, extract_numbers
-from .verifying import VerificationInput, verify_memo
-from .writing import write_memo
+from .text import clear_caches, day_values, durations_in_days
+from .verifying import (
+    DecisionSource,
+    Grounds,
+    SourceIndex,
+    StatuteSource,
+    VerificationInput,
+    money_grounds,
+    question_numbers,
+    verify_memo,
+)
+from .writing import WRITE_MAX_TOKENS, write_memo
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +38,9 @@ ProgressCallback = Callable[[str, int, str], None]
 T = TypeVar("T")
 
 _LLM_STAGES = {"planning", "writing"}
+CHARS_PER_TOKEN = 3.0
+"""Conservative characters per token for French, German and Italian."""
+_TOKEN_MARGIN = 500
 _RELEVANCE_ORDER = {"high": 0, "medium": 1, "low": 2}
 
 
@@ -79,9 +94,8 @@ def _stage(stage: str, language: str, action: Callable[[], T]) -> T:
     except (ResearchError, _ProgressError):
         raise
     except SearchUnavailable as exc:
-        raise ResearchError(
-            stage, t("error.search", language, error=exc)
-        ) from exc
+        logger.error("Case-law search unavailable: %s", exc)
+        raise ResearchError(stage, t("error.search", language)) from exc
     except ValueError as exc:
         logger.exception("Research stage %s failed", stage)
         key = (
@@ -90,16 +104,12 @@ def _stage(stage: str, language: str, action: Callable[[], T]) -> T:
             else "error.unexpected"
         )
         name = t(f"stage.{stage}", language)
-        raise ResearchError(
-            stage, t(key, language, stage=name, error=exc)
-        ) from exc
+        raise ResearchError(stage, t(key, language, stage=name)) from exc
     except Exception as exc:
         logger.exception("Research stage %s failed", stage)
         key = "error.llm" if stage in _LLM_STAGES else "error.unexpected"
         name = t(f"stage.{stage}", language)
-        raise ResearchError(
-            stage, t(key, language, stage=name, error=exc)
-        ) from exc
+        raise ResearchError(stage, t(key, language, stage=name)) from exc
 
 
 def _languages(values: tuple[str, ...]) -> list[str]:
@@ -171,6 +181,8 @@ def run_research(
         return _run(question, ports, options, _Progress(on_progress))
     except _ProgressError as exc:
         raise exc.original from None
+    finally:
+        clear_caches()
 
 
 def _run(
@@ -298,20 +310,55 @@ def _run(
     decisions = _number_and_order(reads)
     quantum = aggregate_amounts(decisions)
 
+    issue_status = {
+        issue.id: (
+            "retained"
+            if any(issue.id in d.issues for d in decisions)
+            else "not_read"
+            if any(issue.id in c.issues for c in case_law.ranked)
+            else "none"
+        )
+        for issue in plan.issues
+    }
+
     progress("writing", 80, t("progress.writing.start", lang))
+    output_tokens = min(
+        WRITE_MAX_TOKENS, max(2000, options.context_tokens // 3)
+    )
+    budget_chars = int(
+        (options.context_tokens - output_tokens - _TOKEN_MARGIN)
+        * CHARS_PER_TOKEN
+    )
+    system, user = fit_writing_messages(
+        text,
+        budget_chars=budget_chars,
+        plan=plan,
+        statutes=statutes.entries,
+        decisions=decisions,
+        quantum=quantum,
+        parent_context=parent_context,
+        issue_status=issue_status,
+    )
+    prompt_tokens = int((len(system) + len(user)) / CHARS_PER_TOKEN)
+    retry_tokens = max(
+        output_tokens,
+        min(
+            int(output_tokens * RETRY_TOKEN_FACTOR),
+            options.context_tokens - prompt_tokens - _TOKEN_MARGIN,
+        ),
+    )
     written = _stage(
         "writing",
         lang,
         lambda: write_memo(
-            text,
-            plan=plan,
-            statutes=statutes.entries,
-            decisions=decisions,
-            quantum=quantum,
-            llm=ports.llm,
-            parent_context=parent_context,
+            ports.llm,
+            system=system,
+            user=user,
+            max_tokens=output_tokens,
+            retry_max_tokens=retry_tokens,
         ),
     )
+    progress("writing", 94, t("progress.writing.done", lang))
 
     progress("verifying", 95, t("progress.verifying.start", lang))
     warnings = list(statutes.warnings) + list(case_law.warnings)
@@ -329,36 +376,52 @@ def _run(
             statutes_considered=statutes.considered,
             warnings=warnings,
         )
-        source_texts = {e.id: e.article.text for e in statutes.entries}
-        source_texts.update(
-            {
-                d.id: "\n\n".join(
-                    part
-                    for part in (d.source_text, d.candidate.hit.summary)
-                    if part
+        statute_texts = [entry.article.text for entry in statutes.entries]
+        decision_texts = [decision.source_text for decision in decisions]
+        index = SourceIndex(
+            [
+                DecisionSource(
+                    id=decision.id,
+                    keys=frozenset(decision_keys(decision.candidate.hit)),
+                    text=decision.source_text,
+                    haystack=name_words(
+                        f"{decision.candidate.hit.citation} "
+                        f"{decision.candidate.hit.title}"
+                    ),
+                    level=decision.candidate.hit.level,
+                    days=frozenset(day_values(decision.source_text)),
                 )
-                for d in decisions
-            }
+                for decision in decisions
+            ],
+            [
+                StatuteSource(id=entry.id, article=entry.article)
+                for entry in statutes.entries
+            ],
         )
-        corpus = extract_numbers(f"{text}\n{parent_context}")
-        for source_text in source_texts.values():
-            corpus |= extract_numbers(source_text)
-            corpus |= extract_number_words(source_text)
+        asked = question_numbers(text)
+        money = money_grounds(statute_texts + decision_texts) | asked
         for decision in decisions:
-            corpus |= {round(a.amount, 2) for a in decision.amounts}
+            money |= {
+                round(a.amount, 2)
+                for a in decision.amounts
+                if a.unit != "percent"
+            }
+        days = durations_in_days(text)
+        for statute_text in statute_texts:
+            days |= day_values(statute_text)
         verify_memo(
             memo,
             VerificationInput(
                 language=lang,
-                known_ids=set(source_texts),
-                issue_decisions={
-                    issue.id: [d.id for d in decisions if issue.id in d.issues]
-                    for issue in plan.issues
-                },
-                source_texts=source_texts,
-                number_corpus=corpus,
-                has_statutes=bool(statutes.entries),
+                index=index,
+                issue_status=issue_status,
+                grounds=Grounds(
+                    money=frozenset(money),
+                    days=frozenset(days),
+                    question=frozenset(asked),
+                ),
                 warnings=warnings,
+                statements=[t("statement.issue_not_analysed", lang)],
             ),
         )
         return memo

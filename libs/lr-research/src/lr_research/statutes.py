@@ -15,6 +15,7 @@ from .references import (
     ArticleReference,
     act_variants,
     format_label,
+    is_fully_parsed,
     parse_references,
 )
 
@@ -54,21 +55,23 @@ class _Lookup:
         self.failures = 0
 
     def get(self, reference: ArticleReference) -> StatuteArticle | None:
-        for lang in self.languages:
-            for act in act_variants(reference):
-                key = (act, reference.article, lang)
-                if key not in self.cache:
-                    try:
-                        self.cache[key] = self.port.get(
-                            act, reference.article, lang=lang
-                        )
-                    except Exception:
-                        logger.exception("Statute lookup failed: %s", key)
-                        self.failures += 1
-                        self.cache[key] = None
-                found = self.cache[key]
-                if found is not None:
-                    return found
+        # The statute port falls back across languages itself; only the
+        # spelling of the act varies here.
+        lang = self.languages[0]
+        for act in act_variants(reference):
+            key = (act, reference.article, lang)
+            if key not in self.cache:
+                try:
+                    self.cache[key] = self.port.get(
+                        act, reference.article, lang=lang
+                    )
+                except Exception:
+                    logger.exception("Statute lookup failed: %s", key)
+                    self.failures += 1
+                    self.cache[key] = None
+            found = self.cache[key]
+            if found is not None:
+                return found
         return None
 
     def search(self, query: str, lang: str) -> list[StatuteArticle]:
@@ -187,6 +190,14 @@ def resolve_statutes(
                         reference=basis.reference,
                     )
                 )
+            elif not is_fully_parsed(basis.reference):
+                warn(
+                    t(
+                        "warn.reference_partial",
+                        language,
+                        reference=basis.reference,
+                    )
+                )
             for reference in references:
                 article = lookup.get(reference)
                 if article is None:
@@ -244,6 +255,15 @@ def resolve_statutes(
         warn(t("warn.statutes_unavailable", language))
     ordered = sorted(entries.values(), key=lambda e: not e.from_plan)
     kept = ordered[:MAX_STATUTES]
+    if len(ordered) > len(kept):
+        warn(
+            t(
+                "warn.statutes_truncated",
+                language,
+                kept=len(kept),
+                total=len(ordered),
+            )
+        )
     for number, entry in enumerate(kept, start=1):
         entry.id = f"L{number}"
     return StatuteResult(

@@ -17,7 +17,7 @@ MAX_ISSUES = 6
 MAX_BASES_PER_ISSUE = 10
 MAX_QUERIES_PER_LANGUAGE = 4
 MAX_ADVERSE_PER_LANGUAGE = 2
-PLANNING_MAX_TOKENS = 6000
+PLANNING_MAX_TOKENS = 9000
 
 # Boolean operators and quoting. "OR" is kept: it is also the German
 # abbreviation of the Code of Obligations ("Art. 41 OR").

@@ -64,6 +64,11 @@ class ResearchOptions:
         Concurrent searches and LLM reads.
     parent_context
         Previous question and memo summary when this run is a follow-up.
+        It is context only: never treated as a source.
+    context_tokens
+        Context window of the chat model. The writing brief is trimmed so
+        that it and the memo fit (32k suits the UNIGE Ollama models; raise
+        it for models with larger windows).
     """
 
     sources: tuple[str, ...] | None = None
@@ -73,6 +78,7 @@ class ResearchOptions:
     per_level_min: int = 2
     max_workers: int = 4
     parent_context: str = ""
+    context_tokens: int = 32768
 
 
 class ResearchError(Exception):

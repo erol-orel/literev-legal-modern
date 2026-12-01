@@ -6,7 +6,12 @@ import pytest
 
 from lr_contracts.research import StatuteArticle
 from lr_research import ArticleReference, parse_reference, parse_references
-from lr_research.references import act_variants, format_label
+from lr_research.references import (
+    act_variants,
+    find_references,
+    format_label,
+    is_fully_parsed,
+)
 
 
 def _parts(text: str) -> list[tuple[str, str, str, str]]:
@@ -27,7 +32,11 @@ def _parts(text: str) -> list[tuple[str, str, str, str]]:
         ("art. 5 § 5 CEDH", ("CEDH", "5", "5", "")),
         ("Art. 5 Ziff. 5 EMRK", ("CEDH", "5", "5", "")),
         ("Article 5(5) ECHR", ("CEDH", "5", "5", "")),
-        ("Article 5 § 5 of the Convention", ("CEDH", "5", "5", "")),
+        (
+            "art. 5 par. 5 de la Convention européenne des droits de l'homme",
+            ("CEDH", "5", "5", ""),
+        ),
+        ("art. 5 par. 5 Conv. EDH", ("CEDH", "5", "5", "")),
         ("art. 51 CP", ("CP", "51", "", "")),
         ("Art. 41 OR", ("CO", "41", "", "")),
         ("art. 41 ss CO", ("CO", "41", "", "")),
@@ -64,7 +73,7 @@ def test_written_act_is_kept() -> None:
     assert act_variants(reference) == ["CPP", "StPO"]
     constitution = parse_reference("art. 29 Cst.")
     assert constitution is not None
-    assert act_variants(constitution) == ["Cst.", "Cst"]
+    assert act_variants(constitution) == ["Cst."]
 
 
 def test_enumerations_and_ranges() -> None:
@@ -126,3 +135,63 @@ def test_format_label_per_language() -> None:
         == "Art. 5 Ziff. 5 EMRK"
     )
     assert format_label(_article("311.0", "CP", "fr", "51")) == "Art. 51 CP"
+
+
+@pytest.mark.parametrize(
+    ("text", "act"),
+    [
+        ("art. 6 Convention de Lugano", "Convention de Lugano"),
+        (
+            "art. 3 Convention contre la torture",
+            "Convention contre la torture",
+        ),
+        ("art. 5 de la Convention de La Haye", "Convention de La Haye"),
+        ("Article 5 § 5 of the Convention", "Convention"),
+        ("art. 10 Cst./GE", "Cst./GE"),
+        ("art. 10 Cst.-VD", "Cst.-VD"),
+        ("Art. 11 KV/ZH", "KV/ZH"),
+        ("art. 12 de la loi sur la police", "loi sur la police"),
+    ],
+)
+def test_other_conventions_and_cantonal_constitutions_stay_distinct(
+    text: str, act: str
+) -> None:
+    reference = parse_reference(text)
+    assert reference is not None
+    assert reference.act == act
+
+
+def test_each_group_of_articles_keeps_its_own_act() -> None:
+    assert _parts("art. 8 CEDH et 13 Cst.") == [
+        ("CEDH", "8", "", ""),
+        ("Cst.", "13", "", ""),
+    ]
+    assert _parts("Art. 8 EMRK und Art. 13 BV") == [
+        ("CEDH", "8", "", ""),
+        ("Cst.", "13", "", ""),
+    ]
+    assert _parts("art. 429 CPP, 51 CP") == [
+        ("CPP", "429", "", ""),
+        ("CP", "51", "", ""),
+    ]
+
+
+def test_partially_parsed_references_are_detected() -> None:
+    assert is_fully_parsed("art. 429 al. 1 let. c CPP")
+    assert not is_fully_parsed("art. 429 CPP et art. 999")
+    assert not is_fully_parsed("art. 12. Le recourant")
+
+
+def test_find_references_in_prose() -> None:
+    text = (
+        "Selon l'art. 429 al. 1 let. c CPP [L1], le prévenu a droit à une "
+        "réparation. Voir l'art. 12. Le recourant invoque les art. 8 CEDH "
+        "et 13 Cst. ainsi que l'Art. 5 Abs. 5 EMRK."
+    )
+    found = find_references(text)
+    assert [f.text for f in found] == [
+        "art. 429 al. 1 let. c CPP",
+        "art. 8 CEDH et 13 Cst.",
+        "Art. 5 Abs. 5 EMRK",
+    ]
+    assert text[found[0].start : found[0].end] == found[0].text

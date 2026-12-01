@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
@@ -33,10 +34,13 @@ from .model import (
 from .prompts import reading_messages
 from .quantum import categorize
 from .text import (
-    extract_numbers,
+    QUOTE_MIN_SCORE,
+    best_quote_match,
     format_number,
-    match_quote,
+    money_values,
     number_values,
+    percent_values,
+    pinpoint_found,
     query_terms,
     window_spans,
 )
@@ -48,10 +52,6 @@ MIN_PASSAGE_CHARS = 1500
 WINDOW_CHARS = 1600
 TAIL_CHARS = 1500
 READ_MAX_TOKENS = 1500
-QUOTE_VERIFIED_MIN = 90.0
-QUOTE_KEEP_MIN = 75.0
-
-_PINPOINT_NUMBER_RE = re.compile(r"\d+(?:\.\d+)*[a-z]?")
 _CURRENCIES = {
     "CHF": "CHF",
     "FR": "CHF",
@@ -206,15 +206,6 @@ def validate_reading(
     }
 
 
-def pinpoint_found(pinpoint: str, text: str) -> bool:
-    """Whether every number of ``pinpoint`` (``consid. 3.1``) is in ``text``."""
-    numbers = _PINPOINT_NUMBER_RE.findall(pinpoint)
-    return all(
-        re.search(rf"(?<![\d.]){re.escape(number)}(?!\d)", text)
-        for number in numbers
-    )
-
-
 def _unread(
     candidate: Candidate, language: str, source_text: str
 ) -> ReadDecision:
@@ -291,12 +282,11 @@ def _read(
     excerpts = build_excerpts(
         candidate, full_text, query_terms(candidate.queries)
     )
-    excerpt_text = "\n\n".join(text for _, text in excerpts)
-    if hit.summary:
-        excerpt_text = f"{excerpt_text}\n\n{hit.summary}".strip()
-    source_text = full_text or excerpt_text
-    if not excerpt_text:
-        return _unread(candidate, language, source_text)
+    # What the decision itself says: its full text, or the excerpts read when
+    # the full text is unavailable. The database summary is never evidence.
+    source_text = full_text or "\n\n".join(text for _, text in excerpts)
+    if not source_text.strip() and not hit.summary:
+        return _unread(candidate, language, "")
     issues = [
         i for i in plan.issues if i.id in candidate.issues
     ] or plan.issues
@@ -320,27 +310,34 @@ def _read(
         logger.exception("Reading %s failed", candidate.display)
         return _unread(candidate, language, source_text)
 
-    texts = [text for text in (full_text, excerpt_text) if text]
     warnings: list[str] = []
-    quote, verified = _check_quote(data["quote"], texts)
-    if data["quote"] and not quote:
-        warnings.append(
-            t("warn.quote_dropped", language, decision=candidate.display)
-        )
-    elif quote and not verified:
-        warnings.append(
-            t("warn.quote_unverified", language, decision=candidate.display)
-        )
-    numbers = set().union(*(extract_numbers(text) for text in texts))
+    quote = ""
+    if data["quote"]:
+        match = best_quote_match(data["quote"], [source_text])
+        if match.score >= QUOTE_MIN_SCORE and match.text:
+            quote = match.text
+        else:
+            warnings.append(
+                t("warn.quote_dropped", language, decision=candidate.display)
+            )
+    money = money_values(source_text)
+    percents = percent_values(source_text)
     amounts: list[Amount] = []
     for entry in data["amounts"]:
-        if round(entry["amount"], 2) not in numbers:
+        value = round(entry["amount"], 2)
+        found = value in (percents if entry["unit"] == "percent" else money)
+        if not found:
             shown = format_number(entry["amount"])
+            label = (
+                f"{shown} %"
+                if entry["unit"] == "percent"
+                else f"{entry['currency']} {shown}"
+            )
             warnings.append(
                 t(
                     "warn.amount_dropped",
                     language,
-                    amount=f"{entry['currency']} {shown}".strip(),
+                    amount=label,
                     decision=candidate.display,
                 )
             )
@@ -355,7 +352,7 @@ def _read(
             )
         )
     pinpoint = data["pinpoint"]
-    if pinpoint and not any(pinpoint_found(pinpoint, text) for text in texts):
+    if pinpoint and not pinpoint_found(pinpoint, source_text):
         warnings.append(
             t(
                 "warn.pinpoint_dropped",
@@ -374,35 +371,12 @@ def _read(
         stance=data["stance"],
         pinpoint=pinpoint,
         quote=quote,
-        quote_verified=verified,
+        quote_verified=bool(quote),
         amounts=amounts,
         issues=data["issues"] or list(candidate.issues),
         source_text=source_text,
         warnings=warnings,
     )
-
-
-def _check_quote(quote: str, texts: list[str]) -> tuple[str, bool]:
-    """Return the quote to keep and whether it is verified.
-
-    A quote found (score >= ``QUOTE_VERIFIED_MIN``) is replaced by the exact
-    source characters; a near miss (>= ``QUOTE_KEEP_MIN``) is kept but
-    marked unverified; anything else is dropped.
-    """
-    if not quote:
-        return "", False
-    best_score, best_text = 0.0, ""
-    for text in texts:
-        match = match_quote(quote, text)
-        if match.score > best_score:
-            best_score, best_text = match.score, match.text
-        if best_score >= QUOTE_VERIFIED_MIN:
-            break
-    if best_score >= QUOTE_VERIFIED_MIN and best_text:
-        return best_text, True
-    if best_score >= QUOTE_KEEP_MIN:
-        return quote, False
-    return "", False
 
 
 def read_decisions(
@@ -423,26 +397,33 @@ def read_decisions(
     if not candidates:
         return []
     results: list[ReadDecision | None] = [None] * len(candidates)
-    with ThreadPoolExecutor(
+    stop = threading.Event()
+
+    def guarded(candidate: Candidate) -> ReadDecision | None:
+        # A read that has not started when the run is cancelled never calls
+        # the model.
+        if stop.is_set():
+            return None
+        return read_one(
+            candidate, question=question, plan=plan, case_law=case_law, llm=llm
+        )
+
+    pool = ThreadPoolExecutor(
         max_workers=max(1, min(max_workers, len(candidates)))
-    ) as pool:
-        futures: dict[Future[ReadDecision], int] = {
-            pool.submit(
-                read_one,
-                candidate,
-                question=question,
-                plan=plan,
-                case_law=case_law,
-                llm=llm,
-            ): index
-            for index, candidate in enumerate(candidates)
-        }
-        try:
-            for done, future in enumerate(as_completed(futures), start=1):
-                results[futures[future]] = future.result()
-                on_step(done, len(candidates))
-        except BaseException:
-            for future in futures:
-                future.cancel()
-            raise
+    )
+    futures: dict[Future[ReadDecision | None], int] = {
+        pool.submit(guarded, candidate): index
+        for index, candidate in enumerate(candidates)
+    }
+    try:
+        for done, future in enumerate(as_completed(futures), start=1):
+            results[futures[future]] = future.result()
+            on_step(done, len(candidates))
+    except BaseException:
+        # Cancelled (or failed): drop the queued reads and do not wait for
+        # the ones already running.
+        stop.set()
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    pool.shutdown(wait=True)
     return [result for result in results if result is not None]

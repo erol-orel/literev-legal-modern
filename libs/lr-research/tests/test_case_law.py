@@ -85,12 +85,13 @@ def _plan() -> Plan:
 
 
 def test_build_searches_deduplicates_and_scopes_languages() -> None:
-    searches = build_searches(
+    searches, planned = build_searches(
         _plan(),
         languages=["fr", "de", "it"],
         sources=None,
         include_international=True,
     )
+    assert planned == len(searches)
     assert searches[0] == Search(
         "fr", "tort moral détention", None, ("I1", "I2"), False
     )
@@ -103,7 +104,7 @@ def test_build_searches_deduplicates_and_scopes_languages() -> None:
 
 
 def test_build_searches_without_echr() -> None:
-    searches = build_searches(
+    searches, _ = build_searches(
         _plan(),
         languages=["fr"],
         sources=("atf", "bundesgericht"),
@@ -111,15 +112,13 @@ def test_build_searches_without_echr() -> None:
     )
     assert {s.language for s in searches} == {"fr"}
     assert all(s.sources == ("atf", "bundesgericht") for s in searches)
-    assert not any(
-        s.language == "en"
-        for s in build_searches(
-            _plan(),
-            languages=["fr"],
-            sources=None,
-            include_international=False,
-        )
+    without, _ = build_searches(
+        _plan(),
+        languages=["fr"],
+        sources=None,
+        include_international=False,
     )
+    assert not any(s.language == "en" for s in without)
 
 
 def test_merge_scores_by_query_hits_issue_count_and_leading() -> None:
@@ -144,9 +143,11 @@ def test_merge_scores_by_query_hits_issue_count_and_leading() -> None:
     assert by_key["x"].score == 1.0
     assert by_key["x"].passages == ["tort moral"]
     assert by_key["y"].issues == ["I1", "I2"]
+    # y was found first by the adverse search: it counts as adverse.
     assert by_key["y"].adverse is True
+    assert by_key["x"].adverse is False
     assert by_key["z"].leading is True
-    # y: 0.5 + 1.0 + issue bonus; z: 1.0 + leading bonus; x: 1.0.
+    # y: 6/7 + 1.0 + issue bonus; z: 6/7 + leading bonus; x: 1.0.
     assert [c.hit.record_key for c in ranked] == ["y", "z", "x"]
 
 
@@ -155,7 +156,7 @@ def test_merge_survives_zero_scores() -> None:
         [Search("fr", "a", None, ("I1",), False)],
         [[_hit("x", score=0.0), _hit("y", score=0.0)]],
     )
-    assert [c.score for c in ranked] == [1.0, 0.5]
+    assert [round(c.score, 3) for c in ranked] == [1.0, 0.857]
 
 
 def test_leading_decisions() -> None:
@@ -225,3 +226,40 @@ def test_selection_includes_adverse_authority_and_covers_issues() -> None:
     keys = [c.hit.record_key for c in selected]
 
     assert keys == ["f0", "f1", "adv", "i2"]
+
+
+def test_reader_is_primed_only_for_mainly_adverse_finds() -> None:
+    from lr_research.prompts import reading_messages
+
+    searches = [
+        Search("fr", "principe", None, ("I1",), False),
+        Search("fr", "réduction", None, ("I1",), True),
+    ]
+    ranked = merge_hits(
+        searches,
+        [
+            [_hit("both", score=10.0), _hit("support", score=5.0)],
+            [_hit("adverse", score=10.0), _hit("both", score=1.0)],
+        ],
+    )
+    by_key = {c.hit.record_key: c for c in ranked}
+    assert by_key["adverse"].adverse is True
+    assert by_key["both"].adverse is False
+    assert by_key["support"].adverse is False
+    plan = _plan()
+    _, primed = reading_messages(
+        "Q",
+        language="fr",
+        issues=plan.issues,
+        candidate=by_key["adverse"],
+        excerpts=[],
+    )
+    _, plain = reading_messages(
+        "Q",
+        language="fr",
+        issues=plan.issues,
+        candidate=by_key["both"],
+        excerpts=[],
+    )
+    assert "reduced or refused such claims" in primed
+    assert "reduced or refused such claims" not in plain

@@ -11,6 +11,10 @@ JSON examples in the prompts keep their ordinary braces.
 from __future__ import annotations
 
 import json
+import re
+
+from dataclasses import dataclass
+from typing import Any
 
 from .i18n import LANGUAGE_NAMES, t
 from .model import (
@@ -189,8 +193,9 @@ def planning_messages(
             "This question follows an earlier research. The earlier question "
             "and memo summary below are context only: plan the research for "
             "the new question, build on the earlier analysis where it still "
-            "applies, and aim the searches at what is new.",
-            parent_context.strip(),
+            "applies, and aim the searches at what is new. Its citations "
+            "are not sources of the new research.",
+            sanitize_context(parent_context, PARENT_CONTEXT_LIMIT),
         ]
     parts += ["", "QUERY LANGUAGES", ", ".join(query_languages)]
     return system, "\n".join(parts)
@@ -320,7 +325,10 @@ def reading_messages(
     if hit.title:
         parts.append(f"Title: {hit.title}")
     if hit.summary:
-        parts.append(f"Summary in the database: {hit.summary.strip()}")
+        parts.append(
+            "Summary in the database (not the decision's text): "
+            f"{clip(hit.summary, READING_SUMMARY_LIMIT)}"
+        )
     parts += ["", "EXCERPTS"]
     for label, text in excerpts:
         parts += [f"[{label}]", text, ""]
@@ -349,10 +357,13 @@ else inside the brackets.
 - Cite decisions precisely: name a decision by its citation exactly as \
 listed, add its pinpoint when the brief gives one, then its marker: \
 "ATF 143 IV 339 consid. 3.1 [S1]". When several sources make the same point, \
-lead with the leading decisions (ATF / BGE / DTF, Grand Chamber judgments).
+lead with the leading decisions (ATF / BGE / DTF, Grand Chamber judgments). \
+Never name a decision or an article that is not listed in the brief, even if \
+a listed decision cites it: every citation is checked, and a sentence naming \
+an unlisted source is deleted from the memo.
 - Quotations: you may reproduce only the verbatim quotes given in the brief, \
-in their original language, between « » and followed by the marker. Do not \
-create any other quotation.
+in their original language, between « » and followed by the marker. Use \
+quotation marks for nothing else. No links or URLs.
 - Amounts: state only figures that appear in the brief. Base the amounts \
 section on the QUANTUM table, which is computed from the decisions \
 themselves: give the ranges it shows (number of decisions, lowest, highest, \
@@ -365,10 +376,11 @@ it, and say which procedural code governs it and whether court holidays \
 code — the CPP, the CPC and the LTF differ on this. If no listed source gives \
 the time limit, write that it must be verified; never give a figure from \
 memory.
-- When the brief marks an issue "NO DECISION FOUND", begin that issue's \
-analysis with exactly this sentence: "{no_decision_sentence}" Then analyse \
-the issue on the statutes alone, or say that the question remains open. Never \
-fill the gap with case law from memory.
+- When the brief gives an issue no decision ("Decisions:" followed by an \
+instruction), begin that issue's analysis with exactly the sentence the \
+brief gives, then analyse the issue on the statutes alone or say that the \
+question remains open. Never fill the gap with case law or courts' practice \
+from memory: such sentences are deleted.
 - If the sources do not answer a point, say so, and turn it into a missing \
 fact, a question for the client or a follow-up question.
 
@@ -447,8 +459,53 @@ WRITING_SCHEMA = """\
   "follow_up_questions": [""]
 }"""
 
-_STATUTE_TEXT_LIMIT = 2500
 _UNIT_LABELS = {"per_day": "per day", "total": "total", "percent": "%"}
+READING_SUMMARY_LIMIT = 1500
+PARENT_CONTEXT_LIMIT = 2500
+_MARKERS_RE = re.compile(r"[\[(]\s*[LS]\s*\d+[^\])\n]{0,40}[\])]")
+
+
+def clip(text: str, limit: int) -> str:
+    """``text`` stripped and cut at a word boundary within ``limit``."""
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    if limit <= 0:
+        return ""
+    return text[:limit].rsplit(" ", 1)[0] + " […]"
+
+
+def sanitize_context(text: str, limit: int) -> str:
+    """Prepare a parent memo summary: no markers, bounded length.
+
+    The parent's ``[S1]``/``[L1]`` numbering means nothing in the new memo.
+    """
+    return clip(
+        re.sub(r"[ \t]{2,}", " ", _MARKERS_RE.sub("", text or "")), limit
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Detail:
+    """How much of each source the writing brief carries."""
+
+    statute_text: int
+    first_statute_text: int
+    search_statutes_text: bool
+    summary: int
+    contexts: int
+    parent: int
+    holding: int
+
+
+DETAIL_LEVELS: tuple[_Detail, ...] = (
+    _Detail(2500, 2500, True, 600, 4, 2500, 1200),
+    _Detail(1500, 2500, True, 400, 3, 1500, 800),
+    _Detail(800, 1500, True, 300, 2, 1000, 600),
+    _Detail(400, 800, False, 200, 1, 600, 400),
+    _Detail(250, 400, False, 0, 0, 300, 300),
+)
+"""Ever more compact briefs, tried in order until one fits the budget."""
 
 
 def _amount_text(amount: float, currency: str, unit: str) -> str:
@@ -458,7 +515,9 @@ def _amount_text(amount: float, currency: str, unit: str) -> str:
     return f"{currency} {value} {_UNIT_LABELS.get(unit, unit)}".strip()
 
 
-def _statute_block(entry: StatuteEntry) -> list[str]:
+def _statute_block(
+    entry: StatuteEntry, position: int, detail: _Detail
+) -> list[str]:
     article = entry.article
     label = format_label(article, entry.paragraph, entry.letter)
     head = f"[{entry.id}] {label}"
@@ -466,17 +525,19 @@ def _statute_block(entry: StatuteEntry) -> list[str]:
         head += f" — {article.heading}"
     act = article.act_title or article.act_abbr
     head += f" — {act} (RS {article.sr})" if article.sr else f" — {act}"
-    text = article.text.strip()
-    if len(text) > _STATUTE_TEXT_LIMIT:
-        text = text[:_STATUTE_TEXT_LIMIT].rsplit(" ", 1)[0] + " […]"
     lines = [head, f"Issues: {', '.join(entry.issues) or '-'}"]
     if entry.relevance:
         lines.append(f"Why: {entry.relevance}")
-    lines += ["Text:", text, ""]
+    if entry.from_plan or detail.search_statutes_text:
+        limit = (
+            detail.first_statute_text if position < 4 else detail.statute_text
+        )
+        lines += ["Text:", clip(article.text, limit)]
+    lines.append("")
     return lines
 
 
-def _decision_block(decision: ReadDecision) -> list[str]:
+def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
     hit = decision.candidate.hit
     head = f"[{decision.id}] {hit.court} — {hit.citation or hit.record_key}"
     if hit.decision_date:
@@ -493,13 +554,14 @@ def _decision_block(decision: ReadDecision) -> list[str]:
         lines.append(
             "Not read automatically: only the database summary is available."
         )
-        if hit.summary:
-            lines.append(f"Summary: {hit.summary.strip()}")
+        summary = clip(hit.summary, detail.summary)
+        if summary:
+            lines.append(f"Summary: {summary}")
         lines.append("")
         return lines
-    lines.append(f"Holding: {decision.holding}")
+    lines.append(f"Holding: {clip(decision.holding, detail.holding)}")
     if decision.relevance:
-        lines.append(f"Relevance: {decision.relevance}")
+        lines.append(f"Relevance: {clip(decision.relevance, detail.holding)}")
     if decision.pinpoint:
         lines.append(f"Pinpoint: {decision.pinpoint}")
     if decision.quote and decision.quote_verified:
@@ -525,7 +587,7 @@ _CATEGORY_LABELS = {
 }
 
 
-def _quantum_block(groups: list[AmountGroup]) -> list[str]:
+def _quantum_block(groups: list[AmountGroup], detail: _Detail) -> list[str]:
     if not groups:
         return [
             "QUANTUM",
@@ -547,7 +609,7 @@ def _quantum_block(groups: list[AmountGroup]) -> list[str]:
             f"lowest {format_number(low)}, highest {format_number(high)}, "
             f"median {format_number(middle)}"
         )
-        for context in group.contexts[:4]:
+        for context in group.contexts[: detail.contexts]:
             lines.append(f"    · {context}")
     lines.append("")
     return lines
@@ -561,6 +623,8 @@ def writing_messages(
     decisions: list[ReadDecision],
     quantum: list[AmountGroup],
     parent_context: str,
+    issue_status: dict[str, str] | None = None,
+    detail: _Detail = DETAIL_LEVELS[0],
 ) -> tuple[str, str]:
     """Build the memo-writing prompts.
 
@@ -578,6 +642,11 @@ def writing_messages(
         Amount groups computed from the decisions.
     parent_context
         Earlier question and memo summary for a follow-up, or ``""``.
+    issue_status
+        Per issue: ``retained``, ``not_read`` (decisions found, none read)
+        or ``none``.
+    detail
+        How much of each source to include (see ``DETAIL_LEVELS``).
 
     Returns
     -------
@@ -585,10 +654,10 @@ def writing_messages(
         ``(system, user)``.
     """
     language = plan.language
+    status = issue_status or {}
     system = fill(
         WRITING_SYSTEM,
         language=LANGUAGE_NAMES[language],
-        no_decision_sentence=t("statement.no_decision_issue", language),
         schema=WRITING_SCHEMA,
     )
     parts = [
@@ -598,11 +667,12 @@ def writing_messages(
         question.strip(),
         "",
     ]
-    if parent_context.strip():
+    context = sanitize_context(parent_context, detail.parent)
+    if context:
         parts += [
-            "EARLIER RESEARCH (this is a follow-up; context only, not a "
-            "source)",
-            parent_context.strip(),
+            "EARLIER RESEARCH (this is a follow-up; context only — its "
+            "citations are not sources of this memo and must not be cited)",
+            context,
             "",
         ]
     parts += ["FACTS (from the preliminary analysis)", plan.facts or "-"]
@@ -630,20 +700,28 @@ def writing_messages(
                 line += f" (adverse: {', '.join(adverse)})"
             parts.append(line)
         else:
-            parts.append("  Decisions: NO DECISION FOUND")
+            key = (
+                "statement.decisions_not_read"
+                if status.get(issue.id) == "not_read"
+                else "statement.no_decision_issue"
+            )
+            parts.append(
+                "  Decisions: none — begin the analysis with exactly: "
+                f'"{t(key, language)}"'
+            )
     parts += ["", "STATUTES"]
     if statutes:
-        for entry in statutes:
-            parts += _statute_block(entry)
+        for position, entry in enumerate(statutes):
+            parts += _statute_block(entry, position, detail)
     else:
         parts += ["No statute was found.", ""]
     parts.append("DECISIONS")
     if decisions:
         for decision in decisions:
-            parts += _decision_block(decision)
+            parts += _decision_block(decision, detail)
     else:
         parts += ["No relevant decision was found.", ""]
-    parts += _quantum_block(quantum)
+    parts += _quantum_block(quantum, detail)
     if plan.procedure or plan.evidence:
         parts.append(
             "PRACTICE NOTES FROM THE PRELIMINARY ANALYSIS (working hypotheses "
@@ -655,3 +733,23 @@ def writing_messages(
         parts += [f"- Procedure: {item}" for item in plan.procedure]
         parts += [f"- Evidence: {item}" for item in plan.evidence]
     return system, "\n".join(parts).rstrip()
+
+
+def fit_writing_messages(
+    question: str,
+    *,
+    budget_chars: int,
+    **sources: Any,
+) -> tuple[str, str]:
+    """Build the writing prompts at the most detailed level within budget.
+
+    Lower-ranked material is trimmed first (statute texts beyond the first
+    ones, summaries, amount contexts, the parent context). When even the
+    most compact brief exceeds the budget, the most compact one is used.
+    """
+    messages = ("", "")
+    for detail in DETAIL_LEVELS:
+        messages = writing_messages(question, detail=detail, **sources)
+        if sum(len(part) for part in messages) <= budget_chars:
+            break
+    return messages

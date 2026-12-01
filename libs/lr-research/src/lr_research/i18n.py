@@ -149,6 +149,12 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "Redazione della nota di ricerca…",
         "en": "Writing the research memo…",
     },
+    "progress.writing.done": {
+        "fr": "Note rédigée",
+        "de": "Memo verfasst",
+        "it": "Nota redatta",
+        "en": "Memo written",
+    },
     "progress.verifying.start": {
         "fr": "Vérification des citations, des extraits et des montants…",
         "de": "Prüfung der Verweise, Zitate und Beträge…",
@@ -206,36 +212,39 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "The question is empty.",
     },
     "error.llm": {
-        "fr": "Le modèle de langage a échoué à l'étape « {stage} » : {error}",
-        "de": "Das Sprachmodell ist im Schritt «{stage}» gescheitert: {error}",
-        "it": "Il modello linguistico non è riuscito nella fase «{stage}»: "
-        "{error}",
-        "en": "The language model failed at the {stage} stage: {error}",
+        "fr": "Le modèle de langage n'a pas répondu à l'étape « {stage} ». "
+        "Réessayez dans quelques minutes.",
+        "de": "Das Sprachmodell hat im Schritt «{stage}» nicht geantwortet. "
+        "Bitte in einigen Minuten erneut versuchen.",
+        "it": "Il modello linguistico non ha risposto nella fase «{stage}». "
+        "Riprovare tra qualche minuto.",
+        "en": "The language model did not respond at the {stage} stage. "
+        "Try again in a few minutes.",
     },
     "error.invalid_output": {
-        "fr": "Réponse inexploitable du modèle de langage à l'étape "
-        "« {stage} », même après une nouvelle tentative : {error}",
-        "de": "Unbrauchbare Antwort des Sprachmodells im Schritt «{stage}», "
-        "auch nach einem zweiten Versuch: {error}",
-        "it": "Risposta inutilizzabile del modello linguistico nella fase "
-        "«{stage}», anche dopo un secondo tentativo: {error}",
-        "en": "Unusable language-model reply at the {stage} stage, even "
-        "after a retry: {error}",
+        "fr": "Le modèle de langage a rendu une réponse inexploitable à "
+        "l'étape « {stage} », même après une nouvelle tentative.",
+        "de": "Das Sprachmodell hat im Schritt «{stage}» auch nach einem "
+        "zweiten Versuch eine unbrauchbare Antwort geliefert.",
+        "it": "Il modello linguistico ha fornito una risposta inutilizzabile "
+        "nella fase «{stage}», anche dopo un secondo tentativo.",
+        "en": "The language model gave an unusable reply at the {stage} "
+        "stage, even after a retry.",
     },
     "error.search": {
-        "fr": "La recherche de jurisprudence a échoué pour toutes les "
-        "requêtes : {error}",
-        "de": "Die Rechtsprechungssuche ist für alle Abfragen "
-        "fehlgeschlagen: {error}",
-        "it": "La ricerca giurisprudenziale non è riuscita per nessuna "
-        "interrogazione: {error}",
-        "en": "The case-law search failed for every query: {error}",
+        "fr": "La recherche de jurisprudence est indisponible : aucune "
+        "requête n'a abouti.",
+        "de": "Die Rechtsprechungssuche ist nicht verfügbar: Keine Abfrage "
+        "war erfolgreich.",
+        "it": "La ricerca giurisprudenziale non è disponibile: nessuna "
+        "interrogazione è riuscita.",
+        "en": "The case-law search is unavailable: no query succeeded.",
     },
     "error.unexpected": {
-        "fr": "Erreur inattendue à l'étape « {stage} » : {error}",
-        "de": "Unerwarteter Fehler im Schritt «{stage}»: {error}",
-        "it": "Errore imprevisto nella fase «{stage}»: {error}",
-        "en": "Unexpected error at the {stage} stage: {error}",
+        "fr": "Erreur inattendue à l'étape « {stage} ».",
+        "de": "Unerwarteter Fehler im Schritt «{stage}».",
+        "it": "Errore imprevisto nella fase «{stage}».",
+        "en": "Unexpected error at the {stage} stage.",
     },
     # Warnings -----------------------------------------------------------
     "warn.citation_dropped": {
@@ -256,16 +265,6 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "decisione: rimosso.",
         "en": "Quotation attributed to {decision} not found in the "
         "decision's text: removed.",
-    },
-    "warn.quote_unverified": {
-        "fr": "Extrait de {decision} non retrouvé mot pour mot dans la "
-        "décision : à contrôler avant toute utilisation.",
-        "de": "Zitat aus {decision} nicht wörtlich im Entscheid gefunden: "
-        "vor jeder Verwendung zu überprüfen.",
-        "it": "Estratto di {decision} non reperito alla lettera nella "
-        "decisione: da verificare prima di ogni utilizzo.",
-        "en": "Quotation from {decision} not found word for word in the "
-        "decision: check it before use.",
     },
     "warn.amount_dropped": {
         "fr": "Montant {amount} attribué à {decision} introuvable dans le "
@@ -353,15 +352,6 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": '"{value}" appears in no retrieved source: check the '
         "computation or estimate.",
     },
-    "warn.quoted_text_unsourced": {
-        "fr": "Passage entre guillemets introuvable dans les sources "
-        "citées : « {excerpt} ».",
-        "de": "Zitierte Passage in den angeführten Quellen nicht gefunden: "
-        "«{excerpt}».",
-        "it": "Passaggio tra virgolette non reperito nelle fonti citate: "
-        "«{excerpt}».",
-        "en": 'Quoted passage not found in the cited sources: "{excerpt}".',
-    },
     "warn.deadline_unsourced": {
         "fr": "Délai sans base légale citée (« {step} ») : à vérifier.",
         "de": "Frist ohne zitierte gesetzliche Grundlage («{step}»): zu "
@@ -380,6 +370,99 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Issue {id} was not addressed when the memo was written: it "
         "is listed without analysis.",
     },
+    "warn.citation_removed": {
+        "fr": "Phrase supprimée : « {citation} » ne correspond à aucune "
+        "source récupérée.",
+        "de": "Satz entfernt: «{citation}» entspricht keiner gefundenen "
+        "Quelle.",
+        "it": "Frase rimossa: «{citation}» non corrisponde ad alcuna fonte "
+        "reperita.",
+        "en": 'Sentence removed: "{citation}" matches no retrieved source.',
+    },
+    "warn.unsupported_removed": {
+        "fr": "Phrase supprimée : elle ne renvoyait qu'à des sources "
+        "inexistantes — « {excerpt} ».",
+        "de": "Satz entfernt: Er verwies nur auf nicht existierende Quellen "
+        "— «{excerpt}».",
+        "it": "Frase rimossa: rinviava solo a fonti inesistenti — "
+        "«{excerpt}».",
+        "en": "Sentence removed: it cited only non-existent sources — "
+        '"{excerpt}".',
+    },
+    "warn.marker_corrected": {
+        "fr": "Renvoi corrigé : « {citation} » correspond à [{right}], non à "
+        "[{wrong}].",
+        "de": "Verweis berichtigt: «{citation}» entspricht [{right}], nicht "
+        "[{wrong}].",
+        "it": "Rinvio corretto: «{citation}» corrisponde a [{right}], non a "
+        "[{wrong}].",
+        "en": 'Citation corrected: "{citation}" is [{right}], not [{wrong}].',
+    },
+    "warn.quotation_removed": {
+        "fr": "Phrase supprimée : le passage cité « {excerpt} » est "
+        "introuvable dans les sources citées.",
+        "de": "Satz entfernt: Die zitierte Passage «{excerpt}» findet sich "
+        "nicht in den angeführten Quellen.",
+        "it": "Frase rimossa: il passaggio citato «{excerpt}» non si trova "
+        "nelle fonti citate.",
+        "en": 'Sentence removed: the quoted passage "{excerpt}" is not in '
+        "the cited sources.",
+    },
+    "warn.case_law_from_memory": {
+        "fr": "Phrase supprimée faute de décision récupérée pour l'appuyer : "
+        "« {excerpt} ».",
+        "de": "Satz entfernt, da kein gefundener Entscheid ihn stützt: "
+        "«{excerpt}».",
+        "it": "Frase rimossa perché nessuna decisione reperita la sostiene: "
+        "«{excerpt}».",
+        "en": "Sentence removed because no retrieved decision supports it: "
+        '"{excerpt}".',
+    },
+    "warn.links_removed": {
+        "fr": "Liens externes retirés du texte rédigé : {count}.",
+        "de": "Aus dem Text entfernte externe Links: {count}.",
+        "it": "Link esterni rimossi dal testo: {count}.",
+        "en": "External links removed from the text: {count}.",
+    },
+    "warn.deadline_figure": {
+        "fr": "Délai à vérifier : la durée indiquée ne figure pas dans la "
+        "disposition citée ({ids}) — « {excerpt} ».",
+        "de": "Frist überprüfen: Die angegebene Dauer steht nicht in der "
+        "zitierten Bestimmung ({ids}) — «{excerpt}».",
+        "it": "Termine da verificare: la durata indicata non figura nella "
+        "disposizione citata ({ids}) — «{excerpt}».",
+        "en": "Time limit to check: the duration given is not in the cited "
+        'provision ({ids}) — "{excerpt}".',
+    },
+    "warn.reference_partial": {
+        "fr": "Référence « {reference} » reconnue en partie seulement : le "
+        "reste n'est pas cité.",
+        "de": "Verweis «{reference}» nur teilweise erkannt: Der Rest wird "
+        "nicht zitiert.",
+        "it": "Riferimento «{reference}» riconosciuto solo in parte: il resto "
+        "non è citato.",
+        "en": 'Reference "{reference}" only partly recognised: the rest is '
+        "not cited.",
+    },
+    "warn.statutes_truncated": {
+        "fr": "Dispositions légales limitées aux {kept} plus pertinentes sur "
+        "{total} trouvées.",
+        "de": "Gesetzesbestimmungen auf die {kept} einschlägigsten von "
+        "{total} gefundenen beschränkt.",
+        "it": "Disposizioni legali limitate alle {kept} più pertinenti su "
+        "{total} trovate.",
+        "en": "Statutory provisions limited to the {kept} most relevant of "
+        "{total} found.",
+    },
+    "warn.searches_truncated": {
+        "fr": "Recherches de jurisprudence limitées à {kept} sur {total} "
+        "requêtes prévues.",
+        "de": "Rechtsprechungssuche auf {kept} von {total} geplanten Abfragen "
+        "beschränkt.",
+        "it": "Ricerca giurisprudenziale limitata a {kept} su {total} "
+        "interrogazioni previste.",
+        "en": "Case-law search limited to {kept} of {total} planned queries.",
+    },
     # Statements the engine inserts --------------------------------------
     "statement.no_decision_issue": {
         "fr": "Aucune décision pertinente n'a été trouvée dans les sources "
@@ -390,6 +473,17 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "pertinente per questa questione.",
         "en": "No relevant decision was found in the sources searched for "
         "this issue.",
+    },
+    "statement.decisions_not_read": {
+        "fr": "Des décisions portant sur cette question ont été trouvées, "
+        "mais aucune n'a pu être analysée dans cette recherche ; aucune "
+        "n'est citée ici.",
+        "de": "Zu dieser Frage wurden Entscheide gefunden, aber keiner konnte "
+        "in dieser Recherche ausgewertet werden; keiner wird hier zitiert.",
+        "it": "Sono state trovate decisioni su questa questione, ma nessuna "
+        "ha potuto essere analizzata in questa ricerca; nessuna è citata qui.",
+        "en": "Decisions on this issue were found, but none could be "
+        "analysed in this research; none is cited here.",
     },
     "statement.no_decision_memo": {
         "fr": "Aucune décision pertinente n'a été trouvée dans les sources "

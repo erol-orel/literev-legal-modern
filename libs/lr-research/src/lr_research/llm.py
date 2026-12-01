@@ -25,8 +25,12 @@ REPAIR_INSTRUCTION = (
     "\n\n---\nYour previous reply could not be used: {problem}\n"
     "Reply again with the complete JSON object described above and nothing "
     "else: no comment, no Markdown fence, no text before or after it. Keep "
-    "the same content rules."
+    "the same content rules. If your previous reply was cut off, be more "
+    "concise — shorter sentences, no repetition, fewer list entries — but "
+    "keep every required key."
 )
+RETRY_TOKEN_FACTOR = 1.5
+"""The repair retry may write this much more than the first attempt."""
 
 
 def call_json(
@@ -36,6 +40,7 @@ def call_json(
     user: str,
     validate: Callable[[dict[str, Any]], T],
     max_tokens: int | None = None,
+    retry_max_tokens: int | None = None,
 ) -> T:
     """Ask the model for a JSON object and validate it.
 
@@ -50,6 +55,9 @@ def call_json(
         :class:`SchemaError` when the structure is unusable.
     max_tokens
         Optional output cap passed to the port.
+    retry_max_tokens
+        Output cap of the repair retry; defaults to ``max_tokens`` times
+        ``RETRY_TOKEN_FACTOR`` (a cut-off reply needs more room).
 
     Returns
     -------
@@ -66,7 +74,10 @@ def call_json(
     except ValueError as exc:
         problem = str(exc) or exc.__class__.__name__
     repaired = user + REPAIR_INSTRUCTION.format(problem=problem[:500])
-    return validate(_ask(llm, system, repaired, max_tokens))
+    retry_tokens = retry_max_tokens
+    if retry_tokens is None and max_tokens is not None:
+        retry_tokens = int(max_tokens * RETRY_TOKEN_FACTOR)
+    return validate(_ask(llm, system, repaired, retry_tokens))
 
 
 def _ask(

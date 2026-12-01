@@ -520,14 +520,15 @@ class FakeStatutes:
         if self.fail:
             raise ConnectionError("statute index unavailable")
         canonical = ACT_ALIASES.get(act)
-        for stored in self.articles:
-            if (
-                ACT_ALIASES.get(stored.act_abbr) == canonical
-                and stored.article == article
-                and stored.lang == lang
-            ):
-                return stored
-        return None
+        matches = [
+            stored
+            for stored in self.articles
+            if ACT_ALIASES.get(stored.act_abbr) == canonical
+            and stored.article == article
+        ]
+        # Like lr_fedlex: the requested language first, then any other.
+        matches.sort(key=lambda stored: stored.lang != lang)
+        return matches[0] if matches else None
 
     def search(
         self, query: str, *, lang: str, size: int = 10

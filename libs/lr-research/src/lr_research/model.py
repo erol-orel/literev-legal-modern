@@ -72,6 +72,7 @@ class Candidate:
     issues: list[str] = field(default_factory=list)
     queries: list[str] = field(default_factory=list)
     passages: list[str] = field(default_factory=list)
+    adverse_score: float = 0.0
     adverse: bool = False
     leading: bool = False
 

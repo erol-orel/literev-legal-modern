@@ -97,11 +97,19 @@ def normalize(text: str) -> str:
     return normalize_with_map(text)[0]
 
 
-@lru_cache(maxsize=32)
+_SOURCE_CACHE_SIZE = 8
+
+
+@lru_cache(maxsize=_SOURCE_CACHE_SIZE)
 def _normalized_source(text: str) -> tuple[str, array[int], str]:
     """Cached :func:`normalize_with_map` for long source texts."""
     normalized, index, base = normalize_with_map(text)
     return normalized, array("I", index), base
+
+
+def clear_caches() -> None:
+    """Free the normalized-source cache; called at the end of each run."""
+    _normalized_source.cache_clear()
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,47 +132,64 @@ class QuoteMatch:
 _ELLIPSIS_RE = re.compile(
     r"\s*(?:\[\s*(?:…|\.\.\.)\s*\]|\(\s*(?:…|\.\.\.)\s*\)|…|\.\.\.)\s*"
 )
-_EDGE_QUOTES = "\"'«»“”„\u2039\u203a\u2018\u2019 \n\t"
-_MIN_FUZZY_CHARS = 20
+_EDGE_QUOTES = (
+    "\"'«»“”„\N{SINGLE LEFT-POINTING ANGLE QUOTATION MARK}"
+    "\N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK}"
+    "\N{LEFT SINGLE QUOTATION MARK}\N{RIGHT SINGLE QUOTATION MARK} \n\t"
+)
+MIN_SEGMENT_WORDS = 4
+"""Each part of a quotation (between omissions) must have this many words."""
+MAX_SEGMENT_GAP = 300
+"""Characters allowed between two parts of an elided quotation."""
+
+
+def _align(
+    segment: str, text: str, low: int, high: int
+) -> tuple[float, int, int] | None:
+    alignment = fuzz.partial_ratio_alignment(segment, text[low:high])
+    if alignment is None:
+        return None
+    return (
+        alignment.score,
+        low + alignment.dest_start,
+        low + alignment.dest_end,
+    )
 
 
 def _locate(
-    segment: str, text: str, start: int
+    segment: str, text: str, start: int, limit: int
 ) -> tuple[float, int, int] | None:
-    """Find normalized ``segment`` in normalized ``text``."""
-    position = text.find(segment, start)
-    if position < 0:
-        position = text.find(segment)
+    """Find normalized ``segment`` in normalized ``text[start:limit]``."""
+    position = text.find(segment, start, limit)
     if position >= 0:
         return 100.0, position, position + len(segment)
+    if limit - start <= 3 * len(segment) + 400:
+        return _align(segment, text, start, limit)
     words = segment.split(" ")
-    if len(segment) < _MIN_FUZZY_CHARS or len(words) < 4:
-        return None
     candidates: set[int] = set()
-    for first in range(0, len(words) - 3, 2):
+    for first in range(0, max(1, len(words) - 3), 2):
         shingle = " ".join(words[first : first + 4])
         offset = len(" ".join(words[:first])) + (1 if first else 0)
-        found = text.find(shingle)
+        found = text.find(shingle, start, limit)
         hits = 0
         while found >= 0 and hits < 5:
-            candidates.add(max(0, found - offset))
-            found = text.find(shingle, found + 1)
+            candidates.add(max(start, found - offset))
+            found = text.find(shingle, found + 1, limit)
             hits += 1
         if len(candidates) > 40:
             break
     best: tuple[float, int, int] | None = None
     for candidate in sorted(candidates):
-        low = max(0, candidate - 40)
-        high = min(len(text), candidate + len(segment) + 40)
-        alignment = fuzz.partial_ratio_alignment(segment, text[low:high])
-        if alignment is None:
-            continue
-        if best is None or alignment.score > best[0]:
-            best = (
-                alignment.score,
-                low + alignment.dest_start,
-                low + alignment.dest_end,
-            )
+        found_span = _align(
+            segment,
+            text,
+            max(start, candidate - 40),
+            min(limit, candidate + len(segment) + 40),
+        )
+        if found_span is not None and (
+            best is None or found_span[0] > best[0]
+        ):
+            best = found_span
     return best
 
 
@@ -178,57 +203,94 @@ def _expand_to_words(text: str, start: int, end: int) -> tuple[int, int]:
 
 def _tidy(span: str) -> str:
     """Undo line-end hyphenation and layout line breaks in a source span."""
-    span = re.sub(r"(\w)[-\u00ad][ \t]*\n\s*(?=[a-zà-ÿ])", r"\1", span)
+    span = re.sub(
+        r"(\w)[-\N{SOFT HYPHEN}][ \t]*\n\s*(?=[a-zà-ÿ])", r"\1", span
+    )
     return re.sub(r"\s+", " ", span).strip()
+
+
+def quote_segments(quote: str) -> list[str] | None:
+    """Split a quotation at its omission marks.
+
+    Returns the normalized parts, or ``None`` when a part is shorter than
+    ``MIN_SEGMENT_WORDS`` words (a mosaic of fragments cannot be vouched for).
+    """
+    parts = [
+        normalize(part.strip(_EDGE_QUOTES))
+        for part in _ELLIPSIS_RE.split((quote or "").strip(_EDGE_QUOTES))
+    ]
+    while parts and not parts[0]:
+        parts.pop(0)
+    while parts and not parts[-1]:
+        parts.pop()
+    if not parts or any(
+        len(part.split()) < MIN_SEGMENT_WORDS for part in parts
+    ):
+        return None
+    return parts
 
 
 def match_quote(quote: str, source: str) -> QuoteMatch:
     """Locate a (possibly elided) quotation in a source text.
 
+    The parts between omission marks (``[…]``, ``(...)``, ``…``) must each
+    have at least ``MIN_SEGMENT_WORDS`` words, appear in the source in the
+    order quoted, and follow each other within ``MAX_SEGMENT_GAP``
+    characters; otherwise the quotation is not found (score 0).
+
     Parameters
     ----------
     quote
-        The quotation as the model wrote it; omissions may be marked with
-        ``[…]``, ``(...)``, ``…`` or ``...``.
+        The quotation as written.
     source
         The full text the quotation should come from.
 
     Returns
     -------
     QuoteMatch
-        Score of the worst segment and the matching source characters.
+        Score of the worst part and the matching source characters.
     """
+    segments = quote_segments(quote)
     norm_source, index, base = _normalized_source(source or "")
-    segments = [
-        normalize(part.strip(_EDGE_QUOTES))
-        for part in _ELLIPSIS_RE.split((quote or "").strip(_EDGE_QUOTES))
-    ]
-    segments = [segment for segment in segments if len(segment) >= 3]
-    if not segments or not norm_source:
+    if segments is None or not norm_source:
         return QuoteMatch(0.0, "")
     scores: list[float] = []
     pieces: list[str] = []
-    position = 0
+    start, limit = 0, len(norm_source)
     for segment in segments:
-        found = _locate(segment, norm_source, position)
+        found = _locate(segment, norm_source, start, limit)
         if found is None:
             return QuoteMatch(0.0, "")
-        score, start, end = found
+        score, begin, end = found
         if score < 100.0:
-            start, end = _expand_to_words(norm_source, start, end)
+            begin, end = _expand_to_words(norm_source, begin, end)
+        if begin >= end:
+            return QuoteMatch(0.0, "")
         scores.append(score)
-        pieces.append(_tidy(base[index[start] : index[end - 1] + 1]))
-        position = end
+        pieces.append(_tidy(base[index[begin] : index[end - 1] + 1]))
+        start = end
+        limit = min(len(norm_source), end + MAX_SEGMENT_GAP + len(segment) * 2)
     return QuoteMatch(min(scores), " […] ".join(pieces))
 
 
-def contains_passage(
-    passage: str, sources: list[str], threshold: float
-) -> bool:
-    """Return whether ``passage`` is found in any of ``sources``."""
-    return any(
-        match_quote(passage, source).score >= threshold for source in sources
-    )
+QUOTE_MIN_SCORE = 90.0
+"""Similarity from which a quotation counts as found in a source."""
+
+
+def contains_normalized(fragment: str, source: str) -> bool:
+    """Whether ``fragment`` occurs in ``source`` once both are normalized."""
+    needle = normalize(fragment).strip()
+    return bool(needle) and needle in _normalized_source(source or "")[0]
+
+
+def best_quote_match(quote: str, sources: list[str]) -> QuoteMatch:
+    """The best :func:`match_quote` result over several sources."""
+    best = QuoteMatch(0.0, "")
+    for source in sources:
+        match = match_quote(quote, source)
+        if match.score > best.score:
+            best = match
+    return best
 
 
 # Sentences -----------------------------------------------------------------
@@ -237,51 +299,125 @@ _ABBREVIATIONS = frozenset(
     "art arts artt al let lit lett litt ch consid cons cf p pp ex abs erw "
     "bst ziff par para n no nr s ss f ff vgl z bzw etc fr sfr cst cpv op "
     "cit éd vol réf resp c seq dr me mme m mm st rz rn not prof ca env "
-    "resp spéc spec sog ggf lett cfr cpv ecc pag".split()
+    "resp spéc spec sog ggf lett cfr cpv ecc pag e".split()
 )
 _BOUNDARY_RE = re.compile(
-    r"[.!?…]+[»\"”)]*(?:\s*\[[^\]\n]{1,40}\])*\s+(?=[A-ZÀ-Ý«\"“(])"
+    r"[.!?…]+[»\"”)]*(?:\s*\[[^\]\n]{1,40}\])*\s+(?=[A-ZÀ-Ý«\"“„(])"
 )
 _LIST_MARKER_RE = re.compile(r"^\s*(?:[-*+•]|\d{1,2}[.)])\s+")
 _HEADING_RE = re.compile(r"^\s*#{1,6}\s*")
+_EMPTY_LINE_RE = re.compile(r"\s*(?:[-*+•]|\d{1,2}[.)]|#{1,6})?\s*")
 
 
-def split_sentences(text: str) -> list[str]:
-    """Split Markdown text into sentences.
+def _is_abbreviation(before: str) -> bool:
+    words = before.rsplit(None, 1)
+    word = (words[-1] if words else "").strip('([«"*_').lower()
+    return word in _ABBREVIATIONS or (len(word) == 1 and word.isalpha())
 
-    Lines and list items are split first; inside a line, a period followed
-    by an upper-case letter ends a sentence unless it closes a legal
-    abbreviation (``art.``, ``al.``, ``consid.``, ``E.``). Citation markers
-    after the period stay with the sentence they close.
 
-    Parameters
-    ----------
-    text
-        Markdown text.
+def sentence_spans(text: str) -> list[tuple[int, int]]:
+    """Return the ``(start, end)`` span of every sentence of ``text``.
 
-    Returns
-    -------
-    list[str]
-        The sentences, stripped.
+    Lines and list items are split first (list markers and heading marks
+    are left out of the span); inside a line, a period followed by an
+    upper-case letter ends a sentence unless it closes a legal abbreviation
+    (``art.``, ``al.``, ``consid.``, ``E.``). Citation markers after the
+    period stay with the sentence they close.
     """
-    sentences: list[str] = []
-    for raw_line in (text or "").splitlines():
-        line = _HEADING_RE.sub("", _LIST_MARKER_RE.sub("", raw_line)).strip()
-        if not line:
-            continue
-        start = 0
-        for match in _BOUNDARY_RE.finditer(line):
-            before = line[start : match.start()].rsplit(None, 1)
-            last = before[-1] if before else ""
-            word = last.strip('([«"*_').lower()
-            if word in _ABBREVIATIONS or (len(word) == 1 and word.isalpha()):
+    spans: list[tuple[int, int]] = []
+    offset = 0
+    for line in (text or "").splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        lead_match = _LIST_MARKER_RE.match(body) or _HEADING_RE.match(body)
+        lead = lead_match.end() if lead_match else 0
+        while lead < len(body) and body[lead] in " \t":
+            lead += 1
+        begin = lead
+        for match in _BOUNDARY_RE.finditer(body, lead):
+            if _is_abbreviation(body[begin : match.start()]):
                 continue
-            sentences.append(line[start : match.end()].strip())
-            start = match.end()
-        tail = line[start:].strip()
-        if tail:
-            sentences.append(tail)
-    return sentences
+            end = match.end()
+            while end > begin and body[end - 1].isspace():
+                end -= 1
+            spans.append((offset + begin, offset + end))
+            begin = match.end()
+        tail = len(body.rstrip())
+        if body[begin:tail].strip():
+            spans.append((offset + begin, offset + tail))
+        offset += len(line)
+    return spans
+
+
+def apply_edits(text: str, edits: list[tuple[int, int, str]]) -> str:
+    """Apply ``(start, end, replacement)`` edits to ``text`` and tidy it.
+
+    Overlapping edits keep the first (outermost) one. Lines left holding
+    only a list marker or heading mark disappear, runs of spaces and spaces
+    before a period or comma are repaired, and blank lines are collapsed.
+    """
+    if not edits:
+        return text
+    chosen: list[tuple[int, int, str]] = []
+    for edit in sorted(edits, key=lambda e: (e[0], -(e[1] - e[0]))):
+        if chosen and edit[0] < chosen[-1][1]:
+            continue
+        chosen.append(edit)
+    for start, end, replacement in reversed(chosen):
+        text = text[:start] + replacement + text[end:]
+    lines: list[str] = []
+    for line in text.split("\n"):
+        lead_match = _LIST_MARKER_RE.match(line) or _HEADING_RE.match(line)
+        lead = lead_match.end() if lead_match else 0
+        body = re.sub(r" {2,}", " ", line[lead:].lstrip(" "))
+        body = re.sub(r"(?<=\S) +(?=[.,](?:\s|$))", "", body).rstrip()
+        if not body and line.strip():
+            if _EMPTY_LINE_RE.fullmatch(line):
+                continue
+        lines.append(line[:lead] + body)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+# Considérant headings --------------------------------------------------------
+
+_PINPOINT_NUMBER_RE = re.compile(r"\d+(?:\.\d+)*[a-z]?")
+
+
+def pinpoint_numbers(pinpoint: str) -> list[str]:
+    """The numbers of a pinpoint: ``consid. 3.1 et 3.2`` -> ``3.1, 3.2``."""
+    return _PINPOINT_NUMBER_RE.findall(pinpoint or "")
+
+
+def heading_found(number: str, text: str) -> bool:
+    """Whether ``number`` heads a considérant or paragraph of ``text``.
+
+    The number must open a line, or follow the end of a sentence that is not
+    an abbreviation, so ``ATF 143 IV 339 consid. 3.1`` quoted inside another
+    considérant does not count. ``§ 45`` and ``45.`` both head paragraph 45.
+    """
+    pattern = re.compile(
+        rf"(?<![\w.]){re.escape(number)}(?:\.|\))?(?=\s|$)", re.IGNORECASE
+    )
+    for match in pattern.finditer(text or ""):
+        before = text[: match.start()]
+        stripped = before.rstrip(" \t")
+        if stripped.endswith("§"):
+            stripped = stripped[:-1].rstrip(" \t")
+        if not stripped or stripped.endswith("\n"):
+            return True
+        if stripped[-1] in ".:;!?»)]" and not _is_abbreviation(stripped[:-1]):
+            previous = stripped[:-1].rsplit(None, 1)
+            word = previous[-1] if previous else ""
+            if not re.fullmatch(r"[\dIVXLC]+", word):
+                return True
+    return False
+
+
+def pinpoint_found(pinpoint: str, text: str) -> bool:
+    """Whether every number of ``pinpoint`` heads a considérant of ``text``.
+
+    A pinpoint without numbers (``dispositif``) cannot be checked and passes.
+    """
+    return all(heading_found(n, text) for n in pinpoint_numbers(pinpoint))
 
 
 # Numbers -------------------------------------------------------------------
@@ -418,16 +554,241 @@ _NUMBER_WORDS: dict[str, float] = {
     "ninety": 90,
     "hundred": 100,
 }
-_WORD_RE = re.compile(r"[a-z]+")
 
 
-def extract_number_words(text: str) -> set[float]:
-    """Return the values of numbers written in words (``dix jours``)."""
-    return {
-        _NUMBER_WORDS[word]
-        for word in _WORD_RE.findall(fold(text or ""))
-        if word in _NUMBER_WORDS
-    }
+@dataclass(frozen=True, slots=True)
+class Figure:
+    """A sum of money or a number of days written in a text.
+
+    ``values`` holds, for each end of the figure (one, or two for a range),
+    the values the written number can stand for.
+    """
+
+    label: str
+    values: tuple[frozenset[float], ...]
+    start: int
+    end: int
+
+
+_CURRENCY_BEFORE = (
+    r"(?:\bCHF|\bSFr\.?|\bFrs?\.|\bfrs?\.|\bEUR\b|€|\beuros?\b|\bfrancs?\b)"
+)
+_CURRENCY_AFTER = (
+    r"(?:CHF\b|francs?\b|Franken\b|franchi\b|frs?\.|Frs?\.|EUR\b|euros?\b|€)"
+)
+_MULTIPLIER = (
+    r"(?:\s*(?P<{name}>millions?|milliards?|Millionen|Million|Milliarden?"
+    r"|Mio\.?|Mia\.?|Mrd\.?|milion[ei]|miliard[oi]|mln\.?|bn|billion)\b\.?)?"
+)
+_RANGE_WORDS = r"(?:[-\N{EN DASH}\N{EM DASH}]|\bà\b|\ba\b|\bbis\b|\bto\b|\bet\b|\bund\b|\be\b|\band\b)"
+_DASH_SUFFIX = r"(?:\s*\.[-\N{EN DASH}\N{EM DASH}]{1,2})?"
+_OF = r"(?:\s*(?:de|d'|di)\s*)?"
+
+
+def _money_re() -> re.Pattern[str]:
+    number = rf"(?:{NUMBER_PATTERN})"
+    range_after = (
+        rf"(?P<lo>{number}){_MULTIPLIER.format(name='m1')}\s*{_RANGE_WORDS}\s*"
+        rf"(?P<hi>{number}){_MULTIPLIER.format(name='m2')}{_DASH_SUFFIX}"
+        rf"\s*{_OF}{_CURRENCY_AFTER}"
+    )
+    range_before = (
+        rf"{_CURRENCY_BEFORE}\s*(?P<lo2>{number}){_MULTIPLIER.format(name='m3')}"
+        rf"\s*(?:[-\N{{EN DASH}}\N{{EM DASH}}]|\bà\b|\bbis\b|\bto\b)\s*"
+        rf"(?P<hi2>{number}){_MULTIPLIER.format(name='m4')}"
+    )
+    before = (
+        rf"{_CURRENCY_BEFORE}\s*(?P<a>{number}){_MULTIPLIER.format(name='m5')}"
+    )
+    after = (
+        rf"(?P<b>{number}){_MULTIPLIER.format(name='m6')}{_DASH_SUFFIX}\s*"
+        rf"{_OF}{_CURRENCY_AFTER}"
+    )
+    return re.compile(
+        rf"(?<![\d.,'\N{{RIGHT SINGLE QUOTATION MARK}}])(?:{range_after})"
+        rf"|{range_before}|{before}"
+        rf"|(?<![\d.,'\N{{RIGHT SINGLE QUOTATION MARK}}])(?:{after})"
+    )
+
+
+_MONEY_RE = _money_re()
+_MILLIONS = re.compile(r"^(?:million|mio|milion|mln)", re.IGNORECASE)
+
+
+def _scaled(token: str, multiplier: str | None) -> frozenset[float]:
+    values = number_values(token)
+    if multiplier:
+        factor = 1e6 if _MILLIONS.match(multiplier) else 1e9
+        values = {round(value * factor, 2) for value in values}
+    return frozenset(values)
+
+
+def find_money(text: str) -> list[Figure]:
+    """Find the CHF / EUR amounts written in ``text``, ranges included.
+
+    ``CHF 200``, ``200 fr.``, ``Fr. 200.--``, ``1,5 million de francs``,
+    ``de 100 à 200 fr.``, ``CHF 100-200``: a range gives both ends.
+    """
+    figures: list[Figure] = []
+    for match in _MONEY_RE.finditer(text or ""):
+        groups = match.groupdict()
+        ends: tuple[frozenset[float], ...]
+        if groups["lo"] is not None:
+            ends = (
+                _scaled(groups["lo"], groups["m1"] or groups["m2"]),
+                _scaled(groups["hi"], groups["m2"]),
+            )
+        elif groups["lo2"] is not None:
+            ends = (
+                _scaled(groups["lo2"], groups["m3"] or groups["m4"]),
+                _scaled(groups["hi2"], groups["m4"]),
+            )
+        elif groups["a"] is not None:
+            ends = (_scaled(groups["a"], groups["m5"]),)
+        else:
+            ends = (_scaled(groups["b"], groups["m6"]),)
+        figures.append(
+            Figure(match.group(0).strip(), ends, match.start(), match.end())
+        )
+    return figures
+
+
+def money_values(text: str) -> set[float]:
+    """Every value of every sum of money written in ``text``."""
+    values: set[float] = set()
+    for figure in find_money(text):
+        for end in figure.values:
+            values |= end
+    return values
+
+
+_PERCENT_RE = re.compile(
+    rf"(?<![\d.,'])(?P<n>{NUMBER_PATTERN})\s*(?:%|pour\s*cent|pourcent|"
+    r"prozent|per\s*cento|percent)",
+    re.IGNORECASE,
+)
+_FRACTIONS = {
+    "moitie": 50.0,
+    "halfte": 50.0,
+    "meta": 50.0,
+    "half": 50.0,
+    "tiers": 33.33,
+    "drittel": 33.33,
+    "terzo": 33.33,
+    "third": 33.33,
+    "quart": 25.0,
+    "viertel": 25.0,
+    "quarto": 25.0,
+    "quarter": 25.0,
+}
+
+
+def percent_values(text: str) -> set[float]:
+    """Rates written in ``text``: ``50 %``, ``50 Prozent``, ``de moitié``."""
+    values: set[float] = set()
+    for match in _PERCENT_RE.finditer(text or ""):
+        values |= number_values(match.group("n"))
+    for word in re.findall(r"[a-z]+", fold(text or "")):
+        if word in _FRACTIONS:
+            values.add(_FRACTIONS[word])
+    return values
+
+
+def _word_alternation() -> str:
+    words = sorted(_NUMBER_WORDS, key=len, reverse=True)
+    return "|".join(re.escape(word) for word in words)
+
+
+_FOLDED_NUMBER = rf"(?:{NUMBER_PATTERN}|\b(?:{_word_alternation()})\b)"
+_DAY_UNIT = r"(?:jours?|tagen?|tag|giorni|giorno|days?)\b"
+_DAYS_RE = re.compile(
+    rf"(?<![\d.,'])(?P<lo>{_FOLDED_NUMBER})\s*"
+    rf"(?:{_RANGE_WORDS}\s*(?P<hi>{_FOLDED_NUMBER})\s*)?{_DAY_UNIT}"
+)
+_DURATION_RE = re.compile(
+    rf"(?<![\d.,'])(?P<n>{_FOLDED_NUMBER})\s*(?:de\s+|di\s+)?"
+    r"(?P<unit>jours?|tagen?|tag|giorni|giorno|days?|semaines?|wochen?"
+    r"|settiman[ae]|weeks?|mois|monaten?|mesi|mese|months?|ans|annees?"
+    r"|jahren?|anni|anno|years?)\b"
+)
+_UNIT_FAMILIES = (
+    ("day", ("jour", "tag", "giorn", "day")),
+    ("week", ("semaine", "woche", "settiman", "week")),
+    ("month", ("mois", "monat", "mes", "month")),
+    ("year", ("an", "annee", "jahr", "ann", "year")),
+)
+
+
+def _unit_family(unit: str) -> str:
+    for family, prefixes in _UNIT_FAMILIES:
+        if unit.startswith(prefixes):
+            return family
+    return "day"
+
+
+def _folded_values(token: str) -> frozenset[float]:
+    if token in _NUMBER_WORDS:
+        return frozenset({float(_NUMBER_WORDS[token])})
+    return frozenset(number_values(token))
+
+
+def find_days(text: str) -> list[Figure]:
+    """Find the numbers of days written in ``text`` (digits or words)."""
+    folded = fold(text or "")
+    figures: list[Figure] = []
+    for match in _DAYS_RE.finditer(folded):
+        ends = [_folded_values(match.group("lo"))]
+        if match.group("hi"):
+            ends.append(_folded_values(match.group("hi")))
+        figures.append(
+            Figure(
+                text[match.start() : match.end()].strip(),
+                tuple(ends),
+                match.start(),
+                match.end(),
+            )
+        )
+    return figures
+
+
+def day_values(text: str) -> set[float]:
+    """Every number of days written in ``text``."""
+    values: set[float] = set()
+    for figure in find_days(text):
+        for end in figure.values:
+            values |= end
+    return values
+
+
+def durations_by_unit(text: str) -> dict[str, set[float]]:
+    """Durations written in ``text`` grouped by unit (day/week/month/year)."""
+    found: dict[str, set[float]] = {}
+    for match in _DURATION_RE.finditer(fold(text or "")):
+        family = _unit_family(match.group("unit"))
+        found.setdefault(family, set()).update(
+            _folded_values(match.group("n"))
+        )
+    return found
+
+
+def durations_in_days(text: str) -> set[float]:
+    """Durations stated in ``text`` (days, weeks, months) expressed in days.
+
+    A month counts as any whole number of days from 28 to 31 times the
+    number of months, so ``4,5 mois`` grounds 126 to 140 days.
+    """
+    days: set[float] = set()
+    for match in _DURATION_RE.finditer(fold(text or "")):
+        family = _unit_family(match.group("unit"))
+        for value in _folded_values(match.group("n")):
+            if family == "day":
+                days.add(value)
+            elif family == "week":
+                days.add(round(value * 7, 2))
+            elif family == "month":
+                low, high = int(value * 28), int(value * 31 + 0.999)
+                days |= {float(n) for n in range(low, high + 1)}
+    return days
 
 
 def summarize_values(values: list[float]) -> tuple[float, float, float]:
