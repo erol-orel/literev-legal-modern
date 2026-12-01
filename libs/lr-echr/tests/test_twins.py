@@ -92,7 +92,10 @@ def test_complete_twin_beats_a_truncated_one(
         rows,
         "001-1",
         "ENG",
-        ENGLISH + "\n\nAt the beginning of June 1981 the applicant underwent",
+        ENGLISH
+        + "\n\nAt the beginning of June 1981 the applicant underwent an "
+        "operation in hospital. Y. arrived in Switzerland on 12 June 1981 and "
+        "telephoned Mrs. Schenk on",
     )
     complete = candidate(rows, "001-2", "ENG", ENGLISH)
     assert truncated.document["truncated"] is True

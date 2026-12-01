@@ -302,6 +302,14 @@ def test_detect_language() -> None:
             "on 12 June 1981 and :elephoiied Mrs . Schenk o n",
             True,
         ),
+        # 001-86747: the reasoning stops before any operative part.
+        (
+            "Therelore the Commission considers that the applicant's complaint "
+            "is manifestly ill founded. It follows that this part of the "
+            "application must be rejected pursuant to Article 27 para 2 of the "
+            "Convention",
+            True,
+        ),
         (
             "DECLARES ADMISSIBLE the remainder of the application, wi th out "
             "pre-judging the merits of the case .",
@@ -314,6 +322,40 @@ def test_detect_language() -> None:
         ),
         ("La Commission\n\n(N. BRATZA)", False),
         ("", False),
+        # Complete decisions whose operative part has no full stop
+        # (001-87911, K.W. c. Suisse; 001-86564; 001-74671).
+        (
+            "Il s'ensuit que la requête est, pour le surplus, manifestement "
+            "mal fondée, au sens de l'article 27 par 2 de la Convention\n\n"
+            "Par ces motifs, la Commission, a I'unanimite,\n\n"
+            "DECLARE LA REQUETE IRRECEVABLE",
+            False,
+        ),
+        (
+            "La Commission retient les griefs sur le terrain des articles 8 "
+            "et 13 de la Convention relatifs a la perquisition du domicile du "
+            "requerant, DECLARE LA REQUETE IRRECEVABLE pour le surplus",
+            False,
+        ),
+        (
+            "- declares inadmissible the complaint based on Article 6 and also "
+            "that based on Article 13 and relating to the absence of a remedy "
+            "before a national authority ;\n\n- declares admissible the "
+            "remainder of the applicatio n",
+            False,
+        ),
+        # Lists of members and the procedure table closing a Commission
+        # report (001-73521, 001-73720).
+        (
+            "The Commission was composed of:\n\nMM. C.A. NØRGAARD, President"
+            "\n\nS. TRECHSEL\n\nB. KIERNAN\n\nSir Basil HALL",
+            False,
+        ),
+        (
+            "12 December 1986 Commission's deliberations on th e merits, final "
+            "votes and adoption o f\n\nthe Report",
+            False,
+        ),
     ],
 )
 def test_ends_mid_sentence(text: str, cut: bool) -> None:

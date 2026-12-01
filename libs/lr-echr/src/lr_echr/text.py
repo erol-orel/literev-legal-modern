@@ -81,6 +81,15 @@ _NEW_PARAGRAPH_RE = re.compile(
 )
 # Readability of extracted text, and function words for language detection.
 _MIN_LETTER_SHARE = 0.5
+# A truncation is only judged on a prose paragraph: long enough and mostly
+# lower case (not a heading, a table row, a list of names or an operative
+# part in capitals), without an operative formula.
+_MIN_PROSE_LENGTH = 120
+_MIN_LOWER_SHARE = 0.6
+_OPERATIVE_RE = re.compile(
+    r"\bD[EÉ]CLARES?\b|\bD[EÉ]CIDES?\b"
+    r"|(?:^|\n|-\s)(?:d[ée]clare|declares|d[ée]cide|decides)\b"
+)
 _WORD_RE = re.compile(r"[^\W\d_]{2,}")
 _STOPWORDS: dict[str, frozenset[str]] = {
     "fr": frozenset(
@@ -624,8 +633,13 @@ def ends_mid_sentence(text: str) -> bool:
     """Whether ``text`` stops in the middle of a sentence.
 
     Trailing OCR debris (page numbers, smudges: short or mostly non-letter
-    paragraphs) is ignored; the last real paragraph must end with sentence
-    punctuation. Used to flag scans whose last pages are missing.
+    paragraphs) is ignored. The last real paragraph counts as cut when it is
+    prose (at least 120 characters, mostly lower case, no operative formula
+    such as ``DECLARES THE APPLICATION INADMISSIBLE`` or ``- declares
+    admissible``) and ends without sentence punctuation. Operative parts in
+    capitals, lists of Commission members and the procedure tables that
+    close Commission reports often lack a final full stop; they are not
+    judged. Used to flag scans whose last pages are missing.
 
     Parameters
     ----------
@@ -635,8 +649,8 @@ def ends_mid_sentence(text: str) -> bool:
     Returns
     -------
     bool
-        ``True`` when the last paragraph ends without ``.``, ``!``, ``?``,
-        ``:``, ``;``, a closing quote or bracket.
+        ``True`` when the last paragraph is prose ending without ``.``,
+        ``!``, ``?``, ``:``, ``;``, a closing quote or bracket.
     """
     paragraphs = [block.strip() for block in text.split("\n\n")]
     while paragraphs:
@@ -648,4 +662,13 @@ def ends_mid_sentence(text: str) -> bool:
         paragraphs.pop()
     if not paragraphs:
         return False
-    return paragraphs[-1][-1] not in _TERMINAL_CHARS
+    last = paragraphs[-1]
+    alphabetic = [char for char in last if char.isalpha()]
+    lower = sum(char.islower() for char in alphabetic)
+    if len(last) < _MIN_PROSE_LENGTH:
+        return False
+    if lower < _MIN_LOWER_SHARE * len(alphabetic):
+        return False
+    if _OPERATIVE_RE.search(last):
+        return False
+    return last[-1] not in _TERMINAL_CHARS

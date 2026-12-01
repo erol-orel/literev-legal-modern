@@ -285,7 +285,11 @@ def test_scan_filed_under_the_wrong_language_is_relabelled(
 def test_scan_that_stops_mid_sentence_is_flagged_truncated(
     records: dict[str, HudocRecord],
 ) -> None:
-    text = ENGLISH_DECISION + "\n\nAt the beginning of June 1981 the appli"
+    text = ENGLISH_DECISION + (
+        "\n\nAt the beginning of June 1981 the applicant underwent an "
+        "operation in hospital. Y. arrived in Switzerland on 12 June 1981 and "
+        "telephoned Mrs. Schenk on"
+    )
     document = map_record(records["001-24341"], text, ocr=True)
     assert document is not None
     assert document["truncated"] is True
