@@ -24,7 +24,7 @@ endpoint paths and JSON keys below are binding; change them here first.
 | Source registry    | `src/backend/literev/libs/sources.py`                                | One `SourceInfo` per case-law index: label, level, canton          |
 | Cantonal courts    | `literev/libs/entscheidsuche.py`, `import_entscheidsuche`            | All cantonal courts on entscheidsuche.ch, registered as sources    |
 | ECHR               | `libs/lr-echr/`, `manage.py import_echr`                             | HUDOC judgments and decisions into the `echr` case-law index       |
-| Statutes           | `libs/lr-fedlex/`, `manage.py import_fedlex`                         | Federal acts from Fedlex, one ES document per article and language |
+| Statutes           | `libs/lr-fedlex/`, `manage.py import_fedlex`, `api/statutes.py`      | Federal acts from Fedlex, one ES document per article and language |
 | Research engine    | `libs/lr-research/`                                                  | Framework-free pipeline: plan, retrieve, read, write, verify       |
 | Django integration | `literev/libs/research/`, `literev/api/research.py`, `LegalResearch` | Adapters for the ports, model, Celery task, REST API, Word export  |
 | Frontend           | `src/frontend/src/pages/research-*.tsx`, `components/research/`      | Question composer, progress, memo, sources, history                |
@@ -56,7 +56,15 @@ Importers should also set these optional fields when the source provides them
 | `url`      | `https://entscheidsuche.ch/docs/...html`                                     | Public link to the original     |
 | `title`    | short subject line                                                           | Displayed under the citation    |
 
-The ECHR source key is `echr` (level `international`, canton empty).
+The ECHR source key is `echr` (level `international`, canton empty). It is the
+only ECHR source: entscheidsuche's ECHR collection (`CH_BGE_012`) is kept out of
+`atf`.
+
+Indexes use Elasticsearch's dynamic mapping: `decision_date` is a date and every
+other field is text with a `.keyword` sub-field, so exact filters use
+`canton.keyword`, `language.keyword`, `citation.keyword`. `decision_date` is
+missing for undated decisions, and upstream language tags are unreliable, so
+search treats the requested languages as a preference rather than a filter.
 
 ### Statute index `fedlex_articles`
 
@@ -123,6 +131,21 @@ its creator can read or delete it.
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
+
+Validation and status codes:
+
+- `400` for invalid input: the question must be 10–2,000 characters; `sources`
+  must be registered source keys; `languages` must be among `fr`, `de`, `it`;
+  `parent` must be one of the user's own completed research.
+- `404` for another user's research, an unknown source or a missing decision or
+  article.
+- `409` for `report.docx` before the research is completed.
+- `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
+  pending or running.
+- `503` from the decisions endpoint when Elasticsearch is unreachable.
+
+While a research is pending, `stage` is `planning`; `title` is derived from the
+question until the memo provides one.
 
 Research summary (list items):
 
@@ -284,12 +307,24 @@ for decisions; the frontend turns them into links to the corresponding item.
       }
     ],
     "sources_searched": ["bundesgericht", "echr", "..."],
+    "sources_without_results": ["echr"],
+    "levels": {
+      "federal": { "found": 40, "read": 6, "retained": 5 },
+      "cantonal": { "found": 45, "read": 4, "retained": 3 },
+      "international": { "found": 2, "read": 2, "retained": 1 }
+    },
     "decisions_considered": 87,
     "statutes_considered": 12
   },
   "disclaimer": "Short professional-use disclaimer in the memo language"
 }
 ```
+
+In `case_law`, `decision_date` is an empty string when the decision is undated,
+and `canton` follows `CaseLawHit.canton`. In `search_trace`, `levels` counts the
+decisions per court level that the searches found, that were read in depth and
+that the memo retained; `sources_without_results` lists the searched sources
+that returned nothing, so the UI can show coverage gaps honestly.
 
 The memo is written in the language of the question. Sources in other languages
 are cited as they are; quotes stay in their original language.
