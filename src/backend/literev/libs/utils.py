@@ -59,6 +59,23 @@ def get_database_uri() -> str:
     return f"postgresql://{db['USER']}:{db['PASSWORD']}@{db['HOST']}:{db['PORT']}/{db['NAME']}"
 
 
+def get_optuna_storage_uri() -> str:
+    """
+    Builds the Optuna (SQLAlchemy) storage URL of the project database.
+
+    The psycopg2 driver is named explicitly: from SQLAlchemy 2.1 a bare
+    ``postgresql://`` URL selects psycopg 3, which is not installed.
+
+    Returns
+    -------
+    str
+        A ``postgresql+psycopg2://`` URL for the default database.
+    """
+    return get_database_uri().replace(
+        "postgresql://", "postgresql+psycopg2://", 1
+    )
+
+
 def count_trials(project: Project) -> int:
     """
     Counts the trials for project from optuna database.
@@ -89,6 +106,12 @@ def count_trials(project: Project) -> int:
         conn.close()
 
     except TypeError:
+        counter = 0
+    except psycopg2.Error:
+        # No Optuna tables yet (nothing clustered on this database) or the
+        # database is unreachable: report no trials rather than failing the
+        # running-projects list.
+        logging.exception("Could not count Optuna trials for %s", project.pk)
         counter = 0
 
     return counter
