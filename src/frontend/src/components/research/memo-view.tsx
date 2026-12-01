@@ -1,17 +1,21 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { ResearchMemo } from "@/api/research";
+import {
+  DraftSection,
+  ScenariosSection,
+} from "@/components/research/assessment";
+import { CalculationSection } from "@/components/research/calculation";
 import { CaseLawSection } from "@/components/research/case-law";
 import { LegalBasesSection } from "@/components/research/legal-bases";
 import { MemoHero } from "@/components/research/memo-hero";
 import {
-  AmountsSection,
   ArgumentsSection,
   CourtPreparationSection,
   FactsSection,
   IssuesSection,
   ProcedureSection,
-  RisksSection,
+  RisksAndGapsSection,
 } from "@/components/research/memo-sections";
 import { Markdown } from "@/components/research/markdown";
 import { SearchTraceSection } from "@/components/research/search-trace";
@@ -80,10 +84,12 @@ export function MemoLayout({
 }
 
 /**
- * The research memo in the order a lawyer reads it: short answer, facts,
- * issues, legal bases, case law by level, amounts, arguments, procedure,
- * court preparation, risks, verification and — collapsed — the search trace.
- * Section headings follow the memo language.
+ * The research memo in the order a lawyer reads it: the bottom line (short
+ * answer, chances, next step), scenarios, facts to establish, the
+ * calculation, the analysis by issue, arguments, procedure, court
+ * preparation, the draft outline, legal bases and case law by level, risks
+ * and gaps, verification and — collapsed — the search trace. Every section
+ * after the hero is optional. Headings follow the memo language.
  */
 export function MemoView({
   memo,
@@ -116,16 +122,19 @@ export function MemoView({
     <MemoCitationsProvider memo={memo}>
       <MemoLayout aside={<MemoToc entries={toc} />}>
         <div ref={memoRef} lang={memo.language} className="space-y-6">
+          {/* The order a lawyer reads on a Monday morning (legal-research.md). */}
           <MemoHero memo={memo} labels={labels} />
+          <ScenariosSection memo={memo} labels={labels} />
           <FactsSection memo={memo} labels={labels} />
+          <CalculationSection memo={memo} labels={labels} />
           <IssuesSection memo={memo} labels={labels} />
-          <LegalBasesSection memo={memo} labels={labels} />
-          <CaseLawSection memo={memo} labels={labels} />
-          <AmountsSection memo={memo} labels={labels} />
           <ArgumentsSection memo={memo} labels={labels} />
           <ProcedureSection memo={memo} labels={labels} />
           <CourtPreparationSection memo={memo} labels={labels} />
-          <RisksSection memo={memo} labels={labels} />
+          <DraftSection memo={memo} labels={labels} />
+          <LegalBasesSection memo={memo} labels={labels} />
+          <CaseLawSection memo={memo} labels={labels} />
+          <RisksAndGapsSection memo={memo} labels={labels} />
           <VerificationPanel memo={memo} labels={labels} />
           <SearchTraceSection trace={memo.search_trace} labels={labels} />
           {memo.disclaimer && (

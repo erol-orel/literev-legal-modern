@@ -456,8 +456,13 @@ describe("research robustness", () => {
     expect(location()).toBe(
       `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,
     );
+    // The search page is a lazily loaded chunk: give it time to arrive.
     expect(
-      await screen.findByLabelText("Natural-language question"),
+      await screen.findByLabelText(
+        "Natural-language question",
+        {},
+        { timeout: 5000 },
+      ),
     ).toHaveValue(FIXTURE_QUESTION);
   });
 

@@ -51,8 +51,68 @@ afterEach(() => {
 });
 
 describe("research API types", () => {
-  it("keeps a complete memo unchanged", () => {
-    expect(normalizeMemo(researchMemoFixture)).toEqual(researchMemoFixture);
+  it("keeps a complete memo unchanged (undated decisions become null)", () => {
+    expect(normalizeMemo(researchMemoFixture)).toEqual({
+      ...researchMemoFixture,
+      case_law: researchMemoFixture.case_law.map((decision) => ({
+        ...decision,
+        decision_date: decision.decision_date || null,
+      })),
+    });
+  });
+
+  it("treats the optional memo keys as absent when missing or unusable", () => {
+    const memo = normalizeMemo({ title: "Sans extras" });
+    expect(memo.assessment).toBeNull();
+    expect(memo.draft).toBeNull();
+    expect(memo.gaps).toEqual([]);
+    expect(memo.amounts.comparables).toEqual([]);
+
+    const partial = normalizeMemo({
+      assessment: {
+        scenarios: [{ id: "A" }, { id: "B", condition: "Classement" }],
+        chances: { rating: "certain", reason: "Garanti" },
+        next_action: { deadline: "10 jours" },
+      },
+      draft: { title: "Requête", outline: [] },
+      case_law: [
+        { id: "S1", points: [{}, { rule: "Règle" }], cited: ["ATF 1"] },
+      ],
+      amounts: {
+        comparables: [
+          { source_id: "S1", amount: "abc" },
+          { source_id: "S1", amount: 200, days: "22", daily_rate: 200 },
+        ],
+        items: [{ label: "Tort moral", days: "x" }],
+      },
+    });
+    // A rating outside good/uncertain/poor is never shown as a verdict.
+    expect(partial.assessment).toEqual({
+      scenarios: [
+        {
+          id: "B",
+          condition: "Classement",
+          outcome: "",
+          amount_range: "",
+          citations: [],
+        },
+      ],
+      chances: null,
+      next_action: null,
+    });
+    expect(partial.draft).toBeNull();
+    expect(partial.case_law[0].points).toEqual([
+      { rule: "Règle", quote: "", pinpoint: "", quote_verified: false },
+    ]);
+    expect(partial.case_law[0].cited).toEqual(["ATF 1"]);
+    expect(partial.amounts.comparables).toHaveLength(1);
+    expect(partial.amounts.comparables[0]).toMatchObject({
+      amount: 200,
+      days: 22,
+      daily_rate: 200,
+      year: null,
+    });
+    expect(partial.amounts.items[0].days).toBeNull();
   });
 
   it("fills every missing memo field with a safe default", () => {

@@ -1,12 +1,12 @@
 import {
   AlertTriangle,
-  Banknote,
   CalendarClock,
   ClipboardCheck,
   FileQuestion,
   ListOrdered,
   Scale,
   ScrollText,
+  SearchX,
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 type SectionProps = { memo: ResearchMemo; labels: MemoLabels };
 
+/** Facts: what must still be established leads, then the facts as understood. */
 export function FactsSection({ memo, labels }: SectionProps) {
   const { summary, assumptions, missing_facts } = memo.facts;
   if (!summary && assumptions.length === 0 && missing_facts.length === 0) {
@@ -31,26 +32,22 @@ export function FactsSection({ memo, labels }: SectionProps) {
   return (
     <MemoSection id="memo-facts" title={labels.facts} icon={ScrollText}>
       <div className="space-y-4 text-sm">
+        {missing_facts.length > 0 && (
+          <div className="space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 p-3">
+            <FieldLabel className="flex items-center gap-1 text-warning">
+              <FileQuestion className="size-3.5" aria-hidden />
+              {labels.missingFacts}
+            </FieldLabel>
+            <MarkdownList items={missing_facts} />
+          </div>
+        )}
         {summary && (
           <Markdown source={summary} className="text-foreground/90" />
         )}
-        {(assumptions.length > 0 || missing_facts.length > 0) && (
-          <div className="grid gap-4 md:grid-cols-2">
-            {assumptions.length > 0 && (
-              <div className="space-y-1.5">
-                <FieldLabel>{labels.assumptions}</FieldLabel>
-                <MarkdownList items={assumptions} />
-              </div>
-            )}
-            {missing_facts.length > 0 && (
-              <div className="space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 p-3">
-                <FieldLabel className="flex items-center gap-1 text-warning">
-                  <FileQuestion className="size-3.5" aria-hidden />
-                  {labels.missingFacts}
-                </FieldLabel>
-                <MarkdownList items={missing_facts} />
-              </div>
-            )}
+        {assumptions.length > 0 && (
+          <div className="space-y-1.5">
+            <FieldLabel>{labels.assumptions}</FieldLabel>
+            <MarkdownList items={assumptions} />
           </div>
         )}
       </div>
@@ -143,47 +140,6 @@ export function IssuesSection({ memo, labels }: SectionProps) {
             labels={labels}
           />
         ))}
-      </div>
-    </MemoSection>
-  );
-}
-
-export function AmountsSection({ memo, labels }: SectionProps) {
-  const { summary, items } = memo.amounts;
-  if (!summary && items.length === 0) return null;
-  return (
-    <MemoSection id="memo-amounts" title={labels.amounts} icon={Banknote}>
-      <div className="space-y-4">
-        {summary && (
-          <Markdown source={summary} className="text-sm text-foreground/90" />
-        )}
-        {items.length > 0 && (
-          <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-sm">
-              <tbody>
-                {items.map((item, index) => (
-                  <tr key={index} className="border-b last:border-0">
-                    <th
-                      scope="row"
-                      className="px-3 py-2 text-left align-top font-medium text-foreground"
-                    >
-                      {item.label}
-                    </th>
-                    <td className="px-3 py-2 align-top font-semibold tabular-nums text-foreground">
-                      {item.value}
-                    </td>
-                    <td className="px-3 py-2 text-right align-top">
-                      <CitationList
-                        ids={item.citations}
-                        className="justify-end"
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </div>
     </MemoSection>
   );
@@ -377,6 +333,7 @@ function MarkdownList({
   );
 }
 
+/** Court preparation in the order a hearing is prepared. */
 export function CourtPreparationSection({ memo, labels }: SectionProps) {
   const prep = memo.court_preparation;
   if (
@@ -395,8 +352,11 @@ export function CourtPreparationSection({ memo, labels }: SectionProps) {
       icon={ClipboardCheck}
     >
       <div className="grid gap-5 md:grid-cols-2">
-        {prep.checklist.length > 0 && (
-          <Checklist items={prep.checklist} label={labels.checklist} />
+        {prep.pleading_outline.length > 0 && (
+          <div className="space-y-2">
+            <FieldLabel>{labels.pleadingOutline}</FieldLabel>
+            <MarkdownList items={prep.pleading_outline} ordered />
+          </div>
         )}
         {prep.evidence.length > 0 && (
           <div className="space-y-2">
@@ -410,37 +370,64 @@ export function CourtPreparationSection({ memo, labels }: SectionProps) {
             <MarkdownList items={prep.client_questions} />
           </div>
         )}
-        {prep.pleading_outline.length > 0 && (
-          <div className="space-y-2">
-            <FieldLabel>{labels.pleadingOutline}</FieldLabel>
-            <MarkdownList items={prep.pleading_outline} ordered />
-          </div>
+        {prep.checklist.length > 0 && (
+          <Checklist items={prep.checklist} label={labels.checklist} />
         )}
       </div>
     </MemoSection>
   );
 }
 
-export function RisksSection({ memo, labels }: SectionProps) {
-  if (memo.risks.length === 0) return null;
+/** Risks of the case, then the gaps in the research itself. */
+export function RisksAndGapsSection({ memo, labels }: SectionProps) {
+  if (memo.risks.length === 0 && memo.gaps.length === 0) return null;
   return (
     <MemoSection
       id="memo-risks"
-      title={labels.risks}
+      title={labels.risksAndGaps}
       icon={AlertTriangle}
-      count={memo.risks.length}
+      count={memo.risks.length + memo.gaps.length}
     >
-      <ul className="space-y-2">
-        {memo.risks.map((risk, index) => (
-          <li key={index} className="flex gap-2.5 text-sm text-foreground/90">
-            <AlertTriangle
-              className="mt-0.5 size-4 shrink-0 text-warning"
-              aria-hidden
-            />
-            <Markdown source={risk} className="min-w-0 flex-1" />
-          </li>
-        ))}
-      </ul>
+      <div className="space-y-4">
+        {memo.risks.length > 0 && (
+          <div className="space-y-2">
+            <FieldLabel>{labels.risks}</FieldLabel>
+            <ul className="space-y-2">
+              {memo.risks.map((risk, index) => (
+                <li
+                  key={index}
+                  className="flex gap-2.5 text-sm text-foreground/90"
+                >
+                  <AlertTriangle
+                    className="mt-0.5 size-4 shrink-0 text-warning"
+                    aria-hidden
+                  />
+                  <Markdown source={risk} className="min-w-0 flex-1" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {memo.gaps.length > 0 && (
+          <div className="space-y-2">
+            <FieldLabel>{labels.gaps}</FieldLabel>
+            <ul className="space-y-2">
+              {memo.gaps.map((gap, index) => (
+                <li
+                  key={index}
+                  className="flex gap-2.5 text-sm text-foreground/90"
+                >
+                  <SearchX
+                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <Markdown source={gap} className="min-w-0 flex-1" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
     </MemoSection>
   );
 }

@@ -64,6 +64,43 @@ function CopyReferenceButton({
   );
 }
 
+/** A verbatim excerpt with whether the verifier found it in the decision. */
+function Quote({
+  text,
+  verified,
+  language,
+  labels,
+}: {
+  text: string;
+  verified: boolean;
+  language: string;
+  labels: MemoLabels;
+}) {
+  return (
+    <figure className="space-y-1.5">
+      <blockquote
+        lang={language || undefined}
+        className="border-l-2 border-primary/40 pl-3 font-serif text-sm italic leading-relaxed text-foreground/80"
+      >
+        « {text} »
+      </blockquote>
+      <figcaption className="flex flex-wrap items-center gap-2 pl-3 text-xs">
+        {verified ? (
+          <span className="inline-flex items-center gap-1 font-medium text-success">
+            <BadgeCheck className="size-3.5" aria-hidden />
+            {labels.quoteVerified}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 font-medium text-warning">
+            <ShieldAlert className="size-3.5" aria-hidden />
+            {labels.quoteUnverified}
+          </span>
+        )}
+      </figcaption>
+    </figure>
+  );
+}
+
 function DecisionCard({
   decision,
   labels,
@@ -126,27 +163,51 @@ function DecisionCard({
       )}
 
       {decision.quote && (
-        <figure className="space-y-1.5">
-          <blockquote
-            lang={decision.language || undefined}
-            className="border-l-2 border-primary/40 pl-3 font-serif text-sm italic leading-relaxed text-foreground/80"
-          >
-            « {decision.quote} »
-          </blockquote>
-          <figcaption className="flex flex-wrap items-center gap-2 pl-3 text-xs">
-            {decision.quote_verified ? (
-              <span className="inline-flex items-center gap-1 font-medium text-success">
-                <BadgeCheck className="size-3.5" aria-hidden />
-                {labels.quoteVerified}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 font-medium text-warning">
-                <ShieldAlert className="size-3.5" aria-hidden />
-                {labels.quoteUnverified}
-              </span>
-            )}
-          </figcaption>
-        </figure>
+        <Quote
+          text={decision.quote}
+          verified={decision.quote_verified}
+          language={decision.language}
+          labels={labels}
+        />
+      )}
+
+      {decision.points.length > 0 && (
+        <div className="space-y-1.5">
+          <FieldLabel>{labels.points}</FieldLabel>
+          <ul className="space-y-2.5">
+            {decision.points.map((point, index) => (
+              <li key={index} className="space-y-1 text-sm">
+                <p className="font-medium text-foreground">
+                  {point.rule}
+                  {point.pinpoint && (
+                    <span className="font-normal text-muted-foreground">
+                      {" "}
+                      ({point.pinpoint})
+                    </span>
+                  )}
+                </p>
+                {point.quote && (
+                  <Quote
+                    text={point.quote}
+                    verified={point.quote_verified}
+                    language={decision.language}
+                    labels={labels}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {decision.cited.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          <span className="font-semibold uppercase tracking-wide">
+            {labels.cited}
+          </span>
+          {labels.colon}
+          {decision.cited.join(" ; ")}
+        </p>
       )}
 
       {decision.amounts.length > 0 && (
@@ -161,6 +222,18 @@ function DecisionCard({
                 <span className="font-semibold tabular-nums">
                   {formatAmount(amount, labels)}
                 </span>
+                {amount.days !== null && (
+                  <span className="tabular-nums text-muted-foreground">
+                    {" "}
+                    · {amount.days} {labels.daysUnit}
+                  </span>
+                )}
+                {amount.basis && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {amount.basis}
+                  </span>
+                )}
                 {amount.context && (
                   <span className="text-muted-foreground">
                     {" "}

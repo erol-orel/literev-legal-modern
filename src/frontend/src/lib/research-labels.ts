@@ -1,5 +1,6 @@
 import type {
   AmountUnit,
+  ChancesRating,
   CourtLevel,
   IssueConfidence,
   ResearchPipelineStage,
@@ -65,6 +66,28 @@ export interface MemoLabels {
   coverageRead: string;
   coverageRetained: string;
   noResultsFrom: string;
+  chances: string;
+  chancesRatings: Record<ChancesRating, string>;
+  chancesNote: string;
+  nextAction: string;
+  scenarios: string;
+  scenarioIf: string;
+  scenarioThen: string;
+  amountRange: string;
+  calculation: string;
+  comparables: string;
+  columnDecision: string;
+  columnYear: string;
+  columnAmount: string;
+  columnDays: string;
+  columnDailyRate: string;
+  columnBasis: string;
+  daysUnit: string;
+  draft: string;
+  gaps: string;
+  risksAndGaps: string;
+  points: string;
+  cited: string;
   searchTrace: string;
   queries: string;
   sourcesSearched: string;
@@ -131,6 +154,32 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     coverageRead: "lues",
     coverageRetained: "retenues",
     noResultsFrom: "Aucune décision trouvée dans",
+    chances: "Chances",
+    chancesRatings: {
+      good: "bonnes",
+      uncertain: "incertaines",
+      poor: "faibles",
+    },
+    chancesNote: "Estimation fondée sur les sources citées, pas une garantie.",
+    nextAction: "Prochaine étape",
+    scenarios: "Scénarios",
+    scenarioIf: "Si",
+    scenarioThen: "Alors",
+    amountRange: "Fourchette",
+    calculation: "Calcul",
+    comparables: "Décisions comparables",
+    columnDecision: "Décision",
+    columnYear: "Année",
+    columnAmount: "Montant",
+    columnDays: "Jours",
+    columnDailyRate: "Par jour",
+    columnBasis: "Base",
+    daysUnit: "jours",
+    draft: "Projet d'acte",
+    gaps: "Lacunes",
+    risksAndGaps: "Risques et lacunes",
+    points: "Règles dégagées",
+    cited: "Décisions citées",
     searchTrace: "Traçabilité de la recherche",
     queries: "Requêtes",
     sourcesSearched: "Sources consultées",
@@ -195,6 +244,29 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     coverageRead: "gelesen",
     coverageRetained: "übernommen",
     noResultsFrom: "Keine Entscheide gefunden in",
+    chances: "Erfolgsaussichten",
+    chancesRatings: { good: "gut", uncertain: "ungewiss", poor: "gering" },
+    chancesNote:
+      "Einschätzung auf Grundlage der zitierten Quellen, keine Garantie.",
+    nextAction: "Nächster Schritt",
+    scenarios: "Szenarien",
+    scenarioIf: "Wenn",
+    scenarioThen: "Dann",
+    amountRange: "Bandbreite",
+    calculation: "Berechnung",
+    comparables: "Vergleichbare Entscheide",
+    columnDecision: "Entscheid",
+    columnYear: "Jahr",
+    columnAmount: "Betrag",
+    columnDays: "Tage",
+    columnDailyRate: "Pro Tag",
+    columnBasis: "Grundlage",
+    daysUnit: "Tage",
+    draft: "Entwurf der Eingabe",
+    gaps: "Lücken",
+    risksAndGaps: "Risiken und Lücken",
+    points: "Grundsätze",
+    cited: "Zitierte Entscheide",
     searchTrace: "Suchprotokoll",
     queries: "Suchanfragen",
     sourcesSearched: "Durchsuchte Quellen",
@@ -259,6 +331,28 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     coverageRead: "lette",
     coverageRetained: "considerate",
     noResultsFrom: "Nessuna decisione trovata in",
+    chances: "Probabilità di successo",
+    chancesRatings: { good: "buone", uncertain: "incerte", poor: "scarse" },
+    chancesNote: "Stima basata sulle fonti citate, non una garanzia.",
+    nextAction: "Prossimo passo",
+    scenarios: "Scenari",
+    scenarioIf: "Se",
+    scenarioThen: "Allora",
+    amountRange: "Forchetta",
+    calculation: "Calcolo",
+    comparables: "Decisioni comparabili",
+    columnDecision: "Decisione",
+    columnYear: "Anno",
+    columnAmount: "Importo",
+    columnDays: "Giorni",
+    columnDailyRate: "Al giorno",
+    columnBasis: "Base",
+    daysUnit: "giorni",
+    draft: "Bozza dell'atto",
+    gaps: "Lacune",
+    risksAndGaps: "Rischi e lacune",
+    points: "Principi",
+    cited: "Decisioni citate",
     searchTrace: "Traccia della ricerca",
     queries: "Ricerche",
     sourcesSearched: "Fonti consultate",
@@ -322,6 +416,28 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     coverageRead: "read",
     coverageRetained: "retained",
     noResultsFrom: "No decisions found in",
+    chances: "Chances",
+    chancesRatings: { good: "good", uncertain: "uncertain", poor: "poor" },
+    chancesNote: "An estimate based on the cited sources, not a guarantee.",
+    nextAction: "Next step",
+    scenarios: "Scenarios",
+    scenarioIf: "If",
+    scenarioThen: "Then",
+    amountRange: "Range",
+    calculation: "Calculation",
+    comparables: "Comparable decisions",
+    columnDecision: "Decision",
+    columnYear: "Year",
+    columnAmount: "Amount",
+    columnDays: "Days",
+    columnDailyRate: "Per day",
+    columnBasis: "Basis",
+    daysUnit: "days",
+    draft: "Draft outline",
+    gaps: "Gaps",
+    risksAndGaps: "Risks and gaps",
+    points: "Rules stated",
+    cited: "Cites",
     searchTrace: "Search trace",
     queries: "Queries",
     sourcesSearched: "Sources searched",

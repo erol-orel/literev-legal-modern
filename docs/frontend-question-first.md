@@ -125,19 +125,30 @@ redirect land on it. It follows the same three states.
 | `/research/<id>/`           | `pages/research-detail-page.tsx` | While running, a six-step stepper (planning → verifying) over memo-shaped skeletons, polled every ~2 s; when done, the memo; when failed, the error with retry and "edit the question".                      |
 | `/decision/<source>/<key>/` | `pages/decision-page.tsx`        | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, and an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it). |
 
-The memo (`components/research/memo-view.tsx`) reads top-down: short answer
-(with a verified-citations summary), facts and facts to establish, issues
-(analysis, conclusion, confidence), legal bases (article text collapsible,
-Fedlex link), case law grouped federal / cantonal / international (holding,
-relevance, pinpoint, quote marked verified or not, amounts, open in the decision
-viewer), amounts, arguments for and against, procedure and deadlines, court
-preparation (a checklist to tick), risks, the verification panel and the
-collapsed search trace. Section headings follow the memo language (fr/de/it,
-English otherwise); the app chrome stays English. `[L1]` / `[S1]` markers become
-chips that name the source in a tooltip and scroll to and highlight the cited
-item. The Markdown fields are parsed by `lib/markdown.ts` into a small syntax
-tree rendered as React elements — never as HTML — so model output cannot inject
-markup. Actions: copy as text, Word export, print (chrome hidden, collapsed
-parts expanded), a follow-up question (linked through `parent`, with the memo's
+The memo (`components/research/memo-view.tsx`) reads in the order a lawyer works
+on a Monday morning: the bottom line (short answer, the chances — a neutral
+three-step gauge with its reason and a note that it is an estimate, never a
+guarantee — and the next step with its deadline, plus a verified-citations
+summary), scenarios as separate "if … then …" cards with their amount range, the
+facts to establish, the calculation (amounts with days and legal basis, and the
+engine's table of comparable awards, sortable by year, amount, days or daily
+rate, each row linking to its decision), the analysis by issue, arguments for
+and against, procedure and deadlines, court preparation (pleading outline,
+evidence, client questions, a checklist to tick), the draft outline (numbered,
+one-click copy), legal bases (article text collapsible, Fedlex link), case law
+grouped federal / cantonal / international (holding, relevance, pinpoint, the
+rules each decision states, quotes marked verified or not, the leading decisions
+it cites as plain text, amounts, open in the decision viewer), risks and gaps,
+the verification panel (which says when no report exists and never shows 0/0 as
+verified) and the collapsed search trace with coverage per court level. Every
+section after the bottom line is optional. Section headings follow the memo
+language (fr/de/it, English otherwise); the app chrome stays English. `[L1]` /
+`[S1]` markers become chips that name the source in a tooltip, scroll to and
+highlight the cited item, and offer a "back to the text" button. The Markdown
+fields are parsed by `lib/markdown.ts` into a small, bounded syntax tree
+rendered as React elements — never as HTML — so model output cannot inject
+markup, and only http(s) URLs reach a link. Actions: copy as text (same order),
+Word export, print (chrome hidden, collapsed parts expanded, citations and dates
+spelled out), a follow-up question (linked through `parent`, with the memo's
 suggested questions as one-click chips) and "open as project", which opens
 `/search/?q=<question>`.

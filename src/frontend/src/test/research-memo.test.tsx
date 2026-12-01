@@ -75,22 +75,33 @@ describe("MemoView", () => {
     const headings = screen
       .getAllByRole("heading", { level: 2 })
       .map((heading) => heading.textContent);
+    // A lawyer's Monday morning: bottom line, scenarios, facts to establish,
+    // the calculation, the analysis, … then the sources and the checks.
     expect(headings).toEqual([
+      "Scénarios",
       "Faits",
+      "Calcul",
       "Questions juridiques",
-      "Bases légales",
-      "Jurisprudence",
-      "Montants",
       "Arguments",
       "Procédure et délais",
       "Préparation de l'audience",
-      "Risques",
+      "Projet d'acte",
+      "Bases légales",
+      "Jurisprudence",
+      "Risques et lacunes",
       "Vérification",
       "Traçabilité de la recherche",
     ]);
     const answer = screen.getByRole("region", { name: "Réponse courte" });
     expect(within(answer).getByText("acquittement")).toBeInTheDocument();
     expect(within(answer).getByText(/CHF 200 par jour/)).toBeInTheDocument();
+    // The table of contents follows the same order.
+    const toc = screen.getByRole("navigation", { name: "Memo sections" });
+    expect(
+      within(toc)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Réponse courte", ...headings]);
   });
 
   it("shows each issue with its analysis, conclusion and confidence", () => {
@@ -119,11 +130,11 @@ describe("MemoView", () => {
       .getAllByRole("heading", { level: 3 })
       .map((heading) => heading.textContent);
     expect(groups).toEqual([
-      "Jurisprudence fédérale1",
+      "Jurisprudence fédérale2",
       "Jurisprudence cantonale1",
       "Jurisprudence internationale1",
     ]);
-    expect(within(caseLaw).getByText("Extrait vérifié")).toBeInTheDocument();
+    expect(within(caseLaw).getAllByText("Extrait vérifié")).toHaveLength(4);
     expect(
       within(caseLaw).getByText("Extrait non vérifié"),
     ).toBeInTheDocument();
@@ -149,7 +160,7 @@ describe("MemoView", () => {
     renderMemo();
 
     const answer = screen.getByRole("region", { name: "Réponse courte" });
-    const chip = within(answer).getByRole("button", {
+    const [chip] = within(answer).getAllByRole("button", {
       name: "6B_1234/2020 — Tribunal fédéral, 1 mars 2021 (S1)",
     });
     fireEvent.click(chip);
@@ -172,7 +183,7 @@ describe("MemoView", () => {
     await user.hover(chip);
     expect(
       await screen.findByRole("tooltip", {
-        name: "Art. 429 al. 1 let. c CPP — Prétentions",
+        name: "Art. 429 al. 1 CPP — Prétentions",
       }),
     ).toBeInTheDocument();
   });
@@ -180,6 +191,7 @@ describe("MemoView", () => {
   it("renders a citation the memo does not contain as an inert marker", () => {
     renderMemo({
       ...researchMemoFixture,
+      assessment: null,
       short_answer: "Voir [S9].",
     });
     const answer = screen.getByRole("region", { name: "Réponse courte" });
@@ -203,7 +215,7 @@ describe("MemoView", () => {
         paragraphs: [
           {
             number: "2",
-            text: "En cas de détention provisoire […], le prévenu a droit à une indemnité",
+            text: "En cas de détention provisoire et de détention pour des motifs de sûreté, le prévenu a droit à une indemnité",
             letters: [],
           },
         ],
@@ -223,12 +235,12 @@ describe("MemoView", () => {
     expect(l1Toggle).toHaveAttribute("aria-expanded", "true");
     expect(fetch).not.toHaveBeenCalled();
 
-    const l3 = document.getElementById("memo-ref-L3") as HTMLElement;
+    const l4 = document.getElementById("memo-ref-L4") as HTMLElement;
     await user.click(
-      within(l3).getByRole("button", { name: "Show article text" }),
+      within(l4).getByRole("button", { name: "Show article text" }),
     );
     expect(
-      await within(l3).findByText(/le prévenu a droit à une indemnité/),
+      await within(l4).findByText(/le prévenu a droit à une indemnité/),
     ).toBeVisible();
     expect(fetchCalls(fetch)).toEqual([
       "GET /api/project/statutes/CPP/431/?lang=fr",
@@ -244,11 +256,11 @@ describe("MemoView", () => {
   it("summarizes the verification and lists unsupported statements and warnings", () => {
     renderMemo();
     const panel = screen.getByRole("region", { name: "Vérification" });
-    expect(within(panel).getByText("14/14")).toBeInTheDocument();
-    expect(within(panel).getByText("1/2")).toBeInTheDocument();
+    expect(within(panel).getByText("21/21")).toBeInTheDocument();
+    expect(within(panel).getByText("4/5")).toBeInTheDocument();
     expect(
       within(panel).getByText(
-        /Les tribunaux genevois accordent souvent davantage/,
+        /La pratique genevoise tend vers le bas de la fourchette/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -261,7 +273,7 @@ describe("MemoView", () => {
     ).not.toBeInTheDocument();
     // The hero links to the panel with a warning tone when anything is unverified.
     expect(
-      screen.getByRole("link", { name: /Références vérifiées 14\/14/ }),
+      screen.getByRole("link", { name: /Références vérifiées 21\/21/ }),
     ).toHaveClass("text-warning");
   });
 
@@ -339,14 +351,50 @@ describe("memoToText", () => {
     );
     expect(text).toContain(`Question : ${FIXTURE_QUESTION}`);
     expect(text).toContain("RÉPONSE COURTE");
-    expect(text).toContain("[Art. 429 al. 1 let. c CPP]");
+    expect(text).toContain("[Art. 429 al. 1 CPP]");
     expect(text).toContain("[6B_1234/2020]");
     expect(text).not.toContain("**");
     expect(text).toContain("JURISPRUDENCE\n\nJurisprudence fédérale");
     expect(text).toContain(
-      "« l'exercice de la prostitution constitue une activité licite » (Extrait non vérifié)",
+      "« le droit à réparation suppose une détention contraire à l'article 5 » (Extrait non vérifié)",
     );
-    expect(text).toContain("Références vérifiées : 14/14");
+    expect(text).toContain("Références vérifiées : 21/21");
+    // Same order as on screen.
+    const order = [
+      "RÉPONSE COURTE",
+      "SCÉNARIOS",
+      "FAITS",
+      "CALCUL",
+      "QUESTIONS JURIDIQUES",
+      "ARGUMENTS",
+      "PROCÉDURE ET DÉLAIS",
+      "PRÉPARATION DE L'AUDIENCE",
+      "PROJET D'ACTE",
+      "BASES LÉGALES",
+      "JURISPRUDENCE",
+      "RISQUES ET LACUNES",
+      "VÉRIFICATION",
+    ].map((heading) => text.indexOf(`${heading}\n\n`));
+    expect(order.every((position) => position >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // New sections.
+    expect(text).toContain("Chances : bonnes");
+    expect(text).toContain(
+      "(Estimation fondée sur les sources citées, pas une garantie.)",
+    );
+    expect(text).toContain(
+      "Prochaine étape : Chiffrer et justifier les prétentions [Art. 429 al. 2 CPP]",
+    );
+    expect(text).toContain("A. Si Acquittement ou classement");
+    expect(text).toContain(
+      "Fourchette : CHF 13'700 – 27'400 (137 jours à CHF 100–200)",
+    );
+    expect(text).toContain("Décisions comparables");
+    expect(text).toContain("par jour CHF 100");
+    expect(text).toContain("Requête en indemnisation (art. 429 CPP)\n1. Faits");
+    expect(text).toContain("[6B_1234/2020; AARP/567/2021]");
+    expect(text).toContain("Lacunes\n- Aucune décision vaudoise");
+    expect(text).toContain("Décisions citées : ATF 143 IV 339");
   });
 });
 
@@ -455,14 +503,14 @@ describe("MemoView verification and links", () => {
     renderMemo();
     const answer = screen.getByRole("region", { name: "Réponse courte" });
     const [chip] = within(answer).getAllByRole("button", { name: /Art\. 429/ });
-    expect(chip).toHaveTextContent("[Art. 429 al. 1 let. c CPP]");
+    expect(chip).toHaveTextContent("[Art. 429 al. 1 CPP]");
   });
 
   it("offers a way back to the text after following a citation", async () => {
     const user = userEvent.setup();
     renderMemo();
     const answer = screen.getByRole("region", { name: "Réponse courte" });
-    const chip = within(answer).getByRole("button", { name: /\(S1\)$/ });
+    const [chip] = within(answer).getAllByRole("button", { name: /\(S1\)$/ });
     await user.click(chip);
     await user.click(screen.getByRole("button", { name: "Back to the text" }));
     expect(chip).toHaveFocus();
@@ -489,5 +537,217 @@ describe("MemoView verification and links", () => {
     expect(
       label.parentElement?.querySelector("button[data-citation='S1']"),
     ).not.toBeNull();
+  });
+});
+
+describe("MemoView bottom line and new sections", () => {
+  it("puts the chances (as an estimate) and the next step in the hero", () => {
+    renderMemo();
+    const hero = screen.getByRole("region", { name: "Réponse courte" });
+    expect(within(hero).getByText("Chances")).toBeInTheDocument();
+    expect(within(hero).getByText("bonnes")).toBeInTheDocument();
+    expect(
+      within(hero).getByText(
+        "Estimation fondée sur les sources citées, pas une garantie.",
+      ),
+    ).toBeInTheDocument();
+    // Neutral colours only: never a green "win" or a red "loss".
+    const chances = within(hero)
+      .getByText("bonnes")
+      .closest("div") as HTMLElement;
+    expect(chances.innerHTML).not.toMatch(
+      /text-success|text-destructive|bg-success|bg-destructive/,
+    );
+
+    expect(within(hero).getByText("Prochaine étape")).toBeInTheDocument();
+    expect(
+      within(hero).getByText("Chiffrer et justifier les prétentions"),
+    ).toBeInTheDocument();
+    expect(
+      within(hero).getByText(/Dans le délai que fixe l'autorité pénale/),
+    ).toBeInTheDocument();
+    expect(
+      within(hero).getAllByRole("button", { name: /Art\. 429 al\. 2 CPP/ })
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("shows each scenario as a separate if/then card with its range", () => {
+    renderMemo();
+    const section = screen.getByRole("region", { name: /^Scénarios/ });
+    const cards = within(section).getAllByRole("listitem");
+    expect(cards).toHaveLength(3);
+    expect(
+      within(cards[0]).getByRole("heading", {
+        name: "Si Acquittement ou classement",
+      }),
+    ).toBeInTheDocument();
+    expect(within(cards[0]).getByText(/Alors/)).toBeInTheDocument();
+    expect(
+      within(cards[0]).getByText(
+        "CHF 13'700 – 27'400 (137 jours à CHF 100–200)",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(cards[1]).getByText("CHF 0 (jours imputés)"),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the facts to establish first", () => {
+    renderMemo();
+    const facts = screen.getByRole("region", { name: "Faits" });
+    const text = facts.textContent ?? "";
+    expect(text.indexOf("Faits à établir")).toBeLessThan(
+      text.indexOf("La cliente, qui exerce la prostitution"),
+    );
+  });
+
+  it("shows the calculation with days, basis and sortable comparables", async () => {
+    const user = userEvent.setup();
+    renderMemo();
+    const calc = screen.getByRole("region", { name: "Calcul" });
+    expect(within(calc).getByText("137 jours")).toBeInTheDocument();
+    expect(within(calc).getByText("art. 73 al. 1 CO")).toBeInTheDocument();
+
+    const table = within(calc).getByRole("table", {
+      name: "Décisions comparables",
+    });
+    const firstColumn = () =>
+      within(table)
+        .getAllByRole("rowheader")
+        .map((cell) => cell.textContent ?? "");
+    expect(firstColumn()[0]).toMatch(/^6B_1234\/2020/);
+
+    const perDay = within(table).getByRole("button", { name: "Par jour" });
+    await user.click(perDay);
+    expect(perDay.closest("th")).toHaveAttribute("aria-sort", "descending");
+    expect(firstColumn().map((text) => text.slice(0, 12))).toEqual([
+      "6B_1234/2020",
+      "AARP/567/202",
+      "CEDH, X c. S",
+    ]);
+    await user.click(perDay);
+    expect(perDay.closest("th")).toHaveAttribute("aria-sort", "ascending");
+    // Ascending: CHF 100 before CHF 200; a missing daily rate stays last.
+    expect(firstColumn().map((text) => text.slice(0, 12))).toEqual([
+      "AARP/567/202",
+      "6B_1234/2020",
+      "CEDH, X c. S",
+    ]);
+
+    const link = within(table).getByRole("link", { name: "AARP/567/2021" });
+    expect(link).toHaveAttribute(
+      "href",
+      "/decision/chambre_penale/FIXTURE_AARP_567_2021/",
+    );
+    expect(within(table).getAllByText("—").length).toBeGreaterThan(0);
+  });
+
+  it("numbers the draft outline and copies it as text", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    renderMemo();
+    const draft = screen.getByRole("region", { name: "Projet d'acte" });
+    expect(
+      within(draft).getByText("Requête en indemnisation (art. 429 CPP)"),
+    ).toBeInTheDocument();
+    expect(within(draft).getAllByRole("listitem")).toHaveLength(5);
+    await user.click(
+      within(draft).getByRole("button", { name: /Copy outline/ }),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "Requête en indemnisation (art. 429 CPP)\n1. Faits : arrestation",
+      ),
+    );
+    expect(writeText.mock.calls[0][0]).toContain(
+      "2. Tort moral : CHF 200 par jour, subsidiairement CHF 100 par jour [6B_1234/2020] [AARP/567/2021]",
+    );
+  });
+
+  it("lists the rules a decision states and the decisions it cites", () => {
+    renderMemo();
+    const s1 = document.getElementById("memo-ref-S1") as HTMLElement;
+    expect(within(s1).getByText("Règles dégagées")).toBeInTheDocument();
+    expect(
+      within(s1).getByText(
+        /Taux journalier réduit pour une détention de plusieurs mois/,
+      ),
+    ).toBeInTheDocument();
+    expect(within(s1).getByText(/ATF 143 IV 339/)).toBeInTheDocument();
+    // Cited decisions are plain text, not links.
+    expect(
+      within(s1).queryByRole("link", { name: /ATF 143 IV 339/ }),
+    ).toBeNull();
+    expect(within(s1).getByText(/· 22 jours/)).toBeInTheDocument();
+  });
+
+  it("shows risks and gaps together", () => {
+    renderMemo();
+    const section = screen.getByRole("region", { name: "Risques et lacunes" });
+    expect(within(section).getByText("Lacunes")).toBeInTheDocument();
+    expect(
+      within(section).getByText(
+        "Aucune décision vaudoise pertinente n'a été trouvée.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("renders a memo without any of the optional keys", async () => {
+    const { normalizeMemo } = await import("@/api/research");
+    const memo = normalizeMemo({
+      ...researchMemoFixture,
+      assessment: undefined,
+      draft: undefined,
+      gaps: undefined,
+      amounts: { ...researchMemoFixture.amounts, comparables: undefined },
+      case_law: researchMemoFixture.case_law.map((decision) => ({
+        ...decision,
+        points: undefined,
+        cited: undefined,
+      })),
+    });
+    renderMemo(memo);
+    const headings = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(headings).not.toContain("Scénarios");
+    expect(headings).not.toContain("Projet d'acte");
+    expect(headings).toContain("Calcul");
+    expect(headings).toContain("Risques et lacunes");
+    expect(screen.queryByText("Chances")).not.toBeInTheDocument();
+    expect(screen.queryByText("Prochaine étape")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", { name: "Décisions comparables" }),
+    ).toBeNull();
+    expect(screen.queryByText("Règles dégagées")).toBeNull();
+  });
+
+  it("labels the new sections in German, Italian and English", () => {
+    for (const [language, expected] of [
+      [
+        "de",
+        [
+          "Szenarien",
+          "Berechnung",
+          "Entwurf der Eingabe",
+          "Risiken und Lücken",
+        ],
+      ],
+      ["it", ["Scenari", "Calcolo", "Bozza dell'atto", "Rischi e lacune"]],
+      ["en", ["Scenarios", "Calculation", "Draft outline", "Risks and gaps"]],
+    ] as const) {
+      const { unmount } = renderMemo({ ...researchMemoFixture, language });
+      for (const heading of expected) {
+        expect(
+          screen.getByRole("heading", { level: 2, name: heading }),
+        ).toBeInTheDocument();
+      }
+      unmount();
+    }
   });
 });
