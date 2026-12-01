@@ -12,7 +12,10 @@
   recorded bytes;
 - ``001-87911_kw_commission_scan_fre.pdf``: the first three pages of that
   decision's ``/app/conversion/pdf/`` rendition with the page images removed
-  and the OCR text layer kept.
+  and the OCR text layer kept;
+- ``001-82146_tilde_scan_eng.pdf``: the first page of the PDF rendition of a
+  scan whose text layer has no Unicode map (it extracts as runs of ``~``),
+  recorded 2026-12-01, page image removed.
 
 Helpers are exposed as fixtures rather than imported, so the suite runs both
 on its own and under the repository's ``--import-mode=importlib``.

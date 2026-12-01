@@ -9,6 +9,7 @@ import pytest
 from lr_echr.query import (
     SELECT_COLUMNS,
     HudocQuery,
+    build_itemid_query,
     build_params,
     build_query,
 )
@@ -19,11 +20,12 @@ BASE = (
 )
 
 
-def test_default_query_targets_swiss_judgments_and_decisions() -> None:
+def test_default_query_targets_swiss_judgments_decisions_and_reports() -> None:
     assert build_query(HudocQuery()) == (
         f'{BASE} AND ((respondent="CHE")) AND '
         '((documentcollectionid2="JUDGMENTS") OR '
-        '(documentcollectionid2="DECISIONS")) AND '
+        '(documentcollectionid2="DECISIONS") OR '
+        '(documentcollectionid2="REPORTS")) AND '
         '((languageisocode="FRE") OR (languageisocode="ENG"))'
     )
 
@@ -90,7 +92,7 @@ def test_select_columns_cover_the_mapped_metadata() -> None:
         ({"respondents": ('CHE") OR (respondent="ITA',)}, "respondent"),
         ({"collections": ("JUDGEMENTS",)}, "collection"),
         ({"collections": ()}, "collection"),
-        ({"languages": ("GER",)}, "language"),
+        ({"languages": ("RUS",)}, "language"),
         ({"languages": ()}, "language"),
         ({"articles": ("5 § 5",)}, "article"),
         ({"articles": ('5") OR ("1',)}, "article"),
@@ -113,3 +115,21 @@ def test_invalid_filters_are_rejected(
 @pytest.mark.parametrize("article", ["5", "5-5", "5-1-c", "P1-1", "P7-4-1"])
 def test_hudoc_article_codes_are_accepted(article: str) -> None:
     assert HudocQuery(articles=(article,)).articles == (article,)
+
+
+def test_itemid_query() -> None:
+    assert build_itemid_query(["001-231077", "001-177720"]) == (
+        'contentsitename:ECHR AND ((itemid="001-231077") OR '
+        '(itemid="001-177720"))'
+    )
+
+
+@pytest.mark.parametrize("itemid", ["", "231077", '001-1") OR ("x', "abc"])
+def test_itemid_query_rejects_other_values(itemid: str) -> None:
+    with pytest.raises(ValueError, match="itemid"):
+        build_itemid_query([itemid])
+
+
+def test_translations_can_be_requested() -> None:
+    query = build_query(HudocQuery(languages=("GER", "ITA")))
+    assert '((languageisocode="GER") OR (languageisocode="ITA"))' in query

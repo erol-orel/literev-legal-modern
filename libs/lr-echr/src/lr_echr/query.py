@@ -23,6 +23,7 @@ import datetime
 import re
 
 from dataclasses import dataclass
+from typing import Sequence
 
 HUDOC_RESULTS_URL = "https://hudoc.echr.coe.int/app/query/results"
 HUDOC_TEXT_URL = "https://hudoc.echr.coe.int/app/conversion/docx/html/body"
@@ -30,13 +31,24 @@ HUDOC_TEXT_URL = "https://hudoc.echr.coe.int/app/conversion/docx/html/body"
 HUDOC_PDF_URL = "https://hudoc.echr.coe.int/app/conversion/pdf/"
 
 # HUDOC language codes this package maps, and the app's language codes.
-LANGUAGE_CODES: dict[str, str] = {"FRE": "fr", "ENG": "en"}
+# French and English are the Court's official languages; German and Italian
+# documents are third-party translations or summaries.
+LANGUAGE_CODES: dict[str, str] = {
+    "FRE": "fr",
+    "ENG": "en",
+    "GER": "de",
+    "ITA": "it",
+}
+OFFICIAL_LANGUAGES: frozenset[str] = frozenset({"fr", "en"})
 
 # Collections and formations accepted as ``documentcollectionid2`` filters.
+# ``REPORTS`` holds the former Commission's reports on the merits (Article 31
+# of the Convention before 1998).
 COLLECTIONS: frozenset[str] = frozenset(
     {
         "JUDGMENTS",
         "DECISIONS",
+        "REPORTS",
         "GRANDCHAMBER",
         "CHAMBER",
         "COMMITTEE",
@@ -45,6 +57,7 @@ COLLECTIONS: frozenset[str] = frozenset(
         "DECCOMMISSION",
     }
 )
+DEFAULT_COLLECTIONS: tuple[str, ...] = ("JUDGMENTS", "DECISIONS", "REPORTS")
 
 # Metadata columns requested for every record (see ``records.HudocRecord``).
 SELECT_COLUMNS: tuple[str, ...] = (
@@ -65,6 +78,8 @@ SELECT_COLUMNS: tuple[str, ...] = (
     "ecli",
     "separateopinion",
     "isplaceholder",
+    "publishedby",
+    "extractedappno",
 )
 
 # Newest first, ties broken by the unique itemid. Sorting on kpdate alone is
@@ -72,14 +87,15 @@ SELECT_COLUMNS: tuple[str, ...] = (
 # another was never returned (live check, November 2026).
 DEFAULT_SORT = "kpdate Descending,itemid Ascending"
 
-# Excludes press releases and the legacy Commission report collections, as the
-# HUDOC web interface does.
+# Excludes press releases and legacy statements of facts (HECOMOLD/HFCOMOLD),
+# as the HUDOC web interface does.
 _BASE_CLAUSE = (
     "contentsitename:ECHR AND "
     "(NOT (doctype=PR OR doctype=HFCOMOLD OR doctype=HECOMOLD))"
 )
 _RESPONDENT_RE = re.compile(r"^[A-Z]{3}$")
 _ARTICLE_RE = re.compile(r"^(?:P\d+-)?\d+(?:-[0-9a-z]+)*$")
+_ITEMID_RE = re.compile(r"^\d{3}-\d+(?:-\d+)*$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,9 +109,11 @@ class HudocQuery:
     collections
         Collections or formations to include (any of :data:`COLLECTIONS`).
         ``JUDGMENTS`` and ``DECISIONS`` cover every formation; Commission
-        decisions (before November 1998) are part of ``DECISIONS``.
+        decisions (before November 1998) are part of ``DECISIONS`` and its
+        reports on the merits form ``REPORTS``.
     languages
-        HUDOC language codes (keys of :data:`LANGUAGE_CODES`).
+        HUDOC language codes (keys of :data:`LANGUAGE_CODES`); ``GER`` and
+        ``ITA`` select unofficial translations and summaries.
     since, until
         Inclusive bounds on the judgment / decision date.
     articles
@@ -104,7 +122,7 @@ class HudocQuery:
     """
 
     respondents: tuple[str, ...] = ("CHE",)
-    collections: tuple[str, ...] = ("JUDGMENTS", "DECISIONS")
+    collections: tuple[str, ...] = DEFAULT_COLLECTIONS
     languages: tuple[str, ...] = ("FRE", "ENG")
     since: datetime.date | None = None
     until: datetime.date | None = None
@@ -188,6 +206,7 @@ def build_params(
     start: int = 0,
     length: int = 500,
     sort: str = DEFAULT_SORT,
+    select: Sequence[str] = SELECT_COLUMNS,
 ) -> dict[str, str]:
     """Return the request parameters for one page of results.
 
@@ -201,6 +220,8 @@ def build_params(
         Number of rows in the page.
     sort
         HUDOC sort expression; the endpoint requires one.
+    select
+        Columns to return.
 
     Returns
     -------
@@ -209,8 +230,32 @@ def build_params(
     """
     return {
         "query": build_query(query),
-        "select": ",".join(SELECT_COLUMNS),
+        "select": ",".join(select),
         "sort": sort,
         "start": str(start),
         "length": str(length),
     }
+
+
+def build_itemid_query(itemids: Sequence[str]) -> str:
+    """Return a HUDOC query selecting documents by ``itemid``.
+
+    Parameters
+    ----------
+    itemids
+        HUDOC document ids (``001-253455``).
+
+    Returns
+    -------
+    str
+        ``contentsitename:ECHR AND ((itemid="...") OR ...)``.
+
+    Raises
+    ------
+    ValueError
+        When an id is not a HUDOC id.
+    """
+    for itemid in itemids:
+        if not _ITEMID_RE.match(itemid):
+            raise ValueError(f"Invalid HUDOC itemid {itemid!r}.")
+    return "contentsitename:ECHR AND " + _or_clause("itemid", tuple(itemids))

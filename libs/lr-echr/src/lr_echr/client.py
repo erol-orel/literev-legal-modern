@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import datetime
+import email.utils
 import logging
 import time
 
 from dataclasses import dataclass
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, Sequence
 
 import requests
 
 from lr_echr.query import (
+    DEFAULT_SORT,
     HUDOC_PDF_URL,
     HUDOC_RESULTS_URL,
     HUDOC_TEXT_URL,
+    SELECT_COLUMNS,
     HudocQuery,
+    build_itemid_query,
     build_params,
 )
 from lr_echr.records import HudocRecord
@@ -25,12 +30,37 @@ logger = logging.getLogger(__name__)
 USER_AGENT = "lr-echr (HUDOC importer; +https://hudoc.echr.coe.int)"
 # Statuses worth retrying: rate limiting, server and Cloudflare edge errors.
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504, 520, 521, 522, 524})
+# Statuses with which HUDOC (or Cloudflare in front of it) refuses service;
+# retrying at once does not help.
+BLOCKED_STATUSES = frozenset({403})
 MAX_PAGE_SIZE = 1000
 _MAX_BACKOFF_S = 120.0
+_IDS_PER_QUERY = 50
 
 
 class HudocError(RuntimeError):
     """HUDOC could not be reached or answered with an unusable response."""
+
+
+class HudocUnavailable(HudocError):
+    """HUDOC keeps refusing requests: stop rather than try every document."""
+
+
+def _retry_after_seconds(value: str) -> float | None:
+    """Parse a ``Retry-After`` header (seconds or HTTP date)."""
+    value = value.strip()
+    if not value:
+        return None
+    if value.isdigit():
+        return float(value)
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    return max(0.0, (when - now).total_seconds())
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,10 +74,15 @@ class DocumentText:
     ocr
         Whether the text is the OCR layer of a scanned document (it may then
         contain recognition errors).
+    unreadable_scan
+        Whether HUDOC has the document only as a scan without a usable text
+        layer (page images, or glyphs without a Unicode map): it will not
+        have text unless someone runs OCR on it.
     """
 
     text: str
     ocr: bool = False
+    unreadable_scan: bool = False
 
 
 class HudocClient:
@@ -55,8 +90,13 @@ class HudocClient:
 
     Requests are spaced by at least ``min_interval`` seconds. Connection
     errors, timeouts and the statuses in :data:`RETRY_STATUSES` are retried up
-    to ``max_retries`` times with exponential backoff (honouring
-    ``Retry-After``); anything else raises :class:`HudocError`.
+    to ``max_retries`` times with exponential backoff, honouring
+    ``Retry-After`` up to ``max_retry_after`` seconds. When HUDOC keeps
+    refusing (``max_consecutive_failures`` requests in a row end in a
+    retryable error or a :data:`BLOCKED_STATUSES` answer), or asks to wait
+    longer than ``max_retry_after``, :class:`HudocUnavailable` is raised so
+    the caller stops instead of trying every remaining document; from then
+    on the client sends no request at all (every call raises it again).
 
     Parameters
     ----------
@@ -70,6 +110,10 @@ class HudocClient:
         Base delay of the exponential backoff, in seconds.
     timeout
         ``(connect, read)`` timeout per request, in seconds.
+    max_consecutive_failures
+        Failed requests in a row after which HUDOC counts as unavailable.
+    max_retry_after
+        Longest ``Retry-After`` wait honoured, in seconds.
     results_url, text_url, pdf_url
         HUDOC search, HTML body and PDF endpoints.
     sleep, clock
@@ -84,6 +128,8 @@ class HudocClient:
         max_retries: int = 4,
         backoff: float = 2.0,
         timeout: tuple[float, float] = (10.0, 120.0),
+        max_consecutive_failures: int = 5,
+        max_retry_after: float = 600.0,
         results_url: str = HUDOC_RESULTS_URL,
         text_url: str = HUDOC_TEXT_URL,
         pdf_url: str = HUDOC_PDF_URL,
@@ -99,6 +145,11 @@ class HudocClient:
         self.max_retries = max(0, max_retries)
         self.backoff = max(0.0, backoff)
         self.timeout = timeout
+        self.max_consecutive_failures = max(1, max_consecutive_failures)
+        self.max_retry_after = max(0.0, max_retry_after)
+        self.consecutive_failures = 0
+        # Why HUDOC counts as unavailable; set once, never cleared.
+        self.unavailable = ""
         self.results_url = results_url
         self.text_url = text_url
         self.pdf_url = pdf_url
@@ -115,14 +166,37 @@ class HudocClient:
                 self._sleep(wait)
         self._last_request = self._clock()
 
+    def _give_up(self, reason: str) -> HudocUnavailable:
+        """Open the circuit: this and every later request fails at once."""
+        self.unavailable = reason
+        return HudocUnavailable(reason)
+
     def _retry_delay(
         self, attempt: int, response: requests.Response | None
     ) -> float:
         if response is not None:
-            retry_after = response.headers.get("Retry-After", "")
-            if retry_after.strip().isdigit():
-                return min(float(retry_after), _MAX_BACKOFF_S)
+            retry_after = _retry_after_seconds(
+                response.headers.get("Retry-After", "")
+            )
+            if retry_after is not None:
+                if retry_after > self.max_retry_after:
+                    raise self._give_up(
+                        f"HUDOC asks to wait {retry_after:.0f} s before the "
+                        "next request (HTTP "
+                        f"{response.status_code}); stopping. Try again "
+                        "later."
+                    )
+                return retry_after
         return min(self.backoff * (2**attempt), _MAX_BACKOFF_S)
+
+    def _record_failure(self, reason: str) -> None:
+        self.consecutive_failures += 1
+        if self.consecutive_failures >= self.max_consecutive_failures:
+            raise self._give_up(
+                f"HUDOC refused {self.consecutive_failures} requests in a "
+                f"row (last: {reason}); stopping. Try again later or with a "
+                "larger --min-interval."
+            )
 
     def get(self, url: str, params: dict[str, str]) -> requests.Response:
         """Send a throttled ``GET`` and retry transient failures.
@@ -137,13 +211,19 @@ class HudocClient:
         Returns
         -------
         requests.Response
-            The first response whose status is not retryable.
+            The first response whose status is not retryable (a
+            :data:`BLOCKED_STATUSES` answer included).
 
         Raises
         ------
         HudocError
             When every attempt failed with a retryable error.
+        HudocUnavailable
+            When HUDOC keeps refusing requests or asks to wait too long, and
+            for every request after that (no request is sent).
         """
+        if self.unavailable:
+            raise HudocUnavailable(self.unavailable)
         last_error = ""
         for attempt in range(self.max_retries + 1):
             self._throttle()
@@ -155,7 +235,11 @@ class HudocClient:
             except (requests.ConnectionError, requests.Timeout) as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
             else:
+                if response.status_code in BLOCKED_STATUSES:
+                    self._record_failure(f"HTTP {response.status_code}")
+                    return response
                 if response.status_code not in RETRY_STATUSES:
+                    self.consecutive_failures = 0
                     return response
                 last_error = f"HTTP {response.status_code}"
             if attempt < self.max_retries:
@@ -169,6 +253,7 @@ class HudocClient:
                     self.max_retries,
                 )
                 self._sleep(delay)
+        self._record_failure(last_error)
         raise HudocError(
             f"HUDOC request to {url} failed after "
             f"{self.max_retries + 1} attempts: {last_error}"
@@ -177,7 +262,12 @@ class HudocClient:
     # -- search ----------------------------------------------------------
 
     def search_page(
-        self, query: HudocQuery, *, start: int, length: int
+        self,
+        query: HudocQuery,
+        *,
+        start: int,
+        length: int,
+        select: Sequence[str] = SELECT_COLUMNS,
     ) -> tuple[int, list[dict[str, Any]]]:
         """Return ``(resultcount, rows)`` for one page of results.
 
@@ -189,6 +279,8 @@ class HudocClient:
             Zero-based offset of the first row.
         length
             Page size (at most :data:`MAX_PAGE_SIZE`).
+        select
+            Columns to return.
 
         Returns
         -------
@@ -200,10 +292,14 @@ class HudocClient:
         HudocError
             On a non-200 answer or a payload without ``results``.
         """
-        response = self.get(
-            self.results_url,
-            build_params(query, start=start, length=length),
+        return self._results(
+            build_params(query, start=start, length=length, select=select)
         )
+
+    def _results(
+        self, params: dict[str, str]
+    ) -> tuple[int, list[dict[str, Any]]]:
+        response = self.get(self.results_url, params)
         if response.status_code != 200:
             raise HudocError(
                 f"HUDOC search answered HTTP {response.status_code}"
@@ -232,6 +328,78 @@ class HudocClient:
         """Return the number of documents matching ``query``."""
         total, _rows = self.search_page(query, start=0, length=1)
         return total
+
+    def list_itemids(self, query: HudocQuery) -> set[str]:
+        """Return the ids of every document matching ``query``.
+
+        Cheap (one request per 1,000 documents): used after an import to
+        check that paging returned every document HUDOC holds.
+
+        Parameters
+        ----------
+        query
+            Filters to apply.
+
+        Returns
+        -------
+        set[str]
+            HUDOC ``itemid`` values.
+        """
+        itemids: set[str] = set()
+        start = 0
+        total: int | None = None
+        while total is None or start < total:
+            total, rows = self.search_page(
+                query, start=start, length=MAX_PAGE_SIZE, select=("itemid",)
+            )
+            if not rows:
+                break
+            start += len(rows)
+            itemids.update(
+                str(row["itemid"]) for row in rows if row.get("itemid")
+            )
+        return itemids
+
+    def iter_records_by_ids(
+        self, itemids: Sequence[str]
+    ) -> Iterator[HudocRecord]:
+        """Yield the records of the given documents.
+
+        Parameters
+        ----------
+        itemids
+            HUDOC document ids.
+
+        Yields
+        ------
+        HudocRecord
+            One record per id HUDOC still has (unparseable rows are logged
+            and skipped).
+        """
+        ids = sorted(set(itemids))
+        for index in range(0, len(ids), _IDS_PER_QUERY):
+            chunk = ids[index : index + _IDS_PER_QUERY]
+            query = build_itemid_query(chunk)
+            start = 0
+            total = len(chunk)
+            while start < total:
+                total, rows = self._results(
+                    {
+                        "query": query,
+                        "select": ",".join(SELECT_COLUMNS),
+                        "sort": DEFAULT_SORT,
+                        "start": str(start),
+                        "length": str(len(chunk)),
+                    }
+                )
+                if not rows:
+                    break
+                start += len(rows)
+                for columns in rows:
+                    try:
+                        yield HudocRecord.from_columns(columns)
+                    except ValueError as exc:
+                        logger.warning("Skipping HUDOC row: %s", exc)
 
     def iter_records(
         self,
@@ -264,10 +432,14 @@ class HudocClient:
         yielded = 0
         start = 0
         total: int | None = None
+        # The largest count HUDOC reported: a document withdrawn during the
+        # run lowers the count and shifts the pages.
+        reported = 0
         while total is None or start < total:
             total, rows = self.search_page(
                 query, start=start, length=page_size
             )
+            reported = max(reported, total)
             if not rows:
                 break
             start += len(rows)
@@ -286,11 +458,12 @@ class HudocClient:
                 if limit and yielded >= limit:
                     return
         seen.discard("")
-        if total is not None and len(seen) < total:
+        if len(seen) < reported:
             logger.warning(
                 "HUDOC reported %d matches but paging returned %d distinct "
-                "documents; some may be missing (re-run to pick them up).",
-                total,
+                "documents; some may be missing (compare with "
+                "list_itemids()).",
+                reported,
                 len(seen),
             )
 
@@ -386,8 +559,12 @@ class HudocClient:
         ValueError
             When the PDF rendition cannot be read.
         """
-        text = html_to_text(self.fetch_html(itemid))
+        html = self.fetch_html(itemid)
+        text = html_to_text(html)
         if text:
             return DocumentText(text, ocr=False)
-        text = pdf_to_text(self.fetch_pdf(itemid))
-        return DocumentText(text, ocr=bool(text))
+        pdf = self.fetch_pdf(itemid)
+        text = pdf_to_text(pdf)
+        if text:
+            return DocumentText(text, ocr=True)
+        return DocumentText("", unreadable_scan=bool(pdf or html.strip()))

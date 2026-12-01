@@ -5,7 +5,8 @@ The document shape is the one every case-law index shares (see
 ``lr_search.collectors`` plus the optional ``court``, ``canton``,
 ``citation``, ``url`` and ``title``. ECHR documents add a few fields of their
 own (``ecli``, ``importance``, ``articles``, ``application_numbers``,
-``respondents``, ``ocr``, ``credit``).
+``respondents``, ``ocr``, ``truncated``, ``extracts``,
+``unofficial_translation``, ``credit``).
 
 Field lengths respect the ``Document`` model columns the project workflow
 copies them into (``decision_type``, ``procedure_type`` and ``result`` hold at
@@ -14,6 +15,7 @@ most 256 characters, ``standards`` 512).
 
 from __future__ import annotations
 
+import dataclasses
 import re
 
 from typing import Any, Iterable
@@ -24,9 +26,12 @@ from lr_echr.citation import (
     article_label,
     case_name,
     format_citation,
+    is_extracts,
     most_specific_articles,
 )
+from lr_echr.query import OFFICIAL_LANGUAGES
 from lr_echr.records import HudocRecord
+from lr_echr.text import detect_language, ends_mid_sentence
 
 SOURCE_KEY = "echr"
 # Credit required by the ECHR when its documents are reproduced.
@@ -37,37 +42,84 @@ _SHORT_FIELD = 256
 _STANDARDS_FIELD = 512
 _TITLE_LENGTH = 300
 
-_PROCEDURE_TYPES: dict[tuple[str, str], tuple[str, str]] = {
+# (fr, en, de, it) labels of the document type.
+_PROCEDURE_TYPES: dict[tuple[str, str], tuple[str, str, str, str]] = {
     ("judgment", "GRANDCHAMBER"): (
         "Arrêt (Grande Chambre)",
         "Judgment (Grand Chamber)",
+        "Urteil (Große Kammer)",
+        "Sentenza (Grande Camera)",
     ),
-    ("judgment", "CHAMBER"): ("Arrêt (Chambre)", "Judgment (Chamber)"),
-    ("judgment", "COMMITTEE"): ("Arrêt (Comité)", "Judgment (Committee)"),
+    ("judgment", "CHAMBER"): (
+        "Arrêt (Chambre)",
+        "Judgment (Chamber)",
+        "Urteil (Kammer)",
+        "Sentenza (Camera)",
+    ),
+    ("judgment", "COMMITTEE"): (
+        "Arrêt (Comité)",
+        "Judgment (Committee)",
+        "Urteil (Ausschuss)",
+        "Sentenza (Comitato)",
+    ),
     ("decision", "GRANDCHAMBER"): (
         "Décision (Grande Chambre)",
         "Decision (Grand Chamber)",
+        "Entscheidung (Große Kammer)",
+        "Decisione (Grande Camera)",
     ),
     ("decision", "ADMISSIBILITY"): (
         "Décision (Chambre)",
         "Decision (Chamber)",
+        "Entscheidung (Kammer)",
+        "Decisione (Camera)",
     ),
     ("decision", "ADMISSIBILITYCOM"): (
         "Décision (Comité)",
         "Decision (Committee)",
+        "Entscheidung (Ausschuss)",
+        "Decisione (Comitato)",
     ),
     ("decision", "SCREENINGPANEL"): (
         "Décision du comité de filtrage",
         "Screening panel decision",
+        "Entscheidung des Prüfungsausschusses",
+        "Decisione del comitato di filtro",
     ),
 }
-_GENERIC_PROCEDURE_TYPES = {
-    "judgment": ("Arrêt", "Judgment"),
-    "decision": ("Décision", "Decision"),
+_GENERIC_PROCEDURE_TYPES: dict[str, tuple[str, str, str, str]] = {
+    "judgment": ("Arrêt", "Judgment", "Urteil", "Sentenza"),
+    "decision": ("Décision", "Decision", "Entscheidung", "Decisione"),
+    "report": (
+        "Rapport de la Commission",
+        "Commission report",
+        "Bericht der Kommission",
+        "Rapporto della Commissione",
+    ),
 }
 _COMMISSION_PROCEDURE_TYPE = (
     "Décision de la Commission",
     "Commission decision",
+    "Entscheidung der Kommission",
+    "Decisione della Commissione",
+)
+_LANGUAGE_INDEX = {"fr": 0, "en": 1, "de": 2, "it": 3}
+# Credit for third-party translations: label, and the word for a summary.
+_TRANSLATION_LABELS = {
+    "fr": ("Traduction non officielle", "résumé"),
+    "en": ("Unofficial translation", "summary"),
+    "de": ("Nichtamtliche Übersetzung", "Zusammenfassung"),
+    "it": ("Traduzione non ufficiale", "sintesi"),
+}
+# "- [Traduction française] par O. Bleicker", "- [German Translation]
+# summary by the Austrian Institute for Human Rights (ÖIM)".
+_TRANSLATION_NOTE_RE = re.compile(r"\[[^\]]*\](?P<rest>.*)$")
+_TRANSLATOR_RE = re.compile(r"\b(?:by|par|von|da)\s+(?:the\s+)?(?P<who>.+)$")
+# The application number in the header of a decision or report.
+_HEADER_APPNO_RE = re.compile(
+    r"(?:application|requête|beschwerde|ricorso)\s+"
+    r"(?:no\.?|n[°o]\.?|nr\.?|n\.)\s*(?P<number>\d{1,6}/\d{2})\b",
+    re.IGNORECASE,
 )
 # Headings followed by a paragraph that says what the case is about, by
 # priority: the case summary of recent judgments and decisions, the
@@ -77,7 +129,7 @@ _SUBJECT_HEADINGS: tuple[frozenset[str], ...] = (
         {"subject matter of the case", "introduction", "objet de l'affaire"}
     ),
     frozenset({"complaint", "complaints", "grief", "griefs"}),
-    frozenset({"summary", "résumé"}),
+    frozenset({"summary", "résumé", "sommaire"}),
 )
 # Boilerplate lines between a summary heading and the summary itself.
 _SUMMARY_BOILERPLATE = ("judgment delivered", "arrêt rendu", "arrêt prononcé")
@@ -367,7 +419,9 @@ def subject_line(text: str) -> str:
 
 def procedure_type(record: HudocRecord) -> str:
     """Return the type of document in the record's language."""
-    index = 0 if record.language == "fr" else 1
+    index = _LANGUAGE_INDEX.get(record.language, 1)
+    if record.kind == "report":
+        return _GENERIC_PROCEDURE_TYPES["report"][index]
     if record.is_commission:
         return _COMMISSION_PROCEDURE_TYPE[index]
     labels = _PROCEDURE_TYPES.get(
@@ -380,6 +434,67 @@ def document_url(record: HudocRecord) -> str:
     """Return the public HUDOC link to the document."""
     path = "fre" if record.language == "fr" else "eng"
     return HUDOC_DOCUMENT_URL.format(path=path, itemid=record.itemid)
+
+
+def credit(record: HudocRecord) -> str:
+    """Return the attribution to display with the document.
+
+    The Court's own texts carry " © ECHR-CEDH ". Third-party translations
+    and summaries name their author instead (``Unofficial translation
+    (summary): Austrian Institute for Human Rights (ÖIM)``), so they are not
+    presented as the Court's text.
+
+    Parameters
+    ----------
+    record
+        The HUDOC record.
+
+    Returns
+    -------
+    str
+        The credit line.
+    """
+    if not record.unofficial_translation:
+        return CREDIT
+    label, summary_word = _TRANSLATION_LABELS.get(
+        record.language, _TRANSLATION_LABELS["en"]
+    )
+    note = _TRANSLATION_NOTE_RE.search(record.docname)
+    rest = note.group("rest").strip() if note else ""
+    if re.search(r"\b(?:summary|résumé)\b", rest, re.IGNORECASE):
+        label = f"{label} ({summary_word})"
+    translator = _TRANSLATOR_RE.search(rest)
+    if translator:
+        return f"{label}: {translator.group('who').strip()}"
+    return label
+
+
+def application_numbers(record: HudocRecord, text: str) -> tuple[str, ...]:
+    """Return the record's application numbers, recovered when HUDOC has none.
+
+    A few old decisions lack ``appno``; their number is then read from the
+    document header (``sur la requête N° 23549/94``), or taken as the first
+    number HUDOC extracted from the text.
+
+    Parameters
+    ----------
+    record
+        The HUDOC record.
+    text
+        Plain text of the document.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The application numbers (possibly empty).
+    """
+    if record.application_numbers:
+        return record.application_numbers
+    # Only the header: further down the text cites other applications.
+    match = _HEADER_APPNO_RE.search(text[:600])
+    if match:
+        return (match.group("number"),)
+    return record.extracted_application_numbers[:1]
 
 
 def map_record(
@@ -409,9 +524,26 @@ def map_record(
     dict[str, Any] | None
         The document, or ``None`` when ``text`` is empty: a document without
         text is never indexed.
+
+    Notes
+    -----
+    When the text is clearly in another language than HUDOC's label (some
+    scans of the bilingual Decisions and Reports are filed under both
+    languages), the detected language is used for the document and its
+    citation. Scans that stop mid-sentence are flagged ``truncated``.
     """
     if not text.strip():
         return None
+    detected = detect_language(text)
+    if (
+        detected in OFFICIAL_LANGUAGES
+        and record.language in OFFICIAL_LANGUAGES
+        and detected != record.language
+    ):
+        record = dataclasses.replace(record, language=detected)
+    numbers = application_numbers(record, text)
+    if numbers != record.application_numbers:
+        record = dataclasses.replace(record, application_numbers=numbers)
     language = record.language
     name = case_name(record, text)
     items = split_conclusion(record.conclusion)
@@ -449,12 +581,17 @@ def map_record(
         "canton": "",
         "citation": format_citation(record, name),
         "url": document_url(record),
-        "title": subject_line(text) or result or name.render(language),
+        "title": subject_line(text)
+        or result
+        or name.render(language, numbers[0] if numbers else ""),
         "ecli": record.ecli,
         "importance": record.importance,
         "articles": list(record.articles),
-        "application_numbers": list(record.application_numbers),
+        "application_numbers": list(numbers),
         "respondents": list(record.respondents),
         "ocr": ocr,
-        "credit": CREDIT,
+        "truncated": ocr and ends_mid_sentence(text),
+        "extracts": is_extracts(record),
+        "unofficial_translation": record.unofficial_translation,
+        "credit": credit(record),
     }

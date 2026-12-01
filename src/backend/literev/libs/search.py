@@ -9,7 +9,10 @@ from django.utils import timezone
 
 from literev.libs.parsing import process_search_query
 from literev.libs.sources import SOURCES
-from literev.libs.utils import get_number_documents
+from literev.libs.utils import (
+    get_number_documents,
+    get_number_unsupported_language_documents,
+)
 from literev.models import Project
 
 SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = tuple(
@@ -24,6 +27,12 @@ SEARCH_SOURCE_VALUES = {value for value, _label in SEARCH_SOURCE_OPTIONS}
 # section embeddings are built and otherwise fall back to the generic RAG
 # manager (see ``literev.libs.chroma_utils.has_section_collection``).
 SECTION_SOURCES = {source.key for source in SOURCES if source.section_rag}
+# Sources that also publish in English, which the project pipeline discards
+# (the ECHR); the preview counts those documents so clustering is not
+# promised on documents that will be dropped.
+ENGLISH_SOURCES = {
+    source.key for source in SOURCES if source.level == "international"
+}
 
 
 class SearchPayload(TypedDict):
@@ -43,6 +52,7 @@ class SearchPreview(TypedDict):
     range_begin_date: str
     range_end_date: str
     total_documents: int
+    unsupported_language_documents: int
     clustering_min_documents: int
     can_cluster: bool
     can_continue: bool
@@ -158,6 +168,16 @@ def build_search_preview(
 ) -> SearchPreview:
     """Build the preview payload returned by the search preview API."""
     total_documents = count_search_documents(payload)
+    unsupported_language_documents = sum(
+        get_number_unsupported_language_documents(
+            index_name,
+            payload["query"],
+            payload["range_begin_date"],
+            payload["range_end_date"],
+        )
+        for index_name in payload["selected_indices"]
+        if index_name in ENGLISH_SOURCES
+    )
 
     return {
         "project_name": payload["project_name"],
@@ -167,8 +187,10 @@ def build_search_preview(
         "range_begin_date": payload["range_begin_date"].isoformat(),
         "range_end_date": payload["range_end_date"].isoformat(),
         "total_documents": total_documents,
+        "unsupported_language_documents": unsupported_language_documents,
         "clustering_min_documents": clustering_min_documents,
-        "can_cluster": total_documents >= clustering_min_documents,
+        "can_cluster": total_documents - unsupported_language_documents
+        >= clustering_min_documents,
         "can_continue": total_documents > 0,
     }
 

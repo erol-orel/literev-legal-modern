@@ -42,6 +42,27 @@ def test_build_standards_refs_empty() -> None:
     assert _build_standards_refs("   ;  ;") == []
 
 
+def test_build_standards_refs_keeps_written_citations() -> None:
+    # ECHR documents store written citations, not compact tokens: they must
+    # not be split on dots into "art".
+    refs = _build_standards_refs(
+        "art. 3 CEDH; art. 5 § 1 let. e CEDH; Art. 1 of Protocol No. 1 "
+        "to the ECHR; art. 336c al. 1 let. b CO"
+    )
+    assert [r["label"] for r in refs] == [
+        "art. 3 CEDH",
+        "art. 5 § 1 let. e CEDH",
+        "Art. 1 of Protocol No. 1 to the ECHR",
+        "art. 336c al. 1 let. b CO",
+    ]
+    assert [r["url"] for r in refs] == [
+        None,
+        None,
+        None,
+        f"{FEDLEX_CO}#art_336c",
+    ]
+
+
 def test_enrich_law_articles_adds_url_for_federal_citation() -> None:
     rows = [
         {

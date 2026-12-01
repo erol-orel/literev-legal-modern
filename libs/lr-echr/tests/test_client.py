@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import datetime
+import email.utils
 import logging
+import re
 
 from typing import Any, Callable
 
 import pytest
 import requests
 
-from lr_echr.client import HudocClient, HudocError
+from lr_echr.client import (
+    HudocClient,
+    HudocError,
+    HudocUnavailable,
+    _retry_after_seconds,
+)
 from lr_echr.query import (
     HUDOC_PDF_URL,
     HUDOC_RESULTS_URL,
@@ -163,7 +171,7 @@ def test_iter_records_skips_unparseable_rows(
     recorded: list[dict[str, Any]],
 ) -> None:
     rows = recorded
-    bad = [{**rows[0], "languageisocode": "GER"}, {"docname": "no id"}]
+    bad = [{**rows[0], "languageisocode": "RUS"}, {"docname": "no id"}]
     session = FakeSession(responder=paged_responder(bad + rows[1:2]))
     client, _clock = make_client(session)
     records = list(client.iter_records(HudocQuery()))
@@ -369,3 +377,158 @@ def test_other_text_errors_raise() -> None:
 def test_default_session_sends_a_user_agent() -> None:
     client = HudocClient()
     assert "lr-echr" in client.session.headers["User-Agent"]
+
+
+# -- giving up when HUDOC keeps refusing ------------------------------------
+
+
+def test_sustained_rate_limiting_stops_the_client() -> None:
+    # Every request answers 429: each document uses its retries, and after
+    # five failed documents in a row the client gives up instead of trying
+    # the remaining ones.
+    session = FakeSession(responder=lambda url, params: FakeResponse(429))
+    client, _clock = make_client(session, max_retries=4)
+    failed = 0
+    with pytest.raises(HudocUnavailable, match="5 requests in a row"):
+        for number in range(1, 21):
+            try:
+                client.fetch_text(f"001-{number}")
+            except HudocUnavailable:
+                raise
+            except HudocError:
+                failed += 1
+    assert failed == 4
+    assert len(session.calls) == 5 * 5
+
+
+def test_cloudflare_refusals_stop_the_client_without_retries() -> None:
+    session = FakeSession(responder=lambda url, params: FakeResponse(403))
+    client, _clock = make_client(session, max_consecutive_failures=3)
+    for number in (1, 2):
+        with pytest.raises(HudocError, match="HTTP 403"):
+            client.fetch_html(f"001-{number}")
+    with pytest.raises(HudocUnavailable, match="last: HTTP 403"):
+        client.fetch_html("001-3")
+    assert len(session.calls) == 3
+
+
+def test_a_success_resets_the_failure_count() -> None:
+    answers = [FakeResponse(403), FakeResponse(text="<p>x</p>")] * 5
+    client, _clock = make_client(
+        FakeSession(*answers), max_consecutive_failures=2
+    )
+    for number in range(5):
+        with pytest.raises(HudocError):
+            client.fetch_html(f"001-{number}")
+        assert client.fetch_html(f"001-{number}") == "<p>x</p>"
+    assert client.consecutive_failures == 0
+
+
+def test_a_long_retry_after_stops_the_client() -> None:
+    session = FakeSession(FakeResponse(429, headers={"Retry-After": "3600"}))
+    client, clock = make_client(session, max_retry_after=600.0)
+    with pytest.raises(HudocUnavailable, match="wait 3600 s"):
+        client.count(HudocQuery())
+    assert clock.sleeps == []
+
+
+def test_retry_after_as_an_http_date() -> None:
+    later = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+        seconds=90
+    )
+    seconds = _retry_after_seconds(email.utils.format_datetime(later))
+    assert seconds is not None and 80 <= seconds <= 90
+    assert _retry_after_seconds("Wed, 21 Oct 2015 07:28:00 GMT") == 0.0
+    assert _retry_after_seconds("12") == 12.0
+    assert _retry_after_seconds("") is None
+    assert _retry_after_seconds("soon") is None
+
+
+# -- id lists ----------------------------------------------------------------
+
+
+def itemid_responder(rows: list[dict[str, Any]]) -> Responder:
+    """Serve ``rows`` filtered by an ``itemid`` query, else all of them."""
+    by_id = {row["itemid"]: row for row in rows}
+
+    def respond(url: str, params: dict[str, str]) -> FakeResponse:
+        wanted = re.findall(r'itemid="([^"]+)"', params["query"])
+        selected = [by_id[i] for i in wanted if i in by_id] if wanted else rows
+        start, length = int(params["start"]), int(params["length"])
+        page = selected[start : start + length]
+        return FakeResponse(
+            payload={
+                "resultcount": len(selected),
+                "results": [{"columns": columns} for columns in page],
+            }
+        )
+
+    return respond
+
+
+def test_list_itemids_reads_only_the_ids(
+    recorded: list[dict[str, Any]],
+) -> None:
+    session = FakeSession(responder=itemid_responder(recorded))
+    client, _clock = make_client(session)
+    assert client.list_itemids(HudocQuery()) == {
+        row["itemid"] for row in recorded
+    }
+    assert session.calls[0][1]["select"] == "itemid"
+    assert session.calls[0][1]["length"] == "1000"
+
+
+def test_iter_records_by_ids_queries_in_chunks(
+    recorded: list[dict[str, Any]],
+) -> None:
+    rows = [
+        {**recorded[2], "itemid": f"001-{number}"} for number in range(120)
+    ]
+    session = FakeSession(responder=itemid_responder(rows))
+    client, _clock = make_client(session)
+    wanted = [f"001-{number}" for number in range(0, 120, 2)] + ["001-999"]
+    records = list(client.iter_records_by_ids(wanted))
+    assert sorted(record.itemid for record in records) == sorted(wanted[:-1])
+    # 61 ids, 50 per query.
+    assert len(session.calls) == 2
+    assert 'itemid="001-0"' in session.calls[0][1]["query"]
+
+
+def test_paging_that_loses_a_document_is_detected(
+    recorded: list[dict[str, Any]], caplog: pytest.LogCaptureFixture
+) -> None:
+    # The newest document is withdrawn after the first page: every later
+    # document moves up one place and one of them is never returned.
+    # HUDOC's count shrinks too; the largest count it reported gives it
+    # away, and comparing with the list of ids names the lost document.
+    rows = list(recorded[:6])
+
+    def respond(url: str, params: dict[str, str]) -> FakeResponse:
+        if int(params["start"]) > 0 and len(rows) == 6:
+            del rows[0]
+        return paged_responder(rows)(url, params)
+
+    client, _clock = make_client(FakeSession(responder=respond))
+    with caplog.at_level(logging.WARNING, logger="lr_echr.client"):
+        read = {
+            record.itemid
+            for record in client.iter_records(HudocQuery(), page_size=3)
+        }
+    assert "HUDOC reported 6 matches but paging returned 5" in caplog.text
+    lost = client.list_itemids(HudocQuery()) - read
+    assert lost == {recorded[3]["itemid"]}
+
+
+def test_no_request_is_sent_once_hudoc_is_unavailable() -> None:
+    # A caller that ignores HudocUnavailable cannot keep hammering HUDOC.
+    session = FakeSession(responder=lambda url, params: FakeResponse(429))
+    client, _clock = make_client(session, max_retries=4)
+    failures: list[type[Exception]] = []
+    for number in range(1, 21):
+        try:
+            client.fetch_text(f"001-{number}")
+        except HudocError as exc:
+            failures.append(type(exc))
+    assert len(session.calls) == 5 * 5
+    assert failures == [HudocError] * 4 + [HudocUnavailable] * 16
+    assert "5 requests in a row" in client.unavailable

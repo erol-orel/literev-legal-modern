@@ -133,5 +133,63 @@ def test_rows_without_itemid_or_with_other_languages_are_rejected(
         HudocRecord.from_columns({**rows["001-177720"], "itemid": ""})
     with pytest.raises(ValueError, match="language"):
         HudocRecord.from_columns(
-            {**rows["001-177720"], "languageisocode": "GER"}
+            {**rows["001-177720"], "languageisocode": "RUS"}
         )
+
+
+def test_commission_report_row(rows: dict[str, dict[str, Any]]) -> None:
+    record = HudocRecord.from_columns(
+        {
+            **rows["001-24341"],
+            "doctype": "HEREP",
+            "documentcollectionid2": "CASELAW;REPORTS;ENG",
+        }
+    )
+    assert record.kind == "report"
+    assert record.is_commission
+
+
+def test_publication_and_extracted_numbers(
+    rows: dict[str, dict[str, Any]],
+) -> None:
+    record = HudocRecord.from_columns(
+        {
+            **rows["001-24341"],
+            "appno": "",
+            "publishedby": "D.R. 65, p. 123",
+            "extractedappno": "12425/86;5310/71;garbage",
+        }
+    )
+    assert record.application_numbers == ()
+    assert record.published_in == "D.R. 65, p. 123"
+    assert record.extracted_application_numbers == ("12425/86", "5310/71")
+
+
+@pytest.mark.parametrize(
+    "language, docname, unofficial",
+    [
+        ("FRE", "AFFAIRE BUCHS c. SUISSE", False),
+        ("ENG", "CASE OF BUCHS v. SWITZERLAND", False),
+        (
+            "FRE",
+            "AFFAIRE BUCHS c. SUISSE - [Traduction française] par O. Bleicker",
+            True,
+        ),
+        ("GER", "CASE OF BRUN v. SWITZERLAND", True),
+        ("ITA", "CASE OF BRUN v. SWITZERLAND", True),
+    ],
+)
+def test_unofficial_translations(
+    rows: dict[str, dict[str, Any]],
+    language: str,
+    docname: str,
+    unofficial: bool,
+) -> None:
+    record = HudocRecord.from_columns(
+        {
+            **rows["001-177720"],
+            "languageisocode": language,
+            "docname": docname,
+        }
+    )
+    assert record.unofficial_translation is unofficial

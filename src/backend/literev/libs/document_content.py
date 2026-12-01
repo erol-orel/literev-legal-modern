@@ -10,7 +10,7 @@ from rapidfuzz import fuzz
 
 from literev.libs.project_workflows import validate_project_access
 from literev.models import Document, ProjectDocumentRAG, User
-from lr_legal.legal_refs import resolve_norm_token
+from lr_legal.legal_refs import resolve_citation, resolve_norm_token
 
 
 class NormRefEntry(TypedDict):
@@ -33,13 +33,21 @@ class DocumentSummary(TypedDict):
 def _build_standards_refs(standards: str) -> list[NormRefEntry]:
     """Split the ``;``-separated ``standards`` field into linkable references.
 
-    Each token (e.g. ``CO.336c.al1.letb``) becomes ``{token, label, url}``;
-    ``url`` is ``None`` for cantonal/unmapped codes so the UI shows plain text.
+    Each compact token (e.g. ``CO.336c.al1.letb``) becomes
+    ``{token, label, url}``; ``url`` is ``None`` for cantonal/unmapped codes
+    so the UI shows plain text. Sources that store written citations (the
+    ECHR's ``art. 5 § 1 let. e CEDH``) keep them as their label: they are not
+    compact tokens, and splitting them on dots would yield ``art``.
     """
     refs: list[NormRefEntry] = []
     for raw in (standards or "").split(";"):
         token = raw.strip()
         if not token:
+            continue
+        if any(char.isspace() for char in token):
+            citation = resolve_citation(token)
+            url = citation.url if citation is not None else None
+            refs.append({"token": token, "label": token, "url": url})
             continue
         ref = resolve_norm_token(token)
         if ref is not None:

@@ -10,8 +10,12 @@ import pytest
 
 from lr_echr.text import (
     _PAGE_FURNITURE_RE,
+    detect_language,
+    ends_mid_sentence,
     html_to_text,
     is_hard_wrapped,
+    is_readable,
+    language_scores,
     list_marker,
     pdf_to_text,
     reflow,
@@ -233,6 +237,101 @@ def test_self_closing_tags() -> None:
 @pytest.mark.parametrize("html", ["", "   ", "<style>p{}</style>", "<p> </p>"])
 def test_empty_documents(html: str) -> None:
     assert html_to_text(html) == ""
+
+
+def test_tilde_noise_scan_is_rejected(
+    load_pdf: Callable[[str], bytes],
+) -> None:
+    # 001-82146 (and 001-82109, -82132, -82163, -82168): a text layer in a
+    # font without a Unicode map, extracted as runs of "~".
+    pdf = load_pdf("001-82146_tilde_scan_eng.pdf")
+    assert pdf.startswith(b"%PDF")
+    assert pdf_to_text(pdf) == ""
+
+
+@pytest.mark.parametrize(
+    "text, readable",
+    [
+        ("~~~~~~~~ ~~~ ~~~~~~~\n~~~~~ ~~ ~~~~~~~~~", False),
+        ("", False),
+        ("12 34 567 / 89 - 10", False),
+        ("Le requeranl obtint gam de cause dans la procedure.", True),
+        (
+            "THE FACTS\n\nThe applicant, a Swiss national, was born in 1950.",
+            True,
+        ),
+    ],
+)
+def test_is_readable(text: str, readable: bool) -> None:
+    assert is_readable(text) is readable
+
+
+FRENCH = (
+    "Le requérant se plaint de la durée de la procédure et de la violation "
+    "de son droit à un procès équitable. Il soutient que les autorités ne "
+    "lui ont pas donné la possibilité de se défendre dans le délai fixé par "
+    "la loi et que la décision du tribunal est arbitraire. "
+) * 3
+ENGLISH = (
+    "The applicant complains of the length of the proceedings and of the "
+    "violation of his right to a fair trial. He submits that the "
+    "authorities did not give him the opportunity to defend himself within "
+    "the time-limit and that the decision of the court was arbitrary. "
+) * 3
+
+
+def test_detect_language() -> None:
+    assert detect_language(FRENCH) == "fr"
+    assert detect_language(ENGLISH) == "en"
+    # A bilingual Decisions and Reports page: no clear language.
+    assert detect_language(FRENCH + ENGLISH) is None
+    # Too short to tell.
+    assert detect_language("The applicant.") is None
+    scores = language_scores(FRENCH)
+    assert max(scores, key=lambda language: scores[language]) == "fr"
+
+
+@pytest.mark.parametrize(
+    "text, cut",
+    [
+        # 001-76799 (Schenk, FRE): the scan stops in the middle of the
+        # English version.
+        (
+            "EN FAIT\n\nAt the beginning of June 1981, flie applicsnt "
+            "underwent an operation in hospital . Y . arrived in Switserland "
+            "on 12 June 1981 and :elephoiied Mrs . Schenk o n",
+            True,
+        ),
+        (
+            "DECLARES ADMISSIBLE the remainder of the application, wi th out "
+            "pre-judging the merits of the case .",
+            False,
+        ),
+        # Page numbers and smudges after the last sentence do not count.
+        (
+            "Par ces motifs, la Commission DÉCLARE LA REQUÊTE IRRECEVABLE.\n\n24\n\n~ .",
+            False,
+        ),
+        ("La Commission\n\n(N. BRATZA)", False),
+        ("", False),
+    ],
+)
+def test_ends_mid_sentence(text: str, cut: bool) -> None:
+    assert ends_mid_sentence(text) is cut
+
+
+def test_css_uppercase_classes_are_applied() -> None:
+    # HUDOC renders small capitals with classes such as
+    # ".s3CA22BA { text-transform:uppercase }"; the text holds mixed case
+    # ("the COURt", "qualitÉ").
+    html = (
+        "<style>.s3CA22BA { font-variant:small-caps; text-transform:"
+        "uppercase } .sB8D990E2 { font-weight:bold }</style>"
+        '<p>Delivered by <span class="s3CA22BA">the Court</span> in '
+        '<span class="sB8D990E2">public</span>.</p>'
+        '<p class="s3CA22BA">qualité</p>'
+    )
+    assert html_to_text(html) == "Delivered by THE COURT in public.\n\nQUALITÉ"
 
 
 @pytest.mark.parametrize(

@@ -13,12 +13,14 @@ import pytest
 
 from lr_echr.citation import (
     CaseName,
+    applicants_from_header,
     article_label,
     case_name,
     format_application_numbers,
     format_citation,
     format_date,
     most_specific_articles,
+    publication_reference,
     respondent_name,
     title_case_name,
 )
@@ -224,7 +226,7 @@ def test_title_case_name(raw: str, language: str, expected: str) -> None:
             "Brand and 22 Others v. Switzerland",
         ),
         ("X. v. SWITZERLAND", "ENG", "", "X. v. Switzerland"),
-        ("X. v. THE UNITED KINGDOM", "ENG", "", "X. v. United Kingdom"),
+        ("X. v. THE UNITED KINGDOM", "ENG", "", "X. v. the United Kingdom"),
     ],
 )
 def test_case_name_from_docname(
@@ -334,7 +336,7 @@ def test_citations_of_the_recorded_documents(
             "2 avril 1990"
         ),
         "001-87911": (
-            "K. W. c. Suisse, n° 26382/95, décision de la Commission du "
+            "K.W. c. Suisse, n° 26382/95, décision de la Commission du "
             "3 décembre 1997"
         ),
     }
@@ -387,4 +389,305 @@ def test_citation_without_date(rows: dict[str, dict[str, Any]]) -> None:
     )
     assert format_citation(commission, case_name(commission)) == (
         "P.S. c. Suisse, n° 12425/86, décision de la Commission"
+    )
+
+
+# -- names from the HUDOC title (reviewer probes) ----------------------------
+
+
+@pytest.mark.parametrize(
+    "docname, respondent, language, expected",
+    [
+        # Several respondents: the order and spelling of the title, not the
+        # alphabetical ISO codes.
+        (
+            "AFFAIRE KÜÇÜK c. TURQUIE ET SUISSE",
+            "CHE;TUR",
+            "FRE",
+            "Küçük c. Turquie et Suisse",
+        ),
+        (
+            "E.T. AND N.T. v. SWITZERLAND AND ITALY",
+            "ITA;CHE",
+            "ENG",
+            "E.T. and N.T. v. Switzerland and Italy",
+        ),
+        (
+            "BOIVIN v. 34 MEMBER STATES OF THE COUNCIL OF EUROPE",
+            "ALB;AUT;CHE;GBR",
+            "ENG",
+            "Boivin v. 34 member States of the Council of Europe",
+        ),
+        (
+            "DALVY c. LES 47 ÉTATS MEMBRES DU CONSEIL DE L'EUROPE",
+            "ALB;CHE",
+            "FRE",
+            "Dalvy c. les 47 États membres du Conseil de l'Europe",
+        ),
+        (
+            "ALTIERI contre la FRANCE, CHYPRE ET LA SUISSE",
+            "FRA;CYP;CHE",
+            "FRE",
+            "Altieri c. France, Chypre et Suisse",
+        ),
+        # Historical names are kept as the title has them.
+        ("X. v. TURKEY", "TUR", "ENG", "X. v. Turkey"),
+        # Acronyms, spaced initials, Mc, "et al." and "and others".
+        (
+            "NML CAPITAL LTD ET EM LIMITED c. SUISSE",
+            "CHE",
+            "FRE",
+            "NML Capital Ltd et EM Limited c. Suisse",
+        ),
+        ("K. W. c. SUISSE", "CHE", "FRE", "K.W. c. Suisse"),
+        ("A. M. c. SUISSE", "CHE", "FRE", "A.M. c. Suisse"),
+        ("M. Z. ET N. Z. c. SUISSE", "CHE", "FRE", "M.Z. et N.Z. c. Suisse"),
+        ("MCDONALD v. SWITZERLAND", "CHE", "ENG", "McDonald v. Switzerland"),
+        (
+            "SCHMIDT ET AL. c. SUISSE",
+            "CHE",
+            "FRE",
+            "Schmidt et autres c. Suisse",
+        ),
+        (
+            "SCHMIDT AND OTHERS v. SWITZERLAND",
+            "CHE",
+            "ENG",
+            "Schmidt and Others v. Switzerland",
+        ),
+    ],
+)
+def test_case_names_follow_the_title(
+    rows: dict[str, dict[str, Any]],
+    docname: str,
+    respondent: str,
+    language: str,
+    expected: str,
+) -> None:
+    record = record_from(
+        rows,
+        "001-177720",
+        docname=docname,
+        respondent=respondent,
+        languageisocode=language,
+    )
+    citation = format_citation(record, case_name(record))
+    assert citation.startswith(f"{expected} (")
+
+
+@pytest.mark.parametrize(
+    "docname, language, text, expected",
+    [
+        # 001-82028 / 001-84096: no applicant in the title; the scan's
+        # header has it.
+        (
+            "c. CHE",
+            "FRE",
+            "K . c/SUISSE\n\nEN FAIT\n\nLe requérant est un ressortissant "
+            "suisse.",
+            "K. c. Suisse (déc.), n° 16730/15, 12 septembre 2017",
+        ),
+        (
+            "v. SWITZERLAND",
+            "ENG",
+            "APPLICATION No. 16730/15\n\nby H. M.\nagainst Switzerland\n\n"
+            "THE FACTS",
+            "H.M. v. Switzerland (dec.), no. 16730/15, 12 September 2017",
+        ),
+        (
+            "c. CHE",
+            "FRE",
+            "Requête n° 16730/15\n\nprésentée par P.S.\n\ncontre la Suisse",
+            "P.S. c. Suisse (déc.), n° 16730/15, 12 septembre 2017",
+        ),
+        # No header either (001-81520): the application stands for the name.
+        (
+            "c. CHE",
+            "FRE",
+            "",
+            "Requête n° 16730/15 c. Suisse (déc.), 12 septembre 2017",
+        ),
+        (
+            "v. SWITZERLAND",
+            "ENG",
+            "",
+            "Application no. 16730/15 v. Switzerland (dec.), "
+            "12 September 2017",
+        ),
+    ],
+)
+def test_titles_without_applicant(
+    rows: dict[str, dict[str, Any]],
+    docname: str,
+    language: str,
+    text: str,
+    expected: str,
+) -> None:
+    record = record_from(
+        rows, "001-177720", docname=docname, languageisocode=language
+    )
+    assert format_citation(record, case_name(record, text)) == expected
+
+
+def test_applicants_from_header() -> None:
+    assert applicants_from_header("K . c/SUISSE\n\nEN FAIT", "fr") == "K."
+    assert applicants_from_header("by H. M.\nagainst Switzerland", "en") == (
+        "H.M."
+    )
+    assert applicants_from_header("EN FAIT\n\nLe requérant...", "fr") == ""
+
+
+@pytest.mark.parametrize(
+    "docname, language, expected",
+    [
+        (
+            "AFFAIRE BUCHS c. SUISSE - [Traduction française] par O. Bleicker",
+            "FRE",
+            "Buchs c. Suisse (déc.), n° 16730/15, 12 septembre 2017",
+        ),
+        (
+            "CASE OF BRUN v. SWITZERLAND - [German Translation] summary by "
+            "the Austrian Institute for Human Rights (ÖIM)",
+            "GER",
+            "Brun gegen Schweiz (Entsch.), Nr. 16730/15, 12. September 2017",
+        ),
+        (
+            "CASE OF BRUN v. SWITZERLAND - [Italian Translation] by the "
+            "Swiss Federal Office of Justice",
+            "ITA",
+            "Brun c. Svizzera (dec.), n. 16730/15, 12 settembre 2017",
+        ),
+    ],
+)
+def test_translations_are_cited_in_their_language(
+    rows: dict[str, dict[str, Any]],
+    docname: str,
+    language: str,
+    expected: str,
+) -> None:
+    record = record_from(
+        rows, "001-177720", docname=docname, languageisocode=language
+    )
+    assert record.unofficial_translation
+    assert format_citation(record, case_name(record)) == expected
+
+
+# -- official reports ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "raw, language, expected",
+    [
+        ("A188", "fr", "série A n° 188"),
+        ("A287", "en", "Series A no. 287"),
+        ("A305-A", "en", "Series A no. 305-A"),
+        ("Série B, no 90", "fr", "série B n° 90"),
+        ("Reports 1997-V", "en", "Reports of Judgments and Decisions 1997-V"),
+        ("Reports1998-VI", "en", "Reports of Judgments and Decisions 1998-VI"),
+        ("Recueil 1998-V", "fr", "Recueil des arrêts et décisions 1998-V"),
+        ("Reports of Judgments and Decisions 2007-V", "en", "ECHR 2007-V"),
+        ("Recueil des arrêts et décisions 2006- X", "fr", "CEDH 2006-X"),
+        (
+            "Reports of Judgments and Decisions 2015 (extracts)",
+            "en",
+            "ECHR 2015 (extracts)",
+        ),
+        (
+            "Recueil des arrêts et décisions 2015 (extraits)",
+            "fr",
+            "CEDH 2015 (extraits)",
+        ),
+        ("D.R. 51, p. 283", "en", "DR 51, p. 283"),
+        ("D.R. n° 91-B, p. 23", "fr", "DR 91-B, p. 23"),
+        ("Decisions and Reports no. 23", "en", "DR 23"),
+        ("", "en", ""),
+        (" ", "fr", ""),
+        ("something else", "en", ""),
+    ],
+)
+def test_publication_reference(raw: str, language: str, expected: str) -> None:
+    assert publication_reference(raw, language) == expected
+
+
+@pytest.mark.parametrize(
+    "docname, language, published, date, expected",
+    [
+        # Judgments before the 1998 reform: name, date, Series A / Reports,
+        # without the application number.
+        (
+            "AFFAIRE SCHENK c. SUISSE",
+            "FRE",
+            "A140",
+            "1988-07-12",
+            "Schenk c. Suisse, 12 juillet 1988, série A n° 140",
+        ),
+        (
+            "CASE OF X v. SWITZERLAND",
+            "ENG",
+            "Reports 1997-V",
+            "1997-06-24",
+            "X v. Switzerland, 24 June 1997, Reports of Judgments and "
+            "Decisions 1997-V",
+        ),
+        # Later judgments keep the number; extracts are marked once.
+        (
+            "CASE OF X v. SWITZERLAND",
+            "ENG",
+            "Reports of Judgments and Decisions 2010 (extracts)",
+            "2010-06-24",
+            "X v. Switzerland, no. 16730/15, 24 June 2010, ECHR 2010 "
+            "(extracts)",
+        ),
+        (
+            "CASE OF X v. SWITZERLAND (EXTRACTS)",
+            "ENG",
+            "",
+            "2010-06-24",
+            "X v. Switzerland (extracts), no. 16730/15, 24 June 2010",
+        ),
+    ],
+)
+def test_citations_of_published_judgments(
+    rows: dict[str, dict[str, Any]],
+    docname: str,
+    language: str,
+    published: str,
+    date: str,
+    expected: str,
+) -> None:
+    record = record_from(
+        rows,
+        "001-177720",
+        docname=docname,
+        languageisocode=language,
+        publishedby=published,
+        kpdate=f"{date}T00:00:00",
+        doctype="HEJUD",
+        doctypebranch="CHAMBER",
+        documentcollectionid2="CASELAW;JUDGMENTS;CHAMBER",
+    )
+    assert format_citation(record, case_name(record)) == expected
+
+
+def test_commission_decision_cites_decisions_and_reports(
+    rows: dict[str, dict[str, Any]],
+) -> None:
+    record = record_from(rows, "001-24341", publishedby="D.R. n° 65, p. 123")
+    assert format_citation(record, case_name(record)) == (
+        "P.S. c. Suisse, n° 12425/86, décision de la Commission du "
+        "2 avril 1990, DR 65, p. 123"
+    )
+
+
+def test_commission_report(rows: dict[str, dict[str, Any]]) -> None:
+    record = record_from(
+        rows,
+        "001-24341",
+        doctype="HFREP",
+        documentcollectionid2="CASELAW;REPORTS;FRE",
+    )
+    assert record.kind == "report"
+    assert record.is_commission
+    assert format_citation(record, case_name(record)) == (
+        "P.S. c. Suisse, n° 12425/86, rapport de la Commission du 2 avril 1990"
     )

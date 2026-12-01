@@ -10,7 +10,9 @@ ECtHR (and of the former European Commission of Human Rights) into the app's
 - :mod:`lr_echr.text` turns HUDOC HTML, and the OCR layer of scanned
   documents, into clean plain text;
 - :mod:`lr_echr.citation` writes case names and citations as lawyers do;
-- :mod:`lr_echr.mapping` builds the Elasticsearch document.
+- :mod:`lr_echr.mapping` builds the Elasticsearch document;
+- :mod:`lr_echr.twins` keeps one document when HUDOC files the same text
+  under two entries (bilingual scans of old Commission decisions).
 """
 
 from lr_echr.citation import (
@@ -25,7 +27,12 @@ from lr_echr.citation import (
     respondent_name,
     title_case_name,
 )
-from lr_echr.client import DocumentText, HudocClient, HudocError
+from lr_echr.client import (
+    DocumentText,
+    HudocClient,
+    HudocError,
+    HudocUnavailable,
+)
 from lr_echr.mapping import CREDIT, SOURCE_KEY, map_record
 from lr_echr.query import (
     COLLECTIONS,
@@ -39,6 +46,7 @@ from lr_echr.query import (
 )
 from lr_echr.records import HudocRecord
 from lr_echr.text import html_to_text, pdf_to_text
+from lr_echr.twins import Candidate, resolve_twins
 
 __all__ = [
     "COLLECTIONS",
@@ -50,12 +58,14 @@ __all__ = [
     "HUDOC_TEXT_URL",
     "LANGUAGE_CODES",
     "SOURCE_KEY",
+    "Candidate",
     "CaseName",
     "DocumentText",
     "HudocClient",
     "HudocError",
     "HudocQuery",
     "HudocRecord",
+    "HudocUnavailable",
     "article_label",
     "build_params",
     "build_query",
@@ -66,6 +76,7 @@ __all__ = [
     "html_to_text",
     "map_record",
     "pdf_to_text",
+    "resolve_twins",
     "respondent_name",
     "title_case_name",
 ]

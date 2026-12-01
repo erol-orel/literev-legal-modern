@@ -127,6 +127,9 @@ def test_swiss_article_5_judgment_in_french(
         "application_numbers": ["36609/16"],
         "respondents": ["CHE"],
         "ocr": False,
+        "truncated": False,
+        "extracts": False,
+        "unofficial_translation": False,
         "credit": CREDIT,
     }
 
@@ -233,7 +236,7 @@ def test_scanned_commission_decision_on_article_5_5(
     assert document["ocr"] is True
     assert document["court"] == "Commission européenne des droits de l'homme"
     assert document["citation"] == (
-        "K. W. c. Suisse, n° 26382/95, décision de la Commission du "
+        "K.W. c. Suisse, n° 26382/95, décision de la Commission du "
         "3 décembre 1997"
     )
     assert document["standards"] == (
@@ -251,6 +254,139 @@ def test_html_documents_are_not_flagged_as_ocr(
     document = map_record(records["001-253455"], "Text.")
     assert document is not None
     assert document["ocr"] is False
+    assert document["truncated"] is False
+
+
+ENGLISH_DECISION = (
+    "THE FACTS\n\nThe applicant complains of the length of the proceedings "
+    "and of the violation of his right to a fair trial. He submits that the "
+    "authorities did not give him the opportunity to defend himself within "
+    "the time-limit and that the decision of the court was arbitrary. The "
+    "Commission considers that the application is inadmissible. It is of "
+    "the opinion that the applicant has not exhausted the remedies that "
+    "were available to him in the domestic courts of the State."
+)
+
+
+def test_scan_filed_under_the_wrong_language_is_relabelled(
+    records: dict[str, HudocRecord],
+) -> None:
+    # HUDOC files the English text of a bilingual D&R scan as French too.
+    document = map_record(records["001-24341"], ENGLISH_DECISION, ocr=True)
+    assert document is not None
+    assert document["language"] == "en"
+    assert document["court"] == "European Commission of Human Rights"
+    assert document["citation"] == (
+        "P.S. v. Switzerland, no. 12425/86, Commission decision of "
+        "2 April 1990"
+    )
+
+
+def test_scan_that_stops_mid_sentence_is_flagged_truncated(
+    records: dict[str, HudocRecord],
+) -> None:
+    text = ENGLISH_DECISION + "\n\nAt the beginning of June 1981 the appli"
+    document = map_record(records["001-24341"], text, ocr=True)
+    assert document is not None
+    assert document["truncated"] is True
+
+
+def test_missing_application_number_is_read_from_the_header(
+    records: dict[str, HudocRecord],
+) -> None:
+    # 001-5657, 001-24916 and 001-25894 have no ``appno`` on HUDOC.
+    record = dataclasses.replace(
+        records["001-24341"],
+        application_numbers=(),
+        extracted_application_numbers=("23549/94", "5310/71"),
+    )
+    header = "SUR LA RECEVABILITÉ de la requête N° 23548/94\n\nEN FAIT"
+    document = map_record(record, header)
+    assert document is not None
+    assert document["application_numbers"] == ["23548/94"]
+    assert document["decision_type"] == "23548/94"
+    assert "n° 23548/94" in document["citation"]
+    # Without a header, the first number HUDOC extracted from the text.
+    document = map_record(record, "EN FAIT\n\nLe requérant.")
+    assert document is not None
+    assert document["application_numbers"] == ["23549/94"]
+    # A number cited further down is not taken for the document's own.
+    late = "EN FAIT\n\n" + "x " * 400 + "la requête n° 11111/11"
+    document = map_record(
+        dataclasses.replace(record, extracted_application_numbers=()), late
+    )
+    assert document is not None
+    assert document["application_numbers"] == []
+
+
+@pytest.mark.parametrize(
+    "docname, language, credit_line",
+    [
+        (
+            "AFFAIRE BUCHS c. SUISSE - [Traduction française] par O. Bleicker",
+            "FRE",
+            "Traduction non officielle: O. Bleicker",
+        ),
+        (
+            "CASE OF BRUN v. SWITZERLAND - [German Translation] summary by "
+            "the Austrian Institute for Human Rights (ÖIM)",
+            "GER",
+            "Nichtamtliche Übersetzung (Zusammenfassung): Austrian Institute "
+            "for Human Rights (ÖIM)",
+        ),
+        (
+            "CASE OF BRUN v. SWITZERLAND - [Italian Translation]",
+            "ITA",
+            "Traduzione non ufficiale",
+        ),
+    ],
+)
+def test_third_party_translations_credit_their_author(
+    rows: dict[str, dict[str, Any]],
+    docname: str,
+    language: str,
+    credit_line: str,
+) -> None:
+    record = HudocRecord.from_columns(
+        {
+            **rows["001-177720"],
+            "docname": docname,
+            "languageisocode": language,
+        }
+    )
+    document = map_record(record, "Text.")
+    assert document is not None
+    assert document["unofficial_translation"] is True
+    assert document["credit"] == credit_line
+
+
+def test_extracts_are_flagged(rows: dict[str, dict[str, Any]]) -> None:
+    record = HudocRecord.from_columns(
+        {
+            **rows["001-99817"],
+            "publishedby": "Reports of Judgments and Decisions 2010 (extracts)",
+        }
+    )
+    document = map_record(record, "JUDGMENT\n\nThe facts.")
+    assert document is not None
+    assert document["extracts"] is True
+    assert document["citation"].endswith("ECHR 2010 (extracts)")
+
+
+def test_commission_report_procedure_type(
+    rows: dict[str, dict[str, Any]],
+) -> None:
+    record = HudocRecord.from_columns(
+        {
+            **rows["001-24341"],
+            "doctype": "HFREP",
+            "documentcollectionid2": "CASELAW;REPORTS;FRE",
+        }
+    )
+    document = map_record(record, "EN FAIT\n\nLe requérant se plaint.")
+    assert document is not None
+    assert document["court"] == "Commission européenne des droits de l'homme"
+    assert "Rapport" in document["procedure_type"]
 
 
 def test_grand_chamber_judgment_without_text_summary(
