@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageHeader } from "@/components/common/page-header";
 import { ProgressDisplay } from "@/components/common/progress-display";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,7 +27,9 @@ export function RunningPage() {
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [pendingDelete, setPendingDelete] = useState<ProjectListItem | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ProjectListItem | null>(
+    null,
+  );
 
   const running = useQuery({
     queryKey: ["running"],
@@ -42,7 +45,9 @@ export function RunningPage() {
       variant: "destructive",
       title: "Action failed",
       description:
-        error instanceof ApiError ? error.messages.join(" ") : "Unexpected error.",
+        error instanceof ApiError
+          ? error.messages.join(" ")
+          : "Unexpected error.",
     });
 
   const restart = useMutation({
@@ -79,6 +84,15 @@ export function RunningPage() {
             <Skeleton key={i} className="h-28 w-full" />
           ))}
         </div>
+      ) : running.isError && !running.data ? (
+        <Alert variant="destructive">
+          <AlertTitle>Could not load the running projects</AlertTitle>
+          <AlertDescription>
+            {running.error instanceof ApiError
+              ? running.error.messages.join(" ")
+              : "Please try again."}
+          </AlertDescription>
+        </Alert>
       ) : projects.length === 0 ? (
         <EmptyState
           icon={Inbox}
