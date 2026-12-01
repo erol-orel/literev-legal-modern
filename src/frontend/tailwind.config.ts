@@ -83,6 +83,13 @@ const config: Config = {
           accent: "hsl(var(--sidebar-accent))",
         },
       },
+      // Gold text needs a darker shade than gold fills to stay readable on
+      // light surfaces; `text-primary` uses it, `bg-primary` keeps the gold.
+      textColor: {
+        primary: {
+          DEFAULT: "hsl(var(--primary-text))",
+        },
+      },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
