@@ -15,6 +15,7 @@ authors = [
 ]
 dependencies = [
   "requests >=2.32.3,<3.0.0",
+  "pypdf >=5.1.0,<8.0.0",
 ]
 
 [tool.setuptools]

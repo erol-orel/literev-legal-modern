@@ -5,18 +5,20 @@ from __future__ import annotations
 import logging
 import time
 
+from dataclasses import dataclass
 from typing import Any, Callable, Iterator
 
 import requests
 
 from lr_echr.query import (
+    HUDOC_PDF_URL,
     HUDOC_RESULTS_URL,
     HUDOC_TEXT_URL,
     HudocQuery,
     build_params,
 )
 from lr_echr.records import HudocRecord
-from lr_echr.text import html_to_text
+from lr_echr.text import html_to_text, pdf_to_text
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +31,23 @@ _MAX_BACKOFF_S = 120.0
 
 class HudocError(RuntimeError):
     """HUDOC could not be reached or answered with an unusable response."""
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentText:
+    """The plain text of a HUDOC document and where it came from.
+
+    Attributes
+    ----------
+    text
+        The text; empty when HUDOC has none.
+    ocr
+        Whether the text is the OCR layer of a scanned document (it may then
+        contain recognition errors).
+    """
+
+    text: str
+    ocr: bool = False
 
 
 class HudocClient:
@@ -51,6 +70,8 @@ class HudocClient:
         Base delay of the exponential backoff, in seconds.
     timeout
         ``(connect, read)`` timeout per request, in seconds.
+    results_url, text_url, pdf_url
+        HUDOC search, HTML body and PDF endpoints.
     sleep, clock
         Injection points for tests.
     """
@@ -65,6 +86,7 @@ class HudocClient:
         timeout: tuple[float, float] = (10.0, 120.0),
         results_url: str = HUDOC_RESULTS_URL,
         text_url: str = HUDOC_TEXT_URL,
+        pdf_url: str = HUDOC_PDF_URL,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -79,6 +101,7 @@ class HudocClient:
         self.timeout = timeout
         self.results_url = results_url
         self.text_url = text_url
+        self.pdf_url = pdf_url
         self._sleep = sleep
         self._clock = clock
         self._last_request: float | None = None
@@ -238,6 +261,7 @@ class HudocClient:
         """
         page_size = min(max(1, page_size), MAX_PAGE_SIZE)
         seen: set[str] = set()
+        yielded = 0
         start = 0
         total: int | None = None
         while total is None or start < total:
@@ -248,20 +272,24 @@ class HudocClient:
                 break
             start += len(rows)
             for columns in rows:
+                itemid = str(columns.get("itemid") or "")
+                if itemid and itemid in seen:
+                    continue
+                seen.add(itemid)
                 try:
                     record = HudocRecord.from_columns(columns)
                 except ValueError as exc:
                     logger.warning("Skipping HUDOC row: %s", exc)
                     continue
-                if record.itemid in seen:
-                    continue
-                seen.add(record.itemid)
                 yield record
-                if limit and len(seen) >= limit:
+                yielded += 1
+                if limit and yielded >= limit:
                     return
+        seen.discard("")
         if total is not None and len(seen) < total:
-            logger.info(
-                "HUDOC reported %d matches; %d distinct records were read.",
+            logger.warning(
+                "HUDOC reported %d matches but paging returned %d distinct "
+                "documents; some may be missing (re-run to pick them up).",
                 total,
                 len(seen),
             )
@@ -302,6 +330,64 @@ class HudocClient:
             response.encoding = "utf-8"
         return response.text
 
-    def fetch_text(self, itemid: str) -> str:
-        """Return the plain text of document ``itemid`` (``""`` if none)."""
-        return html_to_text(self.fetch_html(itemid))
+    def fetch_pdf(self, itemid: str) -> bytes:
+        """Return the PDF rendition of document ``itemid``.
+
+        Parameters
+        ----------
+        itemid
+            HUDOC document id.
+
+        Returns
+        -------
+        bytes
+            The PDF, or ``b""`` when HUDOC has none (204, 404, or an answer
+            that is not a PDF).
+
+        Raises
+        ------
+        HudocError
+            On any other non-200 answer.
+        """
+        response = self.get(
+            self.pdf_url,
+            {"library": "ECHR", "id": itemid, "filename": f"{itemid}.pdf"},
+        )
+        if response.status_code in (204, 404):
+            return b""
+        if response.status_code != 200:
+            raise HudocError(
+                f"HUDOC PDF for {itemid} answered HTTP {response.status_code}"
+            )
+        content = response.content or b""
+        return content if content.startswith(b"%PDF") else b""
+
+    def fetch_text(self, itemid: str) -> DocumentText:
+        """Return the plain text of document ``itemid``.
+
+        The HTML body is converted first. Scanned documents have only page
+        images in their HTML; their text then comes from the OCR layer of
+        the PDF rendition (one more request).
+
+        Parameters
+        ----------
+        itemid
+            HUDOC document id.
+
+        Returns
+        -------
+        DocumentText
+            The text (empty when HUDOC has none) and whether it is OCR text.
+
+        Raises
+        ------
+        HudocError
+            When HUDOC fails to answer.
+        ValueError
+            When the PDF rendition cannot be read.
+        """
+        text = html_to_text(self.fetch_html(itemid))
+        if text:
+            return DocumentText(text, ocr=False)
+        text = pdf_to_text(self.fetch_pdf(itemid))
+        return DocumentText(text, ocr=bool(text))

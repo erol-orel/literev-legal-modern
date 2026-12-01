@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import logging
+
 from typing import Any, Callable
 
 import pytest
 import requests
 
 from lr_echr.client import HudocClient, HudocError
-from lr_echr.query import HUDOC_RESULTS_URL, HUDOC_TEXT_URL, HudocQuery
+from lr_echr.query import (
+    HUDOC_PDF_URL,
+    HUDOC_RESULTS_URL,
+    HUDOC_TEXT_URL,
+    HudocQuery,
+)
 
 
 class FakeResponse:
@@ -18,12 +25,14 @@ class FakeResponse:
         *,
         payload: Any = None,
         text: str = "",
+        content: bytes = b"",
         headers: dict[str, str] | None = None,
         encoding: str | None = "utf-8",
     ) -> None:
         self.status_code = status_code
         self._payload = payload
         self.text = text
+        self.content = content
         self.headers = headers or {}
         self.encoding = encoding
 
@@ -128,7 +137,8 @@ def test_iter_records_pages_through_all_results(
     assert starts == ["0", "3", "6"]
     assert all(call[1]["length"] == "3" for call in session.calls)
     assert all(
-        call[1]["sort"] == "kpdate Descending" for call in session.calls
+        call[1]["sort"] == "kpdate Descending,itemid Ascending"
+        for call in session.calls
     )
 
 
@@ -168,6 +178,34 @@ def test_iter_records_stops_on_an_empty_page_even_if_count_is_higher(
     client, _clock = make_client(session)
     assert len(list(client.iter_records(HudocQuery(), page_size=2))) == 2
     assert len(session.calls) == 2
+
+
+def test_missing_documents_are_reported(
+    recorded: list[dict[str, Any]], caplog: pytest.LogCaptureFixture
+) -> None:
+    # What HUDOC did with an unstable sort: a document repeated across a
+    # page boundary while another one never came back.
+    rows = recorded[:3] + recorded[2:3] + recorded[4:6]
+    session = FakeSession(responder=paged_responder(rows, total=len(rows)))
+    client, _clock = make_client(session)
+    with caplog.at_level(logging.WARNING, logger="lr_echr.client"):
+        itemids = [r.itemid for r in client.iter_records(HudocQuery())]
+    assert len(itemids) == len(set(itemids)) == 5
+    assert "HUDOC reported 6 matches but paging returned 5" in caplog.text
+
+
+def test_complete_paging_logs_no_warning(
+    recorded: list[dict[str, Any]], caplog: pytest.LogCaptureFixture
+) -> None:
+    session = FakeSession(responder=paged_responder(recorded))
+    client, _clock = make_client(session)
+    with caplog.at_level(logging.WARNING, logger="lr_echr.client"):
+        assert (
+            len(list(client.iter_records(HudocQuery(), page_size=2)))
+            == len(recorded)
+            == 8
+        )
+    assert caplog.text == ""
 
 
 def test_page_size_is_clamped(recorded: list[dict[str, Any]]) -> None:
@@ -240,14 +278,73 @@ def test_requests_are_spaced_by_min_interval() -> None:
 def test_fetch_text_converts_the_html_body(
     load_html: Callable[[str], str],
 ) -> None:
-    html = load_html("001-253455_roux_eng.html")
+    html = load_html("001-253455_roux_eng.html.txt")
     session = FakeSession(FakeResponse(text=html))
     client, _clock = make_client(session)
-    text = client.fetch_text("001-253455")
-    assert text.startswith("FIFTH SECTION\n\nCASE OF ROUX v. SWITZERLAND")
+    content = client.fetch_text("001-253455")
+    assert content.text.startswith(
+        "FIFTH SECTION\n\nCASE OF ROUX v. SWITZERLAND"
+    )
+    assert not content.ocr
     url, params, _timeout = session.calls[0]
     assert url == HUDOC_TEXT_URL
     assert params == {"library": "ECHR", "id": "001-253455"}
+    assert len(session.calls) == 1  # no PDF request when HTML has text
+
+
+def test_scanned_document_text_comes_from_the_pdf(
+    load_html: Callable[[str], str], load_pdf: Callable[[str], bytes]
+) -> None:
+    # 001-87911 (K.W. c. Suisse, 1997) is a scan: page images in HTML.
+    session = FakeSession(
+        FakeResponse(
+            text=load_html("001-87911_kw_commission_scan_fre.html.txt")
+        ),
+        FakeResponse(
+            content=load_pdf("001-87911_kw_commission_scan_fre.pdf"),
+            headers={"Content-Type": "application/pdf"},
+        ),
+    )
+    client, _clock = make_client(session)
+    content = client.fetch_text("001-87911")
+    assert content.ocr
+    assert content.text.startswith("REQUETE N° 26382/95")
+    url, params, _timeout = session.calls[1]
+    assert url == HUDOC_PDF_URL
+    assert params == {
+        "library": "ECHR",
+        "id": "001-87911",
+        "filename": "001-87911.pdf",
+    }
+
+
+@pytest.mark.parametrize(
+    "pdf_answer",
+    [
+        FakeResponse(204),
+        FakeResponse(404),
+        FakeResponse(200, content=b"<html>error page</html>"),
+    ],
+)
+def test_no_text_anywhere_is_empty(pdf_answer: FakeResponse) -> None:
+    # 001-253732 (Roux c. Suisse, FRE) answered 204 to both when recorded.
+    client, _clock = make_client(FakeSession(FakeResponse(204), pdf_answer))
+    content = client.fetch_text("001-253732")
+    assert content.text == ""
+    assert not content.ocr
+
+
+def test_pdf_errors_raise() -> None:
+    client, _clock = make_client(
+        FakeSession(FakeResponse(204), FakeResponse(403))
+    )
+    with pytest.raises(HudocError, match="PDF for 001-1 answered HTTP 403"):
+        client.fetch_text("001-1")
+    client, _clock = make_client(
+        FakeSession(FakeResponse(204), FakeResponse(content=b"%PDF-1.4 junk"))
+    )
+    with pytest.raises(ValueError, match="unreadable PDF"):
+        client.fetch_text("001-1")
 
 
 def test_fetch_html_forces_utf8_when_undeclared() -> None:
@@ -258,10 +355,9 @@ def test_fetch_html_forces_utf8_when_undeclared() -> None:
 
 
 @pytest.mark.parametrize("status", [204, 404])
-def test_missing_text_is_empty(status: int) -> None:
-    # 001-253732 (Roux c. Suisse, FRE) answered 204 when recorded.
+def test_missing_html_is_empty(status: int) -> None:
     client, _clock = make_client(FakeSession(FakeResponse(status)))
-    assert client.fetch_text("001-253732") == ""
+    assert client.fetch_html("001-253732") == ""
 
 
 def test_other_text_errors_raise() -> None:

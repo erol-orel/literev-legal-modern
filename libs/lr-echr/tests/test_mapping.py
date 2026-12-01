@@ -21,7 +21,7 @@ from lr_echr.mapping import (
     subject_line,
 )
 from lr_echr.records import HudocRecord
-from lr_echr.text import html_to_text
+from lr_echr.text import html_to_text, pdf_to_text
 
 # Fields read by ``lr_search.collectors`` plus the optional contract fields
 # (docs/legal-research.md, "Case-law indexes").
@@ -76,7 +76,7 @@ def test_swiss_article_5_judgment_in_french(
     records: dict[str, HudocRecord], load_html: Callable[[str], str]
 ) -> None:
     document = mapped(
-        records, load_html, "001-231077", "001-231077_il2_fre.html"
+        records, load_html, "001-231077", "001-231077_il2_fre.html.txt"
     )
     assert CONTRACT_FIELDS <= set(document)
     assert document["document_text"].startswith("TROISIÈME SECTION")
@@ -126,6 +126,7 @@ def test_swiss_article_5_judgment_in_french(
         "articles": ["3", "5", "5-1", "5-1-e", "5-4"],
         "application_numbers": ["36609/16"],
         "respondents": ["CHE"],
+        "ocr": False,
         "credit": CREDIT,
     }
 
@@ -134,7 +135,7 @@ def test_english_committee_judgment(
     records: dict[str, HudocRecord], load_html: Callable[[str], str]
 ) -> None:
     document = mapped(
-        records, load_html, "001-253455", "001-253455_roux_eng.html"
+        records, load_html, "001-253455", "001-253455_roux_eng.html.txt"
     )
     assert document["language"] == "en"
     assert document["court"] == "European Court of Human Rights"
@@ -165,7 +166,7 @@ def test_several_applications(
         records,
         load_html,
         "001-253228",
-        "001-253228_alonso_radesca_eng.html",
+        "001-253228_alonso_radesca_eng.html.txt",
     )
     assert document["decision_type"] == "38204/19, 30379/21, 30786/21"
     assert document["application_numbers"] == [
@@ -191,7 +192,7 @@ def test_court_decision_uses_the_complaint_as_title(
     records: dict[str, HudocRecord], load_html: Callable[[str], str]
 ) -> None:
     document = mapped(
-        records, load_html, "001-177720", "001-177720_clavien_fre.html"
+        records, load_html, "001-177720", "001-177720_clavien_fre.html.txt"
     )
     assert document["procedure_type"] == "Décision (Chambre)"
     assert document["citation"] == (
@@ -210,7 +211,7 @@ def test_commission_decision(
     records: dict[str, HudocRecord], load_html: Callable[[str], str]
 ) -> None:
     document = mapped(
-        records, load_html, "001-24341", "001-24341_ps_commission_fre.html"
+        records, load_html, "001-24341", "001-24341_ps_commission_fre.html.txt"
     )
     assert document["court"] == "Commission européenne des droits de l'homme"
     assert document["procedure_type"] == "Décision de la Commission"
@@ -221,6 +222,35 @@ def test_commission_decision(
     # No summary paragraph: the outcome serves as title.
     assert document["title"] == "Recevable"
     assert document["decision_date"] == "1990-04-02"
+
+
+def test_scanned_commission_decision_on_article_5_5(
+    records: dict[str, HudocRecord], load_pdf: Callable[[str], bytes]
+) -> None:
+    text = pdf_to_text(load_pdf("001-87911_kw_commission_scan_fre.pdf"))
+    document = map_record(records["001-87911"], text, ocr=True)
+    assert document is not None
+    assert document["ocr"] is True
+    assert document["court"] == "Commission européenne des droits de l'homme"
+    assert document["citation"] == (
+        "K. W. c. Suisse, n° 26382/95, décision de la Commission du "
+        "3 décembre 1997"
+    )
+    assert document["standards"] == (
+        "art. 5 § 1 CEDH; art. 5 § 5 CEDH; art. 13 CEDH; art. 41 CEDH; "
+        "art. 46 § 2 CEDH"
+    )
+    assert "5-5" in document["articles"]
+    assert document["result"] == "Irrecevable"
+    assert "indemnite de 130 000 francs suisses" in document["document_text"]
+
+
+def test_html_documents_are_not_flagged_as_ocr(
+    records: dict[str, HudocRecord],
+) -> None:
+    document = map_record(records["001-253455"], "Text.")
+    assert document is not None
+    assert document["ocr"] is False
 
 
 def test_grand_chamber_judgment_without_text_summary(

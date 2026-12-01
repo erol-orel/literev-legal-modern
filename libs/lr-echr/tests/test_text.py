@@ -8,13 +8,20 @@ from typing import Callable
 
 import pytest
 
-from lr_echr.text import html_to_text, is_hard_wrapped, list_marker, reflow
+from lr_echr.text import (
+    _PAGE_FURNITURE_RE,
+    html_to_text,
+    is_hard_wrapped,
+    list_marker,
+    pdf_to_text,
+    reflow,
+)
 
 
 def test_judgment_keeps_paragraphs_and_drops_style_and_script(
     load_html: Callable[[str], str],
 ) -> None:
-    text = html_to_text(load_html("001-253455_roux_eng.html"))
+    text = html_to_text(load_html("001-253455_roux_eng.html.txt"))
     assert text.startswith(
         "FIFTH SECTION\n\nCASE OF ROUX v. SWITZERLAND\n\n"
         "(Application no. 45008/22)\n\nJUDGMENT"
@@ -36,7 +43,7 @@ def test_judgment_keeps_paragraphs_and_drops_style_and_script(
 def test_ordered_list_numbers_are_restored(
     load_html: Callable[[str], str],
 ) -> None:
-    text = html_to_text(load_html("001-253455_roux_eng.html"))
+    text = html_to_text(load_html("001-253455_roux_eng.html.txt"))
     assert "\n\n1. Declares the application admissible;\n\n" in text
     assert "\n\n2. Holds that there has been a violation of Article 3" in text
     assert "\n\n(a) that the respondent State is to pay the applicant" in text
@@ -45,7 +52,7 @@ def test_ordered_list_numbers_are_restored(
 
 
 def test_french_judgment(load_html: Callable[[str], str]) -> None:
-    text = html_to_text(load_html("001-231077_il2_fre.html"))
+    text = html_to_text(load_html("001-231077_il2_fre.html.txt"))
     assert "\n\nEn l’affaire I.L. c. Suisse (no 2),\n\n" in text
     assert "\n\nINTRODUCTION\n\n1. L’affaire concerne la régularité" in text
     assert "\n\n3. Dit qu’il y a eu violation de l’article 5 § 1" in text
@@ -53,7 +60,7 @@ def test_french_judgment(load_html: Callable[[str], str]) -> None:
 
 
 def test_table_rows_become_lines(load_html: Callable[[str], str]) -> None:
-    text = html_to_text(load_html("001-253228_alonso_radesca_eng.html"))
+    text = html_to_text(load_html("001-253228_alonso_radesca_eng.html.txt"))
     lines = text.split("\n\n")
     assert (
         "Application no. | Case name | Lodged on | Applicant Year of birth "
@@ -70,7 +77,7 @@ def test_table_rows_become_lines(load_html: Callable[[str], str]) -> None:
 def test_typewritten_commission_decision_is_reflowed(
     load_html: Callable[[str], str],
 ) -> None:
-    text = html_to_text(load_html("001-24341_ps_commission_fre.html"))
+    text = html_to_text(load_html("001-24341_ps_commission_fre.html.txt"))
     assert (
         "\n\nVu l'article 25 de la Convention de Sauvegarde des Droits de "
         "l'Homme et des Libertés fondamentales ;\n\n"
@@ -89,9 +96,9 @@ def test_modern_documents_are_not_reflowed(
     load_html: Callable[[str], str],
 ) -> None:
     for name in (
-        "001-253455_roux_eng.html",
-        "001-231077_il2_fre.html",
-        "001-177720_clavien_fre.html",
+        "001-253455_roux_eng.html.txt",
+        "001-231077_il2_fre.html.txt",
+        "001-177720_clavien_fre.html.txt",
     ):
         text = html_to_text(load_html(name))
         assert not is_hard_wrapped(text.split("\n\n")), name
@@ -117,6 +124,31 @@ def test_reflow_rules() -> None:
     ]
 
 
+def test_reflow_keeps_years_and_enumerations_in_their_paragraph() -> None:
+    # From a 1990s Commission decision (001-29201).
+    assert reflow(
+        [
+            "Le premier requérant, ressortissant afghan, est mathématicien. "
+            "La seconde requérante est son épouse, née en",
+            "1960. Les quatre autres requérants sont leurs enfants.",
+            "il s'était réfugié chez sa soeur en attendant son départ ;",
+            "que la police avait perquisitionné à son domicile.",
+            "Vu l'article 25 de la Convention de Sauvegarde des Droits ;",
+            "Vu la requête introduite le 27 février 1986 par P. S.",
+            "12. Paragraphe numéroté.",
+        ]
+    ) == [
+        "Le premier requérant, ressortissant afghan, est mathématicien. "
+        "La seconde requérante est son épouse, née en 1960. Les quatre "
+        "autres requérants sont leurs enfants.",
+        "il s'était réfugié chez sa soeur en attendant son départ ; que la "
+        "police avait perquisitionné à son domicile.",
+        "Vu l'article 25 de la Convention de Sauvegarde des Droits ;",
+        "Vu la requête introduite le 27 février 1986 par P. S.",
+        "12. Paragraphe numéroté.",
+    ]
+
+
 def test_hard_wrap_detection_needs_enough_lines() -> None:
     wrapped = ["a line of typewriter text that runs on and on and"] * 10
     assert not is_hard_wrapped(wrapped)
@@ -139,6 +171,63 @@ def test_synthetic_markup() -> None:
         "Title & more\n\nFirst paragraph.\n\nbullet\n\n(III) three\n\n"
         "(IV) four\n\na b | c | d\n\ne\n\ntail\nline"
     )
+
+
+def test_scanned_document_html_has_no_text(
+    load_html: Callable[[str], str],
+) -> None:
+    html = load_html("001-87911_kw_commission_scan_fre.html.txt")
+    assert "<img" in html
+    assert html_to_text(html) == ""
+
+
+def test_pdf_ocr_layer_becomes_paragraphs(
+    load_pdf: Callable[[str], bytes],
+) -> None:
+    text = pdf_to_text(load_pdf("001-87911_kw_commission_scan_fre.pdf"))
+    blocks = text.split("\n\n")
+    assert blocks[:2] == ["REQUETE N° 26382/95", "K W c/SUISSE"]
+    # The DR page number "23" closing the headnote is dropped.
+    assert "23" not in blocks
+    # Typed lines are joined back into paragraphs; OCR errors stay.
+    assert (
+        "En 1993, le requeranl obtint gam de cause dans la procedure a "
+        "I'encontre du canton de Zurich, et se vit accorder a compter du ler "
+        "janvier 1985, une indemnite de 130 000 francs suisses (CHF), plus "
+        "mifirels de 5 %, ^ verser par le canton de Zunch."
+    ) in blocks
+    assert "EN FAIT" in blocks
+    assert "Article 5, paragraphe 5, de la Convention" in text
+
+
+@pytest.mark.parametrize(
+    "line, dropped",
+    [
+        ("23", True),
+        ("- 2 -", True),
+        ("23565/94 - 2 -", True),
+        ("– 3 –", True),
+        ("1960. Les quatre autres requérants", False),
+        ("1995", False),
+        ("12. Le requérant", False),
+    ],
+)
+def test_pdf_page_furniture(line: str, dropped: bool) -> None:
+    assert bool(_PAGE_FURNITURE_RE.match(line)) is dropped
+
+
+def test_pdf_without_text_or_unreadable() -> None:
+    assert pdf_to_text(b"") == ""
+    with pytest.raises(ValueError, match="unreadable PDF"):
+        pdf_to_text(b"%PDF-1.4 truncated")
+
+
+def test_self_closing_tags() -> None:
+    html = (
+        '<ol type="1"/><ol start="2"><li>two</li></ol>'
+        "<p>a<br/>b</p><p/><script/><p>c</p><hr/>d"
+    )
+    assert html_to_text(html) == "2. two\n\na\nb\n\nc\n\nd"
 
 
 @pytest.mark.parametrize("html", ["", "   ", "<style>p{}</style>", "<p> </p>"])

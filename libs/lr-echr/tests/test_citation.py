@@ -271,10 +271,10 @@ def test_case_name_ignores_an_opening_line_for_another_case(
 def test_case_name_from_fixture_texts(
     records: dict[str, HudocRecord], load_html: Callable[[str], str]
 ) -> None:
-    text = html_to_text(load_html("001-253228_alonso_radesca_eng.html"))
+    text = html_to_text(load_html("001-253228_alonso_radesca_eng.html.txt"))
     name = case_name(records["001-253228"], text)
     assert name == CaseName("Alonso Radesca and Others", "Switzerland")
-    text = html_to_text(load_html("001-231077_il2_fre.html"))
+    text = html_to_text(load_html("001-231077_il2_fre.html.txt"))
     name = case_name(records["001-231077"], text)
     assert name == CaseName("I.L.", "Suisse", "(n° 2)")
 
@@ -332,6 +332,10 @@ def test_citations_of_the_recorded_documents(
         "001-24341": (
             "P.S. c. Suisse, n° 12425/86, décision de la Commission du "
             "2 avril 1990"
+        ),
+        "001-87911": (
+            "K. W. c. Suisse, n° 26382/95, décision de la Commission du "
+            "3 décembre 1997"
         ),
     }
     for itemid, citation in expected.items():

@@ -2,11 +2,17 @@
 
 ``fixtures/`` holds trimmed real HUDOC responses recorded on 2026-11-30:
 
-- ``search_page.json``: one ``/app/query/results`` page with seven Swiss
-  documents (relevance ``rank`` removed);
-- ``*.html``: bodies served by ``/app/conversion/docx/html/body``, cut at tag
-  boundaries to keep them small (stylesheet shortened, middle paragraphs
-  dropped, Cloudflare ``<script>`` kept).
+- ``search_page.json``: ``/app/query/results`` rows of eight Swiss documents
+  (relevance ``rank`` removed);
+- ``*.html.txt``: bodies served by ``/app/conversion/docx/html/body``, cut at
+  tag boundaries to keep them small (stylesheet shortened, middle paragraphs
+  dropped, Cloudflare ``<script>`` kept); for the scanned decision 001-87911
+  the body only holds page images (data URIs shortened). The ``.txt`` suffix
+  keeps the repository's HTML formatters (prettier, djlint) away from the
+  recorded bytes;
+- ``001-87911_kw_commission_scan_fre.pdf``: the first three pages of that
+  decision's ``/app/conversion/pdf/`` rendition with the page images removed
+  and the OCR text layer kept.
 
 Helpers are exposed as fixtures rather than imported, so the suite runs both
 on its own and under the repository's ``--import-mode=importlib``.
@@ -32,6 +38,16 @@ def load_html() -> Callable[[str], str]:
 
     def load(name: str) -> str:
         return (FIXTURES / name).read_text(encoding="utf-8")
+
+    return load
+
+
+@pytest.fixture()
+def load_pdf() -> Callable[[str], bytes]:
+    """Return a loader for the fixture PDF files."""
+
+    def load(name: str) -> bytes:
+        return (FIXTURES / name).read_bytes()
 
     return load
 

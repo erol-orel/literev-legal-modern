@@ -5,7 +5,7 @@ The document shape is the one every case-law index shares (see
 ``lr_search.collectors`` plus the optional ``court``, ``canton``,
 ``citation``, ``url`` and ``title``. ECHR documents add a few fields of their
 own (``ecli``, ``importance``, ``articles``, ``application_numbers``,
-``respondents``, ``credit``).
+``respondents``, ``ocr``, ``credit``).
 
 Field lengths respect the ``Document`` model columns the project workflow
 copies them into (``decision_type``, ``procedure_type`` and ``result`` hold at
@@ -133,7 +133,8 @@ _INITIALS_RE = re.compile(r"(?:[^\W\d_]\.)*[^\W\d_]?")
 # HUDOC thesaurus qualifiers glued to article titles: "Freedom of expression
 # -{General}", "Liberté d'expression-{général}".
 _THESAURUS_SUFFIX_RE = re.compile(r"\s*-\s*\{[^{}]*\}")
-_PARAGRAPH_NUMBER_RE = re.compile(r"^\d+\.\s+")
+# "12. " or, in OCR text, "12 ".
+_PARAGRAPH_NUMBER_RE = re.compile(r"^\d{1,3}\.?\s+")
 
 
 # -- helpers ----------------------------------------------------------------
@@ -386,6 +387,7 @@ def map_record(
     text: str,
     *,
     collector_name: str = SOURCE_KEY,
+    ocr: bool = False,
 ) -> dict[str, Any] | None:
     """Return the Elasticsearch document for ``record``.
 
@@ -394,9 +396,13 @@ def map_record(
     record
         The HUDOC record.
     text
-        Its plain text (see :func:`lr_echr.text.html_to_text`).
+        Its plain text (see :func:`lr_echr.text.html_to_text` and
+        :func:`lr_echr.text.pdf_to_text`).
     collector_name
         Source key written to ``collector_name`` (the index name).
+    ocr
+        Whether ``text`` is the OCR layer of a scanned document; stored in
+        the ``ocr`` field so readers know it may contain recognition errors.
 
     Returns
     -------
@@ -449,5 +455,6 @@ def map_record(
         "articles": list(record.articles),
         "application_numbers": list(record.application_numbers),
         "respondents": list(record.respondents),
+        "ocr": ocr,
         "credit": CREDIT,
     }

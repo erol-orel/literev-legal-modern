@@ -23,11 +23,13 @@ documents already indexed::
     python manage.py import_echr --since 2026-01-01 --skip-existing
 
 Documents are indexed under their HUDOC ``itemid`` (the ``record_key``), so a
-re-run overwrites instead of duplicating. HUDOC lists a placeholder for the
-other official language of a judgment until its translation is published;
-placeholders are skipped without a download. A document whose text HUDOC
-does not serve (HTTP 204) or that fails to download is skipped too; all are
-counted in the summary and the import goes on.
+re-run overwrites instead of duplicating. Older decisions that HUDOC only has
+as scans are read from the OCR text layer of their PDF rendition and flagged
+``ocr: true``. HUDOC lists a placeholder for the other official language of
+a judgment until its translation is published; placeholders are skipped
+without a download. A document whose text HUDOC does not serve (HTTP 204) or
+that fails to download is skipped too; all are counted in the summary and
+the import goes on.
 
 ECHR documents may be reproduced for private use and for information and
 education purposes with the credit « © ECHR-CEDH » (stored in the ``credit``
@@ -303,6 +305,7 @@ class Command(BaseCommand):
             "existing": 0,
             "placeholders": 0,
             "no_text": 0,
+            "ocr": 0,
         }
         failures: list[str] = []
         no_text: list[str] = []
@@ -326,8 +329,13 @@ class Command(BaseCommand):
                     stats["placeholders"] += 1
                     continue
                 try:
-                    text = hudoc.fetch_text(record.itemid)
-                    document = map_record(record, text, collector_name=index)
+                    content = hudoc.fetch_text(record.itemid)
+                    document = map_record(
+                        record,
+                        content.text,
+                        collector_name=index,
+                        ocr=content.ocr,
+                    )
                 except Exception as exc:  # one bad document must not stop
                     failures.append(f"{record.itemid}: {exc}")
                     logger.warning(
@@ -339,6 +347,8 @@ class Command(BaseCommand):
                     no_text.append(record.itemid)
                     continue
                 stats["mapped"] += 1
+                if content.ocr:
+                    stats["ocr"] += 1
                 if stats["mapped"] % 100 == 0:
                     self.stdout.write(
                         f"  {stats['mapped']} documents fetched "
@@ -391,7 +401,8 @@ class Command(BaseCommand):
         else:
             summary = f"Imported {indexed} documents into '{index}'"
         summary += (
-            f" ({stats['read']} read from HUDOC, "
+            f" ({stats['ocr']} of them OCR text of scans; "
+            f"{stats['read']} read from HUDOC, "
             f"{stats['existing']} already indexed, "
             f"{stats['placeholders']} untranslated placeholders, "
             f"{stats['no_text']} without text, {len(failures)} failed)."

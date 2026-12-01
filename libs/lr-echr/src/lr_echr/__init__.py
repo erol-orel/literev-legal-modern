@@ -7,7 +7,8 @@ ECtHR (and of the former European Commission of Human Rights) into the app's
 - :mod:`lr_echr.query` builds HUDOC search queries;
 - :mod:`lr_echr.client` pages through results and fetches document text
   politely (throttling, retries with backoff, timeouts);
-- :mod:`lr_echr.text` turns HUDOC HTML into clean plain text;
+- :mod:`lr_echr.text` turns HUDOC HTML, and the OCR layer of scanned
+  documents, into clean plain text;
 - :mod:`lr_echr.citation` writes case names and citations as lawyers do;
 - :mod:`lr_echr.mapping` builds the Elasticsearch document.
 """
@@ -24,10 +25,11 @@ from lr_echr.citation import (
     respondent_name,
     title_case_name,
 )
-from lr_echr.client import HudocClient, HudocError
+from lr_echr.client import DocumentText, HudocClient, HudocError
 from lr_echr.mapping import CREDIT, SOURCE_KEY, map_record
 from lr_echr.query import (
     COLLECTIONS,
+    HUDOC_PDF_URL,
     HUDOC_RESULTS_URL,
     HUDOC_TEXT_URL,
     LANGUAGE_CODES,
@@ -36,18 +38,20 @@ from lr_echr.query import (
     build_query,
 )
 from lr_echr.records import HudocRecord
-from lr_echr.text import html_to_text
+from lr_echr.text import html_to_text, pdf_to_text
 
 __all__ = [
     "COLLECTIONS",
     "COMMISSION_NAMES",
     "COURT_NAMES",
     "CREDIT",
+    "HUDOC_PDF_URL",
     "HUDOC_RESULTS_URL",
     "HUDOC_TEXT_URL",
     "LANGUAGE_CODES",
     "SOURCE_KEY",
     "CaseName",
+    "DocumentText",
     "HudocClient",
     "HudocError",
     "HudocQuery",
@@ -61,6 +65,7 @@ __all__ = [
     "format_date",
     "html_to_text",
     "map_record",
+    "pdf_to_text",
     "respondent_name",
     "title_case_name",
 ]

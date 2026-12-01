@@ -26,6 +26,8 @@ from dataclasses import dataclass
 
 HUDOC_RESULTS_URL = "https://hudoc.echr.coe.int/app/query/results"
 HUDOC_TEXT_URL = "https://hudoc.echr.coe.int/app/conversion/docx/html/body"
+# PDF rendition; for scanned documents it carries the OCR text layer.
+HUDOC_PDF_URL = "https://hudoc.echr.coe.int/app/conversion/pdf/"
 
 # HUDOC language codes this package maps, and the app's language codes.
 LANGUAGE_CODES: dict[str, str] = {"FRE": "fr", "ENG": "en"}
@@ -65,8 +67,10 @@ SELECT_COLUMNS: tuple[str, ...] = (
     "isplaceholder",
 )
 
-# Newest first. Verified stable across pages; the client still de-duplicates.
-DEFAULT_SORT = "kpdate Descending"
+# Newest first, ties broken by the unique itemid. Sorting on kpdate alone is
+# not stable across pages: documents of the same day were seen twice while
+# another was never returned (live check, November 2026).
+DEFAULT_SORT = "kpdate Descending,itemid Ascending"
 
 # Excludes press releases and the legacy Commission report collections, as the
 # HUDOC web interface does.

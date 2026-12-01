@@ -59,7 +59,7 @@ def test_query_without_respondent_filter() -> None:
 
 def test_build_params_always_sends_a_sort() -> None:
     params = build_params(HudocQuery(), start=500, length=250)
-    assert params["sort"] == "kpdate Descending"
+    assert params["sort"] == "kpdate Descending,itemid Ascending"
     assert params["start"] == "500"
     assert params["length"] == "250"
     assert params["select"] == ",".join(SELECT_COLUMNS)

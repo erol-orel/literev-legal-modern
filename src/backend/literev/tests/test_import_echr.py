@@ -27,6 +27,8 @@ from elastic_transport import (
 )
 from elasticsearch import Elasticsearch
 
+from literev.libs.collectors import ElasticSearchCollector
+from literev.libs.pipeline import create_document_db
 from literev.libs.search import (
     SEARCH_SOURCE_VALUES,
     SECTION_SOURCES,
@@ -35,8 +37,9 @@ from literev.libs.search import (
 )
 from literev.libs.sources import source_info
 from literev.management.commands import import_echr
-from lr_echr import HudocClient
-from lr_echr.query import HUDOC_RESULTS_URL, HUDOC_TEXT_URL
+from literev.models import Document
+from lr_echr import HudocClient, HudocRecord, map_record
+from lr_echr.query import HUDOC_PDF_URL, HUDOC_RESULTS_URL, HUDOC_TEXT_URL
 
 IL2_FRE = {
     "itemid": "001-231077",
@@ -99,6 +102,57 @@ BROKEN_ENG = {
     "languageisocode": "ENG",
 }
 ROWS = [ROUX_FRE, MISSING_FRE, IL2_FRE, CLAVIEN_FRE, BROKEN_ENG]
+# A typewritten Commission decision HUDOC only has as a scan.
+SCAN_FRE = {
+    **CLAVIEN_FRE,
+    "itemid": "001-87911",
+    "docname": "K. W. c. SUISSE",
+    "appno": "26382/95",
+    "doctypebranch": "DECCOMMISSION",
+    "documentcollectionid2": "CASELAW;DECISIONS;DECCOMMISSION;FRA;FRE",
+    "kpdate": "1997-12-03T00:00:00",
+    "article": "5;5-1;5-5;13;41;46;46-2",
+}
+
+
+def make_pdf(lines: list[str]) -> bytes:
+    """Build a one-page PDF whose text layer holds ``lines``."""
+    shown = " ".join(f"({line}) Tj T*" for line in lines)
+    stream = f"BT /F1 11 Tf 14 TL 72 760 Td {shown} ET".encode("latin-1")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+        b"/Encoding /WinAnsiEncoding >>",
+    ]
+    pdf = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(pdf))
+        pdf += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(pdf)
+    pdf += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    pdf += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    pdf += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    return pdf
+
+
+PDFS = {
+    "001-87911": make_pdf(
+        [
+            "EN FAIT",
+            "Le requerant fut interne dans divers etablissements psychiatriques",
+            "en Suisse pendant vingt-trois ans, jusqu'en 1984.",
+            "24",
+        ]
+    ),
+}
 HTML = {
     "001-231077": (
         "<style>.s1 { font-size:12pt }</style><div>"
@@ -113,16 +167,27 @@ HTML = {
         "de la Convention, le requérant se plaint d’avoir été privé de son "
         "droit d’accès à un tribunal.</p></div>"
     ),
+    # Scans: page images only.
+    "001-87911": (
+        '<div class="pdfOutput_ pdfOutput_02"><img class="pdfOutput_04" '
+        'src="data:image/png;base64,iVBORw0KGgo=" /></div>'
+    ),
 }
 
 
 class FakeResponse:
     def __init__(
-        self, status_code: int = 200, *, payload: Any = None, text: str = ""
+        self,
+        status_code: int = 200,
+        *,
+        payload: Any = None,
+        text: str = "",
+        content: bytes = b"",
     ) -> None:
         self.status_code = status_code
         self._payload = payload
         self.text = text
+        self.content = content
         self.headers: dict[str, str] = {}
         self.encoding = "utf-8"
 
@@ -139,6 +204,7 @@ class FakeHudoc:
         self.headers: dict[str, str] = {}
         self.search_params: list[dict[str, str]] = []
         self.texts_fetched: list[str] = []
+        self.pdfs_fetched: list[str] = []
 
     def get(
         self, url: str, params: dict[str, str], timeout: Any = None
@@ -155,8 +221,13 @@ class FakeHudoc:
                     "results": [{"columns": dict(row)} for row in page],
                 }
             )
-        assert url == HUDOC_TEXT_URL
         itemid = params["id"]
+        if url == HUDOC_PDF_URL:
+            self.pdfs_fetched.append(itemid)
+            if itemid in PDFS:
+                return FakeResponse(content=PDFS[itemid])
+            return FakeResponse(204)
+        assert url == HUDOC_TEXT_URL
         self.texts_fetched.append(itemid)
         if itemid in HTML:
             return FakeResponse(text=HTML[itemid])
@@ -333,12 +404,14 @@ def test_import_indexes_documents_and_reports_skips() -> None:
     )
     assert es.indices.refreshed == ["echr"]
     assert (
-        "Imported 2 documents into 'echr' (5 read from HUDOC, 0 already "
-        "indexed, 1 untranslated placeholders, 1 without text, 1 failed)."
-        in output
+        "Imported 2 documents into 'echr' (0 of them OCR text of scans; "
+        "5 read from HUDOC, 0 already indexed, 1 untranslated placeholders, "
+        "1 without text, 1 failed)." in output
     )
-    # Placeholders are not downloaded; documents without text are reported.
+    # Placeholders are not downloaded; documents without text are reported
+    # after the PDF rendition was tried too.
     assert "001-253732" not in hudoc.texts_fetched
+    assert hudoc.pdfs_fetched == ["001-253733"]
     assert "No text on HUDOC yet (re-run later): 001-253733" in output
     assert "failed: 001-99999: HUDOC text for 001-99999 answered HTTP 403" in (
         output
@@ -350,6 +423,26 @@ def test_import_indexes_documents_and_reports_skips() -> None:
     assert '(documentcollectionid2="JUDGMENTS")' in query
     assert '(documentcollectionid2="DECISIONS")' in query
     assert '(languageisocode="FRE") OR (languageisocode="ENG")' in query
+
+
+def test_scanned_documents_are_imported_from_the_pdf_text_layer() -> None:
+    hudoc = FakeHudoc([SCAN_FRE])
+    es = FakeElasticsearch()
+    output = run(hudoc, es)
+    document = es.indexes["echr"]["001-87911"]
+    assert document["ocr"] is True
+    assert document["document_text"] == (
+        "EN FAIT\n\nLe requerant fut interne dans divers etablissements "
+        "psychiatriques en Suisse pendant vingt-trois ans, jusqu'en 1984."
+    )
+    assert document["citation"] == (
+        "K. W. c. Suisse, n° 26382/95, décision de la Commission du "
+        "3 décembre 1997"
+    )
+    assert document["court"] == "Commission européenne des droits de l'homme"
+    assert "art. 5 § 5 CEDH" in document["standards"]
+    assert hudoc.pdfs_fetched == ["001-87911"]
+    assert "Imported 1 documents into 'echr' (1 of them OCR text" in output
 
 
 def test_rerun_overwrites_instead_of_duplicating() -> None:
@@ -538,3 +631,31 @@ def test_rag_section_status_lists_echr_as_generic_by_design() -> None:
         "  Generic pipeline by design (no section embeddings): echr" in lines
     )
     assert not any(line.split()[:1] == ["echr"] for line in lines)
+
+
+def test_echr_documents_fit_the_project_document_model(project: Any) -> None:
+    """A worst-case ECHR document goes through the project workflow."""
+    record = HudocRecord.from_columns(
+        {
+            **IL2_FRE,
+            "appno": ";".join(f"{n}/20" for n in range(10000, 10060)),
+            "article": ";".join(f"{n}-1-a" for n in range(1, 60)),
+            "conclusion": ";".join(
+                f"Violation de l'article {n} - Droit" for n in range(60)
+            ),
+        }
+    )
+    source = map_record(record, "Texte de l'arrêt.", collector_name="echr")
+    assert source is not None
+    metadata = ElasticSearchCollector("echr").extract_document_metadata(
+        {**source, "id": source["record_key"], "es_score": 1.0}
+    )
+    assert metadata is not None
+    document = Document.objects.get(id=create_document_db(project, metadata))
+    assert document.record_key == "001-231077"
+    assert document.chamber == "echr"
+    assert str(document.decision_date) == "2024-02-20"
+    assert document.language == "fr"
+    assert document.decision_type.endswith(", …")
+    assert document.result.endswith("…")
+    assert len(document.standards) <= 512

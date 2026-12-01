@@ -6,14 +6,18 @@ operative provisions as ``<ol>`` lists, annex tables, an embedded ``<style>``
 block and, behind Cloudflare, an injected ``<script>``. :func:`html_to_text`
 keeps the reading order and the paragraph structure (paragraphs separated by
 a blank line), restores the list numbering Word kept in the list markup, and
-drops everything that is not text.
+drops everything that is not text. :func:`pdf_to_text` reads the OCR text
+layer of the PDF rendition of scanned documents.
 """
 
 from __future__ import annotations
 
+import io
 import re
 
 from html.parser import HTMLParser
+
+from pypdf import PdfReader
 
 _SKIP_TAGS = frozenset(
     {"script", "style", "head", "title", "noscript", "template", "svg"}
@@ -63,7 +67,12 @@ _WRAP_MIN = 45
 _WRAP_MAX = 90
 _TERMINAL_CHARS = frozenset('.:;!?\u00bb"\u201d)\u2026')
 _NEW_PARAGRAPH_RE = re.compile(
-    r"^(?:\d+\.|[A-Z]\.|[IVXL]+\.|\([0-9a-z]+\)|[-\u2013\u2022])\s"
+    r"^(?:\d{1,3}\.|[A-Z]\.|[IVXL]+\.|\([0-9a-z]+\)|[-\u2013\u2022])\s"
+)
+# Page numbers and running headers of scanned PDFs: "23", "- 2 -",
+# "23565/94 - 2 -".
+_PAGE_FURNITURE_RE = re.compile(
+    r"^(?:\d+/\d+\s*)?(?:-|\N{EN DASH})?\s*\d{1,3}\s*(?:-|\N{EN DASH})?$"
 )
 _ROMAN = (
     (1000, "m"),
@@ -251,9 +260,10 @@ class _TextExtractor(HTMLParser):
     def handle_startendtag(
         self, tag: str, attrs: list[tuple[str, str | None]]
     ) -> None:
-        # ``<br />`` and ``<hr />`` open nothing that needs closing.
+        # ``<p/>``, ``<ol/>``, ``<td/>`` open and close at once; ``<br/>`` is
+        # only a line break.
         self.handle_starttag(tag, attrs)
-        if tag in _SKIP_TAGS:
+        if tag != "br":
             self.handle_endtag(tag)
 
     def handle_data(self, data: str) -> None:
@@ -326,9 +336,10 @@ def reflow(blocks: list[str]) -> list[str]:
     """Join typewriter lines back into paragraphs.
 
     A line continues on the next block when it is long enough to have been
-    wrapped, does not end a sentence and the next block is neither a new
-    numbered paragraph nor a short all-capitals heading. A line-end hyphen is
-    kept and joined without a space.
+    wrapped, does not end a sentence (a ``;`` followed by a lower-case line
+    does not) and the next block is neither a new numbered paragraph (up to
+    three digits, so a wrapped year is not one) nor a short all-capitals
+    heading. A line-end hyphen is kept and joined without a space.
 
     Parameters
     ----------
@@ -343,11 +354,15 @@ def reflow(blocks: list[str]) -> list[str]:
     paragraphs: list[str] = []
     last_line = ""
     for block in blocks:
+        open_sentence = last_line[-1:] not in _TERMINAL_CHARS or (
+            # "...chez sa soeur ;" / "que la police..." goes on.
+            last_line.endswith(";") and block[:1].islower()
+        )
         if (
             paragraphs
             and "\n" not in block
             and len(last_line) >= _WRAP_MIN
-            and last_line[-1] not in _TERMINAL_CHARS
+            and open_sentence
             and not _NEW_PARAGRAPH_RE.match(block)
             and not _is_heading(block)
         ):
@@ -385,3 +400,44 @@ def html_to_text(html: str) -> str:
     if is_hard_wrapped(blocks):
         blocks = reflow(blocks)
     return "\n\n".join(blocks)
+
+
+def pdf_to_text(data: bytes) -> str:
+    """Return the text layer of a HUDOC PDF as paragraphs.
+
+    Older decisions are on HUDOC only as scans: their HTML body holds page
+    images, while the PDF rendition carries the OCR text layer, one line per
+    typed line. Running headers (``23565/94 - 2 -``) and page numbers are
+    dropped and the lines are joined back into paragraphs with
+    :func:`reflow`. OCR text keeps its recognition errors.
+
+    Parameters
+    ----------
+    data
+        The PDF file.
+
+    Returns
+    -------
+    str
+        Paragraphs separated by a blank line; empty when the PDF has no text
+        layer.
+
+    Raises
+    ------
+    ValueError
+        When the data is not a readable PDF.
+    """
+    if not data:
+        return ""
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        pages = [page.extract_text() or "" for page in reader.pages]
+    except Exception as exc:  # pypdf raises many types on broken files
+        raise ValueError(f"unreadable PDF: {exc}") from exc
+    lines = []
+    for page in pages:
+        for raw_line in page.split("\n"):
+            line = _normalise_block(raw_line)
+            if line and not _PAGE_FURNITURE_RE.match(line):
+                lines.append(line)
+    return "\n\n".join(reflow(lines))
