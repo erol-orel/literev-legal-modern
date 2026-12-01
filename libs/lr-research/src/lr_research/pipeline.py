@@ -39,8 +39,8 @@ ProgressCallback = Callable[[str, int, str], None]
 T = TypeVar("T")
 
 _LLM_STAGES = {"planning", "writing"}
+# Conservative characters per token for French, German and Italian.
 CHARS_PER_TOKEN = 3.0
-"""Conservative characters per token for French, German and Italian."""
 _TOKEN_MARGIN = 500
 _RELEVANCE_ORDER = {"high": 0, "medium": 1, "low": 2}
 

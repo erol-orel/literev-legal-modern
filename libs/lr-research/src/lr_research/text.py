@@ -140,10 +140,10 @@ _EDGE_QUOTES = (
     "\N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK}"
     "\N{LEFT SINGLE QUOTATION MARK}\N{RIGHT SINGLE QUOTATION MARK} \n\t"
 )
+# Each part of a quotation (between omissions) must have this many words.
 MIN_SEGMENT_WORDS = 4
-"""Each part of a quotation (between omissions) must have this many words."""
+# Characters allowed between two parts of an elided quotation.
 MAX_SEGMENT_GAP = 300
-"""Characters allowed between two parts of an elided quotation."""
 
 
 def _align(
@@ -279,8 +279,8 @@ def match_quote(quote: str, source: str) -> QuoteMatch:
     return QuoteMatch(min(scores), " […] ".join(pieces), first)
 
 
+# Similarity from which a quotation counts as found in a source.
 QUOTE_MIN_SCORE = 90.0
-"""Similarity from which a quotation counts as found in a source."""
 
 
 def contains_normalized(fragment: str, source: str) -> bool:

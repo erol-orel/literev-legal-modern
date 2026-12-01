@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from lr_contracts.research import CaseLawSearchPort, LLMPort, StatutePort
 
+# Pipeline stages with their progress range ``(stage, start, end)``.
 STAGES: tuple[tuple[str, int, int], ...] = (
     ("planning", 0, 15),
     ("statutes", 15, 30),
@@ -19,7 +20,6 @@ STAGES: tuple[tuple[str, int, int], ...] = (
     ("writing", 80, 95),
     ("verifying", 95, 100),
 )
-"""Pipeline stages with their progress range ``(stage, start, end)``."""
 
 
 @dataclass(frozen=True, slots=True)

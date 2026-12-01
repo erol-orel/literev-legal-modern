@@ -27,8 +27,8 @@ from .text import fold
 
 logger = logging.getLogger(__name__)
 
+# Source keys searched with the English queries.
 INTERNATIONAL_SOURCES: tuple[str, ...] = ("echr",)
-"""Source keys searched with the English queries."""
 
 SEARCH_SIZE = 20
 MAX_SEARCHES = 60
@@ -36,9 +36,9 @@ RANK_K = 5
 ISSUE_BONUS = 1.0
 LEADING_BONUS = 0.75
 ADVERSE_MIN = 2
+# Per-level quotas only take decisions scoring at least this share of the best
+# decision's score.
 SCORE_FLOOR = 0.25
-"""Per-level quotas only take decisions scoring at least this share of the
-best decision's score."""
 FORMER_LAW_FACTOR = 0.5
 
 _LEADING_RE = re.compile(
