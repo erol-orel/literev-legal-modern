@@ -254,6 +254,7 @@ jobs:
           - lr-rag
           - lr-refinement
           - lr-legal
+          - lr-fedlex
     steps:
       - uses: actions/checkout@v4
 
@@ -520,6 +521,7 @@ jobs:
             lr-rag
             lr-refinement
             lr-legal
+            lr-fedlex
           )
           {
             echo "## Coverage summary"
