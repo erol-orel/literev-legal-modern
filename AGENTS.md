@@ -88,7 +88,7 @@ src/
       urls.py              Root URL routing
       wsgi.py / asgi.py
     literev/               Main Django application
-      models.py            All 10 Django models
+      models.py            All 11 Django models
       views_public.py      Generic frontend entry views for public and React-owned authenticated pages
       templates/generic.html Minimal Django template that mounts the shared React shell; migrated workflow templates have been retired
       api/
@@ -602,8 +602,11 @@ src/frontend/src/test/
 - Celery tests use a real worker (prefork pool) — Redis is flushed before each
   test
 - Flaky tests can be annotated with `pytest-rerunfailures`
-- Tests that need a real Elasticsearch read `TEST_ES_URL` and skip when it is
-  unset; never point them at `ES_HOST_URL` (shared or production clusters)
+- Tests that need a real Elasticsearch skip unless pointed at one, never at
+  `ES_HOST_URL` (shared or production clusters): `TEST_ES_URL` is a disposable
+  cluster where tests create and delete their own indexes; `LR_FEDLEX_ES_URL` is
+  a cluster holding an imported `fedlex_articles` index, read by the
+  statute-ranking tests
 - The research engine, importers and statute parser are tested on trimmed real
   fixtures and fake ports — no test may call an LLM, HUDOC, Fedlex or
   entscheidsuche

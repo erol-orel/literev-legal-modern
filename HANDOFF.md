@@ -53,7 +53,8 @@ fixed before integration:
   texts of decisions truncated upstream, dates read from the decision, safe
   rebuilds through aliases, non-zero exit on failures.
 - Frontend: research composer, progress, memo, decision viewer, grouped source
-  picker (only deployed sources are offered).
+  picker (only deployed sources are offered; all of them when Elasticsearch
+  cannot be reached).
 - `scripts/eval_research.py` + `scripts/research_gold_set.json`: 8 practitioner
   questions (fr/de/it, 8 fields of law) with verified citations, to measure
   prompt and model changes where an LLM key exists.
@@ -194,7 +195,8 @@ intact when changing the build. Commands, from `src/frontend/`: `npm run dev`,
 - No secrets are set (`OPENAI_API_KEY`, `ES_*`, Postgres). Code changes, lib
   tests and frontend tests work without them; the app suite needs Postgres and
   Redis (see the "App Tests" job in `.github/workflows/main.yaml`). Tests that
-  need a real Elasticsearch run only when `TEST_ES_URL` is set.
+  need a real Elasticsearch run only when `TEST_ES_URL` (disposable cluster) or
+  `LR_FEDLEX_ES_URL` (cluster with the imported statutes) is set.
 - CI rejects a PR whose branch is not up to date with `main`, so rebase before
   pushing. PRs are squash-merged with Conventional Commit titles, which drive
   semantic-release.
