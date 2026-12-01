@@ -1,0 +1,290 @@
+[
+  {
+    "id": "G1-crim-detention-compensation",
+    "language": "fr",
+    "field": "criminal procedure / State liability",
+    "question": "Éventuelle indemnisation d'une prostituée qui a fait 4,5 mois de détention préventive à Genève : sur quelles bases, pour quels montants, avec quels risques et dans quels délais ?",
+    "must_cite_statutes": [
+      "art. 429 al. 1 let. a, b et c CPP",
+      "art. 429 al. 2 CPP",
+      "art. 429 al. 3 CPP",
+      "art. 430 al. 1 let. a CPP",
+      "art. 431 al. 1, al. 2 et al. 3 CPP",
+      "art. 426 al. 2 CPP",
+      "art. 442 al. 4 CPP",
+      "art. 51 CP",
+      "art. 220 CPP",
+      "art. 393 al. 1 let. a et art. 396 al. 1 CPP",
+      "art. 399 al. 1, al. 3 et al. 4 let. f CPP",
+      "art. 89 al. 2 CPP",
+      "art. 100 al. 1 LTF",
+      "art. 46 al. 1 LTF",
+      "art. 42 al. 1 et 2 CO",
+      "art. 73 CO",
+      "art. 5 par. 5 CEDH"
+    ],
+    "must_cite_decisions": [
+      "ATF 143 IV 339 consid. 3.1 (et 3.2)",
+      "ATF 149 IV 289 consid. 2.1",
+      "TF 6B_528/2021 consid. 3.4.4",
+      "ATF 142 IV 237 consid. 1.3.1",
+      "ATF 146 IV 332 consid. 1.3-1.4",
+      "ATF 137 IV 352 consid. 2.4.2",
+      "ATF 144 IV 202 consid. 2.2",
+      "ATF 141 IV 236 consid. 3.3",
+      "ATF 147 IV 73 consid. 7.2",
+      "TF 6B_548/2018 consid. 1.3",
+      "CPAR GE AARP/318/2021 consid. 3.2"
+    ],
+    "key_points": [
+      "Branch on the outcome: acquittal/classement (art. 429 CPP), conviction with imputation (art. 51 CP), Überhaft (art. 431 al. 2-3 CPP), unlawful detention or conditions (art. 431 al. 1 CPP).",
+      "200 fr. per day is the benchmark for short unjustified detention; the daily rate is in principle reduced for detention of several months (ATF 143 IV 339 consid. 3.1); Geneva allowed 100 fr./day for 152 days (AARP/318/2021); 107.90 fr./day for 278 days was held inequitable for a socially integrated person (6B_528/2021).",
+      "For about 137 days: 13'700 to 27'400 fr. depending on the rate (100-200 fr.), with 5 % interest (art. 73 CO) from the mid-point of the detention.",
+      "Income from prostitution is lawful (ATF 147 IV 73 consid. 7.2); lost earnings are compensable under art. 429 al. 1 let. b CPP if proved; the burden is on the accused and art. 42 al. 2 CO estimation applies restrictively (ATF 142 IV 237 consid. 1.3.1).",
+      "Reduction/refusal under art. 430 al. 1 let. a CPP only for a culpable breach of a legal norm that caused the proceedings, respecting the presumption of innocence (ATF 144 IV 202 consid. 2.2); costs charged under art. 426 al. 2 CPP in principle exclude compensation (ATF 137 IV 352 consid. 2.4.2).",
+      "Claims are examined ex officio but must be quantified when the authority asks; silence is an implicit waiver and the claim cannot be raised later (ATF 146 IV 332).",
+      "Remedies: recours 10 days against a classement order, appeal 10 + 20 days against a judgment, no court holidays in the CPP; 30 days to the Federal Supreme Court with court holidays (art. 46 LTF).",
+      "Art. 5 § 5 CEDH requires a breach of art. 5 §§ 1-4; acquittal alone gives no Convention claim; refusal reasoning must not suggest guilt (art. 6 § 2 CEDH).",
+      "Cost-of-living reduction possible if the client lives or will be expelled abroad (ATF 149 IV 289 consid. 2.1.5)."
+    ],
+    "verified_sources": [
+      "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_429",
+      "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_430",
+      "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_431",
+      "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_396",
+      "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_399",
+      "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_89",
+      "https://www.fedlex.admin.ch/eli/cc/54/757_781_799/fr#art_51",
+      "https://www.fedlex.admin.ch/eli/cc/2006/218/fr#art_100",
+      "https://www.fedlex.admin.ch/eli/cc/2006/218/fr#art_46",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_73",
+      "https://mcp.opencaselaw.ch/entscheid/bge_143%20IV%20339",
+      "https://mcp.opencaselaw.ch/entscheid/bge_149%20IV%20289",
+      "https://mcp.opencaselaw.ch/entscheid/bger_6B_528_2021",
+      "https://mcp.opencaselaw.ch/entscheid/bge_142%20IV%20237",
+      "https://mcp.opencaselaw.ch/entscheid/bge_146%20IV%20332",
+      "https://mcp.opencaselaw.ch/entscheid/bge_137%20IV%20352",
+      "https://mcp.opencaselaw.ch/entscheid/bge_144%20IV%20202",
+      "https://mcp.opencaselaw.ch/entscheid/bge_141%20IV%20236",
+      "https://mcp.opencaselaw.ch/entscheid/bge_147%20IV%2073",
+      "https://mcp.opencaselaw.ch/entscheid/bger_6B_548_2018",
+      "https://justice.ge.ch/apps/decis/fr/parp/show/2817732",
+      "https://justice.ge.ch/apps/decis/fr/pcpr/show/1666608",
+      "https://ks.echr.coe.int/documents/d/echr-ks/guide_art_5_eng"
+    ]
+  },
+  {
+    "id": "G2-employment-summary-dismissal",
+    "language": "de",
+    "field": "employment law",
+    "question": "Unser Mandant (Lagerist, 8 Dienstjahre, Monatslohn CHF 5'600) wurde am 3. März fristlos entlassen, weil er am 12. Februar Arbeitszeiten falsch erfasst haben soll. Eine Verwarnung gab es nie. Welche Ansprüche hat er, und was ist jetzt zu tun?",
+    "must_cite_statutes": [
+      "Art. 337 Abs. 1-3 OR",
+      "Art. 337c Abs. 1-3 OR",
+      "Art. 335c Abs. 1 OR",
+      "Art. 243 Abs. 1 ZPO"
+    ],
+    "must_cite_decisions": [
+      "BGE 130 III 28 E. 4.1",
+      "BGE 138 I 113 E. 6.3",
+      "BGE 135 III 405 E. 3.1",
+      "BGE 142 III 579 E. 4.2-4.3"
+    ],
+    "key_points": [
+      "Only a particularly serious breach justifies summary dismissal; less serious breaches justify it only if repeated despite a warning (BGE 130 III 28 E. 4.1; BGE 142 III 579 E. 4.2).",
+      "The employer must react within two to three working days after learning of the facts; waiting about three weeks forfeits the right to dismiss summarily (BGE 138 I 113 E. 6.3.1-6.3.2).",
+      "Consequences of an unjustified summary dismissal are governed exhaustively by Art. 337c OR: pay until the end of the ordinary notice period (two months to the end of a month in the 2nd-9th year of service, Art. 335c Abs. 1 OR), minus savings and other earnings, plus an indemnity of up to six months' pay (BGE 135 III 405 E. 3.1).",
+      "The employer may rely on further grounds after the dismissal, even of a different kind (BGE 142 III 579 E. 4.2-4.3).",
+      "Claims up to CHF 30'000 go through the simplified procedure (Art. 243 Abs. 1 ZPO)."
+    ],
+    "verified_sources": [
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_337",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_337c",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_335c",
+      "https://www.fedlex.admin.ch/eli/cc/2010/262/de#art_243",
+      "https://mcp.opencaselaw.ch/entscheid/bge_130%20III%2028",
+      "https://mcp.opencaselaw.ch/entscheid/bge_138%20I%20113",
+      "https://mcp.opencaselaw.ch/entscheid/bge_135%20III%20405",
+      "https://mcp.opencaselaw.ch/entscheid/bge_142%20III%20579"
+    ]
+  },
+  {
+    "id": "G3-tenancy-renovation-notice",
+    "language": "fr",
+    "field": "tenancy",
+    "question": "Mon client, locataire depuis 12 ans d'un 4 pièces à Lausanne, a reçu le 20 octobre une résiliation pour le 31 mars motivée par une « rénovation complète de l'immeuble ». Aucun projet ni permis de construire n'existe encore. Peut-il contester et dans quel délai ?",
+    "must_cite_statutes": [
+      "art. 271 al. 1 et 2 CO",
+      "art. 273 al. 1, al. 2 let. a et al. 5 CO",
+      "art. 272 CO",
+      "art. 145 al. 2 let. a CPC"
+    ],
+    "must_cite_decisions": [
+      "ATF 142 III 91 consid. 3.2.1",
+      "ATF 140 III 496 consid. 4.1"
+    ],
+    "key_points": [
+      "A notice is annullable if it breaches good faith (art. 271 al. 1 CO); the tenant may ask for the reasons (art. 271 al. 2 CO).",
+      "A notice given for renovation is abusive if the project is not sufficiently advanced to assess whether the works require the tenant to leave, or if it is manifestly incompatible with public law (ATF 140 III 496; ATF 142 III 91 consid. 3.2.1 on the requirements for the reasons).",
+      "Contest within 30 days of receipt before the conciliation authority (art. 273 al. 1 CO); court holidays do not suspend time limits in conciliation proceedings (art. 145 al. 2 let. a CPC).",
+      "Ask in the alternative for an extension of the lease (art. 272 CO; art. 273 al. 2 let. a CO); if annulment is refused, extension is examined ex officio (art. 273 al. 5 CO)."
+    ],
+    "verified_sources": [
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_271",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_273",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_272",
+      "https://www.fedlex.admin.ch/eli/cc/2010/262/fr#art_145",
+      "https://mcp.opencaselaw.ch/entscheid/bge_142%20III%2091",
+      "https://mcp.opencaselaw.ch/entscheid/bge_140%20III%20496"
+    ]
+  },
+  {
+    "id": "G4-debt-enforcement-provisional-release",
+    "language": "it",
+    "field": "debt enforcement",
+    "question": "Il mio cliente ha ricevuto sei giorni fa un precetto esecutivo di CHF 18'000 fondato su un contratto di compravendita di un'automobile; sostiene che l'auto consegnata era difettosa e non ha ancora fatto opposizione. Cosa deve fare e quali sono le prospettive se il creditore chiede il rigetto provvisorio?",
+    "must_cite_statutes": [
+      "art. 74 cpv. 1 LEF",
+      "art. 82 cpv. 1 e 2 LEF",
+      "art. 83 cpv. 2 LEF",
+      "art. 251 lett. a CPC",
+      "art. 145 cpv. 2 lett. b CPC",
+      "art. 321 cpv. 2 CPC"
+    ],
+    "must_cite_decisions": [
+      "DTF 145 III 20 consid. 4.1.1-4.1.2",
+      "DTF 139 III 297 consid. 2.3.1"
+    ],
+    "key_points": [
+      "Opposition must be filed within 10 days of service of the payment order (art. 74 cpv. 1 LEF): four days are left.",
+      "A signed sale contract can be a recognition of debt for provisional release (art. 82 cpv. 1 LEF; DTF 139 III 297 consid. 2.3.1 for the definition; DTF 145 III 20 consid. 4.1.1).",
+      "The debtor defeats provisional release by making his defences immediately credible, in principle by documents; in a sale, the non-performance or improper performance of the creditor's counter-performance is such a defence (art. 82 cpv. 2 LEF; DTF 145 III 20 consid. 4.1.2-4.2).",
+      "Release proceedings are summary (art. 251 lett. a CPC); court holidays do not apply (art. 145 cpv. 2 lett. b CPC); complaint within 10 days (art. 321 cpv. 2 CPC).",
+      "After provisional release the debtor may sue for a declaration that the debt does not exist within 20 days (art. 83 cpv. 2 LEF)."
+    ],
+    "verified_sources": [
+      "https://www.fedlex.admin.ch/eli/cc/11/529_488_529/it#art_74",
+      "https://www.fedlex.admin.ch/eli/cc/11/529_488_529/it#art_82",
+      "https://www.fedlex.admin.ch/eli/cc/11/529_488_529/it#art_83",
+      "https://www.fedlex.admin.ch/eli/cc/2010/262/it#art_251",
+      "https://www.fedlex.admin.ch/eli/cc/2010/262/it#art_321",
+      "https://mcp.opencaselaw.ch/entscheid/bge_145%20III%2020",
+      "https://mcp.opencaselaw.ch/entscheid/bge_139%20III%20297"
+    ]
+  },
+  {
+    "id": "G5-immigration-revocation-settlement-permit",
+    "language": "de",
+    "field": "administrative / immigration law",
+    "question": "Mandant, kosovarischer Staatsangehöriger, lebt seit 14 Jahren mit Niederlassungsbewilligung in Zürich, verheiratet, zwei Kinder. 2025 wurde er wegen eines 2023 begangenen qualifizierten Betäubungsmitteldelikts zu 20 Monaten bedingt verurteilt; das Strafgericht sah ausdrücklich von einer Landesverweisung ab (Härtefall). Das Migrationsamt kündigt den Widerruf der Niederlassungsbewilligung an. Erfolgsaussichten?",
+    "must_cite_statutes": [
+      "Art. 63 Abs. 1 lit. a AIG i.V.m. Art. 62 Abs. 1 lit. b AIG",
+      "Art. 63 Abs. 3 AIG",
+      "Art. 96 Abs. 1 AIG",
+      "Art. 8 EMRK"
+    ],
+    "must_cite_decisions": [
+      "BGE 135 II 377 E. 4.2",
+      "BGE 146 II 49 E. 5",
+      "BGE 144 I 266 E. 3.9"
+    ],
+    "key_points": [
+      "A custodial sentence of more than one year is a 'längerfristige Freiheitsstrafe' and a ground for revocation (BGE 135 II 377 E. 4.2), subject to proportionality (Art. 96 AIG).",
+      "Revocation based only on an offence for which the criminal court imposed a sentence but refrained from expulsion is inadmissible (Art. 63 Abs. 3 AIG; on the parallel Art. 62 Abs. 2 AIG and its purpose of avoiding diverging assessments: BGE 146 II 49 E. 5).",
+      "After ten years of lawful residence, ending residence requires particular reasons under the right to private life (BGE 144 I 266 E. 3.9; Art. 8 EMRK).",
+      "The migration authority may still rely on other facts (earlier offences, social assistance) not covered by the criminal judgment: check the file for them."
+    ],
+    "verified_sources": [
+      "https://www.fedlex.admin.ch/eli/cc/2007/758/de#art_62",
+      "https://www.fedlex.admin.ch/eli/cc/2007/758/de#art_63",
+      "https://www.fedlex.admin.ch/eli/cc/2007/758/de#art_96",
+      "https://mcp.opencaselaw.ch/entscheid/bge_135%20II%20377",
+      "https://mcp.opencaselaw.ch/entscheid/bge_146%20II%2049",
+      "https://mcp.opencaselaw.ch/entscheid/bge_144%20I%20266"
+    ]
+  },
+  {
+    "id": "G6-family-child-maintenance",
+    "language": "it",
+    "field": "family law",
+    "question": "Divorzio a Lugano: il padre guadagna CHF 9'000 netti, la madre CHF 3'000 lavorando al 50 %; due figli di 7 e 12 anni affidati alla madre. Come si calcola il contributo di mantenimento per i figli e si può esigere che la madre aumenti il grado di occupazione?",
+    "must_cite_statutes": ["art. 276 CC", "art. 285 cpv. 1 e 2 CC"],
+    "must_cite_decisions": [
+      "DTF 147 III 265 consid. 6.6 e 7",
+      "DTF 144 III 481 consid. 4.7.6",
+      "DTF 147 III 308 consid. 5.2"
+    ],
+    "key_points": [
+      "The two-stage concrete method with distribution of the surplus is binding for child maintenance; percentage methods and tables are inadmissible (DTF 147 III 265 consid. 6.2-6.6).",
+      "Order: income, family-law subsistence minimum, distribution of any surplus by 'large and small heads' (DTF 147 III 265 consid. 7).",
+      "Maintenance includes cash and care maintenance (art. 285 cpv. 2 CC).",
+      "School-level model: the caring parent can be expected to work 50 % from the youngest child's compulsory schooling, 80 % from lower secondary, 100 % from age 16 (DTF 144 III 481 consid. 4.7.6) — here 50 % now, 80 % when the 7-year-old enters secondary I.",
+      "Primacy of self-support between spouses; the '45-year rule' is abandoned (DTF 147 III 308)."
+    ],
+    "verified_sources": [
+      "https://www.fedlex.admin.ch/eli/cc/24/233_245_233/it#art_285",
+      "https://www.fedlex.admin.ch/eli/cc/24/233_245_233/it#art_276",
+      "https://mcp.opencaselaw.ch/entscheid/bge_147%20III%20265",
+      "https://mcp.opencaselaw.ch/entscheid/bge_144%20III%20481",
+      "https://mcp.opencaselaw.ch/entscheid/bge_147%20III%20308"
+    ]
+  },
+  {
+    "id": "G7-data-protection-access-request",
+    "language": "fr",
+    "field": "data protection",
+    "question": "Un ancien employé en litige prud'homal avec notre cliente, une SA genevoise, exige une copie de « toutes les données le concernant », y compris ses courriels professionnels. Pouvons-nous refuser ou restreindre l'accès, et dans quel délai devons-nous répondre ?",
+    "must_cite_statutes": [
+      "art. 25 al. 1, 2, 6 et 7 LPD",
+      "art. 26 al. 1 let. c LPD",
+      "art. 26 al. 2 let. a LPD",
+      "art. 26 al. 4 LPD"
+    ],
+    "must_cite_decisions": [
+      "ATF 138 III 425 consid. 5.5",
+      "ATF 141 III 119 consid. 7",
+      "CJ GE ACJC/1388/2025 consid. 4.1.1"
+    ],
+    "key_points": [
+      "Access is free and in principle due within 30 days (art. 25 al. 6-7 LPD), covering at least the items listed in art. 25 al. 2 LPD.",
+      "Refusal or restriction only on the grounds of art. 26 LPD, with reasons given (art. 26 al. 4 LPD).",
+      "A request made solely to gather evidence against the future opponent may be an abuse of the access right (ATF 138 III 425 consid. 5.5, under the former LPD); under art. 26 al. 1 let. c LPD the exceptions are construed restrictively (ACJC/1388/2025 consid. 4.1.1).",
+      "A private controller may rely on its own overriding interests only if it does not disclose the data to third parties (art. 26 al. 2 let. a LPD); balancing of interests in an employment context (ATF 141 III 119 consid. 7)."
+    ],
+    "verified_sources": [
+      "https://www.fedlex.admin.ch/eli/cc/2022/491/fr#art_25",
+      "https://www.fedlex.admin.ch/eli/cc/2022/491/fr#art_26",
+      "https://mcp.opencaselaw.ch/entscheid/bge_138%20III%20425",
+      "https://mcp.opencaselaw.ch/entscheid/bge_141%20III%20119",
+      "https://justice.ge.ch/apps/decis/fr/acjc/show/3435660"
+    ]
+  },
+  {
+    "id": "G8-civil-liability-building-owner",
+    "language": "de",
+    "field": "civil liability",
+    "question": "Unsere Klientin stürzte im Januar auf einer unbeleuchteten, vereisten Aussentreppe eines Mehrfamilienhauses, als sie eine Freundin besuchte, und brach sich das Handgelenk (drei Monate Lohnausfall). Haftet die Eigentümerin, und was ist zu beachten?",
+    "must_cite_statutes": [
+      "Art. 58 Abs. 1 OR",
+      "Art. 42 Abs. 1 und 2 OR",
+      "Art. 44 Abs. 1 OR",
+      "Art. 60 Abs. 1bis OR"
+    ],
+    "must_cite_decisions": ["BGE 130 III 736 E. 1.1", "BGE 118 II 36 E. 4"],
+    "key_points": [
+      "Causal liability of the building owner for defective construction or maintenance (Art. 58 OR); no fault required.",
+      "A defect exists if the work is not safe for its intended use; the owner must remove dangers such as ice within what is possible and reasonable, or at least warn (BGE 118 II 36; scope of the liability: BGE 130 III 736 E. 1.1).",
+      "Contributory fault (e.g. inattentive use, unsuitable shoes) can reduce damages (Art. 44 Abs. 1 OR).",
+      "Damage and its amount must be proved; estimation only where exact proof is impossible (Art. 42 OR).",
+      "Limitation for personal injury: three years from knowledge, twenty years absolute (Art. 60 Abs. 1bis OR)."
+    ],
+    "verified_sources": [
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_58",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_42",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_44",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_60",
+      "https://mcp.opencaselaw.ch/entscheid/bge_130%20III%20736",
+      "https://mcp.opencaselaw.ch/entscheid/bge_118%20II%2036"
+    ]
+  }
+]
