@@ -49,16 +49,20 @@ from lr_contracts.research import CaseLawHit, CourtLevel
 logger = logging.getLogger(__name__)
 
 # Field boosts: the short descriptive fields say what a decision is about,
-# the full text says everything else. The citation and docket number let the
-# engine look a cited decision up by its reference ("ATF 149 IV 289").
+# the full text says everything else.
 SEARCH_FIELDS: tuple[str, ...] = (
-    "citation^4",
-    "decision_type^3",
     "title^3",
     "descriptors^2.5",
     "summary^2",
     "document_text",
 )
+# The citation and docket number let the engine look a cited decision up by
+# its reference ("ATF 149 IV 289"). They only count when the reference
+# matches as a whole (one token may differ: ATF / BGE / DTF), never on a
+# single number: keyword queries start with an article number ("429 CPP …")
+# and docket numbers are full of such numbers ("CAPE … 2019/429").
+CITATION_FIELDS: tuple[str, ...] = ("citation^4", "decision_type^3")
+CITATION_MINIMUM_SHOULD_MATCH = "-1"
 # Languages the importers tag reliably. A document tagged with one of these
 # that the caller did not ask for is excluded; any other tag (or none) is
 # treated as unknown and kept.
@@ -203,8 +207,10 @@ def build_search_body(
 ) -> dict[str, Any]:
     """Build the Elasticsearch body for one case-law sub-search.
 
-    A ``multi_match`` over title / descriptors / summary / full text, the
-    language preference from :func:`language_clauses`, and plain-text
+    A ``multi_match`` over title / descriptors / summary / full text, or a
+    match of the whole query on the citation or docket number (a lookup by
+    reference), the language preference from :func:`language_clauses`, and
+    plain-text
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
     highlighting limit, has no passages: the engine then reads the text
@@ -214,11 +220,28 @@ def build_search_body(
     bool_query: dict[str, Any] = {
         "must": [
             {
-                "multi_match": {
-                    "query": query,
-                    "fields": list(SEARCH_FIELDS),
-                    "type": "best_fields",
-                    "tie_breaker": 0.3,
+                "bool": {
+                    "should": [
+                        {
+                            "multi_match": {
+                                "query": query,
+                                "fields": list(SEARCH_FIELDS),
+                                "type": "best_fields",
+                                "tie_breaker": 0.3,
+                            }
+                        },
+                        {
+                            "multi_match": {
+                                "query": query,
+                                "fields": list(CITATION_FIELDS),
+                                "type": "best_fields",
+                                "minimum_should_match": (
+                                    CITATION_MINIMUM_SHOULD_MATCH
+                                ),
+                            }
+                        },
+                    ],
+                    "minimum_should_match": 1,
                 }
             }
         ]

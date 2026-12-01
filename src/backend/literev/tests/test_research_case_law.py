@@ -86,16 +86,22 @@ class TestBuildSearchBody:
         body = case_law.build_search_body("détention provisoire", size=7)
 
         assert body["size"] == 7
-        multi_match = body["query"]["bool"]["must"][0]["multi_match"]
-        assert multi_match["query"] == "détention provisoire"
-        assert multi_match["fields"] == [
-            "citation^4",
-            "decision_type^3",
+        either = body["query"]["bool"]["must"][0]["bool"]
+        assert either["minimum_should_match"] == 1
+        text_match, reference_match = (
+            clause["multi_match"] for clause in either["should"]
+        )
+        assert text_match["query"] == "détention provisoire"
+        assert text_match["fields"] == [
             "title^3",
             "descriptors^2.5",
             "summary^2",
             "document_text",
         ]
+        # The citation and docket number count only for the whole reference.
+        assert reference_match["query"] == "détention provisoire"
+        assert reference_match["fields"] == ["citation^4", "decision_type^3"]
+        assert reference_match["minimum_should_match"] == "-1"
         highlight = body["highlight"]
         assert highlight["pre_tags"] == [""]
         assert highlight["post_tags"] == [""]
@@ -143,6 +149,58 @@ class TestBuildSearchBody:
             hits = es.search(index=index, body=body)["hits"]["hits"]
 
             assert hits[0]["_id"] == "atf-143-iv-339"
+            # The same decision cited as BGE (German) is found too.
+            body = case_law.build_search_body("BGE 143 IV 339", size=2)
+            hits = es.search(index=index, body=body)["hits"]["hits"]
+            assert hits[0]["_id"] == "atf-143-iv-339"
+        finally:
+            es.indices.delete(index=index, ignore_unavailable=True)
+
+    def test_article_number_in_a_docket_does_not_rank_a_decision(
+        self,
+    ) -> None:
+        """Keyword queries start with an article number ("429 CPP …").
+
+        A decision whose docket number merely contains that number
+        ("CAPE 6 décembre 2019/429") used to outrank decisions about the
+        subject; found end to end on the benchmark question.
+        """
+        es = _local_es_or_skip()
+        index = "test_research_docket_noise"
+        es.indices.delete(index=index, ignore_unavailable=True)
+        try:
+            docs = [
+                (
+                    "docket",
+                    {
+                        "citation": "CAPE 6 décembre 2019/429",
+                        "decision_type": "CAPE 6 décembre 2019/429",
+                        "document_text": "Le recours est rejeté.",
+                    },
+                ),
+                (
+                    "subject",
+                    {
+                        "citation": "ARMP.2014.71",
+                        "decision_type": "ARMP.2014.71",
+                        "title": "Indemnité de l'article 429 al. 1 let. c CPP",
+                        "document_text": (
+                            "Le prévenu acquitté a droit à une réparation du "
+                            "tort moral pour la détention injustifiée."
+                        ),
+                    },
+                ),
+            ]
+            for doc_id, doc in docs:
+                es.index(index=index, id=doc_id, document=doc)
+            es.indices.refresh(index=index)
+
+            body = case_law.build_search_body(
+                "429 CPP tort moral détention injustifiée", size=5
+            )
+            hits = es.search(index=index, body=body)["hits"]["hits"]
+
+            assert [hit["_id"] for hit in hits] == ["subject"]
         finally:
             es.indices.delete(index=index, ignore_unavailable=True)
 
