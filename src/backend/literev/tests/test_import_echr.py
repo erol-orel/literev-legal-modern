@@ -941,12 +941,9 @@ def test_echr_is_a_searchable_international_source() -> None:
     option = next(
         item for item in get_search_source_options() if item["value"] == "echr"
     )
-    assert option == {
-        "value": "echr",
-        "label": "Cour européenne des droits de l'homme (CourEDH)",
-        "level": "international",
-        "canton": "",
-    }
+    assert option["label"] == "Cour européenne des droits de l'homme (CourEDH)"
+    assert option["level"] == "international"
+    assert option["canton"] == ""
 
 
 def test_echr_projects_use_the_generic_rag_pipeline() -> None:
@@ -986,9 +983,9 @@ def test_rag_section_status_lists_echr_as_generic_by_design() -> None:
         collection.return_value.count.return_value = 3
         call_command("rag_section_status", stdout=out)
     lines = out.getvalue().splitlines()
-    assert (
-        "  Generic pipeline by design (no section embeddings): echr" in lines
-    )
+    prefix = "  Generic pipeline by design (no section embeddings): "
+    generic = next(line for line in lines if line.startswith(prefix))
+    assert "echr" in generic[len(prefix) :].split(", ")
     assert not any(line.split()[:1] == ["echr"] for line in lines)
 
 

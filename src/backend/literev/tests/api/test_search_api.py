@@ -14,6 +14,7 @@ from rest_framework.test import APITestCase
 
 from literev.libs.utils import get_number_unsupported_language_documents
 from literev.models import Project
+from lr_query.parsing import date_range_filter
 
 
 class SearchApiTests(APITestCase):
@@ -233,4 +234,10 @@ def test_unsupported_language_count_filters_on_english() -> None:
     assert count == 7
     filters = client.bodies[0]["query"]["bool"]["filter"]
     assert {"terms": {"language": ["en"]}} in filters
-    assert any("range" in item for item in filters)
+    # The shared date filter: in range, or undated (see lr_query).
+    assert (
+        date_range_filter(
+            datetime.date(2000, 1, 1), datetime.date(2020, 12, 31)
+        )
+        in filters
+    )

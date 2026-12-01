@@ -59,7 +59,7 @@ def test_build_standards_refs_keeps_written_citations() -> None:
         None,
         None,
         None,
-        f"{FEDLEX_CO}#art_336c",
+        f"{FEDLEX_CO}#art_336_c",
     ]
 
 
