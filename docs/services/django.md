@@ -38,6 +38,10 @@ makim django.migrate
 makim django.makemigrations --check
 ```
 
+`import_echr` (`makim echr.import`) imports European Court of Human Rights
+judgments and decisions from HUDOC into the `echr` index; see
+[../echr-integration.md](../echr-integration.md).
+
 ## Test Commands
 
 Use the split test suites that match the new architecture:
