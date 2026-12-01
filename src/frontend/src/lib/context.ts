@@ -51,10 +51,16 @@ export interface ApiUrls {
   ragDocumentsBase: string;
 }
 
-/** A selectable legal source (Cour de cassation chamber, etc.). */
+/** Court level of a source (`literev.libs.sources.SourceLevel`). */
+export type SourceLevel = "federal" | "cantonal" | "international";
+
+/** A selectable case-law source: one court, i.e. one Elasticsearch index. */
 export interface Source {
   value: string;
   label: string;
+  level: SourceLevel;
+  /** Two-letter canton code; `CH` for federal courts, empty when international. */
+  canton: string;
 }
 
 export interface SearchConfig {
