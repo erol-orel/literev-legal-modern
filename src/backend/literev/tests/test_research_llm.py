@@ -252,6 +252,30 @@ class TestOpenAIResearchLLM:
         assert timeouts[0] == 100
         assert timeouts[-1] < 100
 
+    def test_requests_timing_out_say_so(self) -> None:
+        """A model that keeps timing out is slow, not unreachable (found end
+        to end: the job failed with "could not be reached")."""
+        port, _, sleep = _openai_llm(
+            *[
+                openai.APITimeoutError(request=_REQUEST)
+                for _ in range(llm.MAX_RETRIES + 1)
+            ]
+        )
+        with pytest.raises(llm.LLMServiceError) as raised:
+            port.complete_json(system="json", user="u")
+        assert str(raised.value) == llm.TIMEOUT_ERROR
+        assert sleep.call_count == llm.MAX_RETRIES
+
+        port, _, _ = _openai_llm(
+            *[
+                openai.APIConnectionError(request=_REQUEST)
+                for _ in range(llm.MAX_RETRIES + 1)
+            ]
+        )
+        with pytest.raises(llm.LLMServiceError) as raised:
+            port.complete_json(system="json", user="u")
+        assert str(raised.value) == llm.UNREACHABLE_ERROR
+
     def test_exhausted_quota_is_not_retried(self) -> None:
         port, _, sleep = _openai_llm(
             _status_error(
@@ -392,6 +416,13 @@ class TestHactarResearchLLM:
                     for _ in range(llm.MAX_RETRIES + 1)
                 ],
                 llm.UNREACHABLE_ERROR,
+            ),
+            (
+                [
+                    requests.ReadTimeout("gateway.internal:11434 read timeout")
+                    for _ in range(llm.MAX_RETRIES + 1)
+                ],
+                llm.TIMEOUT_ERROR,
             ),
         ]
         for replies, expected in cases:
