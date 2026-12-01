@@ -5,6 +5,7 @@ All long-running NLP and ML operations run as Celery tasks, decoupled from the H
 Source files:
 - Celery app: [src/backend/config/celery.py](../../src/backend/config/celery.py)
 - Tasks: [src/backend/literev/tasks.py](../../src/backend/literev/tasks.py)
+- Research task body: [src/backend/literev/libs/research/runner.py](../../src/backend/literev/libs/research/runner.py)
 
 ---
 
@@ -69,6 +70,63 @@ Tasks are defined in `src/backend/literev/tasks.py` and decorated with `@app.tas
 | `run_rag_task` | `POST /api/project/{id}/rag/` | Full RAG pipeline for a ProjectRAG |
 | `score_rag_answers_task` | After `run_rag_task` | Faithfulness scoring for all answers |
 | `generate_rag_summary_task` | After scoring | Overall summary generation |
+
+### Legal research task
+
+| Task                 | Triggered by                     | What it does                                                                                          |
+| -------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `run_legal_research` | `POST /api/project/research/`    | Runs `lr_research.run_research` for one `LegalResearch` row and stores the memo or a readable error   |
+
+The view queues the task with `transaction.on_commit`, so the worker never
+looks for a row that is not committed yet; if the broker refuses the job, the
+row is marked failed right away. The task body lives in
+`literev/libs/research/runner.py`:
+
+- It only starts a row that is still `pending` (a deleted row or a duplicate
+  delivery is ignored), switching it to `running` in one `UPDATE`.
+- It builds the engine's ports (Elasticsearch case law, Fedlex statutes, the
+  OpenAI or Hactar LLM) and its options from the stored request. `sources` is
+  always the explicit list of keys (every registered source when the user did
+  not choose), so the engine can report sources without results; a follow-up
+  gets the parent's question and short answer, without citation markers or
+  links, as `parent_context`. The ports touch no Django state, so the engine
+  may call them from its worker threads.
+- The engine's `on_progress(stage, percent, message)` callback writes
+  `stage` / `progress` / `message` at most once a second per stage (always on
+  a stage change), never moving progress backwards. Only the contract's
+  stages (`planning`, `statutes`, `case_law`, `reading`, `writing`,
+  `verifying`, `done`) are stored; anything else keeps the last valid stage.
+  Writes from the engine's worker threads close their database connection
+  afterwards.
+- Partial case-law search failures reported by the search port are appended
+  to the memo's `verification.warnings`. The memo is cleaned before it is
+  stored (no NUL or other control characters, lone surrogates or non-finite
+  numbers), and a memo the database still rejects fails the research instead
+  of leaving it `running`.
+- Every write is a filtered `UPDATE`, never `save()`, so a research the user
+  deleted mid-run is not re-created: the next progress write finds no running
+  row and stops the job.
+- Any exception ends with `status="failed"`, the engine's `ResearchError`
+  stage, and a readable `error`: a fixed explanation when a known cause (time
+  limit, LLM, Elasticsearch, database, configuration) appears anywhere in the
+  exception chain, otherwise the engine's own message, otherwise a generic
+  one. Raw exception text (hosts, response bodies) goes to the log and Sentry,
+  never to the user.
+
+Time limits: `soft_time_limit=RESEARCH_TIME_LIMIT_S` (default 30 minutes)
+makes a job that runs too long fail with a clear message;
+`time_limit` (one minute later) kills it. Each LLM call has its own budget,
+retries included (`RESEARCH_LLM_DEADLINE_S`, kept to at most a third of the
+job's limit), so one slow call cannot use up the job and a deleted job stops
+within one call. A job whose worker was killed (hard
+limit, deploy, OOM) cannot record anything, so every read of the research API
+marks pending or running rows failed once they have not been updated for
+`RESEARCH_TIME_LIMIT_S` plus 10 minutes. Live jobs write progress at every
+stage, so they never reach that age.
+
+The research task shares the default queue with the clustering pipeline: a
+long clustering backlog delays research jobs, which stay `pending` until a
+worker slot frees up.
 
 ### Embedding tasks
 
@@ -224,6 +282,13 @@ def setup(celery_worker_parameters):
 result = fetch_and_process_documents.apply(args=[project_id])
 assert result.successful()
 ```
+
+`config.settings.test` also sets `CELERY_TASK_ALWAYS_EAGER`, so a task queued
+by a view runs in-process. The research tests
+(`literev/tests/test_research_task.py`, `tests/api/test_research_api.py`) use
+both: `run_legal_research.apply()` for the task paths, and a `POST` inside
+`captureOnCommitCallbacks(execute=True)` for the end-to-end run, with a fake
+`lr_research` module in `sys.modules` and the port factories patched.
 
 ---
 

@@ -5,6 +5,7 @@ from literev.models import (
     Cluster,
     ClusterElement,
     Document,
+    LegalResearch,
     Project,
     ProjectDocumentRAG,
     ProjectRAG,
@@ -22,3 +23,4 @@ admin.site.register(ProjectRefinement)
 admin.site.register(TableChoice)
 admin.site.register(ProjectRAG)
 admin.site.register(ProjectDocumentRAG)
+admin.site.register(LegalResearch)

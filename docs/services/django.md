@@ -18,14 +18,78 @@ The `src/frontend/` folder now powers the React-owned public routes plus the aut
 
 ```text
 src/backend/literev/
-  libs/          app-local Django-aware helper modules (for example `libs/search.py`, `libs/project_listing.py`, `libs/project_overview.py`, `libs/table_selection.py`)
-  api/           DRF endpoints and serializers (for example `api/search.py`, `api/project_lists.py`, `api/project_overview.py`, `api/table_selection.py`)
+  libs/          app-local Django-aware helper modules (for example `libs/search.py`, `libs/project_listing.py`, `libs/project_overview.py`, `libs/table_selection.py`, `libs/research/`)
+  api/           DRF endpoints and serializers (for example `api/search.py`, `api/project_lists.py`, `api/project_overview.py`, `api/table_selection.py`, `api/research.py`)
   templatetags/  Django template tags for frontend asset resolution
   views_public.py generic frontend shell entry views
   tasks.py       Celery tasks
 ```
 
 The reusable logic lives in standalone folders under repo-root `libs/`, while Django-specific helper modules stay under `src/backend/literev/libs/`. Django entrypoints rely on the installed environment to resolve those libraries, rather than mutating `sys.path` at startup. Frontend asset resolution now happens through `literev.templatetags.frontend`, `views_public.py` only provides minimal bootstrap context for the React app, and Django still enforces the primary login boundary through `AuthenticatedFrontendView` while the React router mirrors that boundary for in-app navigation. The search workflow exposes dedicated DRF endpoints under `/api/project/search/`, the running/historical workflow exposes dedicated DRF endpoints under `/api/project/running/`, `/api/project/historical/`, and `/api/project/projects/<id>/`, the project overview/refinement workflow exposes dedicated DRF endpoints under `/api/project/projects/<id>/overview/`, `/filters/preview/`, `/refinements/`, `/clusters/<cluster_id>/summary/`, and `/ask-top-docs/`, the table-selection workspace exposes dedicated DRF endpoints under `/api/project/tableselect/<project_id>/<refinement_id>/...` for state loading, iteration changes, selection persistence, bulk actions, export, and RAG hand-off, and the RAG workspace uses `/api/project/rag/<project_id>/context/`, `/api/project-rags-by-project/<project_id>/`, and `/api/project-documents-rag/?project_rag=<id>` for status and answers. The document content pages now consume `/api/project/documents/<id>/` and `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted document text.
+
+## Legal Research Assistant
+
+The research assistant ([legal-research.md](../legal-research.md)) is wired
+into Django by:
+
+- `models.LegalResearch`: one research job per row (`user`, `question`,
+  `title`, `parent` for follow-ups, `status` pending/running/completed/failed,
+  `stage`, `progress`, `message`, `error`, `options` with the requested
+  `sources` and `languages`, `result` with the memo JSON, `created_at`,
+  `updated_at`), newest first, indexed on `(user, created_at)`.
+- `api/research.py`: the REST endpoints (thin views).
+- `libs/research/`: everything else. `case_law.py` implements
+  `CaseLawSearchPort` over the per-source indexes and the decision lookup,
+  `llm.py` implements `LLMPort` (OpenAI JSON mode or Hactar), `statutes.py`
+  builds the `StatutePort` over `FEDLEX_INDEX`, `runner.py` is the body of the
+  `run_legal_research` Celery task, `service.py` validates, creates, lists and
+  deletes research, and `report.py` renders the Word memo.
+
+| Method | Path                                                 | Behaviour                                                                                                                       |
+| ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/project/research/`                             | `201` with the research object (`pending`) and queues the job; `400` on validation errors; `429` above the per-user limit       |
+| GET    | `/api/project/research/`                             | the user's research summaries, newest first                                                                                     |
+| GET    | `/api/project/research/<id>/`                        | the research object                                                                                                             |
+| DELETE | `/api/project/research/<id>/`                        | `204`; a running job stops at its next progress update                                                                          |
+| GET    | `/api/project/research/<id>/report.docx/`            | the memo as a Word file; `409` until the research is completed                                                                  |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata and full text); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+
+Rules the endpoints enforce:
+
+- A research is visible to its creator only; another user's research answers
+  `404`, like a missing one. The decision endpoint only needs a login.
+- `question` is 10 to 2,000 characters (control characters removed,
+  whitespace collapsed; DRF rejects NUL); `sources` must be registered keys
+  from `libs/sources.py` (at most 200) and `languages` a subset of `fr`, `de`,
+  `it` (at most 10 entries); both are optional, empty meaning all, and an error
+  names at most five unknown values; `parent` must be one of the user's
+  completed research.
+- At most `RESEARCH_MAX_RUNNING_PER_USER` pending or running jobs per user;
+  the user row is locked while counting, so concurrent requests cannot exceed
+  it.
+- Every read first marks the user's pending or running rows failed when they
+  have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10 minutes, with one
+  message for a job no worker picked up and another for a job whose worker
+  died (see [celery.md](celery.md#legal-research-task)). When nothing is
+  stale this costs one `SELECT`; nothing is written.
+- Everything the app writes to a research row or to the Word file goes through
+  `libs/text_cleaning.py`, which removes the characters PostgreSQL or XML
+  reject (NUL, other C0 controls, lone surrogates, U+FFFE/U+FFFF; `NaN` and
+  infinities become `null`).
+
+Case-law search runs one sub-search per court level (federal, cantonal,
+international) in a single `msearch` and interleaves the results by rank, so
+every level is represented; a missing index is skipped. Sub-searches the
+cluster rejects for load (HTTP 429) are retried; when every sub-search fails,
+the search raises, so an outage is never reported as "no case law". A partial
+failure (one level failing, or failed shards) keeps the healthy results and is
+added to the memo's `verification.warnings`. Languages are a preference:
+decisions in a requested language are boosted, and only decisions tagged with
+another known language (`de`, `fr`, `it`, `en`) are excluded, because upstream
+language tags are unreliable or missing. A hit's `passages` are the highlighted
+matches in the full text, or nothing (never the opening of the decision). With
+`RERANK_ENABLED`, each level is reranked by the cross-encoder (failing open to
+the BM25 order).
 
 ## Management Commands
 

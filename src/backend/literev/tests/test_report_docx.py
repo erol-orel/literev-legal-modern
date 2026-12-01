@@ -144,3 +144,16 @@ class TestBuildReportDocx:
             if p.style.name.startswith("Heading")
         ]
         assert any("ATF 145 III 72" in h for h in headings), headings
+
+    def test_control_characters_do_not_break_the_export(self) -> None:
+        # Text extracted from PDFs carries form feeds and other C0 controls
+        # that python-docx refuses; they are cleaned instead of failing.
+        payload = {
+            "question": "Le bail\x07 est-il résilié ?",
+            "answers": [
+                {"citation": "page\x0csuivante", "answer": "Oui\x00."}
+            ],
+        }
+        text = _text(payload)
+        assert "Le bail est-il résilié ?" in text
+        assert "« page suivante »" in text
