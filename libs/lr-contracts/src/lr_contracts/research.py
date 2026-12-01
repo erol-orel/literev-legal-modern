@@ -55,6 +55,10 @@ class StatuteArticle:
     ``sr`` is the Classified Compilation number (``312.0`` for the CPP) and
     ``act_abbr`` the abbreviation in ``lang`` (``CPP`` / ``StPO`` / ``CPP``).
     ``article`` is the article number as written (``429``, ``5a``).
+    ``section_path`` holds the titles and marginal notes above the article,
+    outermost first. ``version_date`` and ``valid_until`` bound the
+    consolidated version the text comes from; ``valid_until`` is empty when
+    no end date is known.
     """
 
     sr: str
@@ -67,6 +71,8 @@ class StatuteArticle:
     url: str
     version_date: str = ""
     paragraphs: tuple[StatuteParagraph, ...] = ()
+    section_path: tuple[str, ...] = ()
+    valid_until: str = ""
 
 
 @runtime_checkable

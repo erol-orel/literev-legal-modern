@@ -86,6 +86,14 @@ example `312.0:fr:429`).
 | `section_path` | text    | `["Titre 10 Frais de procédure, indemnités et réparation du tort moral", "Chapitre 3 ..."]` |
 | `url`          | keyword | Fedlex URL of the act with the article anchor                                               |
 | `version_date` | keyword | date of the consolidated version                                                            |
+| `valid_until`  | keyword | end date of that version (`dateEndApplicability`), empty when open-ended                    |
+
+`url` pins the consolidated version (`…/eli/cc/2010/267/20250401/fr#art_429`) so
+the link always shows the text that was indexed. Fedlex publishes new
+consolidated versions ahead of time; a version whose `valid_until` has passed
+must be re-imported, and `section_path` is exposed on `StatuteArticle` so the UI
+can show where an article sits (two articles can share a bare heading such as «
+Droit »). Repealed articles are not indexed, so `get` returns nothing for them.
 
 `lr_fedlex` also provides `parse_reference("art. 429 al. 1 let. c CPP")` →
 `(act="CPP", article="429", paragraph="1", letter="c")`, recognising French,
