@@ -20,6 +20,8 @@ class CaseLawHit:
     ``source`` is the Elasticsearch index (source key) and ``record_key`` the
     decision's id inside it; together they identify the decision.
     ``passages`` holds the excerpts that matched the query, best first.
+    ``canton`` is the two-letter canton code, ``CH`` for federal courts and
+    empty for international courts or when unknown.
     """
 
     source: str
@@ -34,6 +36,7 @@ class CaseLawHit:
     url: str
     score: float
     passages: tuple[str, ...] = ()
+    canton: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +71,14 @@ class StatuteArticle:
 
 @runtime_checkable
 class CaseLawSearchPort(Protocol):
-    """Full-text search over the case-law indexes."""
+    """Full-text search over the case-law indexes.
+
+    ``size`` is the total number of hits across all court levels. Languages
+    are a preference, not a filter: decisions with a missing or unreliable
+    language tag are still returned. ``search`` must raise (not return an
+    empty list) when the search backend is unavailable, so an outage is never
+    mistaken for "no relevant case law".
+    """
 
     def search(
         self,
