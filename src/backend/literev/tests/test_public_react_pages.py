@@ -216,3 +216,28 @@ class PublicReactPageRouteTests(SimpleTestCase):
         self.assertTemplateUsed(response, "generic.html")
         self.assertFalse(response.context["frontend_bundle_available"])
         self.assertContains(response, "makim reactjs.build")
+        # The fallback notice is plain Bootstrap markup.
+        self.assertContains(response, "/static/css/bootstrap.min.css")
+
+    def test_react_shell_loads_only_the_frontend_stylesheet(self) -> None:
+        """Legacy sheets must not override the Tailwind classes in the SPA.
+
+        Bootstrap's `!important` utilities (`.px-3`, `.bg-primary`, …) share
+        their names with Tailwind's and won over them; the server-rendered
+        allauth pages keep Bootstrap through their own base templates.
+        """
+        with override_settings(
+            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+        ):
+            response = self.client.get(reverse("team"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "/static/css/main.test.css")
+        for legacy_sheet in [
+            "/static/css/bootstrap.min.css",
+            "/static/css/main.css",
+            "/static/css/fontawesome.min.css",
+            "/static/css/brands.min.css",
+            "/static/css/solid.min.css",
+        ]:
+            self.assertNotContains(response, legacy_sheet)

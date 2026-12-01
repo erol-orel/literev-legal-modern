@@ -11,19 +11,13 @@
     <meta name="csrf-token"
           content="{{ csrf_token }}" />
     <title>LiteRev Legal</title>
-    <link rel="stylesheet"
-          href="{% static 'css/bootstrap.min.css' %}" />
-    <link href="{% static 'css/main.css' %}"
-          rel="stylesheet" />
-    <link href="{% static 'css/fontawesome.min.css' %}"
-          rel="stylesheet" />
-    <link href="{% static 'css/brands.min.css' %}"
-          rel="stylesheet" />
-    <link href="{% static 'css/solid.min.css' %}"
-          rel="stylesheet" />
     {% if frontend_bundle_available %}
+      {# Tailwind only: Bootstrap's !important utilities share Tailwind's class names. #}
       <link rel="stylesheet"
             href="{% frontend_static 'main.css' %}" />
+    {% else %}
+      <link rel="stylesheet"
+            href="{% static 'css/bootstrap.min.css' %}" />
     {% endif %}
   </head>
   <body>

@@ -5,9 +5,12 @@
 /*
  * LiteRev Legal design tokens.
  *
- * Light and dark palettes share a professional, calm identity built around a
- * confident legal blue. The sidebar keeps a signature deep-navy in both themes
- * to anchor the brand.
+ * Light and dark palettes share a calm identity around the LiteRev gold
+ * (#F6C142), the primary colour of the legacy Bootstrap theme. Gold is a fill
+ * colour: gold buttons carry near-black text, and gold *text* uses
+ * `--primary-text`, a darker gold that stays readable (WCAG AA) on light
+ * surfaces; `text-primary` maps to it (tailwind.config.ts). The sidebar keeps
+ * a signature deep-navy in both themes to anchor the brand.
  */
 @layer base {
   :root {
@@ -20,8 +23,9 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
 
-    --primary: 224 64% 43%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 42 91% 61%;
+    --primary-foreground: 191 38% 8%;
+    --primary-text: 40 90% 28%;
 
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 18%;
@@ -43,7 +47,7 @@
 
     --border: 214 32% 91%;
     --input: 214 32% 91%;
-    --ring: 224 64% 43%;
+    --ring: 40 90% 28%;
 
     /* Signature deep-navy sidebar, shared across themes. */
     --sidebar: 222 47% 13%;
@@ -64,8 +68,9 @@
     --popover: 222 44% 11%;
     --popover-foreground: 210 40% 96%;
 
-    --primary: 213 80% 62%;
-    --primary-foreground: 222 47% 11%;
+    --primary: 42 91% 61%;
+    --primary-foreground: 191 38% 8%;
+    --primary-text: 42 91% 61%;
 
     --secondary: 217 33% 17%;
     --secondary-foreground: 210 40% 96%;
@@ -87,7 +92,7 @@
 
     --border: 217 33% 20%;
     --input: 217 33% 22%;
-    --ring: 213 80% 62%;
+    --ring: 42 91% 61%;
 
     --sidebar: 222 47% 10%;
     --sidebar-foreground: 214 32% 78%;
@@ -180,7 +185,10 @@
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
-    --primary: 224 64% 43%;
+    --primary: 42 91% 61%;
+    --primary-foreground: 191 38% 8%;
+    --primary-text: 40 90% 28%;
+    --ring: 40 90% 28%;
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 18%;
     --muted: 210 40% 96%;
@@ -199,12 +207,13 @@
 }
 
 /*
- * The Django shell (generic.html) still loads the legacy Bootstrap build,
- * whose `.bg-secondary { background-color: … !important }` (dark teal) shares
- * its name with Tailwind's and wins over it: secondary buttons ("Open
- * decision") and badges showed dark text on a dark background. Restore the
- * theme's secondary colour; this sheet loads after Bootstrap.
+ * Keyword marks in server-rendered excerpts (the table-selection page injects
+ * `<span class="query-keywords-highlight">` from the backend). Plain CSS, not
+ * a Tailwind layer, because the class only appears in backend code and would
+ * otherwise be purged.
  */
-.bg-secondary {
-  background-color: hsl(var(--secondary)) !important;
+.query-keywords-highlight {
+  border-radius: 0.125rem;
+  background-color: hsl(var(--primary) / 0.35);
+  color: hsl(var(--foreground));
 }
