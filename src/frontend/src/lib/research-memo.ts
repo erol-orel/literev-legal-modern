@@ -5,6 +5,7 @@ import type {
   MemoVerification,
   ResearchMemo,
 } from "@/api/research";
+import { ECHR_CREDIT, ECHR_SOURCE } from "@/api/research";
 import { markdownToText } from "@/lib/markdown";
 import {
   formatAmount,
@@ -391,6 +392,7 @@ export function memoToText(memo: ResearchMemo, question: string): string {
                   )
                   .join("; ")}`,
               decision.url,
+              decision.source === ECHR_SOURCE && ECHR_CREDIT,
             ),
           ),
         ].join("\n\n"),

@@ -7,12 +7,39 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.messages import get_messages
 from django.http import HttpRequest
 from django.shortcuts import redirect
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.views.generic import TemplateView
 
 from config import __version__
 from literev.libs.search import get_search_source_options
 from literev.templatetags.frontend import frontend_bundle_available
+
+
+def research_api_urls() -> dict[str, str]:
+    """Return the research API bases for the React bootstrap context.
+
+    The statutes endpoint ships with the statutes piece; until its route is
+    registered the key is left out and the frontend keeps its default.
+
+    Returns
+    -------
+    dict[str, str]
+        ``researchBase``, ``decisionsBase`` and, when routed,
+        ``statutesBase``; every value is a prefix ending with ``/``.
+    """
+    urls = {
+        "researchBase": reverse("api-research"),
+        "decisionsBase": reverse("api-decision", args=["0", "0"]).removesuffix(
+            "0/0/"
+        ),
+    }
+    try:
+        urls["statutesBase"] = reverse(
+            "api-statute-article", kwargs={"act": "0", "article": "0"}
+        ).removesuffix("0/0/")
+    except NoReverseMatch:
+        pass
+    return urls
 
 
 def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
@@ -97,6 +124,7 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
                 "api-rag-report-docx", args=[0, 0]
             ).removesuffix("0/0/report.docx/"),
             "ragDocumentsBase": reverse("projectdocumentsrag-list"),
+            **research_api_urls(),
         },
         "search": {
             "clusteringMinDocuments": settings.CLUSTERING_MIN_DOCUMENTS,

@@ -102,11 +102,17 @@ HIT_SOURCE_FIELDS: list[str] = [
     "descriptors",
     "collector_name",
 ]
+# Attribution and provenance the decision viewer must display: the ECHR
+# documents carry the Court's credit ("© ECHR-CEDH", or a translator's credit
+# for an unofficial translation) and whether the text is OCR of a scan.
+ATTRIBUTION_FIELDS: list[str] = ["credit", "ocr", "unofficial_translation"]
 DECISION_SOURCE_FIELDS: list[str] = [
     *HIT_SOURCE_FIELDS,
+    *ATTRIBUTION_FIELDS,
     "document_text",
     "document",
 ]
+_TRUE_STRINGS = frozenset({"true", "1", "yes"})
 
 _WHITESPACE = re.compile(r"\s+")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
@@ -258,6 +264,33 @@ def _decision_date(value: Any) -> str | None:
         return None
     match = _ISO_DATE.match(text)
     return match.group(0) if match else text
+
+
+def _flag(value: Any) -> bool:
+    """A boolean index field, whether stored as a bool, a number or text."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    return _text(value).lower() in _TRUE_STRINGS
+
+
+def decision_attribution(document: dict[str, Any]) -> dict[str, Any]:
+    """The credit and provenance flags of a decision, with safe defaults.
+
+    Returns
+    -------
+    dict
+        ``credit`` (``""`` when the source requires none), ``ocr`` (the text
+        is OCR of a scanned document) and ``unofficial_translation``.
+    """
+    return {
+        "credit": _text(document.get("credit")),
+        "ocr": _flag(document.get("ocr")),
+        "unofficial_translation": _flag(
+            document.get("unofficial_translation")
+        ),
+    }
 
 
 def _resolve_source_key(hit: dict[str, Any], document: dict[str, Any]) -> str:
@@ -466,8 +499,8 @@ def fetch_decision(
     """Return the decision object of the REST API, or ``None`` if missing.
 
     Only registered sources are looked up. The shape is the "Decision
-    object" of docs/legal-research.md: display metadata plus the full
-    ``text``.
+    object" of docs/legal-research.md: display metadata, the attribution
+    (``credit``, ``ocr``, ``unofficial_translation``) and the full ``text``.
 
     Raises
     ------
@@ -483,6 +516,7 @@ def fetch_decision(
     key = _text(document.get("record_key")) or record_key
     return {
         **decision_metadata(source, document, key),
+        **decision_attribution(document),
         "text": _document_text(document),
     }
 

@@ -4,16 +4,23 @@ import json
 import tempfile
 
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
-from django.urls import resolve, reverse
+from django.urls import NoReverseMatch, resolve, reverse
 
 from literev.views_public import (
     AuthenticatedFrontendView,
     authenticated_frontend_app,
+    research_api_urls,
 )
+
+
+def _raise_no_reverse_match() -> str:
+    """Stand in for ``reverse`` of a route that is not registered."""
+    raise NoReverseMatch("api-statute-article")
 
 
 class ResearchFrontendRouteTests(TestCase):
@@ -106,6 +113,45 @@ class ResearchFrontendRouteTests(TestCase):
                 self.assertContains(response, "/static/js/main.test.js")
                 sources = response.context["context"]["search"]["sources"]
                 self.assertTrue(all("level" in source for source in sources))
+
+    def test_bootstrap_context_carries_the_research_api_urls(self) -> None:
+        """The SPA gets the research API bases from Django, not defaults."""
+        self.client.force_login(self.user)
+
+        with override_settings(
+            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+        ):
+            response = self.client.get(reverse("research"))
+
+        api = response.context["context"]["api"]
+        self.assertEqual(api["researchBase"], "/api/project/research/")
+        self.assertEqual(api["decisionsBase"], "/api/project/decisions/")
+        # The statutes route arrives with the statutes piece; until then the
+        # key is omitted and the frontend default applies.
+        if "statutesBase" in api:
+            self.assertEqual(api["statutesBase"], "/api/project/statutes/")
+
+    def test_research_api_urls_omit_an_unrouted_statutes_endpoint(
+        self,
+    ) -> None:
+        """A missing statutes route never breaks the page shell."""
+        with patch(
+            "literev.views_public.reverse",
+            side_effect=lambda name, *args, **kwargs: (
+                _raise_no_reverse_match()
+                if name == "api-statute-article"
+                else reverse(name, *args, **kwargs)
+            ),
+        ):
+            urls = research_api_urls()
+
+        self.assertEqual(
+            urls,
+            {
+                "researchBase": "/api/project/research/",
+                "decisionsBase": "/api/project/decisions/",
+            },
+        )
 
     def test_detail_routes_without_trailing_slash_redirect(self) -> None:
         """Links typed without the trailing slash still land on the page."""

@@ -573,5 +573,26 @@ export const decisionFixture: Decision = {
   language: "fr",
   title: "Indemnisation pour détention injustifiée (fixture)",
   url: "https://example.test/fixture/6B_1234_2020",
+  credit: "",
+  ocr: false,
+  unofficial_translation: false,
   text: "Faits\n\nA. Le recourant a été placé en détention provisoire.\n\nConsidérant en droit\n\n2.3 Selon la jurisprudence, le Tribunal fédéral retient un montant de 200 francs par jour en cas de détention injustifiée de courte durée. Pour une détention plus longue, le montant journalier est réduit.\n\n3. La détention a duré 137 jours.",
+};
+
+/** An ECHR judgment as the decisions endpoint returns it (fixture). */
+export const echrDecisionFixture: Decision = {
+  source: "echr",
+  record_key: "FIXTURE_ECHR_001-12345",
+  court: "Cour européenne des droits de l'homme",
+  level: "international",
+  canton: "",
+  citation: "X c. Suisse, n° 12345/19, 12 janvier 2021",
+  decision_date: "2021-01-12",
+  language: "fr",
+  title: "Droit à réparation (art. 5 § 5)",
+  url: "https://hudoc.echr.coe.int/fre?i=001-000000",
+  credit: "\u00a9 ECHR-CEDH",
+  ocr: true,
+  unofficial_translation: true,
+  text: "PROCÉDURE\n\n1. À l'origine de l'affaire se trouve une requête.",
 };
