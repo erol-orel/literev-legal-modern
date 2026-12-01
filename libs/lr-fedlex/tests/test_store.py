@@ -1,0 +1,191 @@
+"""ElasticsearchStatuteStore tests against an in-memory fake client."""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+import pytest
+
+from lr_contracts import StatuteArticle, StatutePort
+from lr_fedlex import (
+    ElasticsearchStatuteStore,
+    StatuteIndexError,
+    language_preference,
+    search_body,
+)
+
+
+@pytest.fixture
+def store(
+    make_es: Callable[..., Any], statute_documents: list[dict[str, Any]]
+) -> ElasticsearchStatuteStore:
+    return ElasticsearchStatuteStore(make_es(statute_documents))
+
+
+def test_store_implements_the_statute_port(
+    store: ElasticsearchStatuteStore,
+) -> None:
+    assert isinstance(store, StatutePort)
+
+
+def test_get_returns_the_article_with_paragraphs(
+    store: ElasticsearchStatuteStore,
+) -> None:
+    article = store.get("CPP", "429", lang="fr")
+    assert isinstance(article, StatuteArticle)
+    assert (article.sr, article.act_abbr, article.lang, article.article) == (
+        "312.0",
+        "CPP",
+        "fr",
+        "429",
+    )
+    assert article.act_title == "Code de procédure pénale suisse"
+    assert article.heading == "Prétentions"
+    assert article.version_date == "2025-04-01"
+    # The link pins the indexed version (``?version=YYYYMMDD``).
+    assert article.url == (
+        "https://www.fedlex.admin.ch/eli/cc/2010/267/fr"
+        "?version=20250401#art_429"
+    )
+    assert article.section_path == (
+        "Titre 10 Frais de procédure, indemnités et réparation du tort moral",
+        "Chapitre 3 Indemnités et réparation du tort moral",
+        "Section 1 Prévenu",
+    )
+    assert article.valid_until == ""
+    assert [p.number for p in article.paragraphs] == ["1", "2", "3"]
+    assert article.paragraphs[0].letters[2][0] == "c"
+    assert article.text.startswith("1 Si le prévenu est acquitté")
+
+
+@pytest.mark.parametrize(
+    ("act", "article", "lang", "expected_lang"),
+    [
+        ("StPO", "429", "de", "de"),
+        ("stpo", "Art. 429", "de", "de"),
+        ("312.0", "429", "fr", "fr"),
+        ("RS 312.0", "429", "de", "de"),
+        ("CPP", "429", "it", "fr"),  # no Italian text: French first
+        ("CPP", "55a", "de", "fr"),  # not in the German fixture
+        ("CPP", "55 a", "fr", "fr"),
+        ("EMRK", "5", "de", "fr"),
+        ("CEDU", "5", "it", "fr"),
+        ("CEDH", "5", "xx", "fr"),
+    ],
+)
+def test_get_accepts_any_abbreviation_and_falls_back_on_language(
+    store: ElasticsearchStatuteStore,
+    act: str,
+    article: str,
+    lang: str,
+    expected_lang: str,
+) -> None:
+    result = store.get(act, article, lang=lang)
+    assert result is not None
+    assert result.lang == expected_lang
+
+
+def test_get_missing_article_or_act(store: ElasticsearchStatuteStore) -> None:
+    assert store.get("CPP", "999", lang="fr") is None
+    assert store.get("LPAC", "20", lang="fr") is None
+    assert store.get("", "429", lang="fr") is None
+    assert store.get("CPP", "", lang="fr") is None
+    assert store.get("CPP", "abc", lang="fr") is None
+
+
+def test_get_asks_for_all_languages_in_one_round_trip(
+    make_es: Callable[..., Any], statute_documents: list[dict[str, Any]]
+) -> None:
+    client = make_es(statute_documents)
+    ElasticsearchStatuteStore(client).get("StPO", "429", lang="de")
+    assert client.mgets == [["312.0:de:429", "312.0:fr:429", "312.0:it:429"]]
+
+
+def test_get_unknown_abbreviation_uses_the_stored_abbreviations(
+    make_es: Callable[..., Any], statute_documents: list[dict[str, Any]]
+) -> None:
+    documents = [dict(doc) for doc in statute_documents]
+    for doc in documents:
+        doc["act_abbrs"] = [*doc["act_abbrs"], "StPO-CH"]
+    client = make_es(documents)
+    result = ElasticsearchStatuteStore(client).get("StPO-CH", "430", lang="de")
+    assert result is not None
+    assert (result.article, result.lang) == ("430", "de")
+    assert client.searches[0]["query"]["bool"]["filter"] == [
+        {"term": {"act_abbrs": "StPO-CH"}},
+        {"term": {"article": "430"}},
+    ]
+
+
+def test_search_is_restricted_to_the_language(
+    make_es: Callable[..., Any], statute_documents: list[dict[str, Any]]
+) -> None:
+    client = make_es(statute_documents)
+    store = ElasticsearchStatuteStore(client)
+    results = store.search("tort moral détention", lang="fr", size=3)
+    assert results
+    assert all(result.lang == "fr" for result in results)
+    assert results[0].article == "431"
+    body = client.searches[0]
+    assert body["size"] == 3
+    assert body["query"]["bool"]["filter"] == [{"term": {"lang": "fr"}}]
+    fields = body["query"]["bool"]["must"][0]["combined_fields"]["fields"]
+    assert fields == ["heading_full.fr^2", "section_path.fr", "text.fr"]
+    german = store.search("Genugtuung", lang="de")
+    assert {result.lang for result in german} == {"de"}
+
+
+def test_search_edge_cases(store: ElasticsearchStatuteStore) -> None:
+    assert store.search("", lang="fr") == []
+    assert store.search("   ", lang="fr") == []
+    assert store.search("détention", lang="fr", size=0) == []
+    # Unknown languages fall back to French.
+    assert all(r.lang == "fr" for r in store.search("détention", lang="xx"))
+
+
+def test_missing_index_is_an_error_not_an_empty_result(
+    make_es: Callable[..., Any],
+) -> None:
+    # Elasticsearch answers mget on a missing index with 200 and an error
+    # per document, and search with a 404.
+    store = ElasticsearchStatuteStore(make_es(missing=True))
+    with pytest.raises(StatuteIndexError, match="index_not_found"):
+        store.get("CPP", "429", lang="fr")
+    with pytest.raises(StatuteIndexError, match="does not exist"):
+        store.search("détention", lang="fr")
+
+
+def test_failed_shards_are_an_error(
+    make_es: Callable[..., Any], statute_documents: list[dict[str, Any]]
+) -> None:
+    store = ElasticsearchStatuteStore(
+        make_es(statute_documents, failed_shards=1)
+    )
+    with pytest.raises(StatuteIndexError, match="shard"):
+        store.search("détention", lang="fr")
+
+
+def test_search_body_combines_notes_sections_and_text() -> None:
+    body = search_body("tort moral", "de", 7)
+    query = body["query"]["bool"]
+    assert body["size"] == 7
+    assert query["filter"] == [{"term": {"lang": "de"}}]
+    assert query["must"][0]["combined_fields"]["query"] == "tort moral"
+    assert query["should"][0]["match"]["act_title.de"]["boost"] == 0.5
+    assert query["should"][1]["match_phrase"]["text.de"]["slop"] == 3
+
+
+def test_other_errors_are_raised() -> None:
+    class Broken:
+        def mget(self, **kwargs: Any) -> None:
+            raise ConnectionError("cluster down")
+
+    with pytest.raises(ConnectionError):
+        ElasticsearchStatuteStore(Broken()).get("CPP", "429", lang="fr")
+
+
+def test_language_preference() -> None:
+    assert language_preference("de") == ("de", "fr", "it")
+    assert language_preference("IT") == ("it", "fr", "de")
+    assert language_preference("en") == ("fr", "de", "it")
+    assert language_preference("") == ("fr", "de", "it")

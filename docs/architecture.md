@@ -71,6 +71,10 @@ libs/
     pyproject.toml        standalone library metadata
     src/lr_research/      legal research engine: plan, retrieve, read, write, verify
     tests/                package-local unit tests (fake ports, no network)
+  lr-fedlex/
+    pyproject.toml        standalone library metadata
+    src/lr_fedlex/        Fedlex statutes: catalogue, client, parser, citations, statute store
+    tests/                package-local unit tests on trimmed real Fedlex files
 ```
 
 The repository relies on the installed Python environment to expose both the

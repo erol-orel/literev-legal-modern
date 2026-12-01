@@ -223,8 +223,14 @@ RESEARCH_MAX_RUNNING_PER_USER = _env_int("RESEARCH_MAX_RUNNING_PER_USER", 3)
 # marked failed; a job whose worker died is marked failed on the next read
 # once it has not progressed for this long plus a grace period.
 RESEARCH_TIME_LIMIT_S = _env_int("RESEARCH_TIME_LIMIT_S", 1800)
-# The statute index name (FEDLEX_INDEX) is read with getattr and defaults to
-# "fedlex_articles"; it is defined with the Fedlex importer settings.
+# The statute index is FEDLEX_INDEX (Federal statutes block below).
+
+# --- Federal statutes (Fedlex) ----------------------------------------------
+# Elasticsearch index with one document per article and language of the
+# federal acts imported from Fedlex (``manage.py import_fedlex``). Read by the
+# statute API (/api/project/statutes/<act>/<article>/) and the legal research
+# assistant. Empty-string-safe like the settings above. See docs/statutes.md.
+FEDLEX_INDEX = os.environ.get("FEDLEX_INDEX", "").strip() or "fedlex_articles"
 
 APP_NAME = "literev"
 ALLOWED_HOSTS = [

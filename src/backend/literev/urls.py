@@ -1,5 +1,5 @@
 from django.http import HttpResponse
-from django.urls import URLPattern, URLResolver, include, path
+from django.urls import URLPattern, URLResolver, include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from literev.api import project_lists as project_lists_api
@@ -8,6 +8,7 @@ from literev.api import project_overview as project_overview_api
 from literev.api import rag_workspace as rag_workspace_api
 from literev.api import research as research_api
 from literev.api import search as search_api
+from literev.api import statutes as statutes_api
 from literev.api import table_selection as table_selection_api
 from literev.api import views as views_api
 from literev.views_public import (
@@ -200,6 +201,12 @@ api_urlpatterns: list[URL] = [
         "decisions/<str:source>/<path:record_key>/",
         research_api.DecisionAPIView.as_view(),
         name="api-decision",
+    ),
+    # The act may contain a slash ("LPA/GE"): it then gets a JSON 404.
+    re_path(
+        r"^statutes/(?P<act>.+)/(?P<article>[^/]+)/$",
+        statutes_api.StatuteArticleAPIView.as_view(),
+        name="api-statute-article",
     ),
 ]
 

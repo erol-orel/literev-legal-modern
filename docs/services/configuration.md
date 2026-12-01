@@ -118,6 +118,15 @@ Section RAG retrieval from the Elasticsearch `<source>_sections` indexes; see
 | `HYBRID_TOP_K_PER_SECTION` | `8`      | chunks kept per section for each decision                                                                                                           |
 | `HYBRID_SEARCH_SIZE`       | `40`     | kNN hits retrieved per decision before grouping them by section                                                                                     |
 
+### Federal Statutes
+
+Statute index built by `manage.py import_fedlex`; see
+[statutes.md](../statutes.md).
+
+| Variable       | Default           | Description                                                                                                                               |
+| -------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `FEDLEX_INDEX` | `fedlex_articles` | Elasticsearch alias of the index with one document per federal statute article and language (the documents live in `<alias>-<timestamp>`) |
+
 ### Response Cache
 
 Opt-in per-user cache for document-content payloads; see

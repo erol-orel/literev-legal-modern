@@ -1,16 +1,19 @@
 # Django Service
 
-The Django service is the application-facing layer of `literev-legal`. It owns HTTP handling, persistence, Celery integration, and all settings-backed wiring.
+The Django service is the application-facing layer of `literev-legal`. It owns
+HTTP handling, persistence, Celery integration, and all settings-backed wiring.
 
 ## Responsibilities
 
 Keep these concerns in `src/backend/`:
 
 - Django models, ORM queries, migrations, and admin integration.
-- Thin template views, the generic frontend entry view, and Django REST Framework endpoints.
+- Thin template views, the generic frontend entry view, and Django REST
+  Framework endpoints.
 - Celery tasks and workflow orchestration.
 - Settings access and environment-backed configuration.
-- App-only adapters that translate between Django models and framework-free contracts.
+- App-only adapters that translate between Django models and framework-free
+  contracts.
 
 The `src/frontend/` folder now powers the React-owned public routes plus the authenticated `/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/` (research assistant and case-law viewer, see [legal-research](../legal-research.md)), `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/` pages through a minimal Django generic template (`generic.html`) and React Router. Signed-in users land on `/research/`: `LOGIN_REDIRECT_URL` points there and the home route redirects authenticated visitors to it. Shared layout chrome and navbar behavior for those migrated routes now live in React, while Django/allauth pages remain server-rendered. The old workflow templates have been retired from `src/backend/literev/templates/`.
 
@@ -25,7 +28,29 @@ src/backend/literev/
   tasks.py       Celery tasks
 ```
 
-The reusable logic lives in standalone folders under repo-root `libs/`, while Django-specific helper modules stay under `src/backend/literev/libs/`. Django entrypoints rely on the installed environment to resolve those libraries, rather than mutating `sys.path` at startup. Frontend asset resolution now happens through `literev.templatetags.frontend`, `views_public.py` only provides minimal bootstrap context for the React app, and Django still enforces the primary login boundary through `AuthenticatedFrontendView` while the React router mirrors that boundary for in-app navigation. The search workflow exposes dedicated DRF endpoints under `/api/project/search/`, the running/historical workflow exposes dedicated DRF endpoints under `/api/project/running/`, `/api/project/historical/`, and `/api/project/projects/<id>/`, the project overview/refinement workflow exposes dedicated DRF endpoints under `/api/project/projects/<id>/overview/`, `/filters/preview/`, `/refinements/`, `/clusters/<cluster_id>/summary/`, and `/ask-top-docs/`, the table-selection workspace exposes dedicated DRF endpoints under `/api/project/tableselect/<project_id>/<refinement_id>/...` for state loading, iteration changes, selection persistence, bulk actions, export, and RAG hand-off, and the RAG workspace uses `/api/project/rag/<project_id>/context/`, `/api/project-rags-by-project/<project_id>/`, and `/api/project-documents-rag/?project_rag=<id>` for status and answers. The document content pages now consume `/api/project/documents/<id>/` and `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted document text.
+The reusable logic lives in standalone folders under repo-root `libs/`, while
+Django-specific helper modules stay under `src/backend/literev/libs/`. Django
+entrypoints rely on the installed environment to resolve those libraries, rather
+than mutating `sys.path` at startup. Frontend asset resolution now happens
+through `literev.templatetags.frontend`, `views_public.py` only provides minimal
+bootstrap context for the React app, and Django still enforces the primary login
+boundary through `AuthenticatedFrontendView` while the React router mirrors that
+boundary for in-app navigation. The search workflow exposes dedicated DRF
+endpoints under `/api/project/search/`, the running/historical workflow exposes
+dedicated DRF endpoints under `/api/project/running/`,
+`/api/project/historical/`, and `/api/project/projects/<id>/`, the project
+overview/refinement workflow exposes dedicated DRF endpoints under
+`/api/project/projects/<id>/overview/`, `/filters/preview/`, `/refinements/`,
+`/clusters/<cluster_id>/summary/`, and `/ask-top-docs/`, the table-selection
+workspace exposes dedicated DRF endpoints under
+`/api/project/tableselect/<project_id>/<refinement_id>/...` for state loading,
+iteration changes, selection persistence, bulk actions, export, and RAG
+hand-off, and the RAG workspace uses `/api/project/rag/<project_id>/context/`,
+`/api/project-rags-by-project/<project_id>/`, and
+`/api/project-documents-rag/?project_rag=<id>` for status and answers. The
+document content pages now consume `/api/project/documents/<id>/` and
+`/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
+document text.
 
 ## Legal Research Assistant
 
@@ -94,7 +119,10 @@ the BM25 order).
 ## Management Commands
 
 Management commands still live in `src/backend/literev/management/commands/`.
-Use them through Django directly or through `makim` when a task already exists. `makim django.collectstatic` now uses the same approach as the main `literev` repository and runs `reactjs.install` plus `reactjs.build` before Django collects static files.
+Use them through Django directly or through `makim` when a task already exists.
+`makim django.collectstatic` now uses the same approach as the main `literev`
+repository and runs `reactjs.install` plus `reactjs.build` before Django
+collects static files.
 
 ```bash
 python src/backend/manage.py <command>
@@ -103,6 +131,17 @@ makim django.makemigrations --check
 ```
 
 `import_entscheidsuche` imports court decisions from entscheidsuche.ch into the index of each registered court (`--source`, `--canton`, `--level`, `--all`, with `--language`, `--query`, `--from-date`, `--to-date`, `--limit`, `--max-failures`, `--delay`, `--recreate-index`, `--dry-run`); its makim wrapper is `makim federal.import`. See [federal-court-integration.md](../federal-court-integration.md).
+
+`import_fedlex` imports the current consolidated text of the federal acts of the
+`lr_fedlex` catalogue into the statute index (the alias
+`settings.FEDLEX_INDEX`), one document per article and language; `--acts`,
+`--languages`, `--index` and `--dry-run` narrow or preview it, and `--recreate`
+rebuilds the whole catalogue into a new index and swaps the alias when every act
+imported (`makim django.import-fedlex`). `fedlex_status` lists the indexed
+versions that expired or expire within `--days` and exits non-zero when one
+expired or an act is missing (`makim django.fedlex-status`), for a scheduled
+re-import. The statute API `GET /api/project/statutes/<act>/<article>/?lang=fr`
+serves one article from that index. See [statutes.md](../statutes.md).
 
 ## Test Commands
 
@@ -118,10 +157,18 @@ makim tests.import-boundaries
 
 Guidance:
 
-- Use `tests.app` when the change touches Django models, app-local helpers under `src/backend/literev/libs/`, views, serializers, permissions, or Celery tasks.
-- Use `tests.reactjs` when the change touches browser-side code under `src/frontend/`; it now pre-runs `reactjs.install` plus `reactjs.build`, then generates frontend coverage output under `src/frontend/coverage/` while executing the unit suite.
-- Use `tests.lib --lib <name>` with the kebab-case library directory name (for example `lr-query`) for framework-free package changes under `libs/lr-*/src` and `libs/lr-*/tests`; the task now records per-library coverage for the PR summary comment.
-- Run `tests.import-boundaries` whenever moving logic between `src/backend/` and `libs/`.
+- Use `tests.app` when the change touches Django models, app-local helpers under
+  `src/backend/literev/libs/`, views, serializers, permissions, or Celery tasks.
+- Use `tests.reactjs` when the change touches browser-side code under
+  `src/frontend/`; it now pre-runs `reactjs.install` plus `reactjs.build`, then
+  generates frontend coverage output under `src/frontend/coverage/` while
+  executing the unit suite.
+- Use `tests.lib --lib <name>` with the kebab-case library directory name (for
+  example `lr-query`) for framework-free package changes under `libs/lr-*/src`
+  and `libs/lr-*/tests`; the task now records per-library coverage for the PR
+  summary comment.
+- Run `tests.import-boundaries` whenever moving logic between `src/backend/` and
+  `libs/`.
 
 ## CI Layout
 
@@ -130,7 +177,11 @@ The main GitHub Actions workflow now mirrors the architecture:
 - `linter`: repo-wide formatting, linting, and static analysis.
 - `import_boundaries`: ensures `libs/` stays free of Django imports.
 - `lib_tests`: matrix job over changed `lr-*` libraries on pull requests.
-- `app_tests`: Django regression suite when app-side code or shared tooling changes.
-- `coverage_report`: sticky pull-request comment that aggregates the app and per-library coverage summaries, even when one of the test jobs fails, and includes run metadata so reruns visibly refresh the same comment.
+- `app_tests`: Django regression suite when app-side code or shared tooling
+  changes.
+- `coverage_report`: sticky pull-request comment that aggregates the app and
+  per-library coverage summaries, even when one of the test jobs fails, and
+  includes run metadata so reruns visibly refresh the same comment.
 
-On pushes to `main`, the workflow runs the full regression set across all libraries plus the app suite.
+On pushes to `main`, the workflow runs the full regression set across all
+libraries plus the app suite.
