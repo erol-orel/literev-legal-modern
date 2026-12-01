@@ -415,6 +415,23 @@ def _heads_here(text: str, start: int) -> bool:
 _HEADING_NUMBER_RE = re.compile(
     r"(?<![\w.])(\d{1,3}(?:\.\d{1,2})*[a-z]?)(?:\.|\))?(?=\s)"
 )
+# The running number of a published leading decision in its volume, which
+# opens the decision's header: "28. Extrait de l'arrêt de la Cour de droit
+# pénal dans la cause X. contre …" (BGE 139 IV 206), "6. Auszug aus dem
+# Urteil der Strafrechtlichen Abteilung i.S. A. gegen …". It is not a
+# considérant: a quote from the facts or the regeste must not be pinned to it.
+_PUBLICATION_NUMBER_RE = re.compile(
+    r"[ \t]*(?:Extrait|Auszug|Estratto|Urteil|Arr[eê]t|Sentenza|Entscheid"
+    r"|D[ée]cision|Decisione|Beschluss)\b[^\n]{0,200}?"
+    r"(?:\bdans la cause\b|\ben la cause\b|\bi\.\s?S\.|\bin Sachen\b"
+    r"|\bnella causa\b)",
+    re.IGNORECASE,
+)
+
+
+def _is_publication_number(text: str, match: re.Match[str]) -> bool:
+    """Whether ``match`` is the header number of a published decision."""
+    return bool(_PUBLICATION_NUMBER_RE.match(text, match.end()))
 
 
 def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
@@ -448,7 +465,9 @@ def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
                 continue
         elif int(re.split(r"\D", number, maxsplit=1)[0]) > 99:
             continue
-        if _heads_here(text, match.start()):
+        if _heads_here(text, match.start()) and not _is_publication_number(
+            text, match
+        ):
             found = number
     return found
 
@@ -459,13 +478,17 @@ def heading_found(number: str, text: str) -> bool:
     The number must open a line, or follow the end of a sentence that is not
     an abbreviation, so ``ATF 143 IV 339 consid. 3.1`` quoted inside another
     considérant does not count. ``§ 45`` and ``45.`` both head paragraph 45.
+    The running number of a published decision (``28. Extrait de l'arrêt
+    … dans la cause …``) is not a considérant either.
     """
     pattern = re.compile(
         rf"(?<![\w.]){re.escape(number)}(?:\.|\))?(?=\s|$)", re.IGNORECASE
     )
+    text = text or ""
     return any(
         _heads_here(text, match.start())
-        for match in pattern.finditer(text or "")
+        and not _is_publication_number(text, match)
+        for match in pattern.finditer(text)
     )
 
 
