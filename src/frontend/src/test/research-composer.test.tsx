@@ -13,30 +13,35 @@ const SOURCES: Source[] = [
     label: "Tribunal fédéral (Bundesgericht)",
     level: "federal",
     canton: "CH",
+    available: true,
   },
   {
     value: "atf",
     label: "Tribunal fédéral — arrêts principaux (ATF)",
     level: "federal",
     canton: "CH",
+    available: true,
   },
   {
     value: "chambre_penale",
     label: "Chambre Penale",
     level: "cantonal",
     canton: "GE",
+    available: true,
   },
   {
     value: "vd_tc",
     label: "Vaud — Tribunal cantonal",
     level: "cantonal",
     canton: "VD",
+    available: true,
   },
   {
     value: "echr",
     label: "Cour européenne des droits de l'homme",
     level: "international",
     canton: "",
+    available: true,
   },
 ];
 

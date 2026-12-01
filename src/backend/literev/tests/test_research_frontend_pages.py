@@ -4,23 +4,16 @@ import json
 import tempfile
 
 from pathlib import Path
-from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
-from django.urls import NoReverseMatch, resolve, reverse
+from django.urls import resolve, reverse
 
 from literev.views_public import (
     AuthenticatedFrontendView,
     authenticated_frontend_app,
-    research_api_urls,
 )
-
-
-def _raise_no_reverse_match() -> str:
-    """Stand in for ``reverse`` of a route that is not registered."""
-    raise NoReverseMatch("api-statute-article")
 
 
 class ResearchFrontendRouteTests(TestCase):
@@ -126,32 +119,7 @@ class ResearchFrontendRouteTests(TestCase):
         api = response.context["context"]["api"]
         self.assertEqual(api["researchBase"], "/api/project/research/")
         self.assertEqual(api["decisionsBase"], "/api/project/decisions/")
-        # The statutes route arrives with the statutes piece; until then the
-        # key is omitted and the frontend default applies.
-        if "statutesBase" in api:
-            self.assertEqual(api["statutesBase"], "/api/project/statutes/")
-
-    def test_research_api_urls_omit_an_unrouted_statutes_endpoint(
-        self,
-    ) -> None:
-        """A missing statutes route never breaks the page shell."""
-        with patch(
-            "literev.views_public.reverse",
-            side_effect=lambda name, *args, **kwargs: (
-                _raise_no_reverse_match()
-                if name == "api-statute-article"
-                else reverse(name, *args, **kwargs)
-            ),
-        ):
-            urls = research_api_urls()
-
-        self.assertEqual(
-            urls,
-            {
-                "researchBase": "/api/project/research/",
-                "decisionsBase": "/api/project/decisions/",
-            },
-        )
+        self.assertEqual(api["statutesBase"], "/api/project/statutes/")
 
     def test_detail_routes_without_trailing_slash_redirect(self) -> None:
         """Links typed without the trailing slash still land on the page."""

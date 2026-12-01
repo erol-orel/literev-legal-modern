@@ -101,7 +101,7 @@ export function matchesSource(source: Source, query: string): boolean {
 
 /** Whether a source can be searched in this deployment. */
 export function isAvailable(source: Source): boolean {
-  return source.available !== false;
+  return source.available;
 }
 
 export interface CantonGroup {
