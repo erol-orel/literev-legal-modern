@@ -208,6 +208,23 @@ for decisions; the frontend turns them into links to the corresponding item.
   "language": "fr",
   "title": "Indemnisation pour 4,5 mois de détention provisoire",
   "short_answer": "Markdown, 3–8 sentences, with [L1]/[S1] citations.",
+  "assessment": {
+    "scenarios": [
+      {
+        "id": "A",
+        "condition": "Acquittement ou classement",
+        "outcome": "Markdown with citations",
+        "amount_range": "CHF 13'700 – 20'550",
+        "citations": ["L1", "S1"]
+      }
+    ],
+    "chances": { "rating": "good | uncertain | poor", "reason": "Markdown" },
+    "next_action": {
+      "action": "Chiffrer et justifier les prétentions",
+      "deadline": "Markdown, tied to the statute that sets it",
+      "citations": ["L3"]
+    }
+  },
   "facts": {
     "summary": "Facts as understood from the question.",
     "assumptions": ["Assumption the analysis relies on"],
@@ -257,19 +274,52 @@ for decisions; the frontend turns them into links to the corresponding item.
       "pinpoint": "consid. 2.3",
       "quote": "Verbatim excerpt",
       "quote_verified": true,
+      "points": [
+        {
+          "rule": "Rule of practice the decision states",
+          "quote": "Verbatim excerpt supporting it",
+          "pinpoint": "consid. 3.1",
+          "quote_verified": true
+        }
+      ],
+      "cited": ["ATF 149 IV 289"],
       "amounts": [
         {
           "amount": 200,
           "currency": "CHF",
           "unit": "per_day | total | percent",
-          "context": "tort moral pour détention injustifiée"
+          "context": "tort moral pour détention injustifiée",
+          "days": 22,
+          "basis": "art. 429 al. 1 let. c CPP"
         }
       ]
     }
   ],
   "amounts": {
     "summary": "Markdown: the ranges courts award and how they are computed",
-    "items": [{ "label": "Tort moral", "value": "CHF …", "citations": ["S1"] }]
+    "items": [
+      {
+        "label": "Tort moral",
+        "value": "CHF …",
+        "citations": ["S1"],
+        "days": 137,
+        "basis": "art. 429 al. 1 let. c CPP"
+      }
+    ],
+    "comparables": [
+      {
+        "source_id": "S1",
+        "court": "Tribunal fédéral",
+        "year": 2017,
+        "amount": 200,
+        "currency": "CHF",
+        "unit": "per_day",
+        "days": 22,
+        "daily_rate": 200,
+        "basis": "art. 429 al. 1 let. c CPP",
+        "context": "tort moral pour détention injustifiée"
+      }
+    ]
   },
   "arguments": {
     "for": [{ "text": "Markdown", "citations": ["S1"] }],
@@ -290,6 +340,13 @@ for decisions; the frontend turns them into links to the corresponding item.
     "pleading_outline": ["Outline of the oral argument"]
   },
   "risks": ["Markdown"],
+  "draft": {
+    "title": "Requête en indemnisation (art. 429 CPP)",
+    "outline": ["Markdown: one numbered part of the filing per item"]
+  },
+  "gaps": [
+    "What could not be found or checked, e.g. no cantonal decision on …"
+  ],
   "follow_up_questions": ["Suggested next questions"],
   "verification": {
     "citations_total": 14,
@@ -326,6 +383,16 @@ decisions per court level that the searches found, that were read in depth and
 that the memo retained; `sources_without_results` lists the searched sources
 that returned nothing, so the UI can show coverage gaps honestly.
 
+`assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
+of amounts, `amounts.comparables`, `draft` and `gaps` are optional: consumers
+must render a memo without them. `assessment.scenarios` branches the answer on
+facts the question leaves open (for example how the proceedings ended) instead
+of assuming them. `amounts.comparables` is built by the engine from the amounts
+extracted from the decisions it read — never by the model — with the implied
+daily rate when both an amount and a number of days are known. `cited` lists
+decisions a retrieved decision relies on; the memo may mention them only as
+"cited in [S1]".
+
 The memo is written in the language of the question. Sources in other languages
 are cited as they are; quotes stay in their original language.
 
@@ -333,9 +400,13 @@ are cited as they are; quotes stay in their original language.
 
 - `/research` — composer with example questions, source and language filters,
   and the list of previous research.
-- `/research/:id` — progress while running (stages above), then the memo in
-  reading order: short answer, issues, legal bases, case law (grouped by level),
-  amounts, arguments, procedure, court preparation, risks, verification. Each
+- `/research/:id` — progress while running (stages above), then the memo in the
+  order a lawyer reads it on a Monday morning: bottom line (short answer,
+  chances, next action and its deadline), scenarios, missing facts, the
+  calculation (amounts and comparables), the analysis by issue, arguments for
+  and against, procedure, court preparation (pleading outline, evidence, client
+  questions, checklist), draft outline, legal bases and case law (grouped by
+  level), risks and gaps, then verification and the search trace collapsed. Each
   `[L…]`/`[S…]` marker links to its item; decisions open in the decision viewer.
   Actions: copy, Word export, follow-up question, open the searches as a
   project.
