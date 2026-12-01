@@ -59,7 +59,21 @@ fixed before integration:
   prompt and model changes where an LLM key exists.
 
 **Not yet run against a real LLM** (no key in the build environment): every
-LLM-facing piece is tested with fake ports and scripted replies.
+LLM-facing piece is tested with fake ports and scripted replies, and the whole
+stack (Django, Celery, Elasticsearch with real decisions and statutes, the built
+SPA in Chromium) was run end to end with an OpenAI-compatible stand-in model. On
+the benchmark question (« éventuelle indemnisation d'une prostituée qui a fait
+4,5 mois de détention préventive ») over a local sample of ~2,600 decisions, the
+memo cited ATF 149 IV 289, ATF 143 IV 339, BGE 146 IV 231, BGE 142 IV 237, BGE
+146 IV 332, ATF 145 IV 94, ATF 142 IV 245, Danija c. Suisse and Porchet c.
+Suisse; `eval_research.py` scored it 52/52 citations and 16/16 quotes verified,
+7/9 key points. Recall of the gold set's statutes and decisions depends on the
+planner, i.e. on the real model — measure it on the server (step 7 below).
+
+The end-to-end run also found that **every React page was blank on `main`**
+since the route code-splitting (#53): `generic.html` loaded the Vite entry as a
+classic script. This branch loads it as a module; if production runs a `main`
+build from after 2026-08-11, its React pages are likely blank today.
 
 ## Deploying this branch
 
@@ -75,7 +89,9 @@ On the server, after the normal deploy:
    (cron line in [docs/statutes.md](docs/statutes.md)): **9 acts get a new
    version on 2027-01-01** (CC, CPP, PA, LEI, LAsi, LTAF, LAI, LAVS, LRCF) and
    the CO on 2027-07-01.
-4. ECtHR: `makim echr.import` (about 30 minutes for Switzerland).
+4. ECtHR: `makim echr.import` (about 30 minutes for Switzerland), then a weekly
+   `import_echr --skip-existing` without `--since` (translations carry the
+   judgment's date).
 5. Courts: `import_entscheidsuche --all --recreate-index` (large: about 800,000
    decisions; needs disk for two copies of an index during each rebuild, and a
    polite crawl). At minimum rebuild Valais (`--canton VS --recreate-index`):
@@ -100,6 +116,14 @@ On the server, after the normal deploy:
 3. **Date filter semantics** changed for project searches: a date-bounded search
    now also returns decisions without a known date (otherwise whole courts, e.g.
    Appenzell Ausserrhoden, were invisible).
+4. **ECtHR translations.** German/Italian HUDOC translations and summaries
+   (third-party, flagged `unofficial_translation`) can be imported with
+   `--languages ger,ita`; they are not loaded by default because their
+   publishers' terms are unknown.
+5. **Look of the app.** The React shell no longer loads Bootstrap (it overrode
+   Tailwind with `!important`); the gold brand now comes from the theme tokens.
+   Pages are slightly more compact, gold replaces the leftover navy accents, and
+   the sidebar accent stays blue (a one-token change if you want it gold).
 
 ## Deployment state the repo cannot tell you
 
@@ -141,6 +165,15 @@ On the server, after the normal deploy:
     `makim containers.start(-celery)`, which do not exist.
 11. **Accessibility**: in dark mode the destructive text colour is about 3.5:1
     (below WCAG AA); fixing it needs a separate text token.
+12. **37 scanned ECtHR/Commission decisions have no text layer** and need OCR;
+    they are reported by `import_echr`, never indexed.
+13. **Celery prefork + OpenMP**: in the build environment the clustering task
+    killed a prefork worker ("fork() called from a process already using GNU
+    OpenMP"); the thread pool worked. Check the production worker pool if
+    clustering jobs die.
+14. **Font Awesome** CSS and webfonts under `static/` are no longer linked by
+    any template (the allauth signup icon was already invisible); remove them or
+    load them where needed.
 
 ## Frontend contract (still applies)
 
