@@ -49,8 +49,11 @@ from lr_contracts.research import CaseLawHit, CourtLevel
 logger = logging.getLogger(__name__)
 
 # Field boosts: the short descriptive fields say what a decision is about,
-# the full text says everything else.
+# the full text says everything else. The citation and docket number let the
+# engine look a cited decision up by its reference ("ATF 149 IV 289").
 SEARCH_FIELDS: tuple[str, ...] = (
+    "citation^4",
+    "decision_type^3",
     "title^3",
     "descriptors^2.5",
     "summary^2",

@@ -8,12 +8,14 @@ cross-encoder reranking hook and the document lookup fallbacks.
 
 from __future__ import annotations
 
+import os
+
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from django.test import override_settings
-from elasticsearch import ApiError, NotFoundError
+from elasticsearch import ApiError, Elasticsearch, NotFoundError
 from elasticsearch import ConnectionError as ESConnectionError
 
 from literev.libs.research import case_law
@@ -60,6 +62,21 @@ def _responses(*groups: list[dict] | dict) -> dict:
     return {"responses": responses}
 
 
+def _local_es_or_skip():
+    """Return a client for a disposable test cluster, or skip.
+
+    Only ``TEST_ES_URL`` is used, never ``ES_HOST_URL``: tests must not write
+    indexes into a shared or production cluster.
+    """
+    url = os.environ.get("TEST_ES_URL", "")
+    if not url:
+        pytest.skip("TEST_ES_URL is not set")
+    es = Elasticsearch(url, request_timeout=5)
+    if not es.ping():
+        pytest.skip(f"No Elasticsearch at {url}")
+    return es
+
+
 def _not_found() -> NotFoundError:
     return NotFoundError("not found", MagicMock(status=404), {})
 
@@ -72,6 +89,8 @@ class TestBuildSearchBody:
         multi_match = body["query"]["bool"]["must"][0]["multi_match"]
         assert multi_match["query"] == "détention provisoire"
         assert multi_match["fields"] == [
+            "citation^4",
+            "decision_type^3",
             "title^3",
             "descriptors^2.5",
             "summary^2",
@@ -85,6 +104,47 @@ class TestBuildSearchBody:
         # No "opening of the decision" stand-in when the text did not match.
         assert "no_match_size" not in fragments
         assert "document_text" not in body["_source"]
+
+    def test_citation_lookup_ranks_the_cited_decision_first(self) -> None:
+        """The engine's citation chaining searches by reference string.
+
+        Runs the real body against a throwaway index so the field boosts are
+        checked on Elasticsearch's own scoring, not on a mock.
+        """
+        es = _local_es_or_skip()
+        index = "test_research_citation_lookup"
+        es.indices.delete(index=index, ignore_unavailable=True)
+        try:
+            docs = [
+                (
+                    "atf-143-iv-339",
+                    {
+                        "citation": "ATF 143 IV 339",
+                        "decision_type": "6B_478/2016",
+                        "document_text": "Indemnité pour détention.",
+                    },
+                ),
+                (
+                    "other",
+                    {
+                        "citation": "6B_1/2020",
+                        "decision_type": "6B_1/2020",
+                        "document_text": (
+                            "Voir ATF 143 IV 339 et ATF 149 IV 289 consid. 2."
+                        ),
+                    },
+                ),
+            ]
+            for doc_id, doc in docs:
+                es.index(index=index, id=doc_id, document=doc)
+            es.indices.refresh(index=index)
+
+            body = case_law.build_search_body("ATF 143 IV 339", size=2)
+            hits = es.search(index=index, body=body)["hits"]["hits"]
+
+            assert [hit["_id"] for hit in hits][0] == "atf-143-iv-339"
+        finally:
+            es.indices.delete(index=index, ignore_unavailable=True)
 
     def test_no_language_means_no_language_clause(self) -> None:
         query = case_law.build_search_body("bail", languages=())["query"]
