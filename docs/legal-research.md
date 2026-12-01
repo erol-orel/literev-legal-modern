@@ -403,6 +403,13 @@ for decisions; the frontend turns them into links to the corresponding item.
 }
 ```
 
+Ids are stable but may have gaps (`L1`, `L2`, `L5`): statute articles that a
+keyword search added and the memo never cites are dropped after verification,
+and markers are not renumbered. Amounts and day counts in memo text that no
+retrieved source supports are kept but marked in place — « CHF 7'777 (montant
+non vérifié) », « (durée non vérifiée) », and deadlines « (à vérifier) » — in
+the memo's language.
+
 In `case_law`, `decision_date` is an empty string when the decision is undated,
 and `canton` follows `CaseLawHit.canton`. In `search_trace`, `levels` counts the
 decisions per court level that the searches found, that were read in depth and
