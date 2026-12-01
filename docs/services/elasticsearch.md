@@ -20,6 +20,13 @@ Three indices are maintained, one per legal chamber:
 | `chambre_civile` | Civil court decisions |
 | `chambre_administrative` | Administrative court decisions |
 
+Every other case-law source is one index per court, named after its source key
+in the registry [`src/backend/literev/libs/sources.py`](../../src/backend/literev/libs/sources.py):
+the federal courts (`bundesgericht`, `atf`, `bundesstrafgericht`, …) and every
+cantonal court published on entscheidsuche.ch (`vd_tc`, `ge_tp`, `zh_og`,
+`ti_trap`, …). They are filled by `manage.py import_entscheidsuche` (see
+[Importing court decisions from entscheidsuche.ch](#importing-court-decisions-from-entscheidsuchech)).
+
 ---
 
 ## Environment Variables
@@ -102,6 +109,29 @@ DataLoader.load_into_es(
 4. Tracks and logs created, updated, and failed document counts
 
 An intermediate normalized file `{index_name}_parsed_{TIMESTAMP}.json` is saved alongside the raw file. If it already exists, normalization is skipped (idempotent re-runs).
+
+---
+
+## Importing court decisions from entscheidsuche.ch
+
+**Files:** [`src/backend/literev/management/commands/import_entscheidsuche.py`](../../src/backend/literev/management/commands/import_entscheidsuche.py) (paging, bulk indexing) and [`src/backend/literev/libs/entscheidsuche.py`](../../src/backend/literev/libs/entscheidsuche.py) (court list, record mapping). Full guide: [federal-court-integration.md](../federal-court-integration.md).
+
+```bash
+cd src/backend
+python manage.py import_entscheidsuche --source bundesgericht,atf --language fr \
+    --query "429 CPP détention indemnité tort moral"     # targeted sample
+python manage.py import_entscheidsuche --canton VD,GE --from-date 2020-01-01
+python manage.py import_entscheidsuche --all             # every registered court
+python manage.py import_entscheidsuche --source zh_og --limit 5 --dry-run
+```
+
+- **Source:** the public endpoint `https://entscheidsuche.ch/_search_KI.php/elasticsearch` (`POST /_search` only). Scroll is not available there, so the importer pages with `search_after` (sort: score with `--query`, then date, then id) and limits every query to the decision indexes (`_index` prefix `entscheidsuche.v2-`; the endpoint also serves embedding chunks). Transient 429/5xx answers are retried.
+- **Destination:** one index per court, named after the source key (`--index` overrides it for a single court). Documents are bulk-indexed (`--bulk-size`, default 500) under their `record_key`, so re-runs overwrite instead of duplicating; `--recreate-index` drops the index first.
+- **Failures:** a failed bulk action is logged and counted; a court whose import fails is reported and the run continues, then exits non-zero listing the failed courts.
+- **Fields:** the collector fields of [Raw Document Format](#raw-document-format) (`record_key`, `document_text`, `collector_name`, `decision_date`, `decision_type`, `procedure_type`, `descriptors`, `summary`, `language`, …) plus `court`, `canton`, `citation`, `url` and `title` (see [legal-research.md](../legal-research.md)). `document` is empty: the plain text is rendered.
+- **Mapping:** dynamic. `decision_date` becomes a `date`; every other field is `text` with a `.keyword` sub-field, so exact filters use `canton.keyword`, `language.keyword`, `citation.keyword`, `record_key.keyword`. Undated decisions have no `decision_date` and are skipped by date-range queries.
+
+Makim wrapper: `makim federal.import` (same options, runs in the app container when `USE_CONTAINER=true`).
 
 ---
 

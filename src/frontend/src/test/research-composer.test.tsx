@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QuestionComposer } from "@/components/research/question-composer";
 import { ApiError } from "@/lib/api-client";
-import { __setAppContextForTests } from "@/lib/context";
+import { __setAppContextForTests, type Source } from "@/lib/context";
 import { TestProviders } from "@/test/research-test-utils";
 
-const SOURCES = [
+const SOURCES: Source[] = [
   {
     value: "bundesgericht",
     label: "Tribunal fédéral (Bundesgericht)",

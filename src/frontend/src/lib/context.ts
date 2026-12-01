@@ -56,17 +56,16 @@ export interface ApiUrls {
   statutesBase: string;
 }
 
-/** Position of a case-law source in the court system (see `libs/sources.py`). */
+/** Court level of a source (`literev.libs.sources.SourceLevel`). */
 export type SourceLevel = "federal" | "cantonal" | "international";
 
-/** A selectable legal source (Cour de cassation chamber, etc.). */
+/** A selectable case-law source: one court, i.e. one Elasticsearch index. */
 export interface Source {
   value: string;
   label: string;
-  /** Court level; absent on shells that predate the source registry. */
-  level?: SourceLevel | string;
-  /** Two-letter canton code, `CH` for federal courts, empty for international ones. */
-  canton?: string;
+  level: SourceLevel;
+  /** Two-letter canton code; `CH` for federal courts, empty when international. */
+  canton: string;
 }
 
 export interface SearchConfig {

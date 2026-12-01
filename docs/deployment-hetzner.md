@@ -167,11 +167,14 @@ Search and clustering work without this; only chamber RAG answers need it.
 Using the `federal` makim wrappers:
 
 ```bash
-makim federal.import --spider CH_BGer --index bundesgericht --language fr --limit 200
+makim federal.import --source bundesgericht --language fr --limit 200
 makim federal.embed  --index bundesgericht --max-workers 4
 ```
 
-`federal.import` writes the decisions into the `bundesgericht` ES index;
+`federal.import` writes the decisions into the `bundesgericht` ES index (any
+other registered court is imported the same way, e.g. `--source atf,vd_tc`,
+`--canton GE` or `--all`; see
+[federal-court-integration.md](federal-court-integration.md));
 `federal.embed` runs the same section-classification + `text-embedding-3-large`
 pipeline the chambers use, producing a section-embedded Chroma collection. The
 app then routes federal RAG through the section pipeline automatically. Start
