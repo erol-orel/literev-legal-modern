@@ -52,9 +52,17 @@ Importers should also set these optional fields when the source provides them
 | ---------- | ---------------------------------------------------------------------------- | ------------------------------- |
 | `court`    | `Tribunal fédéral`                                                           | Court name as shown to users    |
 | `canton`   | `GE`, `CH`, empty for international courts                                   | Jurisdiction                    |
-| `citation` | `6B_1234/2020`, `ATF 147 IV 73`, `CEDH, X c. Suisse, n° 12345/19, 12.1.2021` | How a lawyer cites the decision |
+| `citation` | `6B_1234/2020`, `ATF 147 IV 73`, `X c. Suisse, n° 12345/19, 12 janvier 2021` | How a lawyer cites the decision |
 | `url`      | `https://entscheidsuche.ch/docs/...html`                                     | Public link to the original     |
 | `title`    | short subject line                                                           | Displayed under the citation    |
+| `credit`   | `© ECHR-CEDH`                                                               | Attribution the UI must display |
+| `ocr`      | `true`                                                                       | Text comes from OCR of a scan   |
+
+ECHR documents also carry `ecli`, `importance` (1 = key case), `articles`
+(Convention articles, e.g. `5-5`; filter with `articles.keyword`),
+`application_numbers` and `respondents`. They exist in French and English
+(separate documents, many cases in only one language), so research queries the
+`echr` source in both.
 
 The ECHR source key is `echr` (level `international`, canton empty). It is the
 only ECHR source: entscheidsuche's ECHR collection (`CH_BGE_012`) is kept out of
