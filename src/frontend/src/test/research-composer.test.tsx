@@ -160,6 +160,41 @@ describe("QuestionComposer", () => {
     });
   });
 
+  it("never selects or sends courts that are not imported", async () => {
+    __setAppContextForTests({
+      search: {
+        clusteringMinDocuments: 20,
+        sources: SOURCES.map((source) =>
+          source.value === "chambre_penale"
+            ? { ...source, available: false }
+            : source,
+        ),
+      },
+    });
+    const user = userEvent.setup();
+    const { onSubmit, textbox } = renderComposer();
+    const toggle = screen.getByRole("button", { name: /Filters/ });
+    expect(toggle).toHaveTextContent("All sources — FR · DE · IT");
+    await user.click(toggle);
+    expect(screen.getByText(/4 of 4 sources selected/)).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+    );
+    expect(toggle).toHaveTextContent("2 of 4 sources");
+
+    await user.type(
+      textbox,
+      "Quelle indemnité pour une détention injustifiée ?",
+    );
+    await user.click(screen.getByRole("button", { name: "Start research" }));
+    expect(onSubmit).toHaveBeenCalledWith({
+      question: "Quelle indemnité pour une détention injustifiée ?",
+      sources: ["vd_tc", "echr"],
+      languages: [],
+    });
+  });
+
   it("refuses to search with no language selected", async () => {
     const user = userEvent.setup();
     const { onSubmit, textbox } = renderComposer();
