@@ -753,6 +753,15 @@ groups:
             type: string
             default: "0"
             required: false
+          max-failures:
+            help: Bulk actions allowed to fail before the run fails.
+            type: string
+            default: "0"
+            required: false
+          recreate-index:
+            help: Rebuild each index and swap it in (alias) once imported without errors.
+            type: bool
+            action: store_true
           dry-run:
             help: Map and print documents without indexing them.
             type: bool
@@ -767,7 +776,9 @@ groups:
             --from-date "${{ args.from_date }}" \
             --to-date "${{ args.to_date }}" \
             --limit "${{ args.limit }}" \
+            --max-failures "${{ args.max_failures }}" \
             ${{ '--all' if args.all else '' }} \
+            ${{ '--recreate-index' if args.recreate_index else '' }} \
             ${{ '--dry-run' if args.dry_run else '' }}
           echo "[II] entscheidsuche import done."
 

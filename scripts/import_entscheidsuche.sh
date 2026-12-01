@@ -16,7 +16,7 @@
 set -euo pipefail
 
 VALUED_OPTIONS=" --source --canton --level --language --query --from-date \
---to-date --limit --index "
+--to-date --limit --index --max-failures --delay "
 FLAGS=" --all --dry-run --recreate-index "
 
 ARGS=()

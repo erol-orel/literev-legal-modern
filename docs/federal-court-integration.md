@@ -188,7 +188,8 @@ python manage.py import_entscheidsuche --all
 The makim wrapper takes the same options
 (`makim federal.import --source atf --language fr --query "429 CPP"`,
 `--canton`, `--level`, `--all`, `--from-date`, `--to-date`, `--limit`,
-`--dry-run`) and runs the command in the app container when `USE_CONTAINER=true`
+`--max-failures`, `--recreate-index`, `--dry-run`) and runs the command in the
+app container when `USE_CONTAINER=true`
 ([`scripts/import_entscheidsuche.sh`](../scripts/import_entscheidsuche.sh)).
 
 ### Data quirks handled by the mapper
