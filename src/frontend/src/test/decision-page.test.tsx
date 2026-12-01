@@ -1,7 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { decisionPath } from "@/api/research";
 import { DecisionPage } from "@/pages/decision-page";
 import { __setAppContextForTests } from "@/lib/context";
 import { fetchCalls, mockFetch } from "@/test/mock-fetch";
@@ -119,7 +121,7 @@ describe("DecisionPage", () => {
     renderDecision("/decision/echr/001-12345/fr/");
     await screen.findByRole("heading", { name: "6B_1234/2020" });
     expect(fetchCalls(fetch)).toEqual([
-      "GET /api/project/decisions/echr/001-12345/fr/",
+      "GET /api/project/decisions/echr/001-12345%2Ffr/",
     ]);
     expect(screen.getByText("International")).toBeInTheDocument();
   });
@@ -139,5 +141,85 @@ describe("DecisionPage", () => {
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
     expect(await screen.findByText("No text available")).toBeInTheDocument();
     expect(screen.queryByLabelText("Find in text")).not.toBeInTheDocument();
+  });
+});
+
+describe("DecisionPage navigation and hostile data", () => {
+  it("goes back to the memo after using find-in-text", async () => {
+    const user = userEvent.setup();
+    mockFetch(() => ({ body: decisionFixture }));
+    render(
+      <TestProviders
+        initialEntries={[
+          "/research/12/",
+          {
+            pathname: "/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/",
+            state: { fromApp: true },
+          },
+        ]}
+      >
+        <Routes>
+          <Route path="/decision/*" element={<DecisionPage />} />
+          <Route path="*" element={<p>Memo page</p>} />
+        </Routes>
+      </TestProviders>,
+    );
+    const input = await screen.findByLabelText("Find in text");
+    await user.type(input, "detention");
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("?q=detention"),
+    );
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      /^\/research\/12\/$/,
+    );
+    expect(screen.getByText("Memo page")).toBeInTheDocument();
+  });
+
+  it("offers the research page, not history, when opened directly", async () => {
+    mockFetch(() => ({ body: decisionFixture }));
+    renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
+    expect(
+      await screen.findByRole("link", { name: /Research/ }),
+    ).toHaveAttribute("href", "/research/");
+  });
+
+  it.each([["ACPR/12/2021 #5?a=b%2Fc"], ["../../research/1/?x="]])(
+    "loads the record key %s exactly as linked",
+    async (key) => {
+      const fetch = mockFetch(() => ({
+        body: { ...decisionFixture, record_key: key },
+      }));
+      renderDecision(decisionPath("chambre_penale", key));
+      await screen.findByRole("heading", { name: "6B_1234/2020" });
+      expect(fetchCalls(fetch)).toEqual([
+        `GET /api/project/decisions/chambre_penale/${encodeURIComponent(key)}/`,
+      ]);
+    },
+  );
+
+  it("drops a javascript: link to the original", async () => {
+    mockFetch(() => ({
+      body: { ...decisionFixture, url: "javascript:alert('decision')" },
+    }));
+    renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
+    await screen.findByRole("heading", { name: "6B_1234/2020" });
+    expect(
+      screen.queryByRole("link", { name: /Original/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a readable error for server failures", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mockFetch(() => ({
+      status: 503,
+      body: { detail: "The case-law search service is unavailable." },
+    }));
+    renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
+    await act(() => vi.advanceTimersByTimeAsync(70_000));
+    expect(
+      await screen.findByText("The case-law search service is unavailable."),
+    ).toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

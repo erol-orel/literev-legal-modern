@@ -4,7 +4,6 @@ import type {
   IssueConfidence,
   ResearchPipelineStage,
 } from "@/api/research";
-import type { Source } from "@/lib/context";
 
 /*
  * Memo section headings and field labels follow the memo's own language
@@ -58,6 +57,14 @@ export interface MemoLabels {
   unsupportedStatements: string;
   warnings: string;
   allVerified: string;
+  verificationUnavailable: string;
+  verificationUnavailableDetail: string;
+  noCitationsVerified: string;
+  coverage: string;
+  coverageFound: string;
+  coverageRead: string;
+  coverageRetained: string;
+  noResultsFrom: string;
   searchTrace: string;
   queries: string;
   sourcesSearched: string;
@@ -115,6 +122,15 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     unsupportedStatements: "Affirmations sans source",
     warnings: "Avertissements",
     allVerified: "Toutes les références et tous les extraits ont été vérifiés.",
+    verificationUnavailable: "Vérification indisponible",
+    verificationUnavailableDetail:
+      "Le rapport de vérification manque : contrôlez chaque référence et chaque extrait avant de vous y fier.",
+    noCitationsVerified: "Aucune référence n'a été vérifiée.",
+    coverage: "Couverture",
+    coverageFound: "trouvées",
+    coverageRead: "lues",
+    coverageRetained: "retenues",
+    noResultsFrom: "Aucune décision trouvée dans",
     searchTrace: "Traçabilité de la recherche",
     queries: "Requêtes",
     sourcesSearched: "Sources consultées",
@@ -170,6 +186,15 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     unsupportedStatements: "Aussagen ohne Quelle",
     warnings: "Warnungen",
     allVerified: "Alle Verweise und Zitate wurden überprüft.",
+    verificationUnavailable: "Überprüfung nicht verfügbar",
+    verificationUnavailableDetail:
+      "Der Prüfbericht fehlt: Prüfen Sie jeden Verweis und jedes Zitat, bevor Sie sich darauf stützen.",
+    noCitationsVerified: "Es wurde kein Verweis überprüft.",
+    coverage: "Abdeckung",
+    coverageFound: "gefunden",
+    coverageRead: "gelesen",
+    coverageRetained: "übernommen",
+    noResultsFrom: "Keine Entscheide gefunden in",
     searchTrace: "Suchprotokoll",
     queries: "Suchanfragen",
     sourcesSearched: "Durchsuchte Quellen",
@@ -225,6 +250,15 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     unsupportedStatements: "Affermazioni senza fonte",
     warnings: "Avvertenze",
     allVerified: "Tutti i riferimenti e gli estratti sono stati verificati.",
+    verificationUnavailable: "Verifica non disponibile",
+    verificationUnavailableDetail:
+      "Il rapporto di verifica manca: controllate ogni riferimento ed estratto prima di farvi affidamento.",
+    noCitationsVerified: "Nessun riferimento è stato verificato.",
+    coverage: "Copertura",
+    coverageFound: "trovate",
+    coverageRead: "lette",
+    coverageRetained: "considerate",
+    noResultsFrom: "Nessuna decisione trovata in",
     searchTrace: "Traccia della ricerca",
     queries: "Ricerche",
     sourcesSearched: "Fonti consultate",
@@ -279,6 +313,15 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     unsupportedStatements: "Unsupported statements",
     warnings: "Warnings",
     allVerified: "Every citation and quote was verified.",
+    verificationUnavailable: "Verification unavailable",
+    verificationUnavailableDetail:
+      "The verification report is missing: check every citation and quote before relying on them.",
+    noCitationsVerified: "No citation was verified.",
+    coverage: "Coverage",
+    coverageFound: "found",
+    coverageRead: "read",
+    coverageRetained: "retained",
+    noResultsFrom: "No decisions found in",
     searchTrace: "Search trace",
     queries: "Queries",
     sourcesSearched: "Sources searched",
@@ -383,33 +426,3 @@ export const COURT_LEVEL_NAMES: Record<CourtLevel, string> = {
 
 /** Query languages the research engine searches in. */
 export const QUERY_LANGUAGES = ["fr", "de", "it"] as const;
-
-export interface SourceGroup {
-  level: string;
-  label: string;
-  sources: Source[];
-}
-
-const LEVEL_ORDER = ["federal", "cantonal", "international"];
-
-/** Bootstrap sources grouped Federal → Cantonal → International → other. */
-export function groupSourcesByLevel(sources: Source[]): SourceGroup[] {
-  const groups = new Map<string, Source[]>();
-  for (const source of sources) {
-    const level =
-      source.level && LEVEL_ORDER.includes(source.level)
-        ? source.level
-        : "other";
-    groups.set(level, [...(groups.get(level) ?? []), source]);
-  }
-  return [...LEVEL_ORDER, "other"]
-    .filter((level) => groups.has(level))
-    .map((level) => ({
-      level,
-      label:
-        level === "other"
-          ? "Other courts"
-          : `${COURT_LEVEL_NAMES[level as CourtLevel]} courts`,
-      sources: groups.get(level) ?? [],
-    }));
-}

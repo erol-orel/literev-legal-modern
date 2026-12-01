@@ -82,3 +82,42 @@ describe("ResearchProgress", () => {
     expect(screen.getByText("100%")).toBeInTheDocument();
   });
 });
+
+describe("ResearchProgress with an unknown stage", () => {
+  it("keeps the last known stage instead of jumping back to step 1", () => {
+    const running = researchFixture({
+      status: "running",
+      stage: "reading",
+      progress: 60,
+      message: "Lecture…",
+      result: null,
+    });
+    const { rerender } = render(<ResearchProgress research={running} />);
+    const current = () =>
+      within(screen.getByRole("list", { name: "Research stages" }))
+        .getAllByRole("listitem")
+        .findIndex((step) => step.getAttribute("aria-current") === "step");
+    expect(current()).toBe(3);
+    rerender(
+      <ResearchProgress research={{ ...running, stage: null, progress: 10 }} />,
+    );
+    expect(current()).toBe(3);
+  });
+
+  it("uses the progress when no stage was ever known", () => {
+    render(
+      <ResearchProgress
+        research={researchFixture({
+          status: "running",
+          stage: null,
+          progress: 85,
+          result: null,
+        })}
+      />,
+    );
+    const steps = within(
+      screen.getByRole("list", { name: "Research stages" }),
+    ).getAllByRole("listitem");
+    expect(steps[4]).toHaveAttribute("aria-current", "step");
+  });
+});

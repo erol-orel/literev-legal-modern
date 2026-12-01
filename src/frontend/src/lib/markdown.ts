@@ -7,7 +7,13 @@
  * tree. The tree is rendered as React elements (`components/research/markdown`)
  * and never as an HTML string, so model output cannot inject markup: raw HTML
  * is shown as text and only http(s), mailto and same-site links survive.
+ *
+ * The input is untrusted, so the parser is bounded: nesting stops at a fixed
+ * depth, scanning is linear (no regex backtracking, no rescans after a failed
+ * search), and oversized input is shown as plain text.
  */
+
+import { httpUrl, sameSiteHref } from "@/lib/safe-url";
 
 export type InlineNode =
   | { type: "text"; value: string }
@@ -35,13 +41,20 @@ export type BlockNode =
       rows: InlineNode[][][];
     };
 
-const CITATION_MARKER = /^\[\s*([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\](?!\()/;
+/** Longer input is shown as plain paragraphs, without Markdown parsing. */
+export const MAX_MARKDOWN_LENGTH = 20_000;
+/** Deepest nesting of quotes and lists; deeper content stays plain text. */
+const MAX_BLOCK_DEPTH = 6;
+/** Deepest nesting of emphasis and link labels. */
+const MAX_INLINE_DEPTH = 6;
+
+// Sticky (`y`) so it is tested at one position without slicing the text.
+const CITATION_MARKER = /\[\s*([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\](?!\()/y;
+const CITATION_MARKERS = /\[\s*([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\](?!\()/g;
 const LIST_ITEM = /^( *)([-*+]|\d{1,9}[.)])(?: +(.*)|$)/;
-const HEADING = /^ {0,3}(#{1,6})(?: +(.*?))?(?: +#+)? *$/;
 const RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const BLOCKQUOTE = /^ {0,3}> ?/;
-const TABLE_DIVIDER = /^ *\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *$/;
 const ESCAPABLE = /[\\`*_{}[\]()#+\-.!|>~]/;
 
 function isBlank(line: string): boolean {
@@ -52,9 +65,35 @@ function indentOf(line: string): number {
   return line.length - line.trimStart().length;
 }
 
+/** `## Title ##` → level 2, "Title"; null when the line is not a heading. */
+function parseHeading(line: string): { level: number; text: string } | null {
+  let i = 0;
+  while (i < 3 && line[i] === " ") i += 1;
+  let level = 0;
+  while (line[i + level] === "#") level += 1;
+  if (level < 1 || level > 6) return null;
+  const after = line[i + level];
+  if (after !== undefined && after !== " ") return null;
+  let text = line.slice(i + level).trim();
+  // Optional closing sequence: " ##".
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end -= 1;
+  if (end === 0 || text[end - 1] === " ") text = text.slice(0, end).trim();
+  return { level, text };
+}
+
+/** `| --- | :-: |` (linear check, no regex backtracking). */
+function isTableDivider(line: string): boolean {
+  let row = line.trim();
+  if (!row.includes("-")) return false;
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|")) row = row.slice(0, -1);
+  return row.split("|").every((cell) => /^:?-+:?$/.test(cell.trim()));
+}
+
 function startsBlock(line: string): boolean {
   return (
-    HEADING.test(line) ||
+    parseHeading(line) !== null ||
     FENCE.test(line) ||
     BLOCKQUOTE.test(line) ||
     RULE.test(line) ||
@@ -73,7 +112,7 @@ function interruptsParagraph(line: string): boolean {
     return !/\d/.test(item[2]) || Number.parseInt(item[2], 10) === 1;
   }
   return (
-    HEADING.test(line) ||
+    parseHeading(line) !== null ||
     FENCE.test(line) ||
     BLOCKQUOTE.test(line) ||
     RULE.test(line)
@@ -110,16 +149,27 @@ function tableAlign(cell: string): TableAlign {
   return null;
 }
 
-/** Parse a Markdown document into block nodes. */
-export function parseMarkdown(source: string): BlockNode[] {
-  const lines = (source ?? "")
-    .replace(/\r\n?/g, "\n")
-    .replace(/\t/g, "    ")
-    .split("\n");
-  return parseBlocks(lines);
+/** Oversized or too deeply nested content: paragraphs of plain text. */
+function plainParagraphs(text: string): BlockNode[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean)
+    .map((paragraph) => ({
+      type: "paragraph" as const,
+      children: [{ type: "text" as const, value: paragraph }],
+    }));
 }
 
-function parseBlocks(lines: string[]): BlockNode[] {
+/** Parse a Markdown document into block nodes. */
+export function parseMarkdown(source: string): BlockNode[] {
+  const text = (source ?? "").replace(/\r\n?/g, "\n");
+  if (text.length > MAX_MARKDOWN_LENGTH) return plainParagraphs(text);
+  return parseBlocks(text.replace(/\t/g, "    ").split("\n"), 0);
+}
+
+function parseBlocks(lines: string[], depth: number): BlockNode[] {
+  if (depth > MAX_BLOCK_DEPTH) return plainParagraphs(lines.join("\n"));
   const blocks: BlockNode[] = [];
   let i = 0;
 
@@ -145,12 +195,12 @@ function parseBlocks(lines: string[]): BlockNode[] {
       continue;
     }
 
-    const heading = HEADING.exec(line);
+    const heading = parseHeading(line);
     if (heading) {
       blocks.push({
         type: "heading",
-        level: heading[1].length,
-        children: parseInline(heading[2] ?? ""),
+        level: heading.level,
+        children: parseInline(heading.text),
       });
       i += 1;
       continue;
@@ -168,15 +218,17 @@ function parseBlocks(lines: string[]): BlockNode[] {
         body.push(lines[i].replace(BLOCKQUOTE, ""));
         i += 1;
       }
-      blocks.push({ type: "blockquote", children: parseBlocks(body) });
+      blocks.push({
+        type: "blockquote",
+        children: parseBlocks(body, depth + 1),
+      });
       continue;
     }
 
     if (
       line.includes("|") &&
       i + 1 < lines.length &&
-      TABLE_DIVIDER.test(lines[i + 1]) &&
-      lines[i + 1].includes("-")
+      isTableDivider(lines[i + 1])
     ) {
       const header = splitTableRow(line);
       const align = splitTableRow(lines[i + 1]).map(tableAlign);
@@ -196,9 +248,8 @@ function parseBlocks(lines: string[]): BlockNode[] {
       continue;
     }
 
-    const item = LIST_ITEM.exec(line);
-    if (item) {
-      const parsed = parseList(lines, i);
+    if (LIST_ITEM.test(line)) {
+      const parsed = parseList(lines, i, depth);
       blocks.push(parsed.node);
       i = parsed.next;
       continue;
@@ -224,6 +275,7 @@ function parseBlocks(lines: string[]): BlockNode[] {
 function parseList(
   lines: string[],
   startIndex: number,
+  depth: number,
 ): { node: BlockNode; next: number } {
   const first = LIST_ITEM.exec(lines[startIndex]) as RegExpExecArray;
   const indent = first[1].length;
@@ -266,7 +318,7 @@ function parseList(
           /\d/.test(sibling[2]) === ordered;
         i = next;
         if (!continuesList) {
-          items.push(parseBlocks(body));
+          items.push(parseBlocks(body, depth + 1));
           return { node: { type: "list", ordered, start, items }, next: i };
         }
         break;
@@ -285,19 +337,21 @@ function parseList(
       i += 1;
     }
 
-    items.push(parseBlocks(body));
+    items.push(parseBlocks(body, depth + 1));
   }
 
   return { node: { type: "list", ordered, start, items }, next: i };
 }
 
-/** Only links a lawyer can safely follow: http(s), mailto and same-site paths. */
+/**
+ * Only links a lawyer can safely follow: absolute http(s) URLs, mailto, and
+ * paths that stay on this site (no `//host`, no `/\host`).
+ */
 export function safeHref(raw: string): string | null {
   const href = raw.trim();
-  if (/^(https?:|mailto:)/i.test(href)) return href;
-  if (href.startsWith("/") && !href.startsWith("//")) return href;
-  if (href.startsWith("#")) return href;
-  return null;
+  if (/^https?:/i.test(href)) return httpUrl(href) || null;
+  if (/^mailto:[^\s\\<>"]+$/i.test(href)) return href;
+  return sameSiteHref(href);
 }
 
 function isWordChar(char: string | undefined): boolean {
@@ -309,72 +363,101 @@ function isSpace(char: string | undefined): boolean {
 }
 
 /**
- * Find the closing delimiter for emphasis opened at `from`. A closer must not
- * follow whitespace; `_` closers must not be followed by a letter or digit so
- * identifiers such as `6B_1234/2020` never turn italic.
+ * For every opening character at index i, the index of its balanced closing
+ * character (or -1), honouring backslash escapes. One linear pass.
  */
-function findCloser(text: string, delimiter: string, from: number): number {
-  let index = from;
-  while (index < text.length) {
-    const found = text.indexOf(delimiter, index);
-    if (found === -1) return -1;
-    if (text[found - 1] === "\\") {
+function matchPairs(text: string, open: string, close: string): Int32Array {
+  const match = new Int32Array(text.length).fill(-1);
+  const stack: number[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === "\\") {
+      i += 1;
+    } else if (char === open) {
+      stack.push(i);
+    } else if (char === close && stack.length > 0) {
+      match[stack.pop() as number] = i;
+    }
+  }
+  return match;
+}
+
+/** Inline parsing state for one text: lazily built indexes and failed searches. */
+class InlineScanner {
+  private brackets: Int32Array | null = null;
+  private parens: Int32Array | null = null;
+  // Searches that failed from a position fail from any later position too.
+  private readonly failedCloser = new Map<string, number>();
+  private readonly failedCode = new Map<number, number>();
+
+  constructor(readonly text: string) {}
+
+  linkEnd(open: number): number {
+    this.brackets ??= matchPairs(this.text, "[", "]");
+    return this.brackets[open];
+  }
+
+  parenEnd(open: number): number {
+    this.parens ??= matchPairs(this.text, "(", ")");
+    return this.parens[open];
+  }
+
+  codeEnd(run: number, from: number): number {
+    const failed = this.failedCode.get(run);
+    if (failed !== undefined && from >= failed) return -1;
+    const marker = "`".repeat(run);
+    let index = this.text.indexOf(marker, from);
+    // A longer run of backticks does not close a shorter one.
+    while (index !== -1 && this.text[index + run] === "`") {
+      let end = index + run;
+      while (this.text[end] === "`") end += 1;
+      index = this.text.indexOf(marker, end);
+    }
+    if (index === -1) this.failedCode.set(run, Math.min(failed ?? from, from));
+    return index;
+  }
+
+  /**
+   * The closing delimiter for emphasis opened just before `from`. A closer
+   * must not follow whitespace; `_` closers must not be followed by a letter
+   * or digit so identifiers such as `6B_1234/2020` never turn italic.
+   */
+  closer(delimiter: string, from: number): number {
+    const failed = this.failedCloser.get(delimiter);
+    if (failed !== undefined && from >= failed) return -1;
+    const text = this.text;
+    let index = from;
+    while (index < text.length) {
+      const found = text.indexOf(delimiter, index);
+      if (found === -1) break;
+      if (text[found - 1] === "\\") {
+        index = found + 1;
+        continue;
+      }
+      // `*` must not match half of a `**` pair.
+      if (
+        delimiter.length === 1 &&
+        (text[found + 1] === delimiter || text[found - 1] === delimiter)
+      ) {
+        index = found + 2;
+        continue;
+      }
+      const validBefore = found > from && !isSpace(text[found - 1]);
+      const validAfter =
+        delimiter[0] !== "_" || !isWordChar(text[found + delimiter.length]);
+      if (validBefore && validAfter) return found;
       index = found + 1;
-      continue;
     }
-    // `*` must not match half of a `**` pair.
-    if (
-      delimiter.length === 1 &&
-      (text[found + 1] === delimiter || text[found - 1] === delimiter)
-    ) {
-      index = found + 2;
-      continue;
-    }
-    const before = text[found - 1];
-    const after = text[found + delimiter.length];
-    const validBefore = found > from && !isSpace(before);
-    const validAfter = delimiter[0] !== "_" || !isWordChar(after);
-    if (validBefore && validAfter) return found;
-    index = found + 1;
+    this.failedCloser.set(delimiter, Math.min(failed ?? from, from));
+    return -1;
   }
-  return -1;
-}
-
-/** Index of the `)` closing the `(` at `open`, allowing balanced parentheses. */
-function findParenEnd(text: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < text.length; i += 1) {
-    const char = text[i];
-    if (char === "\\") {
-      i += 1;
-    } else if (char === "(") {
-      depth += 1;
-    } else if (char === ")") {
-      depth -= 1;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-}
-
-function findLinkEnd(text: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < text.length; i += 1) {
-    const char = text[i];
-    if (char === "\\") {
-      i += 1;
-    } else if (char === "[") {
-      depth += 1;
-    } else if (char === "]") {
-      depth -= 1;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
 }
 
 /** Parse inline Markdown (one paragraph's text) into inline nodes. */
-export function parseInline(text: string): InlineNode[] {
+export function parseInline(text: string, depth = 0): InlineNode[] {
+  if (depth > MAX_INLINE_DEPTH)
+    return text ? [{ type: "text", value: text }] : [];
+  const scanner = new InlineScanner(text);
   const nodes: InlineNode[] = [];
   let buffer = "";
 
@@ -393,11 +476,12 @@ export function parseInline(text: string): InlineNode[] {
     flush();
     nodes.push(node);
   };
+  const inner = (from: number, to: number) =>
+    parseInline(text.slice(from, to), depth + 1);
 
   let i = 0;
   while (i < text.length) {
     const char = text[i];
-    const rest = text.slice(i);
 
     if (char === "\\" && i + 1 < text.length && ESCAPABLE.test(text[i + 1])) {
       buffer += text[i + 1];
@@ -412,20 +496,22 @@ export function parseInline(text: string): InlineNode[] {
     }
 
     if (char === "`") {
-      const run = /^`+/.exec(rest)?.[0] ?? "`";
-      const close = text.indexOf(run, i + run.length);
+      let run = 1;
+      while (text[i + run] === "`") run += 1;
+      const close = scanner.codeEnd(run, i + run);
       if (close !== -1) {
-        push({ type: "code", value: text.slice(i + run.length, close).trim() });
-        i = close + run.length;
+        push({ type: "code", value: text.slice(i + run, close).trim() });
+        i = close + run;
         continue;
       }
-      buffer += run;
-      i += run.length;
+      buffer += text.slice(i, i + run);
+      i += run;
       continue;
     }
 
     if (char === "[") {
-      const citation = CITATION_MARKER.exec(rest);
+      CITATION_MARKER.lastIndex = i;
+      const citation = CITATION_MARKER.exec(text);
       if (citation) {
         push({
           type: "citation",
@@ -434,16 +520,16 @@ export function parseInline(text: string): InlineNode[] {
         i += citation[0].length;
         continue;
       }
-      const end = findLinkEnd(text, i);
+      const end = scanner.linkEnd(i);
       if (end !== -1 && text[end + 1] === "(") {
-        const close = findParenEnd(text, end + 1);
+        const close = scanner.parenEnd(end + 1);
         if (close !== -1) {
           const target =
             text
               .slice(end + 2, close)
               .trim()
               .split(/\s+/)[0] ?? "";
-          const label = parseInline(text.slice(i + 1, end));
+          const label = inner(i + 1, end);
           const href = safeHref(target.replace(/^<|>$/g, ""));
           if (href) {
             push({ type: "link", href, children: label });
@@ -457,14 +543,12 @@ export function parseInline(text: string): InlineNode[] {
       }
     }
 
-    if (rest.startsWith("***") && !isSpace(text[i + 3])) {
-      const close = findCloser(text, "***", i + 3);
+    if (text.startsWith("***", i) && !isSpace(text[i + 3])) {
+      const close = scanner.closer("***", i + 3);
       if (close !== -1) {
         push({
           type: "strong",
-          children: [
-            { type: "em", children: parseInline(text.slice(i + 3, close)) },
-          ],
+          children: [{ type: "em", children: inner(i + 3, close) }],
         });
         i = close + 3;
         continue;
@@ -472,17 +556,19 @@ export function parseInline(text: string): InlineNode[] {
     }
 
     if (
-      rest.startsWith("**") ||
-      rest.startsWith("__") ||
-      rest.startsWith("~~")
+      text.startsWith("**", i) ||
+      text.startsWith("__", i) ||
+      text.startsWith("~~", i)
     ) {
-      const delimiter = rest.slice(0, 2);
+      const delimiter = text.slice(i, i + 2);
       const opensWord = delimiter !== "__" || !isWordChar(text[i - 1]);
       if (opensWord && !isSpace(text[i + 2])) {
-        const close = findCloser(text, delimiter, i + 2);
+        const close = scanner.closer(delimiter, i + 2);
         if (close !== -1) {
-          const children = parseInline(text.slice(i + 2, close));
-          push({ type: delimiter === "~~" ? "del" : "strong", children });
+          push({
+            type: delimiter === "~~" ? "del" : "strong",
+            children: inner(i + 2, close),
+          });
           i = close + 2;
           continue;
         }
@@ -495,9 +581,9 @@ export function parseInline(text: string): InlineNode[] {
     if (char === "*" || char === "_") {
       const opensWord = char !== "_" || !isWordChar(text[i - 1]);
       if (opensWord && !isSpace(text[i + 1])) {
-        const close = findCloser(text, char, i + 1);
+        const close = scanner.closer(char, i + 1);
         if (close !== -1) {
-          push({ type: "em", children: parseInline(text.slice(i + 1, close)) });
+          push({ type: "em", children: inner(i + 1, close) });
           i = close + 1;
           continue;
         }
@@ -510,6 +596,27 @@ export function parseInline(text: string): InlineNode[] {
 
   flush();
   return nodes;
+}
+
+/**
+ * Split citation markers out of a short text: the text without them, and the
+ * cited ids in order (used where a marker cannot be a button, e.g. inside a
+ * checkbox label).
+ */
+export function extractCitations(source: string): {
+  text: string;
+  ids: string[];
+} {
+  const ids: string[] = [];
+  const text = source
+    .replace(CITATION_MARKERS, (_match, group: string) => {
+      ids.push(...group.split(/\s*[,;]\s*/).map((id) => id.trim()));
+      return "";
+    })
+    .replace(/[ \t]+([.,;:!?])/g, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+  return { text, ids: [...new Set(ids)] };
 }
 
 /** Resolve a citation id to the text used in plain-text exports. */

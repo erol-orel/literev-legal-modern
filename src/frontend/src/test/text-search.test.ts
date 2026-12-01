@@ -61,3 +61,21 @@ describe("text search", () => {
     ]);
   });
 });
+
+describe("text search folding", () => {
+  it("spells out ligatures and ignores soft hyphens", () => {
+    const decision = "L’œuvre du législa\u00adteur ; Straße";
+    const folded = foldText(decision);
+    const [oeuvre] = findMatches(folded, "oeuvre");
+    expect(decision.slice(oeuvre.start, oeuvre.end)).toBe("œuvre");
+    const [legislateur] = findMatches(folded, "legislateur");
+    expect(decision.slice(legislateur.start, legislateur.end)).toBe(
+      "législa\u00adteur",
+    );
+    expect(findMatches(folded, "strasse")).toHaveLength(1);
+  });
+
+  it("keeps a single space around dropped characters", () => {
+    expect(foldText("a \u00ad b").folded).toBe("a b");
+  });
+});

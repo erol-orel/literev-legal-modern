@@ -18,6 +18,7 @@ import { Markdown } from "@/components/research/markdown";
 import { FieldLabel, MemoSection } from "@/components/research/memo-section";
 import { Badge } from "@/components/ui/badge";
 import type { MemoLabels } from "@/lib/research-labels";
+import { extractCitations, markdownToText } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 
 type SectionProps = { memo: ResearchMemo; labels: MemoLabels };
@@ -313,6 +314,9 @@ function Checklist({ items, label }: { items: string[]; label: string }) {
         {items.map((item, index) => {
           const id = `${baseId}-${index}`;
           const isChecked = checked.has(index);
+          // A label may only hold text: citation chips (buttons) and links
+          // go next to it, so the checkbox's name is the item itself.
+          const { text, ids } = extractCitations(item);
           return (
             <li key={index} className="flex items-start gap-2.5">
               <input
@@ -329,15 +333,18 @@ function Checklist({ items, label }: { items: string[]; label: string }) {
                 }
                 className="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-input accent-primary"
               />
-              <label
-                htmlFor={id}
-                className={cn(
-                  "cursor-pointer text-sm text-foreground/90",
-                  isChecked && "text-muted-foreground line-through",
-                )}
-              >
-                <Markdown source={item} inline />
-              </label>
+              <span className="text-sm text-foreground/90">
+                <label
+                  htmlFor={id}
+                  className={cn(
+                    "cursor-pointer",
+                    isChecked && "text-muted-foreground line-through",
+                  )}
+                >
+                  {markdownToText(text)}
+                </label>
+                <CitationList ids={ids} className="ml-0.5" />
+              </span>
             </li>
           );
         })}

@@ -22,6 +22,22 @@ const QUOTE_FOLDS: Record<string, string> = {
   "\u00bb": '"',
   "\u2013": "-",
   "\u2014": "-",
+  // Ligatures are spelt out: "oeuvre" finds "œuvre".
+  "\u0153": "oe",
+  "\u0152": "oe",
+  "\u00e6": "ae",
+  "\u00c6": "ae",
+  "\u00df": "ss",
+  "\ufb01": "fi",
+  "\ufb02": "fl",
+  // Invisible characters are dropped: soft hyphens (PDF line breaks inside
+  // words), zero-width spaces and joiners, byte-order marks.
+  "\u00ad": "",
+  "\u200b": "",
+  "\u200c": "",
+  "\u200d": "",
+  "\u2060": "",
+  "\ufeff": "",
 };
 
 function foldChar(char: string): string {
@@ -30,7 +46,8 @@ function foldChar(char: string): string {
     // ASCII fast path: decisions are long, and most characters are ASCII.
     return code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : char;
   }
-  if (QUOTE_FOLDS[char]) return QUOTE_FOLDS[char];
+  const special = QUOTE_FOLDS[char];
+  if (special !== undefined) return special;
   return char.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
@@ -58,12 +75,14 @@ export function foldText(text: string): FoldedText {
         previousSpace = true;
       }
     } else {
-      for (const part of foldChar(char)) {
+      const parts = foldChar(char);
+      for (const part of parts) {
         folded += part;
         starts.push(offset);
         ends.push(offset + length);
       }
-      previousSpace = false;
+      // Dropped characters (soft hyphens…) leave the spacing state alone.
+      if (parts) previousSpace = false;
     }
     offset += length;
   }

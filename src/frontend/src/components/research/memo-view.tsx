@@ -126,7 +126,7 @@ export function MemoView({
           <ProcedureSection memo={memo} labels={labels} />
           <CourtPreparationSection memo={memo} labels={labels} />
           <RisksSection memo={memo} labels={labels} />
-          <VerificationPanel verification={memo.verification} labels={labels} />
+          <VerificationPanel memo={memo} labels={labels} />
           <SearchTraceSection trace={memo.search_trace} labels={labels} />
           {memo.disclaimer && (
             <Markdown

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  extractCitations,
   markdownToText,
+  MAX_MARKDOWN_LENGTH,
   parseInline,
   parseMarkdown,
   safeHref,
@@ -85,6 +87,10 @@ describe("safeHref", () => {
     );
     expect(safeHref("#memo-issues")).toBe("#memo-issues");
     expect(safeHref("//evil.test")).toBeNull();
+    expect(safeHref("/\\evil.example/phish")).toBeNull();
+    expect(safeHref("/a\\b")).toBeNull();
+    expect(safeHref(" JAVAscript:alert(1)")).toBeNull();
+    expect(safeHref("https://ok.example/a\u0000b")).toBeNull();
     expect(safeHref("javascript:alert(1)")).toBeNull();
     expect(safeHref("data:text/html,x")).toBeNull();
   });
@@ -156,5 +162,48 @@ describe("markdownToText", () => {
     expect(text).toBe(
       "Oui, selon [Art. 429 CPP].\n\n- premier [6B_1234/2020]\n- second",
     );
+  });
+});
+
+describe("hostile input", () => {
+  it("renders a backslash link as text", () => {
+    expect(parseInline("[this](/\\evil.example/phish)")).toEqual([
+      { type: "text", value: "this" },
+    ]);
+  });
+
+  it.each([
+    ["5,000 nested quotes", ">".repeat(5000) + " deep"],
+    ["20,000 opening brackets", "[".repeat(20_000)],
+    ["7,000 underscored words", "_a ".repeat(7000)],
+    ["7,000 starred words", "*a ".repeat(7000)],
+    ["unclosed code spans", "`` ` ".repeat(5000)],
+    ["deep emphasis", "**a ".repeat(3000) + "b" + " a**".repeat(3000)],
+    [
+      "nested lists",
+      Array.from({ length: 500 }, (_, i) => `${"  ".repeat(i)}- x`).join("\n"),
+    ],
+    ["a heading of spaces", "# " + " ".repeat(15_000) + "x"],
+    ["a table divider of spaces", "a | b\n" + " ".repeat(15_000) + "x"],
+  ])("parses %s quickly without overflowing the stack", (_name, source) => {
+    const started = performance.now();
+    expect(() => markdownToText(source)).not.toThrow();
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
+  it("shows oversized input as plain text", () => {
+    const source = `**${"x".repeat(MAX_MARKDOWN_LENGTH)}**`;
+    expect(parseMarkdown(source)).toEqual([
+      { type: "paragraph", children: [{ type: "text", value: source }] },
+    ]);
+  });
+});
+
+describe("extractCitations", () => {
+  it("splits markers from the text", () => {
+    expect(extractCitations("Calculer la durée [S1] [L1; S2].")).toEqual({
+      text: "Calculer la durée.",
+      ids: ["S1", "L1", "S2"],
+    });
   });
 });

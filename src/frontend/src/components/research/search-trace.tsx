@@ -9,6 +9,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useAppContext } from "@/hooks/use-app-context";
 import type { MemoLabels } from "@/lib/research-labels";
+import { COURT_LEVELS } from "@/lib/research-memo";
 import { formatNumber } from "@/lib/utils";
 
 /**
@@ -24,12 +25,17 @@ export function SearchTraceSection({
 }) {
   const { search } = useAppContext();
   const sourceLabels = new Map(search.sources.map((s) => [s.value, s.label]));
+  const levels = COURT_LEVELS.filter((level) => trace.levels[level]);
   const empty =
     trace.queries.length === 0 &&
     trace.sources_searched.length === 0 &&
-    trace.decisions_considered === 0 &&
-    trace.statutes_considered === 0;
+    levels.length === 0 &&
+    trace.decisions_considered === null &&
+    trace.statutes_considered === null;
   if (empty) return null;
+  const show = (value: number | null) =>
+    value === null ? "—" : formatNumber(value);
+  const withoutResults = new Set(trace.sources_without_results);
 
   return (
     <MemoSection
@@ -41,15 +47,62 @@ export function SearchTraceSection({
         {labels.decisionsConsidered}
         {labels.colon}
         <span className="font-semibold tabular-nums text-foreground">
-          {formatNumber(trace.decisions_considered)}
+          {show(trace.decisions_considered)}
         </span>
         {" · "}
         {labels.statutesConsidered}
         {labels.colon}
         <span className="font-semibold tabular-nums text-foreground">
-          {formatNumber(trace.statutes_considered)}
+          {show(trace.statutes_considered)}
         </span>
       </p>
+      {levels.length > 0 && (
+        <div className="mt-3 overflow-x-auto rounded-md border">
+          <table className="w-full text-sm">
+            <caption className="sr-only">{labels.coverage}</caption>
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-3 py-1.5 font-medium">
+                  {labels.coverage}
+                </th>
+                <th scope="col" className="px-3 py-1.5 text-right font-medium">
+                  {labels.coverageFound}
+                </th>
+                <th scope="col" className="px-3 py-1.5 text-right font-medium">
+                  {labels.coverageRead}
+                </th>
+                <th scope="col" className="px-3 py-1.5 text-right font-medium">
+                  {labels.coverageRetained}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {levels.map((level) => {
+                const row = trace.levels[level];
+                return (
+                  <tr key={level} className="border-t">
+                    <th
+                      scope="row"
+                      className="px-3 py-1.5 text-left font-normal"
+                    >
+                      {labels.levels[level]}
+                    </th>
+                    <td className="px-3 py-1.5 text-right tabular-nums">
+                      {show(row?.found ?? null)}
+                    </td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">
+                      {show(row?.read ?? null)}
+                    </td>
+                    <td className="px-3 py-1.5 text-right font-semibold tabular-nums">
+                      {show(row?.retained ?? null)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       <Disclosure label="Show queries and sources" className="mt-3">
         <div className="mt-3 space-y-4">
           {trace.queries.length > 0 && (
@@ -84,8 +137,16 @@ export function SearchTraceSection({
               <ul className="flex flex-wrap gap-1.5">
                 {trace.sources_searched.map((source) => (
                   <li key={source}>
-                    <Badge variant="secondary" className="font-normal">
+                    <Badge
+                      variant={
+                        withoutResults.has(source) ? "outline" : "secondary"
+                      }
+                      className="font-normal"
+                    >
                       {sourceLabels.get(source) ?? source}
+                      {withoutResults.has(source) && (
+                        <span className="text-muted-foreground"> · 0</span>
+                      )}
                     </Badge>
                   </li>
                 ))}

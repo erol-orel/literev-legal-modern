@@ -1,6 +1,7 @@
 import { Check, Hourglass } from "lucide-react";
+import { useRef } from "react";
 
-import { stageStates, type Research } from "@/api/research";
+import { stageIndex, stageStates, type Research } from "@/api/research";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,11 +13,19 @@ import { clampPercent, cn } from "@/lib/utils";
  * The running state: a six-step stepper driven by `stage`, the overall
  * `progress` and the engine's latest `message`. Every row has a fixed height
  * and the message is a single truncated line, so nothing moves while the
- * research advances.
+ * research advances. The stepper never moves backwards: an unknown stage
+ * falls back to the stage matching the progress, and never below the last
+ * stage shown (the component is keyed by research id).
  */
 export function ResearchProgress({ research }: { research: Research }) {
-  const states = stageStates(research.status, research.stage);
   const percent = clampPercent(research.progress);
+  const highest = useRef(-1);
+  const current = Math.max(
+    stageIndex(research.stage, percent),
+    highest.current,
+  );
+  highest.current = current;
+  const states = stageStates(research.status, current);
   const pending = research.status === "pending";
   const message = pending
     ? "Queued — the research will start in a moment…"

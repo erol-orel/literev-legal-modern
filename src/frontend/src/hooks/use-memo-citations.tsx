@@ -1,3 +1,4 @@
+import { CornerUpLeft } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -16,6 +17,9 @@ import { scrollToElement } from "@/lib/scroll";
 /** How long a cited item stays highlighted after its marker is clicked. */
 export const CITATION_HIGHLIGHT_MS = 2500;
 
+/** How long the "back to the text" button stays after a jump. */
+export const RETURN_BUTTON_MS = 30_000;
+
 /** DOM id of the memo item a citation id points to. */
 export function citationElementId(id: string): string {
   return `memo-ref-${id}`;
@@ -24,7 +28,8 @@ export function citationElementId(id: string): string {
 interface MemoCitations {
   index: Map<string, CitationTarget>;
   highlightedId: string | null;
-  focusCitation: (id: string) => void;
+  /** Jump to the cited item; `origin` is where to come back to. */
+  focusCitation: (id: string, origin?: HTMLElement | null) => void;
 }
 
 const EMPTY: MemoCitations = {
@@ -38,7 +43,9 @@ const MemoCitationsContext = createContext<MemoCitations>(EMPTY);
 /**
  * Makes the memo's `[L1]` / `[S1]` markers navigable: a marker resolves to
  * its statute or decision, and following it scrolls to that item, moves
- * keyboard focus there and briefly highlights it.
+ * keyboard focus there and briefly highlights it. A floating "back to the
+ * text" button then returns to the marker — on a phone the cited item can be
+ * screens away from the sentence that cited it.
  */
 export function MemoCitationsProvider({
   memo,
@@ -49,22 +56,50 @@ export function MemoCitationsProvider({
 }) {
   const index = useMemo(() => buildCitationIndex(memo), [memo]);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [returnTo, setReturnTo] = useState<HTMLElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const returnTimer = useRef<number | undefined>(undefined);
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      window.clearTimeout(returnTimer.current);
+    },
+    [],
+  );
 
-  const focusCitation = useCallback((id: string) => {
-    const element = document.getElementById(citationElementId(id));
-    if (!element) return;
-    scrollToElement(element, "center");
-    element.focus({ preventScroll: true });
-    setHighlightedId(id);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(
-      () => setHighlightedId(null),
-      CITATION_HIGHLIGHT_MS,
-    );
-  }, []);
+  const focusCitation = useCallback(
+    (id: string, origin?: HTMLElement | null) => {
+      const element = document.getElementById(citationElementId(id));
+      if (!element) return;
+      scrollToElement(element, "center");
+      element.focus({ preventScroll: true });
+      setHighlightedId(id);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(
+        () => setHighlightedId(null),
+        CITATION_HIGHLIGHT_MS,
+      );
+      setReturnTo(origin ?? null);
+      window.clearTimeout(returnTimer.current);
+      if (origin) {
+        returnTimer.current = window.setTimeout(
+          () => setReturnTo(null),
+          RETURN_BUTTON_MS,
+        );
+      }
+    },
+    [],
+  );
+
+  const goBack = () => {
+    if (returnTo?.isConnected) {
+      scrollToElement(returnTo, "center");
+      returnTo.focus({ preventScroll: true });
+    }
+    setReturnTo(null);
+    window.clearTimeout(returnTimer.current);
+  };
 
   const value = useMemo(
     () => ({ index, highlightedId, focusCitation }),
@@ -74,6 +109,16 @@ export function MemoCitationsProvider({
   return (
     <MemoCitationsContext.Provider value={value}>
       {children}
+      {returnTo && (
+        <button
+          type="button"
+          onClick={goBack}
+          className="fixed bottom-5 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-card px-4 py-2 text-sm font-medium text-foreground shadow-lg transition-colors hover:bg-accent print:hidden"
+        >
+          <CornerUpLeft className="size-4" aria-hidden />
+          Back to the text
+        </button>
+      )}
     </MemoCitationsContext.Provider>
   );
 }

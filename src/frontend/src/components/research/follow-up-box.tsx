@@ -7,8 +7,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError } from "@/lib/api-client";
-import { validateQuestion } from "@/lib/research-memo";
+import { errorMessage } from "@/lib/errors";
+import { validateQuestion } from "@/lib/question";
 
 /**
  * Ask a follow-up: the new research is linked to this one (`parent`), so the
@@ -20,6 +20,7 @@ export function FollowUpBox({
   suggestionsTitle,
   language,
   onSubmit,
+  onEdit,
   submitting,
   error,
 }: {
@@ -27,6 +28,8 @@ export function FollowUpBox({
   suggestionsTitle: string;
   language: string;
   onSubmit: (question: string) => void;
+  /** Called when the draft changes, e.g. to clear a stale server error. */
+  onEdit?: () => void;
   submitting: boolean;
   error: unknown;
 }) {
@@ -43,7 +46,7 @@ export function FollowUpBox({
       textareaRef.current?.focus();
       return;
     }
-    onSubmit(value.trim());
+    onSubmit(value);
   };
 
   const onFormSubmit = (event: FormEvent) => {
@@ -95,6 +98,7 @@ export function FollowUpBox({
               setQuestion(event.target.value);
               if (problem && !validateQuestion(event.target.value))
                 setProblem(null);
+              if (error) onEdit?.();
             }}
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -118,9 +122,10 @@ export function FollowUpBox({
           {error != null && (
             <Alert variant="destructive">
               <AlertDescription>
-                {error instanceof ApiError
-                  ? error.messages.join(" ")
-                  : "The follow-up could not be started. Please try again."}
+                {errorMessage(
+                  error,
+                  "The follow-up could not be started. Please try again.",
+                )}
               </AlertDescription>
             </Alert>
           )}

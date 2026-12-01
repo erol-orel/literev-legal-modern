@@ -11,6 +11,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
+  DECISION_LINK_STATE,
   decisionPath,
   type MemoCaseLaw,
   type ResearchMemo,
@@ -181,6 +182,7 @@ function DecisionCard({
                 decision.record_key,
                 decision.quote,
               )}
+              state={DECISION_LINK_STATE}
               aria-label={`Open ${
                 decision.citation || "the decision"
               } (full text${decision.quote ? ", quote highlighted" : ""})`}

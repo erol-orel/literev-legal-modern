@@ -5,6 +5,7 @@ import { Markdown } from "@/components/research/markdown";
 import { FieldLabel } from "@/components/research/memo-section";
 import { Card, CardContent } from "@/components/ui/card";
 import type { MemoLabels } from "@/lib/research-labels";
+import { verificationState } from "@/lib/research-memo";
 import { scrollToElement } from "@/lib/scroll";
 import { cn } from "@/lib/utils";
 
@@ -21,12 +22,7 @@ export function MemoHero({
   labels: MemoLabels;
 }) {
   const v = memo.verification;
-  const fullyVerified =
-    v.citations_verified === v.citations_total &&
-    v.quotes_verified === v.quotes_total &&
-    v.unsupported_statements.length === 0 &&
-    v.warnings.length === 0;
-  const hasChecks = v.citations_total > 0 || v.quotes_total > 0;
+  const state = verificationState(v);
 
   return (
     <section
@@ -42,30 +38,28 @@ export function MemoHero({
             <FieldLabel>
               <span id="memo-answer-heading">{labels.shortAnswer}</span>
             </FieldLabel>
-            {hasChecks && (
-              <a
-                href="#memo-verification"
-                onClick={(event) => {
-                  event.preventDefault();
-                  scrollToElement(document.getElementById("memo-verification"));
-                }}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors hover:bg-accent",
-                  fullyVerified
-                    ? "border-success/40 text-success"
-                    : "border-warning/50 text-warning",
-                )}
-              >
-                {fullyVerified ? (
-                  <BadgeCheck className="size-3.5" aria-hidden />
-                ) : (
-                  <ShieldAlert className="size-3.5" aria-hidden />
-                )}
-                {labels.citationsVerified} {v.citations_verified}/
-                {v.citations_total} · {labels.quotesVerified}{" "}
-                {v.quotes_verified}/{v.quotes_total}
-              </a>
-            )}
+            <a
+              href="#memo-verification"
+              onClick={(event) => {
+                event.preventDefault();
+                scrollToElement(document.getElementById("memo-verification"));
+              }}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors hover:bg-accent",
+                state === "verified"
+                  ? "border-success/40 text-success"
+                  : "border-warning/50 text-warning",
+              )}
+            >
+              {state === "verified" ? (
+                <BadgeCheck className="size-3.5" aria-hidden />
+              ) : (
+                <ShieldAlert className="size-3.5" aria-hidden />
+              )}
+              {v === null
+                ? labels.verificationUnavailable
+                : `${labels.citationsVerified} ${v.citations_verified}/${v.citations_total} · ${labels.quotesVerified} ${v.quotes_verified}/${v.quotes_total}`}
+            </a>
           </div>
           {memo.short_answer ? (
             <Markdown

@@ -7,7 +7,7 @@ import {
   RotateCcw,
   SearchX,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -35,6 +35,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { ApiError } from "@/lib/api-client";
+import { errorMessage, isSessionError } from "@/lib/errors";
 import { memoLabels } from "@/lib/research-labels";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { formatDate } from "@/lib/utils";
@@ -96,7 +97,12 @@ function QuestionHeader({ research }: { research: Research }) {
                 dateTime={research.created_at}
                 title={formatDate(research.created_at)}
               >
-                {formatRelativeTime(research.created_at)}
+                <span className="print:hidden">
+                  {formatRelativeTime(research.created_at)}
+                </span>
+                <span className="hidden print:inline">
+                  {formatDate(research.created_at)}
+                </span>
               </time>
               {research.parent != null && (
                 <Link
@@ -141,9 +147,7 @@ function FailedState({ research }: { research: Research }) {
         </p>
         {retry.error != null && (
           <p className="font-medium text-destructive">
-            {retry.error instanceof ApiError
-              ? retry.error.messages.join(" ")
-              : "The retry could not be started."}
+            {errorMessage(retry.error, "The retry could not be started.")}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
@@ -151,14 +155,14 @@ function FailedState({ research }: { research: Research }) {
             size="sm"
             disabled={retry.isPending}
             onClick={() =>
-              retry.mutate(
+              retry.start(
                 {
                   question: research.question,
                   sources: research.options.sources,
                   languages: research.options.languages,
                   parent: research.parent ?? undefined,
                 },
-                { onSuccess: (next) => navigate(`/research/${next.id}/`) },
+                (next) => navigate(`/research/${next.id}/`),
               )
             }
           >
@@ -204,15 +208,16 @@ function CompletedState({ research }: { research: Research }) {
         language={memo.language}
         submitting={followUp.isPending}
         error={followUp.error}
+        onEdit={followUp.reset}
         onSubmit={(question) =>
-          followUp.mutate(
+          followUp.start(
             {
               question,
               sources: research.options.sources,
               languages: research.options.languages,
               parent: research.id,
             },
-            { onSuccess: (next) => navigate(`/research/${next.id}/`) },
+            (next) => navigate(`/research/${next.id}/`),
           )
         }
       />
@@ -286,51 +291,88 @@ export function ResearchDetailPage() {
 
   if (research.isLoading) return <PageSkeleton />;
 
-  if (!data) {
-    const notFound =
-      research.error instanceof ApiError &&
-      (research.error.status === 404 || research.error.status === 403);
+  const error = research.error;
+  if (isSessionError(error)) {
+    // The API layer already sent the browser to the login page.
+    return (
+      <p className="py-10 text-center text-sm text-muted-foreground">
+        Your session has expired. Redirecting to the login page…
+      </p>
+    );
+  }
+
+  // A 404 wins over cached data: the research was deleted (e.g. in another
+  // tab), so a stale "running" page must not stay on screen.
+  if (error instanceof ApiError && error.status === 404) {
     return (
       <>
         <BackLink />
-        {notFound ? (
-          <EmptyState
-            icon={SearchX}
-            title="Research not found"
-            description="It may have been deleted, or it belongs to another account."
-            action={
-              <Button asChild>
-                <Link to="/research/">Go to research</Link>
-              </Button>
-            }
-            className="mt-4"
-          />
-        ) : (
-          <Alert variant="destructive" className="mt-4">
-            <AlertTitle>Could not load the research</AlertTitle>
-            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                {research.error instanceof ApiError
-                  ? research.error.messages.join(" ")
-                  : "Check your connection and try again."}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => research.refetch()}
-              >
-                <RotateCcw className="size-3.5" aria-hidden /> Retry
-              </Button>
-            </AlertDescription>
-          </Alert>
-        )}
+        <EmptyState
+          icon={SearchX}
+          title="Research not found"
+          description="It may have been deleted, or it belongs to another account."
+          action={
+            <Button asChild>
+              <Link to="/research/">Go to research</Link>
+            </Button>
+          }
+          className="mt-4"
+        />
       </>
     );
   }
 
+  const retryButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={research.isFetching}
+      onClick={() => research.refetch()}
+    >
+      {research.isFetching ? (
+        <Spinner className="size-3.5" />
+      ) : (
+        <RotateCcw className="size-3.5" aria-hidden />
+      )}
+      Try again
+    </Button>
+  );
+
+  if (!data) {
+    return (
+      <>
+        <BackLink />
+        <Alert variant="destructive" className="mt-4">
+          <AlertTitle>Could not load the research</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {errorMessage(error, "The research could not be loaded.")}
+            </span>
+            {retryButton}
+          </AlertDescription>
+        </Alert>
+      </>
+    );
+  }
+
+  // Keyed by id so that nothing (checklist ticks, a follow-up draft, the
+  // stepper's progress) carries over from one research to the next.
   return (
-    <>
+    <Fragment key={data.id}>
       <QuestionHeader research={data} />
+      {error != null && (
+        <Alert variant="warning" className="mb-6">
+          <AlertTitle>Connection problem</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {errorMessage(error, "The status could not be refreshed.")}{" "}
+              {isResearchActive(data.status) &&
+                "The progress below may be out of date."}
+            </span>
+            {retryButton}
+          </AlertDescription>
+        </Alert>
+      )}
       {isResearchActive(data.status) ? (
         <MemoLayout>
           <ResearchProgress research={data} />
@@ -341,6 +383,6 @@ export function ResearchDetailPage() {
       ) : (
         <CompletedState research={data} />
       )}
-    </>
+    </Fragment>
   );
 }

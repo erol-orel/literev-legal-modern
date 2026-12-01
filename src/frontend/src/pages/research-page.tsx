@@ -26,10 +26,11 @@ export function ResearchPage() {
           initialQuestion={searchParams.get("q") ?? ""}
           submitting={create.isPending}
           error={create.error}
+          onEdit={create.reset}
           onSubmit={(submission) =>
-            create.mutate(submission, {
-              onSuccess: (research) => navigate(`/research/${research.id}/`),
-            })
+            create.start(submission, (research) =>
+              navigate(`/research/${research.id}/`),
+            )
           }
         />
         <ResearchHistory />

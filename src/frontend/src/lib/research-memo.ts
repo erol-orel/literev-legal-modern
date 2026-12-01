@@ -1,4 +1,9 @@
-import type { CourtLevel, MemoCaseLaw, ResearchMemo } from "@/api/research";
+import type {
+  CourtLevel,
+  MemoCaseLaw,
+  MemoVerification,
+  ResearchMemo,
+} from "@/api/research";
 import { markdownToText } from "@/lib/markdown";
 import {
   formatAmount,
@@ -7,22 +12,25 @@ import {
   type MemoLabels,
 } from "@/lib/research-labels";
 
-export const QUESTION_MIN_LENGTH = 10;
-export const QUESTION_MAX_LENGTH = 4000;
+export type VerificationState = "unavailable" | "verified" | "incomplete";
 
-/** A user-facing problem with a research question, or null when it is fine. */
-export function validateQuestion(question: string): string | null {
-  const trimmed = question.trim();
-  if (!trimmed) return "Type your legal question first.";
-  if (trimmed.length < QUESTION_MIN_LENGTH) {
-    return `Describe the question in a few more words (at least ${QUESTION_MIN_LENGTH} characters).`;
-  }
-  if (trimmed.length > QUESTION_MAX_LENGTH) {
-    return `Keep the question under ${QUESTION_MAX_LENGTH.toLocaleString(
-      "en-US",
-    )} characters (currently ${trimmed.length.toLocaleString("en-US")}).`;
-  }
-  return null;
+/**
+ * The one rule for "is this memo verified?", shared by the hero and the
+ * verification panel: green only when the verifier reported at least one
+ * citation, matched every citation and quote, and found nothing to flag.
+ */
+export function verificationState(
+  verification: MemoVerification | null,
+): VerificationState {
+  if (!verification) return "unavailable";
+  const v = verification;
+  const verified =
+    v.citations_total > 0 &&
+    v.citations_verified >= v.citations_total &&
+    v.quotes_verified >= v.quotes_total &&
+    v.unsupported_statements.length === 0 &&
+    v.warnings.length === 0;
+  return verified ? "verified" : "incomplete";
 }
 
 /** What a `[L1]` / `[S1]` marker points to. */
@@ -71,7 +79,8 @@ export function buildCitationIndex(
   return index;
 }
 
-const COURT_LEVEL_ORDER: CourtLevel[] = [
+/** Court levels in reading order. */
+export const COURT_LEVELS: CourtLevel[] = [
   "federal",
   "cantonal",
   "international",
@@ -81,7 +90,7 @@ const COURT_LEVEL_ORDER: CourtLevel[] = [
 export function groupCaseLaw(
   caseLaw: MemoCaseLaw[],
 ): Array<{ level: CourtLevel; decisions: MemoCaseLaw[] }> {
-  return COURT_LEVEL_ORDER.map((level) => ({
+  return COURT_LEVELS.map((level) => ({
     level,
     decisions: caseLaw.filter((decision) => decision.level === level),
   })).filter((group) => group.decisions.length > 0);
@@ -304,21 +313,23 @@ export function memoToText(memo: ResearchMemo, question: string): string {
   const v = memo.verification;
   add(
     labels.verification,
-    [
-      `${labels.citationsVerified}${labels.colon}${v.citations_verified}/${v.citations_total}`,
-      `${labels.quotesVerified}${labels.colon}${v.quotes_verified}/${v.quotes_total}`,
-      v.unsupported_statements.length
-        ? `${labels.unsupportedStatements}\n${bulletList(
-            v.unsupported_statements,
-            md,
-          )}`
-        : "",
-      v.warnings.length
-        ? `${labels.warnings}\n${bulletList(v.warnings, (w) => w)}`
-        : "",
-    ]
-      .filter(Boolean)
-      .join("\n"),
+    v === null
+      ? labels.verificationUnavailableDetail
+      : [
+          `${labels.citationsVerified}${labels.colon}${v.citations_verified}/${v.citations_total}`,
+          `${labels.quotesVerified}${labels.colon}${v.quotes_verified}/${v.quotes_total}`,
+          v.unsupported_statements.length
+            ? `${labels.unsupportedStatements}\n${bulletList(
+                v.unsupported_statements,
+                md,
+              )}`
+            : "",
+          v.warnings.length
+            ? `${labels.warnings}\n${bulletList(v.warnings, (w) => w)}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
   );
 
   if (memo.disclaimer) sections.push(md(memo.disclaimer));

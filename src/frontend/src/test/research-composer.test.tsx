@@ -129,15 +129,21 @@ describe("QuestionComposer", () => {
     expect(toggle).toHaveTextContent("All sources — FR · DE · IT");
     await user.click(toggle);
 
-    const federal = screen.getByRole("group", { name: /Federal courts/ });
-    const cantonal = screen.getByRole("group", { name: /Cantonal courts/ });
+    // The same grouped picker as the search page: federal, cantonal by
+    // canton, international.
     expect(
-      screen.getByRole("group", { name: /International courts/ }),
+      screen.getByRole("region", { name: "Federal courts" }),
     ).toBeInTheDocument();
-    expect(within(cantonal).getByText("VD")).toBeInTheDocument();
+    const cantonal = screen.getByRole("region", { name: "Cantonal courts" });
+    expect(
+      within(cantonal).getByRole("button", { name: /Vaud \(VD\)/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "International courts" }),
+    ).toBeInTheDocument();
 
     await user.click(
-      within(federal).getByRole("button", { name: /Clear federal courts/ }),
+      screen.getByRole("checkbox", { name: "Select all federal courts" }),
     );
     await user.click(screen.getByRole("checkbox", { name: "German" }));
     expect(toggle).toHaveTextContent("3 of 5 sources — FR · IT");
@@ -177,14 +183,69 @@ describe("QuestionComposer", () => {
   it("pre-fills the question and shows server errors", () => {
     renderComposer({
       initialQuestion: "Question reprise",
-      error: new ApiError(400, ["The research service is unavailable."], null),
+      error: new ApiError(
+        429,
+        ["You already have 3 research jobs in progress."],
+        { detail: "You already have 3 research jobs in progress." },
+      ),
     });
     expect(screen.getByLabelText("Your legal question")).toHaveValue(
       "Question reprise",
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "The research service is unavailable.",
+      "You already have 3 research jobs in progress.",
     );
+  });
+
+  it("never shows a raw HTML error page", () => {
+    renderComposer({
+      error: new ApiError(
+        502,
+        ["<html><body><h1>502 Bad Gateway</h1></body></html>"],
+        "<html><body><h1>502 Bad Gateway</h1></body></html>",
+      ),
+    });
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(
+      /server is not responding right now \(error 502\)/,
+    );
+    expect(alert).not.toHaveTextContent("<h1>");
+  });
+
+  it("clears a server error as soon as the question changes", async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
+    const { textbox } = renderComposer({
+      onEdit,
+      error: new ApiError(400, ["Invalid."], { question: ["Invalid."] }),
+    });
+    await user.type(textbox, "a");
+    expect(onEdit).toHaveBeenCalled();
+  });
+
+  it("counts characters like the server and blocks questions over 2,000", async () => {
+    const user = userEvent.setup();
+    const { onSubmit, textbox } = renderComposer();
+    // Runs of spaces count once, as on the server.
+    fireEvent.change(textbox, { target: { value: "Bail   à   loyer ?" } });
+    expect(screen.getByText("14 / 2,000 characters")).toBeInTheDocument();
+
+    fireEvent.change(textbox, { target: { value: "x".repeat(2001) } });
+    expect(screen.getByText("2,001 / 2,000 characters")).toHaveClass(
+      "text-destructive",
+    );
+    await user.click(screen.getByRole("button", { name: "Start research" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Keep the question to 2,000 characters or fewer (currently 2,001).",
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // 2,000 characters plus surrounding and repeated whitespace is accepted.
+    fireEvent.change(textbox, {
+      target: { value: `  ${"y".repeat(1000)}    ${"z".repeat(999)}  ` },
+    });
+    await user.click(screen.getByRole("button", { name: "Start research" }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("disables the submit button while starting", () => {

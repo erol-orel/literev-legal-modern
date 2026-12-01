@@ -23,11 +23,15 @@ import {
   Link,
   useLocation,
   useNavigate,
-  useParams,
   useSearchParams,
 } from "react-router-dom";
 
-import { useDecision, type Decision } from "@/api/research";
+import {
+  openedFromApp,
+  parseDecisionPath,
+  useDecision,
+  type Decision,
+} from "@/api/research";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,6 +43,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { useToast } from "@/hooks/use-toast";
 import { ApiError } from "@/lib/api-client";
+import { errorMessage, isSessionError } from "@/lib/errors";
 import {
   COURT_LEVEL_NAMES,
   formatMemoDate,
@@ -58,9 +63,11 @@ import { cn } from "@/lib/utils";
 function BackButton() {
   const location = useLocation();
   const navigate = useNavigate();
-  // Opened from inside the app: go back to where the lawyer was (the memo,
-  // scrolled where they left it). Opened directly: go to the research page.
-  if (location.key !== "default") {
+  // Opened from a link in the app: go back to where the lawyer was (the memo,
+  // scrolled where they left it). The flag travels in the router state,
+  // which survives the `?q=` updates of find-in-text. Opened directly (a
+  // bookmark, a new tab): go to the research page instead of leaving the app.
+  if (openedFromApp(location.state)) {
     return (
       <Button
         variant="ghost"
@@ -358,9 +365,12 @@ function DecisionText({
 
 /** `/decision/:source/*` — the full text of any case-law decision. */
 export function DecisionPage() {
-  const params = useParams();
-  const source = params.source ?? "";
-  const recordKey = (params["*"] ?? "").replace(/\/+$/, "");
+  const location = useLocation();
+  // Read from the raw path and decode each segment exactly once: the router's
+  // own splat decoding would turn a literal "%2F" in a record key into "/".
+  const parsed = parseDecisionPath(location.pathname);
+  const source = parsed?.source ?? "";
+  const recordKey = parsed?.recordKey ?? "";
   const [searchParams, setSearchParams] = useSearchParams();
   const decision = useDecision(source, recordKey);
 
@@ -375,7 +385,7 @@ export function DecisionPage() {
     const next = new URLSearchParams(searchParams);
     if (value.trim()) next.set("q", value);
     else next.delete("q");
-    setSearchParams(next, { replace: true });
+    setSearchParams(next, { replace: true, state: location.state });
   };
 
   if (!source || !recordKey) {
@@ -419,6 +429,13 @@ export function DecisionPage() {
   if (decision.isError || !decision.data) {
     const notFound =
       decision.error instanceof ApiError && decision.error.status === 404;
+    if (isSessionError(decision.error)) {
+      return (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          Your session has expired. Redirecting to the login page…
+        </p>
+      );
+    }
     return (
       <>
         <BackButton />
@@ -434,9 +451,10 @@ export function DecisionPage() {
             <AlertTitle>Could not load the decision</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                {decision.error instanceof ApiError
-                  ? decision.error.messages.join(" ")
-                  : "Check your connection and try again."}
+                {errorMessage(
+                  decision.error,
+                  "The decision could not be loaded.",
+                )}
               </span>
               <Button
                 variant="outline"

@@ -48,6 +48,12 @@ beforeEach(() => {
           canton: "GE",
         },
         {
+          value: "vd_tc",
+          label: "Vaud — Tribunal cantonal",
+          level: "cantonal",
+          canton: "VD",
+        },
+        {
           value: "echr",
           label: "Cour européenne des droits de l'homme",
           level: "international",
@@ -355,5 +361,133 @@ describe("MemoView with an empty memo", () => {
         ),
       ).toBeInTheDocument(),
     );
+  });
+});
+
+describe("MemoView verification and links", () => {
+  it("says the verification is unavailable instead of showing it green", () => {
+    renderMemo({ ...researchMemoFixture, verification: null });
+    const panel = screen.getByRole("region", { name: "Vérification" });
+    expect(
+      within(panel).getByText("Vérification indisponible"),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).queryByText(/Toutes les références/),
+    ).not.toBeInTheDocument();
+    const pill = screen.getByRole("link", {
+      name: "Vérification indisponible",
+    });
+    expect(pill).toHaveClass("text-warning");
+    expect(pill).not.toHaveClass("text-success");
+  });
+
+  it("never shows 0/0 as verified", () => {
+    renderMemo({
+      ...researchMemoFixture,
+      verification: {
+        citations_total: 0,
+        citations_verified: 0,
+        quotes_total: 0,
+        quotes_verified: 0,
+        unsupported_statements: [],
+        warnings: [],
+      },
+    });
+    const panel = screen.getByRole("region", { name: "Vérification" });
+    expect(
+      within(panel).getByText("Aucune référence n'a été vérifiée."),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).queryByText(/Toutes les références/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Références vérifiées 0\/0/ }),
+    ).toHaveClass("text-warning");
+  });
+
+  it("shows the sources that returned nothing", () => {
+    renderMemo();
+    const panel = screen.getByRole("region", { name: "Vérification" });
+    expect(
+      within(panel).getByText(
+        /Aucune décision trouvée dans : Vaud — Tribunal cantonal/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("renders no link for javascript: or data: URLs", async () => {
+    const { normalizeMemo } = await import("@/api/research");
+    const hostile = normalizeMemo({
+      ...researchMemoFixture,
+      short_answer:
+        "Cliquez [ici](javascript:alert(document.domain)), [là](/\\evil.example/phish) ou [data](data:text/html,x) <img src=x onerror=alert(1)>",
+      legal_bases: [
+        {
+          ...researchMemoFixture.legal_bases[0],
+          url: "javascript:alert('basis')",
+        },
+      ],
+      case_law: [
+        { ...researchMemoFixture.case_law[0], url: "javascript:alert('case')" },
+      ],
+    });
+    const { container } = renderMemo(hostile);
+    const hrefs = Array.from(container.querySelectorAll("a[href]")).map((a) =>
+      a.getAttribute("href"),
+    );
+    expect(
+      hrefs.some((href) => /^\s*(javascript|data):/i.test(href ?? "")),
+    ).toBe(false);
+    expect(hrefs.some((href) => href?.includes("evil.example"))).toBe(false);
+    expect(container.querySelector("img")).toBeNull();
+    expect(
+      screen.getByText(/<img src=x onerror=alert\(1\)>/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Fedlex/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /^Original/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("prints the citation itself rather than its marker", () => {
+    renderMemo();
+    const answer = screen.getByRole("region", { name: "Réponse courte" });
+    const [chip] = within(answer).getAllByRole("button", { name: /Art\. 429/ });
+    expect(chip).toHaveTextContent("[Art. 429 al. 1 let. c CPP]");
+  });
+
+  it("offers a way back to the text after following a citation", async () => {
+    const user = userEvent.setup();
+    renderMemo();
+    const answer = screen.getByRole("region", { name: "Réponse courte" });
+    const chip = within(answer).getByRole("button", { name: /\(S1\)$/ });
+    await user.click(chip);
+    await user.click(screen.getByRole("button", { name: "Back to the text" }));
+    expect(chip).toHaveFocus();
+    expect(
+      screen.queryByRole("button", { name: "Back to the text" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps checklist labels plain and puts citations next to them", () => {
+    renderMemo({
+      ...researchMemoFixture,
+      court_preparation: {
+        ...researchMemoFixture.court_preparation,
+        checklist: ["Vérifier la durée de la détention [S1]"],
+      },
+    });
+    const box = screen.getByRole("checkbox", {
+      name: "Vérifier la durée de la détention",
+    });
+    const label = document.querySelector(
+      `label[for="${box.id}"]`,
+    ) as HTMLElement;
+    expect(label.querySelector("button")).toBeNull();
+    expect(
+      label.parentElement?.querySelector("button[data-citation='S1']"),
+    ).not.toBeNull();
   });
 });

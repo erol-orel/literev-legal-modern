@@ -45,7 +45,7 @@ export function CitationChip({
       <TooltipTrigger asChild>
         <button
           type="button"
-          onClick={() => focusCitation(id)}
+          onClick={(event) => focusCitation(id, event.currentTarget)}
           aria-label={`${target.detail} (${id})`}
           data-citation={id}
           className={cn(
@@ -54,7 +54,11 @@ export function CitationChip({
           )}
         >
           <Icon className="size-2.5 shrink-0 print:hidden" aria-hidden />
-          {id}
+          <span className="print:hidden">{id}</span>
+          {/* On paper the reader cannot hover: print the citation itself. */}
+          <span className="hidden font-sans print:inline">
+            [{target.label}]
+          </span>
         </button>
       </TooltipTrigger>
       <TooltipContent className="max-w-xs text-xs">

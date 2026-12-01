@@ -14,6 +14,7 @@ import type { Research } from "@/api/research";
 import { App } from "@/app/app";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { __setAppContextForTests } from "@/lib/context";
+import { assignLocation } from "@/lib/navigation";
 import {
   fetchBody,
   fetchCalls,
@@ -26,6 +27,11 @@ import {
   researchSummariesFixture,
 } from "@/test/fixtures/research-memo";
 import { TestProviders } from "@/test/research-test-utils";
+
+vi.mock("@/lib/navigation", () => ({
+  assignLocation: vi.fn(),
+  currentPath: () => "/research/12/",
+}));
 
 function renderApp(path: string) {
   const client = new QueryClient({
@@ -82,6 +88,7 @@ beforeEach(() => {
   __setAppContextForTests({
     user: { isAuthenticated: true, email: "avocate@example.ch" },
   });
+  vi.mocked(assignLocation).mockClear();
 });
 
 afterEach(() => {
@@ -303,5 +310,178 @@ describe("research routes", () => {
     expect(await screen.findByLabelText("Your legal question")).toHaveValue(
       "Question à reprendre",
     );
+  });
+});
+
+describe("research robustness", () => {
+  it("starts a single research when the button is clicked twice", async () => {
+    const user = userEvent.setup();
+    const backend = researchBackend({
+      created: researchFixture({ status: "pending", result: null }),
+      details: [researchFixture({ status: "pending", result: null })],
+    });
+    const fetch = mockFetch(async (url, init) => {
+      if (init?.method === "POST") {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      return backend(url, init);
+    });
+    renderApp("/research/");
+    await user.type(
+      await screen.findByLabelText("Your legal question"),
+      FIXTURE_QUESTION,
+    );
+    const submit = screen.getByRole("button", { name: "Start research" });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    await waitFor(() => expect(location()).toBe("/research/12/"));
+    expect(
+      fetchCalls(fetch).filter((call) => call.startsWith("POST")),
+    ).toHaveLength(1);
+  });
+
+  it("starts a single follow-up when two suggestions are tapped quickly", async () => {
+    const backend = researchBackend({
+      details: [
+        researchFixture(),
+        researchFixture({
+          id: 40,
+          status: "pending",
+          parent: 12,
+          result: null,
+        }),
+      ],
+      created: researchFixture({
+        id: 40,
+        status: "pending",
+        parent: 12,
+        result: null,
+      }),
+    });
+    const fetch = mockFetch(async (url, init) => {
+      if (init?.method === "POST") {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      return backend(url, init);
+    });
+    renderApp("/research/12/");
+    const [first, second] = await Promise.all([
+      screen.findByRole("button", {
+        name: "Quels intérêts courent sur l'indemnité pour tort moral ?",
+      }),
+      screen.findByRole("button", {
+        name: "Comment prouver des revenus non déclarés ?",
+      }),
+    ]);
+    fireEvent.click(first);
+    fireEvent.click(second);
+    await waitFor(() => expect(location()).toBe("/research/40/"));
+    expect(
+      fetchCalls(fetch).filter((call) => call.startsWith("POST")),
+    ).toHaveLength(1);
+  });
+
+  it("replaces a stale running page when the research was deleted elsewhere", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let calls = 0;
+    mockFetch((url) => {
+      if (url === "/api/project/research/12/") {
+        calls += 1;
+        return calls === 1
+          ? {
+              body: researchFixture({
+                status: "running",
+                stage: "case_law",
+                progress: 5,
+                result: null,
+              }),
+            }
+          : { status: 404, body: { detail: "Research not found." } };
+      }
+      return { body: researchSummariesFixture };
+    });
+    renderApp("/research/12/");
+    expect(
+      await screen.findByRole("list", { name: "Research stages" }),
+    ).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(await screen.findByText("Research not found")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Research stages" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([401, 403])(
+    "sends an expired session (%i) to the login page",
+    async (status) => {
+      mockFetch(() => ({
+        status,
+        body: { detail: "Authentication credentials were not provided." },
+      }));
+      renderApp("/research/12/");
+      expect(
+        await screen.findByText(/session has expired/),
+      ).toBeInTheDocument();
+      expect(assignLocation).toHaveBeenCalledWith(
+        "/accounts/login/?next=%2Fresearch%2F12%2F",
+      );
+    },
+  );
+
+  it("shows a readable message when the server keeps failing", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mockFetch(() => ({
+      status: 502,
+      body: "<html><body><h1>502 Bad Gateway</h1></body></html>",
+    }));
+    renderApp("/research/12/");
+    await act(() => vi.advanceTimersByTimeAsync(70_000));
+    expect(
+      await screen.findByText("Could not load the research"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/server is not responding right now \(error 502\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/<h1>/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeEnabled();
+  });
+
+  it("opens the question as a project, pre-filled on the search page", async () => {
+    const user = userEvent.setup();
+    mockFetch(researchBackend({ details: [researchFixture()] }));
+    renderApp("/research/12/");
+    await user.click(
+      await screen.findByRole("link", { name: /Open as project/ }),
+    );
+    expect(location()).toBe(
+      `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,
+    );
+    expect(
+      await screen.findByLabelText("Natural-language question"),
+    ).toHaveValue(FIXTURE_QUESTION);
+  });
+
+  it("does not carry checklist ticks over to another research", async () => {
+    const user = userEvent.setup();
+    mockFetch((url) => {
+      if (url === "/api/project/research/13/") {
+        return { body: researchFixture({ id: 13, parent: 12 }) };
+      }
+      if (url === "/api/project/research/12/") {
+        return { body: researchFixture() };
+      }
+      return { body: researchSummariesFixture };
+    });
+    renderApp("/research/13/");
+    const box = await screen.findByRole("checkbox", {
+      name: /Calculer la durée exacte/,
+    });
+    await user.click(box);
+    expect(box).toBeChecked();
+    await user.click(screen.getByRole("link", { name: /Follow-up to/ }));
+    await waitFor(() => expect(location()).toBe("/research/12/"));
+    expect(
+      await screen.findByRole("checkbox", { name: /Calculer la durée exacte/ }),
+    ).not.toBeChecked();
   });
 });

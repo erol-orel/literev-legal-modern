@@ -21,9 +21,14 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useAppContext } from "@/hooks/use-app-context";
-import { ApiError } from "@/lib/api-client";
+import { errorMessage } from "@/lib/errors";
+import {
+  normalizeQuestion,
+  QUESTION_MAX_LENGTH,
+  questionLength,
+  validateQuestion,
+} from "@/lib/question";
 import { QUERY_LANGUAGES } from "@/lib/research-labels";
-import { QUESTION_MAX_LENGTH, validateQuestion } from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
 
 const EXAMPLES: Array<{ language: string; question: string }> = [
@@ -57,25 +62,22 @@ export interface ComposerSubmission {
   languages: string[];
 }
 
-function errorMessages(error: unknown): string[] {
-  if (error instanceof ApiError) return error.messages;
-  if (error instanceof Error && error.message) return [error.message];
-  return ["Something went wrong. Please try again."];
-}
-
 /**
  * The research composer: one large question box (Ctrl/⌘ + Enter submits),
  * example questions to start from, and optional language and source
- * filters. Validation runs on submit and stays next to the field.
+ * filters. Validation matches the backend's and stays next to the field.
  */
 export function QuestionComposer({
   initialQuestion = "",
   onSubmit,
+  onEdit,
   submitting,
   error,
 }: {
   initialQuestion?: string;
   onSubmit: (submission: ComposerSubmission) => void;
+  /** Called when the question changes, e.g. to clear a stale server error. */
+  onEdit?: () => void;
   submitting: boolean;
   error: unknown;
 }) {
@@ -88,36 +90,42 @@ export function QuestionComposer({
   const [questionError, setQuestionError] = useState<string | null>(null);
   const [filterError, setFilterError] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selectedSources, setSelectedSources] = useState<Set<string>>(
-    () => new Set(sources.map((source) => source.value)),
+  const [selectedSources, setSelectedSources] = useState<string[]>(() =>
+    sources.map((source) => source.value),
   );
-  const [selectedLanguages, setSelectedLanguages] = useState<Set<string>>(
-    () => new Set(QUERY_LANGUAGES),
-  );
+  const [selectedLanguages, setSelectedLanguages] = useState<string[]>(() => [
+    ...QUERY_LANGUAGES,
+  ]);
 
-  const allSources = selectedSources.size === sources.length;
-  const allLanguages = selectedLanguages.size === QUERY_LANGUAGES.length;
+  const allSources = selectedSources.length === sources.length;
+  const allLanguages = selectedLanguages.length === QUERY_LANGUAGES.length;
   const filtersSummary = [
     sources.length === 0
       ? null
       : allSources
       ? "All sources"
-      : `${selectedSources.size} of ${sources.length} sources`,
+      : `${selectedSources.length} of ${sources.length} sources`,
     allLanguages
       ? "FR · DE · IT"
-      : QUERY_LANGUAGES.filter((l) => selectedLanguages.has(l))
+      : QUERY_LANGUAGES.filter((l) => selectedLanguages.includes(l))
           .map((l) => l.toUpperCase())
           .join(" · ") || "No language",
   ]
     .filter(Boolean)
     .join(" — ");
 
-  const filterProblem = (languages: Set<string>, chosen: Set<string>) =>
-    languages.size === 0
+  const filterProblem = (languages: string[], chosen: string[]) =>
+    languages.length === 0
       ? "Choose at least one search language."
-      : sources.length > 0 && chosen.size === 0
+      : sources.length > 0 && chosen.length === 0
       ? "Choose at least one source."
       : null;
+
+  const changeQuestion = (value: string) => {
+    setQuestion(value);
+    if (questionError && !validateQuestion(value)) setQuestionError(null);
+    if (error) onEdit?.();
+  };
 
   const submit = () => {
     if (submitting) return;
@@ -134,13 +142,11 @@ export function QuestionComposer({
       return;
     }
     onSubmit({
-      question: question.trim(),
-      sources: allSources
-        ? []
-        : sources.map((s) => s.value).filter((v) => selectedSources.has(v)),
+      question: normalizeQuestion(question),
+      sources: allSources ? [] : selectedSources,
       languages: allLanguages
         ? []
-        : QUERY_LANGUAGES.filter((language) => selectedLanguages.has(language)),
+        : QUERY_LANGUAGES.filter((l) => selectedLanguages.includes(l)),
     });
   };
 
@@ -157,7 +163,7 @@ export function QuestionComposer({
   };
 
   const pickExample = (example: string) => {
-    setQuestion(example);
+    changeQuestion(example);
     setQuestionError(null);
     const textarea = textareaRef.current;
     if (textarea) {
@@ -170,9 +176,10 @@ export function QuestionComposer({
   };
 
   const hintId = `${ids}-hint`;
+  const counterId = `${ids}-counter`;
   const errorId = `${ids}-error`;
-  const serverErrors = error ? errorMessages(error) : [];
-  const nearLimit = question.length > QUESTION_MAX_LENGTH * 0.9;
+  const length = questionLength(question);
+  const tooLong = length > QUESTION_MAX_LENGTH;
 
   return (
     <Card>
@@ -190,16 +197,13 @@ export function QuestionComposer({
               ref={textareaRef}
               rows={5}
               value={question}
-              onChange={(event) => {
-                setQuestion(event.target.value);
-                if (questionError && !validateQuestion(event.target.value)) {
-                  setQuestionError(null);
-                }
-              }}
+              onChange={(event) => changeQuestion(event.target.value)}
               onKeyDown={onKeyDown}
               placeholder="Décrivez la situation et la question juridique, p. ex. « Le locataire peut-il obtenir une baisse de loyer pour des travaux dans l'immeuble ? »"
               aria-invalid={questionError ? true : undefined}
-              aria-describedby={questionError ? `${hintId} ${errorId}` : hintId}
+              aria-describedby={[hintId, counterId, questionError && errorId]
+                .filter(Boolean)
+                .join(" ")}
               className="min-h-[8.5rem] resize-y text-base leading-relaxed"
               autoFocus
             />
@@ -208,17 +212,17 @@ export function QuestionComposer({
                 French, German or Italian. The memo is written in the language
                 of your question.
               </p>
-              {nearLimit && (
-                <p
-                  className={cn(
-                    "tabular-nums",
-                    question.length > QUESTION_MAX_LENGTH && "text-destructive",
-                  )}
-                >
-                  {question.length.toLocaleString("en-US")} /{" "}
-                  {QUESTION_MAX_LENGTH.toLocaleString("en-US")}
-                </p>
-              )}
+              {/* Counted like the server counts (spaces collapsed). */}
+              <p
+                id={counterId}
+                className={cn(
+                  "tabular-nums",
+                  tooLong && "font-medium text-destructive",
+                )}
+              >
+                {length.toLocaleString("en-US")} /{" "}
+                {QUESTION_MAX_LENGTH.toLocaleString("en-US")} characters
+              </p>
             </div>
             {questionError && (
               <p
@@ -231,14 +235,10 @@ export function QuestionComposer({
             )}
           </div>
 
-          {serverErrors.length > 0 && (
+          {error != null && (
             <Alert variant="destructive">
               <AlertTitle>The research could not be started</AlertTitle>
-              <AlertDescription>
-                {serverErrors.map((message, index) => (
-                  <p key={index}>{message}</p>
-                ))}
-              </AlertDescription>
+              <AlertDescription>{errorMessage(error)}</AlertDescription>
             </Alert>
           )}
 

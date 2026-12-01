@@ -21,7 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { ApiError } from "@/lib/api-client";
+import { errorMessage } from "@/lib/errors";
 import { foldQuery } from "@/lib/text-search";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { formatDate } from "@/lib/utils";
@@ -68,7 +68,12 @@ function HistoryRow({
             dateTime={entry.created_at}
             title={formatDate(entry.created_at)}
           >
-            {formatRelativeTime(entry.created_at, now)}
+            <span className="print:hidden">
+              {formatRelativeTime(entry.created_at, now)}
+            </span>
+            <span className="hidden print:inline">
+              {formatDate(entry.created_at)}
+            </span>
           </time>
           {entry.parent != null && (
             <span className="inline-flex items-center gap-0.5">
@@ -158,9 +163,10 @@ export function ResearchHistory() {
             <AlertTitle>History unavailable</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                {list.error instanceof ApiError
-                  ? list.error.messages.join(" ")
-                  : "Your previous research could not be loaded."}
+                {errorMessage(
+                  list.error,
+                  "Your previous research could not be loaded.",
+                )}
               </span>
               <Button
                 variant="outline"
@@ -231,10 +237,7 @@ export function ResearchHistory() {
               toast({
                 variant: "destructive",
                 title: "Delete failed",
-                description:
-                  error instanceof ApiError
-                    ? error.messages.join(" ")
-                    : "Please try again.",
+                description: errorMessage(error, "Please try again."),
               }),
           });
         }}
