@@ -338,6 +338,15 @@ SOURCES: tuple[SourceInfo, ...] = (
             ),
         )
     ),
+    # European Court of Human Rights (and former Commission) decisions from
+    # HUDOC, in French and English, populated via `manage.py import_echr`.
+    SourceInfo(
+        "echr",
+        "Cour européenne des droits de l'homme (CourEDH)",
+        "international",
+        "",
+        section_rag=False,
+    ),
 )
 
 SOURCES_BY_KEY: dict[str, SourceInfo] = {

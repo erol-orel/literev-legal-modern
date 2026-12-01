@@ -256,6 +256,7 @@ jobs:
           - lr-legal
           - lr-research
           - lr-fedlex
+          - lr-echr
     steps:
       - uses: actions/checkout@v4
 
@@ -524,6 +525,7 @@ jobs:
             lr-legal
             lr-research
             lr-fedlex
+            lr-echr
           )
           {
             echo "## Coverage summary"

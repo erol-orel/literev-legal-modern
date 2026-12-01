@@ -377,6 +377,12 @@ function PreviewPanel({
         {preview.total_documents > LARGE_SELECTION && (
           <LargeSelectionWarning total={preview.total_documents} />
         )}
+        {preview.unsupported_language_documents > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {formatNumber(preview.unsupported_language_documents)} of these
+            are in English and will be left out of the analysis.
+          </p>
+        )}
         <dl className="space-y-2 text-sm">
           <Row label="Project" value={preview.project_name} />
           <Row

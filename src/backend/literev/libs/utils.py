@@ -12,6 +12,7 @@ from django.conf import settings
 from literev.libs.collectors import ElasticSearchCollector, MetaData
 from literev.libs.pipeline import create_document_db
 from literev.models import Project
+from lr_query import process_search_query_elasticsearch
 
 
 def get_shared_projects_ids() -> list[int]:
@@ -109,6 +110,52 @@ def get_number_documents(
         logging.warning(e)
 
     return result
+
+
+# Languages the project pipeline discards: preprocessing handles French,
+# German and Italian only (see ``lr_preprocessing.utils``), so the ECHR's
+# English texts are neither clustered nor analysed.
+UNSUPPORTED_PIPELINE_LANGUAGES = ("en",)
+
+
+def get_number_unsupported_language_documents(
+    index_name: str,
+    query: str,
+    range_begin_date: datetime.date,
+    range_end_date: datetime.date,
+) -> int:
+    """Count the matching documents the project pipeline cannot process.
+
+    Parameters
+    ----------
+    index_name : str
+        Elasticsearch index (source key).
+    query : str
+        Boolean search query.
+    range_begin_date, range_end_date : datetime.date
+        Decision date range.
+
+    Returns
+    -------
+    int
+        Matching documents whose ``language`` is one of
+        :data:`UNSUPPORTED_PIPELINE_LANGUAGES`; 0 when the count fails.
+    """
+    es_collector = ElasticSearchCollector(index_name=index_name)
+    try:
+        es_query = process_search_query_elasticsearch(
+            search_query=query,
+            start_date=range_begin_date,
+            end_date=range_end_date,
+        )
+        es_query["query"]["bool"]["filter"].append(
+            {"terms": {"language": list(UNSUPPORTED_PIPELINE_LANGUAGES)}}
+        )
+        response = es_collector.es.count(index=index_name, body=es_query)
+        return int(response["count"])
+    except Exception as e:
+        logging.warning(e)
+        return 0
 
 
 def save_documents_to_db(project: Project, documents: list[MetaData]) -> None:

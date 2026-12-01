@@ -143,6 +143,13 @@ expired or an act is missing (`makim django.fedlex-status`), for a scheduled
 re-import. The statute API `GET /api/project/statutes/<act>/<article>/?lang=fr`
 serves one article from that index. See [statutes.md](../statutes.md).
 
+`import_echr` (`makim echr.import`) imports European Court of Human Rights
+judgments, decisions and Commission reports from HUDOC into the `echr` index;
+it exits with an error when a document fails, when documents HUDOC lists were
+not read, or when HUDOC keeps refusing requests. The search preview reports
+`unsupported_language_documents` (English matches the project pipeline
+discards); see [../echr-integration.md](../echr-integration.md).
+
 ## Test Commands
 
 Use the split test suites that match the new architecture:

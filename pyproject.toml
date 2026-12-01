@@ -25,6 +25,7 @@ dependencies = [
   "lr-legal",
   "lr-research",
   "lr-fedlex",
+  "lr-echr",
   "elasticsearch >=8.12.1,<9.0.0",
   "django >=5.0.3",
   "django-allauth >=0.61.0",
@@ -88,6 +89,7 @@ lr-refinement = { workspace = true }
 lr-legal = { workspace = true }
 lr-research = { workspace = true }
 lr-fedlex = { workspace = true }
+lr-echr = { workspace = true }
 
 [project.optional-dependencies]
 dev = [
@@ -149,7 +151,7 @@ literev_core = ["data/**"]
 minversion = "6.0"
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 addopts = "--ds=config.settings.test -v -ra --cov=src/backend --cov=libs --reuse-db --import-mode=importlib"
-pythonpath = ["src/backend", "libs/lr-contracts/src", "libs/lr-query/src", "libs/lr-search/src", "libs/lr-preprocessing/src", "libs/lr-clustering/src", "libs/lr-rag/src", "libs/lr-refinement/src", "libs/lr-legal/src", "libs/lr-research/src", "libs/lr-fedlex/src"]
+pythonpath = ["src/backend", "libs/lr-contracts/src", "libs/lr-query/src", "libs/lr-search/src", "libs/lr-preprocessing/src", "libs/lr-clustering/src", "libs/lr-rag/src", "libs/lr-refinement/src", "libs/lr-legal/src", "libs/lr-research/src", "libs/lr-fedlex/src", "libs/lr-echr/src"]
 python_files = ["tests.py", "test_*.py"]
 
 [tool.coverage.run]
@@ -180,7 +182,7 @@ verbose = false
 [tool.ruff]
 line-length = 79
 force-exclude = true
-src = ["./src/backend", "./libs/lr-contracts/src", "./libs/lr-query/src", "./libs/lr-search/src", "./libs/lr-preprocessing/src", "./libs/lr-clustering/src", "./libs/lr-rag/src", "./libs/lr-refinement/src", "./libs/lr-legal/src", "./libs/lr-research/src", "./libs/lr-fedlex/src", "./tests"]
+src = ["./src/backend", "./libs/lr-contracts/src", "./libs/lr-query/src", "./libs/lr-search/src", "./libs/lr-preprocessing/src", "./libs/lr-clustering/src", "./libs/lr-rag/src", "./libs/lr-refinement/src", "./libs/lr-legal/src", "./libs/lr-research/src", "./libs/lr-fedlex/src", "./libs/lr-echr/src", "./tests"]
 exclude = ["docs", "migrations", "urls.py", "scripts"]
 fix = true
 
@@ -198,7 +200,7 @@ lines-between-types = 1
 quote-style = "double"
 
 [tool.mypy]
-mypy_path = "src/backend:libs/lr-contracts/src:libs/lr-query/src:libs/lr-search/src:libs/lr-preprocessing/src:libs/lr-clustering/src:libs/lr-rag/src:libs/lr-refinement/src:libs/lr-legal/src:libs/lr-research/src:libs/lr-fedlex/src"
+mypy_path = "src/backend:libs/lr-contracts/src:libs/lr-query/src:libs/lr-search/src:libs/lr-preprocessing/src:libs/lr-clustering/src:libs/lr-rag/src:libs/lr-refinement/src:libs/lr-legal/src:libs/lr-research/src:libs/lr-fedlex/src:libs/lr-echr/src"
 exclude = [
   'tests/*',
   'docs/*',
