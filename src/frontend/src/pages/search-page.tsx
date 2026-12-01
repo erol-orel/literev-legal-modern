@@ -5,6 +5,7 @@ import {
   FileSearch,
   FolderPlus,
   Sparkles,
+  TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -47,6 +48,9 @@ import type { Source } from "@/lib/context";
 import { describeSources } from "@/lib/sources";
 import { cn, formatNumber } from "@/lib/utils";
 
+/** Above this many decisions a project takes long to collect and cluster. */
+export const LARGE_SELECTION = 5000;
+
 function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -77,8 +81,9 @@ export function SearchPage() {
     query: "",
     rangeBeginDate: "2000-01-01",
     rangeEndDate: today(),
-    // Pre-select the first source, as the single-source picker used to.
-    selectedIndices: sources.length ? [sources[0].value] : [],
+    // No source is pre-selected: a project searches only the courts the
+    // lawyer chose.
+    selectedIndices: [],
   }));
   const [preview, setPreview] = useState<SearchPreview | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -369,6 +374,9 @@ function PreviewPanel({
         {!none && !noCluster && (
           <Badge variant="success">Ready to cluster</Badge>
         )}
+        {preview.total_documents > LARGE_SELECTION && (
+          <LargeSelectionWarning total={preview.total_documents} />
+        )}
         <dl className="space-y-2 text-sm">
           <Row label="Project" value={preview.project_name} />
           <Row
@@ -383,6 +391,20 @@ function PreviewPanel({
         </dl>
       </CardContent>
     </Card>
+  );
+}
+
+function LargeSelectionWarning({ total }: { total: number }) {
+  return (
+    <Alert variant="warning">
+      <TriangleAlert />
+      <AlertTitle>Very large selection</AlertTitle>
+      <AlertDescription>
+        {formatNumber(total)} decisions match. Collecting and clustering that
+        many takes long and gives broad clusters; narrow the query, the courts
+        or the dates first.
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -434,6 +456,7 @@ function ConfirmDialog({
               : `About ${formatNumber(total)} decision${total === 1 ? "" : "s"} will be collected, preprocessed and clustered. This runs in the background.`}
           </DialogDescription>
         </DialogHeader>
+        {total > LARGE_SELECTION && <LargeSelectionWarning total={total} />}
         {preview && (
           <dl className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
             <Row label="Project" value={preview.project_name} />

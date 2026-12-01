@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Source } from "@/lib/context";
-import { groupSources, matchesSource } from "@/lib/sources";
+import { groupSources, isAvailable, matchesSource } from "@/lib/sources";
 import { cn, formatNumber } from "@/lib/utils";
 
 /** How many selected sources are listed as removable chips. */
@@ -22,7 +22,8 @@ interface SourcePickerProps {
  * Searchable, grouped multi-select over the case-law sources: federal courts,
  * cantonal courts by canton, international courts. Every group has a
  * tri-state "select all" box; while a filter is active the group boxes and
- * "Select all" only act on the matching courts.
+ * "Select all" only act on the matching courts. Sources whose index does not
+ * exist in this deployment (`available: false`) are not offered.
  */
 export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
   const [query, setQuery] = useState("");
@@ -36,9 +37,11 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
   );
 
   const selected = useMemo(() => new Set(value), [value]);
+  const offered = useMemo(() => sources.filter(isAvailable), [sources]);
+  const hidden = sources.length - offered.length;
   const visible = useMemo(
-    () => sources.filter((source) => matchesSource(source, query)),
-    [sources, query],
+    () => offered.filter((source) => matchesSource(source, query)),
+    [offered, query],
   );
   const groups = useMemo(() => groupSources(visible), [visible]);
   const searching = query.trim().length > 0;
@@ -110,11 +113,18 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
       </div>
 
       <p className="text-xs text-muted-foreground" aria-live="polite">
-        {formatNumber(value.length)} of {formatNumber(sources.length)} sources
+        {formatNumber(value.length)} of {formatNumber(offered.length)} sources
         selected
         {searching &&
           ` · ${formatNumber(visible.length)} matching “${query.trim()}”`}
       </p>
+      {hidden > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {formatNumber(hidden)} registered{" "}
+          {hidden === 1 ? "court is" : "courts are"} not imported in this
+          deployment and not shown.
+        </p>
+      )}
 
       {chips.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label="Selected sources">
@@ -143,12 +153,12 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
       )}
 
       <div className="max-h-[26rem] divide-y overflow-y-auto rounded-lg border">
-        {!sources.length && (
+        {!offered.length && (
           <p className="p-3 text-sm text-muted-foreground">
             No sources are available.
           </p>
         )}
-        {sources.length > 0 && !visible.length && (
+        {offered.length > 0 && !visible.length && (
           <p className="p-3 text-sm text-muted-foreground">
             No court matches “{query.trim()}”.
           </p>
@@ -219,15 +229,13 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
                         </span>
                       </button>
                     </div>
-                    {open && (
-                      <div id={listId} className="pl-6">
-                        <SourceList
-                          sources={group.sources}
-                          selected={selected}
-                          onSetMany={setMany}
-                        />
-                      </div>
-                    )}
+                    <div id={listId} className="pl-6" hidden={!open}>
+                      <SourceList
+                        sources={group.sources}
+                        selected={selected}
+                        onSetMany={setMany}
+                      />
+                    </div>
                   </div>
                 );
               })}

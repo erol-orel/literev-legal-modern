@@ -61,6 +61,11 @@ export interface Source {
   level: SourceLevel;
   /** Two-letter canton code; `CH` for federal courts, empty when international. */
   canton: string;
+  /**
+   * Whether the source's index exists in this deployment (missing means
+   * available: older servers do not send the flag).
+   */
+  available?: boolean;
 }
 
 export interface SearchConfig {

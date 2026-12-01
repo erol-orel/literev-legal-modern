@@ -30,6 +30,43 @@ export const CANTON_NAMES: Readonly<Record<string, string>> = {
   ZH: "Zurich",
 };
 
+/**
+ * The cantons' names in German, Italian, Romansh and English, so the filter
+ * finds "Basel", "Luzern", "Genf", "Wallis", "Graubünden" or "Ticino".
+ */
+export const CANTON_OTHER_NAMES: Readonly<Record<string, readonly string[]>> = {
+  AG: ["Aargau", "Argovia"],
+  AI: ["Appenzell Innerrhoden", "Appenzello Interno", "Appenzell Inner Rhodes"],
+  AR: [
+    "Appenzell Ausserrhoden",
+    "Appenzello Esterno",
+    "Appenzell Outer Rhodes",
+  ],
+  BE: ["Bern", "Berna"],
+  BL: ["Basel-Landschaft", "Basel-Land", "Basilea Campagna", "Basel"],
+  BS: ["Basel-Stadt", "Basilea Città", "Basel"],
+  FR: ["Freiburg", "Friburgo"],
+  GE: ["Genf", "Ginevra", "Geneva"],
+  GL: ["Glarus", "Glarona"],
+  GR: ["Graubünden", "Grigioni", "Grischun"],
+  JU: ["Giura"],
+  LU: ["Luzern", "Lucerna"],
+  NE: ["Neuenburg"],
+  NW: ["Nidwalden", "Nidvaldo"],
+  OW: ["Obwalden", "Obvaldo"],
+  SG: ["St. Gallen", "Sankt Gallen", "San Gallo"],
+  SH: ["Schaffhausen", "Sciaffusa"],
+  SO: ["Solothurn", "Soletta"],
+  SZ: ["Schwyz", "Svitto"],
+  TG: ["Thurgau", "Turgovia"],
+  TI: ["Ticino"],
+  UR: [],
+  VD: ["Waadt"],
+  VS: ["Wallis", "Vallese"],
+  ZG: ["Zug", "Zugo"],
+  ZH: ["Zürich", "Zurigo"],
+};
+
 /** French name of a canton, or the code itself when unknown. */
 export function cantonName(code: string): string {
   return CANTON_NAMES[code] ?? code;
@@ -42,7 +79,8 @@ export function normalizeText(value: string): string {
 
 /**
  * Whether `source` matches a free-text filter: every word of the query must
- * appear in the label, the key, the canton code or the canton name.
+ * appear in the label, the key, the canton code or one of the canton's names
+ * (French, German, Italian, Romansh, English).
  */
 export function matchesSource(source: Source, query: string): boolean {
   const words = normalizeText(query).split(/\s+/).filter(Boolean);
@@ -50,11 +88,20 @@ export function matchesSource(source: Source, query: string): boolean {
     return true;
   }
   const haystack = normalizeText(
-    [source.label, source.value, source.canton, cantonName(source.canton)].join(
-      " ",
-    ),
+    [
+      source.label,
+      source.value,
+      source.canton,
+      cantonName(source.canton),
+      ...(CANTON_OTHER_NAMES[source.canton] ?? []),
+    ].join(" "),
   );
   return words.every((word) => haystack.includes(word));
+}
+
+/** Whether a source can be searched in this deployment. */
+export function isAvailable(source: Source): boolean {
+  return source.available !== false;
 }
 
 export interface CantonGroup {
