@@ -142,7 +142,7 @@ class TestBuildSearchBody:
             body = case_law.build_search_body("ATF 143 IV 339", size=2)
             hits = es.search(index=index, body=body)["hits"]["hits"]
 
-            assert [hit["_id"] for hit in hits][0] == "atf-143-iv-339"
+            assert hits[0]["_id"] == "atf-143-iv-339"
         finally:
             es.indices.delete(index=index, ignore_unavailable=True)
 
