@@ -1,0 +1,163 @@
+"""Internal records passed between the pipeline stages."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from lr_contracts.research import CaseLawHit, StatuteArticle
+
+LEVELS: tuple[str, ...] = ("federal", "cantonal", "international")
+RELEVANCE_LEVELS: tuple[str, ...] = ("high", "medium", "low", "none")
+STANCES: tuple[str, ...] = ("favourable", "adverse", "mixed", "neutral")
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedBasis:
+    """A provision the planner thinks may apply, and why."""
+
+    reference: str
+    why: str
+
+
+@dataclass(slots=True)
+class PlannedIssue:
+    """One legal issue of the research plan.
+
+    ``queries`` searches the Swiss sources for the governing rule and
+    supporting decisions, one list per language; ``adverse_queries`` searches
+    for decisions that reduced or refused such claims, so the memo can face
+    the other side's best authority; ``echr_queries`` searches the ECHR
+    source, in English and in French.
+    """
+
+    id: str
+    question: str
+    bases: list[PlannedBasis] = field(default_factory=list)
+    queries: dict[str, list[str]] = field(default_factory=dict)
+    adverse_queries: dict[str, list[str]] = field(default_factory=dict)
+    echr_queries: dict[str, list[str]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class Scenario:
+    """One state of a fact the answer depends on (``A``: acquittal…)."""
+
+    id: str
+    condition: str
+
+
+@dataclass(frozen=True, slots=True)
+class RegimeChange:
+    """The date from which the law governing the issues applies.
+
+    Decisions before ``since`` applied the former law and rank lower.
+    """
+
+    act: str
+    since: str
+
+
+@dataclass(slots=True)
+class Plan:
+    """The planner's analysis of the question."""
+
+    language: str
+    title: str
+    facts: str
+    assumptions: list[str]
+    missing_facts: list[str]
+    issues: list[PlannedIssue]
+    procedure: list[str]
+    evidence: list[str]
+    terminology: list[str] = field(default_factory=list)
+    scenarios: list[Scenario] = field(default_factory=list)
+    regime_changes: list[RegimeChange] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class StatuteEntry:
+    """A statute article retrieved for the memo."""
+
+    article: StatuteArticle
+    paragraph: str
+    letter: str
+    relevance: str
+    issues: list[str]
+    from_plan: bool
+    id: str = ""
+
+
+@dataclass(slots=True)
+class Candidate:
+    """A decision returned by one or more case-law searches."""
+
+    hit: CaseLawHit
+    order: int
+    score: float = 0.0
+    issues: list[str] = field(default_factory=list)
+    queries: list[str] = field(default_factory=list)
+    passages: list[str] = field(default_factory=list)
+    adverse_score: float = 0.0
+    adverse: bool = False
+    leading: bool = False
+    chained: bool = False
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """The decision's identity: ``(source, record_key)``."""
+        return self.hit.source, self.hit.record_key
+
+    @property
+    def display(self) -> str:
+        """How the decision is named in warnings."""
+        return self.hit.citation or self.hit.title or self.hit.record_key
+
+
+@dataclass(frozen=True, slots=True)
+class Amount:
+    """A sum a court awarded, as extracted and checked.
+
+    ``days`` is the number of days (of detention, of the period) the sum
+    compensates when the decision states it; ``basis`` the legal basis the
+    court applied (``art. 429 al. 1 let. c CPP``) when stated.
+    """
+
+    amount: float
+    currency: str
+    unit: str
+    context: str
+    days: float | None = None
+    basis: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Point:
+    """A rule of practice a decision states, with its verified quote."""
+
+    rule: str
+    quote: str
+    pinpoint: str
+
+
+@dataclass(slots=True)
+class ReadDecision:
+    """What the reading stage learnt from one decision."""
+
+    candidate: Candidate
+    ok: bool
+    holding: str
+    relevance: str
+    relevance_level: str
+    stance: str
+    pinpoint: str
+    quote: str
+    quote_verified: bool
+    amounts: list[Amount]
+    issues: list[str]
+    source_text: str
+    warnings: list[str] = field(default_factory=list)
+    points: list[Point] = field(default_factory=list)
+    cited: list[str] = field(default_factory=list)
+    former_law: bool = False
+    id: str = ""
