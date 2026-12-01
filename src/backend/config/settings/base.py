@@ -585,3 +585,9 @@ LITEREV_CHAMBER_NAMES = [
     "chambre_administrative",
     *env("LITEREV_CHAMBER_NAMES", default="").split(","),
 ]
+
+# --- entscheidsuche.ch importer (manage.py import_entscheidsuche) ----------
+# Contact URL sent in the importer's User-Agent ("literev-legal-importer/1.0
+# (+<url>)") so entscheidsuche.ch can reach the operator of a long crawl.
+# Empty sends the bare User-Agent.
+ENTSCHEIDSUCHE_CONTACT_URL = env("ENTSCHEIDSUCHE_CONTACT_URL", default="")

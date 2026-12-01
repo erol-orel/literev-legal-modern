@@ -18,6 +18,7 @@ import pytest
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.test import override_settings
 
 from literev.libs.entscheidsuche import (
     ALL_COURTS,
@@ -26,14 +27,28 @@ from literev.libs.entscheidsuche import (
 )
 from literev.management.commands import import_entscheidsuche as command
 from literev.management.commands.import_entscheidsuche import (
+    USER_AGENT,
     CourtStats,
+    PartialPage,
     SourceQueryError,
+    Throttle,
     build_source_query,
+    check_page,
+    fetch_page,
+    in_date_range,
+    is_complete_text,
     iter_decisions,
     select_courts,
+    source_session,
+    swap_alias,
 )
 
 DATA = Path(__file__).parent / "data" / "entscheidsuche"
+ZH_OG = "ZH_OG_002_UH110338_2013-01-08"
+TI_TRAP = "TI_TRAP_002_60-2018-3_2018-04-17"
+ATF = "CH_BGE_006_BGE-143-IV-339_2017"
+BGER = "CH_BGer_006_6B-1374-2021_2023-01-18"
+SEARCH_URL = "https://entscheidsuche.ch/_search_KI.php/elasticsearch/_search"
 
 
 def record(name: str) -> dict[str, Any]:
@@ -41,42 +56,78 @@ def record(name: str) -> dict[str, Any]:
 
 
 class FakeResponse:
-    def __init__(self, payload: Any, status_code: int = 200) -> None:
+    def __init__(
+        self,
+        payload: Any = None,
+        status_code: int = 200,
+        content: bytes = b"",
+        content_type: str = "application/json",
+    ) -> None:
         self.payload = payload
         self.status_code = status_code
         self.text = json.dumps(payload)
+        self.content = content
+        self.headers = {"Content-Type": content_type}
 
     def json(self) -> Any:
         return self.payload
 
 
-class FakeSession:
-    """Serves ``pages`` in order and records the request bodies."""
-
-    def __init__(self, pages: list[FakeResponse]) -> None:
-        self.pages = list(pages)
-        self.bodies: list[dict[str, Any]] = []
-        self.urls: list[str] = []
-
-    def post(
-        self, url: str, *, json: dict[str, Any], **_: Any
-    ) -> FakeResponse:
-        self.urls.append(url)
-        self.bodies.append(json)
-        return self.pages.pop(0)
-
-
 def page(sources: list[dict[str, Any]], total: int) -> FakeResponse:
     return FakeResponse(
         {
+            "timed_out": False,
+            "_shards": {"total": 77, "successful": 77, "failed": 0},
             "hits": {
                 "total": {"value": total, "relation": "eq"},
                 "hits": [
                     {"_source": source, "sort": [index, source["id"]]}
                     for index, source in enumerate(sources)
                 ],
-            }
+            },
         }
+    )
+
+
+EMPTY = page([], 0)
+
+
+class FakeSession:
+    """Serves ``pages`` in order (then empty pages) and ``documents`` by URL."""
+
+    def __init__(
+        self,
+        pages: list[FakeResponse],
+        documents: dict[str, FakeResponse] | None = None,
+    ) -> None:
+        self.pages = list(pages)
+        self.documents = documents or {}
+        self.bodies: list[dict[str, Any]] = []
+        self.urls: list[str] = []
+        self.downloads: list[str] = []
+
+    def post(
+        self, url: str, *, json: dict[str, Any], **_: Any
+    ) -> FakeResponse:
+        self.urls.append(url)
+        self.bodies.append(json)
+        return self.pages.pop(0) if self.pages else EMPTY
+
+    def get(self, url: str, **_: Any) -> FakeResponse:
+        self.downloads.append(url)
+        return self.documents.get(url, FakeResponse(status_code=404))
+
+
+def _iterate(session: FakeSession, stats: CourtStats, **kwargs: Any) -> list:
+    return list(
+        iter_decisions(
+            session,  # type: ignore[arg-type]
+            SEARCH_URL,
+            {"query": {"match_all": {}}, "sort": [{"id": "asc"}]},
+            stats=stats,
+            verify=True,
+            **{"batch_size": 2, **kwargs},
+        )
     )
 
 
@@ -99,6 +150,8 @@ def test_select_courts_by_canton_and_level() -> None:
         "ge_tp",
         "ge_tapi",
         "ge_capj",
+        "ge_cj_014",
+        "ge_cj_015",
     }
     assert select_courts(level="federal") == list(FEDERAL_COURTS)
     assert select_courts(cantons=["CH"]) == list(FEDERAL_COURTS)
@@ -141,8 +194,8 @@ def test_build_source_query_with_all_filters() -> None:
         COURTS_BY_SOURCE["bundesgericht"],
         language="fr",
         query="429 CPP détention",
-        from_date=datetime.date(2015, 1, 1),
-        to_date=datetime.date(2020, 12, 31),
+        from_date=datetime.date(2015, 3, 1),
+        to_date=datetime.date(2020, 6, 30),
         index_prefix="",
     )
     filters = body["query"]["bool"]["filter"]
@@ -158,9 +211,13 @@ def test_build_source_query_with_all_filters() -> None:
             ]
         }
     }
-    assert filters[2] == {
-        "range": {"date": {"gte": "2015-01-01", "lte": "2020-12-31"}}
-    }
+    # Whole years, up to the next 1 January, plus undated records: the
+    # importer filters on the date read from each decision.
+    assert filters[2]["bool"]["should"] == [
+        {"range": {"date": {"gte": "2015-01-01", "lte": "2021-01-01"}}},
+        {"term": {"date": "2021-01-01"}},
+        {"bool": {"must_not": [{"exists": {"field": "date"}}]}},
+    ]
     match = body["query"]["bool"]["must"][0]["simple_query_string"]
     assert match["query"] == "429 CPP détention"
     assert match["default_operator"] == "and"
@@ -168,33 +225,55 @@ def test_build_source_query_with_all_filters() -> None:
     assert body["sort"][0] == {"_score": "desc"}
 
 
+def test_atf_volume_year_dates_fall_in_the_window() -> None:
+    # ATF 143 IV 339 was decided on 8 June 2017; upstream dates it 2017-01-01.
+    body = build_source_query(
+        COURTS_BY_SOURCE["atf"],
+        from_date=datetime.date(2017, 6, 1),
+        to_date=datetime.date(2017, 6, 30),
+    )
+    window = body["query"]["bool"]["filter"][2]["bool"]["should"][0]
+    assert window["range"]["date"]["gte"] <= "2017-01-01"
+
+
+@pytest.mark.parametrize(
+    ("document", "expected"),
+    [
+        ({"decision_date": "2017-06-08", "decision_year": 2017}, True),
+        ({"decision_date": "2017-07-01", "decision_year": 2017}, False),
+        ({"decision_date": None, "decision_year": 2017}, True),
+        ({"decision_date": None, "decision_year": 2016}, False),
+        ({"decision_date": None, "decision_year": None}, False),
+    ],
+)
+def test_in_date_range(document: dict[str, Any], expected: bool) -> None:
+    assert (
+        in_date_range(
+            document, datetime.date(2017, 6, 1), datetime.date(2017, 6, 30)
+        )
+        is expected
+    )
+
+
 # -- paging ----------------------------------------------------------------
 
 
-def test_iter_decisions_pages_with_search_after() -> None:
-    first = [record("ZH_OG_002_UH110338_2013-01-08")] * 2
-    second = [record("TI_TRAP_002_60-2018-3_2018-04-17")]
-    session = FakeSession([page(first, 3), page(second, 3)])
+def test_iter_decisions_pages_until_an_empty_page() -> None:
+    first = [record(ZH_OG)] * 2
+    second = [record(TI_TRAP)]
+    # A short page is not the end: only an empty page is.
+    session = FakeSession([page(first, 4), page(second, 4), page(first, 4)])
     stats = CourtStats()
-    body = {"query": {"match_all": {}}, "sort": [{"id": "asc"}]}
-    results = list(
-        iter_decisions(
-            session,  # type: ignore[arg-type]
-            "https://example.test/_search",
-            body,
-            batch_size=2,
-            verify=True,
-            stats=stats,
-        )
-    )
-    assert len(results) == 3
-    assert stats.matching == 3
+    results = _iterate(session, stats)
+    assert len(results) == 5
+    assert (stats.matching, stats.seen) == (4, 5)
+    assert len(session.bodies) == 4
     assert "search_after" not in session.bodies[0]
     assert session.bodies[0]["track_total_hits"] is True
     assert session.bodies[1]["search_after"] == [1, first[1]["id"]]
     assert session.bodies[1]["track_total_hits"] is False
     assert session.bodies[0]["size"] == 2
-    assert "attachment.content" in session.bodies[0]["_source"]
+    assert "attachment.content_length" in session.bodies[0]["_source"]
 
 
 @pytest.mark.parametrize(
@@ -207,46 +286,191 @@ def test_iter_decisions_pages_with_search_after() -> None:
 def test_iter_decisions_raises_on_errors(response: FakeResponse) -> None:
     session = FakeSession([response])
     with pytest.raises(SourceQueryError):
-        list(
-            iter_decisions(
-                session,  # type: ignore[arg-type]
-                "https://example.test/_search",
-                {},
-                batch_size=10,
-                verify=True,
-                stats=CourtStats(),
-            )
+        _iterate(session, CourtStats())
+    assert len(session.bodies) == 1  # hard errors are not retried
+
+
+def test_iter_decisions_rejects_hits_without_sort_values() -> None:
+    broken = page([record(ZH_OG)], 1)
+    del broken.payload["hits"]["hits"][0]["sort"]
+    with pytest.raises(SourceQueryError, match="sort"):
+        _iterate(FakeSession([broken]), CourtStats())
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"timed_out": True, "hits": {}},
+        {"_shards": {"failed": 2}, "hits": {}},
+        {
+            "_shards": {
+                "failed": 1,
+                "failures": [
+                    {
+                        "index": "entscheidsuche.v2-zh_obergericht",
+                        "reason": {"type": "es_rejected_execution"},
+                    }
+                ],
+            },
+            "hits": {},
+        },
+    ],
+)
+def test_check_page_flags_partial_pages(payload: dict[str, Any]) -> None:
+    with pytest.raises(PartialPage):
+        check_page(payload, "entscheidsuche.v2-")
+
+
+def test_check_page_ignores_failures_of_other_indexes() -> None:
+    payload = {
+        "_shards": {
+            "failed": 1,
+            "failures": [{"index": "embeddings_qwen3-embedding-8b"}],
+        },
+        "hits": {"hits": []},
+    }
+    check_page(payload, "entscheidsuche.v2-")
+
+
+def test_fetch_page_retries_partial_pages() -> None:
+    timed_out = FakeResponse({"timed_out": True, "hits": {}})
+    session = FakeSession([timed_out, page([record(ZH_OG)], 1)])
+    with mock.patch.object(command.time, "sleep") as sleep:
+        payload = fetch_page(
+            session,  # type: ignore[arg-type]
+            SEARCH_URL,
+            {},
+            verify=True,
+            index_prefix="entscheidsuche.v2-",
+            throttle=Throttle(0),
+        )
+    assert payload["hits"]["total"]["value"] == 1
+    assert len(session.bodies) == 2
+    assert sleep.called
+
+
+def test_fetch_page_gives_up_after_repeated_partial_pages() -> None:
+    timed_out = FakeResponse({"timed_out": True, "hits": {}})
+    session = FakeSession([timed_out] * 3)
+    with (
+        mock.patch.object(command.time, "sleep"),
+        pytest.raises(PartialPage),
+    ):
+        fetch_page(
+            session,  # type: ignore[arg-type]
+            SEARCH_URL,
+            {},
+            verify=True,
+            index_prefix="entscheidsuche.v2-",
+            throttle=Throttle(0),
+        )
+    assert len(session.bodies) == 3
+
+
+def test_source_session_identifies_itself() -> None:
+    assert source_session().headers["User-Agent"] == USER_AGENT
+    with override_settings(ENTSCHEIDSUCHE_CONTACT_URL="https://example.org"):
+        assert source_session().headers["User-Agent"] == (
+            f"{USER_AGENT} (+https://example.org)"
         )
 
 
-# -- command ---------------------------------------------------------------
+# -- alias swap ------------------------------------------------------------
 
 
 class FakeIndices:
-    def __init__(self) -> None:
+    def __init__(
+        self, indexes: set[str], aliases: dict[str, set[str]] | None = None
+    ) -> None:
+        self.indexes = set(indexes)
+        self.aliases = aliases or {}
+        self.actions: list[list[dict[str, Any]]] = []
         self.deleted: list[str] = []
+
+    def exists(self, *, index: str) -> bool:
+        return index in self.indexes or index in self.aliases
+
+    def exists_alias(self, *, name: str) -> bool:
+        return name in self.aliases
+
+    def get_alias(self, *, name: str) -> dict[str, Any]:
+        return {index: {"aliases": {name: {}}} for index in self.aliases[name]}
+
+    def refresh(self, *, index: str) -> None:
+        assert index in self.indexes
+
+    def update_aliases(self, *, actions: list[dict[str, Any]]) -> None:
+        # Elasticsearch applies the actions of one request atomically.
+        self.actions.append(actions)
+        for action in actions:
+            if "remove_index" in action:
+                name = action["remove_index"]["index"]
+                self.indexes.discard(name)
+                for targets in self.aliases.values():
+                    targets.discard(name)
+        for action in actions:
+            if "add" in action:
+                add = action["add"]
+                assert add["alias"] not in self.indexes, "alias = index name"
+                self.aliases.setdefault(add["alias"], set()).add(add["index"])
+        self.aliases = {name: t for name, t in self.aliases.items() if t}
 
     def delete(self, *, index: str, ignore_unavailable: bool) -> None:
         self.deleted.append(index)
+        self.indexes.discard(index)
 
 
-class FakeElasticsearch:
-    def __init__(self) -> None:
-        self.indices = FakeIndices()
+class FakeClient:
+    def __init__(self, indices: FakeIndices) -> None:
+        self.indices = indices
 
     def ping(self) -> bool:
         return True
 
 
+def test_swap_alias_replaces_a_concrete_index_atomically() -> None:
+    indices = FakeIndices({"atf", "atf-20261201120000"})
+    removed = swap_alias(FakeClient(indices), "atf", "atf-20261201120000")
+    assert removed == ["atf"]
+    # One request: the old index goes and the alias comes in the same call.
+    assert indices.actions == [
+        [
+            {"add": {"index": "atf-20261201120000", "alias": "atf"}},
+            {"remove_index": {"index": "atf"}},
+        ]
+    ]
+    assert indices.aliases == {"atf": {"atf-20261201120000"}}
+
+
+def test_swap_alias_moves_an_existing_alias() -> None:
+    indices = FakeIndices({"atf-1", "atf-2"}, aliases={"atf": {"atf-1"}})
+    assert swap_alias(FakeClient(indices), "atf", "atf-2") == ["atf-1"]
+    assert indices.aliases == {"atf": {"atf-2"}}
+    assert indices.indexes == {"atf-2"}
+
+
+def test_swap_alias_creates_the_alias() -> None:
+    indices = FakeIndices({"atf-1"})
+    assert swap_alias(FakeClient(indices), "atf", "atf-1") == []
+    assert indices.aliases == {"atf": {"atf-1"}}
+
+
+# -- command ---------------------------------------------------------------
+
+
 def fake_streaming_bulk(
     indexed: list[dict[str, Any]],
+    indices: FakeIndices | None = None,
+    failing: tuple[str, ...] = ("TI_",),
 ) -> Any:
     def _bulk(
         client: Any, actions: Iterator[dict[str, Any]], **_: Any
     ) -> Iterator[tuple[bool, dict[str, Any]]]:
         for action in actions:
             indexed.append(action)
-            if action["_id"].startswith("TI_"):
+            if indices is not None:
+                indices.indexes.add(action["_index"])
+            if action["_id"].startswith(failing):
                 yield False, {"index": {"error": "mapper_parsing_exception"}}
             else:
                 yield True, {"index": {"_id": action["_id"]}}
@@ -254,20 +478,44 @@ def fake_streaming_bulk(
     return _bulk
 
 
-def run(*args: str, session: FakeSession) -> str:
-    out = io.StringIO()
+def run(*args: str, session: FakeSession) -> tuple[str, str]:
+    out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(command, "source_session", return_value=session):
-        call_command("import_entscheidsuche", *args, stdout=out, stderr=out)
-    return out.getvalue()
+        call_command(
+            "import_entscheidsuche",
+            "--delay",
+            "0",
+            *args,
+            stdout=out,
+            stderr=err,
+        )
+    return out.getvalue(), err.getvalue()
+
+
+def index_with(
+    indexed: list[dict[str, Any]],
+    indices: FakeIndices | None = None,
+    **kwargs: Any,
+) -> Any:
+    client = FakeClient(indices or FakeIndices(set()))
+    return (
+        mock.patch.object(
+            command.Command, "_destination_client", return_value=client
+        ),
+        mock.patch(
+            "elasticsearch.helpers.streaming_bulk",
+            fake_streaming_bulk(indexed, indices, **kwargs),
+        ),
+    )
 
 
 def test_command_dry_run_filters_language_and_dates() -> None:
-    zh = record("ZH_OG_002_UH110338_2013-01-08")
-    ti = record("TI_TRAP_002_60-2018-3_2018-04-17")
-    old = {**zh, "id": "ZH_OG_002_OLD_1999-01-01", "date": "1999-01-01"}
+    zh = record(ZH_OG)
+    ti = record(TI_TRAP)
+    old = {**zh, "id": "ZH_OG_002_OLD_1999-01-05", "date": "1999-01-05"}
     empty = {**zh, "id": "ZH_EMPTY", "attachment": {"content": "[...]"}}
     session = FakeSession([page([zh, ti, old, empty], 4)])
-    output = run(
+    output, errors = run(
         "--source",
         "zh_og",
         "--language",
@@ -282,62 +530,164 @@ def test_command_dry_run_filters_language_and_dates() -> None:
         "zh_og: 4 matching, would import 1 (skipped 1 without text, "
         "1 in another language, 1 outside the dates)."
     ) in output
-    assert session.urls == [
-        "https://entscheidsuche.ch/_search_KI.php/elasticsearch/_search"
-    ]
+    assert set(session.urls) == {SEARCH_URL}
+    assert errors == ""
+
+
+def test_atf_imported_for_its_exact_date_window() -> None:
+    session = FakeSession([page([record(ATF)], 1)])
+    output, _ = run(
+        "--source",
+        "atf",
+        "--from-date",
+        "2017-06-01",
+        "--to-date",
+        "2017-06-30",
+        "--dry-run",
+        session=session,
+    )
+    assert "atf: 1 matching, would import 1" in output
 
 
 def test_command_indexes_each_court_into_its_own_index() -> None:
-    zh = record("ZH_OG_002_UH110338_2013-01-08")
-    ti = record("TI_TRAP_002_60-2018-3_2018-04-17")
-    session = FakeSession([page([zh], 1), page([ti], 1)])
+    zh = record(ZH_OG)
+    ti = record(TI_TRAP)
+    session = FakeSession([page([zh], 1), EMPTY, page([ti], 1)])
     indexed: list[dict[str, Any]] = []
-    client = FakeElasticsearch()
-    with (
-        mock.patch.object(
-            command.Command, "_destination_client", return_value=client
-        ),
-        mock.patch(
-            "elasticsearch.helpers.streaming_bulk",
-            fake_streaming_bulk(indexed),
-        ),
-    ):
-        output = run(
-            "--source", "zh_og,ti_trap", "--recreate-index", session=session
+    patches = index_with(indexed)
+    with patches[0], patches[1]:
+        output, _ = run(
+            "--source", "zh_og,ti_trap", "--max-failures", "1", session=session
         )
     assert [(a["_index"], a["_id"]) for a in indexed] == [
         ("zh_og", zh["id"]),
         ("ti_trap", ti["id"]),
     ]
     assert indexed[0]["_source"]["court"] == "Tribunal supérieur (Obergericht)"
-    assert client.indices.deleted == ["zh_og", "ti_trap"]
     assert "zh_og: 1 matching, imported 1" in output
-    # A failed bulk action is reported, not fatal.
+    # A failed bulk action is reported; within --max-failures it is not
+    # fatal.
     assert "ti_trap: 1 matching, imported 0" in output
     assert "1 failed" in output
     assert "2 courts: 2 matching, imported 1" in output
 
 
+def test_command_fails_when_bulk_actions_fail() -> None:
+    session = FakeSession([page([record(TI_TRAP)], 1)])
+    indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed)
+    with (
+        patches[0],
+        patches[1],
+        pytest.raises(CommandError, match="1 bulk action"),
+    ):
+        run("--source", "ti_trap", session=session)
+
+
 def test_command_continues_after_a_failed_court() -> None:
-    zh = record("ZH_OG_002_UH110338_2013-01-08")
     session = FakeSession(
-        [FakeResponse({"error": "boom"}, status_code=502), page([zh], 1)]
+        [
+            FakeResponse({"error": "boom"}, status_code=502),
+            page([record(ZH_OG)], 1),
+        ]
     )
     indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed)
     with (
-        mock.patch.object(
-            command.Command,
-            "_destination_client",
-            return_value=FakeElasticsearch(),
-        ),
-        mock.patch(
-            "elasticsearch.helpers.streaming_bulk",
-            fake_streaming_bulk(indexed),
-        ),
-        pytest.raises(CommandError, match="1 court\\(s\\) failed: ti_trap"),
+        patches[0],
+        patches[1],
+        pytest.raises(CommandError, match="ti_trap: HTTP 502"),
     ):
         run("--source", "ti_trap", "--source", "zh_og", session=session)
     assert [a["_index"] for a in indexed] == ["zh_og"]
+
+
+def test_command_warns_when_fewer_decisions_arrive_than_matched() -> None:
+    session = FakeSession([page([record(ZH_OG)], 5)])
+    _, errors = run("--source", "zh_og", "--dry-run", session=session)
+    assert "reported 5 matching decisions but sent 1" in errors
+
+
+def test_command_downloads_the_full_text_of_capped_decisions() -> None:
+    capped = record(BGER)
+    capped["attachment"]["content_length"] = 100_000
+    url = capped["attachment"]["content_url"]
+    original = (
+        "<html><body><p>Bundesgericht</p><p>Objet</p>"
+        "<p>Indemnité de détention injustifiée</p>"
+        + "<p>Le recours est rejeté dans la mesure où il est recevable.</p>"
+        * 200
+        + "<p>Par ces motifs, le Tribunal fédéral prononce :</p></body></html>"
+    ).encode()
+    session = FakeSession(
+        [page([capped], 1)],
+        documents={
+            url: FakeResponse(content=original, content_type="text/html")
+        },
+    )
+    indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed)
+    with patches[0], patches[1]:
+        output, _ = run("--source", "bundesgericht", session=session)
+    assert session.downloads == [url]
+    document = indexed[0]["_source"]
+    assert document["truncated"] is False
+    assert document["document_text"].endswith("Tribunal fédéral prononce :")
+    assert "full text downloaded for 1, 0 left truncated" in output
+
+
+def test_command_keeps_the_cut_text_when_the_download_fails() -> None:
+    capped = record(BGER)
+    capped["attachment"]["content_length"] = 100_000
+    session = FakeSession([page([capped], 1)])
+    indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed)
+    with patches[0], patches[1]:
+        output, _ = run("--source", "bundesgericht", session=session)
+    assert indexed[0]["_source"]["truncated"] is True
+    assert "full text downloaded for 0, 1 left truncated" in output
+
+
+def test_recreate_index_swaps_in_a_new_index() -> None:
+    indices = FakeIndices({"zh_og"})
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed, indices)
+    with patches[0], patches[1]:
+        output, _ = run(
+            "--source", "zh_og", "--recreate-index", session=session
+        )
+    new_index = indexed[0]["_index"]
+    assert new_index.startswith("zh_og-")
+    assert indices.aliases == {"zh_og": {new_index}}
+    assert indices.indexes == {new_index}
+    assert f"zh_og: alias now points to {new_index} (removed zh_og)." in output
+
+
+def test_recreate_index_leaves_the_index_alone_on_failure() -> None:
+    indices = FakeIndices({"ti_trap"})
+    session = FakeSession([page([record(TI_TRAP)], 1)])
+    indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed, indices)
+    with (
+        patches[0],
+        patches[1],
+        pytest.raises(CommandError, match="left unchanged"),
+    ):
+        run("--source", "ti_trap", "--recreate-index", session=session)
+    assert indices.indexes == {"ti_trap"}
+    assert indices.aliases == {}
+    assert indices.deleted == [indexed[0]["_index"]]
+
+
+def test_recreate_index_leaves_the_index_alone_when_upstream_fails() -> None:
+    indices = FakeIndices({"zh_og"})
+    session = FakeSession([FakeResponse({"error": "boom"}, status_code=500)])
+    patches = index_with([], indices)
+    with patches[0], patches[1], pytest.raises(CommandError):
+        run("--source", "zh_og", "--recreate-index", session=session)
+    assert indices.indexes == {"zh_og"}
+    assert indices.aliases == {}
 
 
 @pytest.mark.parametrize(
@@ -347,6 +697,13 @@ def test_command_continues_after_a_failed_court() -> None:
         ["--source", "atf,bundesgericht", "--index", "x"],
         ["--from-date", "2020-01-02", "--to-date", "2020-01-01"],
         ["--source", "chambre_civile"],
+        ["--recreate-index", "--query", "429 CPP"],
+        ["--recreate-index", "--limit", "10"],
+        ["--batch-size", "0"],
+        ["--limit", "-1"],
+        ["--max-failures", "-2"],
+        ["--delay", "-1"],
+        ["--from-date", "01.01.2020"],
     ],
 )
 def test_command_rejects_bad_arguments(args: list[str]) -> None:
@@ -354,6 +711,32 @@ def test_command_rejects_bad_arguments(args: list[str]) -> None:
         run(*args, session=FakeSession([]))
 
 
-def test_command_rejects_malformed_dates() -> None:
-    with pytest.raises(CommandError):
-        run("--from-date", "01.01.2020", session=FakeSession([]))
+def test_partial_recreate_needs_an_explicit_flag() -> None:
+    indices = FakeIndices(set())
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    patches = index_with([], indices)
+    with patches[0], patches[1]:
+        run(
+            "--source",
+            "zh_og",
+            "--recreate-index",
+            "--limit",
+            "1",
+            "--allow-partial-recreate",
+            session=session,
+        )
+    assert set(indices.aliases) == {"zh_og"}
+
+
+@pytest.mark.parametrize(
+    ("full_text", "expected"),
+    [
+        # Same letters, tighter layout: the original is complete.
+        ("Le recours est rejeté.\n" * 95, True),
+        # A scan with a partial text layer is not.
+        ("Le recours est rejeté.\n" * 40, False),
+    ],
+)
+def test_is_complete_text(full_text: str, expected: bool) -> None:
+    cut = "Le   recours   est   rejeté.   \n\n" * 100
+    assert is_complete_text(full_text, cut) is expected

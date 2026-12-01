@@ -102,7 +102,7 @@ makim django.migrate
 makim django.makemigrations --check
 ```
 
-`import_entscheidsuche` imports court decisions from entscheidsuche.ch into the index of each registered court (`--source`, `--canton`, `--level`, `--all`, with `--language`, `--query`, `--from-date`, `--to-date`, `--limit`, `--dry-run`); its makim wrapper is `makim federal.import`. See [federal-court-integration.md](../federal-court-integration.md).
+`import_entscheidsuche` imports court decisions from entscheidsuche.ch into the index of each registered court (`--source`, `--canton`, `--level`, `--all`, with `--language`, `--query`, `--from-date`, `--to-date`, `--limit`, `--max-failures`, `--delay`, `--recreate-index`, `--dry-run`); its makim wrapper is `makim federal.import`. See [federal-court-integration.md](../federal-court-integration.md).
 
 ## Test Commands
 

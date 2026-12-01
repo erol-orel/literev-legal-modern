@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import datetime
+import logging
 
 from typing import Any, Sequence, TypedDict
 
+from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.utils import timezone
 
 from literev.libs.parsing import process_search_query
@@ -48,18 +51,78 @@ class SearchPreview(TypedDict):
     can_continue: bool
 
 
-def get_search_source_options() -> list[dict[str, str]]:
+class SourceOption(TypedDict):
+    value: str
+    label: str
+    level: str
+    canton: str
+    available: bool
+
+
+AVAILABILITY_CACHE_KEY = "literev:search:es-index-names"
+# Seconds the index list is cached, and how long an unreachable
+# Elasticsearch is remembered before it is asked again.
+AVAILABILITY_TTL = 300
+AVAILABILITY_FAILURE_TTL = 30
+
+
+def available_index_names() -> set[str] | None:
+    """Names of the Elasticsearch indexes and aliases that exist.
+
+    Cached for :data:`AVAILABILITY_TTL` seconds. Returns ``None`` when
+    Elasticsearch cannot be asked (fail-open: callers then treat every
+    source as available).
+    """
+    cached = cache.get(AVAILABILITY_CACHE_KEY)
+    if isinstance(cached, dict):
+        names = cached.get("names")
+        return set(names) if names is not None else None
+    try:
+        from elasticsearch import Elasticsearch
+
+        client = Elasticsearch(
+            [str(getattr(settings, "ES_HOST_URL", "") or "")],
+            basic_auth=(
+                str(getattr(settings, "ES_USERNAME", "") or ""),
+                str(getattr(settings, "ES_PASSWORD", "") or ""),
+            ),
+            verify_certs=bool(getattr(settings, "ES_SSL_CERTS", False)),
+            request_timeout=2,
+            max_retries=0,
+        )
+        response = client.indices.get_alias(index="*")
+    except Exception as error:
+        logging.warning("Source availability unknown: %s", error)
+        cache.set(
+            AVAILABILITY_CACHE_KEY, {"names": None}, AVAILABILITY_FAILURE_TTL
+        )
+        return None
+    found: set[str] = set()
+    for index, info in dict(response).items():
+        found.add(index)
+        found.update((info or {}).get("aliases", {}) or {})
+    cache.set(
+        AVAILABILITY_CACHE_KEY, {"names": sorted(found)}, AVAILABILITY_TTL
+    )
+    return found
+
+
+def get_search_source_options() -> list[SourceOption]:
     """Return the supported jurisprudence source options.
 
     Each option carries the court ``level`` and ``canton`` so the UI can group
-    the list.
+    the list, and ``available``: whether the source's index (or alias)
+    exists in this deployment's Elasticsearch. When Elasticsearch cannot be
+    asked every source is reported available.
     """
+    existing = available_index_names()
     return [
         {
             "value": source.key,
             "label": source.label,
             "level": source.level,
             "canton": source.canton,
+            "available": existing is None or source.key in existing,
         }
         for source in SOURCES
     ]

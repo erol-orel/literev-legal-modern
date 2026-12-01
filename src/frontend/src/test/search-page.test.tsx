@@ -5,7 +5,7 @@ import { MemoryRouter, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { __setAppContextForTests } from "@/lib/context";
-import { SearchPage } from "@/pages/search-page";
+import { LARGE_SELECTION, SearchPage } from "@/pages/search-page";
 
 import { SOURCES } from "./fixtures/sources";
 
@@ -82,17 +82,21 @@ describe("SearchPage sources", () => {
     vi.unstubAllGlobals();
   });
 
-  it("lists the sources from the Django context, first one selected", () => {
+  it("lists the sources from the Django context, none selected", () => {
     renderPage();
+    // Collapsed canton lists are rendered but hidden.
     expect(
-      screen.getByRole("checkbox", { name: "Chambre Administrative" }),
-    ).toBeChecked();
+      screen.getByRole("checkbox", {
+        name: "Chambre Administrative",
+        hidden: true,
+      }),
+    ).not.toBeChecked();
     expect(
       screen.getByRole("checkbox", {
         name: "Tribunal fédéral (Bundesgericht)",
       }),
     ).not.toBeChecked();
-    expect(screen.getByText("1 of 9 sources selected")).toBeInTheDocument();
+    expect(screen.getByText("0 of 9 sources selected")).toBeInTheDocument();
   });
 
   it("sends every selected source to the preview", async () => {
@@ -124,7 +128,6 @@ describe("SearchPage sources", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/project/search/preview/");
     expect(JSON.parse(String(init?.body)).selected_indices).toEqual([
-      "chambre_administrative",
       "bundesgericht",
       "atf",
     ]);
@@ -134,7 +137,7 @@ describe("SearchPage sources", () => {
     expect(sourcesRow).not.toBeNull();
     expect(
       within(sourcesRow as HTMLElement).getByText(
-        "Chambre Administrative, Tribunal fédéral (Bundesgericht), Tribunal fédéral — arrêts principaux (ATF)",
+        "Tribunal fédéral (Bundesgericht), Tribunal fédéral — arrêts principaux (ATF)",
       ),
     ).toBeInTheDocument();
   });
@@ -144,8 +147,53 @@ describe("SearchPage sources", () => {
     renderPage();
     await user.type(screen.getByLabelText("Project name"), "Détention");
     await user.type(screen.getByLabelText("Boolean query"), '"429 CPP"');
+    expect(screen.getByRole("button", { name: "Evaluate" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /^Genève \(GE\)/ }));
+    await user.click(
+      screen.getByRole("checkbox", { name: "Chambre Administrative" }),
+    );
     expect(screen.getByRole("button", { name: "Evaluate" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.getByRole("button", { name: "Evaluate" })).toBeDisabled();
   });
+
+  it.each([
+    [LARGE_SELECTION + 1, true],
+    [LARGE_SELECTION, false],
+  ])(
+    "warns before launching a project over %i decisions: %s",
+    async (total, warned) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init?: RequestInit) => {
+          const body = JSON.parse(String(init?.body));
+          return new Response(
+            JSON.stringify({
+              ...body,
+              total_documents: total,
+              clustering_min_documents: 20,
+              can_cluster: true,
+              can_continue: true,
+            }),
+            { status: 200 },
+          );
+        }),
+      );
+      const user = userEvent.setup();
+      renderPage();
+      await user.type(screen.getByLabelText("Project name"), "Détention");
+      await user.type(screen.getByLabelText("Boolean query"), '"429 CPP"');
+      await user.click(
+        screen.getByRole("checkbox", { name: "Select all federal courts" }),
+      );
+      await user.click(screen.getByRole("button", { name: "Create project" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByText("Very large selection") !== null).toBe(
+        warned,
+      );
+      expect(screen.queryAllByText("Very large selection").length).toBe(
+        warned ? 2 : 0,
+      );
+    },
+  );
 });

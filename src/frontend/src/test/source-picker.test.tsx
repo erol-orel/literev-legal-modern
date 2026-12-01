@@ -68,6 +68,23 @@ describe("source helpers", () => {
     expect(matchesSource(SOURCES[4], "  ")).toBe(true);
   });
 
+  it("matches German, Italian and Romansh canton names", () => {
+    const geneva = SOURCES[1];
+    const zurich = SOURCES[4];
+    expect(matchesSource(geneva, "Genf")).toBe(true);
+    expect(matchesSource(geneva, "ginevra")).toBe(true);
+    expect(matchesSource(zurich, "Zürich")).toBe(true);
+    expect(matchesSource(zurich, "zurigo obergericht")).toBe(true);
+    const basel = { ...zurich, canton: "BS", label: "Bâle-Ville — Cour" };
+    expect(matchesSource(basel, "basel")).toBe(true);
+    const grisons = { ...zurich, canton: "GR", label: "Grisons — Tribunal" };
+    expect(matchesSource(grisons, "graubunden")).toBe(true);
+    expect(matchesSource(grisons, "Grigioni")).toBe(true);
+    const valais = { ...zurich, canton: "VS", label: "Valais — Tribunal" };
+    expect(matchesSource(valais, "wallis")).toBe(true);
+    expect(matchesSource(valais, "luzern")).toBe(false);
+  });
+
   it("describes a selection briefly", () => {
     expect(describeSources(["atf", "unknown"], SOURCES)).toBe(
       "Tribunal fédéral — arrêts principaux (ATF), unknown",
@@ -98,10 +115,45 @@ describe("SourcePicker", () => {
     expect(
       within(cantonal).getByRole("button", { name: /^Zurich \(ZH\)/ }),
     ).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText(/Obergericht/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Obergericht/)).not.toBeVisible();
     expect(
       screen.getByRole("checkbox", { name: "Select all courts of Genève" }),
     ).toBePartiallyChecked();
+  });
+
+  it("points every canton toggle at its rendered list", () => {
+    render(<Harness />);
+    const toggle = screen.getByRole("button", { name: /^Zurich \(ZH\)/ });
+    const list = document.getElementById(
+      toggle.getAttribute("aria-controls") ?? "",
+    );
+    expect(list).not.toBeNull();
+    expect(list).not.toBeVisible();
+  });
+
+  it("does not offer sources missing from this deployment", async () => {
+    const user = userEvent.setup();
+    const sources = SOURCES.map((source) =>
+      source.value === "zh_vg" || source.value === "echr"
+        ? { ...source, available: false }
+        : source,
+    );
+    const onChange = vi.fn();
+    render(<SourcePicker sources={sources} value={[]} onChange={onChange} />);
+    expect(summary()).toBe("0 of 7 sources selected");
+    expect(
+      screen.getByText(
+        "2 registered courts are not imported in this deployment and not shown.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Verwaltungsgericht/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "International courts" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Select all" }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      sources.filter((s) => s.available !== false).map((s) => s.value),
+    );
   });
 
   it("selects a whole group with its checkbox, in server order", async () => {

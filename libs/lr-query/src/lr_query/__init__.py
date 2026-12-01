@@ -1,6 +1,7 @@
 from .parsing import (
     ElasticSearchQueryBuilder,
     Parser,
+    date_range_filter,
     extract_after_endroit,
     parse_expression,
     process_search_query,
@@ -37,6 +38,7 @@ __all__ = [
     "ElasticSearchQueryBuilder",
     "Parser",
     "convert_nl_to_boolean",
+    "date_range_filter",
     "extract_after_endroit",
     "parse_expression",
     "process_search_query",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 
 from lr_query.parsing import (
+    date_range_filter,
     process_search_query_elasticsearch,
     tokenize_expression,
     validate_expression,
@@ -22,7 +23,44 @@ def test_process_search_query_elasticsearch_adds_date_filter() -> None:
         start_date=datetime.date(2024, 1, 1),
         end_date=datetime.date(2024, 12, 31),
     )
-    decision_date = query["query"]["bool"]["filter"][0]["range"][
-        "decision_date"
+    assert query["query"]["bool"]["filter"] == [
+        date_range_filter(
+            datetime.date(2024, 1, 1), datetime.date(2024, 12, 31)
+        )
     ]
-    assert decision_date == {"gte": "2024-01-01", "lte": "2024-12-31"}
+
+
+def _matches(clause: dict, document: dict) -> bool:
+    """Evaluate the subset of the query DSL used by ``date_range_filter``."""
+    if "bool" in clause:
+        spec = clause["bool"]
+        if any(_matches(c, document) for c in spec.get("must_not", [])):
+            return False
+        should = spec.get("should", [])
+        if should:
+            hits = sum(_matches(c, document) for c in should)
+            return hits >= spec.get("minimum_should_match", 1)
+        return True
+    if "exists" in clause:
+        return document.get(clause["exists"]["field"]) is not None
+    ((field, bounds),) = clause["range"].items()
+    value = document.get(field)
+    return value is not None and bounds["gte"] <= value <= bounds["lte"]
+
+
+def test_date_range_filter_keeps_undated_decisions() -> None:
+    clause = date_range_filter(
+        datetime.date(2015, 6, 1), datetime.date(2016, 12, 31)
+    )
+    assert _matches(clause, {"decision_date": "2015-06-01"})
+    assert _matches(clause, {"decision_date": "2016-12-31"})
+    assert not _matches(clause, {"decision_date": "2015-05-31"})
+    # Only the year is known: matched on the years of the range.
+    assert _matches(clause, {"decision_date": None, "decision_year": 2015})
+    assert not _matches(clause, {"decision_year": 2014})
+    # Nothing is known: kept, rather than silently excluded.
+    assert _matches(clause, {})
+    # A known day wins over the year.
+    assert not _matches(
+        clause, {"decision_date": "2010-01-05", "decision_year": 2015}
+    )

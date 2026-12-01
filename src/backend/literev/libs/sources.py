@@ -73,12 +73,14 @@ SOURCES: tuple[SourceInfo, ...] = (
         "Tribunal fédéral — arrêts principaux 1875-1953 (ATF)",
         "federal",
         "CH",
+        section_rag=False,
     ),
     SourceInfo(
         "militaerkassationsgericht",
         "Tribunal militaire de cassation (Militärkassationsgericht)",
         "federal",
         "CH",
+        section_rag=False,
     ),
     # Cantonal courts, keyed by the lower-cased entscheidsuche `hierarchy[1]`
     # code and imported the same way. Labels read "<canton> — <court>
@@ -100,8 +102,10 @@ SOURCES: tuple[SourceInfo, ...] = (
     SourceInfo("ge_tp", "Genève — Tribunal pénal", "cantonal", "GE"),
     SourceInfo("be_vg", "Berne — Tribunal administratif", "cantonal", "BE"),
     # Every other cantonal court published on entscheidsuche.ch, by canton.
+    # They have no section embeddings yet, so they use the generic RAG
+    # pipeline until `section_rag` is switched on for a source.
     *(
-        SourceInfo(key, label, "cantonal", key[:2].upper())
+        SourceInfo(key, label, "cantonal", key[:2].upper(), section_rag=False)
         for key, label in (
             ("ag_og", "Argovie — Tribunal supérieur (Obergericht)"),
             (
@@ -119,11 +123,6 @@ SOURCES: tuple[SourceInfo, ...] = (
                 "ai_bzg",
                 "Appenzell Rhodes-Intérieures — Tribunal de district "
                 "(Bezirksgericht)",
-            ),
-            (
-                "ai_xx",
-                "Appenzell Rhodes-Intérieures — Recueil des décisions "
-                "judiciaires (Gerichtsentscheide)",
             ),
             (
                 "ar_og",
@@ -164,6 +163,14 @@ SOURCES: tuple[SourceInfo, ...] = (
                 "(Sozialversicherungsgericht)",
             ),
             ("ge_capj", "Genève — Cour d'appel du pouvoir judiciaire"),
+            (
+                "ge_cj_014",
+                "Genève — Cour de justice, Chambre des assurances sociales",
+            ),
+            (
+                "ge_cj_015",
+                "Genève — Cour de justice, Chambre constitutionnelle",
+            ),
             ("gl_og", "Glaris — Tribunal supérieur (Obergericht)"),
             ("gl_vg", "Glaris — Tribunal administratif (Verwaltungsgericht)"),
             ("gl_kg", "Glaris — Tribunal cantonal (Kantonsgericht)"),
@@ -301,6 +308,12 @@ SOURCES: tuple[SourceInfo, ...] = (
             ),
             ("ur_og", "Uri — Tribunal supérieur (Obergericht)"),
             ("vd_tn", "Vaud — Tribunal neutre"),
+            (
+                "vs_srk",
+                "Valais — Commission cantonale de recours en matière fiscale "
+                "(Kantonale Steuerrekurskommission)",
+            ),
+            ("vs_ag", "Valais — Tribunal du travail (Arbeitsgericht)"),
             ("zg_og", "Zoug — Tribunal supérieur (Obergericht)"),
             ("zg_vg", "Zoug — Tribunal administratif (Verwaltungsgericht)"),
             ("zh_og", "Zurich — Tribunal supérieur (Obergericht)"),

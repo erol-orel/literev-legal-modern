@@ -76,6 +76,10 @@ DJANGO_SETTINGS_MODULE=config.settings.dev
 | `ES_PASSWORD`   | Elasticsearch password |
 | `ES_INDEX_NAME` | default search index   |
 
+| Variable                     | Default | Description                                                                                                        |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `ENTSCHEIDSUCHE_CONTACT_URL` | empty   | contact URL added to the `import_entscheidsuche` User-Agent (`literev-legal-importer/1.0 (+<url>)`) for long crawls |
+
 ### LLM and RAG
 
 | Variable            | Description                                        |
