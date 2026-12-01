@@ -1,0 +1,136 @@
+"""Report statute versions of the index that expired or expire soon.
+
+Fedlex publishes consolidated versions ahead of their applicability date
+and gives the current one an end date (``valid_until``) as soon as the next
+version is known. This command lists, for every catalogue act and language,
+the indexed version and its end date, and exits with an error when a
+version has expired or an act is missing, so it can run from cron next to
+``import_fedlex`` (see docs/statutes.md).
+
+Examples
+--------
+::
+
+    python manage.py fedlex_status              # warn 30 days ahead
+    python manage.py fedlex_status --days 60 --languages fr
+"""
+
+from __future__ import annotations
+
+import collections
+import datetime as dt
+
+from typing import Any
+
+from django.conf import settings
+from django.core.management.base import (
+    BaseCommand,
+    CommandError,
+    CommandParser,
+)
+from elasticsearch import ApiError, TransportError
+
+from literev.libs.statutes import elasticsearch_client, index_state
+from lr_fedlex import (
+    CATALOGUE,
+    LANGUAGES,
+    IndexedVersion,
+    indexed_versions,
+    version_status,
+)
+
+
+class Command(BaseCommand):
+    help = (
+        "List indexed statute versions that expired or expire soon; fail "
+        "when one expired or an act is missing."
+    )
+
+    def add_arguments(self, parser: CommandParser) -> None:
+        parser.add_argument(
+            "--days",
+            type=int,
+            default=30,
+            help="Report versions ending within this many days (default 30).",
+        )
+        parser.add_argument(
+            "--languages",
+            default=",".join(LANGUAGES),
+            help="Comma-separated languages among fr, de, it (default all).",
+        )
+        parser.add_argument(
+            "--index",
+            default="",
+            help="Index alias (default settings.FEDLEX_INDEX).",
+        )
+
+    def handle(self, *args: Any, **options: Any) -> None:
+        languages = [
+            lang.strip().lower()
+            for lang in options["languages"].split(",")
+            if lang.strip()
+        ]
+        if not languages or any(lang not in LANGUAGES for lang in languages):
+            raise CommandError(
+                f"--languages must list some of {', '.join(LANGUAGES)}"
+            )
+        if options["days"] < 0:
+            raise CommandError("--days must be zero or positive")
+        alias = options["index"] or settings.FEDLEX_INDEX
+        es = elasticsearch_client()
+        try:
+            exists = index_state(es, alias).exists
+            versions = list(indexed_versions(es, alias)) if exists else []
+        except (ApiError, TransportError) as exc:
+            raise CommandError(
+                f"statute index '{alias}' failed: {exc}"
+            ) from exc
+        if not exists:
+            raise CommandError(
+                f"statute index '{alias}' does not exist; run import_fedlex"
+            )
+        by_act: dict[tuple[str, str], list[IndexedVersion]] = (
+            collections.defaultdict(list)
+        )
+        for version in versions:
+            by_act[(version.sr, version.lang)].append(version)
+
+        today = dt.date.today()
+        counts: collections.Counter[str] = collections.Counter()
+        problems: list[str] = []
+        for act in CATALOGUE:
+            for lang in languages:
+                label = f"{act.abbreviation(lang)} (SR {act.sr}) {lang}"
+                found = by_act.get((act.sr, lang), [])
+                if not found:
+                    counts["missing"] += 1
+                    problems.append(f"{label}: not indexed")
+                    self.stdout.write(self.style.ERROR(f"{label}: missing"))
+                    continue
+                for version in found:
+                    status = version_status(
+                        version.valid_until, today, options["days"]
+                    )
+                    counts[status] += 1
+                    line = (
+                        f"{label}: version {version.version_date}, valid "
+                        f"until {version.valid_until or 'further notice'}, "
+                        f"{version.articles} articles: {status}"
+                    )
+                    if status == "expired":
+                        problems.append(line)
+                        self.stdout.write(self.style.ERROR(line))
+                    elif status == "expiring":
+                        self.stdout.write(self.style.WARNING(line))
+                    elif options["verbosity"] > 1:
+                        self.stdout.write(line)
+        summary = ", ".join(
+            f"{counts[name]} {name}"
+            for name in ("current", "expiring", "expired", "missing")
+        )
+        self.stdout.write(f"Statute index '{alias}': {summary}.")
+        if problems:
+            raise CommandError(
+                f"{len(problems)} act version(s) expired or missing; run "
+                "`manage.py import_fedlex`:\n" + "\n".join(problems)
+            )

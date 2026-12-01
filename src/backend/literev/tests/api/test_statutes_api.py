@@ -8,7 +8,9 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.urls import reverse
+from elastic_transport import ApiResponseMeta, HttpHeaders
 from elasticsearch import ConnectionError as ESConnectionError
+from elasticsearch import NotFoundError
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -28,6 +30,7 @@ def _document(
         "article": article,
         "article_sort": int(article.rstrip("abcdefghijklmnopqrstuvwxyz")),
         "heading": heading,
+        "heading_full": f"Indemnités / {heading}",
         "text": text,
         "paragraphs": [
             {
@@ -37,8 +40,12 @@ def _document(
             }
         ],
         "section_path": ["Titre 10 Frais de procédure"],
-        "url": f"https://www.fedlex.admin.ch/eli/cc/2010/267/{lang}#art_{article}",
+        "url": (
+            f"https://www.fedlex.admin.ch/eli/cc/2010/267/{lang}"
+            f"?version=20250401#art_{article}"
+        ),
         "version_date": "2025-04-01",
+        "valid_until": "2026-12-31",
     }
 
 
@@ -50,8 +57,11 @@ DOCUMENTS = [
 
 
 class FakeElasticsearch:
+    """Answers like Elasticsearch 8, including for a missing index."""
+
     def __init__(self) -> None:
         self.indices_used: list[str] = []
+        self.index_exists = True
         self.docs = {
             article_doc_id(doc["sr"], doc["lang"], doc["article"]): doc
             for doc in DOCUMENTS
@@ -60,17 +70,41 @@ class FakeElasticsearch:
     def search(self, *, index: str, **body: Any) -> dict[str, Any]:
         # Only reached for abbreviations outside the catalogue (LPAC).
         self.indices_used.append(index)
+        if not self.index_exists:
+            raise NotFoundError(
+                "index_not_found_exception",
+                ApiResponseMeta(404, "1.1", HttpHeaders(), 0.0, None),  # type: ignore[arg-type]
+                {"error": {"type": "index_not_found_exception"}},
+            )
         return {"hits": {"hits": []}}
 
     def mget(self, *, index: str, ids: list[str]) -> dict[str, Any]:
         self.indices_used.append(index)
+        if not self.index_exists:
+            # mget on a missing index is a 200 with an error per document.
+            return {
+                "docs": [
+                    {
+                        "_index": index,
+                        "_id": i,
+                        "error": {
+                            "type": "index_not_found_exception",
+                            "reason": f"no such index [{index}]",
+                        },
+                    }
+                    for i in ids
+                ]
+            }
         return {
             "docs": [
                 {
+                    "_index": index,
                     "_id": i,
-                    "found": i in self.docs,
-                    "_source": self.docs.get(i),
+                    "found": True,
+                    "_source": self.docs[i],
                 }
+                if i in self.docs
+                else {"_index": index, "_id": i, "found": False}
                 for i in ids
             ]
         }
@@ -118,6 +152,8 @@ class StatuteArticleApiTests(APITestCase):
                 "text",
                 "url",
                 "version_date",
+                "valid_until",
+                "section_path",
                 "paragraphs",
             },
         )
@@ -127,7 +163,12 @@ class StatuteArticleApiTests(APITestCase):
         self.assertEqual(payload["heading"], "Prétentions")
         self.assertEqual(
             payload["url"],
-            "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_429",
+            "https://www.fedlex.admin.ch/eli/cc/2010/267/fr"
+            "?version=20250401#art_429",
+        )
+        self.assertEqual(payload["valid_until"], "2026-12-31")
+        self.assertEqual(
+            payload["section_path"], ["Titre 10 Frais de procédure"]
         )
         self.assertEqual(
             payload["paragraphs"],
@@ -165,6 +206,22 @@ class StatuteArticleApiTests(APITestCase):
             response = self._get(act, article, lang="fr")
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_acts_with_a_slash_are_json_404(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        for act in ("LPA/GE", "Cst./GE", "CPP/GE"):
+            response = self.client.get(f"/api/project/statutes/{act}/12/")
+            self.assertEqual(
+                response.status_code, status.HTTP_404_NOT_FOUND, act
+            )
+            self.assertEqual(response["Content-Type"], "application/json")
+            self.assertEqual(
+                response.json(), {"detail": "Statute article not found."}
+            )
+        self.assertEqual(
+            reverse("api-statute-article", args=["LPA/GE", "12"]),
+            "/api/project/statutes/LPA/GE/12/",
+        )
+
     def test_unsupported_language_is_400(self) -> None:
         self.client.force_authenticate(user=self.user)
         response = self._get("CPP", "429", lang="en")
@@ -179,6 +236,19 @@ class StatuteArticleApiTests(APITestCase):
         self.assertEqual(
             response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
         )
+
+    def test_missing_index_is_503(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        self.es.index_exists = False
+        for act in ("CPP", "LPAC"):
+            response = self._get(act, "429")
+            self.assertEqual(
+                response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE, act
+            )
+            self.assertEqual(
+                response.json(),
+                {"detail": "The statute index is unavailable."},
+            )
 
     @override_settings(FEDLEX_INDEX="statutes_test")
     def test_reads_the_configured_index(self) -> None:

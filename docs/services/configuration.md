@@ -119,9 +119,9 @@ Section RAG retrieval from the Elasticsearch `<source>_sections` indexes; see
 Statute index built by `manage.py import_fedlex`; see
 [statutes.md](../statutes.md).
 
-| Variable       | Default           | Description                                                                    |
-| -------------- | ----------------- | ------------------------------------------------------------------------------ |
-| `FEDLEX_INDEX` | `fedlex_articles` | Elasticsearch index with one document per federal statute article and language |
+| Variable       | Default           | Description                                                                                                                               |
+| -------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `FEDLEX_INDEX` | `fedlex_articles` | Elasticsearch alias of the index with one document per federal statute article and language (the documents live in `<alias>-<timestamp>`) |
 
 ### Response Cache
 

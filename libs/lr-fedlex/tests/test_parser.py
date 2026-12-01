@@ -271,6 +271,102 @@ def test_mislabelled_and_nested_articles_in_the_italian_ldip() -> None:
         "art_180_a (embedded art. 180b)",
         "art_185_a (embedded art. 185a)",
     )
+    # The container notes belong to the nested articles; the empty
+    # marginal levels just before carry the hosts' own notes.
+    assert articles["180"].heading == "Motivi"
+    assert articles["180a"].heading == "Procedura"
+    assert articles["185"].heading == "Ulteriore collaborazione del giudice"
+
+
+# --- Reproductions from the review against the official HTML rendering -----
+
+
+def test_text_after_a_list_stays_after_its_items() -> None:
+    article = _by_article(_act("cedh_fr_art37.xml"))["37"]
+    first = article.paragraphs[0]
+    assert [label for label, _ in first.letters] == ["a", "b", "c", ""]
+    assert first.letters[-1][1].startswith("Toutefois, la Cour poursuit")
+    text = article.text
+    assert text.index("c. que, pour tout autre motif") < text.index(
+        "Toutefois, la Cour poursuit"
+    )
+    offence = _by_article(_act("cp_it_sample.xml"))["264"]
+    assert offence.text.index("d. trasferisce") < offence.text.index(
+        "è punito con una pena detentiva a vita"
+    )
+
+
+def test_unnumbered_subdivisions_continue_the_paragraph() -> None:
+    article = _by_article(_act("lp_fr_219.xml"))["219"]
+    assert [p.number for p in article.paragraphs] == ["1", "2", "3", "4", "5"]
+    assert article.paragraphs[1].text.startswith(
+        "Lorsqu\u2019une créance est garantie"
+    )
+    fourth = article.paragraphs[3]
+    entries = [text for label, text in fourth.letters if not label]
+    assert entries[0] == "Première classe"
+    assert "Deuxième classe" in entries
+    assert entries[-2:] == ["Troisième classe", "Toutes les autres créances."]
+    assert [label for label, _ in article.paragraphs[4].letters] == [
+        "1",
+        "2",
+        "3",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "article", "heading"),
+    [
+        # Marginal note on a <title fedlex:role="marginal">.
+        ("cc_fr_861.xml", "861", "Titre de gage"),
+        ("cc_de_861.xml", "861", "Pfandtitel"),
+        ("co_de_784.xml", "784", "Urkunde"),
+        # First word(s) of the note in <num>.
+        ("cp_it_sample.xml", "126", "Vie di fatto"),
+        ("cp_de_242.xml", "242", "In Umlaufsetzen falschen Geldes"),
+        ("cc_it_948.xml", "948", "Libro giornale, documenti"),
+    ],
+)
+def test_marginal_notes(name: str, article: str, heading: str) -> None:
+    assert _by_article(_act(name))[article].heading == heading
+
+
+def test_heading_full_joins_the_marginal_notes() -> None:
+    articles = _by_article(_act("cp_fr_sample.xml"))
+    assert articles["111"].notes == ("Homicide", "Meurtre")
+    assert articles["111"].heading_full == "Homicide / Meurtre"
+    assert articles["48"].heading_full == (
+        "Atténuation de la peine / Circonstances atténuantes"
+    )
+    cpp = _by_article(_act("cpp_fr_title10.xml"))["429"]
+    assert cpp.heading_full == "Prétentions"
+
+
+def test_repealed_groups_and_editorial_marks_are_dropped() -> None:
+    # "2 a …": a repealed paragraph 2a.
+    assert [
+        p.number for p in _by_article(_act("lstup_fr_9.xml"))["9"].paragraphs
+    ] == [
+        "1",
+        "2",
+        "4",
+        "5",
+    ]
+    # "2bis und 2ter …", "4 und 5bis …".
+    avig = _by_article(_act("avig_de_13.xml"))
+    assert [p.number for p in avig["13"].paragraphs] == ["1", "2", "4", "5"]
+    assert [p.number for p in avig["14"].paragraphs] == ["1", "2", "3"]
+    # The Constitution's "*" (transitional provision in art. 197).
+    cst = _by_article(_act("cst_fr_sample.xml"))
+    assert cst["62"].heading == "Instruction publique"
+    assert "*" not in cst["118"].text
+
+
+def test_label_written_inside_the_item_text() -> None:
+    article = _by_article(_act("cpc_fr_250.xml"))["250"]
+    companies = dict(article.paragraphs[0].letters)["c"]
+    assert "14. réinscription au registre du commerce" in companies
+    assert "14.réinscription" not in article.text
 
 
 @pytest.mark.parametrize(

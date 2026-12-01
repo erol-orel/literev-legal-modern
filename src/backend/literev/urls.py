@@ -1,5 +1,5 @@
 from django.http import HttpResponse
-from django.urls import URLPattern, URLResolver, include, path
+from django.urls import URLPattern, URLResolver, include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from literev.api import project_lists as project_lists_api
@@ -180,8 +180,9 @@ api_urlpatterns: list[URL] = [
         project_lists_api.HistoricalProjectsDeleteAllAPIView.as_view(),
         name="api-historical-delete-all",
     ),
-    path(
-        "statutes/<str:act>/<str:article>/",
+    # The act may contain a slash ("LPA/GE"): it then gets a JSON 404.
+    re_path(
+        r"^statutes/(?P<act>.+)/(?P<article>[^/]+)/$",
         statutes_api.StatuteArticleAPIView.as_view(),
         name="api-statute-article",
     ),

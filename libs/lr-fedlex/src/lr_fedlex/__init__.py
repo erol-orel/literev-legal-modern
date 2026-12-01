@@ -9,7 +9,10 @@
 * :mod:`lr_fedlex.parser` - split an act into articles and paragraphs.
 * :mod:`lr_fedlex.index` / :mod:`lr_fedlex.store` - the ``fedlex_articles``
   Elasticsearch index and the ``StatutePort`` implementation over it.
+* :mod:`lr_fedlex.htmlcheck` - repair words the XML glued together using
+  the HTML manifestation of the same version.
 * :mod:`lr_fedlex.importer` - download, parse and build index documents.
+* :mod:`lr_fedlex.status` - indexed versions that expired or will expire.
 """
 
 from .articles import (
@@ -27,13 +30,18 @@ from .client import (
     build_versions_query,
     select_current,
 )
+from .htmlcheck import html_article_words, repair_articles
 from .importer import ActImport, import_act, resolve_acts
 from .index import (
     INDEX_NAME,
+    MAPPING_VERSION,
+    SYNONYMS,
     article_doc_id,
     article_document,
     index_mapping,
     iter_bulk_actions,
+    mapping_version,
+    stale_delete_refusal,
     stale_documents_query,
     statute_from_source,
 )
@@ -50,14 +58,22 @@ from .references import (
     format_reference,
     parse_reference,
 )
-from .store import ElasticsearchStatuteStore, language_preference
+from .status import IndexedVersion, indexed_versions, version_status
+from .store import (
+    ElasticsearchStatuteStore,
+    StatuteIndexError,
+    language_preference,
+    search_body,
+)
 
 __all__ = [
     "CATALOGUE",
     "FINAL_TITLE",
     "INDEX_NAME",
     "LANGUAGES",
+    "MAPPING_VERSION",
     "SPARQL_URL",
+    "SYNONYMS",
     "ActImport",
     "ElasticsearchStatuteStore",
     "FedlexAct",
@@ -65,8 +81,10 @@ __all__ = [
     "FedlexError",
     "FedlexManifestation",
     "FedlexParseError",
+    "IndexedVersion",
     "ParsedAct",
     "ParsedArticle",
+    "StatuteIndexError",
     "StatuteReference",
     "article_doc_id",
     "article_document",
@@ -77,15 +95,22 @@ __all__ = [
     "extract_references",
     "find_act",
     "format_reference",
+    "html_article_words",
     "import_act",
     "index_mapping",
+    "indexed_versions",
     "iter_bulk_actions",
     "language_preference",
+    "mapping_version",
     "normalize_article",
     "parse_act",
     "parse_reference",
+    "repair_articles",
     "resolve_acts",
+    "search_body",
     "select_current",
+    "stale_delete_refusal",
     "stale_documents_query",
     "statute_from_source",
+    "version_status",
 ]

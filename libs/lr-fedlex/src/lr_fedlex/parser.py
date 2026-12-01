@@ -37,7 +37,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET  # nosec B405 - official Fedlex XML
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from lr_contracts import StatuteParagraph
 
@@ -60,13 +60,34 @@ AKN_NS = "http://docs.oasis-open.org/legaldocml/ns/akn/3.0"
 _NS = f"{{{AKN_NS}}}"
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
-# "…", "Abrogé", "Aufgehoben", "Abrogati", optionally after the number of a
-# repealed group ("4 und <sup>5</sup> …" reads "5 …"), or nothing at all.
-_REPEALED_RE = re.compile(
-    r"^(?:(?:\d+[a-z]*\s*)?"
-    r"(?:…|\.\.\.|abrog(?:é|ée|és|ées|ato|ata|ati|ate)|aufgehoben)\.?)?$",
+_LATIN = "|".join(sorted((*LATIN_SUFFIXES, "nonies"), key=len, reverse=True))
+# Repealed text: "…", "Abrogé", "Aufgehoben", "Abrogati", possibly around
+# the numbers of a repealed group ("4 und <sup>5</sup> …" reads "5 …",
+# "und 2ter …", "a …", "… ."), or nothing at all.
+_REPEALED_MARK_RE = re.compile(
+    r"…|\.\.\.|\babrog(?:é|ée|és|ées|ato|ata|ati|ate)\b|\baufgehoben\b",
     re.IGNORECASE,
 )
+# What may surround the mark: numbers of the group, connectors, punctuation.
+_REPEALED_TOKEN_RE = re.compile(
+    rf"(?:\d+[a-z]*|[a-z]{{1,2}}|{_LATIN}|und|et|e|à)?[-\u2013.,;:]*",
+    re.IGNORECASE,
+)
+# A list label written at the start of an unlabelled item ("14.Text").
+_INLINE_LABEL_RE = re.compile(
+    rf"^(\d{{1,3}}[a-z]?(?:{_LATIN})?|[a-z](?:{_LATIN})?)\.\s*(?=\S)"
+)
+# Editorial asterisk Fedlex appends to some Constitution headings and items.
+_EDITORIAL_STAR_RE = re.compile(r"\s*\*+(?=\s|$)")
+# The enumerator at the start of a marginal note's <num> ("2.", "I.bis",
+# "Asexies.", "d."); words after it belong to the note ("2. Titre").
+_ENUMERATOR_RE = re.compile(
+    rf"^\s*(?:"
+    rf"(?:[A-Z]{{1,4}}|[a-z]{{1,2}}|\d+)[a-z]?(?:\.?\s*(?:{_LATIN}))?\."
+    rf"|(?:[A-Z]{{1,4}}|\d+)(?:\.?\s*(?:{_LATIN}))?"
+    rf")(?=\s|$)"
+)
+_FEDLEX_ROLE = "{http://fedlex.admin.ch/}role"
 # A label made of a number or letters ("1", "a", "abis", "iv"), rendered
 # "a. text"; longer labels ("für Witwen und Witwer:") are rendered as is.
 _SHORT_LABEL_RE = re.compile(r"^(?:\d+[a-z]*|[a-z]{1,4})$", re.IGNORECASE)
@@ -78,7 +99,6 @@ _LIST_CONNECTOR_RE = re.compile(r"\s(?:et|und|e)\s", re.IGNORECASE)
 _SUPPLEMENT_RE = re.compile(r"^disp_u\d+$")
 _SPACE_RE = re.compile(r"\s+")
 _SUBDIVISION_NUM_RE = re.compile(r"^\s*(\d+[a-z]*)\s*\.\s*")
-_LATIN = "|".join(sorted((*LATIN_SUFFIXES, "nonies"), key=len, reverse=True))
 _EMBEDDED_HEADER_RE = re.compile(
     rf"^Art\.?\s*(\d+[a-z]?(?:{_LATIN})?)$", re.IGNORECASE
 )
@@ -101,7 +121,8 @@ class ParsedArticle:
 
     ``article`` is the canonical designation (``429``, ``55a``, ``269bis``,
     ``1 Tit. fin.``) and ``eid`` the Fedlex element id, which is the article
-    anchor on www.fedlex.admin.ch.
+    anchor on www.fedlex.admin.ch. ``notes`` are the marginal notes of the
+    containers above the article (outermost first).
     """
 
     article: str
@@ -109,6 +130,16 @@ class ParsedArticle:
     heading: str
     paragraphs: tuple[StatuteParagraph, ...]
     section_path: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+
+    @property
+    def heading_full(self) -> str:
+        """Marginal notes above the article and its heading, outermost first
+        (CP art. 111: "Homicide. / Meurtre")."""
+        parts = [note for note in self.notes if note]
+        if self.heading and (not parts or parts[-1] != self.heading):
+            parts.append(self.heading)
+        return " / ".join(parts)
 
     @property
     def text(self) -> str:
@@ -199,7 +230,19 @@ def _text(element: ET.Element | None) -> str:
 
 
 def _is_repealed(text: str) -> bool:
-    return bool(_REPEALED_RE.match(text.strip()))
+    stripped = text.strip()
+    if not stripped:
+        return True
+    if not _REPEALED_MARK_RE.search(stripped):
+        return False
+    rest = _REPEALED_MARK_RE.sub(" ", stripped).split()
+    return len(rest) <= 6 and all(
+        _REPEALED_TOKEN_RE.fullmatch(token) for token in rest
+    )
+
+
+def _unstar(text: str) -> str:
+    return _EDITORIAL_STAR_RE.sub("", text).strip()
 
 
 def _label(num: ET.Element | None) -> str:
@@ -209,6 +252,32 @@ def _label(num: ET.Element | None) -> str:
     if enclosed is not None:
         return enclosed.group(1)
     return text.rstrip(" .)").strip()
+
+
+def _item(item: ET.Element, siblings_labelled: bool) -> tuple[str, str] | None:
+    """``(label, text)`` of a list item, ``None`` when it is repealed.
+
+    An unlabelled item whose text starts with a label ("14.Text") gets that
+    label when the other items of its list are labelled.
+    """
+    num = item.find(f"{_NS}num")
+    label = _label(num)
+    text = _unstar(_item_text(item))
+    if not label and num is not None and siblings_labelled:
+        inline = _INLINE_LABEL_RE.match(text)
+        if inline is not None:
+            label, text = inline.group(1), text[inline.end() :]
+    if not text or _is_repealed(text):
+        return None
+    return label, text
+
+
+def _labelled(block: ET.Element) -> bool:
+    return any(
+        _label(item.find(f"{_NS}num"))
+        for item in block
+        if _local(item.tag) == "item"
+    )
 
 
 def _item_text(item: ET.Element) -> str:
@@ -227,13 +296,12 @@ def _item_text(item: ET.Element) -> str:
 
 def _inline_list(block: ET.Element) -> str:
     parts: list[str] = []
+    labelled = _labelled(block)
     for child in block:
-        name = _local(child.tag)
-        if name == "item":
-            text = _item_text(child)
-            if text and not _is_repealed(text):
-                label = _label(child.find(f"{_NS}num"))
-                parts.append(render_item(label, text))
+        if _local(child.tag) == "item":
+            item = _item(child, labelled)
+            if item is not None:
+                parts.append(render_item(*item))
         else:
             parts.append(_text(child))
     return _clean(" ".join(part for part in parts if part))
@@ -242,23 +310,40 @@ def _inline_list(block: ET.Element) -> str:
 def _content_parts(
     content: ET.Element,
 ) -> tuple[str, tuple[tuple[str, str], ...]]:
-    """Split paragraph content into its own text and its list items."""
+    """Split paragraph content into its own text and its list items.
+
+    Text before the first list item is the paragraph's text; text that
+    follows a list (CEDH art. 37 al. 1 "Toutefois, ...", the penalty of an
+    Italian CP offence) becomes an unlabelled entry after the items, so
+    the document order is kept.
+    """
     texts: list[str] = []
     letters: list[tuple[str, str]] = []
+
+    def add_text(value: str) -> None:
+        value = _unstar(_clean(value))
+        if not value or (letters and _is_repealed(value)):
+            return
+        if letters:
+            letters.append(("", value))
+        else:
+            texts.append(value)
+
+    if content.text:
+        add_text(content.text)
     for child in content:
         if _local(child.tag) != "blockList":
-            texts.append(_text(child))
+            add_text(_text(child))
             continue
+        labelled = _labelled(child)
         for part in child:
             if _local(part.tag) == "item":
-                text = _item_text(part)
-                if text and not _is_repealed(text):
-                    letters.append((_label(part.find(f"{_NS}num")), text))
+                item = _item(part, labelled)
+                if item is not None:
+                    letters.append(item)
             else:
-                texts.append(_text(part))
-    if content.text and content.text.strip():
-        texts.insert(0, content.text)
-    return _clean(" ".join(t for t in texts if t)), tuple(letters)
+                add_text(_text(part))
+    return _clean(" ".join(texts)), tuple(letters)
 
 
 def _sup_numbered(content: ET.Element) -> list[tuple[str, ET.Element]] | None:
@@ -344,8 +429,50 @@ def _paragraph_repealed(paragraph: StatuteParagraph) -> bool:
     return not paragraph.letters and _is_repealed(paragraph.text)
 
 
+def _append_entry(paragraphs: list[StatuteParagraph], text: str) -> None:
+    """Add ``text`` as an unlabelled entry of the last paragraph."""
+    if not text or _is_repealed(text):
+        return
+    if not paragraphs:
+        paragraphs.append(StatuteParagraph(number="", text=text))
+        return
+    last = paragraphs[-1]
+    paragraphs[-1] = replace(last, letters=(*last.letters, ("", text)))
+
+
+def _flatten_subdivision(
+    subdivision: ET.Element, paragraphs: list[StatuteParagraph]
+) -> None:
+    """Merge an unnumbered subdivision into the article's paragraphs.
+
+    LP art. 219 groups claims into "Première classe" ... "Troisième classe"
+    inside al. 4: numbered paragraphs stay paragraphs, while the class
+    headings and unnumbered paragraphs continue the preceding paragraph as
+    unlabelled entries, in document order.
+    """
+    _append_entry(paragraphs, _text(subdivision.find(f"{_NS}heading")))
+    for child in subdivision:
+        if _local(child.tag) != "paragraph":
+            continue
+        for paragraph in _paragraphs(child):
+            if paragraph.number or not paragraphs:
+                paragraphs.append(paragraph)
+                continue
+            _append_entry(paragraphs, paragraph.text)
+            last = paragraphs[-1]
+            paragraphs[-1] = replace(
+                last, letters=(*last.letters, *paragraph.letters)
+            )
+
+
 def _article_paragraphs(article: ET.Element) -> list[StatuteParagraph]:
     paragraphs: list[StatuteParagraph] = []
+    subdivisions = [c for c in article if _local(c.tag) == "subdivision"]
+    # Cst. art. 196/197: numbered transitional provisions ("2. ...").
+    numbered = any(
+        _SUBDIVISION_NUM_RE.match(_text(sub.find(f"{_NS}heading")))
+        for sub in subdivisions
+    )
     subdivision_count = 0
     for child in article:
         name = _local(child.tag)
@@ -353,9 +480,11 @@ def _article_paragraphs(article: ET.Element) -> list[StatuteParagraph]:
             continue
         if name == "paragraph":
             paragraphs.extend(_paragraphs(child))
-        elif name == "subdivision":
+        elif name == "subdivision" and numbered:
             subdivision_count += 1
             paragraphs.append(_subdivision_paragraph(child, subdivision_count))
+        elif name == "subdivision":
+            _flatten_subdivision(child, paragraphs)
         elif name == "content":
             inner = [p for p in child if _local(p.tag) == "paragraph"]
             if inner:
@@ -367,7 +496,11 @@ def _article_paragraphs(article: ET.Element) -> list[StatuteParagraph]:
             text = _text(child)
             if text:
                 paragraphs.append(StatuteParagraph(number="", text=text))
-    return [p for p in paragraphs if not _paragraph_repealed(p)]
+    return [
+        replace(p, text=_unstar(p.text))
+        for p in paragraphs
+        if not _paragraph_repealed(p)
+    ]
 
 
 def _eid_designations(eid: str) -> list[str]:
@@ -444,24 +577,48 @@ def _cut_embedded_article(article: ET.Element) -> list[str]:
     return []
 
 
+def _marginal_note(container: ET.Element) -> str:
+    """Marginal note of a container: its heading, after any word that the
+    file put in ``<num>`` ("2. Titre" + "de gage" -> "Titre de gage")."""
+    num = _text(container.find(f"{_NS}num"))
+    heading = _text(container.find(f"{_NS}heading"))
+    enumerator = _ENUMERATOR_RE.match(num)
+    words = num[enumerator.end() :] if enumerator else num
+    return _unstar(_clean(f"{words} {heading}"))
+
+
+def _carries_note(container: ET.Element) -> bool:
+    return (
+        _local(container.tag) == "level"
+        or container.get(_FEDLEX_ROLE) == "marginal"
+    )
+
+
 @dataclass
 class _Walker:
     articles: list[ParsedArticle] = field(default_factory=list)
     repealed: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     seen: set[str] = field(default_factory=set)
+    # Note of the last empty marginal container (usually a group title).
+    # Used only for an article that has the next article nested in it: the
+    # Italian LDIP leaves "b. Procedura" empty and puts art. 180a (with
+    # art. 180b nested) in the next level, "3. Destituzione".
+    pending_note: str = ""
 
     def walk(
         self,
         element: ET.Element,
         path: tuple[str, ...],
-        level_heading: str,
+        notes: tuple[str, ...],
         suffix: str,
     ) -> None:
+        first = True
         for child in element:
             name = _local(child.tag)
             if name == "article":
-                self.article(child, path, level_heading, suffix)
+                self.article(child, path, notes, suffix, first=first)
+                first = False
                 continue
             if name in ("num", "heading", "subheading", "intro", "wrapUp"):
                 continue
@@ -474,30 +631,48 @@ class _Walker:
                 else:
                     self.skipped.append(eid)
                     continue
-            label = _clean(f"{_text(child.find(f'{_NS}num'))} {heading}")
+            child_notes = notes
+            if _carries_note(child):
+                own_note = _marginal_note(child)
+                if child.find(f".//{_NS}article") is None:
+                    if own_note:
+                        self.pending_note = own_note
+                    continue
+                if own_note:
+                    child_notes = (*notes, own_note)
+            label = _unstar(
+                _clean(f"{_text(child.find(f'{_NS}num'))} {heading}")
+            )
             child_path = (*path, label) if label else path
-            child_level = level_heading
-            if name == "level" and heading:
-                child_level = heading
-            self.walk(child, child_path, child_level, child_suffix)
+            self.walk(child, child_path, child_notes, child_suffix)
 
     def article(
         self,
         element: ET.Element,
         path: tuple[str, ...],
-        level_heading: str,
+        notes: tuple[str, ...],
         suffix: str,
+        *,
+        first: bool,
     ) -> None:
+        pending, self.pending_note = self.pending_note, ""
         designations = _designations(element)
         if not designations:
             return
         if suffix:
             designations = [f"{value} {suffix}" for value in designations]
-        heading = _text(element.find(f"{_NS}heading")) or level_heading
-        for embedded in _cut_embedded_article(element):
+        embedded = _cut_embedded_article(element)
+        for designation in embedded:
             self.skipped.append(
-                f"{element.get('eId', '')} (embedded art. {embedded})"
+                f"{element.get('eId', '')} (embedded art. {designation})"
             )
+        heading = _unstar(_text(element.find(f"{_NS}heading")))
+        if not heading:
+            # When the file nests the next article inside this one, its
+            # container note belongs to the nested article; the note of the
+            # empty container just before is this article's own.
+            note = notes[-1] if notes else ""
+            heading = pending if embedded and pending and first else note
         paragraphs = tuple(_article_paragraphs(element))
         if not paragraphs:
             self.repealed.extend(designations)
@@ -515,6 +690,7 @@ class _Walker:
                     heading=heading,
                     paragraphs=paragraphs,
                     section_path=path,
+                    notes=notes,
                 )
             )
 
@@ -559,7 +735,7 @@ def parse_act(document: bytes | str) -> ParsedAct:
         raise FedlexParseError("Akoma Ntoso document without <body>")
     sr, lang, version_date, title, abbreviation = _meta(root)
     walker = _Walker()
-    walker.walk(body, (), "", "")
+    walker.walk(body, (), (), "")
     return ParsedAct(
         sr=sr,
         lang=lang,

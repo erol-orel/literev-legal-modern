@@ -2,11 +2,17 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from lr_fedlex import (
     INDEX_NAME,
+    MAPPING_VERSION,
+    SYNONYMS,
     article_doc_id,
     index_mapping,
     iter_bulk_actions,
+    mapping_version,
+    stale_delete_refusal,
     stale_documents_query,
     statute_from_source,
 )
@@ -20,11 +26,13 @@ CONTRACT_FIELDS = {
     "article": "keyword",
     "article_sort": "integer",
     "heading": "text",
+    "heading_full": "text",
     "text": "text",
     "paragraphs": "object",
     "section_path": "text",
     "url": "keyword",
     "version_date": "keyword",
+    "valid_until": "keyword",
 }
 
 
@@ -35,8 +43,23 @@ def test_mapping_matches_the_contract() -> None:
         CONTRACT_FIELDS
     )
     assert mapping["mappings"]["dynamic"] == "strict"
-    assert properties["text"]["fields"]["fr"]["analyzer"] == "french"
-    assert properties["heading"]["fields"]["de"]["analyzer"] == "german"
+    assert mapping_version(mapping["mappings"]) == MAPPING_VERSION
+    assert mapping_version({}) == 0
+    text_fr = properties["text"]["fields"]["fr"]
+    assert (text_fr["analyzer"], text_fr["search_analyzer"]) == (
+        "fr_text",
+        "fr_search",
+    )
+    analysis = mapping["settings"]["analysis"]
+    # Synonyms only at search time, before stop words and stemming.
+    assert "fr_synonyms" not in analysis["analyzer"]["fr_text"]["filter"]
+    search_filters = analysis["analyzer"]["de_search"]["filter"]
+    assert search_filters.index("de_synonyms") < search_filters.index(
+        "de_stemmer"
+    )
+    assert analysis["filter"]["it_synonyms"]["synonyms"] == list(
+        SYNONYMS["it"]
+    )
     assert properties["act_abbrs"]["normalizer"] == "abbreviation"
     assert "abbreviation" in mapping["settings"]["analysis"]["normalizer"]
     assert INDEX_NAME == "fedlex_articles"
@@ -65,14 +88,17 @@ def test_document_content(statute_documents: list[dict[str, Any]]) -> None:
     assert document["act_title"] == "Schweizerische Strafprozessordnung"
     assert document["article_sort"] == 429
     assert document["url"] == (
-        "https://www.fedlex.admin.ch/eli/cc/2010/267/de#art_429"
+        "https://www.fedlex.admin.ch/eli/cc/2010/267/de"
+        "?version=20250401#art_429"
     )
     assert document["version_date"] == "2025-04-01"
+    assert document["valid_until"] == ""
+    assert document["heading_full"] == "Ansprüche"
     assert document["paragraphs"][0]["letters"][2][0] == "c"
     lettered = next(
         doc for doc in statute_documents if doc["article"] == "55a"
     )
-    assert lettered["url"].endswith("/fr#art_55_a")
+    assert lettered["url"].endswith("/fr?version=20250401#art_55_a")
     assert lettered["article_sort"] == 55
 
 
@@ -103,6 +129,38 @@ def test_stale_documents_query() -> None:
     assert "must_not" not in stale_documents_query("312.0", "fr", [])["bool"]
 
 
+@pytest.mark.parametrize(
+    ("indexed", "stale", "indexed_version", "new_version", "refused"),
+    [
+        (478, 0, "2025-04-01", "2025-04-01", ""),
+        (478, 2, "2025-04-01", "2027-01-01", ""),
+        (40, 2, "2025-01-01", "2025-01-01", ""),
+        (478, 23, "2025-04-01", "2027-01-01", ""),
+        (478, 24, "2025-04-01", "2027-01-01", "would remove 24 of 478"),
+        (40, 30, "2025-01-01", "2025-01-01", "would remove 30 of 40"),
+        (478, 0, "2025-04-01", "2024-07-01", "older than the indexed"),
+        (0, 0, "", "2025-04-01", ""),
+    ],
+)
+def test_stale_delete_refusal(
+    indexed: int,
+    stale: int,
+    indexed_version: str,
+    new_version: str,
+    refused: str,
+) -> None:
+    reason = stale_delete_refusal(
+        indexed=indexed,
+        stale=stale,
+        indexed_version=indexed_version,
+        new_version=new_version,
+    )
+    if refused:
+        assert refused in reason
+    else:
+        assert reason == ""
+
+
 def test_statute_from_source_round_trip(
     statute_documents: list[dict[str, Any]],
 ) -> None:
@@ -120,6 +178,7 @@ def test_statute_from_source_round_trip(
     assert [p.number for p in article.paragraphs] == ["1", "2", "3", "4", "5"]
     assert article.paragraphs[0].letters[0][0] == "a"
     assert isinstance(article.paragraphs[0].letters, tuple)
+    assert article.section_path == ("Titre I Droits et libertés",)
 
 
 def test_statute_from_source_tolerates_partial_documents() -> None:

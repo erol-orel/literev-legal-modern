@@ -361,9 +361,11 @@ groups:
       import-fedlex:
         help: |
           Import federal acts (current consolidated versions) from Fedlex into
-          the statute index (FEDLEX_INDEX, default fedlex_articles): one
+          the statute index (FEDLEX_INDEX alias, default fedlex_articles): one
           document per article and language. Idempotent; articles removed
-          from the current version are deleted. See docs/statutes.md.
+          from the current version are deleted. --recreate true rebuilds the
+          whole catalogue into a new index and swaps the alias at the end.
+          See docs/statutes.md.
           e.g. makim django.import-fedlex --acts CPP,CEDH --languages fr
         env-file: .env
         args:
@@ -379,6 +381,10 @@ groups:
             help: Download and parse only, write nothing (true or false).
             type: string
             default: "false"
+          recreate:
+            help: Rebuild the whole catalogue into a new index (true or false; not with --acts).
+            type: string
+            default: "false"
         run: |
           CMD="python manage.py import_fedlex --languages ${{ args.languages }}"
           if [[ -n "${{ args.acts }}" ]]; then
@@ -386,6 +392,9 @@ groups:
           fi
           if [[ "${{ args.dry_run }}" == "true" ]]; then
             CMD="$CMD --dry-run"
+          fi
+          if [[ "${{ args.recreate }}" == "true" ]]; then
+            CMD="$CMD --recreate"
           fi
 
           if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
@@ -395,6 +404,32 @@ groups:
             $CMD
           fi
           echo "[II] Fedlex import done."
+
+      fedlex-status:
+        help: |
+          List the indexed statute versions that expired or expire within
+          --days; fails when one expired or an act is missing, so it can run
+          from cron to decide when to re-run django.import-fedlex.
+          e.g. makim django.fedlex-status --days 60
+        env-file: .env
+        args:
+          days:
+            help: Warn about versions ending within this many days.
+            type: string
+            default: "30"
+          languages:
+            help: Comma-separated languages among fr, de, it.
+            type: string
+            default: "fr,de,it"
+        run: |
+          CMD="python manage.py fedlex_status --days ${{ args.days }} --languages ${{ args.languages }}"
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            $CMD
+          fi
 
       fetch-documents:
         help: Run the optimization of the documents

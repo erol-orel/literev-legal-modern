@@ -10,16 +10,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from literev.libs.statutes import get_statute_store, statute_payload
-from lr_fedlex import LANGUAGES
+from lr_fedlex import LANGUAGES, StatuteIndexError
 
 
 class StatuteArticleAPIView(APIView):
     """``GET /api/project/statutes/<act>/<article>/?lang=fr``.
 
     ``act`` is an abbreviation in any language (``CPP``, ``StPO``) or an SR
-    number; ``article`` is the article number (``429``, ``5a``). When the
-    article is not available in ``lang``, another language is returned (see
-    the ``lang`` field of the response).
+    number and may contain a slash (``LPA/GE`` answers 404 like any act
+    outside the federal catalogue); ``article`` is the article number
+    (``429``, ``5a``). When the article is not available in ``lang``,
+    another language is returned (see the ``lang`` field of the response).
+    503 when the statute index is missing or failing.
     """
 
     permission_classes = [IsAuthenticated]
@@ -33,7 +35,7 @@ class StatuteArticleAPIView(APIView):
             )
         try:
             statute = get_statute_store().get(act, article, lang=lang)
-        except (ApiError, TransportError):
+        except (ApiError, TransportError, StatuteIndexError):
             return Response(
                 {"detail": "The statute index is unavailable."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,

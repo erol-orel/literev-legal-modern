@@ -2,11 +2,20 @@
 
 One document per article and language, with the stable id
 ``{sr}:{lang}:{article}`` (``312.0:fr:429``) so a re-import overwrites in
-place. The fields are those of ``docs/legal-research.md``; ``heading``,
-``text``, ``act_title`` and ``section_path`` are analysed with the standard
-analyzer plus ``.fr`` / ``.de`` / ``.it`` sub-fields that stem in each
-language, and ``act_abbrs`` uses a normalizer that ignores case, dots,
-spaces and hyphens, so ``cst``, ``Cst.`` and ``CST`` match alike.
+place. The fields are those of ``docs/legal-research.md``, plus
+``heading_full`` (the marginal notes above the article and its heading).
+
+``heading``, ``heading_full``, ``text``, ``act_title`` and ``section_path``
+are analysed with the standard analyzer plus ``.fr`` / ``.de`` / ``.it``
+sub-fields that stem in each language (the same chains as Elasticsearch's
+``french`` / ``german`` / ``italian`` analyzers). Their search analyzers add
+a small set of legal synonyms (``détention`` / ``privation de liberté``,
+``Haft`` / ``Freiheitsentzug``, ``licenziamento`` / ``disdetta``, ...).
+``act_abbrs`` uses a normalizer that ignores case, dots, spaces and hyphens,
+so ``cst``, ``Cst.`` and ``CST`` match alike.
+
+The mapping carries ``_meta.lr_fedlex_mapping``; an index built with an
+older mapping must be rebuilt (``import_fedlex --recreate``).
 """
 
 from __future__ import annotations
@@ -21,26 +30,167 @@ from .parser import ParsedArticle
 
 __all__ = [
     "INDEX_NAME",
+    "MAPPING_VERSION",
+    "SYNONYMS",
     "article_doc_id",
     "article_document",
     "index_mapping",
     "iter_bulk_actions",
+    "mapping_version",
     "paragraphs_from_source",
+    "stale_delete_refusal",
     "stale_documents_query",
     "statute_from_source",
 ]
 
 INDEX_NAME = "fedlex_articles"
+#: Bumped whenever fields or analyzers change; see :func:`mapping_version`.
+MAPPING_VERSION = 2
 
-_LANGUAGE_ANALYZERS = {"fr": "french", "de": "german", "it": "italian"}
+#: Search-time synonyms per language (Solr format, applied after lower-case
+#: and elision, before stop words and stemming).
+SYNONYMS: dict[str, tuple[str, ...]] = {
+    "fr": (
+        "détention, privation de liberté, emprisonnement, incarcération",
+        "détention provisoire, détention préventive",
+        "licenciement, résiliation, congé",
+        "tort moral, réparation morale",
+        "responsabilité délictuelle, responsabilité aquilienne, acte illicite",
+        "délictuel, délictuelle, illicite",
+        "droit d'être entendu, droit d'être entendues",
+        "indemnité, indemnisation, dédommagement",
+    ),
+    "de": (
+        "haft, freiheitsentzug, freiheitsentziehung, inhaftierung",
+        "untersuchungshaft, u-haft",
+        "kündigung, entlassung",
+        "genugtuung, schmerzensgeld",
+        "unerlaubte handlung, delikt",
+        "rechtliches gehör, anspruch auf gehör",
+        "entschädigung, schadenersatz",
+    ),
+    "it": (
+        "detenzione, privazione della libertà, carcerazione, incarcerazione",
+        "carcerazione preventiva, detenzione preventiva",
+        "licenziamento, disdetta",
+        "torto morale, riparazione morale",
+        "atto illecito, responsabilità aquiliana",
+        "diritto di essere sentito, diritto di essere sentiti",
+        "indennità, indennizzo, risarcimento",
+    ),
+}
+
+_ELISION_ARTICLES = {
+    "fr": [
+        "l",
+        "m",
+        "t",
+        "qu",
+        "n",
+        "s",
+        "j",
+        "d",
+        "c",
+        "jusqu",
+        "quoiqu",
+        "lorsqu",
+        "puisqu",
+    ],
+    "it": [
+        "c",
+        "l",
+        "all",
+        "dall",
+        "dell",
+        "nell",
+        "sull",
+        "coll",
+        "pell",
+        "gl",
+        "agl",
+        "dagl",
+        "degl",
+        "negl",
+        "sugl",
+        "un",
+        "m",
+        "t",
+        "s",
+        "v",
+        "d",
+    ],
+}
+_STEMMERS = {"fr": "light_french", "de": "light_german", "it": "light_italian"}
+_STOP_WORDS = {"fr": "_french_", "de": "_german_", "it": "_italian_"}
+
+
+def _analysis() -> dict[str, Any]:
+    filters: dict[str, Any] = {}
+    analyzers: dict[str, Any] = {}
+    for lang in LANGUAGES:
+        before: list[str] = []
+        if lang in _ELISION_ARTICLES:
+            filters[f"{lang}_elision"] = {
+                "type": "elision",
+                "articles_case": True,
+                "articles": _ELISION_ARTICLES[lang],
+            }
+            before.append(f"{lang}_elision")
+        before.append("lowercase")
+        filters[f"{lang}_stop"] = {
+            "type": "stop",
+            "stopwords": _STOP_WORDS[lang],
+        }
+        filters[f"{lang}_stemmer"] = {
+            "type": "stemmer",
+            "language": _STEMMERS[lang],
+        }
+        filters[f"{lang}_synonyms"] = {
+            "type": "synonym_graph",
+            "synonyms": list(SYNONYMS[lang]),
+        }
+        after = [f"{lang}_stop"]
+        if lang == "de":
+            after.append("german_normalization")
+        after.append(f"{lang}_stemmer")
+        analyzers[f"{lang}_text"] = {
+            "tokenizer": "standard",
+            "filter": [*before, *after],
+        }
+        analyzers[f"{lang}_search"] = {
+            "tokenizer": "standard",
+            "filter": [*before, f"{lang}_synonyms", *after],
+        }
+    return {
+        "char_filter": {
+            "abbreviation_punctuation": {
+                "type": "pattern_replace",
+                "pattern": "[\\s.\\-'\u2019]+",
+                "replacement": "",
+            }
+        },
+        "normalizer": {
+            "abbreviation": {
+                "type": "custom",
+                "char_filter": ["abbreviation_punctuation"],
+                "filter": ["lowercase", "asciifolding"],
+            }
+        },
+        "filter": filters,
+        "analyzer": analyzers,
+    }
 
 
 def _multilingual_text() -> dict[str, Any]:
     return {
         "type": "text",
         "fields": {
-            lang: {"type": "text", "analyzer": analyzer}
-            for lang, analyzer in _LANGUAGE_ANALYZERS.items()
+            lang: {
+                "type": "text",
+                "analyzer": f"{lang}_text",
+                "search_analyzer": f"{lang}_search",
+            }
+            for lang in LANGUAGES
         },
     }
 
@@ -48,27 +198,10 @@ def _multilingual_text() -> dict[str, Any]:
 def index_mapping() -> dict[str, Any]:
     """Settings and mappings of the ``fedlex_articles`` index."""
     return {
-        "settings": {
-            "number_of_shards": 1,
-            "analysis": {
-                "char_filter": {
-                    "abbreviation_punctuation": {
-                        "type": "pattern_replace",
-                        "pattern": "[\\s.\\-'\u2019]+",
-                        "replacement": "",
-                    }
-                },
-                "normalizer": {
-                    "abbreviation": {
-                        "type": "custom",
-                        "char_filter": ["abbreviation_punctuation"],
-                        "filter": ["lowercase", "asciifolding"],
-                    }
-                },
-            },
-        },
+        "settings": {"number_of_shards": 1, "analysis": _analysis()},
         "mappings": {
             "dynamic": "strict",
+            "_meta": {"lr_fedlex_mapping": MAPPING_VERSION},
             "properties": {
                 "sr": {"type": "keyword"},
                 "act_abbr": {"type": "keyword"},
@@ -78,6 +211,7 @@ def index_mapping() -> dict[str, Any]:
                 "article": {"type": "keyword"},
                 "article_sort": {"type": "integer"},
                 "heading": _multilingual_text(),
+                "heading_full": _multilingual_text(),
                 "text": _multilingual_text(),
                 "paragraphs": {
                     "type": "object",
@@ -90,9 +224,17 @@ def index_mapping() -> dict[str, Any]:
                 "section_path": _multilingual_text(),
                 "url": {"type": "keyword", "index": False},
                 "version_date": {"type": "keyword"},
+                "valid_until": {"type": "keyword"},
             },
         },
     }
+
+
+def mapping_version(mappings: Mapping[str, Any]) -> int:
+    """``_meta.lr_fedlex_mapping`` of an index mapping (0 when absent)."""
+    meta = mappings.get("_meta") if isinstance(mappings, Mapping) else None
+    version = meta.get("lr_fedlex_mapping") if isinstance(meta, Mapping) else 0
+    return version if isinstance(version, int) else 0
 
 
 def article_doc_id(sr: str, lang: str, article: str) -> str:
@@ -106,8 +248,12 @@ def article_document(
     article: ParsedArticle,
     *,
     version_date: str,
+    valid_until: str = "",
 ) -> dict[str, Any]:
-    """The ``_source`` of one article in one language."""
+    """The ``_source`` of one article in one language.
+
+    ``url`` pins the consolidated version and points at the article anchor.
+    """
     return {
         "sr": act.sr,
         "act_abbr": act.abbreviation(lang),
@@ -117,6 +263,7 @@ def article_document(
         "article": article.article,
         "article_sort": article_sort_key(article.article),
         "heading": article.heading,
+        "heading_full": article.heading_full,
         "text": article.text,
         "paragraphs": [
             {
@@ -127,8 +274,9 @@ def article_document(
             for paragraph in article.paragraphs
         ],
         "section_path": list(article.section_path),
-        "url": act.url(lang, article.eid),
+        "url": act.url(lang, article.eid, version=version_date),
         "version_date": version_date,
+        "valid_until": valid_until,
     }
 
 
@@ -167,6 +315,35 @@ def stale_documents_query(
     return query
 
 
+def stale_delete_refusal(
+    *,
+    indexed: int,
+    stale: int,
+    indexed_version: str,
+    new_version: str,
+    max_share: float = 0.05,
+) -> str:
+    """Why an incremental re-import must not replace an act, or ``""``.
+
+    Refuses when Fedlex returned a version older than the indexed one, and
+    when the new text would remove more than ``max_share`` of the indexed
+    articles (at least 3): that is what a partial parse looks like, and a
+    real large repeal is better applied with a full rebuild.
+    """
+    if indexed_version and new_version and new_version < indexed_version:
+        return (
+            f"Fedlex version {new_version} is older than the indexed "
+            f"version {indexed_version}"
+        )
+    if stale >= 3 and stale > indexed * max_share:
+        return (
+            f"the new version would remove {stale} of {indexed} indexed "
+            "articles; rebuild the index (import_fedlex --recreate) if "
+            "that is expected"
+        )
+    return ""
+
+
 def paragraphs_from_source(value: Any) -> tuple[StatuteParagraph, ...]:
     """Rebuild :class:`StatuteParagraph` objects from a stored document."""
     if not isinstance(value, list):
@@ -192,6 +369,7 @@ def paragraphs_from_source(value: Any) -> tuple[StatuteParagraph, ...]:
 def statute_from_source(source: Mapping[str, Any]) -> StatuteArticle:
     """Turn a stored document into a :class:`StatuteArticle`."""
     lang = str(source.get("lang") or "")
+    section_path = source.get("section_path")
     return StatuteArticle(
         sr=str(source.get("sr") or ""),
         act_abbr=str(source.get("act_abbr") or ""),
@@ -203,4 +381,10 @@ def statute_from_source(source: Mapping[str, Any]) -> StatuteArticle:
         url=str(source.get("url") or ""),
         version_date=str(source.get("version_date") or ""),
         paragraphs=paragraphs_from_source(source.get("paragraphs")),
+        section_path=tuple(
+            str(part) for part in section_path if isinstance(part, str)
+        )
+        if isinstance(section_path, list)
+        else (),
+        valid_until=str(source.get("valid_until") or ""),
     )

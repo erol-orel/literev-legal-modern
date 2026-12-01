@@ -9,6 +9,7 @@ from typing import Any, Sequence
 
 from .catalogue import CATALOGUE, FedlexAct, find_act
 from .client import FedlexClient, FedlexError
+from .htmlcheck import repair_articles
 from .index import article_doc_id, article_document
 from .parser import FedlexParseError, parse_act
 
@@ -23,8 +24,9 @@ class ActImport:
     ``repealed`` counts the repealed articles and ``skipped`` the other
     provisions left out (separately numbered transitional blocks, articles
     nested in another one by a Fedlex defect); see
-    :class:`lr_fedlex.ParsedAct`. ``error`` is set when nothing could be
-    imported.
+    :class:`lr_fedlex.ParsedAct`. ``valid_until`` is the last day of the
+    version (empty when open-ended) and ``repairs`` lists the words split
+    again from the HTML. ``error`` is set when nothing could be imported.
     """
 
     act: FedlexAct
@@ -36,6 +38,8 @@ class ActImport:
     skipped: int = 0
     warnings: tuple[str, ...] = ()
     error: str = ""
+    valid_until: str = ""
+    repairs: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -87,15 +91,23 @@ def import_act(
     """Import ``act`` in each of ``languages`` from its current version.
 
     One SPARQL query finds the current version in every language, then each
-    language's Akoma Ntoso file is downloaded and parsed. Failures are
-    reported per language in :attr:`ActImport.error`, never raised.
+    language's Akoma Ntoso file is downloaded and parsed, and words the XML
+    glued together are split again using the HTML manifestation of the same
+    version (see :mod:`lr_fedlex.htmlcheck`; an HTML download failure only
+    produces a warning). Failures are reported per language in
+    :attr:`ActImport.error`, never raised.
     """
     try:
-        versions = client.current_versions(act.sr, on=on)
+        files = client.current_files(act.sr, on=on)
     except FedlexError as exc:
         return [
             ActImport(act=act, lang=lang, error=str(exc)) for lang in languages
         ]
+    versions = {
+        lang: formats["xml"]
+        for lang, formats in files.items()
+        if "xml" in formats
+    }
     latest = max((v.version_date for v in versions.values()), default="")
     results = []
     for lang in languages:
@@ -160,14 +172,27 @@ def import_act(
                 f"file says version {parsed.version_date}, Fedlex metadata "
                 f"says {manifestation.version_date}"
             )
+        articles = parsed.articles
+        repairs: list[str] = []
+        html = files.get(lang, {}).get("html")
+        if html is None or html.version_date != manifestation.version_date:
+            warnings.append("no HTML of this version to check the XML text")
+        else:
+            try:
+                articles, repairs = repair_articles(
+                    articles, client.download(html.url)
+                )
+            except FedlexError as exc:
+                warnings.append(f"HTML check skipped: {exc}")
         documents = tuple(
             article_document(
                 linked,
                 lang,
                 article,
                 version_date=manifestation.version_date,
+                valid_until=manifestation.valid_until,
             )
-            for article in parsed.articles
+            for article in articles
         )
         results.append(
             ActImport(
@@ -179,6 +204,8 @@ def import_act(
                 repealed=len(parsed.repealed),
                 skipped=len(parsed.skipped),
                 warnings=tuple(warnings),
+                valid_until=manifestation.valid_until,
+                repairs=tuple(repairs),
             )
         )
     return results

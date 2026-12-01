@@ -203,3 +203,21 @@ def test_empty_download_is_an_error() -> None:
     client, _ = _client(FakeSession(FakeResponse(200, b"")))
     with pytest.raises(FedlexError, match="empty file"):
         client.download(XML_URL)
+
+
+def test_current_files_pairs_xml_and_html_with_valid_until() -> None:
+    session = FakeSession(FakeResponse(200, SPARQL_ANSWER))
+    client, _ = _client(session)
+    files = client.current_files("312.0", on=dt.date(2026, 11, 30))
+    assert list(files) == ["fr", "de", "it"]
+    french = files["fr"]
+    assert sorted(french) == ["html", "xml"]
+    assert french["xml"].url == XML_URL
+    assert french["html"].url.endswith("-20250401-fr-html-4.html")
+    assert {
+        (found.version_date, found.valid_until)
+        for formats in files.values()
+        for found in formats.values()
+    } == {("2025-04-01", "2026-12-31")}
+    assert len(session.calls) == 1
+    assert "dateEndApplicability" in session.calls[0]["data"]["query"]

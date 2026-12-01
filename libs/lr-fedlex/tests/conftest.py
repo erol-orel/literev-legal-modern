@@ -61,24 +61,42 @@ class NotFoundError(Exception):
 
 
 class FakeElasticsearch:
+    """Answers like Elasticsearch 8: on a missing index ``mget`` returns 200
+    with a per-document ``index_not_found_exception`` and ``search`` raises
+    a 404; ``failed_shards`` makes searches report failed shards."""
+
     def __init__(
         self,
         documents: list[dict[str, Any]] | None = None,
         *,
         missing: bool = False,
+        failed_shards: int = 0,
     ) -> None:
         self.docs = {
             article_doc_id(doc["sr"], doc["lang"], doc["article"]): doc
             for doc in documents or []
         }
         self.missing = missing
+        self.failed_shards = failed_shards
         self.searches: list[dict[str, Any]] = []
         self.mgets: list[list[str]] = []
 
     def mget(self, *, index: str, ids: list[str]) -> dict[str, Any]:
-        if self.missing:
-            raise NotFoundError(index)
         self.mgets.append(list(ids))
+        if self.missing:
+            return {
+                "docs": [
+                    {
+                        "_index": index,
+                        "_id": doc_id,
+                        "error": {
+                            "type": "index_not_found_exception",
+                            "reason": f"no such index [{index}]",
+                        },
+                    }
+                    for doc_id in ids
+                ]
+            }
         return {
             "docs": [
                 {"_id": doc_id, "found": True, "_source": self.docs[doc_id]}
@@ -111,12 +129,15 @@ class FakeElasticsearch:
                     continue
             score = 1.0
             if query.get("must"):
-                text = query["must"][0]["multi_match"]["query"].lower()
-                haystack = f"{doc['heading']} {doc['text']}".lower()
+                text = query["must"][0]["combined_fields"]["query"].lower()
+                haystack = f"{doc['heading_full']} {doc['text']}".lower()
                 words = re.findall(r"\w+", text)
                 if not all(word in haystack for word in words):
                     continue
                 score = float(sum(haystack.count(word) for word in words))
             hits.append({"_score": score, "_source": doc})
         hits.sort(key=lambda hit: hit["_score"], reverse=True)
-        return {"hits": {"hits": hits[: body.get("size", 10)]}}
+        return {
+            "_shards": {"total": 1, "failed": self.failed_shards},
+            "hits": {"hits": hits[: body.get("size", 10)]},
+        }

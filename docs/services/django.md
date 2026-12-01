@@ -74,12 +74,15 @@ makim django.makemigrations --check
 ```
 
 `import_fedlex` imports the current consolidated text of the federal acts of the
-`lr_fedlex` catalogue into the statute index (`settings.FEDLEX_INDEX`), one
-document per article and language; `--acts`, `--languages`, `--index`,
-`--recreate` and `--dry-run` narrow or preview it
-(`makim django.import-fedlex`). The statute API
-`GET /api/project/statutes/<act>/<article>/?lang=fr` serves one article from
-that index. See [statutes.md](../statutes.md).
+`lr_fedlex` catalogue into the statute index (the alias
+`settings.FEDLEX_INDEX`), one document per article and language; `--acts`,
+`--languages`, `--index` and `--dry-run` narrow or preview it, and `--recreate`
+rebuilds the whole catalogue into a new index and swaps the alias when every act
+imported (`makim django.import-fedlex`). `fedlex_status` lists the indexed
+versions that expired or expire within `--days` and exits non-zero when one
+expired or an act is missing (`makim django.fedlex-status`), for a scheduled
+re-import. The statute API `GET /api/project/statutes/<act>/<article>/?lang=fr`
+serves one article from that index. See [statutes.md](../statutes.md).
 
 ## Test Commands
 

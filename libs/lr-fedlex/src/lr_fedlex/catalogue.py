@@ -52,6 +52,17 @@ class FedlexAct:
         ``(lang, title)`` pairs for ``fr``, ``de`` and ``it``.
     aliases
         Other abbreviations that designate the same act.
+    replaced_on
+        Date (``YYYY-MM-DD``) on which this act replaced a repealed act
+        classified under the same SR number (total revision), empty if none.
+    previous_eli
+        ELI path of that repealed act.
+
+    A citation in a decision taken before ``replaced_on`` may refer to the
+    repealed act's numbering (the 1992 LPD before 2023-09-01, the 1874
+    Constitution before 2000) or, for an act that had no federal
+    predecessor of the same name (CPP, CPC), to a cantonal code; see
+    :meth:`predates`.
     """
 
     sr: str
@@ -59,6 +70,8 @@ class FedlexAct:
     abbreviations: tuple[tuple[str, str], ...]
     titles: tuple[tuple[str, str], ...]
     aliases: tuple[str, ...] = ()
+    replaced_on: str = ""
+    previous_eli: str = ""
 
     def abbreviation(self, lang: str) -> str:
         """Abbreviation in ``lang`` (French when ``lang`` is unknown)."""
@@ -83,15 +96,30 @@ class FedlexAct:
         """International treaties are classified under ``0.``."""
         return self.sr.startswith("0.")
 
-    def url(self, lang: str, anchor: str | None = None) -> str:
-        """Fedlex URL of the act in ``lang``, optionally with an anchor.
+    def url(
+        self,
+        lang: str,
+        anchor: str | None = None,
+        *,
+        version: str | None = None,
+    ) -> str:
+        """Fedlex URL of the act in ``lang``.
 
-        ``anchor`` is the element id Fedlex uses for an article, e.g.
-        ``art_429`` or ``art_55_a`` (see :func:`lr_fedlex.parser`).
+        ``anchor`` is the element id Fedlex uses for an article (``art_429``,
+        ``art_55_a``); ``version`` (``YYYY-MM-DD``) pins the consolidated
+        version, which www.fedlex.admin.ch selects with ``?version=YYYYMMDD``:
+        ``https://www.fedlex.admin.ch/eli/cc/2010/267/fr?version=20250401#art_429``.
         """
         language = lang if lang in LANGUAGES else LANGUAGES[0]
-        base = f"{FEDLEX_BASE_URL}/{self.eli}/{language}"
-        return f"{base}#{anchor}" if anchor else base
+        url = f"{FEDLEX_BASE_URL}/{self.eli}/{language}"
+        if version:
+            url += f"?version={version.replace('-', '')}"
+        return f"{url}#{anchor}" if anchor else url
+
+    def predates(self, date: str) -> bool:
+        """Whether ``date`` (``YYYY-MM-DD``) is before this act replaced its
+        predecessor, i.e. a citation of that date may mean the old act."""
+        return bool(self.replaced_on and date and date < self.replaced_on)
 
 
 def _pick(pairs: tuple[tuple[str, str], ...], lang: str) -> str:
@@ -107,6 +135,7 @@ def _act(
     de: tuple[str, str],
     it: tuple[str, str],
     aliases: tuple[str, ...] = (),
+    replaced: tuple[str, str] = ("", ""),
 ) -> FedlexAct:
     return FedlexAct(
         sr=sr,
@@ -114,6 +143,8 @@ def _act(
         abbreviations=(("fr", fr[0]), ("de", de[0]), ("it", it[0])),
         titles=(("fr", fr[1]), ("de", de[1]), ("it", it[1])),
         aliases=aliases,
+        replaced_on=replaced[0],
+        previous_eli=replaced[1],
     )
 
 
@@ -125,6 +156,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         de=("BV", "Bundesverfassung der Schweizerischen Eidgenossenschaft"),
         it=("Cost.", "Costituzione federale della Confederazione Svizzera"),
         aliases=("Cst. féd.", "Cost. fed."),
+        replaced=("2000-01-01", "eli/cc/1/1_1_1"),
     ),
     _act(
         "210",
@@ -160,6 +192,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         fr=("CPP", "Code de procédure pénale suisse"),
         de=("StPO", "Schweizerische Strafprozessordnung"),
         it=("CPP", "Codice di diritto processuale penale svizzero"),
+        replaced=("2011-01-01", "eli/cc/50/685_709_769"),
     ),
     _act(
         "312.1",
@@ -177,6 +210,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         fr=("LAVI", "Loi fédérale sur l'aide aux victimes d'infractions"),
         de=("OHG", "Bundesgesetz über die Hilfe an Opfer von Straftaten"),
         it=("LAV", "Legge federale concernente l'aiuto alle vittime di reati"),
+        replaced=("2009-01-01", "eli/cc/1992/2465_2465_2465"),
     ),
     _act(
         "272",
@@ -184,6 +218,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         fr=("CPC", "Code de procédure civile"),
         de=("ZPO", "Schweizerische Zivilprozessordnung"),
         it=("CPC", "Codice di diritto processuale civile svizzero"),
+        replaced=("2011-01-01", "eli/cc/2000/374"),
     ),
     _act(
         "281.1",
@@ -205,6 +240,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         fr=("LTF", "Loi sur le Tribunal fédéral"),
         de=("BGG", "Bundesgesetz über das Bundesgericht"),
         it=("LTF", "Legge sul Tribunale federale"),
+        replaced=("2007-01-01", "eli/cc/60/271_269_275"),
     ),
     _act(
         "173.32",
@@ -230,6 +266,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
             "Legge federale sull'organizzazione delle autorità penali della "
             "Confederazione",
         ),
+        replaced=("2011-01-01", "eli/cc/2003/314"),
     ),
     _act(
         "172.021",
@@ -250,6 +287,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         it=("LStrI", "Legge federale sugli stranieri e la loro integrazione"),
         # Names of the same act before the 2019 revision.
         aliases=("LEtr", "AuG", "LStr"),
+        replaced=("2008-01-01", "eli/cc/49/279_279_293"),
     ),
     _act(
         "142.31",
@@ -257,6 +295,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         fr=("LAsi", "Loi sur l'asile"),
         de=("AsylG", "Asylgesetz"),
         it=("LAsi", "Legge sull'asilo"),
+        replaced=("1999-10-01", "eli/cc/1980/1718_1718_1718"),
     ),
     _act(
         "741.01",
@@ -289,6 +328,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         de=("DSG", "Bundesgesetz über den Datenschutz"),
         it=("LPD", "Legge federale sulla protezione dei dati"),
         aliases=("nLPD", "nDSG"),
+        replaced=("2023-09-01", "eli/cc/1993/1945_1945_1945"),
     ),
     _act(
         "830.1",

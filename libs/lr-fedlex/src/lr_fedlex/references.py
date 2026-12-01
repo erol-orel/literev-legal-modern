@@ -7,29 +7,37 @@ catalogue (abbreviations are case- and dot-insensitive)::
     art. 429 cpv. 1 lett. c CPP      Art. 429 Abs. 1 Bst. c StPO
     art. 5 par. 5 CEDH               Art. 5 Ziff. 5 EMRK
     art. 5 § 1 let. c CEDH           art. 6 n. 1 CEDU
-    art. 41 ss CO                    Art. 41 ff. OR
-    art. 429-431 CPP                 Art. 429 bis 431 StPO
+    art. 41 ss CO                    Art. 41 ff. OR / art. 41 e segg. CO
+    art. 429-431 CPP                 Art. 2 bis Art. 4 ZGB
     art. 429 et 430 CPP              artt. 429 e 430 CPP
     art. 29 al. 2 Cst. et 6 par. 1 CEDH
+    art. 41 al. 1 et 2 CO            art. 336c al. 1 let. c et al. 2 CO
     art. 8 Cst.                      Art. 1 SchlT ZGB / art. 1 Tit. fin. CC
-    art. 7 ch. 2 CP                  art. 29 al. 2, 1re phrase, Cst.
+    art. 140 ch. 1 al. 1 CP          art. 1er al. 1 CC / article premier CC
+    art. 29 al. 2, 1re phrase, Cst.  art. 10 al. 3 in fine CPP
 
 Paragraphs are ``al.`` / ``Abs.`` / ``cpv.`` / ``par.`` / ``§``, letters
 ``let.`` / ``lit.`` / ``Bst.`` / ``lett.`` and numbers ``ch.`` / ``Ziff.`` /
 ``n.`` / ``cifra``. In treaties (SR ``0.*``) the numbered paragraphs are
 cited with ``ch.`` / ``Ziff.`` / ``n.``, so those are read as paragraphs.
+Lists and ranges of paragraphs, letters and numbers are kept
+(``paragraphs``, ``letters``, ``numbers``); sentence designations (``1re
+phrase``, ``Satz 2``, ``in fine``) are skipped.
 
 An article listed before the act it belongs to takes that act
-(``art. 429 et 430 CPP``). Unknown acts are kept as written with
-``sr=None`` when they look like an abbreviation (``art. 20 LPAC``); an
-article without any act has ``act=None``. Malformed input never raises.
+(``art. 429 et 430 CPP``). Cantonal acts are never resolved to the federal
+act of the same name: ``art. 36 Cst./GE``, ``Cst-GE``, ``Cst. GE``,
+``Cst. genevoise`` and ``CPP-GE`` keep ``sr=None``. Unknown acts are kept as
+written with ``sr=None`` when they look like an abbreviation
+(``art. 20 LPAC``); an article without any act has ``act=None``. Malformed
+input never raises and long inputs are scanned in linear time.
 """
 
 from __future__ import annotations
 
 import re
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from .articles import FINAL_TITLE, LATIN_SUFFIXES
 from .catalogue import CATALOGUE, LANGUAGES, find_act, normalize_act_key
@@ -43,38 +51,48 @@ __all__ = [
 
 _LATIN = "|".join(sorted((*LATIN_SUFFIXES, "nonies"), key=len, reverse=True))
 _FLAGS = re.IGNORECASE | re.UNICODE
+_WORD_END = r"(?![\wÀ-ÿ])"
+# An optional comma between designations, linear on long runs of spaces.
+_SEP = r"\s*(?:,\s*)?"
+_FIRST_WORDS = r"premier|première|premiere|primo|erster"
 
-# Article number: digits, then an attached letter and/or Latin ordinal
-# (55a, 269bis, 64abis), or a spaced Latin ordinal that does not start a
-# range (``335 bis CP``, but not ``429 bis 431``).
+# Article number: digits with an attached ordinal (1er), letter and/or Latin
+# ordinal (55a, 269bis, 64abis), or a spaced Latin ordinal that does not
+# start a range ("335 bis CP", but not "429 bis 431" / "2 bis Art. 4").
 _ARTNUM = (
     rf"\d{{1,4}}(?!\d)"
-    rf"(?:[a-z](?:{_LATIN})?(?![a-zà-ÿ])|(?:{_LATIN})(?![a-zà-ÿ]))?"
-    rf"(?:[ \t](?:{_LATIN})(?![a-zà-ÿ])(?![ \t]*\d))?"
+    rf"(?:(?:er|re)(?![a-zà-ÿ])"
+    rf"|[a-z](?:{_LATIN})?(?![a-zà-ÿ])"
+    rf"|(?:{_LATIN})(?![a-zà-ÿ]))?"
+    rf"(?:[ \t](?:{_LATIN})(?![a-zà-ÿ])"
+    rf"(?![ \t]*(?:\d|art\b|artikel\b)))?"
 )
 _ARTICLE_KEYWORD_RE = re.compile(
-    r"(?<![\wÀ-ÿ])(?:art(?:icles?|icoli|icolo|ikel|ikeln|t)?)\.?\s*(?=\d)",
+    r"(?<![\wÀ-ÿ])(?:art(?:icles?|icoli|icolo|ikel|ikeln|t)?)"
+    rf"\.?\s*(?=\d|(?:{_FIRST_WORDS}){_WORD_END})",
     _FLAGS,
 )
 _NUMBER_RE = re.compile(_ARTNUM, _FLAGS)
+_FIRST_RE = re.compile(rf"(?:{_FIRST_WORDS}){_WORD_END}", _FLAGS)
 _RANGE_RE = re.compile(
-    rf"(?:\s*(?:-|\u2013|\u2014)\s*|\s+(?:à|a|bis)\s+)(?:art\.?\s*)?(?={_ARTNUM})",
+    r"(?:\s*(?:-|\u2013|\u2014)\s*|\s+(?:à|a|bis)\s+)"
+    rf"(?:art(?:ikel)?\.?\s*)?(?={_ARTNUM})",
     _FLAGS,
 )
 _FOLLOWING_RE = re.compile(
-    r"\s*(?:et\s+suiv(?:ants)?\.?|ss\.?|s\.|sv\.|suiv\.|ff\.?|f\.|"
-    r"segg\.?|seg\.?|sgg\.?)(?![\wÀ-ÿ])",
+    r"\s*(?:(?:et|e|und)\s+)?(?:et\s+suiv(?:ants)?\.?|ss\.?|s\.|sv\.|"
+    rf"suiv\.|ff\.?|f\.|segg\.?|seg\.?|sgg\.?|seguenti){_WORD_END}",
     _FLAGS,
 )
 _FINAL_TITLE_RE = re.compile(
-    r"\s*,?\s*(?:tit(?:re)?\.?\s*fin(?:al)?\.?|titolo\s+finale|"
-    r"schlt(?:it)?\.?)(?![\wÀ-ÿ])",
+    rf"{_SEP}(?:tit(?:re)?\.?\s*fin(?:al)?\.?|titolo\s+finale|"
+    rf"schlt(?:it)?\.?){_WORD_END}",
     _FLAGS,
 )
 _PROVISIONS_RE = re.compile(
-    r"\s*,?\s*(?P<kind>disp(?:\.|ositions?)\s*(?:trans(?:\.|itoires?)|"
+    rf"{_SEP}(?P<kind>disp(?:\.|ositions?)\s*(?:trans(?:\.|itoires?)|"
     r"fin(?:\.|ales?))|übest\.?|schlb(?:est)?\.?|disp\.\s*trans\.|"
-    r"disp\.\s*fin\.)(?![\wÀ-ÿ])",
+    rf"disp\.\s*fin\.){_WORD_END}",
     _FLAGS,
 )
 # Markers are followed by a dot or a space ("al. 1", "Abs 1"), so that
@@ -137,36 +155,57 @@ _SUB_MARKERS = {
     for kind, words in _MARKER_WORDS.items()
 }
 _VALUE = {
-    "paragraph": rf"\d{{1,3}}(?:\s?(?:{_LATIN})(?![a-z])(?!\s*\d))?",
+    "paragraph": (
+        rf"\d{{1,3}}(?:er|re)?(?:\s?(?:{_LATIN})(?![a-z])(?!\s*\d))?"
+        rf"(?![\d\w])|(?:{_FIRST_WORDS}){_WORD_END}"
+    ),
     "letter": rf"[a-z](?:{_LATIN})?(?![a-zà-ÿ])\)?",
     "number": rf"\d{{1,3}}[a-z]?(?:{_LATIN})?(?![a-zà-ÿ])",
 }
 _SUB_RES = {
     kind: re.compile(
-        rf"\s*,?\s*(?<![\wÀ-ÿ])(?:{marker})(?P<value>{_VALUE[kind]})",
+        rf"{_SEP}(?<![\wÀ-ÿ])(?:{marker})(?P<value>{_VALUE[kind]})",
         _FLAGS,
     )
     for kind, marker in _SUB_MARKERS.items()
 }
-_ANY_SUB_RE = re.compile(
-    rf"\s*,?\s*(?:{'|'.join(_SUB_MARKERS.values())})\w", _FLAGS
-)
-_VALUE_CONTINUATION_RE = {
+# "let. c et al. 2": another designation of the same article.
+_SUB_LIST_RES = {
     kind: re.compile(
-        rf"(?:\s*(?:,|-|\u2013)\s*|\s+(?:et|und|e|ou|oder|o|à|bis)\s+)"
+        r"\s+(?:et|und|e|ou|oder|o)\s+"
+        rf"(?:{marker})(?P<value>{_VALUE[kind]})",
+        _FLAGS,
+    )
+    for kind, marker in _SUB_MARKERS.items()
+}
+_PARAGRAPH_MARKER_RE = re.compile(
+    rf"{_SEP}(?:{_SUB_MARKERS['paragraph']})\w", _FLAGS
+)
+_CONTINUATION_RES = {
+    kind: re.compile(
+        r"(?:\s*(?P<range>-|\u2013)\s*|\s*,\s*|"
+        r"\s+(?:(?P<range_word>à|bis)|et|und|e|ou|oder|o)\s+)"
         rf"(?P<value>{value})",
         _FLAGS,
     )
     for kind, value in _VALUE.items()
 }
 _SENTENCE_RE = re.compile(
-    r"\s*,?\s*(?:\d{1,2}\s*(?:re|ère|er|e|ème|è)?\s*phrase|phr\.\s*\d{1,2}|"
-    r"satz\s*\d{1,2}|\d{1,2}\.\s*satz|"
-    r"(?:primo|secondo|terzo|quarto|prima|seconda|terza)\s+periodo|"
-    r"periodo\s*\d{1,2}|per\.\s*\d{1,2})(?![\wÀ-ÿ])",
+    rf"{_SEP}(?:\d{{1,2}}\s*(?:re|ère|er|e|ème|eme|è)?\s*phrase|"
+    r"(?:première|premiere|deuxième|deuxieme|seconde|second|troisième|"
+    r"troisieme|quatrième|quatrieme|dernière|derniere)\s+phrase|"
+    r"phr\.\s*\d{1,2}|"
+    r"(?:satz|s\.)\s*\d{1,2}|\d{1,2}\.\s*satz|"
+    r"(?:erster|zweiter|dritter|vierter|letzter)\s+satz(?:teil)?|"
+    r"(?:primo|secondo|terzo|quarto|ultimo|prima|seconda|terza)\s+periodo|"
+    r"periodo\s*\d{1,2}|per\.\s*\d{1,2}|"
+    rf"in\s+fine|in\s+initio|in\s+limine|i\.\s*f\.|i\.\s*i\.){_WORD_END}",
     _FLAGS,
 )
-_PREPOSITION = r"(?:du|de\s+la|de\s+l['\u2019]|des|der|dell['\u2019]|della|del|dello|dei|degli)"
+_PREPOSITION = (
+    r"(?:du|de\s+la|de\s+l['\u2019]|des|der|dell['\u2019]|della|del|dello|"
+    r"dei|degli)"
+)
 _ARTICLE_WORD = r"art(?:icles?|icoli|icolo|ikel|ikeln|t)?\.?\s*"
 _ARTICLE_ARTICLE = (
     r"(?:l['\u2019]\s*|les\s+|des\s+|der\s+|den\s+|dem\s+|gli\s+|"
@@ -182,7 +221,7 @@ _CONNECTOR_RE = re.compile(
 # Related provisions: "art. 429 al. 1 let. c en relation avec l'art. 431
 # CPP", "Art. 8 i.V.m. Art. 13 BV"; always followed by "art.".
 _RELATION_RE = re.compile(
-    r"\s*,?\s*(?:en\s+relation\s+avec|en\s+lien\s+avec|"
+    rf"{_SEP}(?:en\s+relation\s+avec|en\s+lien\s+avec|"
     r"en\s+liaison\s+avec|en\s+corrélation\s+avec|combinés?\s+avec|"
     r"i\.\s*V\.\s*m\.|in\s+Verbindung\s+mit|"
     r"in\s+relazione\s+(?:con|al(?:l['\u2019])?)|"
@@ -194,6 +233,21 @@ _CLAUSE_END_RE = re.compile(r"\s*(?:[.,;:)\]]|$)")
 _UNKNOWN_ACT_RE = re.compile(
     r"(?:a|n|rev)?[A-ZÄÖÜ][A-Za-zÄÖÜäöüéèàçâ]{0,11}"
     r"(?:-[A-Z][A-Za-z]{1,3})?\.?(?:/[A-Z]{2})?(?![\wÀ-ÿ])"
+)
+_CANTONS = (
+    "AG|AI|AR|BE|BL|BS|FR|GE|GL|GR|JU|LU|NE|NW|OW|SG|SH|SO|SZ|TG|TI|UR|VD|"
+    "VS|ZG|ZH"
+)
+# A canton after the abbreviation makes it a cantonal act: "Cst./GE",
+# "Cst-GE", "Cst. GE", "CPP GE" (codes are upper case), or an adjective:
+# "Cst. gen.", "Cst. genevoise", "Cost. cant.".
+_CANTON_CODE_RE = re.compile(rf"\s*\.?\s*[/\-]?\s*(?:{_CANTONS})(?![\wÀ-ÿ])")
+_CANTON_WORD_RE = re.compile(
+    r"\s*(?:cant(?:onale?|onal)?\.?|gen\.|genevoise|vaudoise|valaisanne|"
+    r"fribourgeoise|neuch[aâ]teloise|jurassienne|bernoise|tessinoise|"
+    r"zurichoise|ticinese|kantonal\w*|cantonale|cantonal)"
+    rf"(?:{_WORD_END}|(?<=\.))",
+    _FLAGS,
 )
 # Upper-case words that follow article numbers but are not acts.
 _NOT_ACTS = frozenset(
@@ -223,6 +277,7 @@ _NOT_ACTS = frozenset(
         "XII",
     }
 )
+_MAX_LIST = 20
 
 
 def _abbreviation_pattern(abbreviation: str) -> str:
@@ -249,7 +304,7 @@ def _known_acts_re() -> re.Pattern[str]:
         for abbreviation in sorted(abbreviations, key=len, reverse=True)
     ]
     return re.compile(
-        rf"(?:{'|'.join(patterns)})(?![\wÀ-ÿ])(?!/[A-Za-z])", _FLAGS
+        rf"(?:{'|'.join(patterns)}){_WORD_END}(?!/[A-Za-z])", _FLAGS
     )
 
 
@@ -273,11 +328,15 @@ _COMMA_GAP_RE = re.compile(r"\s*,\s*")
 class StatuteReference:
     """One statute citation found in a text.
 
-    ``act`` is the abbreviation as written (``StPO``) and ``sr`` its SR number
-    when the act is in the catalogue. ``article`` is the canonical article
-    designation (``429``, ``5a``, ``269bis``, ``1 Tit. fin.``); a range sets
-    ``article_end`` and ``ss`` / ``ff.`` sets ``following``. ``start`` and
-    ``end`` delimit the citation in the original text.
+    ``act`` is the abbreviation as written (``StPO``, ``Cst./GE``) and ``sr``
+    its SR number when it is a federal act of the catalogue. ``article`` is
+    the canonical article designation (``429``, ``5a``, ``269bis``,
+    ``1 Tit. fin.``); a range sets ``article_end`` and ``ss`` / ``ff.`` sets
+    ``following``. ``paragraph``, ``letter`` and ``number`` are the first
+    designation of each kind and ``paragraphs``, ``letters``, ``numbers``
+    all of them (``al. 1 et 2`` -> ``("1", "2")``; ranges are expanded).
+    ``number_first`` records ``ch. 1 al. 2`` order. ``start`` and ``end``
+    delimit the citation in the original text.
     """
 
     act: str | None
@@ -291,6 +350,10 @@ class StatuteReference:
     text: str = ""
     start: int = 0
     end: int = 0
+    paragraphs: tuple[str, ...] = ()
+    letters: tuple[str, ...] = ()
+    numbers: tuple[str, ...] = ()
+    number_first: bool = False
 
 
 @dataclass
@@ -300,20 +363,63 @@ class _Item:
     end: int
     article_end: str | None = None
     following: bool = False
-    paragraph: str | None = None
-    letter: str | None = None
-    number: str | None = None
+    paragraphs: list[str] = field(default_factory=list)
+    letters: list[str] = field(default_factory=list)
+    numbers: list[str] = field(default_factory=list)
+    order: list[str] = field(default_factory=list)
     qualifier: str = ""
     act: str | None = None
+    cantonal: bool = False
     via_keyword: bool = True
+
+    def values(self, kind: str) -> list[str]:
+        return {
+            "paragraph": self.paragraphs,
+            "letter": self.letters,
+            "number": self.numbers,
+        }[kind]
+
+    def add(self, kind: str, values: list[str]) -> None:
+        target = self.values(kind)
+        for value in values:
+            if value not in target:
+                target.append(value)
+        if kind not in self.order:
+            self.order.append(kind)
+
+    @property
+    def designated(self) -> bool:
+        return bool(self.paragraphs or self.letters or self.numbers)
 
 
 def _canonical_number(raw: str) -> str:
-    return re.sub(r"\s+", "", raw).lower()
+    value = re.sub(r"\s+", "", raw).lower()
+    if _FIRST_RE.fullmatch(value):
+        return "1"
+    return re.sub(r"^(\d+)(?:er|re)$", r"\1", value)
 
 
 def _clean_letter(raw: str) -> str:
     return raw.rstrip(")").lower()
+
+
+def _canonical(kind: str, raw: str) -> str:
+    return _clean_letter(raw) if kind == "letter" else _canonical_number(raw)
+
+
+def _expand(kind: str, first: str, last: str) -> list[str]:
+    """``("1", "3")`` -> ``["1", "2", "3"]``; ``("b", "d")`` -> b, c, d."""
+    if kind == "letter":
+        if len(first) == 1 and len(last) == 1 and first < last:
+            span = ord(last) - ord(first)
+            if span <= _MAX_LIST:
+                return [chr(ord(first) + i) for i in range(span + 1)]
+        return [first, last]
+    if first.isdigit() and last.isdigit():
+        lo, hi = int(first), int(last)
+        if lo < hi and hi - lo <= _MAX_LIST:
+            return [str(n) for n in range(lo, hi + 1)]
+    return [first, last]
 
 
 class _Scanner:
@@ -325,8 +431,11 @@ class _Scanner:
     ) -> re.Match[str] | None:
         return pattern.match(self.text, pos)
 
+    def _article_number(self, pos: int) -> re.Match[str] | None:
+        return self.match(_NUMBER_RE, pos) or self.match(_FIRST_RE, pos)
+
     def item(self, pos: int, via_keyword: bool) -> _Item | None:
-        number = self.match(_NUMBER_RE, pos)
+        number = self._article_number(pos)
         if number is None:
             return None
         item = _Item(
@@ -336,6 +445,11 @@ class _Scanner:
             via_keyword=via_keyword,
         )
         pos = number.end()
+        if item.article.endswith("s") and self.text[pos : pos + 1] == ".":
+            # "art. 429s. CPP": "s." (et suivant) glued to the number.
+            item.article = item.article[:-1]
+            item.following = True
+            pos += 1
         range_sep = self.match(_RANGE_RE, pos)
         if range_sep is not None:
             end_number = self.match(_NUMBER_RE, range_sep.end())
@@ -349,6 +463,11 @@ class _Scanner:
 
     def _designations(self, item: _Item, pos: int) -> int:
         while True:
+            # Sentences first: "Abs. 3 S. 2" is sentence 2, not "S." (ff.).
+            sentence = self.match(_SENTENCE_RE, pos)
+            if sentence is not None:
+                pos = sentence.end()
+                continue
             following = self.match(_FOLLOWING_RE, pos)
             if following is not None:
                 item.following = True
@@ -363,53 +482,61 @@ class _Scanner:
             if provisions is not None:
                 kind = provisions.group("kind").lower()
                 item.qualifier = (
-                    "disp. fin." if "fin" in kind else "disp. trans."
+                    "disp. fin."
+                    if "fin" in kind or "schl" in kind
+                    else "disp. trans."
                 )
                 pos = provisions.end()
                 continue
-            sentence = self.match(_SENTENCE_RE, pos)
-            if sentence is not None:
-                pos = sentence.end()
-                continue
-            advanced = False
-            for kind, pattern in _SUB_RES.items():
+            designation = self._designation(item, pos)
+            if designation is None:
+                return pos
+            pos = designation
+
+    def _designation(self, item: _Item, pos: int) -> int | None:
+        """One designation (``al. 1``, ``let. c``) with its list, or None."""
+        patterns = [_SUB_RES]
+        if item.designated:
+            patterns.append(_SUB_LIST_RES)
+        for group in patterns:
+            for kind, pattern in group.items():
                 sub = self.match(pattern, pos)
                 if sub is None:
                     continue
-                value = sub.group("value")
-                if getattr(item, kind) is None:
-                    setattr(
-                        item,
-                        kind,
-                        _clean_letter(value)
-                        if kind == "letter"
-                        else _canonical_number(value),
-                    )
-                pos = self._continuations(kind, sub.end())
-                advanced = True
-                break
-            if not advanced:
-                return pos
+                item.add(kind, [_canonical(kind, sub.group("value"))])
+                return self._continuations(item, kind, sub.end())
+        return None
 
-    def _continuations(self, kind: str, pos: int) -> int:
-        """Skip ``al. 1 et 2`` / ``let. a-c`` lists after a designation."""
-        pattern = _VALUE_CONTINUATION_RE[kind]
+    def _continuations(self, item: _Item, kind: str, pos: int) -> int:
+        """``al. 1 et 2`` / ``al. 1-3`` / ``let. a à c`` after a designation.
+
+        A small number after ``et`` continues the list unless it carries its
+        own paragraph marker (``al. 1 et 6 al. 2``: art. 6) or is a sentence
+        ordinal (``al. 2, 1re phrase``).
+        """
+        pattern = _CONTINUATION_RES[kind]
         while True:
             continuation = self.match(pattern, pos)
-            if continuation is None:
+            if continuation is None or self.match(_SENTENCE_RE, pos):
                 return pos
-            if self.match(_SENTENCE_RE, pos):
-                # "al. 2, 1re phrase": an ordinal, not another paragraph.
-                return pos
-            value = continuation.group("value")
+            value = _canonical(kind, continuation.group("value"))
             if kind != "letter":
                 digits = re.match(r"\d+", value)
-                if digits is None or int(digits.group(0)) > 20:
+                if digits is None or int(digits.group(0)) > _MAX_LIST:
                     return pos
-                if self.match(_ANY_SUB_RE, continuation.end()):
-                    # "al. 1 et 6 al. 2": 6 is the next article.
+                if self.match(_PARAGRAPH_MARKER_RE, continuation.end()):
                     return pos
+            if continuation.group("range") or continuation.group("range_word"):
+                previous = item.values(kind)[-1]
+                item.add(kind, _expand(kind, previous, value))
+            else:
+                item.add(kind, [value])
             pos = continuation.end()
+
+    def _cantonal(self, pos: int) -> re.Match[str] | None:
+        return self.match(_CANTON_CODE_RE, pos) or self.match(
+            _CANTON_WORD_RE, pos
+        )
 
     def _act(self, item: _Item, pos: int) -> int:
         preposition = self.match(_PREPOSITION_ACT_RE, pos)
@@ -420,18 +547,32 @@ class _Scanner:
             if gap_match is None:
                 continue
             known = self.match(_KNOWN_ACT_RE, gap_match.end())
-            if known is not None:
-                act_text = _SPACE_RE.sub(" ", known.group(0)).strip()
-                end = known.end()
-                if (
-                    act_text.endswith(".")
-                    and normalize_act_key(act_text) not in _DOTTED_ACT_KEYS
-                ):
-                    # "art. 111 CP." - the dot ends the sentence.
-                    act_text = act_text[:-1]
+            if known is None:
+                continue
+            act_text = _SPACE_RE.sub(" ", known.group(0)).strip()
+            end = known.end()
+            canton = self._cantonal(end)
+            if canton is None and act_text.endswith("."):
+                canton = self._cantonal(end - 1)
+                if canton is not None:
                     end -= 1
-                item.act = act_text
-                return end
+                    act_text = act_text[:-1]
+            if canton is not None:
+                # "art. 36 Cst./GE": the cantonal constitution.
+                item.act = _SPACE_RE.sub(
+                    " ", act_text + self.text[end : canton.end()]
+                ).strip()
+                item.cantonal = True
+                return canton.end()
+            if (
+                act_text.endswith(".")
+                and normalize_act_key(act_text) not in _DOTTED_ACT_KEYS
+            ):
+                # "art. 111 CP." - the dot ends the sentence.
+                act_text = act_text[:-1]
+                end -= 1
+            item.act = act_text
+            return end
         if preposition is not None:
             return pos
         gap_match = self.match(_GAP_RE, start)
@@ -441,8 +582,17 @@ class _Scanner:
             bare = unknown.group(0).rstrip(".")
             uppercase = sum(1 for char in bare if char.isupper())
             if uppercase >= 2 and bare not in _NOT_ACTS:
+                end = unknown.start() + len(bare)
+                canton = self.match(_CANTON_CODE_RE, end)
+                if canton is not None:
+                    # "Art. 9 KV ZH": keep the canton with the act.
+                    bare = _SPACE_RE.sub(
+                        " ", self.text[unknown.start() : canton.end()]
+                    )
+                    end = canton.end()
                 item.act = bare
-                return unknown.start() + len(bare)
+                item.cantonal = "/" in bare or canton is not None
+                return end
         return pos
 
     def chain(self, pos: int) -> tuple[list[_Item], int]:
@@ -475,7 +625,7 @@ class _Scanner:
 
     def _plausible(self, item: _Item) -> bool:
         """A bare number after ``et`` is an article only in citation shape."""
-        if item.act or item.paragraph or item.letter or item.number:
+        if item.act or item.designated:
             return True
         if item.following or item.article_end:
             return True
@@ -485,10 +635,15 @@ class _Scanner:
 
 
 def _resolve(item: _Item, text: str) -> StatuteReference:
-    act = find_act(item.act) if item.act else None
-    paragraph, number = item.paragraph, item.number
-    if act is not None and act.is_treaty and number and not paragraph:
-        paragraph, number = number, None
+    act = None if item.cantonal or not item.act else find_act(item.act)
+    paragraphs, numbers = list(item.paragraphs), list(item.numbers)
+    number_first = (
+        "number" in item.order
+        and "paragraph" in item.order
+        and item.order.index("number") < item.order.index("paragraph")
+    )
+    if act is not None and act.is_treaty and numbers and not paragraphs:
+        paragraphs, numbers = numbers, []
     article = item.article
     article_end = item.article_end
     if item.qualifier:
@@ -499,25 +654,30 @@ def _resolve(item: _Item, text: str) -> StatuteReference:
         act=item.act,
         sr=act.sr if act else None,
         article=article,
-        paragraph=paragraph,
-        letter=item.letter,
-        number=number,
+        paragraph=paragraphs[0] if paragraphs else None,
+        letter=item.letters[0] if item.letters else None,
+        number=numbers[0] if numbers else None,
         article_end=article_end,
         following=item.following,
         text=text[item.start : item.end].strip(),
         start=item.start,
         end=item.end,
+        paragraphs=tuple(paragraphs),
+        letters=tuple(item.letters),
+        numbers=tuple(numbers),
+        number_first=number_first,
     )
 
 
 def _propagate_acts(items: list[_Item]) -> None:
     """``art. 429 et 430 CPP``: earlier items take the next item's act."""
-    next_act: str | None = None
+    next_item: _Item | None = None
     for item in reversed(items):
         if item.act:
-            next_act = item.act
-        elif next_act:
-            item.act = next_act
+            next_item = item
+        elif next_item is not None:
+            item.act = next_item.act
+            item.cantonal = next_item.cantonal
 
 
 def extract_references(text: str | None) -> list[StatuteReference]:
@@ -543,7 +703,7 @@ def extract_references(text: str | None) -> list[StatuteReference]:
 
 
 _LEADING_ACT_RE = re.compile(
-    rf"^\s*(?P<act>{_KNOWN_ACT_RE.pattern})\s*,?\s*"
+    rf"^\s*(?P<act>{_KNOWN_ACT_RE.pattern}){_SEP}"
     rf"(?:art(?:icle|ikel|icolo)?\.?\s*)?(?P<rest>\d.*)$",
     _FLAGS,
 )
@@ -615,6 +775,7 @@ _LABELS = {
         "letter": "let.",
         "number": "ch.",
         "following": "ss",
+        "and": "et",
     },
     "de": {
         "article": "Art.",
@@ -623,6 +784,7 @@ _LABELS = {
         "letter": "Bst.",
         "number": "Ziff.",
         "following": "ff.",
+        "and": "und",
     },
     "it": {
         "article": "art.",
@@ -631,43 +793,77 @@ _LABELS = {
         "letter": "lett.",
         "number": "n.",
         "following": "segg.",
+        "and": "e",
     },
+}
+_QUALIFIER_LABELS = {
+    FINAL_TITLE: {"fr": FINAL_TITLE, "de": "SchlT", "it": "tit. fin."},
+    "disp. trans.": {
+        "fr": "disp. trans.",
+        "de": "ÜBest.",
+        "it": "disp. trans.",
+    },
+    "disp. fin.": {"fr": "disp. fin.", "de": "SchlB", "it": "disp. fin."},
 }
 
 
-_FINAL_TITLE_LABELS = {"fr": FINAL_TITLE, "de": "SchlT", "it": "tit. fin."}
+def _split_qualifier(article: str) -> tuple[str, str]:
+    for qualifier in _QUALIFIER_LABELS:
+        if article.endswith(f" {qualifier}"):
+            return article[: -len(qualifier) - 1], qualifier
+    return article, ""
+
+
+def _join(values: tuple[str, ...], conjunction: str) -> str:
+    if len(values) <= 1:
+        return "".join(values)
+    return f"{', '.join(values[:-1])} {conjunction} {values[-1]}"
 
 
 def format_reference(reference: StatuteReference, lang: str = "fr") -> str:
     """Citation in the usual form of ``lang``.
 
     ``art. 429 al. 1 let. c CPP`` (fr), ``Art. 429 Abs. 1 Bst. c StPO``
-    (de), ``art. 429 cpv. 1 lett. c CPP`` (it). The act abbreviation is
-    translated when the act is in the catalogue.
+    (de), ``art. 429 cpv. 1 lett. c CPP`` (it). The act abbreviation and the
+    final/transitional qualifiers are translated when the act is in the
+    catalogue; lists keep all their values (``al. 1 et 2``).
     """
     language = lang if lang in LANGUAGES else LANGUAGES[0]
     labels = _LABELS[language]
     act = find_act(reference.sr) if reference.sr else None
-    parts = [labels["article"]]
-    article = reference.article
-    if article.endswith(FINAL_TITLE):
-        article = article.replace(FINAL_TITLE, _FINAL_TITLE_LABELS[language])
+    article, qualifier = _split_qualifier(reference.article)
     if reference.article_end:
-        article = f"{article}-{reference.article_end}"
-    parts.append(article)
-    if reference.paragraph:
-        marker = (
-            labels["treaty_paragraph"]
-            if act is not None and act.is_treaty
-            else labels["paragraph"]
-        )
-        parts.append(f"{marker} {reference.paragraph}")
-    if reference.number:
-        parts.append(f"{labels['number']} {reference.number}")
-    if reference.letter:
-        parts.append(f"{labels['letter']} {reference.letter}")
+        end, _ = _split_qualifier(reference.article_end)
+        article = f"{article}-{end}"
+    parts = [labels["article"], article]
+    paragraphs = reference.paragraphs or (
+        (reference.paragraph,) if reference.paragraph else ()
+    )
+    numbers = reference.numbers or (
+        (reference.number,) if reference.number else ()
+    )
+    letters = reference.letters or (
+        (reference.letter,) if reference.letter else ()
+    )
+    paragraph_marker = (
+        labels["treaty_paragraph"]
+        if act is not None and act.is_treaty
+        else labels["paragraph"]
+    )
+    designations = [
+        (paragraph_marker, paragraphs),
+        (labels["number"], numbers),
+    ]
+    if reference.number_first:
+        designations.reverse()
+    designations.append((labels["letter"], letters))
+    for marker, values in designations:
+        if values:
+            parts.append(f"{marker} {_join(values, labels['and'])}")
     if reference.following:
         parts.append(labels["following"])
+    if qualifier:
+        parts.append(_QUALIFIER_LABELS[qualifier][language])
     if act is not None:
         parts.append(act.abbreviation(language))
     elif reference.act:

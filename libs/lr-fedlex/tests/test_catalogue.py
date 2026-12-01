@@ -115,3 +115,39 @@ def test_urls_and_language_fallback() -> None:
     assert act.is_treaty is False
     cedh = find_act("CEDH")
     assert cedh is not None and cedh.is_treaty
+
+
+def test_version_pinned_url() -> None:
+    act = find_act("CPP")
+    assert act is not None
+    # www.fedlex.admin.ch selects a consolidation with ?version=YYYYMMDD;
+    # /eli/cc/2010/267/20250401/fr is not a page.
+    assert act.url("fr", "art_429", version="2025-04-01") == (
+        "https://www.fedlex.admin.ch/eli/cc/2010/267/fr?version=20250401#art_429"
+    )
+    assert act.url("it", version="2025-04-01") == (
+        "https://www.fedlex.admin.ch/eli/cc/2010/267/it?version=20250401"
+    )
+
+
+def test_total_revision_of_the_data_protection_act() -> None:
+    lpd = find_act("DSG")
+    assert lpd is not None
+    assert (lpd.sr, lpd.replaced_on, lpd.previous_eli) == (
+        "235.1",
+        "2023-09-01",
+        "eli/cc/1993/1945_1945_1945",
+    )
+    assert lpd.predates("2023-08-31")
+    assert not lpd.predates("2023-09-01")
+    assert not lpd.predates("")
+
+
+def test_acts_without_a_predecessor_never_predate() -> None:
+    cc = find_act("CC")
+    assert cc is not None
+    assert (cc.replaced_on, cc.previous_eli) == ("", "")
+    assert not cc.predates("1950-01-01")
+    for act in CATALOGUE:
+        assert bool(act.replaced_on) == bool(act.previous_eli), act.sr
+        assert act.previous_eli != act.eli

@@ -13,11 +13,24 @@ from .articles import normalize_article
 from .catalogue import LANGUAGES, find_act
 from .index import INDEX_NAME, article_doc_id, statute_from_source
 
-__all__ = ["ElasticsearchStatuteStore", "language_preference"]
+__all__ = [
+    "ElasticsearchStatuteStore",
+    "StatuteIndexError",
+    "language_preference",
+    "search_body",
+]
 
 logger = logging.getLogger(__name__)
 
 _SR_RE = re.compile(r"(?:(?:RS|SR)\s*)?(\d+(?:\.\d+)*)", re.IGNORECASE)
+
+
+class StatuteIndexError(RuntimeError):
+    """The statute index is missing or answered with an error.
+
+    Raised instead of returning "not found", so a broken or absent index is
+    never mistaken for an article that does not exist.
+    """
 
 
 def language_preference(lang: str) -> tuple[str, ...]:
@@ -42,6 +55,50 @@ def _body(response: Any) -> Mapping[str, Any]:
     return body if isinstance(body, Mapping) else {}
 
 
+def search_body(query: str, lang: str, size: int) -> dict[str, Any]:
+    """BM25 query over one language of the index.
+
+    ``combined_fields`` scores the query terms across the marginal notes
+    (``heading_full``, boosted), the section titles and the article text as
+    one field, so an article whose note says "Indemnités et réparation du
+    tort moral" and whose text says "privation de liberté" matches
+    "indemnité détention tort moral" (the search analyzers add the legal
+    synonyms). Act titles and an exact phrase in the text add to the score.
+    """
+    return {
+        "size": size,
+        "query": {
+            "bool": {
+                "filter": [{"term": {"lang": lang}}],
+                "must": [
+                    {
+                        "combined_fields": {
+                            "query": query,
+                            "fields": [
+                                f"heading_full.{lang}^2",
+                                f"section_path.{lang}",
+                                f"text.{lang}",
+                            ],
+                        }
+                    }
+                ],
+                "should": [
+                    {
+                        "match": {
+                            f"act_title.{lang}": {"query": query, "boost": 0.5}
+                        }
+                    },
+                    {
+                        "match_phrase": {
+                            f"text.{lang}": {"query": query, "slop": 3}
+                        }
+                    },
+                ],
+            }
+        },
+    }
+
+
 class ElasticsearchStatuteStore:
     """Statute lookup and BM25 search over ``fedlex_articles``.
 
@@ -51,10 +108,11 @@ class ElasticsearchStatuteStore:
         An ``elasticsearch.Elasticsearch`` client (or anything with the same
         ``mget`` and ``search`` methods).
     index
-        Index name.
+        Index (or alias) name.
 
-    A missing index behaves like an empty one: ``get`` returns ``None`` and
-    ``search`` an empty list.
+    Raises :class:`StatuteIndexError` when the index does not exist or
+    answers with errors; "not found" (``None`` / ``[]``) always means that
+    the index is healthy and has no such article.
     """
 
     def __init__(self, client: Any, index: str = INDEX_NAME) -> None:
@@ -82,26 +140,38 @@ class ElasticsearchStatuteStore:
             response = self.client.mget(index=self.index, ids=ids)
         except Exception as exc:
             if _status(exc) == 404:
-                return None
+                raise StatuteIndexError(
+                    f"statute index '{self.index}' does not exist"
+                ) from exc
             raise
-        found = {
-            doc.get("_id"): doc.get("_source")
-            for doc in _body(response).get("docs", [])
-            if isinstance(doc, Mapping) and doc.get("found")
-        }
+        found: dict[str, Mapping[str, Any]] = {}
+        for doc in _body(response).get("docs", []):
+            if not isinstance(doc, Mapping):
+                continue
+            error = doc.get("error")
+            if error:
+                # A missing index answers mget with 200 and per-doc errors.
+                reason = (
+                    error.get("type") if isinstance(error, Mapping) else error
+                )
+                raise StatuteIndexError(
+                    f"statute index '{self.index}' failed: {reason}"
+                )
+            source = doc.get("_source")
+            if doc.get("found") and isinstance(source, Mapping):
+                found[str(doc.get("_id"))] = source
         for doc_id in ids:
-            source = found.get(doc_id)
-            if isinstance(source, Mapping):
-                return statute_from_source(source)
+            if doc_id in found:
+                return statute_from_source(found[doc_id])
         return None
 
     def search(
         self, query: str, *, lang: str, size: int = 10
     ) -> list[StatuteArticle]:
-        """BM25 search over headings, article text and act titles in ``lang``.
+        """BM25 search over notes, section titles and text in ``lang``.
 
-        Matching uses the ``lang`` analyzer (stemming, elision, stop words).
-        Returns the best ``size`` articles, best first.
+        Matching uses the ``lang`` analyzers (stemming, elision, stop words,
+        legal synonyms). Returns the best ``size`` articles, best first.
         """
         text = (query or "").strip()
         if not text or size <= 0:
@@ -109,45 +179,25 @@ class ElasticsearchStatuteStore:
         language = (lang or "").strip().lower()
         if language not in LANGUAGES:
             language = LANGUAGES[0]
-        body = {
-            "size": size,
-            "query": {
-                "bool": {
-                    "filter": [{"term": {"lang": language}}],
-                    "must": [
-                        {
-                            "multi_match": {
-                                "query": text,
-                                "type": "most_fields",
-                                "fields": [
-                                    f"heading.{language}^2",
-                                    f"text.{language}",
-                                    f"section_path.{language}",
-                                    f"act_title.{language}^0.5",
-                                ],
-                            }
-                        }
-                    ],
-                    "should": [
-                        {
-                            "match_phrase": {
-                                f"text.{language}": {"query": text, "slop": 3}
-                            }
-                        }
-                    ],
-                }
-            },
-        }
-        return self._search(body)
+        return self._search(search_body(text, language, size))
 
     def _search(self, body: dict[str, Any]) -> list[StatuteArticle]:
         try:
             response = self.client.search(index=self.index, **body)
         except Exception as exc:
             if _status(exc) == 404:
-                return []
+                raise StatuteIndexError(
+                    f"statute index '{self.index}' does not exist"
+                ) from exc
             raise
-        hits = _body(response).get("hits", {}).get("hits", [])
+        payload = _body(response)
+        shards = payload.get("_shards")
+        if isinstance(shards, Mapping) and shards.get("failed"):
+            raise StatuteIndexError(
+                f"statute index '{self.index}': {shards.get('failed')} "
+                "shard(s) failed"
+            )
+        hits = payload.get("hits", {}).get("hits", [])
         return [
             statute_from_source(hit["_source"])
             for hit in hits

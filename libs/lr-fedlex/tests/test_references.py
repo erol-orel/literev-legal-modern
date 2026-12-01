@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from lr_fedlex import extract_references, format_reference, parse_reference
@@ -257,6 +259,186 @@ def test_long_inputs_stay_fast() -> None:
     ],
 )
 def test_format_reference(text: str, lang: str, expected: str) -> None:
+    reference = parse_reference(text)
+    assert reference is not None
+    assert format_reference(reference, lang) == expected
+
+
+# --- Cases from the review ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "citation",
+    [
+        "art. 36 Cst./GE",
+        "art. 9 Cst-GE",
+        "art. 24 Cst. GE",
+        "art. 9 Cst./VD",
+        "art. 8 Cost./TI",
+        "art. 18 CPP-GE",
+        "art. 9 Cst/GE",
+        "art. 9 Cst. gen.",
+        "art. 9 Cst. genevoise",
+        "art. 8 Cost. cant.",
+        "art. 1 al. 1 CPC/GE",
+        "Art. 9 KV ZH",
+        "art. 8 CC-GE",
+    ],
+)
+def test_cantonal_acts_are_not_federal(citation: str) -> None:
+    references = extract_references(citation)
+    assert references
+    assert all(reference.sr is None for reference in references)
+    assert references[0].act is not None
+
+
+def test_cantonal_and_federal_in_one_sentence() -> None:
+    references = extract_references(
+        "art. 6 par. 1 CEDH et 29 al. 2 Cst./GE; art. 24 Cst-GE et art. 8 Cst."
+    )
+    assert [(r.article, r.act, r.sr) for r in references] == [
+        ("6", "CEDH", "0.101"),
+        ("29", "Cst./GE", None),
+        ("24", "Cst-GE", None),
+        ("8", "Cst.", "101"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("citation", "expected"),
+    [
+        # Paragraph lists are carried, not turned into articles.
+        ("art. 3 al. 1 et 2 let. b LEI", [("3", ("1", "2"), ("b",))]),
+        ("art. 41 al. 1 et 2 CO", [("41", ("1", "2"), ())]),
+        ("art. 5 al. 1 et 6 CPP", [("5", ("1", "6"), ())]),
+        ("art. 336c al. 1 let. c et al. 2 CO", [("336c", ("1", "2"), ("c",))]),
+        ("art. 97 al. 1 let. a et al. 2 CP", [("97", ("1", "2"), ("a",))]),
+        ("art. 3 al. 2 let. b à d LEI", [("3", ("2",), ("b", "c", "d"))]),
+        ("Art. 5 Abs. 1-3 StPO", [("5", ("1", "2", "3"), ())]),
+        # A number with its own paragraph is the next article.
+        (
+            "art. 5 al. 1 et 6 al. 2 CPP",
+            [("5", ("1",), ()), ("6", ("2",), ())],
+        ),
+        (
+            "art. 336c al. 1 let. c et 337 CO",
+            [("336c", ("1",), ("c",)), ("337", (), ())],
+        ),
+    ],
+)
+def test_designation_lists(
+    citation: str, expected: list[tuple[str, tuple[str, ...], tuple[str, ...]]]
+) -> None:
+    references = extract_references(citation)
+    assert [
+        (r.article, r.paragraphs, r.letters) for r in references
+    ] == expected
+    assert all(r.sr is not None for r in references)
+    assert references[0].paragraph == (expected[0][1] or (None,))[0]
+
+
+@pytest.mark.parametrize(
+    "citation",
+    [
+        "art. 10 al. 3 in fine CPP",
+        "art. 10 al. 3 i.f. CPP",
+        "art. 10 al. 3 première phrase CPP",
+        "art. 10 al. 3 2e phrase CPP",
+        "Art. 10 Abs. 3 zweiter Satz StPO",
+        "Art. 10 Abs. 3 Satz 2 StPO",
+        "Art. 10 Abs. 3 S. 2 StPO",
+        "art. 10 cpv. 3 secondo periodo CPP",
+    ],
+)
+def test_sentence_designations_keep_the_act(citation: str) -> None:
+    reference = parse_reference(citation)
+    assert reference is not None
+    assert (reference.sr, reference.article, reference.paragraph) == (
+        "312.0",
+        "10",
+        "3",
+    )
+    assert reference.following is False
+
+
+@pytest.mark.parametrize(
+    ("citation", "article", "following"),
+    [
+        ("art. 41 e segg. CO", "41", True),
+        ("art. 429s. CPP", "429", True),
+        ("art. 1er al. 1 CC", "1", False),
+        ("art. 1er CC", "1", False),
+        ("article premier CC", "1", False),
+        ("art. premier CC", "1", False),
+    ],
+)
+def test_ordinals_and_following(
+    citation: str, article: str, following: bool
+) -> None:
+    reference = parse_reference(citation)
+    assert reference is not None
+    assert reference.sr is not None
+    assert (reference.article, reference.following) == (article, following)
+
+
+def test_range_spelled_with_two_articles() -> None:
+    reference = parse_reference("Art. 2 bis Art. 4 ZGB")
+    assert reference is not None
+    assert (reference.article, reference.article_end, reference.sr) == (
+        "2",
+        "4",
+        "210",
+    )
+    assert parse_reference("art. 4 bis CC").article == "4bis"
+
+
+def test_alinea_premier() -> None:
+    reference = parse_reference("article 429 alinéa premier lettre c du CPP")
+    assert reference is not None
+    assert (reference.article, reference.paragraph, reference.letter) == (
+        "429",
+        "1",
+        "c",
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "art. 1" + " " * 4000,
+        "art. 1 al." + " " * 4000,
+        "art. 1" + " ," * 3000,
+        "art. 1 al. 1" + " et 2" * 2000,
+    ],
+)
+def test_runs_of_spaces_and_lists_are_linear(text: str) -> None:
+    start = time.perf_counter()
+    extract_references(text)
+    assert time.perf_counter() - start < 0.5
+
+
+@pytest.mark.parametrize(
+    ("text", "lang", "expected"),
+    [
+        ("art. 140 ch. 1 al. 2 CP", "fr", "art. 140 ch. 1 al. 2 CP"),
+        ("art. 140 ch. 1 al. 2 CP", "de", "Art. 140 Ziff. 1 Abs. 2 StGB"),
+        ("art. 28a al. 1 ch. 2 CC", "fr", "art. 28a al. 1 ch. 2 CC"),
+        ("Art. 1-4 SchlT ZGB", "de", "Art. 1-4 SchlT ZGB"),
+        ("Art. 1-4 SchlT ZGB", "fr", "art. 1-4 Tit. fin. CC"),
+        ("art. 1 disp. trans. CO", "de", "Art. 1 ÜBest. OR"),
+        ("art. 1 disp. fin. CO", "de", "Art. 1 SchlB OR"),
+        ("art. 41 al. 1 et 2 CO", "it", "art. 41 cpv. 1 e 2 CO"),
+        (
+            "art. 3 al. 2 let. b à d LEI",
+            "de",
+            "Art. 3 Abs. 2 Bst. b, c und d AIG",
+        ),
+        ("art. 36 Cst./GE", "de", "Art. 36 Cst./GE"),
+    ],
+)
+def test_format_reference_keeps_order_and_lists(
+    text: str, lang: str, expected: str
+) -> None:
     reference = parse_reference(text)
     assert reference is not None
     assert format_reference(reference, lang) == expected

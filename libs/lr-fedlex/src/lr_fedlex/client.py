@@ -67,8 +67,9 @@ class FedlexManifestation:
 
     ``act_uri`` is the act's ELI URI
     (``https://fedlex.data.admin.ch/eli/cc/2010/267``), ``version_date`` the
-    version's applicability date (``YYYY-MM-DD``) and ``format`` ``xml`` or
-    ``html``.
+    version's applicability date and ``valid_until`` its last day of
+    applicability (``YYYY-MM-DD``, empty when Fedlex has no end date yet);
+    ``format`` is ``xml`` or ``html``.
     """
 
     sr: str
@@ -77,6 +78,7 @@ class FedlexManifestation:
     version_date: str
     format: str
     url: str
+    valid_until: str = ""
 
     @property
     def eli(self) -> str:
@@ -98,7 +100,8 @@ def build_versions_query(sr: str, on: dt.date) -> str:
     return f"""PREFIX jolux: <http://data.legilux.public.lu/resource/ontology/jolux#>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT ?act ?lang ?validFrom ?format (SAMPLE(?file) AS ?url) WHERE {{
+SELECT ?act ?lang ?validFrom ?format (SAMPLE(?file) AS ?url)
+       (SAMPLE(?validTo) AS ?validUntil) WHERE {{
   ?act a jolux:ConsolidationAbstract ;
        jolux:classifiedByTaxonomyEntry/skos:notation ?notation .
   FILTER(STR(?notation) = "{sr}")
@@ -107,6 +110,7 @@ SELECT ?act ?lang ?validFrom ?format (SAMPLE(?file) AS ?url) WHERE {{
                  jolux:dateApplicability ?validFrom ;
                  jolux:isRealizedBy ?expression .
   FILTER(?validFrom <= "{on.isoformat()}"^^xsd:date)
+  OPTIONAL {{ ?consolidation jolux:dateEndApplicability ?validTo }}
   ?expression jolux:language ?language ;
               jolux:isEmbodiedBy ?manifestation .
   FILTER(?language IN ({languages}))
@@ -168,6 +172,7 @@ def select_current(
                 version_date=version_date,
                 format=file_format,
                 url=url,
+                valid_until=row.get("validUntil", "")[:10],
             )
     return best
 
@@ -271,6 +276,23 @@ class FedlexClient:
         rows = self.sparql(build_versions_query(sr, on or dt.date.today()))
         selected = select_current(sr, rows, file_format=file_format)
         return {lang: selected[lang] for lang in LANGUAGES if lang in selected}
+
+    def current_files(
+        self, sr: str, *, on: dt.date | None = None
+    ) -> dict[str, dict[str, FedlexManifestation]]:
+        """XML and HTML files of the current version of ``sr`` per language.
+
+        ``{"fr": {"xml": ..., "html": ...}, ...}`` from a single SPARQL
+        query; a format missing for a language is absent from its dict.
+        """
+        rows = self.sparql(build_versions_query(sr, on or dt.date.today()))
+        files: dict[str, dict[str, FedlexManifestation]] = {}
+        for file_format in ("xml", "html"):
+            for lang, found in select_current(
+                sr, rows, file_format=file_format
+            ).items():
+                files.setdefault(lang, {})[file_format] = found
+        return {lang: files[lang] for lang in LANGUAGES if lang in files}
 
     def download(self, url: str) -> bytes:
         """Download a file from the Fedlex filestore."""
