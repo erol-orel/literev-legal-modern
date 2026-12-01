@@ -751,3 +751,24 @@ describe("MemoView bottom line and new sections", () => {
     }
   });
 });
+
+describe("ECHR attribution in the memo", () => {
+  it("credits the Court on ECHR decision cards only", () => {
+    renderMemo();
+    const echr = document.getElementById("memo-ref-S3") as HTMLElement;
+    expect(within(echr).getByText(/© ECHR-CEDH/)).toBeInTheDocument();
+    expect(within(echr).getByRole("link", { name: /HUDOC/ })).toHaveAttribute(
+      "href",
+      "https://hudoc.echr.coe.int/",
+    );
+    const federal = document.getElementById("memo-ref-S1") as HTMLElement;
+    expect(within(federal).queryByText(/ECHR-CEDH/)).toBeNull();
+  });
+
+  it("keeps the credit in the copied text", () => {
+    const text = memoToText(researchMemoFixture, FIXTURE_QUESTION);
+    const echr = text.indexOf("CEDH, X c. Suisse");
+    expect(text.indexOf("© ECHR-CEDH", echr)).toBeGreaterThan(echr);
+    expect(text.match(/© ECHR-CEDH/g)).toHaveLength(1);
+  });
+});

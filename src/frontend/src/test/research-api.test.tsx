@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createResearch,
+  decisionCredit,
   decisionPath,
   deleteResearch,
   fetchDecision,
@@ -215,6 +216,34 @@ describe("research API types", () => {
       "",
     ]);
     expect(normalizeDecision({ url: "javascript:alert(1)" }).url).toBe("");
+  });
+
+  it("normalizes the decision's attribution and provenance", () => {
+    expect(
+      normalizeDecision({
+        source: "echr",
+        credit: " \u00a9 ECHR-CEDH ",
+        ocr: "true",
+        unofficial_translation: 1,
+      }),
+    ).toMatchObject({
+      credit: "\u00a9 ECHR-CEDH",
+      ocr: true,
+      unofficial_translation: true,
+    });
+    expect(normalizeDecision({ source: "atf" })).toMatchObject({
+      credit: "",
+      ocr: false,
+      unofficial_translation: false,
+    });
+    // ECHR text always carries the Court's credit, even without the field.
+    expect(decisionCredit({ source: "echr", credit: "" })).toBe(
+      "\u00a9 ECHR-CEDH",
+    );
+    expect(decisionCredit({ source: "echr", credit: "Traduction : X" })).toBe(
+      "Traduction : X",
+    );
+    expect(decisionCredit({ source: "atf", credit: "" })).toBe("");
   });
 
   it("normalizes a research object; an unknown stage becomes null", () => {

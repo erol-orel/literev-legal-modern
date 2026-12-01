@@ -590,6 +590,9 @@ class DecisionApiTests(ResearchApiTestCase):
                 "language": "fr",
                 "title": "Détention provisoire; indemnité",
                 "url": "https://entscheidsuche.ch/docs/x.html",
+                "credit": "",
+                "ocr": False,
+                "unofficial_translation": False,
                 "text": "Texte intégral",
             },
         )
@@ -602,6 +605,19 @@ class DecisionApiTests(ResearchApiTestCase):
         with patch(ES_CLIENT, return_value=client):
             response = self.client.get(
                 "/api/project/decisions/chambre_penale/ACPR/12/2021/"
+            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(client.get.call_args.kwargs["id"], "ACPR/12/2021")
+
+    def test_record_keys_may_arrive_as_one_encoded_segment(self) -> None:
+        """The SPA encodes a key's slashes (%2F) so ".." cannot escape."""
+        client = MagicMock()
+        client.get.return_value = {
+            "_source": {"record_key": "ACPR/12/2021", "document_text": "T"}
+        }
+        with patch(ES_CLIENT, return_value=client):
+            response = self.client.get(
+                "/api/project/decisions/chambre_penale/ACPR%2F12%2F2021/"
             )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(client.get.call_args.kwargs["id"], "ACPR/12/2021")

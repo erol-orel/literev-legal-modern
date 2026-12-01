@@ -290,7 +290,32 @@ export interface Decision {
   language: string;
   title: string;
   url: string;
+  /** Attribution to display with the text ("© ECHR-CEDH", a translator…). */
+  credit: string;
+  /** The text comes from OCR of a scanned document. */
+  ocr: boolean;
+  /** An ECHR text not translated by the Court. */
+  unofficial_translation: boolean;
   text: string;
+}
+
+/** Source key of the European Court of Human Rights. */
+export const ECHR_SOURCE = "echr";
+/** The credit the Court's terms require wherever its text is reproduced. */
+export const ECHR_CREDIT = "\u00a9 ECHR-CEDH";
+/** HUDOC, the Court's database (linked next to the credit). */
+export const HUDOC_URL = "https://hudoc.echr.coe.int/";
+
+/**
+ * The attribution line of a decision: its own credit, or the Court's credit
+ * for ECHR texts that do not carry one.
+ */
+export function decisionCredit(
+  decision: Pick<Decision, "source" | "credit">,
+): string {
+  return (
+    decision.credit || (decision.source === ECHR_SOURCE ? ECHR_CREDIT : "")
+  );
 }
 
 export interface StatuteParagraph {
@@ -414,6 +439,16 @@ function count(value: unknown): number | null {
 
 function num(value: unknown): number {
   return finite(value) ?? 0;
+}
+
+/** A boolean field that may arrive as a bool, a number or text. */
+function flag(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  return (
+    typeof value === "string" &&
+    ["true", "1", "yes"].includes(value.trim().toLowerCase())
+  );
 }
 
 function strList(value: unknown): string[] {
@@ -723,6 +758,9 @@ export function normalizeDecision(raw: unknown): Decision {
     language: str(decision.language),
     title: str(decision.title),
     url: httpUrl(decision.url),
+    credit: str(decision.credit).trim(),
+    ocr: flag(decision.ocr),
+    unofficial_translation: flag(decision.unofficial_translation),
     text: str(decision.text),
   };
 }

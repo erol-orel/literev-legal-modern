@@ -48,15 +48,16 @@ existing fields read by `lr_search.collectors`:
 Importers should also set these optional fields when the source provides them
 (the research assistant displays them and falls back gracefully when absent):
 
-| Field      | Example                                                                      | Meaning                         |
-| ---------- | ---------------------------------------------------------------------------- | ------------------------------- |
-| `court`    | `Tribunal fédéral`                                                           | Court name as shown to users    |
-| `canton`   | `GE`, `CH`, empty for international courts                                   | Jurisdiction                    |
-| `citation` | `6B_1234/2020`, `ATF 147 IV 73`, `X c. Suisse, n° 12345/19, 12 janvier 2021` | How a lawyer cites the decision |
-| `url`      | `https://entscheidsuche.ch/docs/...html`                                     | Public link to the original     |
-| `title`    | short subject line                                                           | Displayed under the citation    |
-| `credit`   | `© ECHR-CEDH`                                                               | Attribution the UI must display |
-| `ocr`      | `true`                                                                       | Text comes from OCR of a scan   |
+| Field                    | Example                                                                      | Meaning                               |
+| ------------------------ | ---------------------------------------------------------------------------- | ------------------------------------- |
+| `court`                  | `Tribunal fédéral`                                                           | Court name as shown to users          |
+| `canton`                 | `GE`, `CH`, empty for international courts                                   | Jurisdiction                          |
+| `citation`               | `6B_1234/2020`, `ATF 147 IV 73`, `X c. Suisse, n° 12345/19, 12 janvier 2021` | How a lawyer cites the decision       |
+| `url`                    | `https://entscheidsuche.ch/docs/...html`                                     | Public link to the original           |
+| `title`                  | short subject line                                                           | Displayed under the citation          |
+| `credit`                 | `© ECHR-CEDH`                                                               | Attribution the UI must display       |
+| `ocr`                    | `true`                                                                       | Text comes from OCR of a scan         |
+| `unofficial_translation` | `true`                                                                       | ECHR text not translated by the Court |
 
 ECHR documents also carry `ecli`, `importance` (1 = key case), `articles`
 (Convention articles, e.g. `5-5`; filter with `articles.keyword`),
@@ -210,9 +211,18 @@ Decision object:
   "language": "fr",
   "title": "...",
   "url": "https://...",
+  "credit": "",
+  "ocr": false,
+  "unofficial_translation": false,
   "text": "full text"
 }
 ```
+
+`credit` is the attribution the viewer must display with the text
+(`© ECHR-CEDH` for ECHR documents, or the translator's credit of an unofficial
+translation), empty when the source requires none; `ocr` is true when the text
+comes from OCR of a scanned document; `unofficial_translation` is true for ECHR
+texts translated outside the Court.
 
 ## Memo (`result`)
 

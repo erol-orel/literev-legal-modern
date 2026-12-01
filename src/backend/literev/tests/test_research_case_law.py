@@ -579,7 +579,60 @@ class TestDocumentLookup:
             "language": "fr",
             "title": "",
             "url": "",
+            "credit": "",
+            "ocr": False,
+            "unofficial_translation": False,
             "text": "Full text",
+        }
+        assert set(case_law.ATTRIBUTION_FIELDS) <= set(
+            client.get.call_args.kwargs["source_includes"]
+        )
+
+    def test_fetch_decision_passes_the_echr_attribution_through(self) -> None:
+        client = MagicMock()
+        client.get.return_value = {
+            "_source": {
+                "record_key": "001-123456",
+                "document_text": "Texte",
+                "credit": "© ECHR-CEDH",
+                "ocr": True,
+                "unofficial_translation": "false",
+            }
+        }
+        decision = case_law.fetch_decision("echr", "001-123456", client=client)
+        assert decision is not None
+        assert decision["credit"] == "© ECHR-CEDH"
+        assert decision["ocr"] is True
+        assert decision["unofficial_translation"] is False
+
+    @pytest.mark.parametrize(
+        ("stored", "expected"),
+        [
+            (True, True),
+            ("true", True),
+            ("True", True),
+            (1, True),
+            (False, False),
+            ("false", False),
+            (0, False),
+            (None, False),
+            ("", False),
+        ],
+    )
+    def test_attribution_flags_accept_index_variants(
+        self, stored: object, expected: bool
+    ) -> None:
+        attribution = case_law.decision_attribution(
+            {
+                "credit": "Translation: X",
+                "ocr": stored,
+                "unofficial_translation": stored,
+            }
+        )
+        assert attribution == {
+            "credit": "Translation: X",
+            "ocr": expected,
+            "unofficial_translation": expected,
         }
 
     def test_fetch_decision_keeps_an_explicit_empty_canton(self) -> None:

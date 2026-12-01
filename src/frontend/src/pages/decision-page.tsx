@@ -6,6 +6,8 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  Languages,
+  ScanText,
   Search,
   SearchX,
   X,
@@ -27,6 +29,9 @@ import {
 } from "react-router-dom";
 
 import {
+  decisionCredit,
+  ECHR_SOURCE,
+  HUDOC_URL,
   openedFromApp,
   parseDecisionPath,
   useDecision,
@@ -162,7 +167,9 @@ function DecisionHeader({ decision }: { decision: Decision }) {
             {decision.title}
           </p>
         )}
+        <DecisionCredit decision={decision} />
       </div>
+      <ProvenanceNotes decision={decision} />
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <CopyCitationButton decision={decision} />
         {decision.url && (
@@ -175,6 +182,64 @@ function DecisionHeader({ decision }: { decision: Decision }) {
         )}
       </div>
     </header>
+  );
+}
+
+/**
+ * The attribution the source requires wherever its text is reproduced
+ * (« © ECHR-CEDH » for the European Court, with a link to HUDOC).
+ */
+function DecisionCredit({ decision }: { decision: Decision }) {
+  const credit = decisionCredit(decision);
+  if (!credit) return null;
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="decision-credit">
+      {credit}
+      {decision.source === ECHR_SOURCE && (
+        <>
+          {" · "}
+          <a
+            href={HUDOC_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            HUDOC
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** Warnings about the text itself: OCR of a scan, unofficial translation. */
+function ProvenanceNotes({ decision }: { decision: Decision }) {
+  if (!decision.ocr && !decision.unofficial_translation) return null;
+  return (
+    <div className="space-y-2">
+      {decision.ocr && (
+        <Alert variant="warning">
+          <ScanText aria-hidden />
+          <AlertTitle>Text from a scanned document</AlertTitle>
+          <AlertDescription>
+            This text was produced by OCR (optical character recognition) of a
+            scanned document and may contain errors. Check quotes against the
+            original before relying on them.
+          </AlertDescription>
+        </Alert>
+      )}
+      {decision.unofficial_translation && (
+        <Alert variant="info">
+          <Languages aria-hidden />
+          <AlertTitle>Unofficial translation</AlertTitle>
+          <AlertDescription>
+            This translation was not made by the Court; only the official
+            language versions are authentic.
+          </AlertDescription>
+        </Alert>
+      )}
+    </div>
   );
 }
 

@@ -221,6 +221,19 @@ class TestBuildResearchDocx:
         ]
         assert "en principe" in bold
 
+    def test_echr_decisions_carry_the_court_credit(self) -> None:
+        paragraphs = [p.text for p in _document(MEMO).paragraphs]
+        echr = next(
+            i
+            for i, text in enumerate(paragraphs)
+            if "CEDH, X c. Suisse" in text
+        )
+        following = paragraphs[echr + 1 :]
+        assert "© ECHR-CEDH" in following
+        # Only once, and only for the ECHR decision (the last one listed).
+        assert paragraphs.count("© ECHR-CEDH") == 1
+        assert "© ECHR-CEDH" not in paragraphs[:echr]
+
     def test_unverified_quote_is_flagged(self) -> None:
         text = _text(_document(MEMO))
         assert (

@@ -37,6 +37,10 @@ from literev.libs.report_docx import (
 from literev.libs.text_cleaning import clean_json, clean_text
 
 LEVELS: tuple[str, ...] = ("federal", "cantonal", "international")
+# Source key of the European Court of Human Rights and the credit its terms of
+# use require wherever its text is reproduced.
+ECHR_SOURCE = "echr"
+ECHR_CREDIT = "© ECHR-CEDH"
 
 LABELS: dict[str, dict[str, str]] = {
     "fr": {
@@ -749,6 +753,10 @@ def _render_decision(
     url = as_text(decision.get("url"))
     if url:
         document.add_paragraph(url)
+    # The European Court's terms require its credit wherever its text is
+    # reproduced (quotes, holdings).
+    if as_text(decision.get("source")) == ECHR_SOURCE:
+        document.add_paragraph(ECHR_CREDIT)
 
 
 def _render_case_law(

@@ -7,7 +7,10 @@ import { decisionPath } from "@/api/research";
 import { DecisionPage } from "@/pages/decision-page";
 import { __setAppContextForTests } from "@/lib/context";
 import { fetchCalls, mockFetch } from "@/test/mock-fetch";
-import { decisionFixture } from "@/test/fixtures/research-memo";
+import {
+  decisionFixture,
+  echrDecisionFixture,
+} from "@/test/fixtures/research-memo";
 import { TestProviders } from "@/test/research-test-utils";
 
 function renderDecision(entry: string) {
@@ -221,5 +224,56 @@ describe("DecisionPage navigation and hostile data", () => {
       await screen.findByText("The case-law search service is unavailable."),
     ).toBeInTheDocument();
     vi.useRealTimers();
+  });
+});
+
+describe("DecisionPage attribution", () => {
+  it("credits the European Court and flags OCR and unofficial translations", async () => {
+    mockFetch(() => ({ body: echrDecisionFixture }));
+    renderDecision("/decision/echr/FIXTURE_ECHR_001-12345/");
+    await screen.findByRole("heading", {
+      name: "X c. Suisse, n° 12345/19, 12 janvier 2021",
+    });
+    expect(screen.getByTestId("decision-credit")).toHaveTextContent(
+      "© ECHR-CEDH · HUDOC",
+    );
+    expect(screen.getByRole("link", { name: /HUDOC/ })).toHaveAttribute(
+      "href",
+      "https://hudoc.echr.coe.int/",
+    );
+    expect(
+      screen.getByText("Text from a scanned document"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/may contain errors/)).toBeInTheDocument();
+    expect(screen.getByText("Unofficial translation")).toBeInTheDocument();
+  });
+
+  it("falls back to the Court's credit when an ECHR text carries none", async () => {
+    mockFetch(() => ({
+      body: {
+        ...echrDecisionFixture,
+        credit: "",
+        ocr: false,
+        unofficial_translation: false,
+      },
+    }));
+    renderDecision("/decision/echr/FIXTURE_ECHR_001-12345/");
+    expect(await screen.findByTestId("decision-credit")).toHaveTextContent(
+      "© ECHR-CEDH",
+    );
+    expect(
+      screen.queryByText("Text from a scanned document"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Unofficial translation"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no credit or notes for Swiss decisions", async () => {
+    mockFetch(() => ({ body: decisionFixture }));
+    renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
+    await screen.findByRole("heading", { name: "6B_1234/2020" });
+    expect(screen.queryByTestId("decision-credit")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

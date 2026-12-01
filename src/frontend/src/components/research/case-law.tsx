@@ -13,6 +13,9 @@ import { Link } from "react-router-dom";
 import {
   DECISION_LINK_STATE,
   decisionPath,
+  ECHR_CREDIT,
+  ECHR_SOURCE,
+  HUDOC_URL,
   type MemoCaseLaw,
   type ResearchMemo,
 } from "@/api/research";
@@ -285,6 +288,23 @@ function DecisionCard({
       {decision.url && (
         <p className="hidden break-all text-xs text-muted-foreground print:block">
           {decision.url}
+        </p>
+      )}
+      {decision.source === ECHR_SOURCE && (
+        // The Court's terms require its credit wherever its text (holding,
+        // quotes) is reproduced.
+        <p className="text-xs text-muted-foreground">
+          {ECHR_CREDIT}
+          {" · "}
+          <a
+            href={HUDOC_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            HUDOC
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
         </p>
       )}
     </article>
