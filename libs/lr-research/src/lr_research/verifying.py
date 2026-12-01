@@ -54,6 +54,7 @@ from .statutes import check_subdivision
 from .text import (
     MIN_SEGMENT_WORDS,
     QUOTE_MIN_SCORE,
+    Figure,
     apply_edits,
     best_quote_match,
     contains_normalized,
@@ -688,6 +689,23 @@ def _figure_texts(
             yield item, [decision["id"]], ""
 
 
+def _figure_end(sentence: str, figure: Figure) -> int:
+    """Where the figure ends in ``sentence``, trailing spaces excluded."""
+    return figure.start + len(sentence[figure.start : figure.end].rstrip())
+
+
+def _insert_marks(
+    text: str, marks: list[tuple[int, str]], language: str
+) -> str:
+    """Put each ``(position, key)`` mark right after its figure, once."""
+    for position, key in sorted(set(marks), reverse=True):
+        flag = t(key, language)
+        if text[position:].lstrip().startswith(flag):
+            continue
+        text = f"{text[:position]} {flag}{text[position:]}"
+    return text
+
+
 def _check_deadline(
     sentence: str,
     statute_ids: list[str],
@@ -723,11 +741,14 @@ def check_figures(
     """Flag time limits without their statute and ungrounded figures.
 
     A ``deadline`` field whose time limit is not stated by the statute it
-    cites is also marked "to be verified" in the memo itself.
+    cites is also marked "to be verified" in the memo itself, and so is
+    every ungrounded sum of money or number of days, right after the figure:
+    "CHF 7'777 (montant non vérifié)".
     """
     for item, unit_citations, step in _figure_texts(memo):
         text = item.get()
         doubtful = False
+        marks: list[tuple[int, str]] = []
         for start, end in sentence_spans(text):
             sentence = text[start:end]
             ids = marker_ids(sentence) or [
@@ -763,6 +784,12 @@ def check_figures(
                 ):
                     continue
                 log.add("warn.number_unsourced", value=figure.label)
+                marks.append(
+                    (
+                        start + _figure_end(sentence, figure),
+                        "figure.unverified",
+                    )
+                )
             if deadline:
                 continue
             for figure in find_days(sentence):
@@ -772,6 +799,15 @@ def check_figures(
                 ):
                     continue
                 log.add("warn.number_unsourced", value=figure.label)
+                marks.append(
+                    (
+                        start + _figure_end(sentence, figure),
+                        "figure.unverified_days",
+                    )
+                )
+        if marks:
+            text = _insert_marks(text, marks, log.language)
+            item.set(text)
         if doubtful and item.key == "deadline":
             flag = t("deadline.to_verify", log.language)
             if not text.rstrip().endswith(flag):

@@ -260,6 +260,9 @@ class TestSearch:
         for header in headers:
             assert header["ignore_unavailable"] is True
             assert header["allow_no_indices"] is True
+            # Term statistics across the indexes of a level, so a small
+            # index of leading decisions is not scored on its own scale.
+            assert header["search_type"] == "dfs_query_then_fetch"
         assert all(body["size"] == 5 for body in bodies)
 
     def test_requested_sources_only_and_unknown_ones_ignored(self) -> None:

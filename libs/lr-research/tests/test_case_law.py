@@ -10,6 +10,7 @@ from lr_research.case_law import (
     Search,
     apply_regime_changes,
     build_searches,
+    final_score,
     is_leading,
     merge_hits,
     select_decisions,
@@ -152,14 +153,18 @@ def test_merge_scores_by_query_hits_issue_count_and_leading() -> None:
     ranked = merge_hits(searches, results)
     by_key = {c.hit.record_key: c for c in ranked}
 
-    assert by_key["x"].score == 1.0
+    # One contribution per search; the score is the mean of the best three.
+    assert by_key["x"].contributions == [1.0]
+    assert by_key["x"].score == 1.0 / 3
     assert by_key["x"].passages == ["tort moral"]
     assert by_key["y"].issues == ["I1", "I2"]
     # y was found first by the adverse search: it counts as adverse.
     assert by_key["y"].adverse is True
     assert by_key["x"].adverse is False
     assert by_key["z"].leading is True
-    # y: 6/7 + 1.0 + issue bonus; z: 6/7 + leading bonus; x: 1.0.
+    # y: (6/7 + 1.0) / 3 + issue bonus; z: (6/7) / 3 + leading bonus;
+    # x: 1.0 / 3.
+    assert by_key["y"].strong_issues == ["I1", "I2"]
     assert [c.hit.record_key for c in ranked] == ["y", "z", "x"]
 
 
@@ -168,7 +173,7 @@ def test_merge_survives_zero_scores() -> None:
         [Search("fr", "a", None, ("I1",), False)],
         [[_hit("x", score=0.0), _hit("y", score=0.0)]],
     )
-    assert [round(c.score, 3) for c in ranked] == [1.0, 0.857]
+    assert [round(c.contributions[0], 3) for c in ranked] == [1.0, 0.857]
 
 
 def test_leading_decisions() -> None:
@@ -306,3 +311,123 @@ def test_reader_is_primed_only_for_mainly_adverse_finds() -> None:
     )
     assert "reduced or refused such claims" in primed
     assert "reduced or refused such claims" not in plain
+
+
+def _lang_hit(
+    key: str, level: str, language: str, citation: str = "", source: str = ""
+) -> CaseLawHit:
+    return dataclasses.replace(
+        _hit(key, level, source=source or level, citation=citation or key),
+        language=language,
+    )
+
+
+def test_a_small_language_pool_cannot_crowd_out_leading_decisions() -> None:
+    """Real-data regression (benchmark question, local index).
+
+    The Italian pool was small (44 decisions against 104 French), so every
+    Italian query returned the same decisions. Summed over 13 searches, with
+    a bonus per issue, they took half the reading budget of a French
+    question while the leading federal decisions ranked 30th to 147th.
+    """
+    issues = [f"I{n}" for n in range(1, 7)]
+    searches: list[Search] = []
+    results: list[list[CaseLawHit]] = []
+    atf = _lang_hit("atf", "federal", "fr", "ATF 149 IV 289", source="atf")
+    italian = [_lang_hit(f"ti{n}", "cantonal", "it") for n in range(6)]
+    italian_federal = [_lang_hit(f"6b-it{n}", "federal", "it") for n in (0, 1)]
+    for number, issue in enumerate(issues):
+        # French, a large pool: each issue has its own decisions, which its
+        # two queries and those of the next issue return.
+        for query in range(2):
+            searches.append(
+                Search("fr", f"fr {issue} {query}", None, (issue,), False)
+            )
+            hits = [atf] if number in (1, 4) else []
+            for owner in (number, number - 1):
+                hits += [
+                    _lang_hit(f"6b-{owner % 6}-{k}", "federal", "fr")
+                    for k in range(3)
+                ]
+                hits += [
+                    _lang_hit(f"fr-{owner % 6}-{k}", "cantonal", "fr")
+                    for k in range(6)
+                ]
+            results.append(hits)
+        # Italian, a small pool: every query returns the same decisions.
+        for query in range(2):
+            searches.append(
+                Search("it", f"it {issue} {query}", None, (issue,), False)
+            )
+            shift = (number + query) % 6
+            results.append(italian[shift:] + italian[:shift] + italian_federal)
+
+    ranked = merge_hits(searches, results, language="fr")
+    assert ranked[0].hit.citation == "ATF 149 IV 289"
+    selected = select_decisions(
+        ranked, max_decisions=12, per_level_min=2, issue_ids=issues
+    )
+    assert "atf" in {c.hit.record_key for c in selected}
+    # Summing contributions read eight Italian decisions; now they take at
+    # most a quarter of the budget of a French question.
+    assert sum(1 for c in selected if c.hit.language == "it") <= 3
+    # Being returned by all twelve Italian searches is worth no more than
+    # ranking first in three of them.
+    top_italian = max(c.score for c in ranked if c.hit.language == "it")
+    assert top_italian == 1.0
+
+
+def _scored(
+    key: str,
+    score: float,
+    *,
+    leading: bool = False,
+    best_rank: int = 10,
+    level: str = "federal",
+) -> Candidate:
+    return Candidate(
+        hit=_hit(key, level),
+        order=0,
+        score=score,
+        issues=["I1"],
+        strong_issues=["I1"],
+        contributions=[score],
+        leading=leading,
+        best_rank=best_rank,
+    )
+
+
+def test_a_leading_decision_ranking_first_somewhere_is_read() -> None:
+    ranked = [_scored(f"f{n}", 1.0 - n / 100) for n in range(8)]
+    ranked += [
+        _scored("strong-atf", 0.45, leading=True, best_rank=1),
+        _scored("weak-atf", 0.1, leading=True, best_rank=0),
+    ]
+    ranked.sort(key=lambda c: -final_score(c))
+    selected = select_decisions(
+        ranked, max_decisions=4, per_level_min=0, issue_ids=["I1"]
+    )
+    keys = {c.hit.record_key for c in selected}
+    # Its score is below the next decisions', but it ranked second in a
+    # search: it is read. The other ranked first only because a search
+    # matched little (its score is far below the best): it is not.
+    assert "strong-atf" in keys
+    assert "weak-atf" not in keys
+
+
+def test_leading_decisions_leave_room_for_the_courts_practice() -> None:
+    ranked = [
+        _scored(f"atf{n}", 1.0, leading=True, best_rank=0) for n in range(10)
+    ]
+    ranked += [
+        _scored(f"c{n}", 0.5, level="cantonal", best_rank=3) for n in range(10)
+    ]
+    selected = select_decisions(
+        ranked, max_decisions=8, per_level_min=1, issue_ids=["I1"]
+    )
+    assert sum(1 for c in selected if c.leading) == 4
+    # Without other decisions, leading ones fill the budget.
+    only_leading = select_decisions(
+        ranked[:10], max_decisions=8, per_level_min=1, issue_ids=["I1"]
+    )
+    assert len(only_leading) == 8

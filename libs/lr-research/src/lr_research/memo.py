@@ -13,6 +13,7 @@ from lr_contracts.research import CaseLawHit
 
 from .case_law import CaseLawResult
 from .i18n import t
+from .markers import MARKER_RE
 from .model import LEVELS, Plan, ReadDecision, StatuteEntry
 from .quantum import build_comparables
 from .references import format_label
@@ -181,6 +182,42 @@ def search_trace(
         "levels": levels,
         "sources_without_results": list(case_law.sources_without_results),
     }
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for item in value.values() for s in _strings(item)]
+    if isinstance(value, list):
+        return [s for item in value for s in _strings(item)]
+    return []
+
+
+def drop_uncited_search_statutes(
+    memo: dict[str, Any], statutes: list[StatuteEntry]
+) -> None:
+    """Remove the articles found by keyword search that the memo never cites.
+
+    The planner's references always stay. Run after verification, when every
+    citation is a canonical ``[L1]`` marker or a ``citations`` entry.
+    """
+    searched = {entry.id for entry in statutes if not entry.from_plan}
+    if not searched:
+        return
+    cited: set[str] = set()
+    for key, value in memo.items():
+        if key in {"legal_bases", "verification", "search_trace"}:
+            continue
+        for text in _strings(value):
+            cited.update(MARKER_RE.findall(text))
+            if text in searched:
+                cited.add(text)
+    memo["legal_bases"] = [
+        basis
+        for basis in memo["legal_bases"]
+        if basis["id"] not in searched or basis["id"] in cited
+    ]
 
 
 def engine_gaps(

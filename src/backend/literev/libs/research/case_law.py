@@ -7,13 +7,20 @@
 named after the source keys of ``literev.libs.sources``; every importer
 indexes a decision under its ``record_key`` as the document ``_id``.
 
-Three properties matter for the engine:
+Four properties matter for the engine:
 
 - **Every court level is represented.** One sub-search per level (federal,
   cantonal, international) runs in a single ``msearch`` and the results are
   interleaved by rank, so a large federal index cannot crowd the cantonal
   courts out of the candidates. A missing index is skipped
   (``ignore_unavailable``).
+- **Indexes are scored on the same scale.** A sub-search spans several
+  indexes (``atf`` and ``bundesgericht`` for the federal level) whose term
+  statistics differ widely: in a small index of leading decisions on one
+  subject, the words of the query are common and score low, so its
+  decisions would rank below those of a larger index. Each sub-search runs
+  as ``dfs_query_then_fetch`` so BM25 uses term statistics gathered across
+  all the indexes it searches.
 - **An outage is never "no case law".** Sub-searches rejected for load
   (HTTP 429) are retried; when every sub-search fails, ``search`` raises
   :class:`CaseLawUnavailable`. A partial failure (one level failing, or
@@ -69,6 +76,8 @@ CITATION_MINIMUM_SHOULD_MATCH = "-1"
 KNOWN_LANGUAGES: tuple[str, ...] = ("de", "fr", "it", "en")
 LANGUAGE_BOOST = 2.0
 LEVEL_ORDER: tuple[CourtLevel, ...] = ("federal", "cantonal", "international")
+# BM25 with term statistics gathered across every index of a sub-search.
+SEARCH_TYPE = "dfs_query_then_fetch"
 
 PASSAGE_CHARS = 500
 PASSAGES_PER_HIT = 3
@@ -637,6 +646,7 @@ class ElasticsearchCaseLawSearch:
                     ),
                     "ignore_unavailable": True,
                     "allow_no_indices": True,
+                    "search_type": SEARCH_TYPE,
                 },
             )
             for level in LEVEL_ORDER

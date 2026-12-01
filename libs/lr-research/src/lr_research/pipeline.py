@@ -12,7 +12,7 @@ from .chaining import cited_targets, dedupe_reads, find_cited, read_keys
 from .citations import name_words
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR
-from .memo import assemble_memo
+from .memo import assemble_memo, drop_uncited_search_statutes
 from .model import ReadDecision
 from .options import ResearchError, ResearchOptions, ResearchPorts
 from .planning import plan_research
@@ -313,15 +313,18 @@ def _run(
         known: set[str] = set()
         for read in reads:
             known |= read_keys(read)
+        selected = {c.key for c in case_law.selected}
         chained = find_cited(
             ports.case_law,
             cited_targets(reads, known),
             first_order=len(case_law.ranked),
+            found=[c for c in case_law.ranked if c.key not in selected],
         )
         if not chained:
             return []
+        ranked = {c.key for c in case_law.ranked}
         case_law.selected.extend(chained)
-        case_law.ranked.extend(chained)
+        case_law.ranked.extend(c for c in chained if c.key not in ranked)
         return read_decisions(
             chained,
             question=text,
@@ -435,6 +438,13 @@ def _run(
                 for a in decision.amounts
                 if a.unit != "percent"
             }
+        # The implied daily rates of the comparables are the engine's own
+        # computation from those amounts.
+        money |= {
+            round(float(row["daily_rate"]), 2)
+            for row in comparables
+            if row["daily_rate"] is not None
+        }
         asked_days = durations_in_days(text)
         days = set(asked_days)
         for statute_text in statute_texts:
@@ -467,6 +477,7 @@ def _run(
                 statements=[t("statement.issue_not_analysed", lang)],
             ),
         )
+        drop_uncited_search_statutes(memo, statutes.entries)
         return memo
 
     memo = _stage("verifying", lang, verify)

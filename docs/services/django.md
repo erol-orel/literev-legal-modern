@@ -104,7 +104,11 @@ Rules the endpoints enforce:
 
 Case-law search runs one sub-search per court level (federal, cantonal,
 international) in a single `msearch` and interleaves the results by rank, so
-every level is represented; a missing index is skipped. Sub-searches the
+every level is represented; a missing index is skipped. Each sub-search runs as
+`dfs_query_then_fetch`, so BM25 uses term statistics gathered across all the
+indexes of the level: otherwise the small `atf` index, where the words of a
+query on its subject are common, scores its leading decisions below those of
+the larger `bundesgericht` index. Sub-searches the
 cluster rejects for load (HTTP 429) are retried; when every sub-search fails,
 the search raises, so an outage is never reported as "no case law". A partial
 failure (one level failing, or failed shards) keeps the healthy results and is

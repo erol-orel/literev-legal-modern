@@ -467,6 +467,18 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "Link esterni rimossi dal testo: {count}.",
         "en": "External links removed from the text: {count}.",
     },
+    "figure.unverified": {
+        "fr": "(montant non vérifié)",
+        "de": "(Betrag nicht überprüft)",
+        "it": "(importo non verificato)",
+        "en": "(amount not verified)",
+    },
+    "figure.unverified_days": {
+        "fr": "(durée non vérifiée)",
+        "de": "(Dauer nicht überprüft)",
+        "it": "(durata non verificata)",
+        "en": "(duration not verified)",
+    },
     "deadline.to_verify": {
         "fr": "(à vérifier)",
         "de": "(zu überprüfen)",

@@ -1,12 +1,27 @@
 """Case-law stage: run the planned searches, merge, rank and select.
 
 Every query runs in its own language against the Swiss sources (and, in
-English, against the ECHR). Hits are merged by ``(source, record_key)`` and
-scored by their normalized retrieval score summed over the searches that
-found them, a bonus per additional issue they match and a bonus for leading
-decisions (ATF / BGE / DTF, ECtHR Grand Chamber). The selection then keeps
-``max_decisions`` while guaranteeing a minimum per court level, some adverse
-authority, and at least one decision per issue when the search found any.
+English and French, against the ECHR). Hits are merged by
+``(source, record_key)``. Each search gives a decision a rank-based
+contribution, computed within its court level; a decision's retrieval score
+is the mean of its ``FUSION_DEPTH`` best contributions, so being returned by
+many searches cannot outweigh ranking high in a few. That matters because
+the language pools differ in size: a small pool (few Italian decisions)
+returns the same decisions to every query of its language, and summing
+contributions would let them crowd out the leading decisions of a larger
+pool. A small bonus goes to decisions ranking high for several issues;
+decisions in another language than the question's (leading ones excepted)
+then keep ``OTHER_LANGUAGE_FACTOR`` of their score; leading decisions (ATF /
+BGE / DTF, ECtHR Grand Chamber) get a bonus.
+
+The selection keeps ``max_decisions``: the best decision of every issue,
+the minimum per court level, the leading decisions that rank among the
+first three of some search, some adverse authority, then the best remaining
+ones. Leading decisions take at most ``LEADING_SHARE`` of the budget and
+decisions in another language than the question's at most
+``OTHER_LANGUAGE_SHARE``, unless nothing else is left: the budget goes to the
+question's language and the leading decisions, with room for the courts'
+practice.
 """
 
 from __future__ import annotations
@@ -32,9 +47,30 @@ INTERNATIONAL_SOURCES: tuple[str, ...] = ("echr",)
 
 SEARCH_SIZE = 20
 MAX_SEARCHES = 60
+# A search contributes (RANK_K + 1) / (RANK_K + 1 + rank): 1.0 for the first
+# decision of a court level, about 0.5 for the seventh.
 RANK_K = 5
-ISSUE_BONUS = 1.0
-LEADING_BONUS = 0.75
+# The retrieval score is the mean of this many best contributions.
+FUSION_DEPTH = 3
+# Ranking within the first STRONG_RANK + 1 of a level ties a decision to the
+# issue the search was for.
+STRONG_RANK = 4
+ISSUE_BONUS = 0.1
+MAX_ISSUE_BONUS = 0.3
+LEADING_BONUS = 0.25
+# A leading decision ranking within the first LEADING_TOP_RANK + 1 of a
+# search, and scoring at least LEADING_FLOOR of the best decision's score, is
+# read (up to LEADING_SHARE of the reading budget). The floor keeps out a
+# leading decision that ranks first only because a search matched little.
+LEADING_TOP_RANK = 2
+LEADING_FLOOR = 0.5
+LEADING_SHARE = 0.5
+OTHER_LANGUAGE_FACTOR = 0.8
+# Decisions in another language than the question's (leading ones
+# excepted) take at most this share of the reading budget.
+OTHER_LANGUAGE_SHARE = 0.25
+# Languages the decisions are reliably tagged with.
+TAGGED_LANGUAGES = frozenset({"fr", "de", "it", "en"})
 ADVERSE_MIN = 2
 # Per-level quotas only take decisions scoring at least this share of the best
 # decision's score.
@@ -208,11 +244,19 @@ def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
     )
 
 
+def _strong_issues(candidate: Candidate) -> list[str]:
+    """Issues the decision ranks high for (all its issues when unknown)."""
+    if candidate.contributions:
+        return candidate.strong_issues
+    return candidate.issues
+
+
 def final_score(candidate: Candidate) -> float:
     """Ranking score of a merged decision."""
-    bonus = ISSUE_BONUS * max(0, len(candidate.issues) - 1)
-    return (
-        candidate.score + bonus + (LEADING_BONUS if candidate.leading else 0)
+    extra = max(0, len(_strong_issues(candidate)) - 1)
+    bonus = min(MAX_ISSUE_BONUS, ISSUE_BONUS * extra)
+    return (candidate.score + bonus) * candidate.language_factor + (
+        LEADING_BONUS if candidate.leading else 0
     )
 
 
@@ -260,13 +304,19 @@ def _level_ranks(hits: list[CaseLawHit]) -> dict[tuple[str, str], int]:
 
 
 def merge_hits(
-    searches: list[Search], results: list[list[CaseLawHit]]
+    searches: list[Search],
+    results: list[list[CaseLawHit]],
+    *,
+    language: str = "",
 ) -> list[Candidate]:
     """Merge search results into ranked candidates.
 
     Each search contributes ``(RANK_K + 1) / (RANK_K + 1 + rank)`` to a
     decision, where ``rank`` is its position within its court level in that
-    search; contributions add up over searches.
+    search. The decision's score is the mean of its ``FUSION_DEPTH`` best
+    contributions; its ``language_factor`` is ``OTHER_LANGUAGE_FACTOR`` when
+    it is tagged with another language than ``language`` and is not a
+    leading decision.
 
     Parameters
     ----------
@@ -274,6 +324,8 @@ def merge_hits(
         The searches, in order.
     results
         Their hits (empty list for a failed search).
+    language
+        The question's language, or ``""`` for no preference.
 
     Returns
     -------
@@ -281,6 +333,7 @@ def merge_hits(
         Best first; ties keep the order in which decisions were first found.
     """
     candidates: dict[tuple[str, str], Candidate] = {}
+    rule_score: dict[tuple[str, str], float] = {}
     for search, hits in zip(searches, results, strict=True):
         ranks = _level_ranks(hits)
         seen: set[tuple[str, str]] = set()
@@ -289,31 +342,49 @@ def merge_hits(
             if key in seen:
                 continue
             seen.add(key)
-            norm = (RANK_K + 1) / (RANK_K + 1 + ranks[key])
+            rank = ranks[key]
+            norm = (RANK_K + 1) / (RANK_K + 1 + rank)
             candidate = candidates.get(key)
             if candidate is None:
                 candidate = Candidate(
                     hit=hit, order=len(candidates), leading=is_leading(hit)
                 )
                 candidates[key] = candidate
-            candidate.score += norm
+            candidate.contributions.append(norm)
+            candidate.best_rank = min(candidate.best_rank, rank)
             if search.adverse:
                 candidate.adverse_score += norm
+            else:
+                rule_score[key] = rule_score.get(key, 0.0) + norm
             for issue_id in search.issues:
                 if issue_id not in candidate.issues:
                     candidate.issues.append(issue_id)
+                if (
+                    rank <= STRONG_RANK
+                    and issue_id not in candidate.strong_issues
+                ):
+                    candidate.strong_issues.append(issue_id)
             if search.query not in candidate.queries:
                 candidate.queries.append(search.query)
             for passage in hit.passages:
                 cleaned = clean_passage(passage)
                 if cleaned and cleaned not in candidate.passages:
                     candidate.passages.append(cleaned)
-    for candidate in candidates.values():
+    preferred = language if language in TAGGED_LANGUAGES else ""
+    for key, candidate in candidates.items():
+        best = sorted(candidate.contributions, reverse=True)[:FUSION_DEPTH]
+        candidate.score = sum(best) / FUSION_DEPTH
+        tagged = (candidate.hit.language or "").lower()
+        if (
+            preferred
+            and not candidate.leading
+            and tagged in TAGGED_LANGUAGES
+            and tagged != preferred
+        ):
+            candidate.language_factor = OTHER_LANGUAGE_FACTOR
         # Found mainly by the searches for decisions that reduced or refused
         # such claims.
-        candidate.adverse = candidate.adverse_score > (
-            candidate.score - candidate.adverse_score
-        )
+        candidate.adverse = candidate.adverse_score > rule_score.get(key, 0.0)
     return sorted(
         candidates.values(), key=lambda c: (-final_score(c), c.order)
     )
@@ -345,50 +416,89 @@ def select_decisions(
     list[Candidate]
         The selection, in rank order: first the best decision of every
         issue that has one (so no issue is left unread while decisions
-        exist), then the level minimum, then up to ``ADVERSE_MIN`` decisions
-        found mainly by adverse queries, then the best remaining ones.
+        exist), then the level minimum, then the leading decisions ranking
+        among the first ``LEADING_TOP_RANK + 1`` of some search, then up to
+        ``ADVERSE_MIN`` decisions found mainly by adverse queries, then the
+        best remaining ones. Leading decisions take at most
+        ``LEADING_SHARE`` of the budget, and decisions in another language
+        than the question's (leading ones excepted) at most
+        ``OTHER_LANGUAGE_SHARE``, unless nothing else is left or an issue
+        has no other decision.
     """
     chosen: list[Candidate] = []
     keys: set[tuple[str, str]] = set()
+    leading_cap = math.ceil(LEADING_SHARE * max_decisions)
+    foreign_cap = math.ceil(OTHER_LANGUAGE_SHARE * max_decisions)
 
-    def take(candidate: Candidate) -> None:
-        if len(chosen) < max_decisions and candidate.key not in keys:
-            chosen.append(candidate)
-            keys.add(candidate.key)
+    def foreign(candidate: Candidate) -> bool:
+        return candidate.language_factor < 1.0
+
+    def room(candidate: Candidate) -> bool:
+        """Whether the shares leave room for ``candidate``."""
+        if candidate.leading and (
+            sum(1 for c in chosen if c.leading) >= leading_cap
+        ):
+            return False
+        return not (
+            foreign(candidate)
+            and sum(1 for c in chosen if foreign(c)) >= foreign_cap
+        )
+
+    def take(candidate: Candidate, *, shares: bool = True) -> bool:
+        if len(chosen) >= max_decisions or candidate.key in keys:
+            return False
+        if shares and not room(candidate):
+            return False
+        chosen.append(candidate)
+        keys.add(candidate.key)
+        return True
 
     for issue_id in issue_ids:
-        if any(issue_id in c.issues for c in chosen):
+        if any(issue_id in _strong_issues(c) for c in chosen):
             continue
-        for candidate in ranked:
-            if issue_id in candidate.issues:
-                take(candidate)
-                break
+        matching = [c for c in ranked if issue_id in _strong_issues(c)] or [
+            c for c in ranked if issue_id in c.issues
+        ]
+        best = next((c for c in matching if room(c)), None)
+        if best is None and matching:
+            best = matching[0]
+        if best is not None:
+            take(best, shares=False)
     # Quotas never bring in decisions far below the best one: a generic
     # ECtHR hit is not worth a reading slot because it is international.
-    floor = SCORE_FLOOR * max((final_score(c) for c in ranked), default=0.0)
-    pools = {
-        level: [
-            c
-            for c in ranked
-            if c.hit.level == level and final_score(c) >= floor
-        ]
-        for level in LEVELS
-    }
+    best_score = max((final_score(c) for c in ranked), default=0.0)
+    floor = SCORE_FLOOR * best_score
     for level in LEVELS:
         have = sum(1 for c in chosen if c.hit.level == level)
-        for candidate in pools[level]:
+        for candidate in ranked:
             if have >= per_level_min:
                 break
-            if candidate.key not in keys:
-                take(candidate)
+            if (
+                candidate.hit.level == level
+                and final_score(candidate) >= floor
+                and take(candidate)
+            ):
                 have += 1
+    for candidate in ranked:
+        if (
+            candidate.leading
+            and candidate.best_rank <= LEADING_TOP_RANK
+            and final_score(candidate) >= LEADING_FLOOR * best_score
+        ):
+            take(candidate)
     missing_adverse = ADVERSE_MIN - sum(1 for c in chosen if c.adverse)
-    for candidate in [c for c in ranked if c.adverse and c.key not in keys][
-        : max(0, missing_adverse)
-    ]:
-        take(candidate)
+    for candidate in ranked:
+        if missing_adverse <= 0:
+            break
+        if candidate.adverse and take(candidate):
+            missing_adverse -= 1
+    # The rest of the budget goes to the practice of the courts as much as
+    # to leading decisions; the decisions those cite are added by citation
+    # chaining after the reading.
     for candidate in ranked:
         take(candidate)
+    for candidate in ranked:
+        take(candidate, shares=False)
     rank_of = {c.key: index for index, c in enumerate(ranked)}
     return sorted(chosen, key=lambda c: rank_of[c.key])
 
@@ -463,7 +573,9 @@ def search_case_law(
         )
         for index in sorted(failed)
     ]
-    ranked = apply_regime_changes(merge_hits(searches, results), plan)
+    ranked = apply_regime_changes(
+        merge_hits(searches, results, language=plan.language), plan
+    )
     selected = select_decisions(
         ranked,
         max_decisions=max_decisions,
