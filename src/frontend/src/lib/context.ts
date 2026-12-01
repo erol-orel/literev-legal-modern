@@ -12,6 +12,8 @@
 /** Client-side navigation targets. Paths mirror Django's slash-terminated URLs. */
 export interface UrlMap {
   home: string;
+  research: string;
+  decisionBase: string;
   search: string;
   running: string;
   historicalpage: string;
@@ -49,12 +51,21 @@ export interface ApiUrls {
   ragCreateBase: string;
   ragReportBase: string;
   ragDocumentsBase: string;
+  researchBase: string;
+  decisionsBase: string;
+  statutesBase: string;
 }
 
-/** A selectable legal source (Cour de cassation chamber, etc.). */
+/** Court level of a source (`literev.libs.sources.SourceLevel`). */
+export type SourceLevel = "federal" | "cantonal" | "international";
+
+/** A selectable case-law source: one court, i.e. one Elasticsearch index. */
 export interface Source {
   value: string;
   label: string;
+  level: SourceLevel;
+  /** Two-letter canton code; `CH` for federal courts, empty when international. */
+  canton: string;
 }
 
 export interface SearchConfig {
@@ -81,6 +92,8 @@ const DEFAULT_CONTEXT: AppContext = {
   appVersion: "",
   urls: {
     home: "/",
+    research: "/research/",
+    decisionBase: "/decision/",
     search: "/search/",
     running: "/running/",
     historicalpage: "/historicalpage/",
@@ -116,6 +129,9 @@ const DEFAULT_CONTEXT: AppContext = {
     ragCreateBase: "/api/project-rags-by-project/",
     ragReportBase: "/api/project/rag/",
     ragDocumentsBase: "/api/project-documents-rag/",
+    researchBase: "/api/project/research/",
+    decisionsBase: "/api/project/decisions/",
+    statutesBase: "/api/project/statutes/",
   },
   search: {
     clusteringMinDocuments: 0,

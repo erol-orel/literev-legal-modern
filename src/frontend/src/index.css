@@ -32,13 +32,13 @@
     --accent: 210 40% 94%;
     --accent-foreground: 222 47% 18%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 0 72% 42%;
     --destructive-foreground: 210 40% 98%;
 
-    --success: 152 55% 38%;
+    --success: 152 60% 28%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 32 95% 44%;
+    --warning: 30 90% 32%;
     --warning-foreground: 0 0% 100%;
 
     --border: 214 32% 91%;
@@ -166,5 +166,34 @@
 
   .legal-prose mark {
     @apply rounded bg-warning/25 px-0.5 py-px text-foreground;
+  }
+}
+
+/*
+ * Printing (e.g. a research memo): always dark ink on white paper, whatever
+ * the screen theme. The dark palette falls back to the light one.
+ */
+@media print {
+  :root,
+  .dark {
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --primary: 224 64% 43%;
+    --secondary: 210 40% 96%;
+    --secondary-foreground: 222 47% 18%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 40%;
+    --accent: 210 40% 94%;
+    --destructive: 0 72% 42%;
+    --success: 152 60% 28%;
+    --warning: 30 90% 32%;
+    --border: 214 32% 85%;
+  }
+
+  html {
+    color-scheme: light;
+    background-color: hsl(var(--background));
   }
 }

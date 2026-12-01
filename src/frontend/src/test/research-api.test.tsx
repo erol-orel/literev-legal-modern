@@ -1,0 +1,487 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  createResearch,
+  decisionPath,
+  deleteResearch,
+  fetchDecision,
+  fetchResearch,
+  fetchResearchList,
+  fetchStatute,
+  normalizeDecision,
+  normalizeMemo,
+  normalizeResearch,
+  parseDecisionPath,
+  RESEARCH_POLL_INTERVAL_MS,
+  researchReportUrl,
+  retryDelay,
+  stageIndex,
+  stageStates,
+  TRANSIENT_RETRIES,
+  useCreateResearch,
+  useResearch,
+} from "@/api/research";
+import { __setAppContextForTests, getAppContext } from "@/lib/context";
+import { assignLocation } from "@/lib/navigation";
+import { fetchBody, fetchCalls, mockFetch } from "@/test/mock-fetch";
+import {
+  researchFixture,
+  researchMemoFixture,
+  researchSummariesFixture,
+} from "@/test/fixtures/research-memo";
+
+vi.mock("@/lib/navigation", () => ({
+  assignLocation: vi.fn(),
+  currentPath: () => "/research/12/",
+}));
+
+const apiUrls = () => getAppContext().api;
+
+beforeEach(() => {
+  __setAppContextForTests(null);
+  vi.mocked(assignLocation).mockClear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("research API types", () => {
+  it("keeps a complete memo unchanged (undated decisions become null)", () => {
+    expect(normalizeMemo(researchMemoFixture)).toEqual({
+      ...researchMemoFixture,
+      case_law: researchMemoFixture.case_law.map((decision) => ({
+        ...decision,
+        decision_date: decision.decision_date || null,
+      })),
+    });
+  });
+
+  it("treats the optional memo keys as absent when missing or unusable", () => {
+    const memo = normalizeMemo({ title: "Sans extras" });
+    expect(memo.assessment).toBeNull();
+    expect(memo.draft).toBeNull();
+    expect(memo.gaps).toEqual([]);
+    expect(memo.amounts.comparables).toEqual([]);
+
+    const partial = normalizeMemo({
+      assessment: {
+        scenarios: [{ id: "A" }, { id: "B", condition: "Classement" }],
+        chances: { rating: "certain", reason: "Garanti" },
+        next_action: { deadline: "10 jours" },
+      },
+      draft: { title: "Requête", outline: [] },
+      case_law: [
+        { id: "S1", points: [{}, { rule: "Règle" }], cited: ["ATF 1"] },
+      ],
+      amounts: {
+        comparables: [
+          { source_id: "S1", amount: "abc" },
+          { source_id: "S1", amount: 200, days: "22", daily_rate: 200 },
+        ],
+        items: [{ label: "Tort moral", days: "x" }],
+      },
+    });
+    // A rating outside good/uncertain/poor is never shown as a verdict.
+    expect(partial.assessment).toEqual({
+      scenarios: [
+        {
+          id: "B",
+          condition: "Classement",
+          outcome: "",
+          amount_range: "",
+          citations: [],
+        },
+      ],
+      chances: null,
+      next_action: null,
+    });
+    expect(partial.draft).toBeNull();
+    expect(partial.case_law[0].points).toEqual([
+      { rule: "Règle", quote: "", pinpoint: "", quote_verified: false },
+    ]);
+    expect(partial.case_law[0].cited).toEqual(["ATF 1"]);
+    expect(partial.amounts.comparables).toHaveLength(1);
+    expect(partial.amounts.comparables[0]).toMatchObject({
+      amount: 200,
+      days: 22,
+      daily_rate: 200,
+      year: null,
+    });
+    expect(partial.amounts.items[0].days).toBeNull();
+  });
+
+  it("fills every missing memo field with a safe default", () => {
+    const memo = normalizeMemo({
+      title: "Partiel",
+      issues: [{ id: "I1", question: "Q", confidence: "certain" }, null, "x"],
+      case_law: [{ id: "S1", level: "supreme", quote_verified: "yes" }],
+    });
+    expect(memo.language).toBe("fr");
+    expect(memo.facts).toEqual({
+      summary: "",
+      assumptions: [],
+      missing_facts: [],
+    });
+    expect(memo.issues).toHaveLength(1);
+    expect(memo.issues[0].confidence).toBe("medium");
+    expect(memo.issues[0].citations).toEqual([]);
+    expect(memo.case_law[0].level).toBe("cantonal");
+    expect(memo.case_law[0].quote_verified).toBe(false);
+    expect(memo.case_law[0].decision_date).toBeNull();
+    expect(memo.arguments).toEqual({ for: [], against: [] });
+    expect(memo.court_preparation.checklist).toEqual([]);
+    expect(memo.search_trace).toEqual({
+      queries: [],
+      sources_searched: [],
+      sources_without_results: [],
+      levels: {},
+      decisions_considered: null,
+      statutes_considered: null,
+    });
+  });
+
+  it("never turns a missing or unreadable verification into zeros", () => {
+    expect(normalizeMemo({}).verification).toBeNull();
+    expect(normalizeMemo({ verification: null }).verification).toBeNull();
+    expect(normalizeMemo({ verification: {} }).verification).toBeNull();
+    expect(
+      normalizeMemo({ verification: { citations_total: "abc" } }).verification,
+    ).toBeNull();
+    expect(
+      normalizeMemo({
+        verification: {
+          citations_total: 3,
+          citations_verified: 5,
+          quotes_total: 0,
+          quotes_verified: 0,
+        },
+      }).verification,
+    ).toEqual({
+      citations_total: 3,
+      citations_verified: 3,
+      quotes_total: 0,
+      quotes_verified: 0,
+      unsupported_statements: [],
+      warnings: [],
+    });
+  });
+
+  it("drops amounts that are not numbers instead of showing 0", () => {
+    const memo = normalizeMemo({
+      case_law: [
+        {
+          id: "S1",
+          amounts: [
+            { amount: "abc", currency: "CHF", unit: "total" },
+            { amount: "CHF 200", currency: "CHF", unit: "per_day" },
+            { amount: null },
+            { amount: "250", currency: "CHF", unit: "per_day" },
+            { amount: 1500.5, currency: "CHF", unit: "total" },
+          ],
+        },
+      ],
+    });
+    expect(memo.case_law[0].amounts.map((a) => a.amount)).toEqual([
+      250, 1500.5,
+    ]);
+  });
+
+  it("keeps only http(s) links from the memo and decisions", () => {
+    const memo = normalizeMemo({
+      legal_bases: [
+        { id: "L1", url: "javascript:alert('basis-url')" },
+        { id: "L2", url: "https://www.fedlex.admin.ch/eli/cc/2010/267/fr" },
+      ],
+      case_law: [
+        { id: "S1", url: "JAVAscript:alert(1)" },
+        { id: "S2", url: "data:text/html,<script>alert(1)</script>" },
+        { id: "S3", url: " http://example.test/x " },
+        { id: "S4", url: "/\\evil.example/phish" },
+      ],
+    });
+    expect(memo.legal_bases.map((b) => b.url)).toEqual([
+      "",
+      "https://www.fedlex.admin.ch/eli/cc/2010/267/fr",
+    ]);
+    expect(memo.case_law.map((d) => d.url)).toEqual([
+      "",
+      "",
+      "http://example.test/x",
+      "",
+    ]);
+    expect(normalizeDecision({ url: "javascript:alert(1)" }).url).toBe("");
+  });
+
+  it("normalizes a research object; an unknown stage becomes null", () => {
+    const research = normalizeResearch({
+      id: 5,
+      question: "Q",
+      status: "running",
+      stage: "case_law",
+      progress: 42,
+      parent: null,
+      result: null,
+    });
+    expect(research).toMatchObject({
+      id: 5,
+      status: "running",
+      stage: "case_law",
+      progress: 42,
+      parent: null,
+      options: { sources: [], languages: [] },
+      result: null,
+    });
+    expect(
+      normalizeResearch({ status: "running", stage: "indexing" }).stage,
+    ).toBeNull();
+  });
+
+  it("derives the state of each stage, falling back to the progress", () => {
+    expect(stageStates("pending", 0)).toEqual(Array(6).fill("upcoming"));
+    expect(stageStates("running", stageIndex("case_law", 10))).toEqual([
+      "done",
+      "done",
+      "current",
+      "upcoming",
+      "upcoming",
+      "upcoming",
+    ]);
+    expect(stageStates("completed", stageIndex("done", 100))).toEqual(
+      Array(6).fill("done"),
+    );
+    // Unknown stage: the progress ranges of the contract decide.
+    expect(stageIndex(null, 0)).toBe(0);
+    expect(stageIndex(null, 40)).toBe(2);
+    expect(stageIndex(null, 85)).toBe(4);
+    expect(stageIndex(null, 100)).toBe(5);
+  });
+});
+
+describe("decision paths", () => {
+  it.each([
+    ["CH_BGer_006_6B-1234-2020_2021-03-01"],
+    ["001-12345/fr"],
+    ["ACPR/12/2021 #5?a=b%2Fc"],
+    ["../../research/1/?x="],
+    ["100%"],
+  ])("round-trips the record key %s through the viewer path", (key) => {
+    const path = decisionPath("chambre_penale", key);
+    // ".." never survives as a path segment, so the URL cannot escape.
+    expect(new URL(path, "https://app.test").pathname).toBe(path);
+    expect(parseDecisionPath(path)).toEqual({
+      source: "chambre_penale",
+      recordKey: key,
+    });
+  });
+
+  it("accepts hand-typed paths with plain slashes", () => {
+    expect(parseDecisionPath("/decision/echr/001-12345/fr/")).toEqual({
+      source: "echr",
+      recordKey: "001-12345/fr",
+    });
+    expect(parseDecisionPath("/decision/echr/")).toBeNull();
+    expect(parseDecisionPath("/decision/echr/%E0%A4%A/")).toBeNull();
+  });
+
+  it("adds the quote to highlight as ?q=", () => {
+    expect(decisionPath("bundesgericht", "CH_BGer 6B/1", "un extrait")).toBe(
+      "/decision/bundesgericht/CH_BGer%206B%2F1/?q=un%20extrait",
+    );
+  });
+});
+
+describe("research API requests", () => {
+  it("creates a research with only the options that restrict it", async () => {
+    const fetch = mockFetch(() => ({
+      status: 201,
+      body: researchFixture({ status: "pending" }),
+    }));
+    await createResearch(apiUrls(), {
+      question: "  Une   question\n posée  ",
+      sources: [],
+      languages: ["fr"],
+      parent: 7,
+    });
+    expect(fetchCalls(fetch)).toEqual(["POST /api/project/research/"]);
+    expect(fetchBody(fetch, 0)).toEqual({
+      question: "Une question posée",
+      languages: ["fr"],
+      parent: 7,
+    });
+    const headers = fetch.mock.calls[0][1]?.headers as Record<string, string>;
+    expect(headers).toHaveProperty("X-CSRFToken");
+  });
+
+  it("lists research from a bare list or a paginated envelope", async () => {
+    mockFetch(() => ({ body: researchSummariesFixture }));
+    expect(await fetchResearchList(apiUrls())).toHaveLength(2);
+    mockFetch(() => ({
+      body: { count: 2, results: researchSummariesFixture },
+    }));
+    expect(await fetchResearchList(apiUrls())).toHaveLength(2);
+  });
+
+  it("builds decision, statute and report URLs, one path segment per key", async () => {
+    const fetch = mockFetch(() => ({ body: {} }));
+    await fetchDecision(apiUrls(), "echr", "001-12345/fr");
+    await fetchDecision(apiUrls(), "chambre_penale", "../../research/1/?x=");
+    await fetchStatute(apiUrls(), "CPP", "429", "fr");
+    expect(fetchCalls(fetch)).toEqual([
+      "GET /api/project/decisions/echr/001-12345%2Ffr/",
+      "GET /api/project/decisions/chambre_penale/..%2F..%2Fresearch%2F1%2F%3Fx%3D/",
+      "GET /api/project/statutes/CPP/429/?lang=fr",
+    ]);
+    expect(researchReportUrl(apiUrls(), 12)).toBe(
+      "/api/project/research/12/report.docx/",
+    );
+  });
+
+  it.each([401, 403])(
+    "sends the user to log in again on %i",
+    async (status) => {
+      mockFetch(() => ({
+        status,
+        body: { detail: "Authentication credentials were not provided." },
+      }));
+      await expect(fetchResearch(apiUrls(), 12)).rejects.toThrow();
+      expect(assignLocation).toHaveBeenCalledWith(
+        "/accounts/login/?next=%2Fresearch%2F12%2F",
+      );
+
+      vi.mocked(assignLocation).mockClear();
+      await expect(deleteResearch(apiUrls(), 12)).rejects.toThrow();
+      expect(assignLocation).toHaveBeenCalledTimes(1);
+
+      // After logging in, the composer comes back with the question.
+      vi.mocked(assignLocation).mockClear();
+      await expect(
+        createResearch(apiUrls(), { question: "Délai de recours ?" }),
+      ).rejects.toThrow();
+      expect(assignLocation).toHaveBeenCalledWith(
+        `/accounts/login/?next=${encodeURIComponent(
+          "/research/?q=D%C3%A9lai+de+recours+%3F",
+        )}`,
+      );
+    },
+  );
+
+  it("does not log the user out on other errors", async () => {
+    mockFetch(() => ({ status: 404, body: { detail: "Not found." } }));
+    await expect(fetchResearch(apiUrls(), 12)).rejects.toThrow();
+    expect(assignLocation).not.toHaveBeenCalled();
+  });
+});
+
+describe("research hooks", () => {
+  let client: QueryClient;
+  beforeEach(() => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  });
+  afterEach(() => client.clear());
+
+  function wrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+  }
+
+  it("polls every ~2 s while running and stops once completed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const replies = [
+      researchFixture({
+        status: "pending",
+        stage: "planning",
+        progress: 0,
+        result: null,
+      }),
+      researchFixture({
+        status: "running",
+        stage: "reading",
+        progress: 60,
+        result: null,
+      }),
+      researchFixture(),
+    ];
+    let call = 0;
+    const fetch = mockFetch(() => ({
+      body: replies[Math.min(call++, replies.length - 1)],
+    }));
+
+    const { result } = renderHook(() => useResearch(12), { wrapper });
+    await waitFor(() => expect(result.current.data?.status).toBe("pending"));
+
+    await act(() => vi.advanceTimersByTimeAsync(RESEARCH_POLL_INTERVAL_MS));
+    await waitFor(() => expect(result.current.data?.status).toBe("running"));
+
+    await act(() => vi.advanceTimersByTimeAsync(RESEARCH_POLL_INTERVAL_MS));
+    await waitFor(() => expect(result.current.data?.status).toBe("completed"));
+    expect(fetch).toHaveBeenCalledTimes(3);
+
+    await act(() => vi.advanceTimersByTimeAsync(RESEARCH_POLL_INTERVAL_MS * 5));
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(result.current.data?.result?.title).toBe(researchMemoFixture.title);
+  });
+
+  it("stops polling when the research no longer exists", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetch = mockFetch(() => ({
+      status: 404,
+      body: { detail: "Not found." },
+    }));
+    const { result } = renderHook(() => useResearch(99), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    await act(() => vi.advanceTimersByTimeAsync(RESEARCH_POLL_INTERVAL_MS * 3));
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("backs off on server errors and then stops", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetch = mockFetch(() => ({
+      status: 502,
+      body: "<html><body><h1>502 Bad Gateway</h1></body></html>",
+    }));
+    const { result } = renderHook(() => useResearch(12), { wrapper });
+    // 1 attempt + TRANSIENT_RETRIES retries, spaced 2, 4, 8, 16, 30 s.
+    for (let attempt = 0; attempt < TRANSIENT_RETRIES; attempt += 1) {
+      await act(() => vi.advanceTimersByTimeAsync(retryDelay(attempt) + 10));
+    }
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(fetch).toHaveBeenCalledTimes(TRANSIENT_RETRIES + 1);
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(fetch).toHaveBeenCalledTimes(TRANSIENT_RETRIES + 1);
+  });
+
+  it("starts at most one research per click burst", async () => {
+    const fetch = mockFetch(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { status: 201, body: researchFixture({ status: "pending" }) };
+    });
+    const onSuccess = vi.fn();
+    const { result } = renderHook(() => useCreateResearch(), { wrapper });
+    act(() => {
+      result.current.start({ question: "Question assez longue" }, onSuccess);
+      result.current.start({ question: "Question assez longue" }, onSuccess);
+      result.current.start({ question: "Une autre question" }, onSuccess);
+    });
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // Once settled, the next start goes through.
+    act(() => {
+      result.current.start({ question: "Une troisième question" }, onSuccess);
+    });
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(2));
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not fetch without a valid id", () => {
+    const fetch = mockFetch(() => ({ body: {} }));
+    renderHook(() => useResearch(null), { wrapper });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

@@ -68,9 +68,23 @@ SOURCES: tuple[SourceInfo, ...] = (
     SourceInfo(
         "bundespatentgericht", "Tribunal fédéral des brevets", "federal", "CH"
     ),
+    SourceInfo(
+        "atf_avant_1954",
+        "Tribunal fédéral — arrêts principaux 1875-1953 (ATF)",
+        "federal",
+        "CH",
+    ),
+    SourceInfo(
+        "militaerkassationsgericht",
+        "Tribunal militaire de cassation (Militärkassationsgericht)",
+        "federal",
+        "CH",
+    ),
     # Cantonal courts, keyed by the lower-cased entscheidsuche `hierarchy[1]`
-    # code and imported the same way. See `entscheidsuche.CANTONAL_SPIDERS`
-    # for the spider -> source-key mapping.
+    # code and imported the same way. Labels read "<canton> — <court>
+    # (<original name>)". See `entscheidsuche.CANTONAL_COURTS` for the
+    # court -> source-key mapping and `entscheidsuche.UNREGISTERED_CODES` for
+    # the entscheidsuche bodies deliberately left out.
     SourceInfo("vd_tc", "Vaud — Tribunal cantonal", "cantonal", "VD"),
     SourceInfo("fr_tc", "Fribourg — Tribunal cantonal", "cantonal", "FR"),
     SourceInfo("ne_tc", "Neuchâtel — Tribunal cantonal", "cantonal", "NE"),
@@ -85,6 +99,232 @@ SOURCES: tuple[SourceInfo, ...] = (
     ),
     SourceInfo("ge_tp", "Genève — Tribunal pénal", "cantonal", "GE"),
     SourceInfo("be_vg", "Berne — Tribunal administratif", "cantonal", "BE"),
+    # Every other cantonal court published on entscheidsuche.ch, by canton.
+    *(
+        SourceInfo(key, label, "cantonal", key[:2].upper())
+        for key, label in (
+            ("ag_og", "Argovie — Tribunal supérieur (Obergericht)"),
+            (
+                "ag_svwg",
+                "Argovie — Tribunal administratif spécial "
+                "(Spezialverwaltungsgericht)",
+            ),
+            ("ag_jg", "Argovie — Tribunal de la magistrature (Justizgericht)"),
+            ("ag_ak", "Argovie — Commission des avocats (Anwaltskommission)"),
+            (
+                "ag_auk",
+                "Argovie — Commission de surveillance (Aufsichtskommission)",
+            ),
+            (
+                "ai_bzg",
+                "Appenzell Rhodes-Intérieures — Tribunal de district "
+                "(Bezirksgericht)",
+            ),
+            (
+                "ai_xx",
+                "Appenzell Rhodes-Intérieures — Recueil des décisions "
+                "judiciaires (Gerichtsentscheide)",
+            ),
+            (
+                "ar_og",
+                "Appenzell Rhodes-Extérieures — Tribunal supérieur "
+                "(Obergericht)",
+            ),
+            (
+                "ar_kg",
+                "Appenzell Rhodes-Extérieures — Tribunal cantonal "
+                "(Kantonsgericht)",
+            ),
+            ("be_og", "Berne — Cour suprême (Obergericht)"),
+            (
+                "be_srk",
+                "Berne — Commission des recours en matière fiscale "
+                "(Steuerrekurskommission)",
+            ),
+            (
+                "be_ak",
+                "Berne — Autorité de surveillance des avocats "
+                "(Anwaltsaufsichtsbehörde)",
+            ),
+            ("bl_kg", "Bâle-Campagne — Tribunal cantonal (Kantonsgericht)"),
+            ("bl_sg", "Bâle-Campagne — Tribunal fiscal (Steuergericht)"),
+            (
+                "bl_eg",
+                "Bâle-Campagne — Tribunal d'expropriation (Enteignungsgericht)",
+            ),
+            (
+                "bl_zmg",
+                "Bâle-Campagne — Tribunal des mesures de contrainte "
+                "(Zwangsmassnahmengericht)",
+            ),
+            ("bs_apg", "Bâle-Ville — Cour d'appel (Appellationsgericht)"),
+            (
+                "bs_svg",
+                "Bâle-Ville — Tribunal des assurances sociales "
+                "(Sozialversicherungsgericht)",
+            ),
+            ("ge_capj", "Genève — Cour d'appel du pouvoir judiciaire"),
+            ("gl_og", "Glaris — Tribunal supérieur (Obergericht)"),
+            ("gl_vg", "Glaris — Tribunal administratif (Verwaltungsgericht)"),
+            ("gl_kg", "Glaris — Tribunal cantonal (Kantonsgericht)"),
+            ("gr_kg", "Grisons — Tribunal cantonal (Kantonsgericht)"),
+            ("gr_vg", "Grisons — Tribunal administratif (Verwaltungsgericht)"),
+            ("ju_tpi", "Jura — Tribunal de première instance"),
+            ("lu_kg", "Lucerne — Tribunal cantonal (Kantonsgericht)"),
+            ("lu_og", "Lucerne — Tribunal supérieur (Obergericht)"),
+            (
+                "lu_vwg",
+                "Lucerne — Tribunal administratif (Verwaltungsgericht)",
+            ),
+            (
+                "lu_bzg",
+                "Lucerne — Tribunaux de première instance "
+                "(Erstinstanzliche Gerichte)",
+            ),
+            (
+                "lu_sa",
+                "Lucerne — Tribunal arbitral des assurances sociales "
+                "(Schiedsgericht Sozialversicherungsrecht)",
+            ),
+            (
+                "lu_auk",
+                "Lucerne — Autorités de surveillance et commissions "
+                "(Aufsichtsbehörden und Kommissionen)",
+            ),
+            ("ne_tr", "Neuchâtel — Tribunaux régionaux"),
+            (
+                "ne_ara",
+                "Neuchâtel — Autorité de recours des avocates, des avocats "
+                "et du notariat",
+            ),
+            ("ne_asl", "Neuchâtel — Autorité de surveillance LP"),
+            ("ne_ass", "Neuchâtel — Autorité supérieure de surveillance LP"),
+            ("ne_ats", "Neuchâtel — Autorité tutélaire de surveillance"),
+            ("ne_ca", "Neuchâtel — Autorité de surveillance des avocats"),
+            ("ne_cn", "Neuchâtel — Autorité de surveillance du notariat"),
+            ("nw_og", "Nidwald — Tribunaux (Gerichte)"),
+            ("sg_kg", "Saint-Gall — Tribunal cantonal (Kantonsgericht)"),
+            ("sg_hg", "Saint-Gall — Tribunal de commerce (Handelsgericht)"),
+            (
+                "sg_vg",
+                "Saint-Gall — Tribunal administratif (Verwaltungsgericht)",
+            ),
+            (
+                "sg_vsg",
+                "Saint-Gall — Tribunal des assurances (Versicherungsgericht)",
+            ),
+            (
+                "sg_vwek",
+                "Saint-Gall — Commission de recours administrative "
+                "(Verwaltungsrekurskommission)",
+            ),
+            (
+                "sg_absk",
+                "Saint-Gall — Autorité de surveillance en matière de "
+                "poursuite et de faillite (Aufsichtsbehörde für "
+                "Schuldbetreibung und Konkurs)",
+            ),
+            ("sh_og", "Schaffhouse — Tribunal supérieur (Obergericht)"),
+            ("so_og", "Soleure — Tribunal supérieur (Obergericht)"),
+            ("so_vg", "Soleure — Tribunal administratif (Verwaltungsgericht)"),
+            (
+                "so_vsg",
+                "Soleure — Tribunal des assurances (Versicherungsgericht)",
+            ),
+            ("so_stg", "Soleure — Tribunal fiscal (Steuergericht)"),
+            (
+                "so_sk",
+                "Soleure — Commission d'estimation (Schätzungskommission)",
+            ),
+            ("sz_kg", "Schwytz — Tribunal cantonal (Kantonsgericht)"),
+            ("sz_vg", "Schwytz — Tribunal administratif (Verwaltungsgericht)"),
+            ("tg_og", "Thurgovie — Tribunal supérieur (Obergericht)"),
+            (
+                "ti_trac",
+                "Tessin — Tribunal d'appel, droit civil "
+                "(Tribunale di appello, diritto civile)",
+            ),
+            (
+                "ti_trap",
+                "Tessin — Tribunal d'appel, droit pénal "
+                "(Tribunale di appello, diritto penale)",
+            ),
+            (
+                "ti_carp",
+                "Tessin — Cour d'appel et de révision pénale "
+                "(Corte di appello e di revisione penale)",
+            ),
+            (
+                "ti_crp",
+                "Tessin — Chambre des recours pénale "
+                "(Camera dei ricorsi penali)",
+            ),
+            (
+                "ti_tpc",
+                "Tessin — Tribunal pénal cantonal "
+                "(Tribunale penale cantonale)",
+            ),
+            (
+                "ti_pp",
+                "Tessin — Président de la Pretura penale "
+                "(Presidente della Pretura penale)",
+            ),
+            (
+                "ti_giar",
+                "Tessin — Juge de l'instruction et de l'arrestation "
+                "(Giudice dell'istruzione e dell'arresto)",
+            ),
+            (
+                "ti_tca",
+                "Tessin — Tribunal cantonal administratif "
+                "(Tribunale cantonale amministrativo)",
+            ),
+            (
+                "ti_tcas",
+                "Tessin — Tribunal cantonal des assurances "
+                "(Tribunale cantonale delle assicurazioni)",
+            ),
+            (
+                "ti_cati",
+                "Tessin — Chambre de droit fiscal "
+                "(Camera di diritto tributario)",
+            ),
+            (
+                "ti_te",
+                "Tessin — Tribunal d'expropriation "
+                "(Tribunale di espropriazione)",
+            ),
+            (
+                "ti_trpi",
+                "Tessin — Tribunal de la planification "
+                "(Tribunale della pianificazione)",
+            ),
+            ("ur_og", "Uri — Tribunal supérieur (Obergericht)"),
+            ("vd_tn", "Vaud — Tribunal neutre"),
+            ("zg_og", "Zoug — Tribunal supérieur (Obergericht)"),
+            ("zg_vg", "Zoug — Tribunal administratif (Verwaltungsgericht)"),
+            ("zh_og", "Zurich — Tribunal supérieur (Obergericht)"),
+            ("zh_vg", "Zurich — Tribunal administratif (Verwaltungsgericht)"),
+            (
+                "zh_svg",
+                "Zurich — Tribunal des assurances sociales "
+                "(Sozialversicherungsgericht)",
+            ),
+            ("zh_hg", "Zurich — Tribunal de commerce (Handelsgericht)"),
+            ("zh_ksg", "Zurich — Tribunal de cassation (Kassationsgericht)"),
+            ("zh_bk", "Zurich — Tribunaux de district (Bezirksgerichte)"),
+            (
+                "zh_srk",
+                "Zurich — Tribunal des recours en matière fiscale "
+                "(Steuerrekursgericht)",
+            ),
+            (
+                "zh_brk",
+                "Zurich — Tribunal des recours en matière de construction "
+                "(Baurekursgericht)",
+            ),
+        )
+    ),
 )
 
 SOURCES_BY_KEY: dict[str, SourceInfo] = {

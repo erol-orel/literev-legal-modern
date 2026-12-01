@@ -3,11 +3,13 @@
 ## What The System Does
 
 `literev-legal` helps users search, normalize, cluster, refine, and question
-French legal decisions. The repository now has a split application layout:
+Swiss legal decisions (federal, cantonal and European Court of Human Rights) and
+federal statutes. The repository now has a split application layout:
 `src/backend/` contains the Django application, while `src/frontend/` contains
 the React frontend used for the gradual hybrid migration away from Django
-templates. Public marketing routes plus the authenticated `/search/`,
-`/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`,
+templates. Public marketing routes plus the authenticated `/research/`,
+`/research/<id>/`, `/decision/<source>/<record_key>/`, `/search/`, `/running/`,
+`/historicalpage/`, `/project/<id>/`, `/tableselect/...`,
 `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and
 `/rag/<project_id>/` workflows already render through a minimal Django generic
 template and are routed inside React. The migrated routes now share a
@@ -111,7 +113,7 @@ CI.
 ```text
 Browser / API client
         |
-        +--> generic Django template mounting React for `/`, `/team/`, `/product/`, `/company/`, `/blog/`, `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/`
+        +--> generic Django template mounting React for `/`, `/team/`, `/product/`, `/company/`, `/blog/`, `/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/`, `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/`
         +--> React-owned shared shell handles migrated-route navigation collapse, layout chrome, and client-side login redirects for authenticated route groups
         |
         v

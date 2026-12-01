@@ -12,7 +12,7 @@ Keep these concerns in `src/backend/`:
 - Settings access and environment-backed configuration.
 - App-only adapters that translate between Django models and framework-free contracts.
 
-The `src/frontend/` folder now powers the React-owned public routes plus the authenticated `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/` pages through a minimal Django generic template (`generic.html`) and React Router. Shared layout chrome and navbar behavior for those migrated routes now live in React, while Django/allauth pages remain server-rendered. The old workflow templates have been retired from `src/backend/literev/templates/`.
+The `src/frontend/` folder now powers the React-owned public routes plus the authenticated `/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/` (research assistant and case-law viewer, see [legal-research](../legal-research.md)), `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/` pages through a minimal Django generic template (`generic.html`) and React Router. Signed-in users land on `/research/`: `LOGIN_REDIRECT_URL` points there and the home route redirects authenticated visitors to it. Shared layout chrome and navbar behavior for those migrated routes now live in React, while Django/allauth pages remain server-rendered. The old workflow templates have been retired from `src/backend/literev/templates/`.
 
 ## App-Layer Structure
 
@@ -101,6 +101,8 @@ python src/backend/manage.py <command>
 makim django.migrate
 makim django.makemigrations --check
 ```
+
+`import_entscheidsuche` imports court decisions from entscheidsuche.ch into the index of each registered court (`--source`, `--canton`, `--level`, `--all`, with `--language`, `--query`, `--from-date`, `--to-date`, `--limit`, `--dry-run`); its makim wrapper is `makim federal.import`. See [federal-court-integration.md](../federal-court-integration.md).
 
 ## Test Commands
 
