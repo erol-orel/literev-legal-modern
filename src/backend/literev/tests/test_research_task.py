@@ -122,6 +122,7 @@ class ResearchTaskTests(TestCase):
                 runner, "build_statute_port", return_value=self.statutes
             ),
             patch.object(runner, "build_research_llm", return_value=self.llm),
+            patch.object(runner, "available_index_names", return_value=None),
         ]
         for item in patches:
             item.start()
@@ -418,6 +419,12 @@ class EngineOptionsTests(TestCase):
         self.user = get_user_model().objects.create_user(
             username="options-user", password="secure-password"
         )
+        # Elasticsearch availability unknown: every source counts (fail-open).
+        patcher = patch.object(
+            runner, "available_index_names", return_value=None
+        )
+        self.available = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def _research(self, **fields: Any) -> LegalResearch:
         defaults: dict[str, Any] = {
@@ -455,6 +462,33 @@ class EngineOptionsTests(TestCase):
         self.assertEqual(options["sources"], ("vd_tc", "bundesgericht"))
         self.assertEqual(options["languages"], ("fr",))
         self.assertFalse(options["include_international"])
+
+    def test_only_deployed_sources_are_searched(self) -> None:
+        """Registered sources without an index are not searched, so the
+        memo does not list dozens of them as "searched without results"
+        (found end to end: 69 of 100 registered sources had no index)."""
+        self.available.return_value = {"atf", "vd_tc-20261201", "vd_tc"}
+
+        options = runner.engine_options(self._research())
+        chosen = runner.engine_options(
+            self._research(
+                options={"sources": ["vd_tc", "ge_tapi"], "languages": []}
+            )
+        )
+        undeployed = runner.engine_options(
+            self._research(options={"sources": ["ge_tapi"], "languages": []})
+        )
+
+        self.assertEqual(options["sources"], ("atf", "vd_tc"))
+        self.assertEqual(chosen["sources"], ("vd_tc",))
+        self.assertEqual(undeployed["sources"], ("atf", "vd_tc"))
+
+    def test_no_deployed_source_falls_back_to_the_registry(self) -> None:
+        self.available.return_value = set()
+
+        options = runner.engine_options(self._research())
+
+        self.assertEqual(options["sources"], ALL_SOURCES)
 
     def test_international_source_enables_international_case_law(
         self,

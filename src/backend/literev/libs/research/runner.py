@@ -43,6 +43,7 @@ from literev.libs.research.llm import (
     build_research_llm,
 )
 from literev.libs.research.statutes import build_statute_port
+from literev.libs.search import available_index_names
 from literev.libs.sources import SOURCES, source_info
 from literev.libs.text_cleaning import clean_json, clean_text
 from literev.models import LegalResearch
@@ -223,28 +224,45 @@ def parent_context(parent: LegalResearch | None) -> str:
     return "\n".join(lines)[:MAX_PARENT_CONTEXT_CHARS]
 
 
+def deployed_sources(keys: tuple[str, ...]) -> tuple[str, ...]:
+    """The ``keys`` whose index (or alias) exists in Elasticsearch.
+
+    All of them when Elasticsearch cannot be asked (fail-open, like the
+    search form): the case-law search skips missing indexes anyway.
+    """
+    existing = available_index_names()
+    if existing is None:
+        return keys
+    return tuple(key for key in keys if key in existing)
+
+
 def engine_options(research: LegalResearch) -> dict[str, Any]:
     """Keyword arguments of ``lr_research.ResearchOptions`` for a research.
 
     The stored ``options`` hold the user's ``sources`` and ``languages``
     (empty meaning "all"). ``sources`` is always the explicit list of keys
-    to search, every registered source when the user did not choose, so the
+    to search, every deployed source when the user did not choose, so the
     engine can report the sources that returned nothing. Sources that are no
-    longer registered are dropped. International case law is included when
-    the list contains an international source.
+    longer registered, or whose index does not exist in this deployment,
+    are dropped: they were not searched, so the memo must not list them as
+    searched without results. International case law is included when the
+    list contains an international source.
     """
     stored = research.options if isinstance(research.options, dict) else {}
     requested = [str(key) for key in stored.get("sources") or []]
-    sources = tuple(key for key in requested if source_info(key) is not None)
+    sources = deployed_sources(
+        tuple(key for key in requested if source_info(key) is not None)
+    )
     if requested and not sources:
         logger.warning(
-            "Legal research %s: none of its sources %s is registered any "
-            "more; searching every source.",
+            "Legal research %s: none of its sources %s is registered and "
+            "deployed; searching every source.",
             research.pk,
             requested,
         )
     if not sources:
-        sources = tuple(source.key for source in SOURCES)
+        registered = tuple(source.key for source in SOURCES)
+        sources = deployed_sources(registered) or registered
     languages = (
         tuple(str(code) for code in stored.get("languages") or ())
         or DEFAULT_LANGUAGES
