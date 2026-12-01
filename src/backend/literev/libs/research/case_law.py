@@ -7,14 +7,19 @@
 named after the source keys of ``literev.libs.sources``; every importer
 indexes a decision under its ``record_key`` as the document ``_id``.
 
-Two properties matter for the engine:
+Three properties matter for the engine:
 
 - **Every court level is represented.** One sub-search per level (federal,
   cantonal, international) runs in a single ``msearch`` and the results are
   interleaved by rank, so a large federal index cannot crowd the cantonal
   courts out of the candidates. A missing index is skipped
-  (``ignore_unavailable``) and a failing sub-search is logged and dropped, so
-  one broken source never empties the whole search.
+  (``ignore_unavailable``).
+- **An outage is never "no case law".** Sub-searches rejected for load
+  (HTTP 429) are retried; when every sub-search fails, ``search`` raises
+  :class:`CaseLawUnavailable`. A partial failure (one level failing, or
+  failed shards) keeps the healthy results and is recorded in
+  ``ElasticsearchCaseLawSearch.warnings``, which the runner adds to the
+  memo's ``verification.warnings``.
 - **Language is a preference, not a hard filter.** Upstream language tags are
   unreliable (thousands of French Geneva decisions are tagged ``lt`` or
   ``sl``, some courts have no tag at all). Documents in a requested language
@@ -28,8 +33,10 @@ import dataclasses
 import html
 import logging
 import re
+import threading
+import time
 
-from typing import Any, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 from django.conf import settings
 from django.utils.html import strip_tags
@@ -62,6 +69,17 @@ PASSAGES_PER_HIT = 3
 # erroring on very long texts (index.highlight.max_analyzed_offset).
 MAX_HIGHLIGHT_OFFSET = 500_000
 MAX_SIZE = 100
+# Sub-searches rejected for load are retried this many times.
+MSEARCH_RETRIES = 2
+MSEARCH_BACKOFF_S = 0.5
+REJECTION_ERRORS = frozenset(
+    {"es_rejected_execution_exception", "circuit_breaking_exception"}
+)
+LEVEL_NAMES: dict[str, str] = {
+    "federal": "federal courts",
+    "cantonal": "cantonal courts",
+    "international": "international courts",
+}
 MAX_RERANK_POOL = 100
 TITLE_FALLBACK_CHARS = 200
 
@@ -93,6 +111,25 @@ _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 class CaseLawUnavailable(RuntimeError):
     """Elasticsearch could not be reached or refused the request."""
+
+
+def _status_of(error: Any) -> int:
+    status = getattr(error, "status_code", None)
+    if status is None:
+        status = getattr(getattr(error, "meta", None), "status", None)
+    try:
+        return int(status) if status is not None else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _is_rejection(item: dict[str, Any]) -> bool:
+    """Whether an msearch item failed because the cluster was overloaded."""
+    error = item.get("error")
+    if not error:
+        return False
+    error_type = error.get("type") if isinstance(error, dict) else ""
+    return item.get("status") == 429 or error_type in REJECTION_ERRORS
 
 
 def resolve_sources(sources: Sequence[str] | None) -> list[SourceInfo]:
@@ -159,8 +196,10 @@ def build_search_body(
 
     A ``multi_match`` over title / descriptors / summary / full text, the
     language preference from :func:`language_clauses`, and plain-text
-    highlight fragments of ``document_text`` (the ``passages`` of each hit;
-    the opening of the decision when only the metadata matched).
+    highlight fragments of ``document_text`` (the ``passages`` of each hit).
+    A hit whose full text did not match, or matched only beyond the
+    highlighting limit, has no passages: the engine then reads the text
+    itself rather than being handed the opening of the decision.
     """
     filters, should = language_clauses(languages)
     bool_query: dict[str, Any] = {
@@ -191,7 +230,6 @@ def build_search_body(
                 "document_text": {
                     "fragment_size": PASSAGE_CHARS,
                     "number_of_fragments": PASSAGES_PER_HIT,
-                    "no_match_size": PASSAGE_CHARS,
                     "order": "score",
                 }
             },
@@ -293,6 +331,7 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         url=meta["url"],
         score=float(hit.get("_score") or 0.0),
         passages=passages,
+        canton=meta["canton"],
     )
 
 
@@ -448,6 +487,9 @@ def fetch_decision(
 class ElasticsearchCaseLawSearch:
     """``CaseLawSearchPort`` over the per-source case-law indexes.
 
+    Safe to call from several threads: it only uses the Elasticsearch client
+    (thread-safe) and a lock-protected list of warnings.
+
     Parameters
     ----------
     client
@@ -455,15 +497,40 @@ class ElasticsearchCaseLawSearch:
     default_sources
         Source keys searched when a call passes ``sources=None``; ``None``
         means every registered source.
+    sleep
+        Sleep function used between retries, injectable for tests.
     """
 
     def __init__(
-        self, client: Any, *, default_sources: Sequence[str] | None = None
+        self,
+        client: Any,
+        *,
+        default_sources: Sequence[str] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._client = client
         self._default_sources = (
             tuple(default_sources) if default_sources is not None else None
         )
+        self._sleep = sleep
+        self._lock = threading.Lock()
+        self._warnings: list[str] = []
+
+    @property
+    def warnings(self) -> list[str]:
+        """Problems met by the searches so far (deduplicated, in order).
+
+        Partial failures keep the healthy results; these messages say which
+        part of the case law may be missing, for the memo's
+        ``verification.warnings``.
+        """
+        with self._lock:
+            return list(self._warnings)
+
+    def _warn(self, message: str) -> None:
+        with self._lock:
+            if message not in self._warnings:
+                self._warnings.append(message)
 
     def search(
         self,
@@ -478,6 +545,11 @@ class ElasticsearchCaseLawSearch:
         Runs one sub-search per court level over the requested sources,
         optionally reranks each level with the cross-encoder
         (``RERANK_ENABLED``) and interleaves the levels by rank.
+
+        Raises
+        ------
+        CaseLawUnavailable
+            When Elasticsearch cannot be reached or every sub-search failed.
         """
         text = (query or "").strip()
         size = max(1, min(int(size), MAX_SIZE))
@@ -493,15 +565,10 @@ class ElasticsearchCaseLawSearch:
             top_k = int(getattr(settings, "RERANK_TOP_K", 50))
             pool = max(size, min(top_k, MAX_RERANK_POOL))
 
-        levels = [
-            level
-            for level in LEVEL_ORDER
-            if any(source.level == level for source in selected)
-        ]
         body = build_search_body(text, languages=languages, size=pool)
-        searches: list[dict[str, Any]] = []
-        for level in levels:
-            searches.append(
+        plan: list[tuple[str, dict[str, Any]]] = [
+            (
+                level,
                 {
                     "index": ",".join(
                         source.key
@@ -510,26 +577,46 @@ class ElasticsearchCaseLawSearch:
                     ),
                     "ignore_unavailable": True,
                     "allow_no_indices": True,
-                }
+                },
             )
-            searches.append(body)
+            for level in LEVEL_ORDER
+            if any(source.level == level for source in selected)
+        ]
+        results = self._msearch(plan, body)
 
-        from elasticsearch import ApiError, TransportError
-
-        try:
-            response = self._client.msearch(searches=searches)
-        except (ApiError, TransportError) as exc:
-            raise CaseLawUnavailable(str(exc)) from exc
-
+        failed = {
+            level: result["error"]
+            for level, result in results.items()
+            if result.get("error")
+        }
+        if failed and len(failed) == len(results):
+            raise CaseLawUnavailable(
+                f"Every case-law sub-search failed: {failed}"
+            )
         groups: dict[str, list[CaseLawHit]] = {}
-        for level, result in zip(levels, response.get("responses") or []):
-            if result.get("error"):
+        for level, result in results.items():
+            if level in failed:
                 logger.warning(
                     "Case-law search failed for the %s courts: %s",
                     level,
-                    result["error"],
+                    failed[level],
+                )
+                self._warn(
+                    f"The {LEVEL_NAMES[level]} could not be searched for "
+                    "some queries: decisions from them may be missing."
                 )
                 continue
+            shards = result.get("_shards") or {}
+            if int(shards.get("failed") or 0) > 0:
+                logger.warning(
+                    "Case-law search of the %s courts was partial: %s",
+                    level,
+                    shards,
+                )
+                self._warn(
+                    f"Some searches of the {LEVEL_NAMES[level]} returned "
+                    "partial results: decisions from them may be missing."
+                )
             hits = (result.get("hits") or {}).get("hits") or []
             groups[level] = [
                 mapped
@@ -540,6 +627,51 @@ class ElasticsearchCaseLawSearch:
         if rerank:
             groups = _rerank_by_level(text, groups)
         return interleave_levels(groups, size)
+
+    def _msearch(
+        self, plan: list[tuple[str, dict[str, Any]]], body: dict[str, Any]
+    ) -> dict[str, dict[str, Any]]:
+        """Run one sub-search per ``(level, header)``; return each response.
+
+        Sub-searches the cluster rejected for load (HTTP 429, for example
+        ``es_rejected_execution_exception``) are retried with backoff; a
+        sub-search with no response is reported as an error.
+        """
+        from elasticsearch import ApiError, TransportError
+
+        results: dict[str, dict[str, Any]] = {}
+        pending = list(plan)
+        for attempt in range(MSEARCH_RETRIES + 1):
+            last_attempt = attempt == MSEARCH_RETRIES
+            searches = [
+                part for _, header in pending for part in (header, body)
+            ]
+            try:
+                response = self._client.msearch(searches=searches)
+            except ApiError as exc:
+                if _status_of(exc) == 429 and not last_attempt:
+                    self._sleep(MSEARCH_BACKOFF_S * 2**attempt)
+                    continue
+                raise CaseLawUnavailable(str(exc)) from exc
+            except TransportError as exc:
+                raise CaseLawUnavailable(str(exc)) from exc
+            items = list(response.get("responses") or [])
+            retry: list[tuple[str, dict[str, Any]]] = []
+            for index, (level, header) in enumerate(pending):
+                item = (
+                    items[index]
+                    if index < len(items)
+                    else {"error": {"type": "missing_response"}}
+                )
+                if _is_rejection(item) and not last_attempt:
+                    retry.append((level, header))
+                else:
+                    results[level] = item
+            if not retry:
+                break
+            pending = retry
+            self._sleep(MSEARCH_BACKOFF_S * 2**attempt)
+        return {level: results[level] for level, _ in plan}
 
     def fetch_text(self, source: str, record_key: str) -> str:
         """Return a decision's full text, or ``""`` when it cannot be found."""

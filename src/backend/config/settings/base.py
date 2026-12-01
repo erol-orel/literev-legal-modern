@@ -192,6 +192,27 @@ RESEARCH_HACTAR_MODEL = (
     os.environ.get("RESEARCH_HACTAR_MODEL", "").strip()
     or "mistral-small3.1:24b"
 )
+# Context window of that Hactar model, in tokens; each request asks for just
+# enough of it (prompt + output) and fails clearly when even this is too small.
+RESEARCH_HACTAR_MAX_CONTEXT = _env_int("RESEARCH_HACTAR_MAX_CONTEXT", 131072)
+# One LLM call: the longest single request, and the overall budget of the
+# call including retries and backoff (both in seconds).
+RESEARCH_LLM_TIMEOUT_S = _env_int("RESEARCH_LLM_TIMEOUT_S", 240)
+RESEARCH_LLM_DEADLINE_S = _env_int("RESEARCH_LLM_DEADLINE_S", 420)
+# Cap on the output tokens the engine may request per call (the model limit).
+RESEARCH_LLM_MAX_OUTPUT_TOKENS = _env_int(
+    "RESEARCH_LLM_MAX_OUTPUT_TOKENS", 16384
+)
+# Model-name prefixes of models that reject the ``temperature`` parameter
+# (reasoning models); comma-separated.
+RESEARCH_LLM_NO_TEMPERATURE_PREFIXES = [
+    prefix.strip()
+    for prefix in (
+        os.environ.get("RESEARCH_LLM_NO_TEMPERATURE_PREFIXES", "").strip()
+        or "o1,o3,o4,gpt-5"
+    ).split(",")
+    if prefix.strip()
+]
 # Decisions read in depth per research, and how many are read in parallel.
 RESEARCH_MAX_DECISIONS = _env_int("RESEARCH_MAX_DECISIONS", 12)
 RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 4)

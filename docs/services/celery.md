@@ -85,23 +85,40 @@ row is marked failed right away. The task body lives in
 - It only starts a row that is still `pending` (a deleted row or a duplicate
   delivery is ignored), switching it to `running` in one `UPDATE`.
 - It builds the engine's ports (Elasticsearch case law, Fedlex statutes, the
-  OpenAI or Hactar LLM) and its options from the stored request; a follow-up
-  gets the parent's question and short answer as `parent_context`.
+  OpenAI or Hactar LLM) and its options from the stored request. `sources` is
+  always the explicit list of keys (every registered source when the user did
+  not choose), so the engine can report sources without results; a follow-up
+  gets the parent's question and short answer, without citation markers or
+  links, as `parent_context`. The ports touch no Django state, so the engine
+  may call them from its worker threads.
 - The engine's `on_progress(stage, percent, message)` callback writes
   `stage` / `progress` / `message` at most once a second per stage (always on
-  a stage change), never moving progress backwards. Writes from the engine's
-  worker threads close their database connection afterwards.
+  a stage change), never moving progress backwards. Only the contract's
+  stages (`planning`, `statutes`, `case_law`, `reading`, `writing`,
+  `verifying`, `done`) are stored; anything else keeps the last valid stage.
+  Writes from the engine's worker threads close their database connection
+  afterwards.
+- Partial case-law search failures reported by the search port are appended
+  to the memo's `verification.warnings`. The memo is cleaned before it is
+  stored (no NUL or other control characters, lone surrogates or non-finite
+  numbers), and a memo the database still rejects fails the research instead
+  of leaving it `running`.
 - Every write is a filtered `UPDATE`, never `save()`, so a research the user
   deleted mid-run is not re-created: the next progress write finds no running
   row and stops the job.
 - Any exception ends with `status="failed"`, the engine's `ResearchError`
-  stage, and a readable `error` (the engine's message, or a fixed explanation
-  for time limits, LLM, Elasticsearch and configuration problems). Details go
-  to the log and Sentry, not to the user.
+  stage, and a readable `error`: a fixed explanation when a known cause (time
+  limit, LLM, Elasticsearch, database, configuration) appears anywhere in the
+  exception chain, otherwise the engine's own message, otherwise a generic
+  one. Raw exception text (hosts, response bodies) goes to the log and Sentry,
+  never to the user.
 
 Time limits: `soft_time_limit=RESEARCH_TIME_LIMIT_S` (default 30 minutes)
 makes a job that runs too long fail with a clear message;
-`time_limit` (one minute later) kills it. A job whose worker was killed (hard
+`time_limit` (one minute later) kills it. Each LLM call has its own budget,
+retries included (`RESEARCH_LLM_DEADLINE_S`, kept to at most a third of the
+job's limit), so one slow call cannot use up the job and a deleted job stops
+within one call. A job whose worker was killed (hard
 limit, deploy, OOM) cannot record anything, so every read of the research API
 marks pending or running rows failed once they have not been updated for
 `RESEARCH_TIME_LIMIT_S` plus 10 minutes. Live jobs write progress at every

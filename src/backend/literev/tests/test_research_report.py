@@ -281,6 +281,47 @@ def test_format_amount_variants() -> None:
     assert format_amount({"context": "à préciser"}, labels) == "à préciser"
 
 
+def test_control_characters_are_cleaned_not_fatal() -> None:
+    memo = {
+        **MEMO,
+        "title": "Indemnisation\x00",
+        "case_law": [
+            {
+                "id": "S1",
+                "level": "federal",
+                "citation": "6B_1/2020",
+                "quote": "fin de page\x0cdébut de la suivante\x1b",
+            }
+        ],
+    }
+    document = _document(memo, question="Indemnisation\x07 possible ?")
+    text = _text(document)
+    assert document.paragraphs[0].text == "Indemnisation"
+    assert "Indemnisation possible ?" in text
+    assert "« fin de page début de la suivante »" in text
+
+
+def test_each_numbered_list_starts_at_one() -> None:
+    memo = {
+        "issues": [
+            {"question": "Q1", "analysis": "Étapes :\n1. a\n2. b"},
+            {"question": "Q2", "analysis": "1. c\n2. d"},
+        ],
+        "procedure": [
+            {"step": "Requête", "details": "1. Rédiger\n2. Déposer"},
+            {"step": "Audience"},
+        ],
+    }
+    lines = [p.text for p in _document(memo).paragraphs]
+    assert lines.index("1. a") < lines.index("2. b") < lines.index("1. c")
+    assert "2. d" in lines
+    assert lines.index("1. Requête") < lines.index("1. Rédiger")
+    assert lines.index("2. Déposer") < lines.index("2. Audience")
+    assert not any(
+        p.style.name == "List Number" for p in _document(memo).paragraphs
+    )
+
+
 def test_report_filename_is_ascii() -> None:
     assert (
         report_filename("Indemnisation pour détention : 4,5 mois")

@@ -13,8 +13,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from django.test import override_settings
+from elasticsearch import ApiError, NotFoundError
 from elasticsearch import ConnectionError as ESConnectionError
-from elasticsearch import NotFoundError
 
 from literev.libs.research import case_law
 from literev.libs.sources import SourceInfo
@@ -82,7 +82,8 @@ class TestBuildSearchBody:
         assert highlight["post_tags"] == [""]
         fragments = highlight["fields"]["document_text"]
         assert fragments["number_of_fragments"] == case_law.PASSAGES_PER_HIT
-        assert fragments["no_match_size"] == case_law.PASSAGE_CHARS
+        # No "opening of the decision" stand-in when the text did not match.
+        assert "no_match_size" not in fragments
         assert "document_text" not in body["_source"]
 
     def test_no_language_means_no_language_clause(self) -> None:
@@ -191,17 +192,101 @@ class TestSearch:
             "federal",
         ]
 
-    def test_failing_level_is_skipped_and_others_returned(self) -> None:
+    def test_partial_failure_keeps_results_and_records_a_warning(
+        self,
+    ) -> None:
         client = MagicMock()
         client.msearch.return_value = _responses(
             {"error": {"type": "search_phase_execution_exception"}},
             [_hit("chambre_penale", "C1")],
             [],
         )
+        port = case_law.ElasticsearchCaseLawSearch(client)
 
-        hits = case_law.ElasticsearchCaseLawSearch(client).search("bail")
+        hits = port.search("bail")
+        port.search("bail encore")
 
         assert [hit.record_key for hit in hits] == ["C1"]
+        assert port.warnings == [
+            "The federal courts could not be searched for some queries: "
+            "decisions from them may be missing."
+        ]
+
+    def test_failed_shards_keep_results_and_record_a_warning(self) -> None:
+        client = MagicMock()
+        partial = {
+            "_shards": {"total": 5, "successful": 3, "failed": 2},
+            "hits": {"hits": [_hit("vd_tc", "C1")]},
+        }
+        client.msearch.return_value = _responses(partial)
+        port = case_law.ElasticsearchCaseLawSearch(client)
+
+        hits = port.search("bail", sources=["vd_tc"])
+
+        assert [hit.record_key for hit in hits] == ["C1"]
+        assert port.warnings == [
+            "Some searches of the cantonal courts returned partial results: "
+            "decisions from them may be missing."
+        ]
+
+    def test_every_level_failing_is_an_outage_not_an_empty_result(
+        self,
+    ) -> None:
+        client = MagicMock()
+        error = {"error": {"type": "index_closed_exception"}, "status": 400}
+        client.msearch.return_value = _responses(error, error, error)
+
+        with pytest.raises(case_law.CaseLawUnavailable):
+            case_law.ElasticsearchCaseLawSearch(client).search("bail")
+
+    def test_rejected_sub_searches_are_retried(self) -> None:
+        client = MagicMock()
+        rejected = {
+            "error": {"type": "es_rejected_execution_exception"},
+            "status": 429,
+        }
+        client.msearch.side_effect = [
+            _responses(rejected, [_hit("vd_tc", "C1")]),
+            _responses([_hit("atf", "F1")]),
+        ]
+        sleep = MagicMock()
+        port = case_law.ElasticsearchCaseLawSearch(client, sleep=sleep)
+
+        hits = port.search("bail", sources=["atf", "vd_tc"])
+
+        assert [hit.record_key for hit in hits] == ["F1", "C1"]
+        retried = client.msearch.call_args_list[1].kwargs["searches"]
+        assert len(retried) == 2
+        assert retried[0]["index"] == "atf"
+        sleep.assert_called_once()
+        assert port.warnings == []
+
+    def test_persistent_rejection_ends_as_a_failed_level(self) -> None:
+        client = MagicMock()
+        rejected = {"error": {"type": "circuit_breaking_exception"}}
+        client.msearch.side_effect = [
+            _responses(rejected, [_hit("vd_tc", "C1")]),
+            _responses(rejected),
+            _responses(rejected),
+        ]
+        port = case_law.ElasticsearchCaseLawSearch(client, sleep=MagicMock())
+
+        hits = port.search("bail", sources=["atf", "vd_tc"])
+
+        assert client.msearch.call_count == case_law.MSEARCH_RETRIES + 1
+        assert [hit.record_key for hit in hits] == ["C1"]
+        assert "federal courts" in port.warnings[0]
+
+    def test_rejected_request_is_retried_then_succeeds(self) -> None:
+        client = MagicMock()
+        client.msearch.side_effect = [
+            ApiError("busy", MagicMock(status=429), {}),
+            _responses([_hit("atf", "F1")]),
+        ]
+        hits = case_law.ElasticsearchCaseLawSearch(
+            client, sleep=MagicMock()
+        ).search("bail", sources=["atf"])
+        assert [hit.record_key for hit in hits] == ["F1"]
 
     def test_duplicates_are_dropped(self) -> None:
         client = MagicMock()
@@ -264,6 +349,7 @@ class TestHitMapping:
         assert hit.url == "https://entscheidsuche.ch/x"
         assert hit.score == 12.5
         assert hit.passages == ("Haft Entschädigung",)
+        assert hit.canton == "CH"
 
     def test_registry_and_field_fallbacks(self) -> None:
         hit = case_law.hit_to_case_law(
@@ -287,6 +373,12 @@ class TestHitMapping:
         assert hit.decision_date is None
         assert hit.score == 0.0
         assert hit.passages == ()
+        assert hit.canton == "GE"
+
+    def test_canton_comes_from_the_document_when_set(self) -> None:
+        hit = case_law.hit_to_case_law(_hit("vd_tc", "K1", canton="FR"))
+        assert hit is not None
+        assert hit.canton == "FR"
 
     def test_citation_falls_back_to_record_key(self) -> None:
         hit = case_law.hit_to_case_law(_hit("vd_tc", "VD_TC_42"))

@@ -4,10 +4,12 @@ A research belongs to its creator; every lookup here is scoped to the user,
 so another user's research is indistinguishable from a missing one.
 
 Stuck jobs: the task marks its row ``failed`` on any error, but a worker that
-is killed (deploy, OOM, hard time limit) cannot. Every read therefore expires
-the user's ``pending``/``running`` rows that have not been updated for longer
-than the task's time limit plus a grace period (:func:`expire_stale_research`)
-— the task writes progress at every stage, so a live job never looks stale.
+is killed (deploy, OOM, hard time limit) cannot, and a job lost by the broker
+never starts. Every read therefore expires the user's ``pending``/``running``
+rows that have not been updated for longer than the task's time limit plus a
+grace period (:func:`expire_stale_research`), with a message saying which of
+the two happened. The task writes progress at every stage, so a live job
+never looks stale; the check is one cheap query when nothing is stale.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from django.db.models import QuerySet
 from django.utils import timezone
 
 from literev.libs.sources import source_info
+from literev.libs.text_cleaning import clean_text
 from literev.models import LegalResearch
 
 logger = logging.getLogger(__name__)
@@ -33,11 +36,18 @@ logger = logging.getLogger(__name__)
 QUESTION_MIN_LENGTH = 10
 QUESTION_MAX_LENGTH = 2000
 RESEARCH_LANGUAGES: tuple[str, ...] = ("fr", "de", "it")
+# Upper bounds on the request's lists (far above the registry's size).
+MAX_SOURCES_PER_REQUEST = 200
+MAX_LANGUAGES_PER_REQUEST = 10
 TITLE_FROM_QUESTION_CHARS = 120
 # Extra time, beyond the task's time limit, before an active job without
 # progress is considered dead.
 STALE_GRACE_S = 600
 
+NEVER_STARTED_ERROR = (
+    "The research never started: no worker picked it up in time. Please run "
+    "it again."
+)
 STALE_ERROR = (
     "The research stopped unexpectedly (the worker restarted or the job "
     "timed out). Please run it again."
@@ -46,6 +56,9 @@ QUEUE_ERROR = (
     "The research could not be started: the task queue is unavailable. "
     "Please try again later."
 )
+
+# Unknown sources / languages named in a validation error.
+ERROR_LISTED_VALUES = 5
 
 _WHITESPACE = re.compile(r"\s+")
 
@@ -63,7 +76,10 @@ class ResearchLimitExceeded(Exception):
 
 
 def normalize_question(question: str) -> str:
-    """Collapse whitespace and check the length of a research question.
+    """Clean, collapse whitespace and check the length of a question.
+
+    Control characters (which the database or the Word export would reject)
+    are removed before the length check.
 
     Raises
     ------
@@ -71,7 +87,7 @@ def normalize_question(question: str) -> str:
         When the question is shorter than ``QUESTION_MIN_LENGTH`` or longer
         than ``QUESTION_MAX_LENGTH`` characters.
     """
-    text = _WHITESPACE.sub(" ", question or "").strip()
+    text = _WHITESPACE.sub(" ", clean_text(question or "")).strip()
     if len(text) < QUESTION_MIN_LENGTH:
         raise ValueError(
             f"The question must have at least {QUESTION_MIN_LENGTH} "
@@ -84,6 +100,27 @@ def normalize_question(question: str) -> str:
     return text
 
 
+def _unique(values: Iterable[str]) -> list[str]:
+    """Non-empty values, first occurrence kept, in order (linear time)."""
+    seen: set[str] = set()
+    result: list[str] = []
+    for value in values:
+        if value and value not in seen:
+            seen.add(value)
+            result.append(value)
+    return result
+
+
+def _listing(values: list[str]) -> str:
+    """Name at most ``ERROR_LISTED_VALUES`` values, each shortened."""
+    shown = [
+        value if len(value) <= 40 else value[:39] + "…"
+        for value in values[:ERROR_LISTED_VALUES]
+    ]
+    rest = len(values) - len(shown)
+    return ", ".join(shown) + (f" and {rest} more" if rest > 0 else "")
+
+
 def normalize_sources(sources: Iterable[str] | None) -> list[str]:
     """De-duplicate requested source keys; all must be registered.
 
@@ -94,14 +131,10 @@ def normalize_sources(sources: Iterable[str] | None) -> list[str]:
     ValueError
         Naming the unknown source keys.
     """
-    result: list[str] = []
-    for value in sources or []:
-        key = str(value).strip()
-        if key and key not in result:
-            result.append(key)
+    result = _unique(str(value).strip() for value in sources or [])
     unknown = [key for key in result if source_info(key) is None]
     if unknown:
-        raise ValueError(f"Unknown sources: {', '.join(unknown)}.")
+        raise ValueError(f"Unknown sources: {_listing(unknown)}.")
     return result
 
 
@@ -115,15 +148,11 @@ def normalize_languages(languages: Iterable[str] | None) -> list[str]:
     ValueError
         Naming the unsupported language codes.
     """
-    result: list[str] = []
-    for value in languages or []:
-        code = str(value).strip().lower()
-        if code and code not in result:
-            result.append(code)
+    result = _unique(str(value).strip().lower() for value in languages or [])
     unsupported = [code for code in result if code not in RESEARCH_LANGUAGES]
     if unsupported:
         raise ValueError(
-            f"Unsupported languages: {', '.join(unsupported)} (use "
+            f"Unsupported languages: {_listing(unsupported)} (use "
             f"{', '.join(RESEARCH_LANGUAGES)})."
         )
     return result
@@ -165,18 +194,29 @@ def stale_after() -> timedelta:
 def expire_stale_research(queryset: QuerySet[LegalResearch]) -> int:
     """Mark the active rows of ``queryset`` with no recent progress failed.
 
-    Returns the number of rows expired.
+    A ``pending`` row was never picked up by a worker; a ``running`` row lost
+    its worker. Each gets its own message. A cheap existence query comes
+    first, so the usual read (nothing stale) writes nothing. Returns the
+    number of rows expired.
     """
     now = timezone.now()
-    expired = queryset.filter(
+    stale = queryset.filter(
         status__in=LegalResearch.ACTIVE_STATUSES,
         updated_at__lt=now - stale_after(),
-    ).update(
-        status=LegalResearch.STATUS_FAILED,
-        message="",
-        error=STALE_ERROR,
-        updated_at=now,
     )
+    if not stale.exists():
+        return 0
+    expired = 0
+    for status, error in (
+        (LegalResearch.STATUS_PENDING, NEVER_STARTED_ERROR),
+        (LegalResearch.STATUS_RUNNING, STALE_ERROR),
+    ):
+        expired += stale.filter(status=status).update(
+            status=LegalResearch.STATUS_FAILED,
+            message="",
+            error=error,
+            updated_at=now,
+        )
     if expired:
         logger.warning("Expired %d stale legal research job(s).", expired)
     return expired

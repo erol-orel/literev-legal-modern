@@ -20,6 +20,8 @@ from rest_framework.views import APIView
 from literev.libs.research.case_law import CaseLawUnavailable, fetch_decision
 from literev.libs.research.report import build_research_docx, report_filename
 from literev.libs.research.service import (
+    MAX_LANGUAGES_PER_REQUEST,
+    MAX_SOURCES_PER_REQUEST,
     QUESTION_MAX_LENGTH,
     QUESTION_MIN_LENGTH,
     ResearchLimitExceeded,
@@ -41,21 +43,40 @@ _DOCX_CONTENT_TYPE = (
 _NOT_FOUND = {"detail": "Research not found."}
 
 
+class BoundedListField(serializers.ListField):
+    """``ListField`` that rejects an oversized list before validating items.
+
+    DRF checks ``max_length`` only after validating every element, so a
+    huge list would cost time and produce a huge error.
+    """
+
+    def to_internal_value(self, data: Any) -> list[Any]:
+        if (
+            self.max_length is not None
+            and isinstance(data, list)
+            and len(data) > self.max_length
+        ):
+            self.fail("max_length", max_length=self.max_length)
+        return super().to_internal_value(data)
+
+
 class ResearchCreateSerializer(serializers.Serializer):
     """Validate ``POST /api/project/research/``."""
 
     question = serializers.CharField(
         min_length=QUESTION_MIN_LENGTH, max_length=QUESTION_MAX_LENGTH
     )
-    sources = serializers.ListField(
+    sources = BoundedListField(
         child=serializers.CharField(max_length=128),
+        max_length=MAX_SOURCES_PER_REQUEST,
         required=False,
         allow_null=True,
         allow_empty=True,
         default=list,
     )
-    languages = serializers.ListField(
+    languages = BoundedListField(
         child=serializers.CharField(max_length=8),
+        max_length=MAX_LANGUAGES_PER_REQUEST,
         required=False,
         allow_null=True,
         allow_empty=True,

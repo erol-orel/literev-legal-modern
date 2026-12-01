@@ -10,15 +10,16 @@ Robustness rules:
 - Every row write is a filtered ``UPDATE`` (never ``save()``), so a row the
   user deleted mid-run is never re-created; a progress write that finds the
   row gone raises :class:`ResearchCancelled`, which stops the engine.
-- Any exception ends in ``failed`` with a readable message; the traceback
-  goes to the log (and Sentry).
+- Everything written to the row is cleaned first (``text_cleaning``): no NUL,
+  lone surrogate or non-finite number can make PostgreSQL reject the memo.
+- Any exception, including a failure to store the memo, ends in ``failed``
+  with a fixed, readable message; raw details go to the log (and Sentry).
 - A job whose worker died never reaches this code again; the read side
   (``service.expire_stale_research``) marks such rows failed.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import threading
@@ -28,7 +29,7 @@ from typing import Any, Callable, Iterator
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
-from django.db import connection
+from django.db import DatabaseError, connection
 from django.utils import timezone
 
 from literev.libs.research.case_law import (
@@ -42,7 +43,8 @@ from literev.libs.research.llm import (
     build_research_llm,
 )
 from literev.libs.research.statutes import build_statute_port
-from literev.libs.sources import source_info
+from literev.libs.sources import SOURCES, source_info
+from literev.libs.text_cleaning import clean_json, clean_text
 from literev.models import LegalResearch
 
 logger = logging.getLogger(__name__)
@@ -50,9 +52,19 @@ logger = logging.getLogger(__name__)
 DEFAULT_LANGUAGES: tuple[str, ...] = ("fr", "de", "it")
 PROGRESS_WRITE_INTERVAL_S = 1.0
 MAX_PARENT_CONTEXT_CHARS = 4000
-STAGE_MAX_CHARS = 32
+# The stages of docs/legal-research.md; nothing else is ever stored.
+STAGES: tuple[str, ...] = (
+    "planning",
+    "statutes",
+    "case_law",
+    "reading",
+    "writing",
+    "verifying",
+    "done",
+)
 MESSAGE_MAX_CHARS = 500
 TITLE_MAX_CHARS = 255
+ERROR_MAX_CHARS = 1000
 
 UNEXPECTED_ERROR = (
     "The research failed because of an unexpected error. Try again; if it "
@@ -66,9 +78,22 @@ ENGINE_MISSING_ERROR = (
     "The research engine (lr_research) is not installed on the worker."
 )
 INVALID_MEMO_ERROR = "The research engine returned no memo."
+STORE_ERROR = (
+    "The memo could not be saved. Run the research again; if it keeps "
+    "failing, contact the administrator."
+)
 
-_CITATION_MARKER = re.compile(r"\s*\[[LS]\d+(?:\s*[,;]\s*[LS]\d+)*\]")
+# A Markdown link, and any bracket holding a memo citation id (L1, S2):
+# ``[S1]``, ``[S1, S2]``, ``[S1-S3]``, ``[S2, consid. 3]``, ``[voir L4]``.
+_MARKDOWN_LINK = re.compile(r"(\s*)\[([^\[\]]*)\]\([^()\s]*\)")
+_CITATION_ID = re.compile(r"\b[LS]\d+\b")
+_CITATION_BRACKET = re.compile(r"\s*\[[^\[\]]*\b[LS]\d+\b[^\[\]]*\]")
 _WHITESPACE = re.compile(r"\s+")
+
+
+def valid_stage(stage: Any, fallback: str) -> str:
+    """``stage`` if it is one of the contract's stages, else ``fallback``."""
+    return stage if isinstance(stage, str) and stage in STAGES else fallback
 
 
 class ResearchCancelled(Exception):
@@ -79,7 +104,8 @@ class ProgressRecorder:
     """Thread-safe ``on_progress`` callback that persists engine progress.
 
     Writes are throttled to one per ``interval_s`` except on a stage change.
-    Progress never moves backwards. Writes made from the engine's worker
+    Progress never moves backwards; a stage outside :data:`STAGES` keeps the
+    last valid one. Writes made from the engine's worker
     threads close that thread's database connection afterwards, so a thread
     pool does not leak connections.
 
@@ -119,7 +145,7 @@ class ProgressRecorder:
             When the row was deleted or is no longer running.
         """
         with self._lock:
-            stage = (str(stage or "") or self.stage)[:STAGE_MAX_CHARS]
+            stage = valid_stage(stage, self.stage)
             stage_changed = stage != self.stage
             try:
                 value = int(percent)
@@ -127,7 +153,7 @@ class ProgressRecorder:
                 value = self.progress
             self.progress = max(self.progress, min(100, max(0, value)))
             self.stage = stage
-            self.message = str(message or "")[:MESSAGE_MAX_CHARS]
+            self.message = clean_text(str(message or ""))[:MESSAGE_MAX_CHARS]
             now = self._clock()
             if (
                 not stage_changed
@@ -158,15 +184,32 @@ class ProgressRecorder:
 
 
 def _clean(text: str) -> str:
-    return _WHITESPACE.sub(" ", text or "").strip()
+    return _WHITESPACE.sub(" ", clean_text(text or "")).strip()
+
+
+def strip_citations(text: str) -> str:
+    """Remove memo citation markers and Markdown links from ``text``.
+
+    Links whose text cites a memo id are dropped, other links keep their
+    text; every bracket holding an ``L…`` / ``S…`` id is removed.
+    """
+    text = _MARKDOWN_LINK.sub(
+        lambda match: (
+            ""
+            if _CITATION_ID.search(match.group(2))
+            else match.group(1) + match.group(2)
+        ),
+        text,
+    )
+    return _clean(_CITATION_BRACKET.sub("", text))
 
 
 def parent_context(parent: LegalResearch | None) -> str:
     """Context handed to the engine for a follow-up question.
 
-    The parent's question and the short answer of its memo. Citation markers
-    (``[L1]``, ``[S2]``) are removed: they point to the parent's sources, not
-    to the ones the follow-up will retrieve.
+    The parent's question and the short answer of its memo, without its
+    citation markers: they point to the parent's sources, not to the ones
+    the follow-up will retrieve.
     """
     if parent is None:
         return ""
@@ -174,8 +217,9 @@ def parent_context(parent: LegalResearch | None) -> str:
     memo = parent.result if isinstance(parent.result, dict) else {}
     short_answer = memo.get("short_answer")
     if isinstance(short_answer, str) and short_answer.strip():
-        summary = _clean(_CITATION_MARKER.sub("", short_answer))
-        lines.append(f"Previous answer (summary): {summary}")
+        lines.append(
+            f"Previous answer (summary): {strip_citations(short_answer)}"
+        )
     return "\n".join(lines)[:MAX_PARENT_CONTEXT_CHARS]
 
 
@@ -183,9 +227,11 @@ def engine_options(research: LegalResearch) -> dict[str, Any]:
     """Keyword arguments of ``lr_research.ResearchOptions`` for a research.
 
     The stored ``options`` hold the user's ``sources`` and ``languages``
-    (empty meaning "all"). Sources that are no longer registered are dropped.
-    International case law is included when all sources are searched or when
-    the selection contains an international source.
+    (empty meaning "all"). ``sources`` is always the explicit list of keys
+    to search, every registered source when the user did not choose, so the
+    engine can report the sources that returned nothing. Sources that are no
+    longer registered are dropped. International case law is included when
+    the list contains an international source.
     """
     stored = research.options if isinstance(research.options, dict) else {}
     requested = [str(key) for key in stored.get("sources") or []]
@@ -197,16 +243,18 @@ def engine_options(research: LegalResearch) -> dict[str, Any]:
             research.pk,
             requested,
         )
+    if not sources:
+        sources = tuple(source.key for source in SOURCES)
     languages = (
         tuple(str(code) for code in stored.get("languages") or ())
         or DEFAULT_LANGUAGES
     )
-    include_international = not sources or any(
+    include_international = any(
         info is not None and info.level == "international"
         for info in (source_info(key) for key in sources)
     )
     return {
-        "sources": sources or None,
+        "sources": sources,
         "languages": languages,
         "include_international": include_international,
         "max_decisions": int(settings.RESEARCH_MAX_DECISIONS),
@@ -215,22 +263,43 @@ def engine_options(research: LegalResearch) -> dict[str, Any]:
     }
 
 
+def add_search_warnings(memo: Any, warnings: list[str]) -> Any:
+    """Append the case-law search's warnings to ``verification.warnings``."""
+    if not warnings or not isinstance(memo, dict):
+        return memo
+    memo = dict(memo)
+    verification = memo.get("verification")
+    verification = dict(verification) if isinstance(verification, dict) else {}
+    existing = verification.get("warnings")
+    items = list(existing) if isinstance(existing, list) else []
+    items.extend(warning for warning in warnings if warning not in items)
+    verification["warnings"] = items
+    memo["verification"] = verification
+    return memo
+
+
 def run_engine(
     research: LegalResearch, on_progress: Callable[[str, int, str], None]
 ) -> Any:
-    """Build the ports and options and run ``lr_research.run_research``."""
+    """Build the ports and options and run ``lr_research.run_research``.
+
+    Returns the memo with the case-law search's warnings (partial search
+    failures) added to its verification.
+    """
     from lr_research import ResearchOptions, ResearchPorts, run_research
 
     client = elasticsearch_client()
+    case_law = ElasticsearchCaseLawSearch(client)
     ports = ResearchPorts(
-        case_law=ElasticsearchCaseLawSearch(client),
+        case_law=case_law,
         statutes=build_statute_port(client),
         llm=build_research_llm(),
     )
     options = ResearchOptions(**engine_options(research))
-    return run_research(
+    memo = run_research(
         research.question, ports, options=options, on_progress=on_progress
     )
+    return add_search_warnings(memo, case_law.warnings)
 
 
 def _exception_chain(exc: BaseException) -> Iterator[BaseException]:
@@ -260,35 +329,48 @@ def _is_search_error(exc: BaseException) -> bool:
     return isinstance(exc, (ApiError, TransportError))
 
 
+def _known_cause(item: BaseException) -> str | None:
+    """The fixed message for a failure cause we recognise, else ``None``."""
+    if isinstance(item, (LLMConfigurationError, LLMServiceError)):
+        # Both carry fixed, user-facing messages (see ``llm``).
+        return str(item)
+    if _is_search_error(item):
+        return SEARCH_UNAVAILABLE_ERROR
+    if isinstance(item, DatabaseError):
+        return STORE_ERROR
+    if (
+        isinstance(item, ModuleNotFoundError)
+        and (item.name or "").split(".")[0] == "lr_research"
+    ):
+        return ENGINE_MISSING_ERROR
+    return None
+
+
 def describe_failure(exc: BaseException) -> str:
     """A message for the user explaining why a research failed.
 
-    The engine's own ``ResearchError`` message is kept; other known causes
-    (time limit, LLM, Elasticsearch, missing engine) get a fixed explanation,
-    anything else a generic one. Details go to the log, not to the user.
+    Known causes anywhere in the exception chain (time limit, LLM,
+    Elasticsearch, database, missing engine) get a fixed explanation first;
+    then the engine's own ``ResearchError`` message; anything else a generic
+    one. Raw exception text never reaches the user.
     """
     chain = list(_exception_chain(exc))
     if any(isinstance(item, SoftTimeLimitExceeded) for item in chain):
         minutes = max(1, round(int(settings.RESEARCH_TIME_LIMIT_S) / 60))
         return (
             f"The research took longer than {minutes} minutes and was "
-            "stopped. Try a narrower question or fewer sources."
+            "stopped. The language model or the search service may be slow "
+            "right now; please try again later."
         )
-    research_error = _research_error_type()
-    if research_error is not None and isinstance(exc, research_error):
-        message = str(exc).strip()
+    for item in chain:
+        message = _known_cause(item)
         if message:
             return message
-    for item in chain:
-        if isinstance(item, (LLMConfigurationError, LLMServiceError)):
-            return str(item)
-        if _is_search_error(item):
-            return SEARCH_UNAVAILABLE_ERROR
-        if (
-            isinstance(item, ModuleNotFoundError)
-            and (item.name or "").split(".")[0] == "lr_research"
-        ):
-            return ENGINE_MISSING_ERROR
+    research_error = _research_error_type()
+    if research_error is not None and isinstance(exc, research_error):
+        message = _clean(str(exc))
+        if message:
+            return message[:ERROR_MAX_CHARS]
     return UNEXPECTED_ERROR
 
 
@@ -298,9 +380,9 @@ def mark_failed(research_id: int, *, stage: str, error: str) -> None:
         status=LegalResearch.STATUS_COMPLETED
     ).update(
         status=LegalResearch.STATUS_FAILED,
-        stage=stage[:STAGE_MAX_CHARS],
+        stage=valid_stage(stage, "planning"),
         message="",
-        error=error,
+        error=clean_text(error)[:ERROR_MAX_CHARS],
         updated_at=timezone.now(),
     )
 
@@ -308,13 +390,19 @@ def mark_failed(research_id: int, *, stage: str, error: str) -> None:
 def store_memo(research_id: int, memo: Any, *, fallback_title: str) -> bool:
     """Store a finished memo and its title; ``False`` if nothing was stored.
 
-    The memo is round-tripped through JSON (non-JSON values such as dates
-    become strings) so the write cannot fail on serialisation.
+    The memo is cleaned first (:func:`text_cleaning.clean_json`): NULs and
+    other control characters are removed from every string, non-finite
+    numbers become ``null`` and non-JSON values become strings.
+
+    Raises
+    ------
+    django.db.DatabaseError
+        When the database still rejects the memo.
     """
     if not isinstance(memo, dict):
         mark_failed(research_id, stage="writing", error=INVALID_MEMO_ERROR)
         return False
-    payload = json.loads(json.dumps(memo, default=str))
+    payload = clean_json(memo)
     title = payload.get("title")
     title = _clean(title) if isinstance(title, str) else ""
     updated = LegalResearch.objects.filter(
@@ -371,6 +459,7 @@ def execute_research(research_id: int) -> None:
     recorder = ProgressRecorder(research_id)
     try:
         memo = run_engine(research, recorder)
+        store_memo(research_id, memo, fallback_title=research.title)
     except Exception as exc:
         if any(
             isinstance(e, ResearchCancelled) for e in _exception_chain(exc)
@@ -380,11 +469,8 @@ def execute_research(research_id: int) -> None:
                 research_id,
             )
             return
-        stage = getattr(exc, "stage", None)
-        stage = stage if isinstance(stage, str) and stage else recorder.stage
+        stage = valid_stage(getattr(exc, "stage", None), recorder.stage)
         logger.exception(
             "Legal research %s failed during %s.", research_id, stage
         )
         mark_failed(research_id, stage=stage, error=describe_failure(exc))
-        return
-    store_memo(research_id, memo, fallback_title=research.title)

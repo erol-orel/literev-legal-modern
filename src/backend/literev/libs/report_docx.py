@@ -18,6 +18,8 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any, Sequence
 
+from literev.libs.text_cleaning import clean_text
+
 # ``python-docx`` is imported lazily inside ``build_report_docx`` (below), not at
 # module top: it is an *optional* export dependency, and importing this module
 # is on the URLconf import path (``urls`` -> ``rag_workspace`` -> here). A hard
@@ -50,12 +52,19 @@ _HEADING_RGB = (0x1E, 0x3A, 0x8A)  # matches the app's primary blue
 
 
 def as_text(value: Any) -> str:
-    """Flatten ``value`` (scalar, list or ``None``) into stripped text."""
+    """Flatten ``value`` (scalar, list or ``None``) into stripped text.
+
+    Characters a Word document cannot hold (C0 controls, U+FFFE/U+FFFF) are
+    removed, so text taken from decisions or model output never makes
+    python-docx fail.
+    """
     if isinstance(value, (list, tuple)):
-        return " ".join(str(item) for item in value).strip()
-    if value is None:
+        text = " ".join(str(item) for item in value)
+    elif value is None:
         return ""
-    return str(value).strip()
+    else:
+        text = str(value)
+    return clean_text(text).strip()
 
 
 def new_memo_document(title: str) -> tuple[Any, Any]:

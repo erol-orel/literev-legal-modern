@@ -20,7 +20,7 @@ import pytest
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 
 from literev.libs.research import runner
 from literev.libs.research.case_law import (
@@ -28,8 +28,13 @@ from literev.libs.research.case_law import (
     ElasticsearchCaseLawSearch,
 )
 from literev.libs.research.llm import LLMConfigurationError
+from literev.libs.research.runner import STAGES
+from literev.libs.sources import SOURCES
 from literev.models import LegalResearch
 from literev.tasks import run_legal_research
+
+ALL_SOURCES = tuple(source.key for source in SOURCES)
+HAS_INTERNATIONAL = any(source.level == "international" for source in SOURCES)
 
 MEMO = {
     "language": "fr",
@@ -154,9 +159,9 @@ class ResearchTaskTests(TestCase):
         self.assertIs(call["ports"].statutes, self.statutes)
         self.assertIs(call["ports"].llm, self.llm)
         options = call["options"]
-        self.assertIsNone(options.sources)
+        self.assertEqual(options.sources, ALL_SOURCES)
         self.assertEqual(options.languages, ("fr", "de", "it"))
-        self.assertTrue(options.include_international)
+        self.assertEqual(options.include_international, HAS_INTERNATIONAL)
         self.assertEqual(options.parent_context, "")
 
     def test_progress_is_persisted_while_running(self) -> None:
@@ -303,6 +308,110 @@ class ResearchTaskTests(TestCase):
             LegalResearch.objects.filter(pk=self.research.pk).exists()
         )
 
+    def test_memo_is_cleaned_before_it_is_stored(self) -> None:
+        memo = {
+            **MEMO,
+            "title": "Titre\x00 propre",
+            "case_law": [
+                {
+                    "quote": "texte\x00 avec NUL\x0cet saut de page",
+                    "amounts": [{"amount": float("nan")}],
+                    "score": float("inf"),
+                    "note": "surrogate \ud800 seule",
+                }
+            ],
+        }
+
+        self._run(lambda _: memo)
+
+        self.assertEqual(self.research.status, "completed")
+        decision = self.research.result["case_law"][0]
+        self.assertEqual(decision["quote"], "texte avec NUL et saut de page")
+        self.assertIsNone(decision["amounts"][0]["amount"])
+        self.assertIsNone(decision["score"])
+        self.assertEqual(decision["note"], "surrogate  seule")
+        self.assertEqual(self.research.title, "Titre propre")
+
+    def test_search_warnings_are_added_to_the_memo(self) -> None:
+        port = MagicMock()
+        port.warnings = ["The cantonal courts could not be searched."]
+        memo = {**MEMO, "verification": {"warnings": ["Dropped S9"]}}
+        with patch.object(
+            runner, "ElasticsearchCaseLawSearch", return_value=port
+        ):
+            self._run(lambda _: memo)
+
+        self.assertEqual(
+            self.research.result["verification"]["warnings"],
+            ["Dropped S9", "The cantonal courts could not be searched."],
+        )
+
+    def test_unknown_stages_are_never_stored(self) -> None:
+        seen: list[str] = []
+
+        def behaviour(on_progress: Callable[[str, int, str], None]) -> dict:
+            on_progress("case_law", 35, "…")
+            on_progress("fetching-decisions", 40, "…")
+            seen.append(LegalResearch.objects.get(pk=self.research.pk).stage)
+            raise FakeResearchError("échec", stage="post-processing")
+
+        self._run(behaviour)
+
+        self.assertEqual(seen, ["case_law"])
+        self.assertEqual(self.research.stage, "case_law")
+        self.assertIn(self.research.stage, STAGES)
+
+    def test_known_cause_wins_over_the_engine_message(self) -> None:
+        def behaviour(_: Any) -> dict:
+            try:
+                raise CaseLawUnavailable("ConnectionError(10.0.0.5:9200)")
+            except CaseLawUnavailable as exc:
+                raise FakeResearchError(
+                    f"Search failed: {exc}", stage="case_law"
+                ) from exc
+
+        self._run(behaviour)
+
+        self.assertEqual(self.research.error, runner.SEARCH_UNAVAILABLE_ERROR)
+        self.assertNotIn("10.0.0.5", self.research.error)
+
+
+class StoreFailureTests(TransactionTestCase):
+    """A memo the database rejects ends ``failed``, not stuck ``running``.
+
+    A transaction test: in autocommit mode (as in the worker) the failed
+    INSERT does not poison the connection used to record the failure.
+    """
+
+    def test_rejected_memo_marks_the_research_failed(self) -> None:
+        user = get_user_model().objects.create_user(
+            username="store-user", password="secure-password"
+        )
+        research = LegalResearch.objects.create(
+            user=user, question="Question juridique de test ?"
+        )
+        engine = FakeEngine(
+            lambda on_progress: (
+                on_progress("verifying", 96, "…")
+                or {**MEMO, "quote": "NUL \x00 inside"}
+            )
+        )
+        with (
+            patch.dict(sys.modules, {"lr_research": engine.module()}),
+            patch.object(runner, "elasticsearch_client"),
+            patch.object(runner, "build_statute_port"),
+            patch.object(runner, "build_research_llm"),
+            patch.object(runner, "clean_json", side_effect=lambda memo: memo),
+        ):
+            result = run_legal_research.apply(args=[research.pk])
+
+        self.assertTrue(result.successful(), result.traceback)
+        research.refresh_from_db()
+        self.assertEqual(research.status, LegalResearch.STATUS_FAILED)
+        self.assertEqual(research.stage, "verifying")
+        self.assertEqual(research.error, runner.STORE_ERROR)
+        self.assertIsNone(research.result)
+
 
 class EngineOptionsTests(TestCase):
     def setUp(self) -> None:
@@ -325,9 +434,9 @@ class EngineOptionsTests(TestCase):
         self.assertEqual(
             options,
             {
-                "sources": None,
+                "sources": ALL_SOURCES,
                 "languages": ("fr", "de", "it"),
-                "include_international": True,
+                "include_international": HAS_INTERNATIONAL,
                 "max_decisions": 9,
                 "max_workers": 3,
                 "parent_context": "",
@@ -382,6 +491,13 @@ class EngineOptionsTests(TestCase):
         self.assertNotIn("[L1]", context)
         self.assertNotIn("S2", context)
 
+    def test_every_citation_form_and_link_is_stripped(self) -> None:
+        text = runner.strip_citations(
+            "Indemnité due [S1-S3], voir [S2, consid. 3] et [L4 al. 2]. "
+            "Voir [l'arrêt](https://example.ch/x) et [S4](#S4). Fin."
+        )
+        self.assertEqual(text, "Indemnité due, voir et. Voir l'arrêt et. Fin.")
+
 
 class ProgressRecorderTests(TestCase):
     def setUp(self) -> None:
@@ -431,12 +547,30 @@ class ProgressRecorderTests(TestCase):
         self.recorder("verifying", 140, "c")
         self.assertEqual(self._row()[1], 100)
 
+    def test_unknown_stage_keeps_the_last_valid_one(self) -> None:
+        self.recorder("reading", 60, "a")
+        self.now = 2
+        self.recorder("bogus-stage", 65, "b")
+        self.assertEqual(self._row(), ("reading", 65, "b"))
+
+    def test_control_characters_never_reach_the_row(self) -> None:
+        self.recorder("reading", 60, "Lecture\x00 de\x07 S1")
+        self.assertEqual(self._row()[2], "Lecture de S1")
+
     def test_row_that_left_running_cancels_the_job(self) -> None:
         LegalResearch.objects.filter(pk=self.research.pk).update(
             status=LegalResearch.STATUS_FAILED
         )
         with self.assertRaises(runner.ResearchCancelled):
             self.recorder("planning", 1, "")
+
+
+def test_add_search_warnings_creates_the_verification_block() -> None:
+    memo = {"title": "T"}
+    result = runner.add_search_warnings(memo, ["W1", "W1", "W2"])
+    assert result["verification"] == {"warnings": ["W1", "W2"]}
+    assert "verification" not in memo
+    assert runner.add_search_warnings(memo, []) is memo
 
 
 def test_describe_failure_prefers_the_engine_message() -> None:

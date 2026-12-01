@@ -16,7 +16,9 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from docx import Document as WordDocument
@@ -241,6 +243,33 @@ class ResearchReadTests(ResearchApiTestCase):
         self.assertEqual(payload["error"], service.STALE_ERROR)
         self.assertEqual(fresh_payload["status"], "running")
 
+    def test_job_that_never_started_gets_its_own_message(self) -> None:
+        research = self._research(status=LegalResearch.STATUS_PENDING)
+        LegalResearch.objects.filter(pk=research.pk).update(
+            updated_at=timezone.now()
+            - service.stale_after()
+            - datetime.timedelta(minutes=1)
+        )
+
+        payload = self.client.get(reverse("api-research")).json()
+
+        self.assertEqual(payload[0]["status"], "failed")
+        research.refresh_from_db()
+        self.assertEqual(research.error, service.NEVER_STARTED_ERROR)
+
+    def test_polling_a_live_job_writes_nothing(self) -> None:
+        research = self._research(status=LegalResearch.STATUS_RUNNING)
+        url = reverse("api-research-detail", args=[research.pk])
+
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        statements = [query["sql"].lstrip().upper() for query in queries]
+        self.assertFalse(
+            [sql for sql in statements if sql.startswith("UPDATE")]
+        )
+
 
 class ResearchCreateTests(ResearchApiTestCase):
     def test_create_queues_the_job(self) -> None:
@@ -307,6 +336,54 @@ class ResearchCreateTests(ResearchApiTestCase):
                 {"question": QUESTION, "sources": ["atf", "nope"]}
             )
         self.assertIn("nope", response.json()["sources"][0])
+
+    def test_source_errors_stay_short(self) -> None:
+        unknown = [f"unknown-{index}" for index in range(20)]
+        with patch(DELAY):
+            response = self._post(
+                {"question": QUESTION, "sources": [*unknown, *unknown]}
+            )
+        message = response.json()["sources"][0]
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("unknown-0, unknown-1", message)
+        self.assertIn("and 15 more", message)
+        self.assertNotIn("unknown-19", message)
+
+    def test_oversized_lists_are_rejected_before_item_validation(
+        self,
+    ) -> None:
+        too_many = [{"not": "a string"}] * (
+            service.MAX_SOURCES_PER_REQUEST + 1
+        )
+        with patch(DELAY):
+            response = self._post({"question": QUESTION, "sources": too_many})
+            languages = self._post(
+                {
+                    "question": QUESTION,
+                    "languages": ["fr"]
+                    * (service.MAX_LANGUAGES_PER_REQUEST + 1),
+                }
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.json()["sources"],
+            [
+                "Ensure this field has no more than "
+                f"{service.MAX_SOURCES_PER_REQUEST} elements."
+            ],
+        )
+        self.assertEqual(languages.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_control_characters_are_removed_from_the_question(self) -> None:
+        with patch(DELAY):
+            response = self._post({"question": f"{QUESTION}\x07\x1b ?"})
+            with_nul = self._post({"question": f"{QUESTION}\x00 ?"})
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.json()["question"], f"{QUESTION} ?")
+        # DRF itself refuses NUL characters in a CharField.
+        self.assertEqual(with_nul.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_follow_up_links_a_completed_parent(self) -> None:
         parent = self._completed()
@@ -437,6 +514,27 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
         self.assertIn(MEMO["title"], text)
         self.assertIn("6B_1234/2020", text)
         self.assertIn("[Art. 429 al. 1 let. c CPP]", text)
+
+    def test_report_survives_control_characters(self) -> None:
+        memo = {
+            **MEMO,
+            "case_law": [{**MEMO["case_law"][0], "quote": "fin\x0cdébut\x1b"}],
+        }
+        research = self._research(
+            question="Une question\x07 enregistrée avant le nettoyage",
+            status=LegalResearch.STATUS_COMPLETED,
+            result=memo,
+        )
+
+        response = self.client.get(
+            reverse("api-research-report-docx", args=[research.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        document = WordDocument(BytesIO(response.content))
+        text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+        self.assertIn("Une question enregistrée avant le nettoyage", text)
+        self.assertIn("« fin début »", text)
 
     def test_report_needs_a_completed_memo(self) -> None:
         research = self._research(status=LegalResearch.STATUS_RUNNING)

@@ -58,23 +58,36 @@ Rules the endpoints enforce:
 
 - A research is visible to its creator only; another user's research answers
   `404`, like a missing one. The decision endpoint only needs a login.
-- `question` is 10 to 2,000 characters (whitespace collapsed); `sources` must
-  be registered keys from `libs/sources.py` and `languages` a subset of `fr`,
-  `de`, `it` (both optional, empty meaning all); `parent` must be one of the
-  user's completed research.
+- `question` is 10 to 2,000 characters (control characters removed,
+  whitespace collapsed; DRF rejects NUL); `sources` must be registered keys
+  from `libs/sources.py` (at most 200) and `languages` a subset of `fr`, `de`,
+  `it` (at most 10 entries); both are optional, empty meaning all, and an error
+  names at most five unknown values; `parent` must be one of the user's
+  completed research.
 - At most `RESEARCH_MAX_RUNNING_PER_USER` pending or running jobs per user;
   the user row is locked while counting, so concurrent requests cannot exceed
   it.
 - Every read first marks the user's pending or running rows failed when they
-  have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10 minutes: their
-  worker died (see [celery.md](celery.md#legal-research-task)).
+  have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10 minutes, with one
+  message for a job no worker picked up and another for a job whose worker
+  died (see [celery.md](celery.md#legal-research-task)). When nothing is
+  stale this costs one `SELECT`; nothing is written.
+- Everything the app writes to a research row or to the Word file goes through
+  `libs/text_cleaning.py`, which removes the characters PostgreSQL or XML
+  reject (NUL, other C0 controls, lone surrogates, U+FFFE/U+FFFF; `NaN` and
+  infinities become `null`).
 
 Case-law search runs one sub-search per court level (federal, cantonal,
 international) in a single `msearch` and interleaves the results by rank, so
-every level is represented; a missing index is skipped. Languages are a
-preference: decisions in a requested language are boosted, and only decisions
-tagged with another known language (`de`, `fr`, `it`, `en`) are excluded,
-because upstream language tags are unreliable or missing. With
+every level is represented; a missing index is skipped. Sub-searches the
+cluster rejects for load (HTTP 429) are retried; when every sub-search fails,
+the search raises, so an outage is never reported as "no case law". A partial
+failure (one level failing, or failed shards) keeps the healthy results and is
+added to the memo's `verification.warnings`. Languages are a preference:
+decisions in a requested language are boosted, and only decisions tagged with
+another known language (`de`, `fr`, `it`, `en`) are excluded, because upstream
+language tags are unreliable or missing. A hit's `passages` are the highlighted
+matches in the full text, or nothing (never the opening of the decision). With
 `RERANK_ENABLED`, each level is reranked by the cross-encoder (failing open to
 the BM25 order).
 

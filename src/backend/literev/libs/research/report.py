@@ -28,6 +28,7 @@ from literev.libs.report_docx import (
     document_bytes,
     new_memo_document,
 )
+from literev.libs.text_cleaning import clean_json, clean_text
 
 LEVELS: tuple[str, ...] = ("federal", "cantonal", "international")
 
@@ -193,7 +194,7 @@ LABELS: dict[str, dict[str, str]] = {
 _MARKER = re.compile(r"\[([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\]")
 _MARKER_ID = re.compile(r"[LS]\d+")
 _BULLET = re.compile(r"^\s*[-*+•]\s+(.*)$")
-_NUMBERED = re.compile(r"^\s*\d+[.)]\s+(.*)$")
+_NUMBERED = re.compile(r"^\s*(\d+)[.)]\s+(.*)$")
 _HEADING = re.compile(r"^\s*#{1,6}\s+(.*)$")
 _LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 _CODE = re.compile(r"`([^`]+)`")
@@ -287,6 +288,18 @@ def _add_inline(paragraph: Any, text: str) -> None:
             paragraph.add_run(part)
 
 
+def _add_numbered(document: Any, number: int, text: str) -> Any:
+    """Add a numbered list item with an explicit ``1.`` prefix.
+
+    Word's ``List Number`` style shares one counter across the whole
+    document, so separate lists would continue each other's numbering.
+    """
+    paragraph = document.add_paragraph(style="List")
+    paragraph.add_run(f"{number}. ")
+    _add_inline(paragraph, text)
+    return paragraph
+
+
 def _add_markdown(document: Any, text: Any, cite: Cite) -> None:
     """Render a Markdown text field: paragraphs, lists and emphasis."""
     lines: list[str] = []
@@ -301,13 +314,18 @@ def _add_markdown(document: Any, text: Any, cite: Cite) -> None:
             flush()
             continue
         bullet = _BULLET.match(raw)
-        item = bullet or _NUMBERED.match(raw)
+        numbered = _NUMBERED.match(raw)
         heading = _HEADING.match(raw)
-        if item:
+        if bullet:
             flush()
-            style = "List Bullet" if bullet else "List Number"
             _add_inline(
-                document.add_paragraph(style=style), item.group(1).strip()
+                document.add_paragraph(style="List Bullet"),
+                bullet.group(1).strip(),
+            )
+        elif numbered:
+            flush()
+            _add_numbered(
+                document, int(numbered.group(1)), numbered.group(2).strip()
             )
         elif heading:
             flush()
@@ -600,8 +618,8 @@ def _render_procedure(
     if not steps:
         return
     _add_heading(document, labels["procedure"], 1, ctx.color)
-    for step in steps:
-        paragraph = document.add_paragraph(style="List Number")
+    for number, step in enumerate(steps, start=1):
+        paragraph = _add_numbered(document, number, "")
         paragraph.add_run(as_text(step.get("step"))).bold = True
         _add_markdown(document, step.get("details"), ctx.cite)
         _add_labelled(
@@ -701,6 +719,10 @@ def build_research_docx(
     created_at
         When the research was run, shown under the title.
     """
+    # Every string written below derives from these two values: clean them
+    # once so no control character can reach python-docx.
+    memo = clean_json(memo) if isinstance(memo, dict) else {}
+    question = clean_text(question or "")
     labels = _labels(memo.get("language"))
     title = as_text(memo.get("title")) or as_text(question) or labels["app"]
     document, color = new_memo_document(title)

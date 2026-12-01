@@ -9,36 +9,89 @@ the app picks its generator (``USE_HACTAR_LLM``):
   (``{HACTAR_BASE_URL}/ollama/api/chat``, as ``rag_classes.HactarGen``), with
   ``format: "json"`` for ``complete_json``.
 
-Both retry rate limits, timeouts, connection errors and 5xx replies with
-exponential backoff, and raise :class:`LLMServiceError` with a readable
-message once retries are exhausted or the error is not transient.
+Both share one retry policy (:func:`call_with_retries`): HTTP 408, 409, 429
+and 5xx replies, timeouts and connection errors are retried with exponential
+backoff (honouring ``retry-after-ms`` and ``Retry-After``), within an overall
+deadline per call (``RESEARCH_LLM_DEADLINE_S``); each request gets a timeout
+sized to the requested output length (at most ``RESEARCH_LLM_TIMEOUT_S``).
+Failures raise :class:`LLMServiceError` with a fixed, readable message; raw
+error details (hosts, response bodies) go to the log only.
 ``complete_json`` raises ``ValueError`` when the reply is not a JSON object,
 as ``lr_contracts.research.LLMPort`` requires.
+
+The ports are called from the engine's worker threads: they hold no Django
+state (settings are read once, by the factory), the OpenAI client is
+thread-safe and Hactar requests use one HTTP session per thread.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import random
 import re
+import threading
 import time
 
-from typing import Any, Callable
+from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
+from typing import Any, Callable, Mapping, Sequence, TypeVar
 
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-REQUEST_TIMEOUT_S = 180.0
+T = TypeVar("T")
+
 MAX_RETRIES = 4
 BACKOFF_BASE_S = 2.0
-MAX_BACKOFF_S = 60.0
-# Ollama's default context window (2k to 4k tokens) is far too small for the
-# memo-writing prompt; the gateway's mistral-small3.1 supports 128k.
-HACTAR_NUM_CTX = 32768
+MAX_BACKOFF_S = 30.0
+# Request timeout = MIN_REQUEST_TIMEOUT_S + requested tokens / the slowest
+# generation speed we budget for, capped by RESEARCH_LLM_TIMEOUT_S.
+MIN_REQUEST_TIMEOUT_S = 30.0
+SLOWEST_TOKENS_PER_S = 40.0
+EXPECTED_TOKENS = 4000
+RETRYABLE_STATUSES = frozenset({408, 409, 429})
+# Ollama's default context window (2k to 4k tokens) is far too small for
+# the memo-writing prompt, so every Hactar request sets ``num_ctx`` from the
+# prompt length plus the output budget. Tokens are estimated conservatively
+# (French, German and Italian average more than 3 characters per token), so
+# the window is never smaller than the prompt.
+HACTAR_CHARS_PER_TOKEN = 3.0
+HACTAR_TEMPLATE_TOKENS = 256
+HACTAR_MIN_CTX = 4096
+HACTAR_CTX_STEP = 1024
 HACTAR_DEFAULT_NUM_PREDICT = 4096
 JSON_INSTRUCTION = "Reply with a single JSON object and nothing else."
+
+NOT_CONFIGURED_OPENAI = (
+    "The language model is not configured: OPENAI_API_KEY is empty."
+)
+NOT_CONFIGURED_HACTAR = (
+    "The language model is not configured: USE_HACTAR_LLM is on but "
+    "HACTAR_API_KEY is empty."
+)
+AUTH_ERROR = "The language model rejected the configured API key."
+QUOTA_ERROR = "The language model account has no quota left."
+RATE_LIMIT_ERROR = (
+    "The language model is overloaded (rate limit); try again in a few "
+    "minutes."
+)
+UNREACHABLE_ERROR = "The language model could not be reached; try again later."
+UNAVAILABLE_ERROR = (
+    "The language model is temporarily unavailable; try again later."
+)
+TIMEOUT_ERROR = "The language model did not answer in time; try again later."
+REJECTED_ERROR = (
+    "The language model rejected the request; the administrator should "
+    "check the model settings."
+)
+INVALID_REPLY_ERROR = "The language model returned an unreadable reply."
+PROMPT_TOO_LONG_ERROR = (
+    "The research needs more text than the language model can read at once; "
+    "try a narrower question or fewer sources."
+)
 
 _FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
 
@@ -51,11 +104,50 @@ class LLMServiceError(RuntimeError):
     """The language model failed after retries, or rejected the request."""
 
 
+class TransientLLMError(Exception):
+    """A failure worth retrying, with the message to show if retries end."""
+
+    def __init__(
+        self, user_message: str, detail: str, retry_after: float | None = None
+    ) -> None:
+        super().__init__(detail)
+        self.user_message = user_message
+        self.retry_after = retry_after
+
+
+@dataclass(frozen=True)
+class LLMLimits:
+    """Time and size limits of one LLM call.
+
+    Parameters
+    ----------
+    request_timeout_s
+        Upper bound of one HTTP request.
+    deadline_s
+        Upper bound of one call, retries and backoff included.
+    max_output_tokens
+        Cap applied to the ``max_tokens`` the engine asks for.
+    max_retries
+        Retries after the first attempt.
+    """
+
+    request_timeout_s: float = 240.0
+    deadline_s: float = 420.0
+    max_output_tokens: int = 16384
+    max_retries: int = MAX_RETRIES
+
+
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not valid JSON")
+
+
 def parse_json_object(content: str, *, truncated: bool = False) -> dict:
     """Parse a model reply into a JSON object.
 
     Tolerates a Markdown code fence and prose around the object (some local
-    models add them). Raises ``ValueError`` when no JSON object can be read.
+    models add them). ``NaN`` and ``Infinity`` are rejected: they are not
+    JSON and the database cannot store them. Raises ``ValueError`` when no
+    JSON object can be read.
     """
     text = (content or "").strip()
     fenced = _FENCE.match(text)
@@ -67,7 +159,7 @@ def parse_json_object(content: str, *, truncated: bool = False) -> dict:
         candidates.append(text[start : end + 1])
     for candidate in candidates:
         try:
-            parsed = json.loads(candidate)
+            parsed = json.loads(candidate, parse_constant=_reject_constant)
         except ValueError:
             continue
         if isinstance(parsed, dict):
@@ -90,24 +182,115 @@ def _with_json_instruction(system: str, user: str) -> str:
     return f"{system.rstrip()}\n\n{JSON_INSTRUCTION}".strip()
 
 
-def _backoff_delay(attempt: int, retry_after: float | None) -> float:
-    if retry_after is not None and retry_after >= 0:
-        return min(retry_after, MAX_BACKOFF_S)
-    delay = BACKOFF_BASE_S * (2**attempt)
-    return float(min(delay + random.uniform(0, 1), MAX_BACKOFF_S))  # nosec B311
+def retry_after_seconds(
+    headers: Mapping[str, Any] | None,
+    now: Callable[[], float] = time.time,
+) -> float | None:
+    """Seconds to wait according to ``retry-after-ms`` / ``Retry-After``.
 
-
-def _retry_after_seconds(headers: Any) -> float | None:
+    ``Retry-After`` may be a number of seconds or an HTTP date.
+    """
     if not headers:
         return None
     try:
+        millis = headers.get("retry-after-ms")
         value = headers.get("retry-after")
     except AttributeError:
         return None
-    try:
-        return float(value) if value is not None else None
-    except (TypeError, ValueError):
+    if millis is not None:
+        try:
+            return max(0.0, float(millis) / 1000)
+        except (TypeError, ValueError):
+            pass
+    if value is None:
         return None
+    try:
+        return max(0.0, float(value))
+    except (TypeError, ValueError):
+        pass
+    try:
+        when = parsedate_to_datetime(str(value))
+    except (TypeError, ValueError, IndexError):
+        return None
+    return max(0.0, when.timestamp() - now())
+
+
+def backoff_delay(attempt: int, retry_after: float | None) -> float:
+    """Delay before retry ``attempt`` (0-based), capped at MAX_BACKOFF_S."""
+    if retry_after is not None:
+        return min(retry_after, MAX_BACKOFF_S)
+    delay = BACKOFF_BASE_S * (2**attempt) + random.uniform(0, 1)  # nosec B311
+    return float(min(delay, MAX_BACKOFF_S))
+
+
+def request_timeout(
+    limits: LLMLimits, max_tokens: int | None, remaining: float
+) -> float:
+    """Timeout of one request: sized to the output, within the deadline."""
+    budget = (
+        MIN_REQUEST_TIMEOUT_S
+        + (max_tokens or EXPECTED_TOKENS) / SLOWEST_TOKENS_PER_S
+    )
+    return max(1.0, min(limits.request_timeout_s, budget, remaining))
+
+
+def call_with_retries(
+    send: Callable[[float], T],
+    *,
+    limits: LLMLimits,
+    max_tokens: int | None,
+    backend: str,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> T:
+    """Call ``send(timeout)`` until it succeeds, retrying transient errors.
+
+    Raises
+    ------
+    LLMServiceError
+        When retries or the call's deadline run out.
+    """
+    start = clock()
+    attempt = 0
+    while True:
+        remaining = limits.deadline_s - (clock() - start)
+        if remaining <= 0:
+            raise LLMServiceError(TIMEOUT_ERROR)
+        try:
+            return send(request_timeout(limits, max_tokens, remaining))
+        except TransientLLMError as exc:
+            logger.warning(
+                "%s call failed (attempt %d/%d): %s",
+                backend,
+                attempt + 1,
+                limits.max_retries + 1,
+                exc,
+            )
+            if attempt >= limits.max_retries:
+                raise LLMServiceError(exc.user_message) from exc
+            delay = backoff_delay(attempt, exc.retry_after)
+            if delay >= limits.deadline_s - (clock() - start):
+                raise LLMServiceError(TIMEOUT_ERROR) from exc
+            sleep(delay)
+            attempt += 1
+
+
+def _cap_tokens(max_tokens: int | None, limits: LLMLimits) -> int | None:
+    if not max_tokens:
+        return None
+    return max(1, min(int(max_tokens), limits.max_output_tokens))
+
+
+def sends_temperature(
+    model: str, no_temperature_prefixes: Sequence[str]
+) -> bool:
+    """Whether ``model`` accepts a ``temperature`` (reasoning models do not)."""
+    name = model.rsplit("/", 1)[-1].lower()
+    return not any(
+        name.startswith(prefix.strip().lower())
+        for prefix in no_temperature_prefixes
+        if prefix.strip()
+    )
 
 
 class OpenAIResearchLLM:
@@ -116,14 +299,16 @@ class OpenAIResearchLLM:
     Parameters
     ----------
     client
-        An ``openai.OpenAI`` client, ideally created with ``max_retries=0``
-        since this class retries itself.
+        An ``openai.OpenAI`` client created with ``max_retries=0``: this class
+        retries itself.
     model
         Chat model name.
-    max_retries
-        Retries after the first attempt for transient errors.
-    sleep
-        Sleep function, injectable for tests.
+    limits
+        Timeouts, deadline and output cap of a call.
+    send_temperature
+        ``False`` for models that reject the ``temperature`` parameter.
+    sleep, clock
+        Injectable for tests.
     """
 
     def __init__(
@@ -131,13 +316,17 @@ class OpenAIResearchLLM:
         *,
         client: Any,
         model: str,
-        max_retries: int = MAX_RETRIES,
+        limits: LLMLimits | None = None,
+        send_temperature: bool = True,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._client = client
         self.model = model
-        self._max_retries = max_retries
+        self.limits = limits or LLMLimits()
+        self.send_temperature = send_temperature
         self._sleep = sleep
+        self._clock = clock
 
     def complete_json(
         self,
@@ -180,78 +369,101 @@ class OpenAIResearchLLM:
         *,
         json_mode: bool,
     ) -> tuple[str, str]:
-        import openai
-
-        retryable = (
-            openai.RateLimitError,
-            openai.APITimeoutError,
-            openai.APIConnectionError,
-            openai.InternalServerError,
-        )
+        tokens = _cap_tokens(max_tokens, self.limits)
         request: dict[str, Any] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            "temperature": temperature,
         }
-        if max_tokens:
-            request["max_completion_tokens"] = int(max_tokens)
+        if self.send_temperature:
+            request["temperature"] = temperature
+        if tokens:
+            request["max_completion_tokens"] = tokens
         if json_mode:
             request["response_format"] = {"type": "json_object"}
 
-        attempt = 0
-        while True:
-            try:
-                response = self._client.chat.completions.create(**request)
-                break
-            except retryable as exc:
-                quota = getattr(exc, "code", None) == "insufficient_quota"
-                if quota or attempt >= self._max_retries:
-                    raise LLMServiceError(_openai_message(exc)) from exc
-                response_headers = getattr(
-                    getattr(exc, "response", None), "headers", None
-                )
-                delay = _backoff_delay(
-                    attempt, _retry_after_seconds(response_headers)
-                )
-                logger.warning(
-                    "OpenAI call failed (%s); retry %d/%d in %.1fs.",
-                    type(exc).__name__,
-                    attempt + 1,
-                    self._max_retries,
-                    delay,
-                )
-                self._sleep(delay)
-                attempt += 1
-            except openai.APIError as exc:
-                raise LLMServiceError(_openai_message(exc)) from exc
-
+        response = call_with_retries(
+            lambda timeout: self._send(request, timeout),
+            limits=self.limits,
+            max_tokens=tokens,
+            backend="OpenAI",
+            sleep=self._sleep,
+            clock=self._clock,
+        )
         if not response.choices:
-            raise LLMServiceError("The language model returned no answer.")
+            logger.error("OpenAI returned no choices: %r", response)
+            raise LLMServiceError(INVALID_REPLY_ERROR)
         choice = response.choices[0]
         return choice.message.content or "", choice.finish_reason or ""
 
+    def _send(self, request: dict[str, Any], timeout: float) -> Any:
+        import openai
 
-def _openai_message(exc: Exception) -> str:
-    import openai
+        try:
+            return self._client.chat.completions.create(
+                **request, timeout=timeout
+            )
+        except openai.RateLimitError as exc:
+            if getattr(exc, "code", None) == "insufficient_quota":
+                logger.error("OpenAI quota exhausted: %s", exc)
+                raise LLMServiceError(QUOTA_ERROR) from exc
+            raise TransientLLMError(
+                RATE_LIMIT_ERROR,
+                str(exc),
+                retry_after_seconds(exc.response.headers),
+            ) from exc
+        except openai.APIConnectionError as exc:
+            # Includes APITimeoutError.
+            raise TransientLLMError(UNREACHABLE_ERROR, repr(exc)) from exc
+        except openai.APIStatusError as exc:
+            status = exc.status_code
+            if status in RETRYABLE_STATUSES or status >= 500:
+                raise TransientLLMError(
+                    UNAVAILABLE_ERROR,
+                    f"HTTP {status}: {exc}",
+                    retry_after_seconds(exc.response.headers),
+                ) from exc
+            logger.error(
+                "OpenAI rejected the request (HTTP %s): %s", status, exc
+            )
+            if status in (401, 403):
+                raise LLMServiceError(AUTH_ERROR) from exc
+            if getattr(exc, "code", None) == "context_length_exceeded":
+                raise LLMServiceError(PROMPT_TOO_LONG_ERROR) from exc
+            raise LLMServiceError(REJECTED_ERROR) from exc
+        except openai.APIError as exc:
+            logger.error("OpenAI call failed: %s", exc)
+            raise LLMServiceError(UNAVAILABLE_ERROR) from exc
 
-    if isinstance(exc, openai.AuthenticationError):
-        return "The language model rejected the API key (OPENAI_API_KEY)."
-    if isinstance(exc, openai.RateLimitError):
-        if getattr(exc, "code", None) == "insufficient_quota":
-            return "The language model account has no quota left."
-        return (
-            "The language model is rate-limited; try again in a few minutes."
+
+def context_window(
+    system: str, user: str, output_tokens: int, max_context: int
+) -> int:
+    """The Ollama ``num_ctx`` that fits the prompt and ``output_tokens``.
+
+    Raises
+    ------
+    LLMServiceError
+        When even ``max_context`` cannot hold them: Ollama would otherwise
+        silently drop the start of the prompt.
+    """
+    prompt_chars = len(system) + len(user)
+    needed = (
+        math.ceil(prompt_chars / HACTAR_CHARS_PER_TOKEN)
+        + HACTAR_TEMPLATE_TOKENS
+        + output_tokens
+    )
+    if needed > max_context:
+        logger.error(
+            "Hactar prompt needs ~%d tokens, more than the %d-token context.",
+            needed,
+            max_context,
         )
-    if isinstance(exc, (openai.APITimeoutError, openai.APIConnectionError)):
-        return "The language model could not be reached."
-    if isinstance(exc, openai.InternalServerError):
-        return "The language model is unavailable (server error)."
-    if isinstance(exc, (openai.NotFoundError, openai.BadRequestError)):
-        return f"The language model rejected the request: {exc}"
-    return f"The language model failed: {exc}"
+        raise LLMServiceError(PROMPT_TOO_LONG_ERROR)
+    rounded = math.ceil(needed / HACTAR_CTX_STEP) * HACTAR_CTX_STEP
+    return min(max(HACTAR_MIN_CTX, rounded), max_context)
 
 
 class HactarResearchLLM:
@@ -268,8 +480,15 @@ class HactarResearchLLM:
     verify_ssl
         ``HACTAR_VERIFY_SSL`` (the gateway may use a self-signed
         certificate).
+    limits
+        Timeouts, deadline and output cap of a call.
+    max_context
+        The model's context window in tokens (``RESEARCH_HACTAR_MAX_CONTEXT``).
     session
-        A ``requests``-compatible session, injectable for tests.
+        A ``requests``-compatible session shared by all threads (tests);
+        by default each thread gets its own ``requests.Session``.
+    sleep, clock
+        Injectable for tests.
     """
 
     def __init__(
@@ -279,24 +498,36 @@ class HactarResearchLLM:
         base_url: str,
         api_key: str,
         verify_ssl: bool,
-        timeout: float = REQUEST_TIMEOUT_S,
-        max_retries: int = MAX_RETRIES,
+        limits: LLMLimits | None = None,
+        max_context: int = 131072,
         session: Any | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        import requests
-
         self.model = model
+        self.limits = limits or LLMLimits()
+        self.max_context = max_context
         self._url = f"{base_url.rstrip('/')}/ollama/api/chat"
         self._headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
         self._verify = verify_ssl
-        self._timeout = timeout
-        self._max_retries = max_retries
-        self._session = session if session is not None else requests.Session()
+        self._shared_session = session
+        self._local = threading.local()
         self._sleep = sleep
+        self._clock = clock
+
+    def _session(self) -> Any:
+        if self._shared_session is not None:
+            return self._shared_session
+        session = getattr(self._local, "session", None)
+        if session is None:
+            import requests
+
+            session = requests.Session()
+            self._local.session = session
+        return session
 
     def complete_json(
         self,
@@ -339,8 +570,10 @@ class HactarResearchLLM:
         *,
         json_mode: bool,
     ) -> tuple[str, str]:
-        import requests
-
+        tokens = _cap_tokens(max_tokens, self.limits) or min(
+            HACTAR_DEFAULT_NUM_PREDICT, self.limits.max_output_tokens
+        )
+        num_ctx = context_window(system, user, tokens, self.max_context)
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
@@ -350,104 +583,125 @@ class HactarResearchLLM:
             "stream": False,
             "options": {
                 "temperature": temperature,
-                "num_ctx": HACTAR_NUM_CTX,
-                "num_predict": int(max_tokens or HACTAR_DEFAULT_NUM_PREDICT),
+                "num_ctx": num_ctx,
+                "num_predict": tokens,
             },
         }
         if json_mode:
             payload["format"] = "json"
 
-        attempt = 0
-        while True:
-            transient: str | None = None
-            retry_after: float | None = None
-            try:
-                response = self._session.post(
-                    self._url,
-                    headers=self._headers,
-                    json=payload,
-                    verify=self._verify,
-                    timeout=self._timeout,
-                )
-            except (requests.ConnectionError, requests.Timeout) as exc:
-                transient = f"Hactar could not be reached ({exc})."
-            else:
-                status = response.status_code
-                if status == 429 or status >= 500:
-                    transient = f"Hactar answered HTTP {status}."
-                    retry_after = _retry_after_seconds(response.headers)
-                elif status in (401, 403):
-                    raise LLMServiceError(
-                        "Hactar rejected the API key (HACTAR_API_KEY)."
-                    )
-                elif status >= 400:
-                    raise LLMServiceError(
-                        f"Hactar rejected the request (HTTP {status}): "
-                        f"{response.text[:300]}"
-                    )
-            if transient is None:
-                break
-            if attempt >= self._max_retries:
-                raise LLMServiceError(
-                    f"The language model is unavailable: {transient}"
-                )
-            delay = _backoff_delay(attempt, retry_after)
-            logger.warning(
-                "%s Retry %d/%d in %.1fs.",
-                transient,
-                attempt + 1,
-                self._max_retries,
-                delay,
-            )
-            self._sleep(delay)
-            attempt += 1
-
+        response = call_with_retries(
+            lambda timeout: self._send(payload, timeout),
+            limits=self.limits,
+            max_tokens=tokens,
+            backend="Hactar",
+            sleep=self._sleep,
+            clock=self._clock,
+        )
         try:
             data = response.json()
         except ValueError as exc:
-            raise LLMServiceError(
-                "Hactar returned a reply that is not JSON."
-            ) from exc
+            logger.error("Hactar reply is not JSON: %.500s", response.text)
+            raise LLMServiceError(INVALID_REPLY_ERROR) from exc
         message = data.get("message") if isinstance(data, dict) else None
         if not isinstance(message, dict):
-            raise LLMServiceError("Hactar returned no message.")
+            logger.error("Hactar reply has no message: %.500r", data)
+            raise LLMServiceError(INVALID_REPLY_ERROR)
         return str(message.get("content") or ""), str(
             data.get("done_reason") or ""
         )
+
+    def _send(self, payload: dict[str, Any], timeout: float) -> Any:
+        import requests
+
+        try:
+            response = self._session().post(
+                self._url,
+                headers=self._headers,
+                json=payload,
+                verify=self._verify,
+                timeout=timeout,
+            )
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            raise TransientLLMError(UNREACHABLE_ERROR, repr(exc)) from exc
+        status = response.status_code
+        if status in RETRYABLE_STATUSES or status >= 500:
+            raise TransientLLMError(
+                UNAVAILABLE_ERROR,
+                f"HTTP {status}",
+                retry_after_seconds(response.headers),
+            )
+        if status >= 400:
+            logger.error(
+                "Hactar rejected the request (HTTP %s): %.500s",
+                status,
+                response.text,
+            )
+            if status in (401, 403):
+                raise LLMServiceError(AUTH_ERROR)
+            raise LLMServiceError(REJECTED_ERROR)
+        return response
+
+
+def _limits_from_settings() -> LLMLimits:
+    """Call limits from the settings.
+
+    The per-call deadline is kept to at most a third of the job's time limit
+    (minus the hard-limit margin), so a slow call cannot eat the whole job
+    and a cancelled job stops within one call.
+    """
+    job_budget = (int(settings.RESEARCH_TIME_LIMIT_S) - 60) / 3
+    deadline = max(
+        60.0, min(float(settings.RESEARCH_LLM_DEADLINE_S), job_budget)
+    )
+    return LLMLimits(
+        request_timeout_s=min(
+            float(settings.RESEARCH_LLM_TIMEOUT_S), deadline
+        ),
+        deadline_s=deadline,
+        max_output_tokens=int(settings.RESEARCH_LLM_MAX_OUTPUT_TOKENS),
+    )
 
 
 def build_research_llm() -> OpenAIResearchLLM | HactarResearchLLM:
     """Return the configured ``LLMPort`` for the research engine.
 
-    Hactar when ``USE_HACTAR_LLM`` is set, OpenAI otherwise.
+    Hactar when ``USE_HACTAR_LLM`` is set, OpenAI otherwise. All settings are
+    read here, in the calling thread.
 
     Raises
     ------
     LLMConfigurationError
         When the selected backend has no API key.
     """
+    limits = _limits_from_settings()
     if getattr(settings, "USE_HACTAR_LLM", False):
         api_key = str(getattr(settings, "HACTAR_API_KEY", "") or "")
         if not api_key:
-            raise LLMConfigurationError(
-                "The language model is not configured: USE_HACTAR_LLM is on "
-                "but HACTAR_API_KEY is empty."
-            )
+            raise LLMConfigurationError(NOT_CONFIGURED_HACTAR)
         return HactarResearchLLM(
             model=str(settings.RESEARCH_HACTAR_MODEL),
             base_url=str(settings.HACTAR_BASE_URL),
             api_key=api_key,
             verify_ssl=bool(settings.HACTAR_VERIFY_SSL),
+            limits=limits,
+            max_context=int(settings.RESEARCH_HACTAR_MAX_CONTEXT),
         )
 
     api_key = str(getattr(settings, "OPENAI_API_KEY", "") or "")
     if not api_key:
-        raise LLMConfigurationError(
-            "The language model is not configured: OPENAI_API_KEY is empty."
-        )
+        raise LLMConfigurationError(NOT_CONFIGURED_OPENAI)
     from openai import OpenAI
 
-    client = OpenAI(api_key=api_key, timeout=REQUEST_TIMEOUT_S, max_retries=0)
+    model = str(settings.RESEARCH_LLM_MODEL)
+    client = OpenAI(
+        api_key=api_key, timeout=limits.request_timeout_s, max_retries=0
+    )
     return OpenAIResearchLLM(
-        client=client, model=str(settings.RESEARCH_LLM_MODEL)
+        client=client,
+        model=model,
+        limits=limits,
+        send_temperature=sends_temperature(
+            model, settings.RESEARCH_LLM_NO_TEMPERATURE_PREFIXES
+        ),
     )
