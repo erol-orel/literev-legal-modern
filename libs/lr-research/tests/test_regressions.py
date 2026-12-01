@@ -685,7 +685,7 @@ def test_scores_are_ranked_within_each_level() -> None:
             ]
         ],
     )
-    scores = {c.hit.record_key: round(c.score, 3) for c in ranked}
+    scores = {c.hit.record_key: round(c.contributions[0], 3) for c in ranked}
     assert scores["bm25-high"] == scores["logit-best"] == 1.0
     assert scores["bm25-low"] == scores["logit-worse"] == 0.857
 

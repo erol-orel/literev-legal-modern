@@ -359,6 +359,10 @@ def test_unsupported_statements_numbers_and_deadlines_are_flagged(
     assert not any("200 fr. par jour" in s for s in unsupported)
     # Invented figure flagged; explicit computation and sourced figures not.
     assert any("CHF 750" in w for w in warnings)
+    # ... and marked where it stands.
+    assert memo["amounts"]["items"][1]["value"] == (
+        "CHF 750 (montant non vérifié) par jour"
+    )
     assert not any("27'000" in w for w in warnings)
     assert not any("135 jours" in w for w in warnings)
     assert not any("« 10 jours" in w for w in warnings)

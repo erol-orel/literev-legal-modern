@@ -3,8 +3,10 @@
 A Swiss lawyer finds ATF 149 IV 289 or ATF 146 IV 332 by reading the cantonal
 decisions that cite them, not by luck in a keyword search. After the reading
 stage, the decisions most often listed in ``cited`` and not yet read (leading
-decisions first) are looked up in the case-law index by their citation; a hit is accepted only
-when its own citation designates the same decision. The same judgment
+decisions first) are taken from the decisions the searches already found, or
+looked up in the case-law index by their citation; a hit is accepted only
+when its own citation designates the same decision. Targets missing from the
+index are skipped until ``MAX_CHAINED`` decisions are found. The same judgment
 appearing twice (as ``ATF 143 IV 339`` and as its docket ``6B_478/2016``) is
 read once.
 """
@@ -12,6 +14,8 @@ read once.
 from __future__ import annotations
 
 import logging
+
+from collections.abc import Sequence
 
 from lr_contracts.research import CaseLawHit, CaseLawSearchPort
 
@@ -21,8 +25,10 @@ from .model import Candidate, ReadDecision
 
 logger = logging.getLogger(__name__)
 
-# Cited decisions looked up after the first reading round.
+# Cited decisions added after the first reading round, and the most
+# citations tried to find them (a cited decision may not be in the index).
 MAX_CHAINED = 4
+MAX_CHAIN_LOOKUPS = 12
 CHAIN_SEARCH_SIZE = 5
 _HEADER_CHARS = 800
 _RELEVANCE_ORDER = {"high": 0, "medium": 1, "low": 2, "none": 3}
@@ -57,7 +63,7 @@ def cited_targets(
     list[tuple[str, str, list[str], list[str]]]
         ``(key, citation, issues, queries)`` best first: leading decisions
         (ATF / BGE / DTF) before the others, then the most cited, ties in
-        order of first citation; at most ``MAX_CHAINED``.
+        order of first citation; at most ``MAX_CHAIN_LOOKUPS``.
     """
     counts: dict[str, int] = {}
     labels: dict[str, str] = {}
@@ -94,7 +100,7 @@ def cited_targets(
     )
     return [
         (key, labels[key], issues[key], queries[key])
-        for key in ranked[:MAX_CHAINED]
+        for key in ranked[:MAX_CHAIN_LOOKUPS]
     ]
 
 
@@ -102,10 +108,27 @@ def find_cited(
     port: CaseLawSearchPort,
     targets: list[tuple[str, str, list[str], list[str]]],
     first_order: int,
+    *,
+    found: Sequence[Candidate] = (),
 ) -> list[Candidate]:
-    """Look the cited decisions up; keep a hit only if it is that decision."""
+    """Find the cited decisions, until ``MAX_CHAINED`` are found.
+
+    A decision the searches already found (in ``found``) is taken from
+    there; any other is looked up by its citation, and a hit is kept only if
+    it is that decision.
+    """
     candidates: list[Candidate] = []
     for key, label, issue_ids, queries in targets:
+        if len(candidates) >= MAX_CHAINED:
+            break
+        known = next((c for c in found if key in decision_keys(c.hit)), None)
+        if known is not None:
+            known.chained = True
+            for issue_id in issue_ids:
+                if issue_id not in known.issues:
+                    known.issues.append(issue_id)
+            candidates.append(known)
+            continue
         try:
             hits: list[CaseLawHit] = list(
                 port.search(

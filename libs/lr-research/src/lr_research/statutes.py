@@ -147,9 +147,11 @@ def resolve_statutes(
 
     Every reference the planner gave is parsed and fetched (memo language
     first); each issue is then searched for up to
-    ``SEARCH_RESULTS_PER_ISSUE`` further articles. Articles are deduplicated
-    by ``(sr, article)``, ordered planner references first, and numbered
-    ``L1``….
+    ``SEARCH_RESULTS_PER_ISSUE`` further articles of the acts the planner's
+    references belong to (any act when none was found): a keyword match in
+    an unrelated act (road traffic, unemployment insurance for a detention
+    claim) is noise. Articles are deduplicated by ``(sr, article)``, ordered
+    planner references first, and numbered ``L1``….
 
     Parameters
     ----------
@@ -226,11 +228,14 @@ def resolve_statutes(
             on_step(done, total)
 
     search_language = lookup.languages[0]
+    planned_acts = {entry.article.sr for entry in entries.values()}
     for issue in plan.issues:
         added = 0
         query = _issue_query(issue, search_language)
         for article in lookup.search(query, search_language):
             key = _key(article)
+            if planned_acts and article.sr not in planned_acts:
+                continue
             if key in entries:
                 # A keyword hit is too weak to tie a provision the planner
                 # chose for another issue to this one.

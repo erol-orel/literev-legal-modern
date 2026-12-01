@@ -14,6 +14,7 @@ from research_fixtures import (
     french_corpus,
 )
 
+from lr_contracts.research import StatuteArticle
 from lr_research import statutes as statutes_stage
 from lr_research.case_law import Search, merge_hits
 from lr_research.llm import SchemaError, call_json
@@ -463,3 +464,34 @@ def test_written_memo_optional_parts_are_normalized() -> None:
         validate_written(
             {"short_answer": "R.", "issues": [], "assessment": ["x"]}
         )
+
+
+def test_search_found_articles_come_from_the_planned_acts() -> None:
+    """Real-data regression: the statute search added road traffic,
+    unemployment insurance and juvenile law articles to a detention claim."""
+    unrelated = StatuteArticle(
+        sr="999.1",
+        act_abbr="LFICT",
+        act_title="Loi fictive écrite pour ce test",
+        lang="fr",
+        article="7",
+        heading="Disposition fictive",
+        text="Indemnité, réparation du tort moral et détention (texte fictif).",
+        url="https://example.test/lfict#art_7",
+    )
+    plan = _plan(
+        PlannedIssue(
+            "I1",
+            "Tort moral",
+            bases=[PlannedBasis("art. 429 al. 1 let. c CPP", "Base.")],
+            queries={"fr": ["indemnité réparation tort moral détention"]},
+        )
+    )
+    result = resolve_statutes(
+        plan,
+        FakeStatutes([unrelated, ART_429, ART_430]),
+        languages=["fr"],
+        on_step=lambda d, n: None,
+    )
+    acts = [(e.article.act_abbr, e.article.article) for e in result.entries]
+    assert acts == [("CPP", "429"), ("CPP", "430")]

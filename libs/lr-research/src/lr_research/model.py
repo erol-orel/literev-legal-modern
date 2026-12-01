@@ -90,7 +90,15 @@ class StatuteEntry:
 
 @dataclass(slots=True)
 class Candidate:
-    """A decision returned by one or more case-law searches."""
+    """A decision returned by one or more case-law searches.
+
+    ``issues`` lists every issue whose searches found the decision;
+    ``strong_issues`` only those where it ranked among the first results of
+    its court level. ``contributions`` holds what each search gave it,
+    ``best_rank`` its best rank within its level in any search, and
+    ``language_factor`` the weight of a decision in another language than
+    the question's.
+    """
 
     hit: CaseLawHit
     order: int
@@ -102,6 +110,10 @@ class Candidate:
     adverse: bool = False
     leading: bool = False
     chained: bool = False
+    strong_issues: list[str] = field(default_factory=list)
+    contributions: list[float] = field(default_factory=list)
+    best_rank: int = 1_000
+    language_factor: float = 1.0
 
     @property
     def key(self) -> tuple[str, str]:

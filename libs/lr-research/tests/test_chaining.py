@@ -23,8 +23,9 @@ from research_fixtures import (
 
 from lr_contracts.research import CaseLawHit
 from lr_research import ResearchOptions, ResearchPorts, run_research
-from lr_research.case_law import is_leading
+from lr_research.case_law import Search, is_leading, merge_hits
 from lr_research.chaining import (
+    MAX_CHAIN_LOOKUPS,
     MAX_CHAINED,
     cited_targets,
     dedupe_reads,
@@ -90,8 +91,8 @@ def test_leading_decisions_are_followed_first() -> None:
         "6B_909/2015"
     )
 
-    many = [_read(geneva, cited=[f"ATF 14{n} IV 1" for n in range(9)])]
-    assert len(cited_targets(many, known=set())) == MAX_CHAINED
+    many = [_read(geneva, cited=[f"ATF {n} IV 1" for n in range(120, 140)])]
+    assert len(cited_targets(many, known=set())) == MAX_CHAIN_LOOKUPS
 
 
 def test_a_lookup_is_accepted_only_for_the_cited_decision() -> None:
@@ -167,3 +168,53 @@ def test_pipeline_reads_a_leading_decision_found_only_by_citation() -> None:
         )
         == 1
     )
+
+
+def test_chaining_skips_cited_decisions_missing_from_the_index() -> None:
+    atf = atf_143_iv_339()
+    port = FakeCaseLaw([atf])
+    # Five more-cited decisions are not in the index: the lookups go on
+    # until the cited decision that is there has been found.
+    targets = [
+        (f"atf:{n}:IV:1", f"ATF {n} IV 1", ["I1"], ["q"])
+        for n in range(130, 135)
+    ] + [("atf:143:IV:339", "ATF 143 IV 339", ["I1"], ["q"])]
+    [found] = find_cited(port, targets, first_order=0)
+    assert found.hit.citation == "ATF 143 IV 339"
+    assert len(port.calls) == 6
+
+
+def test_chaining_takes_a_decision_the_searches_already_found() -> None:
+    atf = atf_143_iv_339()
+    port = FakeCaseLaw([atf])
+    [candidate] = merge_hits(
+        [Search("fr", "429 CPP", None, ("I1",), False)], [[atf.hit]]
+    )
+    targets = [("atf:143:IV:339", "BGE 143 IV 339", ["I2"], ["q"])]
+    [found] = find_cited(port, targets, first_order=0, found=[candidate])
+    # No lookup: the candidate (with its passages and queries) is reused.
+    assert found is candidate and found.chained
+    assert found.issues == ["I1", "I2"]
+    assert port.calls == []
+
+
+def test_chaining_stops_once_enough_decisions_are_found() -> None:
+    stored = [
+        dataclasses.replace(
+            atf_143_iv_339(),
+            hit=dataclasses.replace(
+                atf_143_iv_339().hit,
+                record_key=f"ATF_{n}",
+                citation=f"ATF {n} IV 1",
+            ),
+        )
+        for n in range(130, 140)
+    ]
+    port = FakeCaseLaw(stored)
+    targets = [
+        (f"atf:{n}:IV:1", f"ATF {n} IV 1", ["I1"], ["q"])
+        for n in range(130, 140)
+    ]
+    found = find_cited(port, targets, first_order=0)
+    assert len(found) == MAX_CHAINED
+    assert len(port.calls) == MAX_CHAINED

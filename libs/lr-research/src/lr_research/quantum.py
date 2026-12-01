@@ -57,7 +57,19 @@ def build_comparables(decisions: list[ReadDecision]) -> list[dict[str, Any]]:
     for decision in decisions:
         hit = decision.candidate.hit
         year = (hit.decision_date or "")[:4]
+        seen: set[tuple[float, str, str, float | None, str]] = set()
         for amount in decision.amounts:
+            # The same award extracted twice is one comparable.
+            identity = (
+                amount.amount,
+                amount.currency,
+                amount.unit,
+                amount.days,
+                amount.basis,
+            )
+            if identity in seen:
+                continue
+            seen.add(identity)
             daily: float | None = None
             if amount.unit == "per_day":
                 daily = amount.amount

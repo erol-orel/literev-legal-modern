@@ -539,3 +539,77 @@ def test_counts_and_citation_lists() -> None:
     assert memo["issues"][0]["citations"] == ["S1", "L1"]
     assert memo["short_answer"] == "Droit à réparation [L1] [S1]."
     assert verification["warnings"][0] == "avertissement antérieur"
+
+
+def test_unverified_figures_are_marked_in_the_sentence() -> None:
+    """Real-data regression: an invented "CHF 7'777" was flagged in the
+    warnings but left unmarked in the short answer, with [S1] attached."""
+    memo = _memo(
+        case_law=[_record(ATF)],
+        short_answer=(
+            "Le Tribunal fédéral alloue en règle générale CHF 7'777 pour "
+            "une telle détention [S1]. Le taux usuel est de 200 fr. par "
+            "jour [S1]. La détention a duré 45 jours [S1]."
+        ),
+        amounts={
+            "summary": "",
+            "items": [
+                {
+                    "label": "Tort moral",
+                    "value": "CHF 750 par jour",
+                    "citations": [],
+                    "days": None,
+                    "basis": "",
+                }
+            ],
+        },
+    )
+    verification = _verify(memo)
+    assert memo["short_answer"] == (
+        "Le Tribunal fédéral alloue en règle générale CHF 7'777 (montant "
+        "non vérifié) pour une telle détention [S1]. Le taux usuel est de "
+        "200 fr. par jour [S1]. La détention a duré 45 jours (durée non "
+        "vérifiée) [S1]."
+    )
+    assert memo["amounts"]["items"][0]["value"] == (
+        "CHF 750 (montant non vérifié) par jour"
+    )
+    assert any("CHF 7'777" in w for w in verification["warnings"])
+
+    # Marking twice changes nothing.
+    again = memo["short_answer"]
+    _verify(memo)
+    assert memo["short_answer"] == again
+
+
+def test_uncited_search_statutes_are_dropped_after_writing() -> None:
+    from lr_research.memo import drop_uncited_search_statutes
+    from lr_research.model import StatuteEntry
+
+    def entry(source_id: str, from_plan: bool) -> StatuteEntry:
+        return StatuteEntry(
+            article=ART_429,
+            paragraph="",
+            letter="",
+            relevance="",
+            issues=["I1"],
+            from_plan=from_plan,
+            id=source_id,
+        )
+
+    memo = _memo(
+        short_answer="Droit à réparation [L1] [L3].",
+        issues=[_issue("Analyse.", ["L4"])],
+        legal_bases=[{"id": f"L{n}"} for n in range(1, 6)],
+    )
+    entries = [
+        entry("L1", True),
+        entry("L2", True),
+        entry("L3", False),
+        entry("L4", False),
+        entry("L5", False),
+    ]
+    drop_uncited_search_statutes(memo, entries)
+    # Planned references stay; search finds stay only when cited (in the
+    # text or in a citations list).
+    assert [b["id"] for b in memo["legal_bases"]] == ["L1", "L2", "L3", "L4"]
