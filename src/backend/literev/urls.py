@@ -6,6 +6,7 @@ from literev.api import project_lists as project_lists_api
 from literev.api import document_content as document_content_api
 from literev.api import project_overview as project_overview_api
 from literev.api import rag_workspace as rag_workspace_api
+from literev.api import research as research_api
 from literev.api import search as search_api
 from literev.api import table_selection as table_selection_api
 from literev.api import views as views_api
@@ -178,6 +179,27 @@ api_urlpatterns: list[URL] = [
         "historical/delete-all/",
         project_lists_api.HistoricalProjectsDeleteAllAPIView.as_view(),
         name="api-historical-delete-all",
+    ),
+    # Legal research assistant (docs/legal-research.md)
+    path(
+        "research/",
+        research_api.ResearchListCreateAPIView.as_view(),
+        name="api-research",
+    ),
+    path(
+        "research/<int:research_id>/",
+        research_api.ResearchDetailAPIView.as_view(),
+        name="api-research-detail",
+    ),
+    path(
+        "research/<int:research_id>/report.docx/",
+        research_api.ResearchReportDocxAPIView.as_view(),
+        name="api-research-report-docx",
+    ),
+    path(
+        "decisions/<str:source>/<path:record_key>/",
+        research_api.DecisionAPIView.as_view(),
+        name="api-decision",
     ),
 ]
 

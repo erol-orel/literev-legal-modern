@@ -1,0 +1,274 @@
+"""Research jobs as the REST API sees them: validate, create, read, delete.
+
+A research belongs to its creator; every lookup here is scoped to the user,
+so another user's research is indistinguishable from a missing one.
+
+Stuck jobs: the task marks its row ``failed`` on any error, but a worker that
+is killed (deploy, OOM, hard time limit) cannot. Every read therefore expires
+the user's ``pending``/``running`` rows that have not been updated for longer
+than the task's time limit plus a grace period (:func:`expire_stale_research`)
+— the task writes progress at every stage, so a live job never looks stale.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+
+from datetime import timedelta
+from functools import partial
+from typing import Any, Iterable
+
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.db import transaction
+from django.db.models import QuerySet
+from django.utils import timezone
+
+from literev.libs.sources import source_info
+from literev.models import LegalResearch
+
+logger = logging.getLogger(__name__)
+
+QUESTION_MIN_LENGTH = 10
+QUESTION_MAX_LENGTH = 2000
+RESEARCH_LANGUAGES: tuple[str, ...] = ("fr", "de", "it")
+TITLE_FROM_QUESTION_CHARS = 120
+# Extra time, beyond the task's time limit, before an active job without
+# progress is considered dead.
+STALE_GRACE_S = 600
+
+STALE_ERROR = (
+    "The research stopped unexpectedly (the worker restarted or the job "
+    "timed out). Please run it again."
+)
+QUEUE_ERROR = (
+    "The research could not be started: the task queue is unavailable. "
+    "Please try again later."
+)
+
+_WHITESPACE = re.compile(r"\s+")
+
+
+class ResearchLimitExceeded(Exception):
+    """The user already has the maximum number of active research jobs."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        super().__init__(
+            f"You already have {limit} research "
+            f"{'job' if limit == 1 else 'jobs'} in progress. Wait for one to "
+            "finish before starting another."
+        )
+
+
+def normalize_question(question: str) -> str:
+    """Collapse whitespace and check the length of a research question.
+
+    Raises
+    ------
+    ValueError
+        When the question is shorter than ``QUESTION_MIN_LENGTH`` or longer
+        than ``QUESTION_MAX_LENGTH`` characters.
+    """
+    text = _WHITESPACE.sub(" ", question or "").strip()
+    if len(text) < QUESTION_MIN_LENGTH:
+        raise ValueError(
+            f"The question must have at least {QUESTION_MIN_LENGTH} "
+            "characters."
+        )
+    if len(text) > QUESTION_MAX_LENGTH:
+        raise ValueError(
+            f"The question must have at most {QUESTION_MAX_LENGTH} characters."
+        )
+    return text
+
+
+def normalize_sources(sources: Iterable[str] | None) -> list[str]:
+    """De-duplicate requested source keys; all must be registered.
+
+    An empty list (or ``None``) means "every source".
+
+    Raises
+    ------
+    ValueError
+        Naming the unknown source keys.
+    """
+    result: list[str] = []
+    for value in sources or []:
+        key = str(value).strip()
+        if key and key not in result:
+            result.append(key)
+    unknown = [key for key in result if source_info(key) is None]
+    if unknown:
+        raise ValueError(f"Unknown sources: {', '.join(unknown)}.")
+    return result
+
+
+def normalize_languages(languages: Iterable[str] | None) -> list[str]:
+    """De-duplicate requested languages; each must be fr, de or it.
+
+    An empty list (or ``None``) means all three.
+
+    Raises
+    ------
+    ValueError
+        Naming the unsupported language codes.
+    """
+    result: list[str] = []
+    for value in languages or []:
+        code = str(value).strip().lower()
+        if code and code not in result:
+            result.append(code)
+    unsupported = [code for code in result if code not in RESEARCH_LANGUAGES]
+    if unsupported:
+        raise ValueError(
+            f"Unsupported languages: {', '.join(unsupported)} (use "
+            f"{', '.join(RESEARCH_LANGUAGES)})."
+        )
+    return result
+
+
+def find_parent(user: User, parent_id: int) -> LegalResearch:
+    """Return the user's completed research ``parent_id`` for a follow-up.
+
+    Raises
+    ------
+    ValueError
+        When it does not exist, belongs to someone else or is not completed.
+    """
+    parent = LegalResearch.objects.filter(pk=parent_id, user=user).first()
+    if parent is None:
+        raise ValueError("The research to follow up on does not exist.")
+    if parent.status != LegalResearch.STATUS_COMPLETED:
+        raise ValueError(
+            "A follow-up question needs a completed research to build on."
+        )
+    return parent
+
+
+def title_from_question(question: str) -> str:
+    """A provisional title until the memo provides one."""
+    text = _WHITESPACE.sub(" ", question).strip()
+    if len(text) <= TITLE_FROM_QUESTION_CHARS:
+        return text
+    return text[: TITLE_FROM_QUESTION_CHARS - 1].rstrip() + "…"
+
+
+def stale_after() -> timedelta:
+    """How long an active job may go without progress before it is dead."""
+    return timedelta(
+        seconds=int(settings.RESEARCH_TIME_LIMIT_S) + STALE_GRACE_S
+    )
+
+
+def expire_stale_research(queryset: QuerySet[LegalResearch]) -> int:
+    """Mark the active rows of ``queryset`` with no recent progress failed.
+
+    Returns the number of rows expired.
+    """
+    now = timezone.now()
+    expired = queryset.filter(
+        status__in=LegalResearch.ACTIVE_STATUSES,
+        updated_at__lt=now - stale_after(),
+    ).update(
+        status=LegalResearch.STATUS_FAILED,
+        message="",
+        error=STALE_ERROR,
+        updated_at=now,
+    )
+    if expired:
+        logger.warning("Expired %d stale legal research job(s).", expired)
+    return expired
+
+
+def user_research(user: User) -> QuerySet[LegalResearch]:
+    """The user's research, newest first, after expiring dead jobs."""
+    queryset = LegalResearch.objects.filter(user=user)
+    expire_stale_research(queryset)
+    return queryset.order_by("-created_at", "-id")
+
+
+def get_user_research(user: User, research_id: int) -> LegalResearch | None:
+    """The user's research ``research_id``, or ``None``."""
+    queryset = LegalResearch.objects.filter(user=user, pk=research_id)
+    expire_stale_research(queryset)
+    return queryset.first()
+
+
+def delete_user_research(user: User, research_id: int) -> bool:
+    """Delete the user's research; ``False`` when there is none.
+
+    A running job notices the deletion at its next progress write and stops.
+    """
+    deleted, _ = LegalResearch.objects.filter(
+        user=user, pk=research_id
+    ).delete()
+    return bool(deleted)
+
+
+def enqueue_research(research_id: int) -> None:
+    """Queue the Celery job; mark the row failed if the broker is down."""
+    from literev.tasks import run_legal_research
+
+    try:
+        run_legal_research.delay(research_id)
+    except Exception:
+        logger.exception("Could not queue legal research %s.", research_id)
+        LegalResearch.objects.filter(
+            pk=research_id, status=LegalResearch.STATUS_PENDING
+        ).update(
+            status=LegalResearch.STATUS_FAILED,
+            error=QUEUE_ERROR,
+            updated_at=timezone.now(),
+        )
+
+
+def create_research(
+    user: User,
+    *,
+    question: str,
+    sources: list[str],
+    languages: list[str],
+    parent: LegalResearch | None = None,
+) -> LegalResearch:
+    """Create a pending research and queue its job once committed.
+
+    The per-user limit (``RESEARCH_MAX_RUNNING_PER_USER``) counts pending and
+    running jobs; the user row is locked while counting so two simultaneous
+    requests cannot both slip under the limit.
+
+    Raises
+    ------
+    ResearchLimitExceeded
+        When the user is at the limit.
+    """
+    limit = int(settings.RESEARCH_MAX_RUNNING_PER_USER)
+    with transaction.atomic():
+        User.objects.select_for_update().filter(pk=user.pk).first()
+        mine = LegalResearch.objects.filter(user=user)
+        expire_stale_research(mine)
+        active = mine.filter(status__in=LegalResearch.ACTIVE_STATUSES).count()
+        if active >= limit:
+            raise ResearchLimitExceeded(limit)
+        research = LegalResearch.objects.create(
+            user=user,
+            question=question,
+            title=title_from_question(question),
+            parent=parent,
+            options={"sources": sources, "languages": languages},
+        )
+        transaction.on_commit(partial(enqueue_research, research.pk))
+    # Outside an enclosing transaction the job is queued by now; re-read the
+    # row so a queueing failure is reported in the response.
+    research.refresh_from_db()
+    return research
+
+
+def research_options_payload(research: LegalResearch) -> dict[str, Any]:
+    """The stored request options in the API shape."""
+    options = research.options if isinstance(research.options, dict) else {}
+    return {
+        "sources": list(options.get("sources") or []),
+        "languages": list(options.get("languages") or []),
+    }

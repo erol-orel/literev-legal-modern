@@ -178,6 +178,33 @@ HYBRID_SEARCH_SIZE = _env_int("HYBRID_SEARCH_SIZE", 40)
 # Set to "hactar" only for an index built with Hactar (``mxbai``, ~1024-dim).
 HYBRID_EMBED_ENGINE = os.environ.get("HYBRID_EMBED_ENGINE", "openai")
 
+# --- Legal research assistant ------------------------------------------------
+# The research engine (``lr_research``, see docs/legal-research.md) runs in the
+# ``run_legal_research`` Celery task. These settings pick its chat model and
+# bound its cost and runtime. Empty-string-safe like RERANK_* above, because
+# the deployment renders ``.env`` from ``.env.tpl`` (unset -> "").
+# Chat model on the OpenAI route (JSON mode); defaults to CHAT_MODEL.
+RESEARCH_LLM_MODEL = (
+    os.environ.get("RESEARCH_LLM_MODEL", "").strip() or CHAT_MODEL
+)
+# Model used instead when USE_HACTAR_LLM routes generation to Hactar.
+RESEARCH_HACTAR_MODEL = (
+    os.environ.get("RESEARCH_HACTAR_MODEL", "").strip()
+    or "mistral-small3.1:24b"
+)
+# Decisions read in depth per research, and how many are read in parallel.
+RESEARCH_MAX_DECISIONS = _env_int("RESEARCH_MAX_DECISIONS", 12)
+RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 4)
+# Pending or running research jobs one user may have at once; the API answers
+# HTTP 429 above it.
+RESEARCH_MAX_RUNNING_PER_USER = _env_int("RESEARCH_MAX_RUNNING_PER_USER", 3)
+# Soft time limit of one research job, in seconds. A job that exceeds it is
+# marked failed; a job whose worker died is marked failed on the next read
+# once it has not progressed for this long plus a grace period.
+RESEARCH_TIME_LIMIT_S = _env_int("RESEARCH_TIME_LIMIT_S", 1800)
+# The statute index name (FEDLEX_INDEX) is read with getattr and defaults to
+# "fedlex_articles"; it is defined with the Fedlex importer settings.
+
 APP_NAME = "literev"
 ALLOWED_HOSTS = [
     "localhost",

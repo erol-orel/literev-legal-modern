@@ -129,6 +129,24 @@ The on/off flags in these three tables are on when set to `1`, `true`, `yes` or
 their defaults when unset, empty or not a number, because the deployment renders
 `.env` from `.env.tpl` and an unset variable arrives as an empty string.
 
+### Legal Research Assistant
+
+The research job (`run_legal_research`, see
+[legal-research.md](../legal-research.md)). Like the settings above, the
+numeric values fall back to their defaults when unset, empty or not a number.
+
+| Variable                        | Default                | Description                                                                                                         |
+| ------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `RESEARCH_LLM_MODEL`            | `CHAT_MODEL`           | OpenAI chat model of the research engine (called in JSON mode)                                                      |
+| `RESEARCH_HACTAR_MODEL`         | `mistral-small3.1:24b` | model used instead when `USE_HACTAR_LLM` routes generation to Hactar                                                |
+| `RESEARCH_MAX_DECISIONS`        | `12`                   | decisions read in depth per research                                                                                |
+| `RESEARCH_MAX_WORKERS`          | `4`                    | decisions read in parallel                                                                                          |
+| `RESEARCH_MAX_RUNNING_PER_USER` | `3`                    | pending or running research jobs per user; `POST /api/project/research/` answers 429 above it                       |
+| `RESEARCH_TIME_LIMIT_S`         | `1800`                 | soft time limit of one job, in seconds; a job without progress for this long plus 10 minutes is marked failed on read |
+
+The statute index name, `FEDLEX_INDEX` (default `fedlex_articles`), is read by
+the research job too.
+
 ### Performance and Clustering
 
 | Variable                 | Description                                                                                          |

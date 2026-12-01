@@ -1,0 +1,453 @@
+"""Unit tests for the research case-law adapter (``libs.research.case_law``).
+
+The Elasticsearch client is a mock: these pin the query the adapter sends
+(one sub-search per court level, language as a preference, highlighted
+passages), how hits map to ``CaseLawHit`` and decision objects, the
+cross-encoder reranking hook and the document lookup fallbacks.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from django.test import override_settings
+from elasticsearch import ConnectionError as ESConnectionError
+from elasticsearch import NotFoundError
+
+from literev.libs.research import case_law
+from literev.libs.sources import SourceInfo
+
+REGISTRY = (
+    SourceInfo("bundesgericht", "Tribunal fédéral", "federal", "CH"),
+    SourceInfo("atf", "ATF", "federal", "CH"),
+    SourceInfo("chambre_penale", "Chambre Penale", "cantonal", "GE"),
+    SourceInfo("vd_tc", "Vaud — Tribunal cantonal", "cantonal", "VD"),
+    SourceInfo(
+        "echr", "Cour européenne des droits de l'homme", "international", ""
+    ),
+)
+
+
+@pytest.fixture(autouse=True)
+def registry():
+    by_key = {source.key: source for source in REGISTRY}
+    with (
+        patch.object(case_law, "SOURCES", REGISTRY),
+        patch.object(case_law, "source_info", by_key.get),
+    ):
+        yield
+
+
+def _hit(index: str, record_key: str, score: float = 1.0, **source) -> dict:
+    return {
+        "_index": index,
+        "_id": record_key,
+        "_score": score,
+        "_source": {"record_key": record_key, **source},
+        "highlight": {"document_text": [f"passage of {record_key}"]},
+    }
+
+
+def _responses(*groups: list[dict] | dict) -> dict:
+    responses = []
+    for group in groups:
+        if isinstance(group, dict):
+            responses.append(group)
+        else:
+            responses.append({"hits": {"hits": group}})
+    return {"responses": responses}
+
+
+def _not_found() -> NotFoundError:
+    return NotFoundError("not found", MagicMock(status=404), {})
+
+
+class TestBuildSearchBody:
+    def test_multi_match_over_weighted_fields_with_passages(self) -> None:
+        body = case_law.build_search_body("détention provisoire", size=7)
+
+        assert body["size"] == 7
+        multi_match = body["query"]["bool"]["must"][0]["multi_match"]
+        assert multi_match["query"] == "détention provisoire"
+        assert multi_match["fields"] == [
+            "title^3",
+            "descriptors^2.5",
+            "summary^2",
+            "document_text",
+        ]
+        highlight = body["highlight"]
+        assert highlight["pre_tags"] == [""]
+        assert highlight["post_tags"] == [""]
+        fragments = highlight["fields"]["document_text"]
+        assert fragments["number_of_fragments"] == case_law.PASSAGES_PER_HIT
+        assert fragments["no_match_size"] == case_law.PASSAGE_CHARS
+        assert "document_text" not in body["_source"]
+
+    def test_no_language_means_no_language_clause(self) -> None:
+        query = case_law.build_search_body("bail", languages=())["query"]
+        assert "filter" not in query["bool"]
+        assert "should" not in query["bool"]
+
+    def test_language_is_a_preference_not_a_hard_filter(self) -> None:
+        """Untagged and mis-tagged decisions (``lt``, ``sl``) stay eligible.
+
+        Only decisions tagged with another *known* language are excluded,
+        and the requested languages are boosted.
+        """
+        query = case_law.build_search_body(
+            "bail", languages=["FR", "it", "fr"]
+        )
+        bool_query = query["query"]["bool"]
+
+        language_filter = bool_query["filter"][0]["bool"]
+        assert language_filter["minimum_should_match"] == 1
+        wanted, unknown = language_filter["should"]
+        assert wanted == {"terms": {"language": ["fr", "it"]}}
+        assert unknown == {
+            "bool": {
+                "must_not": [{"terms": {"language": ["de", "fr", "it", "en"]}}]
+            }
+        }
+        assert bool_query["should"] == [
+            {
+                "terms": {
+                    "language": ["fr", "it"],
+                    "boost": case_law.LANGUAGE_BOOST,
+                }
+            }
+        ]
+
+
+class TestSearch:
+    def test_one_sub_search_per_level_over_every_registered_source(
+        self,
+    ) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([], [], [])
+
+        case_law.ElasticsearchCaseLawSearch(client).search(
+            "indemnité détention", languages=["fr"], size=5
+        )
+
+        searches = client.msearch.call_args.kwargs["searches"]
+        headers, bodies = searches[0::2], searches[1::2]
+        assert [header["index"] for header in headers] == [
+            "bundesgericht,atf",
+            "chambre_penale,vd_tc",
+            "echr",
+        ]
+        for header in headers:
+            assert header["ignore_unavailable"] is True
+            assert header["allow_no_indices"] is True
+        assert all(body["size"] == 5 for body in bodies)
+
+    def test_requested_sources_only_and_unknown_ones_ignored(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([])
+
+        case_law.ElasticsearchCaseLawSearch(client).search(
+            "bail", sources=["vd_tc", "nope"]
+        )
+
+        searches = client.msearch.call_args.kwargs["searches"]
+        assert len(searches) == 2
+        assert searches[0]["index"] == "vd_tc"
+
+    def test_default_sources_apply_when_none_requested(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([])
+
+        case_law.ElasticsearchCaseLawSearch(
+            client, default_sources=["echr"]
+        ).search("art. 5 CEDH")
+
+        assert (
+            client.msearch.call_args.kwargs["searches"][0]["index"] == "echr"
+        )
+
+    def test_levels_are_interleaved_and_size_is_respected(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            [
+                _hit("bundesgericht", "F1", 30),
+                _hit("bundesgericht", "F2", 25),
+                _hit("atf", "F3", 20),
+            ],
+            [_hit("chambre_penale", "C1", 3)],
+            [_hit("echr", "E1", 2), _hit("echr", "E2", 1)],
+        )
+
+        hits = case_law.ElasticsearchCaseLawSearch(client).search(
+            "détention", size=4
+        )
+
+        assert [hit.record_key for hit in hits] == ["F1", "C1", "E1", "F2"]
+        assert [hit.level for hit in hits] == [
+            "federal",
+            "cantonal",
+            "international",
+            "federal",
+        ]
+
+    def test_failing_level_is_skipped_and_others_returned(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            {"error": {"type": "search_phase_execution_exception"}},
+            [_hit("chambre_penale", "C1")],
+            [],
+        )
+
+        hits = case_law.ElasticsearchCaseLawSearch(client).search("bail")
+
+        assert [hit.record_key for hit in hits] == ["C1"]
+
+    def test_duplicates_are_dropped(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            [_hit("bundesgericht", "F1"), _hit("bundesgericht", "F1")],
+        )
+        hits = case_law.ElasticsearchCaseLawSearch(client).search(
+            "bail", sources=["bundesgericht"]
+        )
+        assert [hit.record_key for hit in hits] == ["F1"]
+
+    def test_empty_query_or_no_source_does_not_query(self) -> None:
+        client = MagicMock()
+        port = case_law.ElasticsearchCaseLawSearch(client)
+
+        assert port.search("   ") == []
+        assert port.search("bail", sources=["unknown"]) == []
+        client.msearch.assert_not_called()
+
+    def test_connection_error_is_reported_as_unavailable(self) -> None:
+        client = MagicMock()
+        client.msearch.side_effect = ESConnectionError("down")
+
+        with pytest.raises(case_law.CaseLawUnavailable):
+            case_law.ElasticsearchCaseLawSearch(client).search("bail")
+
+
+class TestHitMapping:
+    def test_document_fields_win_over_the_registry(self) -> None:
+        hit = case_law.hit_to_case_law(
+            {
+                "_index": "bundesgericht",
+                "_id": "CH_BGer_6B-1234-2020",
+                "_score": 12.5,
+                "_source": {
+                    "record_key": "CH_BGer_6B-1234-2020",
+                    "court": "Bundesgericht",
+                    "citation": "6B_1234/2020",
+                    "decision_date": "2021-03-01T00:00:00",
+                    "language": "DE",
+                    "title": "Entschädigung",
+                    "summary": "Zusammenfassung",
+                    "url": "https://entscheidsuche.ch/x",
+                },
+                "highlight": {
+                    "document_text": ["  Haft \n  Entschädigung  ", ""]
+                },
+            }
+        )
+
+        assert hit is not None
+        assert hit.source == "bundesgericht"
+        assert hit.court == "Bundesgericht"
+        assert hit.level == "federal"
+        assert hit.citation == "6B_1234/2020"
+        assert hit.decision_date == "2021-03-01"
+        assert hit.language == "de"
+        assert hit.title == "Entschädigung"
+        assert hit.summary == "Zusammenfassung"
+        assert hit.url == "https://entscheidsuche.ch/x"
+        assert hit.score == 12.5
+        assert hit.passages == ("Haft Entschädigung",)
+
+    def test_registry_and_field_fallbacks(self) -> None:
+        hit = case_law.hit_to_case_law(
+            {
+                "_index": "chambre_penale",
+                "_id": "ACPR-1-2021",
+                "_score": None,
+                "_source": {
+                    "decision_type": "ACPR/1/2021",
+                    "descriptors": "détention;   indemnité",
+                },
+            }
+        )
+
+        assert hit is not None
+        assert hit.record_key == "ACPR-1-2021"
+        assert hit.court == "Chambre Penale"
+        assert hit.level == "cantonal"
+        assert hit.citation == "ACPR/1/2021"
+        assert hit.title == "détention; indemnité"
+        assert hit.decision_date is None
+        assert hit.score == 0.0
+        assert hit.passages == ()
+
+    def test_citation_falls_back_to_record_key(self) -> None:
+        hit = case_law.hit_to_case_law(_hit("vd_tc", "VD_TC_42"))
+        assert hit is not None
+        assert hit.citation == "VD_TC_42"
+
+    def test_alias_index_resolves_through_collector_name(self) -> None:
+        hit = case_law.hit_to_case_law(
+            _hit("vd_tc_v2", "K1", collector_name="vd_tc")
+        )
+        assert hit is not None
+        assert hit.source == "vd_tc"
+        assert hit.court == "Vaud — Tribunal cantonal"
+
+    def test_hit_without_identifier_is_dropped(self) -> None:
+        assert (
+            case_law.hit_to_case_law({"_index": "atf", "_source": {}}) is None
+        )
+
+
+class TestReranking:
+    @override_settings(RERANK_ENABLED=True, RERANK_TOP_K=30)
+    def test_reranks_each_level_and_widens_the_pool(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            [_hit("bundesgericht", "F1", 9), _hit("bundesgericht", "F2", 8)],
+            [_hit("vd_tc", "C1", 7), _hit("vd_tc", "C2", 6)],
+        )
+        with patch.object(
+            case_law, "rerank_scores", return_value=[0.1, 0.9, 0.8, 0.2]
+        ) as rerank:
+            hits = case_law.ElasticsearchCaseLawSearch(client).search(
+                "détention", sources=["bundesgericht", "vd_tc"], size=4
+            )
+
+        assert client.msearch.call_args.kwargs["searches"][1]["size"] == 30
+        assert rerank.call_args.args[0] == "détention"
+        assert [hit.record_key for hit in hits] == ["F2", "C1", "F1", "C2"]
+        assert [hit.score for hit in hits] == [0.9, 0.8, 0.1, 0.2]
+
+    @override_settings(RERANK_ENABLED=True)
+    def test_reranker_failure_keeps_bm25_order(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            [_hit("bundesgericht", "F1", 9), _hit("bundesgericht", "F2", 8)],
+        )
+        with patch.object(case_law, "rerank_scores", return_value=None):
+            hits = case_law.ElasticsearchCaseLawSearch(client).search(
+                "détention", sources=["bundesgericht"], size=5
+            )
+
+        assert [hit.record_key for hit in hits] == ["F1", "F2"]
+        assert [hit.score for hit in hits] == [9, 8]
+
+    @override_settings(RERANK_ENABLED=False)
+    def test_reranker_not_called_when_disabled(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            [_hit("atf", "F1"), _hit("atf", "F2")]
+        )
+        with patch.object(case_law, "rerank_scores") as rerank:
+            case_law.ElasticsearchCaseLawSearch(client).search(
+                "bail", sources=["atf"], size=3
+            )
+        rerank.assert_not_called()
+        assert client.msearch.call_args.kwargs["searches"][1]["size"] == 3
+
+
+class TestDocumentLookup:
+    def test_fetch_text_gets_the_document_by_record_key(self) -> None:
+        client = MagicMock()
+        client.get.return_value = {
+            "found": True,
+            "_source": {"document_text": "Full text"},
+        }
+
+        text = case_law.ElasticsearchCaseLawSearch(client).fetch_text(
+            "atf", "ATF_147_IV_73"
+        )
+
+        assert text == "Full text"
+        kwargs = client.get.call_args.kwargs
+        assert kwargs["index"] == "atf"
+        assert kwargs["id"] == "ATF_147_IV_73"
+
+    def test_fetch_text_falls_back_to_a_record_key_query(self) -> None:
+        client = MagicMock()
+        client.get.side_effect = _not_found()
+        client.search.return_value = {
+            "hits": {"hits": [{"_source": {"document": "<p>A &amp; B</p>"}}]}
+        }
+
+        text = case_law.ElasticsearchCaseLawSearch(client).fetch_text(
+            "chambre_penale", "K/1"
+        )
+
+        assert text == "A & B"
+        should = client.search.call_args.kwargs["body"]["query"]["bool"][
+            "should"
+        ]
+        assert {"term": {"record_key.keyword": "K/1"}} in should
+
+    def test_fetch_text_of_a_missing_decision_is_empty(self) -> None:
+        client = MagicMock()
+        client.get.side_effect = _not_found()
+        client.search.return_value = {"hits": {"hits": []}}
+
+        assert (
+            case_law.ElasticsearchCaseLawSearch(client).fetch_text("atf", "X")
+            == ""
+        )
+
+    def test_fetch_decision_returns_the_contract_shape(self) -> None:
+        client = MagicMock()
+        client.get.return_value = {
+            "found": True,
+            "_source": {
+                "record_key": "CH_BGer_6B-1234-2020",
+                "document_text": "Full text",
+                "decision_type": "6B_1234/2020",
+                "decision_date": "2021-03-01",
+                "language": "fr",
+            },
+        }
+
+        decision = case_law.fetch_decision(
+            "bundesgericht", "CH_BGer_6B-1234-2020", client=client
+        )
+
+        assert decision == {
+            "source": "bundesgericht",
+            "record_key": "CH_BGer_6B-1234-2020",
+            "court": "Tribunal fédéral",
+            "level": "federal",
+            "canton": "CH",
+            "citation": "6B_1234/2020",
+            "decision_date": "2021-03-01",
+            "language": "fr",
+            "title": "",
+            "url": "",
+            "text": "Full text",
+        }
+
+    def test_fetch_decision_keeps_an_explicit_empty_canton(self) -> None:
+        client = MagicMock()
+        client.get.return_value = {
+            "_source": {"record_key": "001-1", "canton": "", "court": "CEDH"}
+        }
+        decision = case_law.fetch_decision("vd_tc", "001-1", client=client)
+        assert decision is not None
+        assert decision["canton"] == ""
+
+    def test_fetch_decision_ignores_unregistered_sources(self) -> None:
+        client = MagicMock()
+        assert (
+            case_law.fetch_decision("secret_index", "X", client=client) is None
+        )
+        client.get.assert_not_called()
+
+    def test_connection_errors_raise_unavailable(self) -> None:
+        client = MagicMock()
+        client.get.side_effect = ESConnectionError("down")
+        with pytest.raises(case_law.CaseLawUnavailable):
+            case_law.fetch_decision("atf", "X", client=client)

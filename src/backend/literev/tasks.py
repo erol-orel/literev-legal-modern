@@ -20,6 +20,7 @@ from literev.libs.data_files import get_es_scores
 from literev.libs.pipeline import (
     update_pp_document,
 )
+from literev.libs.research.runner import execute_research
 from literev.libs.utils import (
     get_shared_projects_ids,
     save_documents_to_db,
@@ -725,3 +726,25 @@ def launch_update_process(
     logger.info(f"Processing workflow initiated for project {new_project.id}.")
 
     return True
+
+
+# The hard limit leaves the soft limit's handler a minute to record the
+# failure; a job killed by the hard limit is expired on the next read
+# (``literev.libs.research.service.expire_stale_research``).
+@app.task(
+    soft_time_limit=settings.RESEARCH_TIME_LIMIT_S,
+    time_limit=settings.RESEARCH_TIME_LIMIT_S + 60,
+)
+def run_legal_research(research_id: int) -> None:
+    """Run the legal research assistant for one ``LegalResearch`` row.
+
+    Queued by ``POST /api/project/research/``. Runs ``lr_research`` and stores
+    the memo, or a readable error, on the row (see
+    ``literev.libs.research.runner.execute_research``).
+
+    Parameters
+    ----------
+    research_id
+        Primary key of the pending ``LegalResearch``.
+    """
+    execute_research(research_id)
