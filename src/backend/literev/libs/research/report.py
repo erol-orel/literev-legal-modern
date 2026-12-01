@@ -3,16 +3,22 @@
 Free of Django imports, like ``libs.report_docx`` whose document setup and
 text helpers it reuses; ``python-docx`` is only imported (lazily) by
 ``report_docx.new_memo_document``. The memo schema is the one in
-docs/legal-research.md; every field is optional here, so a partial memo still
-renders.
+docs/legal-research.md; every field is optional here, so a partial memo (or
+one without the newer keys) still renders. The memo and the question are
+cleaned once (``text_cleaning``) before anything is written, so no control
+character can reach python-docx.
 
 The memo is rendered in its own language (French, German or Italian
-headings) and in reading order: question, short answer, facts, issues, legal
-bases with their text, case law grouped by court level with quotes, amounts,
-arguments, procedure, court preparation, risks, follow-up questions,
-verification summary and disclaimer. Inline ``[L1]`` / ``[S1]`` markers become
-the cited article or decision (``[Art. 429 CPP]``, ``[6B_1234/2020]``) so the
-memo reads on paper; Markdown bullets, numbered lists and bold/italic are kept.
+headings) and in the order a lawyer reads it: the bottom line (short answer,
+chances with their reason, next action and its deadline), scenarios, facts
+and missing facts, the calculation (amounts and the comparables table), the
+analysis by issue, arguments, procedure, court preparation, the draft
+outline, legal bases and case law (grouped by court level, with the rules
+each decision states and the decisions it cites), risks and gaps, follow-up
+questions, then the verification summary and the disclaimer. Inline
+``[L1]`` / ``[S1]`` markers become the cited article or decision
+(``[Art. 429 CPP]``, ``[6B_1234/2020]``) so the memo reads on paper; Markdown
+bullets, numbered lists and bold/italic are kept.
 """
 
 from __future__ import annotations
@@ -35,10 +41,29 @@ LEVELS: tuple[str, ...] = ("federal", "cantonal", "international")
 LABELS: dict[str, dict[str, str]] = {
     "fr": {
         "app": "LiteRev — Recherche juridique",
+        "bottom_line": "En bref",
+        "chances": "Chances de succès",
+        "chances_good": "bonnes",
+        "chances_uncertain": "incertaines",
+        "chances_poor": "faibles",
+        "estimate": "estimation indicative, non garantie",
+        "next_action": "Prochaine démarche",
+        "scenarios": "Scénarios",
+        "amount_range": "Fourchette",
+        "comparables": "Décisions comparables",
+        "judgment": "Arrêt",
+        "court": "Tribunal",
+        "year": "Année",
+        "days": "jours",
+        "daily_rate": "Par jour",
+        "basis": "Base légale",
+        "context": "Contexte",
+        "cited": "Jurisprudence citée",
+        "draft": "Projet d'acte",
+        "gaps": "Lacunes de la recherche",
         "date": "Établi le",
         "sep": " : ",
         "question": "Question",
-        "short_answer": "Réponse courte",
         "facts": "Faits",
         "assumptions": "Hypothèses",
         "missing_facts": "Faits à établir",
@@ -59,7 +84,7 @@ LABELS: dict[str, dict[str, str]] = {
         "holding": "Décision",
         "pinpoint": "Passage",
         "quote_unverified": "citation non retrouvée dans le texte",
-        "amounts": "Montants",
+        "amounts": "Calcul des montants",
         "item": "Poste",
         "value": "Montant",
         "per_day": "par jour",
@@ -87,10 +112,29 @@ LABELS: dict[str, dict[str, str]] = {
     },
     "de": {
         "app": "LiteRev — Rechtsrecherche",
+        "bottom_line": "Das Wichtigste in Kürze",
+        "chances": "Erfolgsaussichten",
+        "chances_good": "gut",
+        "chances_uncertain": "ungewiss",
+        "chances_poor": "gering",
+        "estimate": "unverbindliche Einschätzung",
+        "next_action": "Nächster Schritt",
+        "scenarios": "Szenarien",
+        "amount_range": "Bandbreite",
+        "comparables": "Vergleichbare Entscheide",
+        "judgment": "Urteil",
+        "court": "Gericht",
+        "year": "Jahr",
+        "days": "Tage",
+        "daily_rate": "Pro Tag",
+        "basis": "Rechtsgrundlage",
+        "context": "Kontext",
+        "cited": "Zitierte Rechtsprechung",
+        "draft": "Entwurf der Eingabe",
+        "gaps": "Lücken der Recherche",
         "date": "Erstellt am",
         "sep": ": ",
         "question": "Frage",
-        "short_answer": "Kurzantwort",
         "facts": "Sachverhalt",
         "assumptions": "Annahmen",
         "missing_facts": "Abzuklärende Tatsachen",
@@ -111,7 +155,7 @@ LABELS: dict[str, dict[str, str]] = {
         "holding": "Entscheid",
         "pinpoint": "Fundstelle",
         "quote_unverified": "Zitat im Text nicht gefunden",
-        "amounts": "Beträge",
+        "amounts": "Berechnung der Beträge",
         "item": "Position",
         "value": "Betrag",
         "per_day": "pro Tag",
@@ -139,10 +183,29 @@ LABELS: dict[str, dict[str, str]] = {
     },
     "it": {
         "app": "LiteRev — Ricerca giuridica",
+        "bottom_line": "In breve",
+        "chances": "Probabilità di successo",
+        "chances_good": "buone",
+        "chances_uncertain": "incerte",
+        "chances_poor": "scarse",
+        "estimate": "stima indicativa, non vincolante",
+        "next_action": "Prossimo passo",
+        "scenarios": "Scenari",
+        "amount_range": "Forchetta",
+        "comparables": "Decisioni comparabili",
+        "judgment": "Sentenza",
+        "court": "Tribunale",
+        "year": "Anno",
+        "days": "giorni",
+        "daily_rate": "Al giorno",
+        "basis": "Base legale",
+        "context": "Contesto",
+        "cited": "Giurisprudenza citata",
+        "draft": "Bozza dell'atto",
+        "gaps": "Lacune della ricerca",
         "date": "Redatto il",
         "sep": ": ",
         "question": "Domanda",
-        "short_answer": "Risposta breve",
         "facts": "Fatti",
         "assumptions": "Ipotesi",
         "missing_facts": "Fatti da accertare",
@@ -163,7 +226,7 @@ LABELS: dict[str, dict[str, str]] = {
         "holding": "Decisione",
         "pinpoint": "Passaggio",
         "quote_unverified": "citazione non ritrovata nel testo",
-        "amounts": "Importi",
+        "amounts": "Calcolo degli importi",
         "item": "Voce",
         "value": "Importo",
         "per_day": "al giorno",
@@ -366,20 +429,158 @@ def _format_number(value: Any) -> str:
     return f"{value:,.2f}".replace(",", "'")
 
 
-def format_amount(item: dict[str, Any], labels: dict[str, str]) -> str:
-    """``CHF 200 par jour — tort moral ...`` for one awarded amount."""
+def _amount_value(item: dict[str, Any], labels: dict[str, str]) -> str:
+    """``CHF 200 par jour`` / ``CHF 10'000`` / ``20 %`` for one amount."""
     number = _format_number(item.get("amount"))
     unit = as_text(item.get("unit"))
     if unit == "percent":
-        value = f"{number} %"
-    else:
-        value = " ".join(
-            part for part in (as_text(item.get("currency")), number) if part
-        )
-        if unit == "per_day":
-            value = f"{value} {labels['per_day']}"
+        return f"{number} %" if number else ""
+    value = " ".join(
+        part for part in (as_text(item.get("currency")), number) if part
+    )
+    if value and unit == "per_day":
+        value = f"{value} {labels['per_day']}"
+    return value
+
+
+def _daily_rate(row: dict[str, Any]) -> str:
+    """``CHF 200`` for a comparable's implied daily rate, or ``""``."""
+    rate = _format_number(row.get("daily_rate"))
+    if not rate:
+        return ""
+    return " ".join(
+        part for part in (as_text(row.get("currency")), rate) if part
+    )
+
+
+def _days(item: dict[str, Any], labels: dict[str, str]) -> str:
+    days = _format_number(item.get("days"))
+    return f"{days} {labels.get('days', 'days')}" if days else ""
+
+
+def format_amount(item: dict[str, Any], labels: dict[str, str]) -> str:
+    """``CHF 200 par jour — tort moral (22 jours; art. 429 CPP)``."""
+    value = _amount_value(item, labels)
     context = as_text(item.get("context"))
-    return f"{value} — {context}" if context and value else value or context
+    text = f"{value} — {context}" if context and value else value or context
+    details = "; ".join(
+        part
+        for part in (_days(item, labels), as_text(item.get("basis")))
+        if part
+    )
+    if details:
+        text = f"{text} ({details})" if text else details
+    return text
+
+
+def _assessment(memo: dict[str, Any]) -> dict[str, Any]:
+    assessment = memo.get("assessment")
+    return assessment if isinstance(assessment, dict) else {}
+
+
+def _render_bottom_line(
+    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
+) -> None:
+    short_answer = as_text(memo.get("short_answer"))
+    assessment = _assessment(memo)
+    chances = assessment.get("chances")
+    chances = chances if isinstance(chances, dict) else {}
+    rating = as_text(chances.get("rating")).lower()
+    rating_text = labels.get(f"chances_{rating}", rating)
+    reason = as_text(chances.get("reason"))
+    next_action = assessment.get("next_action")
+    next_action = next_action if isinstance(next_action, dict) else {}
+    action = as_text(next_action.get("action"))
+    if not (short_answer or rating_text or reason or action):
+        return
+    _add_heading(document, labels["bottom_line"], 1, ctx.color)
+    if short_answer:
+        _add_markdown(document, short_answer, ctx.cite)
+    if rating_text or reason:
+        paragraph = document.add_paragraph()
+        paragraph.add_run(f"{labels['chances']}{labels['sep']}").bold = True
+        if rating_text:
+            paragraph.add_run(rating_text).bold = True
+        if reason:
+            paragraph.add_run(" — " if rating_text else "")
+            _add_inline(paragraph, ctx.cite(reason))
+        paragraph.add_run(f" ({labels['estimate']})").italic = True
+    if action:
+        _add_labelled(
+            document, labels["next_action"], action, labels, ctx.cite
+        )
+        _add_labelled(
+            document,
+            labels["deadline"],
+            as_text(next_action.get("deadline")),
+            labels,
+            ctx.cite,
+        )
+        _add_labelled(
+            document,
+            labels["sources"],
+            _cited(next_action.get("citations"), ctx.ids),
+            labels,
+            ctx.cite,
+        )
+
+
+def _render_scenarios(
+    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
+) -> None:
+    scenarios = _dicts(_assessment(memo).get("scenarios"))
+    if not scenarios:
+        return
+    _add_heading(document, labels["scenarios"], 1, ctx.color)
+    for index, scenario in enumerate(scenarios, start=1):
+        key = as_text(scenario.get("id")) or str(index)
+        condition = as_text(scenario.get("condition"))
+        title = f"{key} — {ctx.cite(condition)}" if condition else key
+        _add_heading(document, title, 2, ctx.color)
+        _add_markdown(document, scenario.get("outcome"), ctx.cite)
+        _add_labelled(
+            document,
+            labels["amount_range"],
+            as_text(scenario.get("amount_range")),
+            labels,
+            ctx.cite,
+        )
+        _add_labelled(
+            document,
+            labels["sources"],
+            _cited(scenario.get("citations"), ctx.ids),
+            labels,
+            ctx.cite,
+        )
+
+
+def _add_table(
+    document: Any, header: list[str], rows: list[list[str]]
+) -> None:
+    table = document.add_table(rows=1, cols=len(header))
+    table.style = "Light Grid Accent 1"
+    for cell, text in zip(table.rows[0].cells, header):
+        cell.text = text
+    for row in rows:
+        for cell, text in zip(table.add_row().cells, row):
+            cell.text = text
+
+
+def _render_draft(
+    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
+) -> None:
+    draft = memo.get("draft")
+    if not isinstance(draft, dict):
+        return
+    title = as_text(draft.get("title"))
+    outline = _strings(draft.get("outline"))
+    if not (title or outline):
+        return
+    _add_heading(document, labels["draft"], 1, ctx.color)
+    if title:
+        document.add_paragraph().add_run(ctx.cite(title)).bold = True
+    for number, part in enumerate(outline, start=1):
+        _add_numbered(document, number, ctx.cite(part))
 
 
 def _render_facts(
@@ -517,6 +718,30 @@ def _render_decision(
             paragraph.add_run(f" [{labels['quote_unverified']}]").italic = True
     elif pinpoint:
         _add_labelled(document, labels["pinpoint"], pinpoint, labels, ctx.cite)
+    for point in _dicts(decision.get("points")):
+        rule = as_text(point.get("rule"))
+        if rule:
+            _add_inline(
+                document.add_paragraph(style="List Bullet"), ctx.cite(rule)
+            )
+        point_quote = as_text(point.get("quote"))
+        if point_quote:
+            paragraph = document.add_paragraph(style="Quote")
+            paragraph.add_run(f"« {point_quote} »")
+            point_pinpoint = as_text(point.get("pinpoint"))
+            if point_pinpoint:
+                paragraph.add_run(f" ({point_pinpoint})")
+            if point.get("quote_verified") is False:
+                paragraph.add_run(
+                    f" [{labels['quote_unverified']}]"
+                ).italic = True
+    _add_labelled(
+        document,
+        labels["cited"],
+        "; ".join(_strings(decision.get("cited"))),
+        labels,
+        ctx.cite,
+    )
     amounts = [
         format_amount(item, labels) for item in _dicts(decision.get("amounts"))
     ]
@@ -566,23 +791,56 @@ def _render_amounts(
         for item in _dicts(amounts.get("items"))
         if as_text(item.get("label")) or as_text(item.get("value"))
     ]
-    if not (summary or items):
+    comparables = _dicts(amounts.get("comparables"))
+    if not (summary or items or comparables):
         return
     _add_heading(document, labels["amounts"], 1, ctx.color)
     if summary:
         _add_markdown(document, summary, ctx.cite)
     if items:
-        table = document.add_table(rows=1, cols=3)
-        table.style = "Light Grid Accent 1"
-        header = table.rows[0].cells
-        header[0].text = labels["item"]
-        header[1].text = labels["value"]
-        header[2].text = labels["sources"]
+        with_days = any(_days(item, labels) for item in items)
+        with_basis = any(as_text(item.get("basis")) for item in items)
+        header = [labels["item"], labels["value"]]
+        header += [labels["days"].capitalize()] if with_days else []
+        header += [labels["basis"]] if with_basis else []
+        header.append(labels["sources"])
+        rows = []
         for item in items:
-            cells = table.add_row().cells
-            cells[0].text = as_text(item.get("label"))
-            cells[1].text = as_text(item.get("value"))
-            cells[2].text = _cited(item.get("citations"), ctx.ids)
+            row = [as_text(item.get("label")), as_text(item.get("value"))]
+            row += [_format_number(item.get("days"))] if with_days else []
+            row += [as_text(item.get("basis"))] if with_basis else []
+            row.append(_cited(item.get("citations"), ctx.ids))
+            rows.append(row)
+        _add_table(document, header, rows)
+    if comparables:
+        _add_heading(document, labels["comparables"], 2, ctx.color)
+        _add_table(
+            document,
+            [
+                labels["judgment"],
+                labels["court"],
+                labels["year"],
+                labels["value"],
+                labels["days"].capitalize(),
+                labels["daily_rate"],
+                labels["basis"],
+                labels["context"],
+            ],
+            [
+                [
+                    ctx.ids.get(as_text(row.get("source_id")))
+                    or as_text(row.get("source_id")),
+                    as_text(row.get("court")),
+                    as_text(row.get("year")),
+                    _amount_value(row, labels),
+                    _format_number(row.get("days")),
+                    _daily_rate(row),
+                    as_text(row.get("basis")),
+                    as_text(row.get("context")),
+                ]
+                for row in comparables
+            ],
+        )
 
 
 def _render_arguments(
@@ -644,7 +902,7 @@ def _render_preparation(
     preparation = memo.get("court_preparation")
     if not isinstance(preparation, dict):
         return
-    keys = ("checklist", "evidence", "client_questions", "pleading_outline")
+    keys = ("pleading_outline", "evidence", "client_questions", "checklist")
     lists = [(key, _strings(preparation.get(key))) for key in keys]
     if not any(items for _, items in lists):
         return
@@ -736,20 +994,23 @@ def build_research_docx(
     if as_text(question):
         _add_heading(document, labels["question"], 1, color)
         document.add_paragraph(as_text(question))
-    if as_text(memo.get("short_answer")):
-        _add_heading(document, labels["short_answer"], 1, color)
-        _add_markdown(document, memo.get("short_answer"), ctx.cite)
 
+    _render_bottom_line(document, memo, labels, ctx)
+    _render_scenarios(document, memo, labels, ctx)
     _render_facts(document, memo, labels, ctx)
-    _render_issues(document, memo, labels, ctx)
-    _render_legal_bases(document, memo, labels, ctx)
-    _render_case_law(document, memo, labels, ctx)
     _render_amounts(document, memo, labels, ctx)
+    _render_issues(document, memo, labels, ctx)
     _render_arguments(document, memo, labels, ctx)
     _render_procedure(document, memo, labels, ctx)
     _render_preparation(document, memo, labels, ctx)
+    _render_draft(document, memo, labels, ctx)
+    _render_legal_bases(document, memo, labels, ctx)
+    _render_case_law(document, memo, labels, ctx)
     _render_list_section(
         document, labels["risks"], _strings(memo.get("risks")), ctx
+    )
+    _render_list_section(
+        document, labels["gaps"], _strings(memo.get("gaps")), ctx
     )
     _render_list_section(
         document,

@@ -170,7 +170,7 @@ class TestBuildResearchDocx:
         assert "LiteRev — Recherche juridique · Établi le 30.11.2026" in text
         for heading in (
             "Question",
-            "Réponse courte",
+            "En bref",
             "Faits",
             "Questions juridiques",
             "Bases légales",
@@ -178,7 +178,7 @@ class TestBuildResearchDocx:
             "Tribunaux fédéraux",
             "Tribunaux cantonaux",
             "Juridictions internationales",
-            "Montants",
+            "Calcul des montants",
             "Arguments",
             "Procédure et délais",
             "Préparation de l'audience",
@@ -240,7 +240,7 @@ class TestBuildResearchDocx:
                 question="Entschädigung?",
             )
         )
-        assert "Kurzantwort" in text
+        assert "Das Wichtigste in Kürze" in text
         assert "Rechtsgrundlagen" in text
         assert "Bundesgerichte" in text
         assert "Automatisch aus den zitierten Quellen" in text
@@ -279,6 +279,20 @@ def test_format_amount_variants() -> None:
         == "12.50 % — x"
     )
     assert format_amount({"context": "à préciser"}, labels) == "à préciser"
+    assert (
+        format_amount(
+            {
+                "amount": 200,
+                "currency": "CHF",
+                "unit": "per_day",
+                "context": "tort moral",
+                "days": 22,
+                "basis": "art. 429 CPP",
+            },
+            {"per_day": "par jour", "days": "jours"},
+        )
+        == "CHF 200 par jour — tort moral (22 jours; art. 429 CPP)"
+    )
 
 
 def test_control_characters_are_cleaned_not_fatal() -> None:
@@ -328,3 +342,257 @@ def test_report_filename_is_ascii() -> None:
         == "indemnisation-pour-detention-4-5-mois.docx"
     )
     assert report_filename("") == "literev-research.docx"
+
+
+MEMO_V2: dict[str, Any] = {
+    **MEMO,
+    "assessment": {
+        "scenarios": [
+            {
+                "id": "A",
+                "condition": "Acquittement ou classement\x07",
+                "outcome": "Indemnité due [L1].",
+                "amount_range": "CHF 13'700 - 20'550",
+                "citations": ["L1", "S1"],
+            },
+            {
+                "id": "B",
+                "condition": "Condamnation",
+                "outcome": "Imputation sur la peine.",
+            },
+        ],
+        "chances": {"rating": "good", "reason": "Acquittement probable [S1]"},
+        "next_action": {
+            "action": "Chiffrer et justifier les prétentions",
+            "deadline": "Avant la clôture des débats [L1]",
+            "citations": ["L1"],
+        },
+    },
+    "amounts": {
+        "summary": "Barème de CHF 200 par jour [S1].",
+        "items": [
+            {
+                "label": "Tort moral",
+                "value": "CHF 27'400",
+                "citations": ["S1"],
+                "days": 137,
+                "basis": "art. 429 al. 1 let. c CPP",
+            }
+        ],
+        "comparables": [
+            {
+                "source_id": "S1",
+                "court": "Tribunal fédéral",
+                "year": 2017,
+                "amount": 200,
+                "currency": "CHF",
+                "unit": "per_day",
+                "days": 22,
+                "daily_rate": 200,
+                "basis": "art. 429 al. 1 let. c CPP",
+                "context": "tort moral\x0cpour détention",
+            },
+            {"source_id": "S9", "amount": 5000, "currency": "CHF"},
+        ],
+    },
+    "case_law": [
+        {
+            **MEMO["case_law"][0],
+            "points": [
+                {
+                    "rule": "Le barème de 200 francs par jour est indicatif",
+                    "quote": "en principe 200 francs par jour",
+                    "pinpoint": "consid. 3.1",
+                    "quote_verified": False,
+                }
+            ],
+            "cited": ["ATF 149 IV 289", "ATF 146 IV 231"],
+            "amounts": [
+                {
+                    "amount": 200,
+                    "currency": "CHF",
+                    "unit": "per_day",
+                    "context": "tort moral",
+                    "days": 22,
+                    "basis": "art. 429 al. 1 let. c CPP",
+                }
+            ],
+        },
+        *MEMO["case_law"][1:],
+    ],
+    "draft": {
+        "title": "Requête en indemnisation (art. 429 CPP)",
+        "outline": ["Faits\x00 et détention subie", "Droit [L1]"],
+    },
+    "gaps": ["Aucune décision cantonale vaudoise trouvée"],
+}
+
+
+class TestMemoV2:
+    """Optional keys of the memo contract and the lawyer's reading order."""
+
+    def test_sections_follow_the_reading_order(self) -> None:
+        document = _document(MEMO_V2, question="Indemnisation ?")
+        top_level = [
+            p.text for p in document.paragraphs if p.style.name == "Heading 1"
+        ]
+        assert top_level == [
+            "Question",
+            "En bref",
+            "Scénarios",
+            "Faits",
+            "Calcul des montants",
+            "Questions juridiques",
+            "Arguments",
+            "Procédure et délais",
+            "Préparation de l'audience",
+            "Projet d'acte",
+            "Bases légales",
+            "Jurisprudence",
+            "Risques",
+            "Lacunes de la recherche",
+            "Questions complémentaires",
+            "Vérification",
+        ]
+        second_level = [
+            p.text for p in document.paragraphs if p.style.name == "Heading 2"
+        ]
+        assert second_level.index("Plan de plaidoirie") < second_level.index(
+            "Liste de contrôle"
+        )
+
+    def test_bottom_line_has_chances_and_next_action(self) -> None:
+        text = _text(_document(MEMO_V2))
+        assert (
+            "Chances de succès : bonnes — Acquittement probable "
+            "[6B_1234/2020] (estimation indicative, non garantie)"
+        ) in text
+        assert (
+            "Prochaine démarche : Chiffrer et justifier les prétentions"
+            in text
+        )
+        assert (
+            "Délai : Avant la clôture des débats [Art. 429 al. 1 let. c CPP]"
+        ) in text
+
+    def test_scenarios_branch_on_open_facts(self) -> None:
+        document = _document(MEMO_V2)
+        headings = [p.text for p in document.paragraphs]
+        assert "A — Acquittement ou classement" in headings
+        assert "B — Condamnation" in headings
+        assert "Fourchette : CHF 13'700 - 20'550" in _text(document)
+
+    def test_comparables_are_a_real_table(self) -> None:
+        document = _document(MEMO_V2)
+        tables = [
+            [[cell.text for cell in row.cells] for row in table.rows]
+            for table in document.tables
+        ]
+        items, comparables = tables
+        assert items[0] == [
+            "Poste",
+            "Montant",
+            "Jours",
+            "Base légale",
+            "Sources",
+        ]
+        assert items[1] == [
+            "Tort moral",
+            "CHF 27'400",
+            "137",
+            "art. 429 al. 1 let. c CPP",
+            "6B_1234/2020",
+        ]
+        assert comparables[0] == [
+            "Arrêt",
+            "Tribunal",
+            "Année",
+            "Montant",
+            "Jours",
+            "Par jour",
+            "Base légale",
+            "Contexte",
+        ]
+        assert comparables[1] == [
+            "6B_1234/2020",
+            "Tribunal fédéral",
+            "2017",
+            "CHF 200 par jour",
+            "22",
+            "CHF 200",
+            "art. 429 al. 1 let. c CPP",
+            "tort moral pour détention",
+        ]
+        assert comparables[2] == ["S9", "", "", "CHF 5'000", "", "", "", ""]
+
+    def test_decision_points_cited_cases_and_amount_details(self) -> None:
+        document = _document(MEMO_V2)
+        text = _text(document)
+        bullets = [
+            p.text
+            for p in document.paragraphs
+            if p.style.name == "List Bullet"
+        ]
+        assert "Le barème de 200 francs par jour est indicatif" in bullets
+        assert (
+            "« en principe 200 francs par jour » (consid. 3.1) "
+            "[citation non retrouvée dans le texte]"
+        ) in text
+        assert "Jurisprudence citée : ATF 149 IV 289; ATF 146 IV 231" in text
+        assert (
+            "CHF 200 par jour — tort moral (22 jours; art. 429 al. 1 let. c "
+            "CPP)"
+        ) in bullets
+
+    def test_draft_outline_is_numbered(self) -> None:
+        lines = [p.text for p in _document(MEMO_V2).paragraphs]
+        title = lines.index("Requête en indemnisation (art. 429 CPP)")
+        assert lines[title + 1 : title + 3] == [
+            "1. Faits et détention subie",
+            "2. Droit [Art. 429 al. 1 let. c CPP]",
+        ]
+
+    def test_gaps_are_listed(self) -> None:
+        assert "Aucune décision cantonale vaudoise trouvée" in _text(
+            _document(MEMO_V2)
+        )
+
+    def test_new_sections_follow_the_memo_language(self) -> None:
+        text = _text(_document({**MEMO_V2, "language": "it"}))
+        for label in (
+            "In breve",
+            "Probabilità di successo",
+            "Scenari",
+            "Decisioni comparabili",
+            "Bozza dell'atto",
+            "Lacune della ricerca",
+            "Giurisprudenza citata",
+        ):
+            assert label in text, label
+
+    def test_memo_without_the_new_keys_has_none_of_their_sections(
+        self,
+    ) -> None:
+        text = _text(_document(MEMO))
+        for label in (
+            "Scénarios",
+            "Chances de succès",
+            "Décisions comparables",
+            "Projet d'acte",
+            "Lacunes de la recherche",
+            "Jurisprudence citée",
+        ):
+            assert label not in text, label
+
+    def test_malformed_new_keys_are_ignored(self) -> None:
+        memo = {
+            "title": "T",
+            "assessment": {"scenarios": "x", "chances": [], "next_action": 1},
+            "amounts": {"comparables": [None, 3]},
+            "draft": "not an object",
+            "gaps": "not a list",
+            "case_law": [{"citation": "X/1", "points": "x", "cited": 4}],
+        }
+        text = _text(_document(memo))
+        assert "X/1" in text
+        assert "Scénarios" not in text
