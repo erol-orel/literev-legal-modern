@@ -7,6 +7,7 @@ from literev.api import document_content as document_content_api
 from literev.api import project_overview as project_overview_api
 from literev.api import rag_workspace as rag_workspace_api
 from literev.api import search as search_api
+from literev.api import statutes as statutes_api
 from literev.api import table_selection as table_selection_api
 from literev.api import views as views_api
 from literev.views_public import (
@@ -178,6 +179,11 @@ api_urlpatterns: list[URL] = [
         "historical/delete-all/",
         project_lists_api.HistoricalProjectsDeleteAllAPIView.as_view(),
         name="api-historical-delete-all",
+    ),
+    path(
+        "statutes/<str:act>/<str:article>/",
+        statutes_api.StatuteArticleAPIView.as_view(),
+        name="api-statute-article",
     ),
 ]
 

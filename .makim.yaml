@@ -358,6 +358,44 @@ groups:
           fi
           echo "[II] Section embedding done. Verify answers, then set HYBRID_RETRIEVAL_ENABLED=true in .env and redeploy."
 
+      import-fedlex:
+        help: |
+          Import federal acts (current consolidated versions) from Fedlex into
+          the statute index (FEDLEX_INDEX, default fedlex_articles): one
+          document per article and language. Idempotent; articles removed
+          from the current version are deleted. See docs/statutes.md.
+          e.g. makim django.import-fedlex --acts CPP,CEDH --languages fr
+        env-file: .env
+        args:
+          acts:
+            help: Comma-separated abbreviations or SR numbers; empty = whole catalogue.
+            type: string
+            default: ""
+          languages:
+            help: Comma-separated languages among fr, de, it.
+            type: string
+            default: "fr,de,it"
+          dry-run:
+            help: Download and parse only, write nothing (true or false).
+            type: string
+            default: "false"
+        run: |
+          CMD="python manage.py import_fedlex --languages ${{ args.languages }}"
+          if [[ -n "${{ args.acts }}" ]]; then
+            CMD="$CMD --acts ${{ args.acts }}"
+          fi
+          if [[ "${{ args.dry_run }}" == "true" ]]; then
+            CMD="$CMD --dry-run"
+          fi
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            $CMD
+          fi
+          echo "[II] Fedlex import done."
+
       fetch-documents:
         help: Run the optimization of the documents
         env-file: .env
