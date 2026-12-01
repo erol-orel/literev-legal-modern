@@ -16,8 +16,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+# A canonical marker, after normalization.
 MARKER_RE = re.compile(r"\[([LS]\d{1,4})\]")
-"""A canonical marker, after normalization."""
 
 _LINK_RE = re.compile(
     r"\[([^\[\]\n]{1,120})\]\(\s*(?:https?://|www\.)[^)\s]*\s*\)",
@@ -46,8 +46,8 @@ _FILLER_RE = re.compile(
 _ANY_ID_RE = re.compile(f"{_RANGE_RE.pattern}|{_ID_RE.pattern}", re.IGNORECASE)
 _MAX_RANGE = 20
 SENTINEL = "\x00"
+# Left where a citation naming only unknown sources was removed.
 DROPPED = "\x01"
-"""Left where a citation naming only unknown sources was removed."""
 _CONNECTOR = (
     r"(?:,|;|\bet\b|\band\b|\bund\b|\be\b|\bou\b|\boder\b|\bo\b|"
     r"\bsowie\b|\bainsi\s+que\b|\bas\s+well\s+as\b)"

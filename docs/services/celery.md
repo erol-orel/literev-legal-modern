@@ -86,8 +86,10 @@ row is marked failed right away. The task body lives in
   delivery is ignored), switching it to `running` in one `UPDATE`.
 - It builds the engine's ports (Elasticsearch case law, Fedlex statutes, the
   OpenAI or Hactar LLM) and its options from the stored request. `sources` is
-  always the explicit list of keys (every registered source when the user did
-  not choose), so the engine can report sources without results; a follow-up
+  always the explicit list of keys (every registered source whose index
+  exists when the user did not choose; sources without an index are dropped
+  from an explicit choice too, unless Elasticsearch cannot be asked), so the
+  engine can report the searched sources without results; a follow-up
   gets the parent's question and short answer, without citation markers or
   links, as `parent_context`. The ports touch no Django state, so the engine
   may call them from its worker threads.

@@ -32,7 +32,8 @@
     {{ context|json_script:"context-data" }}
 
     {% if frontend_bundle_available %}
-      <script defer="defer"
+      {# Vite emits ES modules: the entry exports what the lazy route chunks import. #}
+      <script type="module"
               src="{% frontend_static 'main.js' %}"></script>
     {% else %}
       <main class="container py-5 mt-5">

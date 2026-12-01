@@ -9,6 +9,7 @@ from lr_research.text import (
     find_days,
     find_money,
     format_number,
+    heading_before,
     heading_found,
     match_quote,
     normalize,
@@ -181,6 +182,39 @@ def test_heading_found_only_for_considerant_headings() -> None:
         assert heading_found(number, text), number
     for number in ("2.3.1", "3.1", "5.1", "3.4", "7"):
         assert not heading_found(number, text), number
+
+
+ATF_HEADER = (
+    "Urteilskopf\n\n\n139 IV 206\n\n\n28. Extrait de l'arrêt de la Cour de "
+    "droit pénal dans la cause X. contre Ministère public de la République "
+    "et canton de Genève (recours en matière pénale)\n\n6B_668/2012 du 11 "
+    "avril 2013\n\nRegeste\n\nArt. 429 al. 1 CPP.\n\nSachverhalt\n\n    A. Par "
+    "jugement du 18 janvier 2012, le Tribunal de police a condamné l'Etat "
+    "de Genève à payer à X. la somme de 2'700 fr.\n\nErwägungen\n\nExtrait "
+    "des considérants:\n\n    1. Contrairement au tribunal de police, la "
+    "cour cantonale a appliqué le CPP.\n"
+)
+
+
+def test_publication_number_of_a_leading_decision_is_no_considerant() -> None:
+    """The ``28.`` opening an ATF header is the decision's number in its
+    volume, not consid. 28 (found end to end on BGE 139 IV 206)."""
+    facts = ATF_HEADER.index("Par jugement")
+    reasons = ATF_HEADER.index("Contrairement")
+    assert heading_before(ATF_HEADER, facts, paragraphs=False) == ""
+    assert heading_before(ATF_HEADER, reasons, paragraphs=False) == "1"
+    assert not heading_found("28", ATF_HEADER)
+    assert heading_found("1", ATF_HEADER)
+    for header in (
+        "\n6. Auszug aus dem Urteil der Strafrechtlichen Abteilung i.S. A. "
+        "gegen Staatsanwaltschaft\n",
+        "\n12. Estratto della sentenza della Corte di diritto penale nella "
+        "causa A. contro Ministero pubblico\n",
+    ):
+        number = header.strip().split(".")[0]
+        assert not heading_found(number, header), header
+    # A considérant that merely starts with such a word still counts.
+    assert heading_found("4", "\n4. Arrêt attaqué: la cour a jugé que…\n")
 
 
 def test_find_money_reads_ranges_and_multipliers() -> None:

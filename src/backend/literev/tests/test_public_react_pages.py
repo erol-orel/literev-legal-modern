@@ -141,6 +141,20 @@ class PublicReactPageRouteTests(SimpleTestCase):
         self.assertContains(response, "/static/css/main.test.css")
         self.assertContains(response, "/static/js/main.test.js")
 
+    def test_frontend_entry_is_loaded_as_an_es_module(self) -> None:
+        """Vite builds an ES module whose entry exports what the lazy route
+        chunks import; a classic ``<script>`` stops at the first ``export``
+        and leaves every React page blank."""
+        with override_settings(
+            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+        ):
+            response = self.client.get(reverse("home"))
+
+        self.assertRegex(
+            response.content.decode(),
+            r'<script type="module"\s+src="/static/js/main\.test\.js">',
+        )
+
     def test_authenticated_home_route_redirects_to_research(self) -> None:
         """Authenticated direct visits to home should land in research."""
         request = RequestFactory().get(reverse("home"))

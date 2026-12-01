@@ -29,6 +29,7 @@ import {
   validateQuestion,
 } from "@/lib/question";
 import { QUERY_LANGUAGES } from "@/lib/research-labels";
+import { isAvailable } from "@/lib/sources";
 import { cn } from "@/lib/utils";
 
 const EXAMPLES: Array<{ language: string; question: string }> = [
@@ -83,6 +84,8 @@ export function QuestionComposer({
 }) {
   const { search } = useAppContext();
   const sources = search.sources;
+  // Courts not imported in this deployment are neither offered nor sent.
+  const offered = sources.filter(isAvailable);
   const ids = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -91,20 +94,22 @@ export function QuestionComposer({
   const [filterError, setFilterError] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedSources, setSelectedSources] = useState<string[]>(() =>
-    sources.map((source) => source.value),
+    offered.map((source) => source.value),
   );
   const [selectedLanguages, setSelectedLanguages] = useState<string[]>(() => [
     ...QUERY_LANGUAGES,
   ]);
 
-  const allSources = selectedSources.length === sources.length;
+  const allSources = offered.every((source) =>
+    selectedSources.includes(source.value),
+  );
   const allLanguages = selectedLanguages.length === QUERY_LANGUAGES.length;
   const filtersSummary = [
-    sources.length === 0
+    offered.length === 0
       ? null
       : allSources
       ? "All sources"
-      : `${selectedSources.length} of ${sources.length} sources`,
+      : `${selectedSources.length} of ${offered.length} sources`,
     allLanguages
       ? "FR · DE · IT"
       : QUERY_LANGUAGES.filter((l) => selectedLanguages.includes(l))
@@ -117,7 +122,7 @@ export function QuestionComposer({
   const filterProblem = (languages: string[], chosen: string[]) =>
     languages.length === 0
       ? "Choose at least one search language."
-      : sources.length > 0 && chosen.length === 0
+      : offered.length > 0 && chosen.length === 0
       ? "Choose at least one source."
       : null;
 

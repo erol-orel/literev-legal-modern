@@ -21,8 +21,8 @@ from .model import Candidate, ReadDecision
 
 logger = logging.getLogger(__name__)
 
+# Cited decisions looked up after the first reading round.
 MAX_CHAINED = 4
-"""Cited decisions looked up after the first reading round."""
 CHAIN_SEARCH_SIZE = 5
 _HEADER_CHARS = 800
 _RELEVANCE_ORDER = {"high": 0, "medium": 1, "low": 2, "none": 3}

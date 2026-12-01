@@ -615,6 +615,7 @@ class _Detail:
     points: int
 
 
+# Ever more compact briefs, tried in order until one fits the budget.
 DETAIL_LEVELS: tuple[_Detail, ...] = (
     _Detail(2500, 2500, True, 600, 40, 2500, 1200, 3),
     _Detail(1500, 2500, True, 400, 30, 1500, 800, 3),
@@ -622,7 +623,6 @@ DETAIL_LEVELS: tuple[_Detail, ...] = (
     _Detail(400, 800, False, 200, 12, 600, 400, 1),
     _Detail(250, 400, False, 0, 8, 300, 300, 1),
 )
-"""Ever more compact briefs, tried in order until one fits the budget."""
 
 
 def _amount_text(amount: float, currency: str, unit: str) -> str:

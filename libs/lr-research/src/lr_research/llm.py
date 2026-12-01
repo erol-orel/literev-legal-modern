@@ -29,8 +29,8 @@ REPAIR_INSTRUCTION = (
     "concise — shorter sentences, no repetition, fewer list entries — but "
     "keep every required key."
 )
+# The repair retry may write this much more than the first attempt.
 RETRY_TOKEN_FACTOR = 1.5
-"""The repair retry may write this much more than the first attempt."""
 
 
 def call_json(

@@ -197,3 +197,14 @@
     background-color: hsl(var(--background));
   }
 }
+
+/*
+ * The Django shell (generic.html) still loads the legacy Bootstrap build,
+ * whose `.bg-secondary { background-color: … !important }` (dark teal) shares
+ * its name with Tailwind's and wins over it: secondary buttons ("Open
+ * decision") and badges showed dark text on a dark background. Restore the
+ * theme's secondary colour; this sheet loads after Bootstrap.
+ */
+.bg-secondary {
+  background-color: hsl(var(--secondary)) !important;
+}

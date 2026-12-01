@@ -414,8 +414,11 @@ class OpenAIResearchLLM:
                 str(exc),
                 retry_after_seconds(exc.response.headers),
             ) from exc
+        except openai.APITimeoutError as exc:
+            # A subclass of APIConnectionError: the model was slow, not
+            # unreachable.
+            raise TransientLLMError(TIMEOUT_ERROR, repr(exc)) from exc
         except openai.APIConnectionError as exc:
-            # Includes APITimeoutError.
             raise TransientLLMError(UNREACHABLE_ERROR, repr(exc)) from exc
         except openai.APIStatusError as exc:
             status = exc.status_code
@@ -622,6 +625,8 @@ class HactarResearchLLM:
                 verify=self._verify,
                 timeout=timeout,
             )
+        except requests.ReadTimeout as exc:
+            raise TransientLLMError(TIMEOUT_ERROR, repr(exc)) from exc
         except (requests.ConnectionError, requests.Timeout) as exc:
             raise TransientLLMError(UNREACHABLE_ERROR, repr(exc)) from exc
         status = response.status_code
