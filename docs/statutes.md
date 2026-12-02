@@ -331,6 +331,16 @@ Rules worth knowing:
 - Malformed input never raises; long inputs are scanned in linear time (a test
   checks runs of thousands of spaces and list items).
 
+This is the project's only citation grammar. The research engine
+(`lr_research.references`) reads planner references and memo prose with it, and
+only adds a thin layer for what it does not cover: English forms
+(`Article 5(5)(c) ECHR`, `paragraph 5`, `et seq.`, `read with`) and acts written
+as full names (`de la Convention européenne des droits de l'homme`) or as
+generic names kept as unknown acts (`Convention de Lugano`).
+`libs/lr-research/tests/citation_cases.py` is one table of citations checked
+against lr_fedlex's own reading and against the engine's parsing, prose search
+and verification.
+
 ## Import
 
 ```bash

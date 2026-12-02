@@ -1,23 +1,37 @@
-"""Parse Swiss statute references such as ``art. 429 al. 1 let. c CPP``.
+"""Statute references in the engine, read with :mod:`lr_fedlex.references`.
 
-The planner writes legal bases as free text in French, German, Italian or
-English (``Art. 431 Abs. 2 StPO``, ``art. 429 cpv. 1 lett. c CPP``,
-``art. 5 par. 5 CEDH``, ``Article 5(5) ECHR``, ``art. 41 ss CO``), and the
-memo mentions articles in its prose. This module turns both into
-:class:`ArticleReference` values, finds article references inside running
-text (:func:`find_references`), and formats labels back for the memo. It is
-deliberately small and dependency-free; an unknown act passes through only
-when it looks like an abbreviation (``LPol``, ``StGB``), so ordinary words
-are never mistaken for acts.
+The planner writes legal bases as free text (``Art. 431 Abs. 2 StPO``,
+``art. 429 cpv. 1 lett. c CPP``, ``art. 429 à 431 CPP``,
+``Art. 1 SchlT ZGB``), and the memo cites articles in its prose. Parsing is
+lr_fedlex's: one grammar for the whole project, with the acts of its
+catalogue resolved to their SR number. This module only adds what that
+grammar does not read, without a second grammar:
+
+- forms rewritten, before parsing, to forms lr_fedlex reads (positions are
+  mapped back): ``Article 5(5)(c) ECHR``, ``Article 5 paragraph 5``,
+  ``art. 41 et seq. CO``, ``read with`` / ``in conjunction with``;
+- an act written as its full name after a citation (``de la Convention
+  européenne des droits de l'homme``, ``of the European Convention on Human
+  Rights``, ``Conv. EDH``), or as a generic name kept as an unknown act
+  (``Convention de Lugano``, ``loi sur la police``), so a citation of
+  another convention is never taken for the ECHR.
+
+It turns lr_fedlex's references into :class:`ArticleReference` values (one
+per article, paragraph and letter; the articles inside a range are marked
+``implied``) and formats citation labels for the memo.
 """
 
 from __future__ import annotations
 
 import re
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 
 from lr_contracts.research import StatuteArticle
+from lr_fedlex.articles import expand_article_range, normalize_article
+from lr_fedlex.catalogue import find_act
+from lr_fedlex.references import StatuteReference, extract_references
+from lr_fedlex.references import parse_reference as parse_statute
 
 __all__ = [
     "ArticleReference",
@@ -26,8 +40,11 @@ __all__ = [
     "canonical_act",
     "find_references",
     "format_label",
+    "is_fully_parsed",
     "parse_reference",
     "parse_references",
+    "same_act",
+    "same_article",
 ]
 
 
@@ -38,17 +55,23 @@ class ArticleReference:
     Parameters
     ----------
     act
-        Canonical act abbreviation (French form for the acts this module
-        knows, e.g. ``CPP`` for ``StPO``), otherwise the abbreviation as
+        Canonical act abbreviation: the French abbreviation of the
+        lr_fedlex catalogue (``CPP`` for ``StPO``), otherwise the act as
         written.
     article
-        Article number, lower-cased, e.g. ``429``, ``5a``, ``12bis``.
+        Canonical article designation (``429``, ``5a``, ``269bis``,
+        ``1 Tit. fin.``).
     paragraph
         Paragraph (alinéa / Absatz / capoverso / §) number, or ``""``.
     letter
         Letter (let. / lit. / lett.), or ``""``.
     written_act
-        The act abbreviation exactly as written in the reference.
+        The act exactly as written in the reference.
+    sr
+        SR number of the act when it is in the catalogue, else ``""``.
+    implied
+        For an article inside a cited range (``art. 429 à 431``: 430), which
+        the text does not name itself.
     """
 
     act: str
@@ -56,6 +79,8 @@ class ArticleReference:
     paragraph: str = ""
     letter: str = ""
     written_act: str = ""
+    sr: str = ""
+    implied: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,644 +93,297 @@ class FoundReference:
     text: str
 
 
-# Lower-cased abbreviation (trailing dot removed) -> canonical abbreviation.
-_ACT_ALIASES: dict[str, str] = {
-    "cpp": "CPP",
-    "stpo": "CPP",
-    "cp": "CP",
-    "stgb": "CP",
-    "cc": "CC",
-    "zgb": "CC",
-    "co": "CO",
-    "or": "CO",
-    "cst": "Cst.",
-    "bv": "Cst.",
-    "cost": "Cst.",
-    "ltf": "LTF",
-    "bgg": "LTF",
-    "cpc": "CPC",
-    "zpo": "CPC",
-    "cedh": "CEDH",
-    "emrk": "CEDH",
-    "cedu": "CEDH",
-    "echr": "CEDH",
-    "lp": "LP",
-    "schkg": "LP",
-    "lef": "LP",
-    "lavi": "LAVI",
-    "ohg": "LAVI",
-    "lav": "LAVI",
-    "lei": "LEI",
-    "aig": "LEI",
-    "lstri": "LEI",
-    "pa": "PA",
-    "vwvg": "PA",
-    "lrcf": "LRCF",
-    "lresp": "LRCF",
-    "ldip": "LDIP",
-    "iprg": "LDIP",
-    "lasi": "LAsi",
-    "asylg": "LAsi",
-    "lpga": "LPGA",
-    "atsg": "LPGA",
-    "laa": "LAA",
-    "uvg": "LAA",
-    "lainf": "LAA",
-    "lai": "LAI",
-    "ivg": "LAI",
-    "lavs": "LAVS",
-    "ahvg": "LAVS",
-    "lpp": "LPP",
-    "bvg": "LPP",
-    "laci": "LACI",
-    "avig": "LACI",
-    "ladi": "LACI",
-    "ppmin": "PPMin",
-    "jstpo": "PPMin",
-    "dpmin": "DPMin",
-    "jstg": "DPMin",
-    "lstup": "LStup",
-    "betmg": "LStup",
-    "lcr": "LCR",
-    "svg": "LCR",
-    "lcd": "LCD",
-    "uwg": "LCD",
-    "lpd": "LPD",
-    "dsg": "LPD",
-}
+# Forms lr_fedlex does not read, rewritten to forms it reads before parsing:
+# "Article 5(5)(c) ECHR", "Article 5 paragraph 5", "art. 41 et seq. CO",
+# "read with" / "in conjunction with".
+_REWRITE_RE = re.compile(
+    r"(?P<paren>(?<=[\d)])\s?\((?P<number>\d{1,3})\))"
+    r"|(?P<letter>(?<=[\d)])\s?\((?P<value>[a-z])\))"
+    r"|(?P<paragraph>\bparagraphs?(?=\s+\d))"
+    r"|(?P<sequel>\bet\s+s(?:eq|qq?)\b\.?)"
+    r"|(?P<relation>\b(?:read\s+(?:together\s+)?with|in\s+conjunction\s+"
+    r"with|taken\s+together\s+with)\b(?=\s*(?:the\s+)?art))",
+    re.IGNORECASE,
+)
 
-# Full act names (lower-cased words, trailing dots removed) -> abbreviation.
-# A bare "Convention" is deliberately absent: Lugano, the Convention against
-# Torture or the Hague conventions are not the ECHR.
+
+def _rewrite(match: re.Match[str]) -> str:
+    if match.group("paren"):
+        return f" § {match.group('number')}"
+    if match.group("letter"):
+        return f" let. {match.group('value').lower()}"
+    if match.group("paragraph"):
+        return "paragrafo"
+    if match.group("sequel"):
+        return "ss"
+    return "i.V.m."
+
+
+@dataclass(frozen=True, slots=True)
+class _Prepared:
+    """A text rewritten for lr_fedlex, with the way back to the original."""
+
+    text: str
+    origin: tuple[int, ...]
+
+    def span(self, start: int, end: int) -> tuple[int, int]:
+        """The original span of ``prepared[start:end]``."""
+        first = self.origin[start]
+        last = self.origin[end - 1] + 1 if end > start else first
+        return first, last
+
+
+def _prepare(text: str) -> _Prepared:
+    parts: list[str] = []
+    origin: list[int] = []
+    position = 0
+    for match in _REWRITE_RE.finditer(text):
+        parts.append(text[position : match.start()])
+        origin.extend(range(position, match.start()))
+        replacement = _rewrite(match)
+        parts.append(replacement)
+        # Every character of a replacement stands for the whole match.
+        origin.extend([match.start()] * (len(replacement) - 1))
+        origin.append(match.end() - 1)
+        position = match.end()
+    parts.append(text[position:])
+    origin.extend(range(position, len(text)))
+    origin.append(len(text))
+    return _Prepared("".join(parts), tuple(origin))
+
+
+# Full names of catalogue acts, as cited after an article.
 _ACT_NAMES: dict[str, str] = {
-    "code de procédure pénale": "CPP",
     "code de procédure pénale suisse": "CPP",
-    "strafprozessordnung": "CPP",
+    "code de procédure pénale": "CPP",
+    "schweizerischen strafprozessordnung": "CPP",
     "schweizerische strafprozessordnung": "CPP",
-    "codice di procedura penale": "CPP",
+    "strafprozessordnung": "CPP",
     "codice di diritto processuale penale svizzero": "CPP",
-    "code pénal": "CP",
+    "codice di procedura penale": "CPP",
     "code pénal suisse": "CP",
+    "code pénal": "CP",
+    "schweizerischen strafgesetzbuches": "CP",
+    "strafgesetzbuches": "CP",
     "strafgesetzbuch": "CP",
-    "schweizerisches strafgesetzbuch": "CP",
-    "codice penale": "CP",
     "codice penale svizzero": "CP",
-    "code civil": "CC",
+    "codice penale": "CP",
     "code civil suisse": "CC",
+    "code civil": "CC",
+    "zivilgesetzbuches": "CC",
     "zivilgesetzbuch": "CC",
     "codice civile": "CC",
     "code des obligations": "CO",
+    "obligationenrechts": "CO",
     "obligationenrecht": "CO",
     "codice delle obbligazioni": "CO",
     "constitution fédérale": "Cst.",
     "bundesverfassung": "Cst.",
     "costituzione federale": "Cst.",
-    "conv edh": "CEDH",
-    "convention européenne des droits de l'homme": "CEDH",
-    "convention de sauvegarde des droits de l'homme": "CEDH",
-    "convention de sauvegarde des droits de l'homme et des libertés "
-    "fondamentales": "CEDH",
-    "european convention on human rights": "CEDH",
-    "europäische menschenrechtskonvention": "CEDH",
-    "convenzione europea dei diritti dell'uomo": "CEDH",
     "code de procédure civile": "CPC",
     "zivilprozessordnung": "CPC",
     "codice di procedura civile": "CPC",
+    "convention de sauvegarde des droits de l'homme et des libertés "
+    "fondamentales": "CEDH",
+    "convention de sauvegarde des droits de l'homme": "CEDH",
+    "convention européenne des droits de l'homme": "CEDH",
+    "conv. edh": "CEDH",
+    "european convention on human rights": "CEDH",
+    "convention for the protection of human rights and fundamental "
+    "freedoms": "CEDH",
+    "europäischen menschenrechtskonvention": "CEDH",
+    "europäische menschenrechtskonvention": "CEDH",
+    "convenzione europea dei diritti dell'uomo": "CEDH",
 }
-# Words that open the name of an act ("Convention de Lugano", "loi sur la
-# police"): such names are kept whole as unknown acts.
-_GENERIC_ACT_WORDS = {
-    "convention",
-    "konvention",
-    "convenzione",
-    "übereinkommen",
-    "pacte",
-    "pakt",
-    "patto",
-    "loi",
-    "gesetz",
-    "bundesgesetz",
-    "legge",
-    "ordonnance",
-    "verordnung",
-    "ordinanza",
-    "règlement",
-    "reglement",
-    "regolamento",
-    "code",
-    "codice",
-    "arrêté",
-    "constitution",
-    "verfassung",
-    "costituzione",
-    "accord",
-    "abkommen",
-    "accordo",
-    "traité",
-    "vertrag",
-    "trattato",
-    "protocole",
-    "protokoll",
-    "protocollo",
-}
-_PREPOSITIONS = {
-    "de",
-    "d'",
-    "du",
-    "des",
-    "sur",
-    "contre",
-    "relative",
-    "relatif",
-    "concernant",
-    "über",
-    "gegen",
-    "zur",
-    "zum",
-    "vom",
-    "di",
-    "sulla",
-    "sul",
-    "contro",
-    "on",
-    "against",
-    "of",
-}
-_MAX_NAME_WORDS = max(len(name.split()) for name in _ACT_NAMES)
-
-CANTONS = frozenset(
-    "AG AI AR BE BL BS FR GE GL GR JU LU NE NW OW SG SH SO SZ TG TI UR VD "
-    "VS ZG ZH".split()
+# Words that open the name of an act (« Convention de Lugano », « loi sur
+# la police »): such a name is kept whole as an unknown act. A bare
+# « Convention » is not the ECHR either (Lugano, the Hague conventions).
+_GENERIC_WORDS = (
+    "convention|konvention|convenzione|übereinkommen|pacte|pakt|patto|"
+    "loi|gesetz|bundesgesetz|gesetzes|legge|ordonnance|verordnung|"
+    "ordinanza|règlement|reglement|regolamento|code|codice|arrêté|"
+    "constitution|verfassung|costituzione|accord|abkommen|accordo|"
+    "traité|vertrag|trattato|protocole|protokoll|protocollo"
 )
-# Cantonal constitutions are written "Cst./GE", "Cst.-VD", "KV/ZH".
-_CONSTITUTIONS = {"cst", "kv", "cost"}
-
-_PREFIXES = {
-    "art",
-    "arts",
-    "artt",
-    "article",
-    "articles",
-    "artikel",
-    "articolo",
-    "articoli",
-}
-_PARAGRAPH_MARKERS = {
-    "al",
-    "alinéa",
-    "alinea",
-    "abs",
-    "absatz",
-    "cpv",
-    "capoverso",
-    "par",
-    "para",
-    "paragraph",
-    "paragraphe",
-    "§",
-    "ch",
-    "chiffre",
-    "ziff",
-    "ziffer",
-    "n",
-    "nr",
-    "no",
-    "n°",
-    "num",
-}
-_LETTER_MARKERS = {
-    "let",
-    "lettre",
-    "lit",
-    "litt",
-    "litera",
-    "lett",
-    "lettera",
-    "bst",
-    "buchstabe",
-}
-_SEQUELS = {"s", "ss", "f", "ff", "seq", "sq", "sqq", "segg", "seg"}
-# English "or" is left out: it is also the German abbreviation of the CO.
-_CONNECTORS = {"et", "und", "e", "and", "sowie", "ou", "oder", "o"}
-_NAME_FILLERS = {
-    "de",
-    "la",
-    "le",
-    "du",
-    "des",
-    "der",
-    "die",
-    "das",
-    "della",
-    "del",
-    "dello",
-    "of",
-    "the",
-}
-# Words that look like abbreviations but are never acts.
-_NOT_ACTS = {
-    "atf",
-    "bge",
-    "dtf",
-    "tf",
-    "bger",
-    "jdt",
-    "sj",
-    "rjn",
-    "chf",
-    "eur",
-    "ii",
-    "iii",
-    "iv",
-    "vi",
-}
-
-_SUFFIX = (
-    r"(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|novies"
-    r"|decies)"
+_APOSTROPHE = r"['\N{RIGHT SINGLE QUOTATION MARK}]"
+_PREPOSITION = (
+    rf"(?:de\s+la|de\s+l{_APOSTROPHE}|du|des|de|d{_APOSTROPHE}|der|"
+    rf"dell{_APOSTROPHE}|della|del|dello|of\s+the|of)"
 )
-_TOKEN_RE = re.compile(
-    rf"\d+(?:\s?{_SUFFIX}(?![a-zà-ÿ])|[a-z](?![a-zà-ÿ]))?"
-    r"|n°|§|[A-Za-zÀ-ÿ'][A-Za-zÀ-ÿ'\-]*\.?"
-    r"|[(),;/\-\N{EN DASH}]",
+
+
+def _name_pattern(name: str) -> str:
+    parts = []
+    for char in name:
+        if char == " ":
+            parts.append(r"\s+")
+        elif char == "'":
+            parts.append(_APOSTROPHE)
+        elif char == ".":
+            parts.append(r"\.?\s*")
+        else:
+            parts.append(re.escape(char))
+    return "".join(parts)
+
+
+_NAMES = sorted(_ACT_NAMES, key=len, reverse=True)
+_NAMES_RE = re.compile(
+    rf"\s*,?\s*(?:{_PREPOSITION}\s*)?(?:"
+    + "|".join(
+        f"(?P<n{index}>{_name_pattern(name)})"
+        for index, name in enumerate(_NAMES)
+    )
+    + r")(?![\wÀ-ÿ])",
     re.IGNORECASE,
 )
-_ARTICLE_RE = re.compile(rf"^\d{{1,4}}(?:{_SUFFIX}|[a-z])?$")
-_PARAGRAPH_RE = re.compile(rf"^\d{{1,3}}(?:{_SUFFIX}|[a-z])?$")
-_LETTER_RE = re.compile(r"^[a-z](?:bis|ter)?$")
-# A parenthesis holding words (a comment), not "(5)" or "(c)".
-_COMMENT_RE = re.compile(r"\([^()]*[A-Za-zÀ-ÿ]{2,}[^()]*\)")
-# An unknown act must look like an abbreviation: "LPol", "StGB", "LPA".
-_ABBREVIATION_RE = re.compile(
-    r"(?:[A-ZÄÖÜ][a-zäöüéè]*[A-Z][A-Za-zäöüéè]*|[A-Z]{2,})\.?"
-)
-# "art. 63 AIG i.V.m. art. 62 AIG": read as a list of articles.
-_JOINT_RE = re.compile(
-    r"\b(?:i\.\s?V\.\s?m\.?|iVm|in\s+Verbindung\s+mit|en\s+relation\s+"
-    r"avec|en\s+lien\s+avec|in\s+combinato\s+disposto\s+con|in\s+"
-    r"relazione\s+con|read\s+with|in\s+conjunction\s+with)",
+_GENERIC_RE = re.compile(
+    rf"\s*,?\s*(?:{_PREPOSITION}\s*)?(?P<name>(?:{_GENERIC_WORDS})"
+    r"(?![\wÀ-ÿ]))",
     re.IGNORECASE,
 )
-_ANCHOR_RE = re.compile(
-    r"\b(?:art(?:icles?|ikel|icol[oi]|t|s)?)\.?\s*(?=\d)", re.IGNORECASE
+# Words that continue a generic name: "Convention de Lugano", "loi sur la
+# police", "Gesetz über die Polizei".
+_NAME_WORD_RE = re.compile(
+    rf"\s+(?P<word>[\wÀ-ÿ]+(?:{_APOSTROPHE}[\wÀ-ÿ]+)?|[dl]{_APOSTROPHE}[\wÀ-ÿ]+)"
 )
+_LINKS = frozenset(
+    "de la le les l du des d sur contre relative relatif concernant über "
+    "gegen zur zum vom die der das dem den di sulla sul contro on against "
+    "of the".split()
+)
+_MAX_NAME_WORDS = 6
 
 
-@dataclass(frozen=True, slots=True)
-class _Token:
-    text: str
-    start: int
-    end: int
-    gap: str = ""
-
-    @property
-    def key(self) -> str:
-        return self.text.lower().rstrip(".")
-
-    @property
-    def is_number(self) -> bool:
-        return self.text[:1].isdigit()
-
-    @property
-    def is_word(self) -> bool:
-        return self.text[:1].isalpha() or self.text == "'"
-
-
-def _tokens(text: str) -> list[_Token]:
-    tokens: list[_Token] = []
-    previous = 0
-    for match in _TOKEN_RE.finditer(text):
-        gap = text[previous : match.start()]
-        tokens.append(_Token(match.group(0), match.start(), match.end(), gap))
-        previous = match.end()
-    return tokens
+def _generic_name(text: str, start: int) -> tuple[str, int] | None:
+    """A generic act name at ``start``: ``(name, end)`` or ``None``."""
+    match = _GENERIC_RE.match(text, start)
+    if match is None:
+        return None
+    name_start, end = match.start("name"), match.end("name")
+    last_good = end
+    words = 0
+    while words < _MAX_NAME_WORDS:
+        word = _NAME_WORD_RE.match(text, end)
+        if word is None:
+            break
+        value = word.group("word")
+        bare = re.sub(rf"^[dl]{_APOSTROPHE}", "", value.lower())
+        linking = bare in _LINKS or value.lower() in _LINKS
+        previous = text[last_good:end].split()
+        after_link = bool(previous) and previous[-1].lower() in _LINKS
+        if not (value[:1].isupper() or linking or after_link):
+            break
+        end = word.end()
+        words += 1
+        if not linking:
+            last_good = end
+    return text[name_start:last_good], last_good
 
 
-def _normalise_number(token: str) -> str:
-    return re.sub(r"\s+", "", token).lower()
+def _with_act_name(text: str, reference: StatuteReference) -> StatuteReference:
+    """Give an act-less reference the act named right after it."""
+    if reference.act is not None:
+        return reference
+    named = _NAMES_RE.match(text, reference.end)
+    if named is not None and named.lastgroup is not None:
+        abbreviation = _ACT_NAMES[_NAMES[int(named.lastgroup[1:])]]
+        act = find_act(abbreviation)
+        return replace(
+            reference,
+            act=abbreviation,
+            sr=act.sr if act else None,
+            end=named.end(),
+            text=text[reference.start : named.end()],
+        )
+    generic = _generic_name(text, reference.end)
+    if generic is not None:
+        name, end = generic
+        return replace(
+            reference,
+            act=name,
+            end=end,
+            text=text[reference.start : end],
+        )
+    return reference
+
+
+def _statute_references(text: str) -> list[StatuteReference]:
+    """lr_fedlex's references in ``text`` (prepared), acts completed."""
+    return [
+        _with_act_name(text, reference)
+        for reference in extract_references(text)
+    ]
 
 
 def canonical_act(abbreviation: str) -> str:
-    """Return the canonical form of an act abbreviation (``StPO`` → ``CPP``).
-
-    Unknown abbreviations are returned unchanged.
-    """
-    key = abbreviation.strip().lower().rstrip(".")
-    return _ACT_ALIASES.get(key, abbreviation.strip())
+    """The catalogue's French abbreviation (``StPO`` -> ``CPP``), or the act
+    as written when it is not in the catalogue."""
+    act = find_act(abbreviation)
+    return act.abbreviation("fr") if act else (abbreviation or "").strip()
 
 
-@dataclass
-class _ArticleList:
-    """What :func:`_parse_articles` has read so far."""
-
-    items: list[tuple[str, str, str]] = field(default_factory=list)
-    article: str = ""
-    paragraph: str = ""
-    letter: str = ""
-    expect_range_end: bool = False
-    # After "al. 1 et" / "Abs. 1-": the next number is a paragraph.
-    next_paragraph: str = ""
-
-    def flush(self) -> None:
-        if self.article:
-            self.items.append((self.article, self.paragraph, self.letter))
-        self.article = self.paragraph = self.letter = ""
-
-    def same_article(self, paragraph: str = "") -> None:
-        """Close the current item and open another one of the same article."""
-        article = self.article
-        self.flush()
-        self.article, self.paragraph = article, paragraph
-
-    def paragraph_number(self, number: str) -> bool:
-        """A paragraph after « al. 1 et » or « Abs. 1- »; ``False`` ends."""
-        if not _PARAGRAPH_RE.match(number):
-            return False
-        if (
-            self.next_paragraph == "range"
-            and self.paragraph.isdigit()
-            and number.isdigit()
-        ):
-            first = int(self.paragraph)
-            for step in range(first + 1, min(int(number), first + 10) + 1):
-                self.same_article(str(step))
-        else:
-            self.same_article(number)
-        self.next_paragraph = ""
-        return True
-
-    def article_number(self, number: str) -> bool:
-        """An article, or the end of a range of articles; ``False`` ends."""
-        if self.expect_range_end and self.items and _ARTICLE_RE.match(number):
-            first_text = self.items[-1][0]
-            if first_text.isdigit() and number.isdigit():
-                first, last = int(first_text), int(number)
-                if 0 < last - first <= 5:
-                    self.items.extend(
-                        (str(n), "", "") for n in range(first + 1, last + 1)
-                    )
-                self.expect_range_end = False
-                return True
-        self.expect_range_end = False
-        if not _ARTICLE_RE.match(number):
-            return False
-        self.flush()
-        self.article = number
-        return True
+def same_act(first: str, second: str) -> bool:
+    """Whether two act designations name the same act (any language)."""
+    one, two = find_act(first), find_act(second)
+    if one is not None and two is not None:
+        return one.sr == two.sr
+    return canonical_act(first).lower() == canonical_act(second).lower()
 
 
-def _parse_articles(
-    tokens: list[_Token], index: int
-) -> tuple[list[tuple[str, str, str]], int]:
-    """Parse an article list starting at ``index``.
-
-    Returns the ``(article, paragraph, letter)`` triples and the index of the
-    first token after the list.
-    """
-    state = _ArticleList()
-    while index < len(tokens):
-        token = tokens[index]
-        key = token.key
-        nxt = tokens[index + 1] if index + 1 < len(tokens) else None
-        separator = key in _CONNECTORS or token.text in {",", ";"}
-        if token.is_number and state.next_paragraph and state.article:
-            if not state.paragraph_number(_normalise_number(token.text)):
-                break
-        elif token.is_number:
-            if not state.article_number(_normalise_number(token.text)):
-                break
-        elif (
-            key in _PARAGRAPH_MARKERS
-            and state.article
-            and nxt is not None
-            and nxt.is_number
-        ):
-            if _PARAGRAPH_RE.match(_normalise_number(nxt.text)):
-                state.paragraph = _normalise_number(nxt.text)
-            index += 1
-        elif key in _LETTER_MARKERS and state.article and nxt is not None:
-            value = nxt.text.lower().rstrip(".")
-            if _LETTER_RE.match(value):
-                state.letter = value
-                index += 1
-        elif token.text == "(" and state.article and index + 2 < len(tokens):
-            inner, closing = tokens[index + 1], tokens[index + 2]
-            if closing.text != ")":
-                break
-            if inner.is_number and not state.paragraph:
-                state.paragraph = _normalise_number(inner.text)
-            elif _LETTER_RE.match(inner.text.lower()):
-                state.letter = inner.text.lower()
-            index += 2
-        elif key in _SEQUELS or (
-            key == "et" and nxt is not None and nxt.key == "seq"
-        ):
-            if key == "et":
-                index += 1
-        elif (
-            separator
-            and state.paragraph
-            and not state.letter
-            and nxt is not None
-            and nxt.is_number
-        ):
-            # "art. 42 al. 1 et 2 CO": paragraphs, not articles.
-            state.next_paragraph = "list"
-        elif (
-            token.text in {"-", "\N{EN DASH}"}
-            and state.paragraph
-            and not state.letter
-        ):
-            # "Art. 337 Abs. 1-3 OR"
-            state.next_paragraph = "range"
-        elif (separator or token.text == "/") and (
-            nxt is not None and (nxt.is_number or nxt.key in _PREFIXES)
-        ):
-            state.flush()
-        elif (
-            separator
-            and state.article
-            and nxt is not None
-            and nxt.key in _PARAGRAPH_MARKERS
-        ):
-            # "art. 431 al. 1, al. 2 et al. 3 CPP": another paragraph of the
-            # same article.
-            state.same_article()
-        elif (
-            separator
-            and state.article
-            and state.letter
-            and nxt is not None
-            and _LETTER_RE.match(nxt.text.lower().rstrip("."))
-            and (index + 2 >= len(tokens) or not tokens[index + 2].is_number)
-        ):
-            # "let. a, b et c": another letter of the same paragraph.
-            state.same_article(state.paragraph)
-            state.letter = nxt.text.lower().rstrip(".")
-            index += 1
-        elif token.text in {"-", "\N{EN DASH}"} and state.article:
-            state.flush()
-            state.expect_range_end = True
-        elif key not in _PREFIXES:
-            break
-        index += 1
-    state.flush()
-    return state.items, index
+def same_article(first: str, second: str) -> bool:
+    """Whether two article designations are the same (``335 bis`` =
+    ``335bis``, ``1 SchlT`` = ``1 Tit. fin.``)."""
+    one = normalize_article(first) or (first or "").strip().lower()
+    two = normalize_article(second) or (second or "").strip().lower()
+    return one.lower() == two.lower()
 
 
-def _parse_act(
-    tokens: list[_Token], index: int
-) -> tuple[tuple[str, str] | None, int]:
-    """Parse the act named at ``index``: ``((canonical, written), next)``."""
-    while index < len(tokens) and tokens[index].key in _NAME_FILLERS:
-        index += 1
-    if index >= len(tokens) or not tokens[index].is_word:
-        return None, index
-    first = tokens[index]
-    if first.key in _NOT_ACTS:
-        return None, index
-    if (
-        first.key in _CONSTITUTIONS
-        and index + 2 < len(tokens)
-        and tokens[index + 1].text in {"/", "-", "\N{EN DASH}"}
-        and tokens[index + 2].text.upper() in CANTONS
-    ):
-        written = first.text + tokens[index + 1].text + tokens[index + 2].text
-        return (written, written), index + 3
-    if "-" in first.key:
-        head, _, tail = first.text.partition("-")
-        if (
-            head.lower().rstrip(".") in _CONSTITUTIONS
-            and tail.upper() in CANTONS
-        ):
-            return (first.text, first.text), index + 1
-    alias = _ACT_ALIASES.get(first.key)
-    if alias:
-        return (alias, first.text), index + 1
-    limit = min(_MAX_NAME_WORDS, len(tokens) - index)
-    for length in range(limit, 0, -1):
-        words = tokens[index : index + length]
-        if not all(word.is_word for word in words):
-            continue
-        name = " ".join(word.key for word in words)
-        if name in _ACT_NAMES:
-            written = " ".join(word.text for word in words)
-            return (_ACT_NAMES[name], written), index + length
-    if first.key in _GENERIC_ACT_WORDS:
-        return _generic_name(tokens, index)
-    if _ABBREVIATION_RE.fullmatch(first.text):
-        return (first.text, first.text), index + 1
-    return None, index
-
-
-def _generic_name(
-    tokens: list[_Token], index: int
-) -> tuple[tuple[str, str], int]:
-    """Read a generic act name: "Convention de Lugano", "loi sur la police"."""
-    words = [tokens[index]]
-    position = index + 1
-    while position < len(tokens) and len(words) < 7:
-        word = tokens[position]
-        if not word.is_word or word.gap.strip():
-            break
-        previous = words[-1].key
-        before = words[-2].key if len(words) > 1 else ""
-        follows_preposition = previous in _PREPOSITIONS or (
-            previous in _NAME_FILLERS and before in _PREPOSITIONS
-        )
-        if (
-            word.text[:1].isupper()
-            or word.key in _NAME_FILLERS
-            or word.key in _PREPOSITIONS
-            or follows_preposition
-        ):
-            words.append(word)
-            position += 1
-            continue
-        break
-    while len(words) > 1 and (
-        words[-1].key in _NAME_FILLERS or words[-1].key in _PREPOSITIONS
-    ):
-        words.pop()
-        position -= 1
-    name = " ".join(word.text for word in words)
-    return (name, name), position
-
-
-@dataclass(frozen=True, slots=True)
-class _Parsed:
-    references: tuple[ArticleReference, ...]
-    end: int
-    complete: bool
-
-
-def _parse(text: str) -> _Parsed:
-    cleaned = (
-        (text or "")
-        .replace("\N{NO-BREAK SPACE}", " ")
-        .replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")
+def _subdivisions(reference: StatuteReference) -> list[tuple[str, str]]:
+    paragraphs = list(reference.paragraphs) or (
+        [reference.paragraph] if reference.paragraph else []
     )
-    cleaned = _JOINT_RE.sub(" et ", cleaned)
-    tokens = _tokens(cleaned)
-    if not tokens:
-        return _Parsed((), 0, True)
-
-    # Act-first notation: "CPP 429 al. 1".
-    if (
-        len(tokens) > 1
-        and not tokens[0].is_number
-        and tokens[0].key not in _PREFIXES
-        and tokens[1].is_number
-    ):
-        act, _ = _parse_act(tokens, 0)
-        items, end = _parse_articles(tokens, 1)
-        if act is None or not items:
-            return _Parsed((), 0, False)
-        refs = tuple(
-            ArticleReference(act[0], art, par, let, act[1])
-            for art, par, let in items
-        )
-        rest = tokens[end:]
-        return _Parsed(
-            refs, tokens[end - 1].end, not any(t.is_number for t in rest)
-        )
-
-    index = 0
-    references: list[ArticleReference] = []
-    end = 0
-    consumed = 0
-    while index < len(tokens) and tokens[index].key in _PREFIXES:
-        index += 1
-    while True:
-        items, after_items = _parse_articles(tokens, index)
-        if not items:
-            break
-        act, after_act = _parse_act(tokens, after_items)
-        if act is None:
-            break
-        references += [
-            ArticleReference(act[0], art, par, let, act[1])
-            for art, par, let in items
+    if not paragraphs and reference.numbers:
+        # "art. 140 ch. 1 CP": the number designates the paragraph.
+        paragraphs = list(reference.numbers)
+    letters = list(reference.letters) or (
+        [reference.letter] if reference.letter else []
+    )
+    if not paragraphs:
+        return [("", letter) for letter in letters] or [("", "")]
+    if len(paragraphs) == 1:
+        return [(paragraphs[0], letter) for letter in letters] or [
+            (paragraphs[0], "")
         ]
-        consumed = after_act
-        end = tokens[after_act - 1].end
-        # Another group of articles of another act: "art. 8 CEDH et 13 Cst."
-        following = after_act
-        if following < len(tokens) and (
-            tokens[following].key in _CONNECTORS
-            or tokens[following].text in {",", ";"}
-        ):
-            following += 1
-            while (
-                following < len(tokens) and tokens[following].key in _PREFIXES
-            ):
-                following += 1
-            if following < len(tokens) and tokens[following].is_number:
-                index = following
-                continue
-        break
-    rest = tokens[consumed:] if references else tokens
-    return _Parsed(tuple(references), end, not any(t.is_number for t in rest))
+    # "al. 1, al. 2 let. a et al. 5": which paragraph a letter belongs to
+    # is not recorded, so the letters are not checked.
+    return [(paragraph, "") for paragraph in paragraphs]
+
+
+def _article_references(reference: StatuteReference) -> list[ArticleReference]:
+    """One :class:`ArticleReference` per article, paragraph and letter."""
+    if reference.act is None:
+        return []
+    written = reference.act.strip()
+    act = find_act(reference.sr or written)
+    canonical = act.abbreviation("fr") if act else written
+    sr = act.sr if act else ""
+    if reference.article_end:
+        articles = expand_article_range(
+            reference.article, reference.article_end
+        )
+        ends = {reference.article, reference.article_end}
+        return [
+            ArticleReference(
+                canonical, article, "", "", written, sr, article not in ends
+            )
+            for article in articles
+        ]
+    return [
+        ArticleReference(
+            canonical, reference.article, paragraph, letter, written, sr
+        )
+        for paragraph, letter in _subdivisions(reference)
+    ]
 
 
 def parse_references(text: str) -> list[ArticleReference]:
@@ -715,29 +393,51 @@ def parse_references(text: str) -> list[ArticleReference]:
     ----------
     text
         A reference such as ``"art. 429 al. 1 let. c CPP"``,
-        ``"Art. 429 und 431 StPO"``, ``"art. 8 CEDH et 13 Cst."`` or
-        ``"Article 5(5) ECHR"``.
+        ``"Art. 429 bis 431 StPO"``, ``"art. 8 CEDH et 13 Cst."``,
+        ``"CPP 429 al. 1"`` or ``"Article 5(5) ECHR"``.
 
     Returns
     -------
     list[ArticleReference]
-        One entry per article (empty when no act or article is found).
+        One entry per article, paragraph and letter; empty when no article
+        of an identifiable act is named.
     """
-    return list(_parse(_COMMENT_RE.sub(" ", text or "")).references)
+    prepared = _prepare(text or "").text
+    references: list[ArticleReference] = []
+    for reference in _statute_references(prepared):
+        references += _article_references(reference)
+    if not references:
+        # "CPP 429 al. 1", "429 al. 1 CPP": no "art." before the number.
+        single = parse_statute(prepared)
+        if single is not None:
+            references = _article_references(_with_act_name(prepared, single))
+    return references
+
+
+# A parenthesis holding words (a comment), not "(5)" or "(c)".
+_COMMENT_RE = re.compile(r"\([^()]*[A-Za-zÀ-ÿ]{2,}[^()]*\)")
 
 
 def is_fully_parsed(text: str) -> bool:
-    """Whether no article number of ``text`` was left unparsed."""
-    return _parse(_COMMENT_RE.sub(" ", text or "")).complete
+    """Whether every article number of ``text`` was read with its act."""
+    prepared = _prepare(text or "").text
+    spans = [
+        (reference.start, reference.end)
+        for reference in _statute_references(prepared)
+        if reference.act is not None
+    ]
+    if not spans:
+        single = parse_statute(prepared)
+        if single is not None and single.act is not None:
+            spans = [(single.start, single.end)]
+    rest = list(prepared)
+    for start, end in spans:
+        rest[start:end] = " " * (end - start)
+    return not re.search(r"\d", _COMMENT_RE.sub(" ", "".join(rest)))
 
 
 def parse_reference(text: str) -> ArticleReference | None:
     """Parse the first article named in ``text``.
-
-    Parameters
-    ----------
-    text
-        A reference such as ``"art. 429 al. 1 let. c CPP"``.
 
     Returns
     -------
@@ -749,11 +449,19 @@ def parse_reference(text: str) -> ArticleReference | None:
     return references[0] if references else None
 
 
+# A citation continued without its own "art." belongs to the one before:
+# "art. 8 CEDH et 13 Cst." is one citation of two articles; "art. 8 CEDH et
+# art. 13 Cst." are two.
+_KEYWORD_RE = re.compile(r"art", re.IGNORECASE)
+
+
 def find_references(text: str) -> list[FoundReference]:
     """Find the article references made in running text.
 
-    Only references introduced by ``art.`` / ``Art.`` / ``article`` /
-    ``Artikel`` / ``articolo`` and naming an act are returned.
+    Only citations introduced by ``art.`` / ``Art.`` / ``article`` /
+    ``Artikel`` / ``articolo`` and naming an act are returned; an article
+    listed without its own ``art.`` (``art. 8 CEDH et 13 Cst.``) belongs to
+    the citation before it.
 
     Parameters
     ----------
@@ -765,32 +473,22 @@ def find_references(text: str) -> list[FoundReference]:
     list[FoundReference]
         In order of appearance, with their character span.
     """
-    found: list[FoundReference] = []
-    position = 0
-    for match in _ANCHOR_RE.finditer(text or ""):
-        if match.start() < position:
+    prepared = _prepare(text or "")
+    groups: list[tuple[list[ArticleReference], int, int]] = []
+    for reference in _statute_references(prepared.text):
+        articles = _article_references(reference)
+        if not articles:
             continue
-        line_end = text.find("\n", match.start())
-        stop = len(text) if line_end < 0 else line_end
-        window = text[match.start() : min(stop, match.start() + 240)]
-        parsed = _parse(window)
-        if not parsed.references:
-            continue
-        end = match.start() + parsed.end
-        if text[end - 1] == "." and not re.search(
-            r"\b(?:Cst|Cost|Conv)\.$", text[match.start() : end]
-        ):
-            end -= 1  # the sentence's full stop, not part of the act
-        found.append(
-            FoundReference(
-                parsed.references,
-                match.start(),
-                end,
-                text[match.start() : end],
-            )
-        )
-        position = end
-    return found
+        start, end = prepared.span(reference.start, reference.end)
+        if groups and not _KEYWORD_RE.match(reference.text):
+            members, first, _ = groups[-1]
+            groups[-1] = (members + articles, first, end)
+        else:
+            groups.append((articles, start, end))
+    return [
+        FoundReference(tuple(members), start, end, text[start:end])
+        for members, start, end in groups
+    ]
 
 
 def act_variants(reference: ArticleReference) -> list[str]:

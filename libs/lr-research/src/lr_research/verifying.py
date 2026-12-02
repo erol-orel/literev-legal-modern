@@ -49,7 +49,13 @@ from .markers import (
     normalize_markers,
     tidy_removed,
 )
-from .references import ArticleReference, canonical_act, find_references
+from .references import (
+    ArticleReference,
+    FoundReference,
+    find_references,
+    same_act,
+    same_article,
+)
 from .statutes import check_subdivision
 from .text import (
     MIN_SEGMENT_WORDS,
@@ -190,7 +196,7 @@ class SourceIndex:
         """
         for source in self.statutes.values():
             article = source.article
-            if article.article.strip().lower() != reference.article:
+            if not same_article(article.article, reference.article):
                 continue
             if not _same_act(reference.act, article):
                 continue
@@ -210,7 +216,9 @@ class SourceIndex:
 
 
 def _same_act(act: str, article: StatuteArticle) -> bool:
-    if canonical_act(act).lower() == canonical_act(article.act_abbr).lower():
+    if same_act(act, article.sr or article.act_abbr) or same_act(
+        act, article.act_abbr
+    ):
         return True
     generic = fold(act).strip().lower()
     if generic in _GENERIC_CONVENTIONS:
@@ -220,12 +228,32 @@ def _same_act(act: str, article: StatuteArticle) -> bool:
     return False
 
 
+def _statute_support(
+    found: FoundReference, index: SourceIndex, own_id: str | None
+) -> tuple[list[str], bool]:
+    """The retrieved articles a citation names, and whether it names one
+    that is neither retrieved nor cited by the reader's own decision."""
+    matched: list[str] = []
+    unsupported = False
+    for reference in found.references:
+        source_id, exists = index.match_statute(reference)
+        if source_id is not None and exists:
+            matched.append(source_id)
+        elif reference.implied:
+            # "art. 429 à 431 CPP": art. 430 need not be retrieved.
+            continue
+        elif own_id is None or not _reference_in(
+            reference, index.text(own_id)
+        ):
+            unsupported = True
+    return matched, unsupported
+
+
 def _reference_in(reference: ArticleReference, text: str) -> bool:
     for found in find_references(text):
         for cited in found.references:
-            if cited.article == reference.article and (
-                canonical_act(cited.act).lower()
-                == canonical_act(reference.act).lower()
+            if same_article(cited.article, reference.article) and same_act(
+                cited.act, reference.act
             ):
                 return True
     return False
@@ -495,16 +523,7 @@ def check_text(
         retarget(citation.stop, found, citation.label)
 
     for found_ref in find_references(text):
-        matched: list[str] = []
-        unsupported = False
-        for reference in found_ref.references:
-            source_id, exists = index.match_statute(reference)
-            if source_id is not None and exists:
-                matched.append(source_id)
-            elif own_id is None or not _reference_in(
-                reference, index.text(own_id)
-            ):
-                unsupported = True
+        matched, unsupported = _statute_support(found_ref, index, own_id)
         if unsupported:
             remove(
                 found_ref.start,
