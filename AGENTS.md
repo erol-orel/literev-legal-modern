@@ -254,7 +254,9 @@ Optional: section-based RAG pipeline
 ```
 
 Sources without section embeddings fall back to a generic (non-section) RAG
-pipeline; `manage.py rag_section_status` shows which sources do.
+pipeline; `manage.py rag_section_status` shows which sources do. A project over
+several sources always uses the generic pipeline (the section pipeline reads one
+source's collection).
 
 ### Legal Research Assistant Pipeline
 
@@ -354,8 +356,10 @@ All models live in
 - Workers run in separate container (`literev-celery`)
 - `run_legal_research(research_id)` runs one research job: only a `pending` row
   is started, progress writes are filtered `UPDATE`s that never go backwards,
-  failures end `failed` with a fixed user-facing message, and a stale-job sweep
-  on API reads fails jobs whose worker died
+  failures end `failed` with a fixed user-facing message, the job enforces its
+  own wall-clock limit (`RESEARCH_TIME_LIMIT_S`; the production threads pool
+  ignores Celery time limits), a global cap keeps research from taking every
+  worker slot, and a stale-job sweep on API reads fails jobs whose worker died
 
 ### RAG Architecture
 
@@ -432,7 +436,8 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES`                                        | Model-name prefixes that reject `temperature` (default `o1,o3,o4,gpt-5`)                  |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 4)                   |
 | `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                          |
-| `RESEARCH_TIME_LIMIT_S`                                                       | Soft time limit of one research job (default 1800)                                        |
+| `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                  |
+| `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)           |
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                |
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                   |
 | `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                  |
