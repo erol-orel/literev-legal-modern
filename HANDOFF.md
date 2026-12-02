@@ -175,6 +175,17 @@ On the server, after the normal deploy:
 14. **Font Awesome** CSS and webfonts under `static/` are no longer linked by
     any template (the allauth signup icon was already invisible); remove them or
     load them where needed.
+15. **Section RAG for multi-source projects**: a project over several sources
+    now uses the generic RAG pipeline for all its decisions (before, decisions
+    from all but one source silently got answers without context). Running the
+    section pipeline per source needs a `Document.source` field (migration and
+    backfill: `chamber` holds the importer's collector name, e.g. `ata`, not the
+    source key) and a merged answer/summary format in the RAG workspace.
+16. **Research capacity defaults**: `RESEARCH_MAX_RUNNING_GLOBAL=2` (so at least
+    two of the four production worker threads stay free for project jobs) and
+    `RESEARCH_MAX_RUNNING_PER_USER=3` (above the global cap, so only the global
+    cap triggers by default). Tune both to real usage, or route research to a
+    dedicated queue (`docs/services/celery.md`).
 
 ## Frontend contract (still applies)
 
