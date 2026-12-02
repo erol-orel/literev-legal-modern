@@ -150,3 +150,78 @@ def test_validate_selected_indices_accepts_new_sources() -> None:
 def test_source_options_have_no_duplicate_keys() -> None:
     keys = [value for value, _label in SEARCH_SOURCE_OPTIONS]
     assert len(keys) == len(set(keys))
+
+
+def test_availability_probe_gives_up_quickly() -> None:
+    with mock.patch("elasticsearch.Elasticsearch") as client_class:
+        client_class.return_value.indices.get_alias.return_value = {}
+        available_index_names()
+    kwargs = client_class.call_args.kwargs
+    assert kwargs["request_timeout"] == search.AVAILABILITY_TIMEOUT_S <= 0.5
+    assert kwargs["max_retries"] == 0
+
+
+def test_only_signed_in_pages_probe_source_availability() -> None:
+    from django.contrib.auth.models import AnonymousUser
+    from django.test import RequestFactory
+
+    from literev.views_public import build_frontend_context
+
+    factory = RequestFactory()
+    anonymous = factory.get("/product/")
+    anonymous.user = AnonymousUser()
+    signed_in = factory.get("/search/")
+    signed_in.user = mock.Mock(is_authenticated=True, email="a@example.ch")
+
+    with mock.patch.object(
+        search, "available_index_names", return_value={"atf"}
+    ) as probe:
+        public = build_frontend_context(anonymous)
+        probe.assert_not_called()
+        private = build_frontend_context(signed_in)
+        probe.assert_called_once_with()
+
+    assert all(option["available"] for option in public["search"]["sources"])
+    availability = {
+        option["value"]: option["available"]
+        for option in private["search"]["sources"]
+    }
+    assert availability["atf"] is True
+    assert availability["zh_og"] is False
+
+
+def test_preview_counts_every_source_with_one_client() -> None:
+    import datetime
+
+    payload: Any = {
+        "project_name": "P",
+        "selected_indices": ["atf", "bundesgericht", "echr", "vd_tc"],
+        "natural_language_query": "",
+        "query": "bail",
+        "range_begin_date": datetime.date(2020, 1, 1),
+        "range_end_date": datetime.date(2020, 12, 31),
+    }
+    client = object()
+    with (
+        mock.patch.object(
+            search, "search_client", return_value=client
+        ) as factory,
+        mock.patch.object(
+            search, "get_number_documents", return_value=3
+        ) as count,
+        mock.patch.object(
+            search, "get_number_unsupported_language_documents", return_value=1
+        ) as count_english,
+    ):
+        preview = search.build_search_preview(payload, 20)
+
+    factory.assert_called_once_with()
+    assert preview["total_documents"] == 12
+    assert count.call_count == 4
+    assert all(
+        call.kwargs["client"] is client for call in count.call_args_list
+    )
+    assert all(
+        call.kwargs["client"] is client
+        for call in count_english.call_args_list
+    )

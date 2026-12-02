@@ -362,6 +362,27 @@ class ResearchTaskTests(TestCase):
         self.assertEqual(self.research.stage, "case_law")
         self.assertIn(self.research.stage, STAGES)
 
+    @override_settings(RESEARCH_TIME_LIMIT_S=60)
+    def test_job_past_its_deadline_fails_itself(self) -> None:
+        """The threads pool ignores Celery's time limits: the job's own
+        deadline, checked at every progress report, ends it."""
+        reached_end: list[bool] = []
+
+        def behaviour(on_progress: Any) -> dict:
+            on_progress("reading", 60, "…")
+            start = on_progress._clock()
+            on_progress._clock = lambda: start + 61
+            on_progress("reading", 65, "…")
+            reached_end.append(True)
+            return MEMO
+
+        self._run(behaviour)
+
+        self.assertEqual(reached_end, [])
+        self.assertEqual(self.research.status, LegalResearch.STATUS_FAILED)
+        self.assertEqual(self.research.stage, "reading")
+        self.assertIn("took longer than 1 minute and", self.research.error)
+
     def test_known_cause_wins_over_the_engine_message(self) -> None:
         def behaviour(_: Any) -> dict:
             try:
@@ -590,6 +611,24 @@ class ProgressRecorderTests(TestCase):
     def test_control_characters_never_reach_the_row(self) -> None:
         self.recorder("reading", 60, "Lecture\x00 de\x07 S1")
         self.assertEqual(self._row()[2], "Lecture de S1")
+
+    def test_deadline_is_checked_on_every_report(self) -> None:
+        recorder = runner.ProgressRecorder(
+            self.research.pk, deadline_s=10, clock=lambda: self.now
+        )
+        recorder("planning", 1, "")
+        self.now = 9.5
+        recorder("planning", 2, "")
+        self.now = 10.5
+        with self.assertRaises(runner.ResearchTimedOut):
+            recorder("planning", 3, "")
+        # The report that came too late was not stored.
+        self.assertEqual(self._row()[1], 2)
+
+    def test_no_deadline_by_default(self) -> None:
+        self.now = 10**9
+        self.recorder("planning", 1, "")
+        self.assertEqual(self._row()[1], 1)
 
     def test_row_that_left_running_cancels_the_job(self) -> None:
         LegalResearch.objects.filter(pk=self.research.pk).update(

@@ -89,9 +89,10 @@ Rules the endpoints enforce:
   `it` (at most 10 entries); both are optional, empty meaning all, and an error
   names at most five unknown values; `parent` must be one of the user's
   completed research.
-- At most `RESEARCH_MAX_RUNNING_PER_USER` pending or running jobs per user;
-  the user row is locked while counting, so concurrent requests cannot exceed
-  it.
+- At most `RESEARCH_MAX_RUNNING_PER_USER` pending or running jobs per user
+  and `RESEARCH_MAX_RUNNING_GLOBAL` across all users (`429` with a message
+  saying which); creation is serialised by a PostgreSQL advisory lock while
+  counting, so concurrent requests cannot exceed either limit.
 - Every read first marks the user's pending or running rows failed when they
   have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10 minutes, with one
   message for a job no worker picked up and another for a job whose worker

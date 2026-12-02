@@ -428,6 +428,47 @@ class ResearchCreateTests(ResearchApiTestCase):
             LegalResearch.objects.filter(user=self.user).count(), 3
         )
 
+    @override_settings(
+        RESEARCH_MAX_RUNNING_GLOBAL=2, RESEARCH_MAX_RUNNING_PER_USER=5
+    )
+    def test_global_limit_keeps_worker_slots_for_projects(self) -> None:
+        third = get_user_model().objects.create_user(
+            username="third", password="secure-password"
+        )
+        self._research(user=self.other, status=LegalResearch.STATUS_RUNNING)
+        self._research(user=third, status=LegalResearch.STATUS_PENDING)
+        self._completed(user=self.other)
+
+        with patch(DELAY) as delay:
+            response = self._post({"question": QUESTION})
+
+        self.assertEqual(
+            response.status_code, status.HTTP_429_TOO_MANY_REQUESTS
+        )
+        self.assertIn("at capacity", response.json()["detail"])
+        delay.assert_not_called()
+        self.assertFalse(LegalResearch.objects.filter(user=self.user).exists())
+
+    @override_settings(
+        RESEARCH_MAX_RUNNING_GLOBAL=1, RESEARCH_MAX_RUNNING_PER_USER=5
+    )
+    def test_other_users_stuck_jobs_do_not_block_everyone(self) -> None:
+        stuck = self._research(
+            user=self.other, status=LegalResearch.STATUS_RUNNING
+        )
+        LegalResearch.objects.filter(pk=stuck.pk).update(
+            updated_at=timezone.now()
+            - service.stale_after()
+            - datetime.timedelta(minutes=1)
+        )
+
+        with patch(DELAY):
+            response = self._post({"question": QUESTION})
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        stuck.refresh_from_db()
+        self.assertEqual(stuck.status, LegalResearch.STATUS_FAILED)
+
     @override_settings(RESEARCH_MAX_RUNNING_PER_USER=1)
     def test_stuck_jobs_do_not_count_toward_the_limit(self) -> None:
         stuck = self._research(status=LegalResearch.STATUS_RUNNING)

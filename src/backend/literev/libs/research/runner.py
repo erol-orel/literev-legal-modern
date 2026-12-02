@@ -14,6 +14,9 @@ Robustness rules:
   lone surrogate or non-finite number can make PostgreSQL reject the memo.
 - Any exception, including a failure to store the memo, ends in ``failed``
   with a fixed, readable message; raw details go to the log (and Sentry).
+- The job enforces ``RESEARCH_TIME_LIMIT_S`` itself, at every progress
+  report (:class:`ResearchTimedOut`): Celery's time limits only work on a
+  prefork worker, and the deployment runs the threads pool.
 - A job whose worker died never reaches this code again; the read side
   (``service.expire_stale_research``) marks such rows failed.
 """
@@ -101,12 +104,21 @@ class ResearchCancelled(Exception):
     """The research row disappeared or left ``running`` during the job."""
 
 
+class ResearchTimedOut(Exception):
+    """The job ran past ``RESEARCH_TIME_LIMIT_S`` (checked by the job itself).
+
+    Celery's ``soft_time_limit`` only works on a prefork worker; the threads
+    pool the deployment uses ignores it, so the job enforces its own
+    wall-clock deadline at every progress report.
+    """
+
+
 class ProgressRecorder:
     """Thread-safe ``on_progress`` callback that persists engine progress.
 
     Writes are throttled to one per ``interval_s`` except on a stage change.
     Progress never moves backwards; a stage outside :data:`STAGES` keeps the
-    last valid one. Writes made from the engine's worker
+    last valid one. Every report first checks the job's wall-clock deadline. Writes made from the engine's worker
     threads close that thread's database connection afterwards, so a thread
     pool does not leak connections.
 
@@ -116,6 +128,8 @@ class ProgressRecorder:
         Primary key of the running ``LegalResearch`` row.
     interval_s
         Minimum delay between two writes within one stage.
+    deadline_s
+        Seconds the job may run, from now; ``None`` for no deadline.
     clock
         Monotonic clock, injectable for tests.
     """
@@ -125,11 +139,13 @@ class ProgressRecorder:
         research_id: int,
         *,
         interval_s: float = PROGRESS_WRITE_INTERVAL_S,
+        deadline_s: float | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._research_id = research_id
         self._interval = interval_s
         self._clock = clock
+        self._deadline = clock() + deadline_s if deadline_s else None
         self._lock = threading.Lock()
         self._owner = threading.get_ident()
         self._last_write: float | None = None
@@ -144,7 +160,13 @@ class ProgressRecorder:
         ------
         ResearchCancelled
             When the row was deleted or is no longer running.
+        ResearchTimedOut
+            When the job is past its deadline.
         """
+        if self._deadline is not None and self._clock() > self._deadline:
+            raise ResearchTimedOut(
+                f"Legal research {self._research_id} exceeded its time limit."
+            )
         with self._lock:
             stage = valid_stage(stage, self.stage)
             stage_changed = stage != self.stage
@@ -373,10 +395,14 @@ def describe_failure(exc: BaseException) -> str:
     one. Raw exception text never reaches the user.
     """
     chain = list(_exception_chain(exc))
-    if any(isinstance(item, SoftTimeLimitExceeded) for item in chain):
+    if any(
+        isinstance(item, (SoftTimeLimitExceeded, ResearchTimedOut))
+        for item in chain
+    ):
         minutes = max(1, round(int(settings.RESEARCH_TIME_LIMIT_S) / 60))
         return (
-            f"The research took longer than {minutes} minutes and was "
+            f"The research took longer than {minutes} minute"
+            f"{'' if minutes == 1 else 's'} and was "
             "stopped. The language model or the search service may be slow "
             "right now; please try again later."
         )
@@ -474,7 +500,9 @@ def execute_research(research_id: int) -> None:
     if research is None:
         return
 
-    recorder = ProgressRecorder(research_id)
+    recorder = ProgressRecorder(
+        research_id, deadline_s=float(settings.RESEARCH_TIME_LIMIT_S)
+    )
     try:
         memo = run_engine(research, recorder)
         store_memo(research_id, memo, fallback_title=research.title)

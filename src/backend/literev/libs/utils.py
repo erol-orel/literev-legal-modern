@@ -2,7 +2,7 @@ import datetime
 import logging
 import os
 
-from typing import cast
+from typing import Any, cast
 
 import joblib
 import psycopg2
@@ -122,8 +122,14 @@ def get_number_documents(
     query: str,
     range_begin_date: datetime.date,
     range_end_date: datetime.date,
+    client: Any | None = None,
 ) -> int:
-    es_collector = ElasticSearchCollector(index_name=index_name)
+    """Count the documents of ``index_name`` matching ``query``.
+
+    ``client`` lets a caller that counts several indexes reuse one
+    Elasticsearch client; 0 when the count fails.
+    """
+    es_collector = ElasticSearchCollector(index_name=index_name, client=client)
     result = 0
     try:
         result += es_collector.get_max_documents(
@@ -146,6 +152,7 @@ def get_number_unsupported_language_documents(
     query: str,
     range_begin_date: datetime.date,
     range_end_date: datetime.date,
+    client: Any | None = None,
 ) -> int:
     """Count the matching documents the project pipeline cannot process.
 
@@ -157,6 +164,8 @@ def get_number_unsupported_language_documents(
         Boolean search query.
     range_begin_date, range_end_date : datetime.date
         Decision date range.
+    client : elasticsearch.Elasticsearch, optional
+        Client to reuse across several counts.
 
     Returns
     -------
@@ -164,7 +173,7 @@ def get_number_unsupported_language_documents(
         Matching documents whose ``language`` is one of
         :data:`UNSUPPORTED_PIPELINE_LANGUAGES`; 0 when the count fails.
     """
-    es_collector = ElasticSearchCollector(index_name=index_name)
+    es_collector = ElasticSearchCollector(index_name=index_name, client=client)
     try:
         es_query = process_search_query_elasticsearch(
             search_query=query,

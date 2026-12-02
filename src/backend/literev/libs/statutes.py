@@ -73,10 +73,15 @@ def elasticsearch_client() -> Any:
     )
 
 
-def get_statute_store() -> ElasticsearchStatuteStore:
-    """``StatutePort`` over the configured statute index (alias)."""
+def get_statute_store(client: Any | None = None) -> ElasticsearchStatuteStore:
+    """``StatutePort`` over the configured statute index (alias).
+
+    ``client`` defaults to :func:`elasticsearch_client`; the research runner
+    passes the client it shares with the case-law search.
+    """
     return ElasticsearchStatuteStore(
-        elasticsearch_client(), index=settings.FEDLEX_INDEX
+        client if client is not None else elasticsearch_client(),
+        index=settings.FEDLEX_INDEX,
     )
 
 

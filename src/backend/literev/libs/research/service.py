@@ -23,7 +23,7 @@ from typing import Any, Iterable
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
@@ -63,7 +63,23 @@ ERROR_LISTED_VALUES = 5
 _WHITESPACE = re.compile(r"\s+")
 
 
-class ResearchLimitExceeded(Exception):
+class ResearchBusy(Exception):
+    """Starting a research would exceed a concurrency limit (HTTP 429)."""
+
+
+class ResearchCapacityExceeded(ResearchBusy):
+    """The whole app already runs the maximum number of research jobs."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        super().__init__(
+            "The research assistant is at capacity "
+            f"({limit} research {'job' if limit == 1 else 'jobs'} running). "
+            "Please try again in a few minutes."
+        )
+
+
+class ResearchLimitExceeded(ResearchBusy):
     """The user already has the maximum number of active research jobs."""
 
     def __init__(self, limit: int) -> None:
@@ -264,6 +280,26 @@ def enqueue_research(research_id: int) -> None:
         )
 
 
+# Key of the PostgreSQL advisory lock that serialises research creation.
+CREATE_LOCK_KEY = 0x4C524553  # "LRES"
+
+
+def _lock_creation(user: User) -> None:
+    """Serialise research creation until the transaction ends.
+
+    A PostgreSQL transaction-level advisory lock covers both limits (the
+    global one spans users); other databases lock the user's row, which
+    covers the per-user limit.
+    """
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(%s)", [CREATE_LOCK_KEY]
+            )
+    else:
+        User.objects.select_for_update().filter(pk=user.pk).first()
+
+
 def create_research(
     user: User,
     *,
@@ -274,23 +310,32 @@ def create_research(
 ) -> LegalResearch:
     """Create a pending research and queue its job once committed.
 
-    The per-user limit (``RESEARCH_MAX_RUNNING_PER_USER``) counts pending and
-    running jobs; the user row is locked while counting so two simultaneous
-    requests cannot both slip under the limit.
+    Two limits count pending and running jobs: the user's
+    (``RESEARCH_MAX_RUNNING_PER_USER``) and the whole app's
+    (``RESEARCH_MAX_RUNNING_GLOBAL``, so research jobs never take every
+    Celery worker slot from the project pipeline). Creation is serialised
+    while counting (:func:`_lock_creation`), so simultaneous requests cannot
+    slip under either limit.
 
     Raises
     ------
     ResearchLimitExceeded
-        When the user is at the limit.
+        When the user is at their limit.
+    ResearchCapacityExceeded
+        When the app is at its limit.
     """
     limit = int(settings.RESEARCH_MAX_RUNNING_PER_USER)
+    global_limit = int(settings.RESEARCH_MAX_RUNNING_GLOBAL)
     with transaction.atomic():
-        User.objects.select_for_update().filter(pk=user.pk).first()
-        mine = LegalResearch.objects.filter(user=user)
-        expire_stale_research(mine)
-        active = mine.filter(status__in=LegalResearch.ACTIVE_STATUSES).count()
-        if active >= limit:
+        _lock_creation(user)
+        expire_stale_research(LegalResearch.objects.all())
+        active = LegalResearch.objects.filter(
+            status__in=LegalResearch.ACTIVE_STATUSES
+        )
+        if active.filter(user=user).count() >= limit:
             raise ResearchLimitExceeded(limit)
+        if active.count() >= global_limit:
+            raise ResearchCapacityExceeded(global_limit)
         research = LegalResearch.objects.create(
             user=user,
             question=question,

@@ -115,20 +115,47 @@ row is marked failed right away. The task body lives in
   one. Raw exception text (hosts, response bodies) goes to the log and Sentry,
   never to the user.
 
-Time limits: `soft_time_limit=RESEARCH_TIME_LIMIT_S` (default 30 minutes)
-makes a job that runs too long fail with a clear message;
-`time_limit` (one minute later) kills it. Each LLM call has its own budget,
-retries included (`RESEARCH_LLM_DEADLINE_S`, kept to at most a third of the
-job's limit), so one slow call cannot use up the job and a deleted job stops
-within one call. A job whose worker was killed (hard
-limit, deploy, OOM) cannot record anything, so every read of the research API
-marks pending or running rows failed once they have not been updated for
-`RESEARCH_TIME_LIMIT_S` plus 10 minutes. Live jobs write progress at every
-stage, so they never reach that age.
+Time limit: the job enforces `RESEARCH_TIME_LIMIT_S` (default 30 minutes)
+itself. Every progress report first checks the job's wall-clock deadline;
+past it, the job stops and ends `failed` with the time-limit message. The
+task also sets Celery's `soft_time_limit` / `time_limit`, but only a prefork
+worker enforces those: the compose deployment runs `--pool=threads`, which
+ignores them. Each LLM call has its own budget, retries included
+(`RESEARCH_LLM_DEADLINE_S`, kept to at most a third of the job's limit), so
+one slow call cannot use up the job, and a deleted or timed-out job stops
+within one call. A job whose worker was killed (deploy, OOM) cannot record
+anything, so every read of the research API marks pending or running rows
+failed once they have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10
+minutes.
 
-The research task shares the default queue with the clustering pipeline: a
-long clustering backlog delays research jobs, which stay `pending` until a
-worker slot frees up.
+Capacity: research jobs share the default queue and the worker slots
+(`CELERY_WORKER_CONCURRENCY`, 4 by default) with the project pipeline
+(collection, clustering, project RAG). So that research can never take every
+slot, `POST /api/project/research/` answers `429` once
+`RESEARCH_MAX_RUNNING_GLOBAL` research jobs (default 2) are pending or
+running across all users, on top of the per-user limit. Keep it below the
+worker concurrency. A long project backlog still delays research jobs, which
+stay `pending` until a slot frees up.
+
+Optional dedicated queue (not enabled by default): to give research its own
+workers, route the task to a `research` queue and run a second worker for it.
+Every queue needs a worker, or its jobs stay `pending` until the stale sweep
+fails them.
+
+```python
+# config/settings/prod.py
+CELERY_TASK_ROUTES = {
+    "literev.tasks.run_legal_research": {"queue": "research"},
+}
+```
+
+```bash
+# existing worker: the default queue only
+celery -A config worker -l INFO --pool=threads --concurrency=4 -Q celery
+# research worker: concurrency = RESEARCH_MAX_RUNNING_GLOBAL
+celery -A config worker -l INFO --pool=threads --concurrency=2 -Q research \
+  -n research@%h
+```
 
 ### Embedding tasks
 
