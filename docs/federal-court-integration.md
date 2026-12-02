@@ -594,11 +594,17 @@ preprocessing runtime and (optionally) persistence:
 - **Section-based RAG** — `literev.tasks` (`get_nl_rag_ans`,
   `task_rag_result_table`) dispatches via
   `_section_source_for(selected_indices)` to the section-based
-  `CustomRagAnswersGenerator` for any source in `search.SECTION_SOURCES`
-  (`section_rag=True`, §1), but only when that source's section-embedded Chroma
-  collection exists (`chroma_utils.has_section_collection`); otherwise it falls
-  back to the generic `RagAnswersManager`, so every source always yields
-  answers.
+  `CustomRagAnswersGenerator` only for a **single-source** project whose source
+  is in `search.SECTION_SOURCES` (`section_rag=True`, §1) and has a
+  section-embedded Chroma collection (`chroma_utils.has_section_collection`).
+  Every other project — a source without section embeddings, or **several
+  sources** — uses the generic `RagAnswersManager`, which reads each decision's
+  own text, so every decision always gets an answer with context. The section
+  pipeline cannot serve a multi-source project: it reads all decisions from one
+  source's collection, and `Document.chamber` (the importer's `collector_name`,
+  e.g. `ata` for Geneva) does not identify the source of a decision. Section
+  answers for multi-source projects need a per-document source on `Document` and
+  a summary format that merges both pipelines.
 
 ---
 

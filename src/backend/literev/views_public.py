@@ -121,7 +121,11 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
         },
         "search": {
             "clusteringMinDocuments": settings.CLUSTERING_MIN_DOCUMENTS,
-            "sources": get_search_source_options(),
+            # Only signed-in users can search; public pages must not wait on
+            # Elasticsearch to render.
+            "sources": get_search_source_options(
+                check_availability=bool(request.user.is_authenticated)
+            ),
         },
     }
 

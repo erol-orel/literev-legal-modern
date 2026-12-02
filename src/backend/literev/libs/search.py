@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.utils import timezone
 
+from literev.libs.collectors import search_client
 from literev.libs.parsing import process_search_query
 from literev.libs.sources import SOURCES
 from literev.libs.utils import (
@@ -74,6 +75,9 @@ AVAILABILITY_CACHE_KEY = "literev:search:es-index-names"
 # Elasticsearch is remembered before it is asked again.
 AVAILABILITY_TTL = 300
 AVAILABILITY_FAILURE_TTL = 30
+# The probe runs while a page renders: give up quickly when Elasticsearch is
+# down (the failure is then cached for AVAILABILITY_FAILURE_TTL).
+AVAILABILITY_TIMEOUT_S = 0.5
 
 
 def available_index_names() -> set[str] | None:
@@ -97,7 +101,7 @@ def available_index_names() -> set[str] | None:
                 str(getattr(settings, "ES_PASSWORD", "") or ""),
             ),
             verify_certs=bool(getattr(settings, "ES_SSL_CERTS", False)),
-            request_timeout=2,
+            request_timeout=AVAILABILITY_TIMEOUT_S,
             max_retries=0,
         )
         response = client.indices.get_alias(index="*")
@@ -117,15 +121,18 @@ def available_index_names() -> set[str] | None:
     return found
 
 
-def get_search_source_options() -> list[SourceOption]:
+def get_search_source_options(
+    check_availability: bool = True,
+) -> list[SourceOption]:
     """Return the supported jurisprudence source options.
 
     Each option carries the court ``level`` and ``canton`` so the UI can group
     the list, and ``available``: whether the source's index (or alias)
     exists in this deployment's Elasticsearch. When Elasticsearch cannot be
-    asked every source is reported available.
+    asked, or ``check_availability`` is off (pages that do not search), every
+    source is reported available without asking.
     """
-    existing = available_index_names()
+    existing = available_index_names() if check_availability else None
     return [
         {
             "value": source.key,
@@ -212,14 +219,22 @@ def build_search_payload(data: dict[str, Any]) -> SearchPayload:
     }
 
 
-def count_search_documents(payload: SearchPayload) -> int:
-    """Count the total number of matching documents for the payload."""
+def count_search_documents(
+    payload: SearchPayload, client: Any | None = None
+) -> int:
+    """Count the total number of matching documents for the payload.
+
+    All the counts share ``client`` (a new one when not given) instead of
+    opening one connection pool per selected source.
+    """
+    client = client if client is not None else search_client()
     return sum(
         get_number_documents(
             index_name,
             payload["query"],
             payload["range_begin_date"],
             payload["range_end_date"],
+            client=client,
         )
         for index_name in payload["selected_indices"]
     )
@@ -230,13 +245,15 @@ def build_search_preview(
     clustering_min_documents: int,
 ) -> SearchPreview:
     """Build the preview payload returned by the search preview API."""
-    total_documents = count_search_documents(payload)
+    client = search_client()
+    total_documents = count_search_documents(payload, client)
     unsupported_language_documents = sum(
         get_number_unsupported_language_documents(
             index_name,
             payload["query"],
             payload["range_begin_date"],
             payload["range_end_date"],
+            client=client,
         )
         for index_name in payload["selected_indices"]
         if index_name in ENGLISH_SOURCES

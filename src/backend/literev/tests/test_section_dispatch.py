@@ -1,7 +1,9 @@
 """Tests for section-vs-generic RAG dispatch (``tasks._section_source_for``).
 
 The section pipeline (structured multi-section answers + rich summary) must be
-chosen whenever a selected source has a usable section Chroma collection, and a
+chosen when the project's single source has a usable section Chroma
+collection; a project over several sources must use the generic pipeline (the
+section pipeline reads every decision from one source's collection); and a
 missing chamber collection must be surfaced (WARNING) rather than silently
 downgrading to the generic pipeline.
 """
@@ -12,7 +14,12 @@ import logging
 
 from unittest import mock
 
+import pytest
+
+from django.contrib.auth.models import User
+
 from literev import tasks
+from literev.models import Document, Project, ProjectRAG
 
 
 def test_returns_source_when_section_collection_available() -> None:
@@ -52,14 +59,60 @@ def test_missing_chamber_collection_logs_warning(caplog) -> None:
     ), "expected a WARNING naming the degraded chamber"
 
 
-def test_first_available_section_source_wins() -> None:
-    # chambre_penale has no collection; bundesgericht does -> pick bundesgericht.
-    def fake_has(source: str) -> bool:
-        return source == "bundesgericht"
-
+def test_mixed_sources_use_the_generic_pipeline() -> None:
+    # The section pipeline reads every document from ONE source's collection,
+    # so a chambre_penale + bundesgericht project would answer half of its
+    # decisions without context: it must use the generic pipeline instead,
+    # even when both sources have section collections.
     with mock.patch(
-        "literev.libs.chroma_utils.has_section_collection",
-        side_effect=fake_has,
-    ):
+        "literev.libs.chroma_utils.has_section_collection", return_value=True
+    ) as has_coll:
         result = tasks._section_source_for(["chambre_penale", "bundesgericht"])
-    assert result == "bundesgericht"
+    assert result is None
+    has_coll.assert_not_called()
+
+
+def test_a_repeated_source_is_still_a_single_source() -> None:
+    with mock.patch(
+        "literev.libs.chroma_utils.has_section_collection", return_value=True
+    ):
+        assert (
+            tasks._section_source_for(["chambre_penale", "chambre_penale"])
+            == "chambre_penale"
+        )
+
+
+@pytest.mark.django_db
+def test_mixed_source_project_rag_answers_every_document_generically(
+    user: User,
+) -> None:
+    project = Project.objects.create(
+        user=user,
+        name="Mixed",
+        query='"détention"',
+        selected_indices=["chambre_penale", "bundesgericht"],
+    )
+    documents = [
+        Document.objects.create(project=project, chamber=chamber)
+        for chamber in ("ata", "bundesgericht")
+    ]
+    project_rag = ProjectRAG.objects.create(project=project, query="Q ?")
+    document_ids = [document.id for document in documents]
+
+    with (
+        mock.patch(
+            "literev.libs.chroma_utils.has_section_collection",
+            return_value=True,
+        ),
+        mock.patch("literev.libs.rag_pdf.RagAnswersManager") as generic,
+        mock.patch(
+            "literev.libs.rag_pdf.CustomRagAnswersGenerator"
+        ) as section,
+    ):
+        tasks.task_rag_result_table(project_rag.id, document_ids)
+
+    section.assert_not_called()
+    generic.assert_called_once_with(
+        project_rag_id=project_rag.id, documents_ids=document_ids
+    )
+    generic.return_value.run_pipeline.assert_called_once_with()

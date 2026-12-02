@@ -239,11 +239,20 @@ def get_top_docs_by_es(
 def _section_source_for(selected_indices: list[str]) -> str | None:
     """Return the source that should drive the section-based RAG pipeline.
 
-    A source qualifies only when it is section-capable *and* its section-embedded
-    Chroma collection actually exists and is non-empty. This lets the federal
-    sources join the section pipeline transparently once their section
-    embeddings are built, while falling back to the generic ``RagAnswersManager``
-    (returning ``None``) until then — so a federal project always yields answers.
+    Only a single-source project can use it: ``CustomRagAnswersGenerator``
+    reads every document's sections from ONE source's collection (Chroma or
+    ``<source>_sections``), so the decisions of any other source would be
+    answered without context. A project over several sources therefore uses
+    the generic ``RagAnswersManager``, which reads each decision's own text
+    (``None``). ``Document.chamber`` cannot split a project by source instead:
+    it holds the importer's ``collector_name`` (``ata`` for Geneva), not the
+    source key.
+
+    The single source qualifies only when it is section-capable *and* its
+    section-embedded Chroma collection actually exists and is non-empty. This
+    lets the federal sources join the section pipeline transparently once
+    their section embeddings are built, while falling back to the generic
+    pipeline until then — so a federal project always yields answers.
     """
     from literev.libs.chroma_utils import (
         CHAMBER_COLLECTION_FALLBACKS,
@@ -251,7 +260,16 @@ def _section_source_for(selected_indices: list[str]) -> str | None:
     )
     from literev.libs.search import SECTION_SOURCES
 
-    for source in selected_indices:
+    sources = list(dict.fromkeys(str(source) for source in selected_indices))
+    if len(sources) > 1:
+        logging.info(
+            "Project searches %d sources (%s); using the generic RAG pipeline, "
+            "which reads each decision's own text.",
+            len(sources),
+            ", ".join(sources),
+        )
+        return None
+    for source in sources:
         if source not in SECTION_SOURCES:
             continue
         if has_section_collection(source):
@@ -728,8 +746,11 @@ def launch_update_process(
     return True
 
 
-# The hard limit leaves the soft limit's handler a minute to record the
-# failure; a job killed by the hard limit is expired on the next read
+# Celery enforces these limits on a prefork worker only; the threads pool the
+# compose deployment runs ignores them, so the job also enforces
+# RESEARCH_TIME_LIMIT_S itself (``runner.ProgressRecorder``). The hard limit
+# leaves the soft limit's handler a minute to record the failure; a job
+# killed by it is expired on the next read
 # (``literev.libs.research.service.expire_stale_research``).
 @app.task(
     soft_time_limit=settings.RESEARCH_TIME_LIMIT_S,

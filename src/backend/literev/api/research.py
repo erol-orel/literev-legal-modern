@@ -24,7 +24,7 @@ from literev.libs.research.service import (
     MAX_SOURCES_PER_REQUEST,
     QUESTION_MAX_LENGTH,
     QUESTION_MIN_LENGTH,
-    ResearchLimitExceeded,
+    ResearchBusy,
     create_research,
     delete_user_research,
     find_parent,
@@ -178,7 +178,7 @@ class ResearchListCreateAPIView(APIView):
                 languages=data["languages"],
                 parent=data["parent"],
             )
-        except ResearchLimitExceeded as exc:
+        except ResearchBusy as exc:
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS
             )
