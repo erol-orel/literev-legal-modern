@@ -1237,6 +1237,69 @@ class ElasticSearchQueryBuilder:
         return flattened
 
 
+def date_range_filter(
+    start_date: datetime.date, end_date: datetime.date
+) -> dict[str, Any]:
+    """Build the decision-date filter of a search.
+
+    A document matches when its ``decision_date`` lies in the range, or, when
+    it has no ``decision_date`` (the court published no date, or only the
+    year), when its ``decision_year`` lies in the range's years or is
+    missing too. Undated decisions therefore stay findable instead of being
+    silently dropped by every date-bounded search.
+
+    Parameters
+    ----------
+    start_date : datetime.date
+        First day of the range (inclusive).
+    end_date : datetime.date
+        Last day of the range (inclusive).
+
+    Returns
+    -------
+    dict[str, Any]
+        An Elasticsearch ``bool`` clause.
+    """
+    return {
+        "bool": {
+            "should": [
+                {
+                    "range": {
+                        "decision_date": {
+                            "gte": start_date.strftime("%Y-%m-%d"),
+                            "lte": end_date.strftime("%Y-%m-%d"),
+                        }
+                    }
+                },
+                {
+                    "bool": {
+                        "must_not": [{"exists": {"field": "decision_date"}}],
+                        "should": [
+                            {
+                                "range": {
+                                    "decision_year": {
+                                        "gte": start_date.year,
+                                        "lte": end_date.year,
+                                    }
+                                }
+                            },
+                            {
+                                "bool": {
+                                    "must_not": [
+                                        {"exists": {"field": "decision_year"}}
+                                    ]
+                                }
+                            },
+                        ],
+                        "minimum_should_match": 1,
+                    }
+                },
+            ],
+            "minimum_should_match": 1,
+        }
+    }
+
+
 def process_search_query_elasticsearch(
     search_query: str, start_date: datetime.date, end_date: datetime.date
 ) -> dict[str, Any]:
@@ -1274,14 +1337,7 @@ def process_search_query_elasticsearch(
         'query': {
             'bool': {
                 'must': [...],  # Query derived from `search_query`
-                'filter': [{
-                    'range': {
-                        'decision_date': {
-                            'gte': '2020-01-01',
-                            'lte': '2021-12-31'
-                        }
-                    }
-                }]
+                'filter': [date_range_filter(start_date, end_date)]
             }
         }
     }
@@ -1290,8 +1346,9 @@ def process_search_query_elasticsearch(
     -----
     The function uses `Parser` to parse the search query into an AST and
     `ElasticSearchQueryBuilder` to build the Elasticsearch query from the AST.
-    The date range filter is added to the query to restrict the search results
-    to documents within the specified date range.
+    The date range filter (:func:`date_range_filter`) restricts the results
+    to documents decided within the range, and keeps documents whose exact
+    date is unknown when their year falls in the range or is unknown too.
     """
     tokens = tokenize_expression(search_query)
 
@@ -1300,17 +1357,8 @@ def process_search_query_elasticsearch(
 
     elastic_search_query = {"query": es_query_builder.build_query()}
 
-    date_from = start_date.strftime("%Y-%m-%d")
-    date_to = end_date.strftime("%Y-%m-%d")
     elastic_search_query["query"]["bool"]["filter"] = [
-        {
-            "range": {
-                "decision_date": {
-                    "gte": date_from,
-                    "lte": date_to,
-                }
-            }
-        }
+        date_range_filter(start_date, end_date)
     ]
 
     if "should" in elastic_search_query["query"]["bool"]:

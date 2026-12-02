@@ -220,3 +220,62 @@ class ProjectRAGStats(models.Model):
 
     def __str__(self):
         return f"Stats for ProjectRAG ID {self.project_rag.id}"
+
+
+class LegalResearch(models.Model):
+    """One run of the legal research assistant (see docs/legal-research.md).
+
+    A lawyer's question goes in; the Celery task ``run_legal_research`` plans
+    the searches, reads the retrieved statutes and decisions and stores the
+    resulting memo JSON in ``result``. ``stage`` / ``progress`` / ``message``
+    mirror the engine's progress callback so the frontend can poll them.
+    ``parent`` links a follow-up question to the research it builds on.
+    """
+
+    STATUS_PENDING = "pending"
+    STATUS_RUNNING = "running"
+    STATUS_COMPLETED = "completed"
+    STATUS_FAILED = "failed"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending"),
+        (STATUS_RUNNING, "Running"),
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_FAILED, "Failed"),
+    ]
+    ACTIVE_STATUSES = (STATUS_PENDING, STATUS_RUNNING)
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="legal_researches"
+    )
+    question = models.TextField()
+    title = models.CharField(max_length=255, blank=True, default="")
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="follow_ups",
+    )
+    status = models.CharField(
+        max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING
+    )
+    stage = models.CharField(max_length=32, blank=True, default="planning")
+    progress = models.PositiveSmallIntegerField(default=0)
+    message = models.CharField(max_length=500, blank=True, default="")
+    error = models.TextField(blank=True, default="")
+    options = models.JSONField(default=dict, blank=True)
+    result = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["user", "created_at"],
+                name="literev_research_user_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"LegalResearch {self.pk} ({self.status}): {self.question[:60]}"

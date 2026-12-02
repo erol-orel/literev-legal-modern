@@ -14,6 +14,8 @@ export interface SearchPayload {
 /** Normalized payload echoed back by preview/validate. */
 export interface SearchPreview extends SearchPayload {
   total_documents: number;
+  /** Matches in a language the pipeline discards (ECHR English texts). */
+  unsupported_language_documents: number;
   can_continue: boolean;
   can_cluster: boolean;
   clustering_min_documents: number;

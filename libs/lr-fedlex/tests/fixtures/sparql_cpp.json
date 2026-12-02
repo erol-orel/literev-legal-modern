@@ -1,0 +1,348 @@
+{
+  "head": {
+    "link": [],
+    "vars": ["act", "lang", "validFrom", "format", "url", "validUntil"]
+  },
+  "results": {
+    "distinct": false,
+    "ordered": true,
+    "bindings": [
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-04-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "html"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20250401/de/html/fedlex-data-admin-ch-eli-cc-2010-267-20250401-de-html-4.html"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2026-12-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-04-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "xml"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20250401/de/xml/fedlex-data-admin-ch-eli-cc-2010-267-20250401-de-xml-4.xml"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2026-12-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-04-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "html"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20250401/fr/html/fedlex-data-admin-ch-eli-cc-2010-267-20250401-fr-html-4.html"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2026-12-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-04-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "xml"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20250401/fr/xml/fedlex-data-admin-ch-eli-cc-2010-267-20250401-fr-xml-4.xml"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2026-12-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-04-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "html"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20250401/it/html/fedlex-data-admin-ch-eli-cc-2010-267-20250401-it-html-4.html"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2026-12-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-04-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "xml"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20250401/it/xml/fedlex-data-admin-ch-eli-cc-2010-267-20250401-it-xml-4.xml"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2026-12-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2024-07-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "html"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20240701/de/html/fedlex-data-admin-ch-eli-cc-2010-267-20240701-de-html-12.html"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-03-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2024-07-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "xml"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20240701/de/xml/fedlex-data-admin-ch-eli-cc-2010-267-20240701-de-xml-12.xml"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-03-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2024-07-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "html"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20240701/fr/html/fedlex-data-admin-ch-eli-cc-2010-267-20240701-fr-html-12.html"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-03-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2024-07-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "xml"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20240701/fr/xml/fedlex-data-admin-ch-eli-cc-2010-267-20240701-fr-xml-12.xml"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-03-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2024-07-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "html"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20240701/it/html/fedlex-data-admin-ch-eli-cc-2010-267-20240701-it-html-12.html"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-03-31"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2010/267"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "validFrom": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2024-07-01"
+        },
+        "format": {
+          "type": "literal",
+          "value": "xml"
+        },
+        "url": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/2010/267/20240701/it/xml/fedlex-data-admin-ch-eli-cc-2010-267-20240701-it-xml-12.xml"
+        },
+        "validUntil": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2025-03-31"
+        }
+      }
+    ]
+  }
+}

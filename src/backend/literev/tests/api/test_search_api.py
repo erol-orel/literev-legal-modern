@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import datetime
+
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -8,7 +12,9 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from literev.libs.utils import get_number_unsupported_language_documents
 from literev.models import Project
+from lr_query.parsing import date_range_filter
 
 
 class SearchApiTests(APITestCase):
@@ -65,6 +71,47 @@ class SearchApiTests(APITestCase):
         self.assertEqual(response.json()["total_documents"], 42)
         self.assertTrue(response.json()["can_continue"])
         self.assertEqual(mocked_get_number_documents.call_count, 2)
+
+    @override_settings(CLUSTERING_MIN_DOCUMENTS=20)
+    @patch(
+        "literev.libs.search.get_number_unsupported_language_documents",
+        return_value=15,
+    )
+    @patch("literev.libs.search.get_number_documents", return_value=30)
+    def test_preview_discounts_english_documents_for_clustering(
+        self,
+        mocked_get_number_documents,
+        mocked_unsupported,
+    ) -> None:
+        response = self.client.post(
+            reverse("api-search-preview"),
+            {**self.payload, "selected_indices": ["echr"]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        body = response.json()
+        self.assertEqual(body["total_documents"], 30)
+        self.assertEqual(body["unsupported_language_documents"], 15)
+        # 30 matches, but only 15 the pipeline can process: below 20.
+        self.assertFalse(body["can_cluster"])
+        self.assertTrue(body["can_continue"])
+        mocked_unsupported.assert_called_once()
+
+    @patch("literev.libs.search.get_number_unsupported_language_documents")
+    @patch("literev.libs.search.get_number_documents", return_value=21)
+    def test_preview_counts_languages_only_for_english_sources(
+        self,
+        mocked_get_number_documents,
+        mocked_unsupported,
+    ) -> None:
+        response = self.client.post(
+            reverse("api-search-preview"), self.payload, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["unsupported_language_documents"], 0)
+        mocked_unsupported.assert_not_called()
 
     @patch("literev.tasks.launch_process", return_value=True)
     @patch("literev.libs.search.get_number_documents", return_value=13)
@@ -160,3 +207,37 @@ class SearchApiTests(APITestCase):
             base_url="http://hactar.local/api",
             api_key="test-key",
         )
+
+
+class _CountingClient:
+    def __init__(self) -> None:
+        self.bodies: list[dict[str, Any]] = []
+
+    def count(self, index: str, body: dict[str, Any]) -> dict[str, int]:
+        self.bodies.append(body)
+        return {"count": 7}
+
+
+def test_unsupported_language_count_filters_on_english() -> None:
+    client = _CountingClient()
+    with patch(
+        "literev.libs.utils.ElasticSearchCollector",
+        return_value=SimpleNamespace(es=client),
+    ):
+        count = get_number_unsupported_language_documents(
+            "echr",
+            '"détention"',
+            datetime.date(2000, 1, 1),
+            datetime.date(2020, 12, 31),
+        )
+
+    assert count == 7
+    filters = client.bodies[0]["query"]["bool"]["filter"]
+    assert {"terms": {"language": ["en"]}} in filters
+    # The shared date filter: in range, or undated (see lr_query).
+    assert (
+        date_range_filter(
+            datetime.date(2000, 1, 1), datetime.date(2020, 12, 31)
+        )
+        in filters
+    )

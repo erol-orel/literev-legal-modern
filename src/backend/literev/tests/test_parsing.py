@@ -510,16 +510,7 @@ class ElasticSearchTestCase(TestCase):
                         },
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {
-                                    "gte": start_date.strftime(
-                                        self.DATE_FORMAT
-                                    ),
-                                    "lte": end_date.strftime(self.DATE_FORMAT),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                 }
             }
@@ -578,16 +569,7 @@ class ElasticSearchTestCase(TestCase):
                         },
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {
-                                    "gte": start_date.strftime(
-                                        self.DATE_FORMAT
-                                    ),
-                                    "lte": end_date.strftime(self.DATE_FORMAT),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                     "minimum_should_match": 1,
                 }
@@ -672,16 +654,7 @@ class ElasticSearchTestCase(TestCase):
                         },
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {
-                                    "gte": start_date.strftime(
-                                        self.DATE_FORMAT
-                                    ),
-                                    "lte": end_date.strftime(self.DATE_FORMAT),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                 }
             }
@@ -709,16 +682,7 @@ class ElasticSearchTestCase(TestCase):
                         }
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {
-                                    "gte": start_date.strftime(
-                                        self.DATE_FORMAT
-                                    ),
-                                    "lte": end_date.strftime(self.DATE_FORMAT),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                 }
             }
@@ -791,16 +755,7 @@ class ElasticSearchTestCase(TestCase):
                         },
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {
-                                    "gte": start_date.strftime(
-                                        self.DATE_FORMAT
-                                    ),
-                                    "lte": end_date.strftime(self.DATE_FORMAT),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                 }
             }
@@ -870,16 +825,7 @@ class ElasticSearchTestCase(TestCase):
                         }
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {  # Updated field name
-                                    "gte": start_date.strftime(
-                                        self.DATE_FORMAT
-                                    ),
-                                    "lte": end_date.strftime(self.DATE_FORMAT),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                     "minimum_should_match": 1,
                 }
@@ -911,16 +857,7 @@ class ElasticSearchTestCase(TestCase):
                         }
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {  # Updated field name
-                                    "gte": start_date.strftime(
-                                        self.DATE_FORMAT
-                                    ),
-                                    "lte": end_date.strftime(self.DATE_FORMAT),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                 }
             }
@@ -955,16 +892,7 @@ class ElasticSearchComposedWordsTestCase(TestCase):
                         }
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {  # Updated field name
-                                    "gte": start_date.strftime(
-                                        self.DATE_FORMAT
-                                    ),
-                                    "lte": end_date.strftime(self.DATE_FORMAT),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                 }
             }
@@ -992,14 +920,7 @@ class ElasticSearchComposedWordsTestCase(TestCase):
                     ],
                     "minimum_should_match": 1,
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {  # Adjusted field name to 'decision_date'
-                                    "gte": start_date.strftime("%Y-%m-%d"),
-                                    "lte": end_date.strftime("%Y-%m-%d"),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                 }
             }
@@ -1050,14 +971,7 @@ class ElasticSearchComposedWordsTestCase(TestCase):
                         },
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {  # Updated field name to 'decision_date'
-                                    "gte": start_date.strftime("%Y-%m-%d"),
-                                    "lte": end_date.strftime("%Y-%m-%d"),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                 }
             }
@@ -1104,14 +1018,7 @@ class ElasticSearchComposedWordsTestCase(TestCase):
                         },
                     ],
                     "filter": [
-                        {
-                            "range": {
-                                "decision_date": {  # Updated field name to 'decision_date'
-                                    "gte": start_date.strftime("%Y-%m-%d"),
-                                    "lte": end_date.strftime("%Y-%m-%d"),
-                                }
-                            }
-                        }
+                        parsing.date_range_filter(start_date, end_date)
                     ],
                 }
             }

@@ -1,0 +1,751 @@
+"""Case-law search over the per-source Elasticsearch indexes.
+
+``ElasticsearchCaseLawSearch`` implements
+``lr_contracts.research.CaseLawSearchPort`` for the research engine, and
+``fetch_decision`` serves the decision viewer
+(``GET /api/project/decisions/<source>/<record_key>/``). Both read the indexes
+named after the source keys of ``literev.libs.sources``; every importer
+indexes a decision under its ``record_key`` as the document ``_id``.
+
+Four properties matter for the engine:
+
+- **Every court level is represented.** One sub-search per level (federal,
+  cantonal, international) runs in a single ``msearch`` and the results are
+  interleaved by rank, so a large federal index cannot crowd the cantonal
+  courts out of the candidates. A missing index is skipped
+  (``ignore_unavailable``).
+- **Indexes are scored on the same scale.** A sub-search spans several
+  indexes (``atf`` and ``bundesgericht`` for the federal level) whose term
+  statistics differ widely: in a small index of leading decisions on one
+  subject, the words of the query are common and score low, so its
+  decisions would rank below those of a larger index. Each sub-search runs
+  as ``dfs_query_then_fetch`` so BM25 uses term statistics gathered across
+  all the indexes it searches.
+- **An outage is never "no case law".** Sub-searches rejected for load
+  (HTTP 429) are retried; when every sub-search fails, ``search`` raises
+  :class:`CaseLawUnavailable`. A partial failure (one level failing, or
+  failed shards) keeps the healthy results and is recorded in
+  ``ElasticsearchCaseLawSearch.warnings``, which the runner adds to the
+  memo's ``verification.warnings``.
+- **Language is a preference, not a hard filter.** Upstream language tags are
+  unreliable (thousands of French Geneva decisions are tagged ``lt`` or
+  ``sl``, some courts have no tag at all). Documents in a requested language
+  get a score boost; only documents tagged with a *different known* language
+  are excluded, so untagged and mis-tagged decisions stay searchable.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import html
+import logging
+import re
+import threading
+import time
+
+from typing import Any, Callable, Iterable, Sequence
+
+from django.conf import settings
+from django.utils.html import strip_tags
+
+from literev.libs.reranking import rerank_scores
+from literev.libs.research.es_client import elasticsearch_client
+from literev.libs.sources import SOURCES, SourceInfo, source_info
+from lr_contracts.research import CaseLawHit, CourtLevel
+
+logger = logging.getLogger(__name__)
+
+# Field boosts: the short descriptive fields say what a decision is about,
+# the full text says everything else.
+SEARCH_FIELDS: tuple[str, ...] = (
+    "title^3",
+    "descriptors^2.5",
+    "summary^2",
+    "document_text",
+)
+# The citation and docket number let the engine look a cited decision up by
+# its reference ("ATF 149 IV 289"). They only count when the reference
+# matches as a whole (one token may differ: ATF / BGE / DTF), never on a
+# single number: keyword queries start with an article number ("429 CPP …")
+# and docket numbers are full of such numbers ("CAPE … 2019/429").
+CITATION_FIELDS: tuple[str, ...] = ("citation^4", "decision_type^3")
+CITATION_MINIMUM_SHOULD_MATCH = "-1"
+# Languages the importers tag reliably. A document tagged with one of these
+# that the caller did not ask for is excluded; any other tag (or none) is
+# treated as unknown and kept.
+KNOWN_LANGUAGES: tuple[str, ...] = ("de", "fr", "it", "en")
+LANGUAGE_BOOST = 2.0
+LEVEL_ORDER: tuple[CourtLevel, ...] = ("federal", "cantonal", "international")
+# BM25 with term statistics gathered across every index of a sub-search.
+SEARCH_TYPE = "dfs_query_then_fetch"
+
+PASSAGE_CHARS = 500
+PASSAGES_PER_HIT = 3
+# Highlighting stops after this many characters of a decision instead of
+# erroring on very long texts (index.highlight.max_analyzed_offset).
+MAX_HIGHLIGHT_OFFSET = 500_000
+MAX_SIZE = 100
+# Sub-searches rejected for load are retried this many times.
+MSEARCH_RETRIES = 2
+MSEARCH_BACKOFF_S = 0.5
+REJECTION_ERRORS = frozenset(
+    {"es_rejected_execution_exception", "circuit_breaking_exception"}
+)
+LEVEL_NAMES: dict[str, str] = {
+    "federal": "federal courts",
+    "cantonal": "cantonal courts",
+    "international": "international courts",
+}
+MAX_RERANK_POOL = 100
+TITLE_FALLBACK_CHARS = 200
+
+# Metadata returned with each hit; the full text is fetched separately.
+HIT_SOURCE_FIELDS: list[str] = [
+    "record_key",
+    "court",
+    "canton",
+    "level",
+    "citation",
+    "url",
+    "title",
+    "decision_date",
+    "decision_type",
+    "language",
+    "summary",
+    "descriptors",
+    "collector_name",
+]
+# Attribution and provenance the decision viewer must display: the ECHR
+# documents carry the Court's credit ("© ECHR-CEDH", or a translator's credit
+# for an unofficial translation) and whether the text is OCR of a scan.
+ATTRIBUTION_FIELDS: list[str] = ["credit", "ocr", "unofficial_translation"]
+DECISION_SOURCE_FIELDS: list[str] = [
+    *HIT_SOURCE_FIELDS,
+    *ATTRIBUTION_FIELDS,
+    "document_text",
+    "document",
+]
+_TRUE_STRINGS = frozenset({"true", "1", "yes"})
+
+_WHITESPACE = re.compile(r"\s+")
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
+class CaseLawUnavailable(RuntimeError):
+    """Elasticsearch could not be reached or refused the request."""
+
+
+def _status_of(error: Any) -> int:
+    status = getattr(error, "status_code", None)
+    if status is None:
+        status = getattr(getattr(error, "meta", None), "status", None)
+    try:
+        return int(status) if status is not None else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _is_rejection(item: dict[str, Any]) -> bool:
+    """Whether an msearch item failed because the cluster was overloaded."""
+    error = item.get("error")
+    if not error:
+        return False
+    error_type = error.get("type") if isinstance(error, dict) else ""
+    return item.get("status") == 429 or error_type in REJECTION_ERRORS
+
+
+def resolve_sources(sources: Sequence[str] | None) -> list[SourceInfo]:
+    """Return the registry entries to search, in registry order.
+
+    ``None`` means every registered source. Unknown keys are skipped with a
+    warning, so a stale source name never fails a search.
+    """
+    if sources is None:
+        return list(SOURCES)
+    wanted = {str(key).strip() for key in sources}
+    unknown = sorted(key for key in wanted if source_info(key) is None)
+    if unknown:
+        logger.warning("Ignoring unregistered case-law sources: %s", unknown)
+    return [source for source in SOURCES if source.key in wanted]
+
+
+def normalize_languages(languages: Iterable[str]) -> list[str]:
+    """Lower-case, strip and de-duplicate language codes, keeping order."""
+    result: list[str] = []
+    for language in languages:
+        code = str(language).strip().lower()
+        if code and code not in result:
+            result.append(code)
+    return result
+
+
+def language_clauses(
+    languages: Sequence[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return the ``(filter, should)`` clauses for a language preference.
+
+    The filter keeps documents in a requested language **and** documents
+    whose language is missing or not one of ``KNOWN_LANGUAGES`` (unreliable
+    upstream tags); the should clause boosts the requested languages so they
+    rank first. No languages means no constraint.
+    """
+    wanted = normalize_languages(languages)
+    if not wanted:
+        return [], []
+    language_filter = {
+        "bool": {
+            "should": [
+                {"terms": {"language": wanted}},
+                {
+                    "bool": {
+                        "must_not": [
+                            {"terms": {"language": list(KNOWN_LANGUAGES)}}
+                        ]
+                    }
+                },
+            ],
+            "minimum_should_match": 1,
+        }
+    }
+    boost = {"terms": {"language": wanted, "boost": LANGUAGE_BOOST}}
+    return [language_filter], [boost]
+
+
+def build_search_body(
+    query: str, *, languages: Sequence[str] = (), size: int = 20
+) -> dict[str, Any]:
+    """Build the Elasticsearch body for one case-law sub-search.
+
+    A ``multi_match`` over title / descriptors / summary / full text, or a
+    match of the whole query on the citation or docket number (a lookup by
+    reference), the language preference from :func:`language_clauses`, and
+    plain-text
+    highlight fragments of ``document_text`` (the ``passages`` of each hit).
+    A hit whose full text did not match, or matched only beyond the
+    highlighting limit, has no passages: the engine then reads the text
+    itself rather than being handed the opening of the decision.
+    """
+    filters, should = language_clauses(languages)
+    bool_query: dict[str, Any] = {
+        "must": [
+            {
+                "bool": {
+                    "should": [
+                        {
+                            "multi_match": {
+                                "query": query,
+                                "fields": list(SEARCH_FIELDS),
+                                "type": "best_fields",
+                                "tie_breaker": 0.3,
+                            }
+                        },
+                        {
+                            "multi_match": {
+                                "query": query,
+                                "fields": list(CITATION_FIELDS),
+                                "type": "best_fields",
+                                "minimum_should_match": (
+                                    CITATION_MINIMUM_SHOULD_MATCH
+                                ),
+                            }
+                        },
+                    ],
+                    "minimum_should_match": 1,
+                }
+            }
+        ]
+    }
+    if filters:
+        bool_query["filter"] = filters
+    if should:
+        bool_query["should"] = should
+    return {
+        "size": size,
+        "query": {"bool": bool_query},
+        "_source": HIT_SOURCE_FIELDS,
+        "highlight": {
+            "pre_tags": [""],
+            "post_tags": [""],
+            "max_analyzed_offset": MAX_HIGHLIGHT_OFFSET,
+            "fields": {
+                "document_text": {
+                    "fragment_size": PASSAGE_CHARS,
+                    "number_of_fragments": PASSAGES_PER_HIT,
+                    "order": "score",
+                }
+            },
+        },
+    }
+
+
+def _text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple)):
+        return " ".join(_text(item) for item in value).strip()
+    return str(value).strip()
+
+
+def _clean(text: str) -> str:
+    return _WHITESPACE.sub(" ", text).strip()
+
+
+def _decision_date(value: Any) -> str | None:
+    text = _text(value)
+    if not text:
+        return None
+    match = _ISO_DATE.match(text)
+    return match.group(0) if match else text
+
+
+def _flag(value: Any) -> bool:
+    """A boolean index field, whether stored as a bool, a number or text."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    return _text(value).lower() in _TRUE_STRINGS
+
+
+def decision_attribution(document: dict[str, Any]) -> dict[str, Any]:
+    """The credit and provenance flags of a decision, with safe defaults.
+
+    Returns
+    -------
+    dict
+        ``credit`` (``""`` when the source requires none), ``ocr`` (the text
+        is OCR of a scanned document) and ``unofficial_translation``.
+    """
+    return {
+        "credit": _text(document.get("credit")),
+        "ocr": _flag(document.get("ocr")),
+        "unofficial_translation": _flag(
+            document.get("unofficial_translation")
+        ),
+    }
+
+
+def _resolve_source_key(hit: dict[str, Any], document: dict[str, Any]) -> str:
+    """The source key of a hit: its index, or the collector name for aliases."""
+    index = _text(hit.get("_index"))
+    if source_info(index) is not None:
+        return index
+    collector = _text(document.get("collector_name"))
+    if source_info(collector) is not None:
+        return collector
+    return index
+
+
+def decision_metadata(
+    source_key: str, document: dict[str, Any], record_key: str
+) -> dict[str, Any]:
+    """Display metadata of a decision, with registry fallbacks.
+
+    ``court``, ``level`` and ``canton`` come from the document's optional
+    fields when the importer set them, else from the source registry;
+    ``citation`` falls back to the decision number (``decision_type``) and
+    then to the ``record_key``; ``title`` falls back to the descriptors.
+    """
+    info = source_info(source_key)
+    level = _text(document.get("level"))
+    if level not in LEVEL_ORDER:
+        level = info.level if info else "cantonal"
+    if "canton" in document and document.get("canton") is not None:
+        canton = _text(document.get("canton"))
+    else:
+        canton = info.canton if info else ""
+    title = (
+        _text(document.get("title"))
+        or _clean(_text(document.get("descriptors")))[:TITLE_FALLBACK_CHARS]
+    )
+    return {
+        "source": source_key,
+        "record_key": record_key,
+        "court": _text(document.get("court")) or (info.label if info else ""),
+        "level": level,
+        "canton": canton,
+        "citation": _text(document.get("citation"))
+        or _text(document.get("decision_type"))
+        or record_key,
+        "decision_date": _decision_date(document.get("decision_date")),
+        "language": _text(document.get("language")).lower(),
+        "title": title,
+        "url": _text(document.get("url")),
+    }
+
+
+def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
+    """Map one Elasticsearch hit to a ``CaseLawHit`` (``None`` if unusable)."""
+    document = hit.get("_source") or {}
+    record_key = _text(document.get("record_key")) or _text(hit.get("_id"))
+    if not record_key:
+        return None
+    source_key = _resolve_source_key(hit, document)
+    meta = decision_metadata(source_key, document, record_key)
+    fragments = (hit.get("highlight") or {}).get("document_text") or []
+    passages = tuple(
+        passage for passage in (_clean(_text(f)) for f in fragments) if passage
+    )
+    return CaseLawHit(
+        source=meta["source"],
+        record_key=record_key,
+        court=meta["court"],
+        level=meta["level"],
+        citation=meta["citation"],
+        decision_date=meta["decision_date"],
+        language=meta["language"],
+        title=meta["title"],
+        summary=_text(document.get("summary")),
+        url=meta["url"],
+        score=float(hit.get("_score") or 0.0),
+        passages=passages,
+        canton=meta["canton"],
+    )
+
+
+def _rerank_text(hit: CaseLawHit) -> str:
+    parts = [hit.title, hit.summary, *hit.passages]
+    text = "\n".join(part for part in parts if part)
+    return text[: int(getattr(settings, "RERANK_MAX_CHARS", 2000))]
+
+
+def _rerank_by_level(
+    query: str, groups: dict[str, list[CaseLawHit]]
+) -> dict[str, list[CaseLawHit]]:
+    """Reorder each level's hits by cross-encoder relevance, failing open.
+
+    One reranker call scores every candidate; each level is then sorted on
+    its own so the per-level interleaving keeps its balance. Any reranker
+    failure keeps the BM25 order. Reranked hits carry the reranker score.
+    """
+    flat = [hit for level in LEVEL_ORDER for hit in groups.get(level, [])]
+    if len(flat) < 2:
+        return groups
+    scores = rerank_scores(query, [_rerank_text(hit) for hit in flat])
+    if scores is None or len(scores) != len(flat):
+        return groups
+    reranked: dict[str, list[CaseLawHit]] = {}
+    position = 0
+    for level in LEVEL_ORDER:
+        hits = groups.get(level, [])
+        scored = [
+            dataclasses.replace(hit, score=float(scores[position + i]))
+            for i, hit in enumerate(hits)
+        ]
+        position += len(hits)
+        reranked[level] = sorted(scored, key=lambda h: h.score, reverse=True)
+    return reranked
+
+
+def interleave_levels(
+    groups: dict[str, list[CaseLawHit]], size: int
+) -> list[CaseLawHit]:
+    """Merge per-level rankings round-robin, de-duplicated, up to ``size``.
+
+    Rank 1 of every level comes before rank 2 of any level, so each level
+    present gets a fair share of the result.
+    """
+    merged: list[CaseLawHit] = []
+    seen: set[tuple[str, str]] = set()
+    depth = max((len(hits) for hits in groups.values()), default=0)
+    for rank in range(depth):
+        for level in LEVEL_ORDER:
+            hits = groups.get(level, [])
+            if rank >= len(hits):
+                continue
+            hit = hits[rank]
+            key = (hit.source, hit.record_key)
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(hit)
+            if len(merged) >= size:
+                return merged
+    return merged
+
+
+def find_document(
+    client: Any, source: str, record_key: str, fields: list[str]
+) -> dict[str, Any] | None:
+    """Return a decision's ``_source`` by ``record_key``, or ``None``.
+
+    Importers index each decision under its ``record_key`` as ``_id``; a
+    term query on ``record_key`` covers indexes loaded another way. A missing
+    index or document gives ``None``; connection and server errors raise
+    :class:`CaseLawUnavailable`.
+    """
+    from elasticsearch import ApiError, NotFoundError, TransportError
+
+    try:
+        response = client.get(
+            index=source, id=record_key, source_includes=fields
+        )
+        if response.get("found", True):
+            return dict(response.get("_source") or {})
+    except NotFoundError:
+        pass
+    except (ApiError, TransportError) as exc:
+        raise CaseLawUnavailable(str(exc)) from exc
+
+    body = {
+        "size": 1,
+        "query": {
+            "bool": {
+                "should": [
+                    {"term": {"record_key.keyword": record_key}},
+                    {"term": {"record_key": record_key}},
+                ],
+                "minimum_should_match": 1,
+            }
+        },
+        "_source": fields,
+    }
+    try:
+        response = client.search(
+            index=source,
+            body=body,
+            ignore_unavailable=True,
+            allow_no_indices=True,
+        )
+    except NotFoundError:
+        return None
+    except (ApiError, TransportError) as exc:
+        raise CaseLawUnavailable(str(exc)) from exc
+    hits = (response.get("hits") or {}).get("hits") or []
+    if not hits:
+        return None
+    return dict(hits[0].get("_source") or {})
+
+
+def _document_text(document: dict[str, Any]) -> str:
+    text = _text(document.get("document_text"))
+    if text:
+        return text
+    markup = _text(document.get("document"))
+    return html.unescape(strip_tags(markup)).strip() if markup else ""
+
+
+def fetch_decision(
+    source: str, record_key: str, client: Any | None = None
+) -> dict[str, Any] | None:
+    """Return the decision object of the REST API, or ``None`` if missing.
+
+    Only registered sources are looked up. The shape is the "Decision
+    object" of docs/legal-research.md: display metadata, the attribution
+    (``credit``, ``ocr``, ``unofficial_translation``) and the full ``text``.
+
+    Raises
+    ------
+    CaseLawUnavailable
+        When Elasticsearch cannot be reached.
+    """
+    if source_info(source) is None:
+        return None
+    es = client if client is not None else elasticsearch_client()
+    document = find_document(es, source, record_key, DECISION_SOURCE_FIELDS)
+    if document is None:
+        return None
+    key = _text(document.get("record_key")) or record_key
+    return {
+        **decision_metadata(source, document, key),
+        **decision_attribution(document),
+        "text": _document_text(document),
+    }
+
+
+class ElasticsearchCaseLawSearch:
+    """``CaseLawSearchPort`` over the per-source case-law indexes.
+
+    Safe to call from several threads: it only uses the Elasticsearch client
+    (thread-safe) and a lock-protected list of warnings.
+
+    Parameters
+    ----------
+    client
+        An ``elasticsearch.Elasticsearch`` client (or a compatible fake).
+    default_sources
+        Source keys searched when a call passes ``sources=None``; ``None``
+        means every registered source.
+    sleep
+        Sleep function used between retries, injectable for tests.
+    """
+
+    def __init__(
+        self,
+        client: Any,
+        *,
+        default_sources: Sequence[str] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._client = client
+        self._default_sources = (
+            tuple(default_sources) if default_sources is not None else None
+        )
+        self._sleep = sleep
+        self._lock = threading.Lock()
+        self._warnings: list[str] = []
+
+    @property
+    def warnings(self) -> list[str]:
+        """Problems met by the searches so far (deduplicated, in order).
+
+        Partial failures keep the healthy results; these messages say which
+        part of the case law may be missing, for the memo's
+        ``verification.warnings``.
+        """
+        with self._lock:
+            return list(self._warnings)
+
+    def _warn(self, message: str) -> None:
+        with self._lock:
+            if message not in self._warnings:
+                self._warnings.append(message)
+
+    def search(
+        self,
+        query: str,
+        *,
+        languages: Sequence[str] = (),
+        sources: Sequence[str] | None = None,
+        size: int = 20,
+    ) -> list[CaseLawHit]:
+        """Return up to ``size`` decisions matching ``query``.
+
+        Runs one sub-search per court level over the requested sources,
+        optionally reranks each level with the cross-encoder
+        (``RERANK_ENABLED``) and interleaves the levels by rank.
+
+        Raises
+        ------
+        CaseLawUnavailable
+            When Elasticsearch cannot be reached or every sub-search failed.
+        """
+        text = (query or "").strip()
+        size = max(1, min(int(size), MAX_SIZE))
+        selected = resolve_sources(
+            sources if sources is not None else self._default_sources
+        )
+        if not text or not selected:
+            return []
+
+        rerank = bool(getattr(settings, "RERANK_ENABLED", False))
+        pool = size
+        if rerank:
+            top_k = int(getattr(settings, "RERANK_TOP_K", 50))
+            pool = max(size, min(top_k, MAX_RERANK_POOL))
+
+        body = build_search_body(text, languages=languages, size=pool)
+        plan: list[tuple[str, dict[str, Any]]] = [
+            (
+                level,
+                {
+                    "index": ",".join(
+                        source.key
+                        for source in selected
+                        if source.level == level
+                    ),
+                    "ignore_unavailable": True,
+                    "allow_no_indices": True,
+                    "search_type": SEARCH_TYPE,
+                },
+            )
+            for level in LEVEL_ORDER
+            if any(source.level == level for source in selected)
+        ]
+        results = self._msearch(plan, body)
+
+        failed = {
+            level: result["error"]
+            for level, result in results.items()
+            if result.get("error")
+        }
+        if failed and len(failed) == len(results):
+            raise CaseLawUnavailable(
+                f"Every case-law sub-search failed: {failed}"
+            )
+        groups: dict[str, list[CaseLawHit]] = {}
+        for level, result in results.items():
+            if level in failed:
+                logger.warning(
+                    "Case-law search failed for the %s courts: %s",
+                    level,
+                    failed[level],
+                )
+                self._warn(
+                    f"The {LEVEL_NAMES[level]} could not be searched for "
+                    "some queries: decisions from them may be missing."
+                )
+                continue
+            shards = result.get("_shards") or {}
+            if int(shards.get("failed") or 0) > 0:
+                logger.warning(
+                    "Case-law search of the %s courts was partial: %s",
+                    level,
+                    shards,
+                )
+                self._warn(
+                    f"Some searches of the {LEVEL_NAMES[level]} returned "
+                    "partial results: decisions from them may be missing."
+                )
+            hits = (result.get("hits") or {}).get("hits") or []
+            groups[level] = [
+                mapped
+                for mapped in (hit_to_case_law(hit) for hit in hits)
+                if mapped is not None
+            ]
+
+        if rerank:
+            groups = _rerank_by_level(text, groups)
+        return interleave_levels(groups, size)
+
+    def _msearch(
+        self, plan: list[tuple[str, dict[str, Any]]], body: dict[str, Any]
+    ) -> dict[str, dict[str, Any]]:
+        """Run one sub-search per ``(level, header)``; return each response.
+
+        Sub-searches the cluster rejected for load (HTTP 429, for example
+        ``es_rejected_execution_exception``) are retried with backoff; a
+        sub-search with no response is reported as an error.
+        """
+        from elasticsearch import ApiError, TransportError
+
+        results: dict[str, dict[str, Any]] = {}
+        pending = list(plan)
+        for attempt in range(MSEARCH_RETRIES + 1):
+            last_attempt = attempt == MSEARCH_RETRIES
+            searches = [
+                part for _, header in pending for part in (header, body)
+            ]
+            try:
+                response = self._client.msearch(searches=searches)
+            except ApiError as exc:
+                if _status_of(exc) == 429 and not last_attempt:
+                    self._sleep(MSEARCH_BACKOFF_S * 2**attempt)
+                    continue
+                raise CaseLawUnavailable(str(exc)) from exc
+            except TransportError as exc:
+                raise CaseLawUnavailable(str(exc)) from exc
+            items = list(response.get("responses") or [])
+            retry: list[tuple[str, dict[str, Any]]] = []
+            for index, (level, header) in enumerate(pending):
+                item = (
+                    items[index]
+                    if index < len(items)
+                    else {"error": {"type": "missing_response"}}
+                )
+                if _is_rejection(item) and not last_attempt:
+                    retry.append((level, header))
+                else:
+                    results[level] = item
+            if not retry:
+                break
+            pending = retry
+            self._sleep(MSEARCH_BACKOFF_S * 2**attempt)
+        return {level: results[level] for level, _ in plan}
+
+    def fetch_text(self, source: str, record_key: str) -> str:
+        """Return a decision's full text, or ``""`` when it cannot be found."""
+        document = find_document(
+            self._client, source, record_key, ["document_text", "document"]
+        )
+        return _document_text(document) if document else ""

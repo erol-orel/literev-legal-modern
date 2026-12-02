@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from lr_legal import (
     NormRef,
+    fedlex_anchor,
     fedlex_url,
     resolve,
     resolve_citation,
@@ -13,7 +14,20 @@ from lr_legal import (
 def test_fedlex_url_federal_code_with_article() -> None:
     assert (
         fedlex_url("CO", "336c", "fr")
-        == "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_336c"
+        == "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_336_c"
+    )
+
+
+def test_fedlex_anchor_matches_the_fedlex_element_ids() -> None:
+    assert fedlex_anchor("29") == "art_29"
+    assert fedlex_anchor("336c") == "art_336_c"
+    assert fedlex_anchor("336 C") == "art_336_c"
+    assert fedlex_anchor("269bis") == "art_269_bis"
+    assert fedlex_anchor("64abis") == "art_64_a_bis"
+    assert fedlex_anchor("7nonies") == "art_7_novies"
+    assert fedlex_anchor("x") == "art_x"
+    assert fedlex_url("StPO", "269bis", "de") == (
+        "https://www.fedlex.admin.ch/eli/cc/2010/267/de#art_269_bis"
     )
 
 
@@ -44,7 +58,7 @@ def test_resolve_norm_token_full() -> None:
     assert ref.subrefs == ("al. 1", "let. b")
     assert (
         ref.url
-        == "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_336c"
+        == "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_336_c"
     )
     assert ref.label == "CO art. 336c al. 1 let. b"
 
@@ -96,7 +110,7 @@ def test_resolve_citation_french() -> None:
     assert ref.subrefs == ("al. 1", "let. b")
     assert (
         ref.url
-        == "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_336c"
+        == "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr#art_336_c"
     )
 
 
@@ -106,7 +120,7 @@ def test_resolve_citation_german() -> None:
     assert ref.code == "OR"
     assert (
         ref.url
-        == "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_336c"
+        == "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_336_c"
     )
 
 

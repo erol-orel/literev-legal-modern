@@ -9,7 +9,8 @@ Two input forms are supported:
   ``art. 336c CO`` (it).
 
 Federal codes resolve to deep links on the official Fedlex portal
-(https://www.fedlex.admin.ch), anchored to the article (``#art_<n>``); the
+(https://www.fedlex.admin.ch), anchored to the article with the element
+id Fedlex uses (``#art_29``, ``#art_336_c``, ``#art_269_bis``); the
 common Geneva cantonal codes resolve to their rsGE act page on silgeneve.ch.
 Codes we do not have a *verified* mapping for resolve to ``url=None`` so callers
 render plain text: in a legal tool a wrong citation link is worse than no link,
@@ -29,6 +30,7 @@ __all__ = [
     "FEDLEX_CODES",
     "RSGE_CODES",
     "NormRef",
+    "fedlex_anchor",
     "fedlex_url",
     "resolve",
     "resolve_citation",
@@ -81,6 +83,13 @@ RSGE_CODES: dict[str, str] = {
 }
 
 _LANGS = {"fr", "de", "it", "rm", "en"}
+# Article designation -> Fedlex anchor parts: "336c" -> art_336_c,
+# "269bis" -> art_269_bis, "64abis" -> art_64_a_bis.
+_ANCHOR_RE = re.compile(
+    r"(\d+)\s*([a-z]?)\s*"
+    r"(bis|ter|quater|quinquies|sexies|septies|octies|novies|nonies|decies)?",
+    re.IGNORECASE,
+)
 _DEFAULT_LANG = "fr"
 
 # A sub-reference segment inside a compact token, e.g. ``al1``, ``letb``, ``ch2``.
@@ -153,8 +162,25 @@ def fedlex_url(
     lang = lang if lang in _LANGS else _DEFAULT_LANG
     base = f"https://www.fedlex.admin.ch/eli/cc/{eli}/{lang}"
     if article:
-        return f"{base}#art_{article.strip().lower()}"
+        return f"{base}#{fedlex_anchor(article)}"
     return base
+
+
+def fedlex_anchor(article: str) -> str:
+    """Element id of an article on www.fedlex.admin.ch.
+
+    ``"29"`` -> ``art_29``, ``"336c"`` -> ``art_336_c``, ``"269bis"`` ->
+    ``art_269_bis``, ``"64abis"`` -> ``art_64_a_bis`` (checked on the
+    rendered Fedlex pages: the suffixes are separate id segments).
+    """
+    cleaned = article.strip().lower()
+    match = _ANCHOR_RE.fullmatch(cleaned)
+    if match is None:
+        return f"art_{cleaned}"
+    parts = [part.lower() for part in match.groups() if part]
+    if parts[-1] == "nonies":
+        parts[-1] = "novies"
+    return "art_" + "_".join(parts)
 
 
 def rsge_url(code: str) -> str | None:

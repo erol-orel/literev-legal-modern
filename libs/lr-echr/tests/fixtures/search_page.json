@@ -1,0 +1,174 @@
+{
+  "resultcount": 8,
+  "results": [
+    {
+      "columns": {
+        "conclusion": "Violation de l'article 3 - Interdiction de la torture (Article 3 - Traitement dégradant;Traitement inhumain) (Volet matériel);Violation de l'article 3 - Interdiction de la torture (Article 3 - Enquête effective) (Volet procédural)",
+        "doctype": "HFJUD",
+        "ecli": "ECLI:CE:ECHR:2026:1112JUD004500822",
+        "importance": "4",
+        "doctypebranch": "COMMITTEE",
+        "article": "3",
+        "decisiondate": "",
+        "isplaceholder": "True",
+        "judgementdate": "12/11/2026 00:00:00",
+        "kpdate": "2026-11-12T00:00:00",
+        "separateopinion": "FALSE",
+        "itemid": "001-253732",
+        "docname": "AFFAIRE ROUX c. SUISSE",
+        "respondent": "CHE",
+        "languageisocode": "FRE",
+        "documentcollectionid2": "CASELAW;JUDGMENTS;COMMITTEE;FRA;FRE",
+        "appno": "45008/22"
+      }
+    },
+    {
+      "columns": {
+        "respondent": "CHE",
+        "ecli": "ECLI:CE:ECHR:2026:1112JUD004500822",
+        "article": "3",
+        "doctype": "HEJUD",
+        "conclusion": "Violation of Article 3 - Prohibition of torture (Article 3 - Degrading treatment;Inhuman treatment) (Substantive aspect);Violation of Article 3 - Prohibition of torture (Article 3 - Effective investigation) (Procedural aspect)",
+        "decisiondate": "",
+        "judgementdate": "12/11/2026 00:00:00",
+        "documentcollectionid2": "CASELAW;JUDGMENTS;COMMITTEE;ENG",
+        "appno": "45008/22",
+        "importance": "4",
+        "kpdate": "2026-11-12T00:00:00",
+        "docname": "CASE OF ROUX v. SWITZERLAND",
+        "languageisocode": "ENG",
+        "doctypebranch": "COMMITTEE",
+        "itemid": "001-253455",
+        "separateopinion": "FALSE",
+        "isplaceholder": "False"
+      }
+    },
+    {
+      "columns": {
+        "documentcollectionid2": "CASELAW;JUDGMENTS;CHAMBER;ENG",
+        "decisiondate": "",
+        "isplaceholder": "False",
+        "importance": "3",
+        "ecli": "ECLI:CE:ECHR:2026:1105JUD003820419",
+        "conclusion": "Remainder inadmissible (Art. 35) Admissibility criteria;(Art. 35-3-a) Ratione materiae;Violation of Article 11 - Freedom of assembly and association (Article 11 - Positive obligations;Article 11-1 - Freedom of association;Freedom of peaceful assembly);Violation of Article 11 - Freedom of assembly and association (Article 11-1 - Freedom of association;Freedom of peaceful assembly);Non-pecuniary damage - award (Article 41 - Non-pecuniary damage;Just satisfaction)",
+        "doctypebranch": "CHAMBER",
+        "kpdate": "2026-11-05T00:00:00",
+        "languageisocode": "ENG",
+        "doctype": "HEJUD",
+        "article": "35;35-3-a;11;11-1;11-2;41",
+        "judgementdate": "05/11/2026 00:00:00",
+        "docname": "CASE OF ALONSO RADESCA AND OTHERS v. SWITZERLAND",
+        "separateopinion": "FALSE",
+        "itemid": "001-253228",
+        "appno": "38204/19;30379/21;30786/21",
+        "respondent": "CHE"
+      }
+    },
+    {
+      "columns": {
+        "separateopinion": "FALSE",
+        "itemid": "001-231077",
+        "kpdate": "2024-02-20T00:00:00",
+        "respondent": "CHE",
+        "languageisocode": "FRE",
+        "importance": "4",
+        "documentcollectionid2": "CASELAW;JUDGMENTS;CHAMBER;FRA;FRE",
+        "docname": "AFFAIRE I.L. c. SUISSE (N° 2)",
+        "ecli": "ECLI:CE:ECHR:2024:0220JUD003660916",
+        "doctypebranch": "CHAMBER",
+        "judgementdate": "20/02/2024 00:00:00",
+        "decisiondate": "",
+        "doctype": "HFJUD",
+        "article": "3;5;5-1;5-1-e;5-4",
+        "isplaceholder": "False",
+        "conclusion": "Violation de l'article 3 - Interdiction de la torture (Article 3 - Traitement dégradant;Traitement inhumain) (Volet matériel);Violation de l'article 5 - Droit à la liberté et à la sûreté (Article 5-1 - Privation de liberté;Arrestation ou détention régulières;Article 5-1-e - Aliéné);Violation de l'article 5 - Droit à la liberté et à la sûreté (Article 5-4 - Contrôle à bref délai)",
+        "appno": "36609/16"
+      }
+    },
+    {
+      "columns": {
+        "conclusion": "Irrecevable",
+        "appno": "16730/15",
+        "languageisocode": "FRE",
+        "itemid": "001-177720",
+        "importance": "4",
+        "judgementdate": "",
+        "docname": "CLAVIEN c. SUISSE",
+        "ecli": "ECLI:CE:ECHR:2017:0912DEC001673015",
+        "isplaceholder": "False",
+        "decisiondate": "12/09/2017 00:00:00",
+        "doctype": "HFDEC",
+        "separateopinion": "",
+        "respondent": "CHE",
+        "kpdate": "2017-09-12T00:00:00",
+        "documentcollectionid2": "CASELAW;DECISIONS;ADMISSIBILITY;FRA;FRE",
+        "doctypebranch": "ADMISSIBILITY",
+        "article": "6;6-1;35"
+      }
+    },
+    {
+      "columns": {
+        "appno": "41615/07",
+        "respondent": "CHE",
+        "languageisocode": "ENG",
+        "kpdate": "2010-07-06T00:00:00",
+        "docname": "CASE OF NEULINGER AND SHURUK v. SWITZERLAND",
+        "separateopinion": "TRUE",
+        "judgementdate": "06/07/2010 00:00:00",
+        "doctypebranch": "GRANDCHAMBER",
+        "conclusion": "Violation of Art. 8 (in case of enforcement of the Federal Court's judgment)",
+        "documentcollectionid2": "CASELAW;JUDGMENTS;GRANDCHAMBER;ENG",
+        "importance": "1",
+        "isplaceholder": "False",
+        "itemid": "001-99817",
+        "article": "8;8-1;8-2;41",
+        "ecli": "ECLI:CE:ECHR:2010:0706JUD004161507",
+        "decisiondate": "",
+        "doctype": "HEJUD"
+      }
+    },
+    {
+      "columns": {
+        "appno": "12425/86",
+        "respondent": "CHE",
+        "languageisocode": "FRE",
+        "kpdate": "1990-04-02T00:00:00",
+        "docname": "P.S. contre la SUISSE",
+        "separateopinion": "",
+        "judgementdate": "",
+        "doctypebranch": "DECCOMMISSION",
+        "conclusion": "Recevable",
+        "documentcollectionid2": "CASELAW;DECISIONS;DECCOMMISSION;FRA;FRE",
+        "importance": "4",
+        "isplaceholder": "False",
+        "itemid": "001-24341",
+        "article": "6;6-1;57",
+        "ecli": "ECLI:CE:ECHR:1990:0402DEC001242586",
+        "decisiondate": "02/04/1990 00:00:00",
+        "doctype": "HFDEC"
+      }
+    },
+    {
+      "columns": {
+        "appno": "26382/95",
+        "respondent": "CHE",
+        "languageisocode": "FRE",
+        "kpdate": "1997-12-03T00:00:00",
+        "docname": "K. W. c. SUISSE",
+        "separateopinion": "",
+        "judgementdate": "",
+        "doctypebranch": "DECCOMMISSION",
+        "conclusion": "Irrecevable",
+        "documentcollectionid2": "CASELAW;DECISIONS;DECCOMMISSION;FRA;FRE",
+        "importance": "4",
+        "isplaceholder": "False",
+        "itemid": "001-87911",
+        "article": "5;5-1;5-5;13;41;46;46-2",
+        "ecli": "ECLI:CE:ECHR:1997:1203DEC002638295",
+        "decisiondate": "03/12/1997 00:00:00",
+        "doctype": "HFDEC"
+      }
+    }
+  ],
+  "message": null
+}

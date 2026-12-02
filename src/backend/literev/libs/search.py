@@ -1,68 +1,41 @@
 from __future__ import annotations
 
 import datetime
+import logging
 
 from typing import Any, Sequence, TypedDict
 
+from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.utils import timezone
 
+from literev.libs.collectors import search_client
 from literev.libs.parsing import process_search_query
-from literev.libs.utils import get_number_documents
+from literev.libs.sources import SOURCES
+from literev.libs.utils import (
+    get_number_documents,
+    get_number_unsupported_language_documents,
+)
 from literev.models import Project
 
-SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = (
-    ("chambre_administrative", "Chambre Administrative"),
-    ("chambre_penale", "Chambre Penale"),
-    ("chambre_civile", "Chambre Civile"),
-    # Swiss federal courts, populated via `manage.py import_entscheidsuche`.
-    ("bundesgericht", "Tribunal fédéral (Bundesgericht)"),
-    ("atf", "Tribunal fédéral — arrêts principaux (ATF)"),
-    ("bundesverwaltungsgericht", "Tribunal administratif fédéral"),
-    ("bundesstrafgericht", "Tribunal pénal fédéral"),
-    ("bundespatentgericht", "Tribunal fédéral des brevets"),
-    # Cantonal courts (Romandie / bilingual), keyed by the lower-cased
-    # entscheidsuche `hierarchy[1]` code and imported the same way. See
-    # `entscheidsuche.CANTONAL_SPIDERS` for the spider -> source-key mapping.
-    ("vd_tc", "Vaud — Tribunal cantonal"),
-    ("fr_tc", "Fribourg — Tribunal cantonal"),
-    ("ne_tc", "Neuchâtel — Tribunal cantonal"),
-    ("ju_tc", "Jura — Tribunal cantonal"),
-    ("vs_tc", "Valais — Tribunal cantonal"),
-    ("vs_bzg", "Valais — Tribunaux de district"),
-    ("ge_tapi", "Genève — Tribunal administratif de première instance"),
-    ("ge_tp", "Genève — Tribunal pénal"),
-    ("be_vg", "Berne — Tribunal administratif"),
+SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = tuple(
+    (source.key, source.label) for source in SOURCES
 )
 SEARCH_SOURCE_VALUES = {value for value, _label in SEARCH_SOURCE_OPTIONS}
 
 # Sources eligible for the section-based ``CustomRagAnswersGenerator``, whose
 # per-source Chroma collection carries ``section`` metadata (Majeure /
 # Mineure-Faits / Mineure-Subsommation / Conclusion). The Geneva chambers
-# always ship section embeddings; the federal sources join transparently once
-# their section embeddings are built and otherwise fall back to the generic RAG
+# always ship section embeddings; other sources join transparently once their
+# section embeddings are built and otherwise fall back to the generic RAG
 # manager (see ``literev.libs.chroma_utils.has_section_collection``).
-SECTION_SOURCES = {
-    "chambre_administrative",
-    "chambre_penale",
-    "chambre_civile",
-    "bundesgericht",
-    "atf",
-    "bundesverwaltungsgericht",
-    "bundesstrafgericht",
-    "bundespatentgericht",
-    # Cantonal courts — eligible for section RAG once their section embeddings
-    # are built; until then they use the generic RAG manager (graceful
-    # fallback), so they are searchable immediately after import.
-    "vd_tc",
-    "fr_tc",
-    "ne_tc",
-    "ju_tc",
-    "vs_tc",
-    "vs_bzg",
-    "ge_tapi",
-    "ge_tp",
-    "be_vg",
+SECTION_SOURCES = {source.key for source in SOURCES if source.section_rag}
+# Sources that also publish in English, which the project pipeline discards
+# (the ECHR); the preview counts those documents so clustering is not
+# promised on documents that will be dropped.
+ENGLISH_SOURCES = {
+    source.key for source in SOURCES if source.level == "international"
 }
 
 
@@ -83,16 +56,92 @@ class SearchPreview(TypedDict):
     range_begin_date: str
     range_end_date: str
     total_documents: int
+    unsupported_language_documents: int
     clustering_min_documents: int
     can_cluster: bool
     can_continue: bool
 
 
-def get_search_source_options() -> list[dict[str, str]]:
-    """Return the supported jurisprudence source options."""
+class SourceOption(TypedDict):
+    value: str
+    label: str
+    level: str
+    canton: str
+    available: bool
+
+
+AVAILABILITY_CACHE_KEY = "literev:search:es-index-names"
+# Seconds the index list is cached, and how long an unreachable
+# Elasticsearch is remembered before it is asked again.
+AVAILABILITY_TTL = 300
+AVAILABILITY_FAILURE_TTL = 30
+# The probe runs while a page renders: give up quickly when Elasticsearch is
+# down (the failure is then cached for AVAILABILITY_FAILURE_TTL).
+AVAILABILITY_TIMEOUT_S = 0.5
+
+
+def available_index_names() -> set[str] | None:
+    """Names of the Elasticsearch indexes and aliases that exist.
+
+    Cached for :data:`AVAILABILITY_TTL` seconds. Returns ``None`` when
+    Elasticsearch cannot be asked (fail-open: callers then treat every
+    source as available).
+    """
+    cached = cache.get(AVAILABILITY_CACHE_KEY)
+    if isinstance(cached, dict):
+        names = cached.get("names")
+        return set(names) if names is not None else None
+    try:
+        from elasticsearch import Elasticsearch
+
+        client = Elasticsearch(
+            [str(getattr(settings, "ES_HOST_URL", "") or "")],
+            basic_auth=(
+                str(getattr(settings, "ES_USERNAME", "") or ""),
+                str(getattr(settings, "ES_PASSWORD", "") or ""),
+            ),
+            verify_certs=bool(getattr(settings, "ES_SSL_CERTS", False)),
+            request_timeout=AVAILABILITY_TIMEOUT_S,
+            max_retries=0,
+        )
+        response = client.indices.get_alias(index="*")
+    except Exception as error:
+        logging.warning("Source availability unknown: %s", error)
+        cache.set(
+            AVAILABILITY_CACHE_KEY, {"names": None}, AVAILABILITY_FAILURE_TTL
+        )
+        return None
+    found: set[str] = set()
+    for index, info in dict(response).items():
+        found.add(index)
+        found.update((info or {}).get("aliases", {}) or {})
+    cache.set(
+        AVAILABILITY_CACHE_KEY, {"names": sorted(found)}, AVAILABILITY_TTL
+    )
+    return found
+
+
+def get_search_source_options(
+    check_availability: bool = True,
+) -> list[SourceOption]:
+    """Return the supported jurisprudence source options.
+
+    Each option carries the court ``level`` and ``canton`` so the UI can group
+    the list, and ``available``: whether the source's index (or alias)
+    exists in this deployment's Elasticsearch. When Elasticsearch cannot be
+    asked, or ``check_availability`` is off (pages that do not search), every
+    source is reported available without asking.
+    """
+    existing = available_index_names() if check_availability else None
     return [
-        {"value": value, "label": label}
-        for value, label in SEARCH_SOURCE_OPTIONS
+        {
+            "value": source.key,
+            "label": source.label,
+            "level": source.level,
+            "canton": source.canton,
+            "available": existing is None or source.key in existing,
+        }
+        for source in SOURCES
     ]
 
 
@@ -170,14 +219,22 @@ def build_search_payload(data: dict[str, Any]) -> SearchPayload:
     }
 
 
-def count_search_documents(payload: SearchPayload) -> int:
-    """Count the total number of matching documents for the payload."""
+def count_search_documents(
+    payload: SearchPayload, client: Any | None = None
+) -> int:
+    """Count the total number of matching documents for the payload.
+
+    All the counts share ``client`` (a new one when not given) instead of
+    opening one connection pool per selected source.
+    """
+    client = client if client is not None else search_client()
     return sum(
         get_number_documents(
             index_name,
             payload["query"],
             payload["range_begin_date"],
             payload["range_end_date"],
+            client=client,
         )
         for index_name in payload["selected_indices"]
     )
@@ -188,7 +245,19 @@ def build_search_preview(
     clustering_min_documents: int,
 ) -> SearchPreview:
     """Build the preview payload returned by the search preview API."""
-    total_documents = count_search_documents(payload)
+    client = search_client()
+    total_documents = count_search_documents(payload, client)
+    unsupported_language_documents = sum(
+        get_number_unsupported_language_documents(
+            index_name,
+            payload["query"],
+            payload["range_begin_date"],
+            payload["range_end_date"],
+            client=client,
+        )
+        for index_name in payload["selected_indices"]
+        if index_name in ENGLISH_SOURCES
+    )
 
     return {
         "project_name": payload["project_name"],
@@ -198,8 +267,10 @@ def build_search_preview(
         "range_begin_date": payload["range_begin_date"].isoformat(),
         "range_end_date": payload["range_end_date"].isoformat(),
         "total_documents": total_documents,
+        "unsupported_language_documents": unsupported_language_documents,
         "clustering_min_documents": clustering_min_documents,
-        "can_cluster": total_documents >= clustering_min_documents,
+        "can_cluster": total_documents - unsupported_language_documents
+        >= clustering_min_documents,
         "can_continue": total_documents > 0,
     }
 

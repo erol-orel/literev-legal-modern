@@ -26,7 +26,7 @@ def test_build_standards_refs_links_federal_cantonal_and_plain() -> None:
     assert by_token["Cst.29.al2"]["url"] == (
         "https://www.fedlex.admin.ch/eli/cc/1999/404/fr#art_29"
     )
-    assert by_token["CO.336c.al1.letb"]["url"] == f"{FEDLEX_CO}#art_336c"
+    assert by_token["CO.336c.al1.letb"]["url"] == f"{FEDLEX_CO}#art_336_c"
     assert by_token["CO.336c.al1.letb"]["label"] == "CO art. 336c al. 1 let. b"
     # Geneva cantonal code resolves to its rsGE act page.
     assert by_token["LPAC.20"]["url"] == (
@@ -42,6 +42,27 @@ def test_build_standards_refs_empty() -> None:
     assert _build_standards_refs("   ;  ;") == []
 
 
+def test_build_standards_refs_keeps_written_citations() -> None:
+    # ECHR documents store written citations, not compact tokens: they must
+    # not be split on dots into "art".
+    refs = _build_standards_refs(
+        "art. 3 CEDH; art. 5 § 1 let. e CEDH; Art. 1 of Protocol No. 1 "
+        "to the ECHR; art. 336c al. 1 let. b CO"
+    )
+    assert [r["label"] for r in refs] == [
+        "art. 3 CEDH",
+        "art. 5 § 1 let. e CEDH",
+        "Art. 1 of Protocol No. 1 to the ECHR",
+        "art. 336c al. 1 let. b CO",
+    ]
+    assert [r["url"] for r in refs] == [
+        None,
+        None,
+        None,
+        f"{FEDLEX_CO}#art_336_c",
+    ]
+
+
 def test_enrich_law_articles_adds_url_for_federal_citation() -> None:
     rows = [
         {
@@ -54,7 +75,7 @@ def test_enrich_law_articles_adds_url_for_federal_citation() -> None:
     ]
     enriched = _enrich_law_articles(rows)
 
-    assert enriched[0]["article_url"] == f"{FEDLEX_CO}#art_336c"
+    assert enriched[0]["article_url"] == f"{FEDLEX_CO}#art_336_c"
     # Geneva cantonal citation resolves to its rsGE act page.
     assert enriched[1]["article_url"] == (
         "https://silgeneve.ch/legis/data/rsg_b5_05.htm"

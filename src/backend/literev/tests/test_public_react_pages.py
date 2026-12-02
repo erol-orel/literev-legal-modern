@@ -117,7 +117,7 @@ class PublicReactPageRouteTests(SimpleTestCase):
             self.assertIs(match.func.view_class, PublicFrontendView)
 
     def test_home_route_uses_authenticated_redirect_entry_view(self) -> None:
-        """The home route should redirect authenticated users to search."""
+        """The home route should redirect authenticated users to research."""
         match = resolve(reverse("home"))
 
         self.assertIs(match.func, home_frontend_app)
@@ -141,14 +141,28 @@ class PublicReactPageRouteTests(SimpleTestCase):
         self.assertContains(response, "/static/css/main.test.css")
         self.assertContains(response, "/static/js/main.test.js")
 
-    def test_authenticated_home_route_redirects_to_search(self) -> None:
-        """Authenticated direct visits to home should land in search."""
+    def test_frontend_entry_is_loaded_as_an_es_module(self) -> None:
+        """Vite builds an ES module whose entry exports what the lazy route
+        chunks import; a classic ``<script>`` stops at the first ``export``
+        and leaves every React page blank."""
+        with override_settings(
+            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+        ):
+            response = self.client.get(reverse("home"))
+
+        self.assertRegex(
+            response.content.decode(),
+            r'<script type="module"\s+src="/static/js/main\.test\.js">',
+        )
+
+    def test_authenticated_home_route_redirects_to_research(self) -> None:
+        """Authenticated direct visits to home should land in research."""
         request = RequestFactory().get(reverse("home"))
         request.user = type("User", (), {"is_authenticated": True})()
         response = home_frontend_app(request)
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], reverse("search"))
+        self.assertEqual(response["Location"], reverse("research"))
 
     def test_frontend_context_consumes_django_messages(self) -> None:
         """React-owned pages should consume Django messages exactly once."""
@@ -202,3 +216,28 @@ class PublicReactPageRouteTests(SimpleTestCase):
         self.assertTemplateUsed(response, "generic.html")
         self.assertFalse(response.context["frontend_bundle_available"])
         self.assertContains(response, "makim reactjs.build")
+        # The fallback notice is plain Bootstrap markup.
+        self.assertContains(response, "/static/css/bootstrap.min.css")
+
+    def test_react_shell_loads_only_the_frontend_stylesheet(self) -> None:
+        """Legacy sheets must not override the Tailwind classes in the SPA.
+
+        Bootstrap's `!important` utilities (`.px-3`, `.bg-primary`, …) share
+        their names with Tailwind's and won over them; the server-rendered
+        allauth pages keep Bootstrap through their own base templates.
+        """
+        with override_settings(
+            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+        ):
+            response = self.client.get(reverse("team"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "/static/css/main.test.css")
+        for legacy_sheet in [
+            "/static/css/bootstrap.min.css",
+            "/static/css/main.css",
+            "/static/css/fontawesome.min.css",
+            "/static/css/brands.min.css",
+            "/static/css/solid.min.css",
+        ]:
+            self.assertNotContains(response, legacy_sheet)

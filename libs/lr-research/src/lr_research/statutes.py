@@ -1,0 +1,312 @@
+"""Statutes stage: resolve the planner's references and search per issue."""
+
+from __future__ import annotations
+
+import logging
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from lr_contracts.research import StatuteArticle, StatutePort
+
+from .i18n import SWISS_LANGUAGES, t
+from .model import Plan, PlannedIssue, StatuteEntry
+from .references import (
+    ArticleReference,
+    act_variants,
+    format_label,
+    is_fully_parsed,
+    parse_references,
+)
+
+logger = logging.getLogger(__name__)
+
+MAX_STATUTES = 28
+SEARCH_RESULTS_PER_ISSUE = 2
+STATUTE_SEARCH_SIZE = 5
+
+
+@dataclass(slots=True)
+class StatuteResult:
+    """Outcome of the statutes stage."""
+
+    entries: list[StatuteEntry]
+    considered: int
+    warnings: list[str] = field(default_factory=list)
+
+
+def statute_languages(memo_language: str, languages: list[str]) -> list[str]:
+    """Return the languages to fetch statutes in, best first."""
+    ordered = [memo_language, *languages, *SWISS_LANGUAGES]
+    result: list[str] = []
+    for lang in ordered:
+        if lang in SWISS_LANGUAGES and lang not in result:
+            result.append(lang)
+    return result
+
+
+class _Lookup:
+    """Statute port calls with a per-run cache and failure tracking."""
+
+    def __init__(self, port: StatutePort, languages: list[str]) -> None:
+        self.port = port
+        self.languages = languages
+        self.cache: dict[tuple[str, str, str], StatuteArticle | None] = {}
+        self.failures = 0
+
+    def get(self, reference: ArticleReference) -> StatuteArticle | None:
+        # The statute port falls back across languages itself; only the
+        # spelling of the act varies here.
+        lang = self.languages[0]
+        for act in act_variants(reference):
+            key = (act, reference.article, lang)
+            if key not in self.cache:
+                try:
+                    self.cache[key] = self.port.get(
+                        act, reference.article, lang=lang
+                    )
+                except Exception:
+                    logger.exception("Statute lookup failed: %s", key)
+                    self.failures += 1
+                    self.cache[key] = None
+            found = self.cache[key]
+            if found is not None:
+                return found
+        return None
+
+    def search(self, query: str, lang: str) -> list[StatuteArticle]:
+        try:
+            return list(
+                self.port.search(query, lang=lang, size=STATUTE_SEARCH_SIZE)
+            )
+        except Exception:
+            logger.exception("Statute search failed: %r", query)
+            self.failures += 1
+            return []
+
+
+def _key(article: StatuteArticle) -> tuple[str, str]:
+    return (article.sr or article.act_abbr, article.article.strip().lower())
+
+
+def check_subdivision(
+    article: StatuteArticle, paragraph: str, letter: str
+) -> tuple[str, str, bool]:
+    """Keep only the paragraph and letter the article really has.
+
+    Parameters
+    ----------
+    article
+        The article as stored.
+    paragraph, letter
+        The subdivision the reference names.
+
+    Returns
+    -------
+    tuple[str, str, bool]
+        The subdivision to keep and whether part of it was dropped. When the
+        article carries no structured paragraphs nothing can be checked and
+        the reference is kept as written.
+    """
+    if not article.paragraphs or not (paragraph or letter):
+        return paragraph, letter, False
+    paragraphs = {p.number.strip().lower(): p for p in article.paragraphs}
+    if paragraph:
+        found = paragraphs.get(paragraph)
+        if found is None:
+            return "", "", True
+        letters = {
+            code.strip().lower().rstrip(".") for code, _ in found.letters
+        }
+        if letter and letter not in letters:
+            return paragraph, "", True
+        return paragraph, letter, False
+    letters = {
+        code.strip().lower().rstrip(".")
+        for p in article.paragraphs
+        for code, _ in p.letters
+    }
+    if letter not in letters:
+        return "", "", True
+    return "", letter, False
+
+
+def _issue_query(issue: PlannedIssue, lang: str) -> str:
+    queries = issue.queries.get(lang) or []
+    return queries[0] if queries else issue.question
+
+
+def resolve_statutes(
+    plan: Plan,
+    port: StatutePort,
+    *,
+    languages: list[str],
+    on_step: Callable[[int, int], None],
+) -> StatuteResult:
+    """Run the statutes stage.
+
+    Every reference the planner gave is parsed and fetched (memo language
+    first); each issue is then searched for up to
+    ``SEARCH_RESULTS_PER_ISSUE`` further articles of the acts the planner's
+    references belong to (any act when none was found): a keyword match in
+    an unrelated act (road traffic, unemployment insurance for a detention
+    claim) is noise. Articles are deduplicated by ``(sr, article)``, ordered
+    planner references first, and numbered ``L1``….
+
+    Parameters
+    ----------
+    plan
+        The research plan.
+    port
+        Statute port.
+    languages
+        Swiss query languages of the run.
+    on_step
+        Called with ``(done, total)`` after each lookup.
+
+    Returns
+    -------
+    StatuteResult
+        Numbered entries, the number of distinct articles retrieved, and
+        warnings in the memo language.
+    """
+    language = plan.language
+    lookup = _Lookup(port, statute_languages(language, languages))
+    entries: dict[tuple[str, str], StatuteEntry] = {}
+    warnings: list[str] = []
+    total = sum(len(issue.bases) for issue in plan.issues) + len(plan.issues)
+    done = 0
+
+    def warn(message: str) -> None:
+        if message not in warnings:
+            warnings.append(message)
+
+    for issue in plan.issues:
+        for basis in issue.bases:
+            references = parse_references(basis.reference)
+            if not references:
+                warn(
+                    t(
+                        "warn.reference_unparsed",
+                        language,
+                        reference=basis.reference,
+                    )
+                )
+            elif not is_fully_parsed(basis.reference):
+                warn(
+                    t(
+                        "warn.reference_partial",
+                        language,
+                        reference=basis.reference,
+                    )
+                )
+            for reference in references:
+                article = lookup.get(reference)
+                if article is None:
+                    warn(
+                        t(
+                            "warn.statute_not_found",
+                            language,
+                            reference=basis.reference,
+                        )
+                    )
+                    continue
+                paragraph, letter, dropped = check_subdivision(
+                    article, reference.paragraph, reference.letter
+                )
+                if dropped:
+                    warn(
+                        t(
+                            "warn.subdivision_not_found",
+                            language,
+                            reference=basis.reference,
+                            label=format_label(article, paragraph, letter),
+                        )
+                    )
+                _add(entries, article, paragraph, letter, basis.why, issue.id)
+            done += 1
+            on_step(done, total)
+
+    search_language = lookup.languages[0]
+    planned_acts = {entry.article.sr for entry in entries.values()}
+    for issue in plan.issues:
+        added = 0
+        query = _issue_query(issue, search_language)
+        for article in lookup.search(query, search_language):
+            key = _key(article)
+            if planned_acts and article.sr not in planned_acts:
+                continue
+            if key in entries:
+                # A keyword hit is too weak to tie a provision the planner
+                # chose for another issue to this one.
+                continue
+            if added >= SEARCH_RESULTS_PER_ISSUE:
+                break
+            entries[key] = StatuteEntry(
+                article=article,
+                paragraph="",
+                letter="",
+                relevance=t(
+                    "statute.found_by_search", language, issue=issue.id
+                ),
+                issues=[issue.id],
+                from_plan=False,
+            )
+            added += 1
+        done += 1
+        on_step(done, total)
+
+    if lookup.failures:
+        warn(t("warn.statutes_unavailable", language))
+    ordered = sorted(entries.values(), key=lambda e: not e.from_plan)
+    kept = ordered[:MAX_STATUTES]
+    if len(ordered) > len(kept):
+        warn(
+            t(
+                "warn.statutes_truncated",
+                language,
+                kept=len(kept),
+                total=len(ordered),
+            )
+        )
+    for number, entry in enumerate(kept, start=1):
+        entry.id = f"L{number}"
+    return StatuteResult(
+        entries=kept, considered=len(entries), warnings=warnings
+    )
+
+
+def _add(
+    entries: dict[tuple[str, str], StatuteEntry],
+    article: StatuteArticle,
+    paragraph: str,
+    letter: str,
+    why: str,
+    issue_id: str,
+) -> None:
+    key = _key(article)
+    entry = entries.get(key)
+    if entry is None:
+        entries[key] = StatuteEntry(
+            article=article,
+            paragraph=paragraph,
+            letter=letter,
+            relevance=why,
+            issues=[issue_id],
+            from_plan=True,
+        )
+        return
+    if not entry.from_plan:
+        entry.from_plan = True
+        entry.relevance = why
+        entry.paragraph, entry.letter = paragraph, letter
+    elif (entry.paragraph, entry.letter) != (paragraph, letter):
+        # Two subdivisions of one article: cite what they have in common.
+        if entry.paragraph != paragraph:
+            entry.paragraph, entry.letter = "", ""
+        else:
+            entry.letter = ""
+    if why and why not in entry.relevance:
+        entry.relevance = f"{entry.relevance} {why}".strip()[:800]
+    if issue_id not in entry.issues:
+        entry.issues.append(issue_id)

@@ -1,42 +1,159 @@
 # Django Service
 
-The Django service is the application-facing layer of `literev-legal`. It owns HTTP handling, persistence, Celery integration, and all settings-backed wiring.
+The Django service is the application-facing layer of `literev-legal`. It owns
+HTTP handling, persistence, Celery integration, and all settings-backed wiring.
 
 ## Responsibilities
 
 Keep these concerns in `src/backend/`:
 
 - Django models, ORM queries, migrations, and admin integration.
-- Thin template views, the generic frontend entry view, and Django REST Framework endpoints.
+- Thin template views, the generic frontend entry view, and Django REST
+  Framework endpoints.
 - Celery tasks and workflow orchestration.
 - Settings access and environment-backed configuration.
-- App-only adapters that translate between Django models and framework-free contracts.
+- App-only adapters that translate between Django models and framework-free
+  contracts.
 
-The `src/frontend/` folder now powers the React-owned public routes plus the authenticated `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/` pages through a minimal Django generic template (`generic.html`) and React Router. Shared layout chrome and navbar behavior for those migrated routes now live in React, while Django/allauth pages remain server-rendered. The old workflow templates have been retired from `src/backend/literev/templates/`.
+The `src/frontend/` folder now powers the React-owned public routes plus the authenticated `/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/` (research assistant and case-law viewer, see [legal-research](../legal-research.md)), `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/` pages through a minimal Django generic template (`generic.html`) and React Router. Signed-in users land on `/research/`: `LOGIN_REDIRECT_URL` points there and the home route redirects authenticated visitors to it. Shared layout chrome and navbar behavior for those migrated routes now live in React, while Django/allauth pages remain server-rendered. `generic.html` loads only the Vite stylesheet: the legacy Bootstrap build (whose `!important` utilities share their names with Tailwind's) and `static/css/main.css` stay with the server-rendered allauth templates (`account/base.html`, `registration/base.html`), and `generic.html` links Bootstrap only for its missing-bundle notice. The LiteRev gold of the old Bootstrap theme lives on as the Tailwind `primary` tokens in `src/frontend/src/index.css`. The old workflow templates have been retired from `src/backend/literev/templates/`.
 
 ## App-Layer Structure
 
 ```text
 src/backend/literev/
-  libs/          app-local Django-aware helper modules (for example `libs/search.py`, `libs/project_listing.py`, `libs/project_overview.py`, `libs/table_selection.py`)
-  api/           DRF endpoints and serializers (for example `api/search.py`, `api/project_lists.py`, `api/project_overview.py`, `api/table_selection.py`)
+  libs/          app-local Django-aware helper modules (for example `libs/search.py`, `libs/project_listing.py`, `libs/project_overview.py`, `libs/table_selection.py`, `libs/research/`)
+  api/           DRF endpoints and serializers (for example `api/search.py`, `api/project_lists.py`, `api/project_overview.py`, `api/table_selection.py`, `api/research.py`)
   templatetags/  Django template tags for frontend asset resolution
   views_public.py generic frontend shell entry views
   tasks.py       Celery tasks
 ```
 
-The reusable logic lives in standalone folders under repo-root `libs/`, while Django-specific helper modules stay under `src/backend/literev/libs/`. Django entrypoints rely on the installed environment to resolve those libraries, rather than mutating `sys.path` at startup. Frontend asset resolution now happens through `literev.templatetags.frontend`, `views_public.py` only provides minimal bootstrap context for the React app, and Django still enforces the primary login boundary through `AuthenticatedFrontendView` while the React router mirrors that boundary for in-app navigation. The search workflow exposes dedicated DRF endpoints under `/api/project/search/`, the running/historical workflow exposes dedicated DRF endpoints under `/api/project/running/`, `/api/project/historical/`, and `/api/project/projects/<id>/`, the project overview/refinement workflow exposes dedicated DRF endpoints under `/api/project/projects/<id>/overview/`, `/filters/preview/`, `/refinements/`, `/clusters/<cluster_id>/summary/`, and `/ask-top-docs/`, the table-selection workspace exposes dedicated DRF endpoints under `/api/project/tableselect/<project_id>/<refinement_id>/...` for state loading, iteration changes, selection persistence, bulk actions, export, and RAG hand-off, and the RAG workspace uses `/api/project/rag/<project_id>/context/`, `/api/project-rags-by-project/<project_id>/`, and `/api/project-documents-rag/?project_rag=<id>` for status and answers. The document content pages now consume `/api/project/documents/<id>/` and `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted document text.
+The reusable logic lives in standalone folders under repo-root `libs/`, while
+Django-specific helper modules stay under `src/backend/literev/libs/`. Django
+entrypoints rely on the installed environment to resolve those libraries, rather
+than mutating `sys.path` at startup. Frontend asset resolution now happens
+through `literev.templatetags.frontend`, `views_public.py` only provides minimal
+bootstrap context for the React app, and Django still enforces the primary login
+boundary through `AuthenticatedFrontendView` while the React router mirrors that
+boundary for in-app navigation. The search workflow exposes dedicated DRF
+endpoints under `/api/project/search/`, the running/historical workflow exposes
+dedicated DRF endpoints under `/api/project/running/`,
+`/api/project/historical/`, and `/api/project/projects/<id>/`, the project
+overview/refinement workflow exposes dedicated DRF endpoints under
+`/api/project/projects/<id>/overview/`, `/filters/preview/`, `/refinements/`,
+`/clusters/<cluster_id>/summary/`, and `/ask-top-docs/`, the table-selection
+workspace exposes dedicated DRF endpoints under
+`/api/project/tableselect/<project_id>/<refinement_id>/...` for state loading,
+iteration changes, selection persistence, bulk actions, export, and RAG
+hand-off, and the RAG workspace uses `/api/project/rag/<project_id>/context/`,
+`/api/project-rags-by-project/<project_id>/`, and
+`/api/project-documents-rag/?project_rag=<id>` for status and answers. The
+document content pages now consume `/api/project/documents/<id>/` and
+`/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
+document text.
+
+## Legal Research Assistant
+
+The research assistant ([legal-research.md](../legal-research.md)) is wired
+into Django by:
+
+- `models.LegalResearch`: one research job per row (`user`, `question`,
+  `title`, `parent` for follow-ups, `status` pending/running/completed/failed,
+  `stage`, `progress`, `message`, `error`, `options` with the requested
+  `sources` and `languages`, `result` with the memo JSON, `created_at`,
+  `updated_at`), newest first, indexed on `(user, created_at)`.
+- `api/research.py`: the REST endpoints (thin views).
+- `libs/research/`: everything else. `case_law.py` implements
+  `CaseLawSearchPort` over the per-source indexes and the decision lookup,
+  `llm.py` implements `LLMPort` (OpenAI JSON mode or Hactar), `statutes.py`
+  builds the `StatutePort` over `FEDLEX_INDEX`, `runner.py` is the body of the
+  `run_legal_research` Celery task, `service.py` validates, creates, lists and
+  deletes research, and `report.py` renders the Word memo.
+
+| Method | Path                                                 | Behaviour                                                                                                                       |
+| ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/project/research/`                             | `201` with the research object (`pending`) and queues the job; `400` on validation errors; `429` above the per-user limit       |
+| GET    | `/api/project/research/`                             | the user's research summaries, newest first                                                                                     |
+| GET    | `/api/project/research/<id>/`                        | the research object                                                                                                             |
+| DELETE | `/api/project/research/<id>/`                        | `204`; a running job stops at its next progress update                                                                          |
+| GET    | `/api/project/research/<id>/report.docx/`            | the memo as a Word file; `409` until the research is completed                                                                  |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata and full text); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+
+Rules the endpoints enforce:
+
+- A research is visible to its creator only; another user's research answers
+  `404`, like a missing one. The decision endpoint only needs a login.
+- `question` is 10 to 2,000 characters (control characters removed,
+  whitespace collapsed; DRF rejects NUL); `sources` must be registered keys
+  from `libs/sources.py` (at most 200) and `languages` a subset of `fr`, `de`,
+  `it` (at most 10 entries); both are optional, empty meaning all, and an error
+  names at most five unknown values; `parent` must be one of the user's
+  completed research.
+- At most `RESEARCH_MAX_RUNNING_PER_USER` pending or running jobs per user
+  and `RESEARCH_MAX_RUNNING_GLOBAL` across all users (`429` with a message
+  saying which); creation is serialised by a PostgreSQL advisory lock while
+  counting, so concurrent requests cannot exceed either limit.
+- Every read first marks the user's pending or running rows failed when they
+  have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10 minutes, with one
+  message for a job no worker picked up and another for a job whose worker
+  died (see [celery.md](celery.md#legal-research-task)). When nothing is
+  stale this costs one `SELECT`; nothing is written.
+- Everything the app writes to a research row or to the Word file goes through
+  `libs/text_cleaning.py`, which removes the characters PostgreSQL or XML
+  reject (NUL, other C0 controls, lone surrogates, U+FFFE/U+FFFF; `NaN` and
+  infinities become `null`).
+
+Case-law search runs one sub-search per court level (federal, cantonal,
+international) in a single `msearch` and interleaves the results by rank, so
+every level is represented; a missing index is skipped. Each sub-search runs as
+`dfs_query_then_fetch`, so BM25 uses term statistics gathered across all the
+indexes of the level: otherwise the small `atf` index, where the words of a
+query on its subject are common, scores its leading decisions below those of
+the larger `bundesgericht` index. Sub-searches the
+cluster rejects for load (HTTP 429) are retried; when every sub-search fails,
+the search raises, so an outage is never reported as "no case law". A partial
+failure (one level failing, or failed shards) keeps the healthy results and is
+added to the memo's `verification.warnings`. Languages are a preference:
+decisions in a requested language are boosted, and only decisions tagged with
+another known language (`de`, `fr`, `it`, `en`) are excluded, because upstream
+language tags are unreliable or missing. A hit's `passages` are the highlighted
+matches in the full text, or nothing (never the opening of the decision). With
+`RERANK_ENABLED`, each level is reranked by the cross-encoder (failing open to
+the BM25 order).
 
 ## Management Commands
 
 Management commands still live in `src/backend/literev/management/commands/`.
-Use them through Django directly or through `makim` when a task already exists. `makim django.collectstatic` now uses the same approach as the main `literev` repository and runs `reactjs.install` plus `reactjs.build` before Django collects static files.
+Use them through Django directly or through `makim` when a task already exists.
+`makim django.collectstatic` now uses the same approach as the main `literev`
+repository and runs `reactjs.install` plus `reactjs.build` before Django
+collects static files.
 
 ```bash
 python src/backend/manage.py <command>
 makim django.migrate
 makim django.makemigrations --check
 ```
+
+`import_entscheidsuche` imports court decisions from entscheidsuche.ch into the index of each registered court (`--source`, `--canton`, `--level`, `--all`, with `--language`, `--query`, `--from-date`, `--to-date`, `--limit`, `--max-failures`, `--delay`, `--recreate-index`, `--migrate-concrete-index`, `--dry-run`); its makim wrapper is `makim federal.import`. See [federal-court-integration.md](../federal-court-integration.md).
+
+`import_fedlex` imports the current consolidated text of the federal acts of the
+`lr_fedlex` catalogue into the statute index (the alias
+`settings.FEDLEX_INDEX`), one document per article and language; `--acts`,
+`--languages`, `--index` and `--dry-run` narrow or preview it, and `--recreate`
+rebuilds the whole catalogue into a new index and swaps the alias when every act
+imported (`makim django.import-fedlex`). `fedlex_status` lists the indexed
+versions that expired or expire within `--days` and exits non-zero when one
+expired or an act is missing (`makim django.fedlex-status`), for a scheduled
+re-import. The statute API `GET /api/project/statutes/<act>/<article>/?lang=fr`
+serves one article from that index. See [statutes.md](../statutes.md).
+
+`import_echr` (`makim echr.import`) imports European Court of Human Rights
+judgments, decisions and Commission reports from HUDOC into the `echr` index;
+it exits with an error when a document fails, when documents HUDOC lists were
+not read, or when HUDOC keeps refusing requests. The search preview reports
+`unsupported_language_documents` (English matches the project pipeline
+discards); see [../echr-integration.md](../echr-integration.md).
 
 ## Test Commands
 
@@ -52,10 +169,18 @@ makim tests.import-boundaries
 
 Guidance:
 
-- Use `tests.app` when the change touches Django models, app-local helpers under `src/backend/literev/libs/`, views, serializers, permissions, or Celery tasks.
-- Use `tests.reactjs` when the change touches browser-side code under `src/frontend/`; it now pre-runs `reactjs.install` plus `reactjs.build`, then generates frontend coverage output under `src/frontend/coverage/` while executing the unit suite.
-- Use `tests.lib --lib <name>` with the kebab-case library directory name (for example `lr-query`) for framework-free package changes under `libs/lr-*/src` and `libs/lr-*/tests`; the task now records per-library coverage for the PR summary comment.
-- Run `tests.import-boundaries` whenever moving logic between `src/backend/` and `libs/`.
+- Use `tests.app` when the change touches Django models, app-local helpers under
+  `src/backend/literev/libs/`, views, serializers, permissions, or Celery tasks.
+- Use `tests.reactjs` when the change touches browser-side code under
+  `src/frontend/`; it now pre-runs `reactjs.install` plus `reactjs.build`, then
+  generates frontend coverage output under `src/frontend/coverage/` while
+  executing the unit suite.
+- Use `tests.lib --lib <name>` with the kebab-case library directory name (for
+  example `lr-query`) for framework-free package changes under `libs/lr-*/src`
+  and `libs/lr-*/tests`; the task now records per-library coverage for the PR
+  summary comment.
+- Run `tests.import-boundaries` whenever moving logic between `src/backend/` and
+  `libs/`.
 
 ## CI Layout
 
@@ -64,7 +189,11 @@ The main GitHub Actions workflow now mirrors the architecture:
 - `linter`: repo-wide formatting, linting, and static analysis.
 - `import_boundaries`: ensures `libs/` stays free of Django imports.
 - `lib_tests`: matrix job over changed `lr-*` libraries on pull requests.
-- `app_tests`: Django regression suite when app-side code or shared tooling changes.
-- `coverage_report`: sticky pull-request comment that aggregates the app and per-library coverage summaries, even when one of the test jobs fails, and includes run metadata so reruns visibly refresh the same comment.
+- `app_tests`: Django regression suite when app-side code or shared tooling
+  changes.
+- `coverage_report`: sticky pull-request comment that aggregates the app and
+  per-library coverage summaries, even when one of the test jobs fails, and
+  includes run metadata so reruns visibly refresh the same comment.
 
-On pushes to `main`, the workflow runs the full regression set across all libraries plus the app suite.
+On pushes to `main`, the workflow runs the full regression set across all
+libraries plus the app suite.

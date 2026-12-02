@@ -35,3 +35,6 @@ if (!Element.prototype.scrollIntoView) {
 }
 window.HTMLElement.prototype.hasPointerCapture = vi.fn();
 window.HTMLElement.prototype.releasePointerCapture = vi.fn();
+
+// jsdom logs "not implemented" for window.scrollTo (used on page changes).
+window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;

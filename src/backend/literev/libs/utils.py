@@ -2,7 +2,7 @@ import datetime
 import logging
 import os
 
-from typing import cast
+from typing import Any, cast
 
 import joblib
 import psycopg2
@@ -12,6 +12,7 @@ from django.conf import settings
 from literev.libs.collectors import ElasticSearchCollector, MetaData
 from literev.libs.pipeline import create_document_db
 from literev.models import Project
+from lr_query import process_search_query_elasticsearch
 
 
 def get_shared_projects_ids() -> list[int]:
@@ -58,6 +59,23 @@ def get_database_uri() -> str:
     return f"postgresql://{db['USER']}:{db['PASSWORD']}@{db['HOST']}:{db['PORT']}/{db['NAME']}"
 
 
+def get_optuna_storage_uri() -> str:
+    """
+    Builds the Optuna (SQLAlchemy) storage URL of the project database.
+
+    The psycopg2 driver is named explicitly: from SQLAlchemy 2.1 a bare
+    ``postgresql://`` URL selects psycopg 3, which is not installed.
+
+    Returns
+    -------
+    str
+        A ``postgresql+psycopg2://`` URL for the default database.
+    """
+    return get_database_uri().replace(
+        "postgresql://", "postgresql+psycopg2://", 1
+    )
+
+
 def count_trials(project: Project) -> int:
     """
     Counts the trials for project from optuna database.
@@ -89,6 +107,12 @@ def count_trials(project: Project) -> int:
 
     except TypeError:
         counter = 0
+    except psycopg2.Error:
+        # No Optuna tables yet (nothing clustered on this database) or the
+        # database is unreachable: report no trials rather than failing the
+        # running-projects list.
+        logging.exception("Could not count Optuna trials for %s", project.pk)
+        counter = 0
 
     return counter
 
@@ -98,8 +122,14 @@ def get_number_documents(
     query: str,
     range_begin_date: datetime.date,
     range_end_date: datetime.date,
+    client: Any | None = None,
 ) -> int:
-    es_collector = ElasticSearchCollector(index_name=index_name)
+    """Count the documents of ``index_name`` matching ``query``.
+
+    ``client`` lets a caller that counts several indexes reuse one
+    Elasticsearch client; 0 when the count fails.
+    """
+    es_collector = ElasticSearchCollector(index_name=index_name, client=client)
     result = 0
     try:
         result += es_collector.get_max_documents(
@@ -109,6 +139,55 @@ def get_number_documents(
         logging.warning(e)
 
     return result
+
+
+# Languages the project pipeline discards: preprocessing handles French,
+# German and Italian only (see ``lr_preprocessing.utils``), so the ECHR's
+# English texts are neither clustered nor analysed.
+UNSUPPORTED_PIPELINE_LANGUAGES = ("en",)
+
+
+def get_number_unsupported_language_documents(
+    index_name: str,
+    query: str,
+    range_begin_date: datetime.date,
+    range_end_date: datetime.date,
+    client: Any | None = None,
+) -> int:
+    """Count the matching documents the project pipeline cannot process.
+
+    Parameters
+    ----------
+    index_name : str
+        Elasticsearch index (source key).
+    query : str
+        Boolean search query.
+    range_begin_date, range_end_date : datetime.date
+        Decision date range.
+    client : elasticsearch.Elasticsearch, optional
+        Client to reuse across several counts.
+
+    Returns
+    -------
+    int
+        Matching documents whose ``language`` is one of
+        :data:`UNSUPPORTED_PIPELINE_LANGUAGES`; 0 when the count fails.
+    """
+    es_collector = ElasticSearchCollector(index_name=index_name, client=client)
+    try:
+        es_query = process_search_query_elasticsearch(
+            search_query=query,
+            start_date=range_begin_date,
+            end_date=range_end_date,
+        )
+        es_query["query"]["bool"]["filter"].append(
+            {"terms": {"language": list(UNSUPPORTED_PIPELINE_LANGUAGES)}}
+        )
+        response = es_collector.es.count(index=index_name, body=es_query)
+        return int(response["count"])
+    except Exception as e:
+        logging.warning(e)
+        return 0
 
 
 def save_documents_to_db(project: Project, documents: list[MetaData]) -> None:

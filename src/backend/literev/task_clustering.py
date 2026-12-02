@@ -13,7 +13,7 @@ from literev.libs.nlp import (
     nlp_topic_description,  # ,get_cluster_summary # function that will be used later
 )
 from literev.libs.utils import (
-    get_database_uri,
+    get_optuna_storage_uri,
     get_study_name,
     update_task_code,
 )
@@ -67,7 +67,7 @@ def back_clustering_documents(self, project_id: int):
         return
 
     study_name = get_study_name(project)
-    storage = get_database_uri()
+    storage = get_optuna_storage_uri()
 
     number_trials = settings.NUMBER_TRIALS
 

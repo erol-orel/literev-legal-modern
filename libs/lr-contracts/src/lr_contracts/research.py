@@ -1,0 +1,138 @@
+"""Contracts shared by the legal research assistant and its data sources.
+
+The research engine (``lr_research``) only talks to the outside world through
+the three ports below, so it can run against Elasticsearch and an LLM in the
+app, and against in-memory fakes in tests. See ``docs/legal-research.md``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal, Protocol, Sequence, runtime_checkable
+
+CourtLevel = Literal["federal", "cantonal", "international"]
+
+
+@dataclass(frozen=True, slots=True)
+class CaseLawHit:
+    """One court decision returned by a case-law search.
+
+    ``source`` is the Elasticsearch index (source key) and ``record_key`` the
+    decision's id inside it; together they identify the decision.
+    ``passages`` holds the excerpts that matched the query, best first.
+    ``canton`` is the two-letter canton code, ``CH`` for federal courts and
+    empty for international courts or when unknown.
+    """
+
+    source: str
+    record_key: str
+    court: str
+    level: CourtLevel
+    citation: str
+    decision_date: str | None
+    language: str
+    title: str
+    summary: str
+    url: str
+    score: float
+    passages: tuple[str, ...] = ()
+    canton: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class StatuteParagraph:
+    """One paragraph (alinéa / Absatz / capoverso) of a statute article."""
+
+    number: str
+    text: str
+    letters: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True, slots=True)
+class StatuteArticle:
+    """One article of a Swiss federal act, in one language.
+
+    ``sr`` is the Classified Compilation number (``312.0`` for the CPP) and
+    ``act_abbr`` the abbreviation in ``lang`` (``CPP`` / ``StPO`` / ``CPP``).
+    ``article`` is the article number as written (``429``, ``5a``).
+    ``section_path`` holds the titles and marginal notes above the article,
+    outermost first. ``version_date`` and ``valid_until`` bound the
+    consolidated version the text comes from; ``valid_until`` is empty when
+    no end date is known.
+    """
+
+    sr: str
+    act_abbr: str
+    act_title: str
+    lang: str
+    article: str
+    heading: str
+    text: str
+    url: str
+    version_date: str = ""
+    paragraphs: tuple[StatuteParagraph, ...] = ()
+    section_path: tuple[str, ...] = ()
+    valid_until: str = ""
+
+
+@runtime_checkable
+class CaseLawSearchPort(Protocol):
+    """Full-text search over the case-law indexes.
+
+    ``size`` is the total number of hits across all court levels. Languages
+    are a preference, not a filter: decisions with a missing or unreliable
+    language tag are still returned. ``search`` must raise (not return an
+    empty list) when the search backend is unavailable, so an outage is never
+    mistaken for "no relevant case law".
+    """
+
+    def search(
+        self,
+        query: str,
+        *,
+        languages: Sequence[str] = (),
+        sources: Sequence[str] | None = None,
+        size: int = 20,
+    ) -> list[CaseLawHit]: ...
+
+    def fetch_text(self, source: str, record_key: str) -> str: ...
+
+
+@runtime_checkable
+class StatutePort(Protocol):
+    """Lookup and search over the statute index."""
+
+    def get(
+        self, act: str, article: str, *, lang: str
+    ) -> StatuteArticle | None: ...
+
+    def search(
+        self, query: str, *, lang: str, size: int = 10
+    ) -> list[StatuteArticle]: ...
+
+
+@runtime_checkable
+class LLMPort(Protocol):
+    """Chat model used by the research engine.
+
+    ``complete_json`` must return the parsed JSON object the model produced
+    and raise ``ValueError`` when the reply is not a JSON object.
+    """
+
+    def complete_json(
+        self,
+        *,
+        system: str,
+        user: str,
+        temperature: float = 0.0,
+        max_tokens: int | None = None,
+    ) -> dict[str, Any]: ...
+
+    def complete_text(
+        self,
+        *,
+        system: str,
+        user: str,
+        temperature: float = 0.0,
+        max_tokens: int | None = None,
+    ) -> str: ...

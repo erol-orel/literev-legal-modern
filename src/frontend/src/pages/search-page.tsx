@@ -4,13 +4,14 @@ import {
   Database,
   FileSearch,
   FolderPlus,
-  Landmark,
   Sparkles,
+  TriangleAlert,
 } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "@/components/common/page-header";
+import { SourcePicker } from "@/components/search/source-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,13 +44,12 @@ import {
   type SearchPreview,
 } from "@/api/search";
 import { ApiError } from "@/lib/api-client";
+import type { Source } from "@/lib/context";
+import { describeSources } from "@/lib/sources";
 import { cn, formatNumber } from "@/lib/utils";
 
-const DEFAULT_SOURCES = [
-  { value: "chambre_civile", label: "Chambre Civile" },
-  { value: "chambre_penale", label: "Chambre Pénale" },
-  { value: "chambre_administrative", label: "Chambre Administrative" },
-];
+/** Above this many decisions a project takes long to collect and cluster. */
+export const LARGE_SELECTION = 5000;
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -61,26 +61,29 @@ interface FormState {
   query: string;
   rangeBeginDate: string;
   rangeEndDate: string;
-  selectedIndex: string;
+  selectedIndices: string[];
 }
 
 export function SearchPage() {
   const { api: apiUrls, search } = useAppContext();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const sources = useMemo(
-    () => (search.sources.length ? search.sources : DEFAULT_SOURCES),
-    [search.sources],
-  );
+  // The registry from Django (literev.libs.sources), in server order.
+  const sources = search.sources;
 
+  // Computed once on mount: `?q=` (e.g. the research memo's "Open as
+  // project") seeds the question; later URL changes never overwrite input.
   const [form, setForm] = useState<FormState>(() => ({
     projectName: "",
-    naturalLanguageQuery: "",
+    naturalLanguageQuery: searchParams.get("q") ?? "",
     query: "",
     rangeBeginDate: "2000-01-01",
     rangeEndDate: today(),
-    selectedIndex: sources[0]?.value ?? "",
+    // No source is pre-selected: a project searches only the courts the
+    // lawyer chose.
+    selectedIndices: [],
   }));
   const [preview, setPreview] = useState<SearchPreview | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -90,7 +93,7 @@ export function SearchPage() {
 
   const payload = (): SearchPayload => ({
     project_name: form.projectName,
-    selected_indices: form.selectedIndex ? [form.selectedIndex] : [],
+    selected_indices: form.selectedIndices,
     natural_language_query: form.naturalLanguageQuery,
     query: form.query,
     range_begin_date: form.rangeBeginDate,
@@ -140,7 +143,9 @@ export function SearchPage() {
   });
 
   const canEvaluate =
-    form.projectName.trim() && form.query.trim() && form.selectedIndex;
+    form.projectName.trim() &&
+    form.query.trim() &&
+    form.selectedIndices.length > 0;
 
   const openConfirm = async () => {
     try {
@@ -156,7 +161,7 @@ export function SearchPage() {
     <>
       <PageHeader
         title="New search"
-        description="Query French legal decisions, then cluster and interrogate the results."
+        description="Query Swiss court decisions, then cluster and interrogate the results."
       />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -168,8 +173,8 @@ export function SearchPage() {
                 Define your search
               </CardTitle>
               <CardDescription>
-                Name the project, choose a source, and describe what you are
-                looking for.
+                Name the project, choose the courts to search, and describe
+                what you are looking for.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -186,37 +191,13 @@ export function SearchPage() {
               <div className="space-y-2">
                 <Label className="flex items-center gap-2">
                   <Database className="size-3.5 text-muted-foreground" />
-                  Source
+                  Sources
                 </Label>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {sources.map((source) => {
-                    const active = form.selectedIndex === source.value;
-                    return (
-                      <button
-                        key={source.value}
-                        type="button"
-                        onClick={() => set("selectedIndex", source.value)}
-                        aria-pressed={active}
-                        className={cn(
-                          "flex items-center gap-2 rounded-lg border p-3 text-left text-sm transition-colors",
-                          active
-                            ? "border-primary bg-primary/5 text-foreground ring-1 ring-primary"
-                            : "border-input hover:bg-accent",
-                        )}
-                      >
-                        <Landmark
-                          className={cn(
-                            "size-4 shrink-0",
-                            active ? "text-primary" : "text-muted-foreground",
-                          )}
-                        />
-                        <span className="font-medium leading-tight">
-                          {source.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <SourcePicker
+                  sources={sources}
+                  value={form.selectedIndices}
+                  onChange={(next) => set("selectedIndices", next)}
+                />
               </div>
 
               <div className="space-y-2">
@@ -318,13 +299,18 @@ export function SearchPage() {
         </div>
 
         <div className="space-y-4">
-          <PreviewPanel preview={evaluate.isPending ? null : preview} loading={evaluate.isPending} />
+          <PreviewPanel
+            preview={evaluate.isPending ? null : preview}
+            loading={evaluate.isPending}
+            sources={sources}
+          />
         </div>
       </div>
 
       <ConfirmDialog
         open={confirmOpen}
         preview={preview}
+        sources={sources}
         submitting={create.isPending}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => create.mutate()}
@@ -336,9 +322,11 @@ export function SearchPage() {
 function PreviewPanel({
   preview,
   loading,
+  sources,
 }: {
   preview: SearchPreview | null;
   loading: boolean;
+  sources: Source[];
 }) {
   if (loading) {
     return (
@@ -386,8 +374,21 @@ function PreviewPanel({
         {!none && !noCluster && (
           <Badge variant="success">Ready to cluster</Badge>
         )}
+        {preview.total_documents > LARGE_SELECTION && (
+          <LargeSelectionWarning total={preview.total_documents} />
+        )}
+        {preview.unsupported_language_documents > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {formatNumber(preview.unsupported_language_documents)} of these
+            are in English and will be left out of the analysis.
+          </p>
+        )}
         <dl className="space-y-2 text-sm">
           <Row label="Project" value={preview.project_name} />
+          <Row
+            label="Sources"
+            value={describeSources(preview.selected_indices, sources)}
+          />
           <Row label="Query" value={preview.query} mono />
           <Row
             label="Range"
@@ -396,6 +397,20 @@ function PreviewPanel({
         </dl>
       </CardContent>
     </Card>
+  );
+}
+
+function LargeSelectionWarning({ total }: { total: number }) {
+  return (
+    <Alert variant="warning">
+      <TriangleAlert />
+      <AlertTitle>Very large selection</AlertTitle>
+      <AlertDescription>
+        {formatNumber(total)} decisions match. Collecting and clustering that
+        many takes long and gives broad clusters; narrow the query, the courts
+        or the dates first.
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -423,12 +438,14 @@ function Row({
 function ConfirmDialog({
   open,
   preview,
+  sources,
   submitting,
   onCancel,
   onConfirm,
 }: {
   open: boolean;
   preview: SearchPreview | null;
+  sources: Source[];
   submitting: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -445,9 +462,14 @@ function ConfirmDialog({
               : `About ${formatNumber(total)} decision${total === 1 ? "" : "s"} will be collected, preprocessed and clustered. This runs in the background.`}
           </DialogDescription>
         </DialogHeader>
+        {total > LARGE_SELECTION && <LargeSelectionWarning total={total} />}
         {preview && (
           <dl className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
             <Row label="Project" value={preview.project_name} />
+            <Row
+              label="Sources"
+              value={describeSources(preview.selected_indices, sources)}
+            />
             <Row label="Query" value={preview.query} mono />
             <Row
               label="Range"

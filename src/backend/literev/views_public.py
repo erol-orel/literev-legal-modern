@@ -15,6 +15,26 @@ from literev.libs.search import get_search_source_options
 from literev.templatetags.frontend import frontend_bundle_available
 
 
+def research_api_urls() -> dict[str, str]:
+    """Return the research API bases for the React bootstrap context.
+
+    Returns
+    -------
+    dict[str, str]
+        ``researchBase``, ``decisionsBase`` and ``statutesBase``; every value
+        is a prefix ending with ``/``.
+    """
+    return {
+        "researchBase": reverse("api-research"),
+        "decisionsBase": reverse("api-decision", args=["0", "0"]).removesuffix(
+            "0/0/"
+        ),
+        "statutesBase": reverse(
+            "api-statute-article", kwargs={"act": "0", "article": "0"}
+        ).removesuffix("0/0/"),
+    }
+
+
 def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
     """Build the minimal bootstrap context passed from Django to React."""
     return {
@@ -97,10 +117,15 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
                 "api-rag-report-docx", args=[0, 0]
             ).removesuffix("0/0/report.docx/"),
             "ragDocumentsBase": reverse("projectdocumentsrag-list"),
+            **research_api_urls(),
         },
         "search": {
             "clusteringMinDocuments": settings.CLUSTERING_MIN_DOCUMENTS,
-            "sources": get_search_source_options(),
+            # Only signed-in users can search; public pages must not wait on
+            # Elasticsearch to render.
+            "sources": get_search_source_options(
+                check_availability=bool(request.user.is_authenticated)
+            ),
         },
     }
 
@@ -122,12 +147,12 @@ class PublicFrontendView(FrontendView):
 
 
 class HomeFrontendView(FrontendView):
-    """Serve the public home, or send authenticated users to search."""
+    """Serve the public home, or send authenticated users to research."""
 
     def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
         """Redirect authenticated users away from the public landing page."""
         if request.user.is_authenticated:
-            return redirect("search")
+            return redirect("research")
 
         return super().dispatch(request, *args, **kwargs)
 

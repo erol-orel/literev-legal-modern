@@ -5,114 +5,189 @@ LiteRev Legal without the earlier chat history. Read [AGENTS.md](AGENTS.md) for
 conventions and the code map; this file covers **where the work stands** and
 **what is open**.
 
-Last updated: 2026-11-05. The last code change on `main` is `f0136ca` (PR #79,
-merged 2026-09-02); later commits only touch docs. There is no unmerged feature
-work: the only open PRs are from Dependabot.
+Last updated: 2026-12-01, on branch `claude/dazzling-fermi-uufc5a` (the legal
+research assistant). Before that branch, the last code change on `main` was
+`f0136ca` (PR #79, 2026-09-02).
 
 ## What the product is now
 
-A research tool for **Swiss case law**: the three Geneva chambers plus the
-federal courts (Bundesgericht, ATF, administrative, criminal, patent) and the
-Romandie/bilingual cantonal courts, imported from entscheidsuche.ch. Decisions
-are in French, German or Italian; the pipeline detects and stores each
-decision's language and answers in it.
+A research tool for **Swiss law**:
 
-Flow: boolean query → Elasticsearch BM25 → optional cross-encoder rerank →
-TF-IDF / PaCMAP / HDBSCAN clustering → iterative refinement → section-based RAG
-(Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion) with citations,
-faithfulness scores and a Word memo export.
+- **Case law**: the three Geneva chambers plus every court published on
+  entscheidsuche.ch — the federal courts (Bundesgericht, ATF incl. 1875–1953,
+  administrative, criminal, patent, military cassation) and about 90 cantonal
+  courts in 25 cantons (Obwalden publishes no decision texts) — and the European
+  Court of Human Rights for Switzerland (HUDOC, French and English).
+- **Statutes**: about 30 core federal acts from Fedlex (CPP, CP, CC, CO, Cst.,
+  CPC, LP, LTF, CEDH, …), one document per article and language (fr/de/it).
 
-## What shipped since the previous handoff (2026-08-04 → 2026-09-02)
+Two ways to work:
 
-The previous handoff covered the frontend rebuild on `claude/modern-frontend`.
-That work is merged, and `src/frontend-legacy/` was deleted in #69.
+1. **Research assistant** (`/research/`, the landing page for signed-in users):
+   a question in plain language → a verified memo (bottom line, chances, next
+   step and deadline, scenarios, calculation with comparable awards, analysis,
+   arguments, procedure, court preparation, draft outline, statutes with their
+   text, case law with pinpoint quotes, gaps, verification). Word export and
+   follow-up questions. Contract:
+   [docs/legal-research.md](docs/legal-research.md).
+2. **Projects** (`/search/` …): boolean query → Elasticsearch BM25 → optional
+   rerank → clustering → refinement → section-based RAG over a selected set.
 
-- **Sources and languages:** entscheidsuche importer for federal decisions (#11,
-  #42–#44), ATF and patent court (#46), Romandie cantonal courts (#47), DE/FR/IT
-  preprocessing and spaCy models (#13, #14), stored document language (#16),
-  answers in the decision's language (#17), federal sources in section RAG
-  (#18), deep links to Fedlex and silgeneve.ch (#9, #15).
-- **Legal features:** Swiss citation extraction and a corpus citation graph
-  (#63), "is this still good law?" citation treatment (#66).
-- **RAG UX:** answer-first result page with an evidence rail (#52), one-click
-  claim-to-source (#61), follow-up question suggestions (#64), `.docx` memo
-  export (#58), citation filter/search/copy (#12), sanitised injected HTML and
-  route code-splitting (#53).
-- **Retrieval:** cross-encoder reranking behind `RERANK_ENABLED` (#51); ES
-  section index foundation (#68); section RAG on Elasticsearch behind
-  `HYBRID_RETRIEVAL_ENABLED` (#71, #73); Chroma → ES migration that reads
-  Chroma's SQLite store and embeds with OpenAI (#77); `--skip-existing` resume
-  (#78); dense kNN instead of RRF because RRF needs a paid ES license (#79).
-- **Quality and performance:** offline RAG evaluation harness (#62), parallel
-  faithfulness scoring (#50), leaner RAG queries and a `TableChoice` index
-  (#49), surfacing silent section → generic RAG fallback (#48), optional Hactar
-  embeddings (#45), opt-in per-user document response cache (#65).
-- **Ops:** Hetzner runbook and federal import/embed makim wrappers (#41),
-  `scripts/deploy_now.sh` (#59), infrastructure guide (#36), secret hardening
-  plus gitleaks (#19), WhiteNoise for `/static` (#76), health-check fix (#75),
-  lazy `python-docx` import (#74).
-- **Cleanup and design docs:** removed orphaned legacy code (#69, #70),
-  consolidation ADR and question-first frontend spec (#67).
+## What the research-assistant branch delivers
+
+Built by a team of agents, each piece challenged by an independent reviewer and
+fixed before integration:
+
+- `libs/lr-research`: the engine. Plans scenarios and issues, resolves statutes,
+  searches every court level in fr/de/it (+ en for the ECtHR), reads decisions,
+  follows the leading decisions they cite, writes the memo, then verifies it
+  deterministically: invented citations, quotes, figures and deadlines without a
+  statutory basis are removed or flagged.
+- Django: `LegalResearch` model (migration 0028), Celery task
+  `run_legal_research`, REST API (`/api/project/research/…`, decision viewer
+  `/api/project/decisions/<source>/<record_key>/`, statutes
+  `/api/project/statutes/<act>/<article>/`), Word memo export.
+- `libs/lr-fedlex` + `import_fedlex` / `fedlex_status`: the statute index.
+- `libs/lr-echr` + `import_echr`: the ECtHR source.
+- entscheidsuche importer rewritten: every court, HTTPS + `search_after`, full
+  texts of decisions truncated upstream, dates read from the decision, safe
+  rebuilds through aliases, non-zero exit on failures.
+- Frontend: research composer, progress, memo, decision viewer, grouped source
+  picker (only deployed sources are offered; all of them when Elasticsearch
+  cannot be reached).
+- `scripts/eval_research.py` + `scripts/research_gold_set.json`: 8 practitioner
+  questions (fr/de/it, 8 fields of law) with verified citations, to measure
+  prompt and model changes where an LLM key exists.
+
+**Not yet run against a real LLM** (no key in the build environment): every
+LLM-facing piece is tested with fake ports and scripted replies, and the whole
+stack (Django, Celery, Elasticsearch with real decisions and statutes, the built
+SPA in Chromium) was run end to end with an OpenAI-compatible stand-in model. On
+the benchmark question (« éventuelle indemnisation d'une prostituée qui a fait
+4,5 mois de détention préventive ») over a local sample of ~2,600 decisions, the
+memo cited ATF 149 IV 289, ATF 143 IV 339, BGE 146 IV 231, BGE 142 IV 237, BGE
+146 IV 332, ATF 145 IV 94, ATF 142 IV 245, Danija c. Suisse and Porchet c.
+Suisse; `eval_research.py` scored it 52/52 citations and 16/16 quotes verified,
+7/9 key points. Recall of the gold set's statutes and decisions depends on the
+planner, i.e. on the real model — measure it on the server (step 7 below).
+
+The end-to-end run also found that **every React page was blank on `main`**
+since the route code-splitting (#53): `generic.html` loaded the Vite entry as a
+classic script. This branch loads it as a module; if production runs a `main`
+build from after 2026-08-11, its React pages are likely blank today.
+
+## Deploying this branch
+
+On the server, after the normal deploy:
+
+1. `manage.py migrate` (adds `LegalResearch`). The Celery worker must be
+   running: research jobs use the default queue.
+2. Set `OPENAI_API_KEY` (or the Hactar settings) and review the `RESEARCH_*`
+   settings (see AGENTS.md section 5). `LOGIN_REDIRECT_URL` and `/` now land
+   signed-in users on `/research/`.
+3. Statutes: `makim django.import-fedlex --recreate true` (first run turns
+   `fedlex_articles` into an alias). Then schedule `fedlex_status` + a re-import
+   (cron line in [docs/statutes.md](docs/statutes.md)): **9 acts get a new
+   version on 2027-01-01** (CC, CPP, PA, LEI, LAsi, LTAF, LAI, LAVS, LRCF) and
+   the CO on 2027-07-01.
+4. ECtHR: `makim echr.import` (about 30 minutes for Switzerland), then a weekly
+   `import_echr --skip-existing` without `--since` (translations carry the
+   judgment's date).
+5. Courts: `import_entscheidsuche --all --recreate-index` (large: about 800,000
+   decisions; needs disk for two copies of an index during each rebuild, and a
+   polite crawl). At minimum rebuild Valais (`--canton VS --recreate-index`):
+   earlier imports put Valais decisions in the wrong source. The first
+   `--recreate-index` on a source still stored as a concrete index (every index
+   imported before this branch) needs `--migrate-concrete-index`; without it the
+   rebuild is refused before anything is fetched.
+6. Behind a reverse proxy, let encoded slashes (`%2F`) through to Django:
+   decision links encode slashes in record keys (nginx `proxy_pass` without a
+   URI does; Apache needs `AllowEncodedSlashes`).
+7. Run `scripts/eval_research.py` on the gold set with the production model and
+   keep the scores as the baseline.
+
+## Decisions for the owner
+
+1. **HUDOC licence.** Reproduction is free for private, information and
+   education use with « © ECHR-CEDH » (shown in the app and the Word export);
+   **commercial use needs the Court's written permission.** Decide before
+   offering the ECtHR source commercially.
+2. **Geneva Cour de justice chambers 001–013** stay excluded from the
+   entscheidsuche import because they may duplicate the `chambre_*` sources;
+   [docs/federal-court-integration.md](docs/federal-court-integration.md) gives
+   the query that settles each one against production.
+3. **Date filter semantics** changed for project searches: a date-bounded search
+   now also returns decisions without a known date (otherwise whole courts, e.g.
+   Appenzell Ausserrhoden, were invisible).
+4. **ECtHR translations.** German/Italian HUDOC translations and summaries
+   (third-party, flagged `unofficial_translation`) can be imported with
+   `--languages ger,ita`; they are not loaded by default because their
+   publishers' terms are unknown.
+5. **Look of the app.** The React shell no longer loads Bootstrap (it overrode
+   Tailwind with `!important`); the gold brand now comes from the theme tokens.
+   Pages are slightly more compact, gold replaces the leftover navy accents, and
+   the sidebar accent stays blue (a one-token change if you want it gold).
 
 ## Deployment state the repo cannot tell you
 
-These live on the Hetzner VM, not in git. Confirm with the project owner before
-relying on them:
-
-1. **Has the Chroma → ES section migration finished?** PR #78 was written after
-   a run stopped when the OpenAI credits ran out. To resume without paying again
-   for chunks already indexed, run
-   `python manage.py embed_sections_to_es --skip-existing` directly:
-   `makim django.embed-sections` does not pass that flag.
+1. **Has the Chroma → ES section migration finished?** To resume, run
+   `python manage.py embed_sections_to_es --skip-existing` directly
+   (`makim django.embed-sections` does not pass that flag).
    `manage.py rag_section_status` shows which sources have a usable Chroma
-   section collection; it does not inspect the ES indexes.
-2. **Is `HYBRID_RETRIEVAL_ENABLED=true` set on the VM, and was answer parity
-   with the Chroma path checked?** See `docs/hybrid-retrieval.md` and
-   `docs/rag-evaluation.md`.
-3. **Is `RERANK_ENABLED` on, and with which provider** (`local`, a remote URL,
-   or Cohere)?
-4. **Which sources have section embeddings?** Sources without them fall back to
-   generic RAG; that is expected, not a bug.
+   section collection.
+2. **Is `HYBRID_RETRIEVAL_ENABLED=true` on the VM**, and was parity with the
+   Chroma path checked? See `docs/hybrid-retrieval.md`.
+3. **Is `RERANK_ENABLED` on, and with which provider?** The research assistant
+   uses it too when enabled.
 
 ## Open items
 
-1. **RRF is not usable on the current ES license.** `lr_search.hybrid`
-   `build_hybrid_search_body` still builds an RRF retriever. Nothing calls it in
-   production today, but the planned BM25 + dense candidate generation for the
-   results table would get a 403 the same way. It needs client-side fusion or a
-   licence decision before it is built.
-2. **Retire ChromaDB** once the ES path has parity: the Chroma retrieval path,
-   `chroma_utils`, and the `SECTION_EMBED_ENGINE` split go with it.
-3. **Native cluster map.** `/project/:id` still embeds the Bokeh plot
-   (`src/frontend/src/components/common/bokeh-plot.tsx`). Exposing
-   `ClusterElement` coordinates from the backend would allow a themeable React
-   scatter. Carried over from the previous handoff.
-4. **`MIN_CONFIDENCE` has no effect.** `settings/base.py` reads it into
-   `settings.MIN_CONFIDENCE`, but `libs/rag_pdf.py` filters answers on
-   `getattr(settings, "RAG_MIN_CONFIDENCE", 0.0)`, which is never defined, so
-   the threshold is always 0.0. Decide which name wins before fixing it: turning
-   it on will hide low-confidence answers that users currently see.
-   (`LITEREV_CACHE_ACTIVE` is similarly read into settings and never used.)
-5. **Dependabot backlog: 26 open PRs**, several of them major bumps (vite 5 → 8,
-   `@eslint/js` 10, jsdom 30, tailwind-merge 3, langchain < 1.4, setuptools <
-   84, `actions/download-artifact` 8). Do **not** merge the rago bump (#32)
-   as-is: `pyproject.toml` pins `rago < 0.14.5` on purpose because 0.14.5
-   renamed `generate(context=)` to `generate(data=)`.
-6. **Code comments still describe RRF on Hactar embeddings.** The docs now
-   describe dense kNN on OpenAI vectors, but these comments were not updated:
-   the module docstring of `management/commands/embed_sections_to_es.py` (says
-   retrieval moves to "the ES hybrid (RRF) path"), the `embedded_question`
-   comments in `libs/rag_pdf.py` (call it a Hactar vector), the `HYBRID_*` block
-   comment in `config/settings/base.py` ("a single hybrid RRF query (embedded
-   through Hactar)"), and the `lr_search.hybrid` module docstring ("embedded via
-   Hactar"). Comment-only fix.
-7. **Remaining doc and template gaps.** `docs/services/celery.md` and
-   `docs/contributing.md` still use `makim containers.start-celery` and
-   `makim containers.start`, which do not exist; replace them with the `sugar`
-   commands in `docs/services/containers.md`. `.env.tpl` has no `HYBRID_*`,
-   `RESPONSE_CACHE_*`, `RERANK_MAX_CHARS` or `RERANKER_TIMEOUT_S` lines. That is
-   harmless, since unset values fall back to their defaults, but `AGENTS.md`
-   asks for every env variable to be listed there.
+1. **Concept search over statutes** is lexical: « droit d'être entendu » does
+   not bring up Cst. 29, nor « responsabilité délictuelle » CO 41 (the engine
+   looks up the bases it names directly, so memos are not affected). Needs a
+   prior signal such as citation frequency from the citation graph.
+2. **Statute versions**: only the version in force today is indexed; old-law
+   citations (e.g. the LPD before 2023-09-01) are flagged, not resolved.
+3. **English ECtHR documents in projects**: the project pipeline cannot process
+   English, so such projects warn and cluster only the French documents.
+4. **RRF is not usable on the current ES license.** `lr_search.hybrid`
+   `build_hybrid_search_body` still builds an RRF retriever; candidate
+   generation would need client-side fusion or a licence decision.
+5. **Retire ChromaDB** once the ES path has parity.
+6. **Native cluster map** instead of the Bokeh embed on `/project/:id`.
+7. **`MIN_CONFIDENCE` has no effect** (`rag_pdf.py` reads `RAG_MIN_CONFIDENCE`,
+   which is never defined). Decide which name wins; turning it on hides
+   low-confidence answers users see today. (`LITEREV_CACHE_ACTIVE` is read and
+   never used.)
+8. **Dependabot backlog** (about 26 PRs, several major bumps). Do **not** merge
+   the rago bump (#32): `rago < 0.14.5` is pinned on purpose.
+9. **Comments still describing RRF on Hactar embeddings** in
+   `embed_sections_to_es.py`, `rag_pdf.py`, the `HYBRID_*` settings block and
+   `lr_search.hybrid` (comment-only fix).
+10. **Doc gaps**: `docs/services/celery.md` and `docs/contributing.md` still use
+    `makim containers.start(-celery)`, which do not exist.
+11. **Accessibility**: in dark mode the destructive text colour is about 3.5:1
+    (below WCAG AA); fixing it needs a separate text token.
+12. **37 scanned ECtHR/Commission decisions have no text layer** and need OCR;
+    they are reported by `import_echr`, never indexed.
+13. **Celery prefork + OpenMP**: in the build environment the clustering task
+    killed a prefork worker ("fork() called from a process already using GNU
+    OpenMP"); the thread pool worked. Check the production worker pool if
+    clustering jobs die.
+14. **Font Awesome** CSS and webfonts under `static/` are no longer linked by
+    any template (the allauth signup icon was already invisible); remove them or
+    load them where needed.
+15. **Section RAG for multi-source projects**: a project over several sources
+    now uses the generic RAG pipeline for all its decisions (before, decisions
+    from all but one source silently got answers without context). Running the
+    section pipeline per source needs a `Document.source` field (migration and
+    backfill: `chamber` holds the importer's collector name, e.g. `ata`, not the
+    source key) and a merged answer/summary format in the RAG workspace.
+16. **Research capacity defaults**: `RESEARCH_MAX_RUNNING_GLOBAL=2` (so at least
+    two of the four production worker threads stay free for project jobs) and
+    `RESEARCH_MAX_RUNNING_PER_USER=3` (above the global cap, so only the global
+    cap triggers by default). Tune both to real usage, or route research to a
+    dedicated queue (`docs/services/celery.md`).
 
 ## Frontend contract (still applies)
 
@@ -128,11 +203,13 @@ intact when changing the build. Commands, from `src/frontend/`: `npm run dev`,
 ## Working in a fresh cloud session
 
 - The container does not come with `makim`, `pre-commit`, `sugar` or Python
-  3.11. Create the env from `conda/base.yaml`, then run
-  `scripts/install-dev.sh`.
+  3.11. Create the env from `conda/base.yaml`, then run `scripts/install-dev.sh`
+  (or a `uv` venv with Python 3.11).
 - No secrets are set (`OPENAI_API_KEY`, `ES_*`, Postgres). Code changes, lib
   tests and frontend tests work without them; the app suite needs Postgres and
-  Redis (see the "App Tests" job in `.github/workflows/main.yaml`).
+  Redis (see the "App Tests" job in `.github/workflows/main.yaml`). Tests that
+  need a real Elasticsearch run only when `TEST_ES_URL` (disposable cluster) or
+  `LR_FEDLEX_ES_URL` (cluster with the imported statutes) is set.
 - CI rejects a PR whose branch is not up to date with `main`, so rebase before
   pushing. PRs are squash-merged with Conventional Commit titles, which drive
   semantic-release.

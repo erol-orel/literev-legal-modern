@@ -1,0 +1,122 @@
+import { ChevronDown, type LucideIcon } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+
+/**
+ * One memo section: a card with an `h2` heading (in the memo's language),
+ * an optional count and an anchor id the table of contents scrolls to.
+ */
+export function MemoSection({
+  id,
+  title,
+  icon: Icon,
+  count,
+  children,
+  className,
+}: {
+  id: string;
+  title: string;
+  icon?: LucideIcon;
+  count?: number;
+  children: ReactNode;
+  className?: string;
+}) {
+  const headingId = `${id}-heading`;
+  return (
+    <section
+      id={id}
+      aria-labelledby={headingId}
+      tabIndex={-1}
+      className={cn("scroll-mt-20 rounded-lg outline-none", className)}
+    >
+      <Card className="print:border-0 print:shadow-none">
+        <div className="flex items-center gap-2 px-5 pb-3 pt-5 sm:px-6 print:break-after-avoid print:px-0">
+          {Icon && (
+            <Icon className="size-[1.1rem] shrink-0 text-primary" aria-hidden />
+          )}
+          <h2
+            id={headingId}
+            className="text-base font-semibold tracking-tight text-foreground"
+          >
+            {title}
+          </h2>
+          {count != null && (
+            <Badge variant="muted" className="tabular-nums">
+              {count}
+            </Badge>
+          )}
+        </div>
+        <CardContent className="px-5 pb-5 sm:px-6 print:px-0">
+          {children}
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
+/** A small uppercase field label inside a memo item. */
+export function FieldLabel({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <p
+      className={cn(
+        "text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground",
+        className,
+      )}
+    >
+      {children}
+    </p>
+  );
+}
+
+/**
+ * A disclosure (button + region). The content stays in the DOM while
+ * collapsed so printing the memo shows it in full.
+ */
+export function Disclosure({
+  label,
+  children,
+  defaultOpen = false,
+  className,
+  buttonClassName,
+}: {
+  label: ReactNode;
+  children: ReactNode;
+  defaultOpen?: boolean;
+  className?: string;
+  buttonClassName?: string;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const regionId = useId();
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={regionId}
+        onClick={() => setOpen((value) => !value)}
+        className={cn(
+          "inline-flex items-center gap-1 rounded text-xs font-medium text-primary hover:underline print:hidden",
+          buttonClassName,
+        )}
+      >
+        <ChevronDown
+          className={cn("size-3.5 transition-transform", open && "rotate-180")}
+          aria-hidden
+        />
+        {label}
+      </button>
+      <div id={regionId} hidden={!open} className="print:block">
+        {children}
+      </div>
+    </div>
+  );
+}

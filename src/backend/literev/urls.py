@@ -1,12 +1,14 @@
 from django.http import HttpResponse
-from django.urls import URLPattern, URLResolver, include, path
+from django.urls import URLPattern, URLResolver, include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from literev.api import project_lists as project_lists_api
 from literev.api import document_content as document_content_api
 from literev.api import project_overview as project_overview_api
 from literev.api import rag_workspace as rag_workspace_api
+from literev.api import research as research_api
 from literev.api import search as search_api
+from literev.api import statutes as statutes_api
 from literev.api import table_selection as table_selection_api
 from literev.api import views as views_api
 from literev.views_public import (
@@ -179,6 +181,33 @@ api_urlpatterns: list[URL] = [
         project_lists_api.HistoricalProjectsDeleteAllAPIView.as_view(),
         name="api-historical-delete-all",
     ),
+    # Legal research assistant (docs/legal-research.md)
+    path(
+        "research/",
+        research_api.ResearchListCreateAPIView.as_view(),
+        name="api-research",
+    ),
+    path(
+        "research/<int:research_id>/",
+        research_api.ResearchDetailAPIView.as_view(),
+        name="api-research-detail",
+    ),
+    path(
+        "research/<int:research_id>/report.docx/",
+        research_api.ResearchReportDocxAPIView.as_view(),
+        name="api-research-report-docx",
+    ),
+    path(
+        "decisions/<str:source>/<path:record_key>/",
+        research_api.DecisionAPIView.as_view(),
+        name="api-decision",
+    ),
+    # The act may contain a slash ("LPA/GE"): it then gets a JSON 404.
+    re_path(
+        r"^statutes/(?P<act>.+)/(?P<article>[^/]+)/$",
+        statutes_api.StatuteArticleAPIView.as_view(),
+        name="api-statute-article",
+    ),
 ]
 
 
@@ -189,6 +218,17 @@ urlpatterns: list[URL] = [
         name="status-view",
     ),
     path("", home_frontend_app, name="home"),
+    path("research/", authenticated_frontend_app, name="research"),
+    path(
+        "research/<int:research_id>/",
+        authenticated_frontend_app,
+        name="research-detail-page",
+    ),
+    path(
+        "decision/<str:source>/<path:record_key>/",
+        authenticated_frontend_app,
+        name="decision-page",
+    ),
     path("search/", authenticated_frontend_app, name="search"),
     path("running/", authenticated_frontend_app, name="running"),
     path("historicalpage/", authenticated_frontend_app, name="historicalpage"),

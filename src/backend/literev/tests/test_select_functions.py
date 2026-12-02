@@ -213,6 +213,64 @@ class RefinementFilterTests(TransactionTestCase):
         self.assertEqual(result_docs, expected_docs)
 
 
+@override_settings(CLUSTERING_MIN_DOCUMENTS=CLUSTERING_MIN_DOCUMENTS_TEST)
+class UndatedRefinementTests(TransactionTestCase):
+    """A year refinement agrees with the search's date filter: decisions
+    without a date (``decision_date`` null) stay in; excluding a range does
+    not drop them either."""
+
+    def setUp(self):
+        self.project = Project.objects.create(name="undated decisions")
+        cluster = Cluster.objects.create(project=self.project, topic="t")
+        self.dated_2020 = Document.objects.create(
+            project=self.project, decision_date="2020-10-27"
+        )
+        self.dated_2012 = Document.objects.create(
+            project=self.project, decision_date="2012-04-17"
+        )
+        self.undated = Document.objects.create(
+            project=self.project, decision_date=None
+        )
+        for position, document in enumerate(
+            (self.dated_2020, self.dated_2012, self.undated)
+        ):
+            ClusterElement.objects.create(
+                pos_x=position,
+                pos_y=position,
+                document=document,
+                cluster=cluster,
+            )
+
+    def _filtered(self, filters):
+        return set(get_filtered_document(self.project, filters))
+
+    def test_year_filter_keeps_undated_documents(self):
+        filters = {"filter-union-0": {"year_range": ["2020"]}}
+        self.assertEqual(
+            self._filtered(filters), {self.dated_2020.id, self.undated.id}
+        )
+
+    def test_year_range_filter_keeps_undated_documents(self):
+        filters = {"filter-union-0": {"year_range": ["2010-2015"]}}
+        self.assertEqual(
+            self._filtered(filters), {self.dated_2012.id, self.undated.id}
+        )
+
+    def test_excluding_a_year_keeps_undated_documents(self):
+        filters = {"filter-exclude-0": {"year_range": ["2020"]}}
+        self.assertEqual(
+            self._filtered(filters), {self.dated_2012.id, self.undated.id}
+        )
+
+    def test_undated_documents_still_need_the_other_criteria(self):
+        Document.objects.filter(pk=self.dated_2020.pk).update(result="ADMIS")
+        Document.objects.filter(pk=self.undated.pk).update(result="REJETE")
+        filters = {
+            "filter-union-0": {"year_range": ["2020"], "Result": ["ADMIS"]}
+        }
+        self.assertEqual(self._filtered(filters), {self.dated_2020.id})
+
+
 class TableRenderFilters(TestCase):
     """Tests correct rendering filters in table select page."""
 

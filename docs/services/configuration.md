@@ -76,6 +76,10 @@ DJANGO_SETTINGS_MODULE=config.settings.dev
 | `ES_PASSWORD`   | Elasticsearch password |
 | `ES_INDEX_NAME` | default search index   |
 
+| Variable                     | Default | Description                                                                                                        |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `ENTSCHEIDSUCHE_CONTACT_URL` | empty   | contact URL added to the `import_entscheidsuche` User-Agent (`literev-legal-importer/1.0 (+<url>)`) for long crawls |
+
 ### LLM and RAG
 
 | Variable            | Description                                        |
@@ -114,6 +118,15 @@ Section RAG retrieval from the Elasticsearch `<source>_sections` indexes; see
 | `HYBRID_TOP_K_PER_SECTION` | `8`      | chunks kept per section for each decision                                                                                                           |
 | `HYBRID_SEARCH_SIZE`       | `40`     | kNN hits retrieved per decision before grouping them by section                                                                                     |
 
+### Federal Statutes
+
+Statute index built by `manage.py import_fedlex`; see
+[statutes.md](../statutes.md).
+
+| Variable       | Default           | Description                                                                                                                               |
+| -------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `FEDLEX_INDEX` | `fedlex_articles` | Elasticsearch alias of the index with one document per federal statute article and language (the documents live in `<alias>-<timestamp>`) |
+
 ### Response Cache
 
 Opt-in per-user cache for document-content payloads; see
@@ -128,6 +141,30 @@ The on/off flags in these three tables are on when set to `1`, `true`, `yes` or
 `on` (case-insensitive) and off otherwise. The numeric settings fall back to
 their defaults when unset, empty or not a number, because the deployment renders
 `.env` from `.env.tpl` and an unset variable arrives as an empty string.
+
+### Legal Research Assistant
+
+The research job (`run_legal_research`, see
+[legal-research.md](../legal-research.md)). Like the settings above, the numeric
+values fall back to their defaults when unset, empty or not a number.
+
+| Variable                               | Default                | Description                                                                                                         |
+| -------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `RESEARCH_LLM_MODEL`                   | `CHAT_MODEL`           | OpenAI chat model of the research engine (called in JSON mode)                                                      |
+| `RESEARCH_HACTAR_MODEL`                | `mistral-small3.1:24b` | model used instead when `USE_HACTAR_LLM` routes generation to Hactar                                                |
+| `RESEARCH_HACTAR_MAX_CONTEXT`          | `131072`               | context window of that Hactar model, in tokens; each request asks for prompt plus output and fails clearly above it |
+| `RESEARCH_LLM_TIMEOUT_S`               | `240`                  | longest single LLM request, in seconds (shorter requests get a timeout sized to their output)                       |
+| `RESEARCH_LLM_DEADLINE_S`              | `420`                  | budget of one LLM call including retries and backoff, kept to at most a third of `RESEARCH_TIME_LIMIT_S`            |
+| `RESEARCH_LLM_MAX_OUTPUT_TOKENS`       | `16384`                | cap on the output tokens the engine may request per call (the model's limit)                                        |
+| `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES` | `o1,o3,o4,gpt-5`       | model-name prefixes of models that reject `temperature` (reasoning models); the parameter is omitted for them       |
+| `RESEARCH_MAX_DECISIONS`               | `12`                   | decisions read in depth per research                                                                                |
+| `RESEARCH_MAX_WORKERS`                 | `4`                    | decisions read in parallel                                                                                          |
+| `RESEARCH_MAX_RUNNING_PER_USER`        | `3`                    | pending or running research jobs per user; `POST /api/project/research/` answers 429 above it                       |
+| `RESEARCH_MAX_RUNNING_GLOBAL`          | `2`                    | pending or running research jobs across all users (429 above it); keep it below `CELERY_WORKER_CONCURRENCY`         |
+| `RESEARCH_TIME_LIMIT_S`                | `1800`                 | wall-clock limit of one job, in seconds, enforced by the job at each progress report (any Celery pool)              |
+
+The statute index name, `FEDLEX_INDEX` (default `fedlex_articles`), is read by
+the research job too.
 
 ### Performance and Clustering
 

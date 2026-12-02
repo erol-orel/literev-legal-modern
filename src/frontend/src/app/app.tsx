@@ -42,6 +42,17 @@ const HighlightedDocumentPage = lazy(() =>
 const RagPage = lazy(() =>
   import("@/pages/rag-page").then((m) => ({ default: m.RagPage })),
 );
+const ResearchPage = lazy(() =>
+  import("@/pages/research-page").then((m) => ({ default: m.ResearchPage })),
+);
+const ResearchDetailPage = lazy(() =>
+  import("@/pages/research-detail-page").then((m) => ({
+    default: m.ResearchDetailPage,
+  })),
+);
+const DecisionPage = lazy(() =>
+  import("@/pages/decision-page").then((m) => ({ default: m.DecisionPage })),
+);
 const TeamPage = lazy(() =>
   import("@/pages/team-page").then((m) => ({ default: m.TeamPage })),
 );
@@ -74,7 +85,7 @@ export function App() {
           path="/"
           element={
             user.isAuthenticated ? (
-              <Navigate to="/search/" replace />
+              <Navigate to="/research/" replace />
             ) : (
               <LandingPage />
             )
@@ -83,6 +94,9 @@ export function App() {
 
         {/* Authenticated application shell */}
         <Route element={<AppShell />}>
+          <Route path="/research" element={<ResearchPage />} />
+          <Route path="/research/:researchId" element={<ResearchDetailPage />} />
+          <Route path="/decision/:source/*" element={<DecisionPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/running" element={<RunningPage />} />
           <Route path="/historicalpage" element={<HistoryPage />} />
