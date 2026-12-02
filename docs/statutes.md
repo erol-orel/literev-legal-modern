@@ -230,11 +230,14 @@ art. 1 Tit. fin. CC (checked on the rendered pages; the path form
   and fails with a request to rebuild when it differs;
 - `import_fedlex --recreate` imports the whole catalogue into a new index and
   swaps the alias in one atomic `_aliases` call only when every act and language
-  imported; the previous index is then deleted. On any failure the new index is
-  deleted and the alias keeps serving the previous one. An index created before
-  aliases were used (a concrete index named `fedlex_articles`) is replaced in
-  the same atomic call (`remove_index`). `--recreate` cannot be combined with
-  `--acts`.
+  imported; the same call deletes the previous index (`remove_index`). On any
+  failure the new index is deleted and the alias keeps serving the previous
+  one. An index created before aliases were used (a concrete index named
+  `fedlex_articles`) is replaced the same way. The swap is
+  `lr_search.swap_alias`, shared with the court importer: it only deletes
+  versions of the alias (`<alias>-<digits>`) or that legacy index, so a rebuild
+  of an alias that also points to another index is refused before anything is
+  imported. `--recreate` cannot be combined with `--acts`.
 
 After each act and language of an incremental import, documents of that act and
 language that are no longer in the current version are deleted, only when the

@@ -51,7 +51,11 @@ decision when its `decision_date` lies in the range, or — when it has no
 unknown too. Before, every search silently dropped undated decisions (all of
 Appenzell Ausserrhoden's, hundreds of Basel-Stadt and Graubünden ones); now they
 are found, at the cost of undated decisions showing up in date-bounded searches.
-This applies to every source, the Geneva chambers included.
+This applies to every source, the Geneva chambers included. The project's
+**Decision Year** refinement agrees (`select_functions.get_documents_by_year_range`):
+a document without `decision_date` matches every year range, and excluding a
+range does not drop it. `Document` stores no `decision_year`, so a year-only
+decision counts as undated there, whatever the range.
 
 Per-chamber RAG additionally maps the source string to a ChromaDB collection in
 `src/backend/literev/libs/chroma_utils.py` (`CHAMBER_COLLECTION_FALLBACKS`).
@@ -144,15 +148,29 @@ court:
 vd_tc: 566 matching, imported 566 (skipped 0 without text, 0 in another language, 0 outside the dates).
 ```
 
+Every index the importer creates is a version `<key>-<UTC timestamp>` behind
+the alias `<key>`: the first import of a court fills such an index and points
+the alias at it; later imports without `--recreate-index` write through the
+alias. The importer never creates a concrete index called `<key>`.
+
 **`--recreate-index`** rebuilds a court without a gap and without risk: the
-decisions go into a new index `<key>-<UTC timestamp>`, and only when the court
-imported without errors (within `--max-failures`) one atomic `_aliases` call
-points the alias `<key>` at it and removes what the alias named before — the
-previous index, or on the first run the concrete index called `<key>`. On any
-failure the new index is deleted and the old one is left untouched. Because it
-replaces the whole index, it refuses `--query`, `--limit`, `--language` and the
-dates unless `--allow-partial-recreate` says that a subset is intended (as for
-the local samples). Later imports without the option write through the alias.
+decisions go into a new version, and only when the court imported without
+errors (within `--max-failures`) and imported something, one atomic `_aliases`
+call points the alias at it and deletes the previous versions. On any failure
+the new index is deleted and the old one is left untouched. Because it replaces
+the whole index, it refuses `--query`, `--limit`, `--language` and the dates
+unless `--allow-partial-recreate` says that a subset is intended (as for the
+local samples).
+
+The swap (`lr_search.swap_alias`, shared with the Fedlex statute importer) only
+deletes versions of the alias. Before fetching anything, the importer refuses a
+rebuild when the alias also points to another index, or when `<key>` is a
+concrete index — typically one imported before aliases were used. If that index
+holds this court's decisions, `--migrate-concrete-index` lets the rebuild
+replace it (it is deleted in the same atomic call); the flag never applies to an
+`--index` other than the court's own source key. `--index` cannot name another
+registered source (`--source zh_og --index chambre_penale` is refused), so a
+typo cannot write into, or delete, an index this tool cannot rebuild.
 
 ### Full text of long decisions
 
@@ -166,7 +184,11 @@ with the standard library parser, PDF with `pypdf` — and indexes the full text
 when it is longer than the cut one. When the download or the extraction fails,
 the cut text is indexed with `truncated: true` and the summary line counts it
 ("full text downloaded for N, M left truncated"). Scanned PDFs without a text
-layer stay truncated.
+layer stay truncated. The URL comes from the upstream record, so only `https`
+URLs on `entscheidsuche.ch` and `www.entscheidsuche.ch` (default port, no
+credentials) are fetched — the only hosts found in a sample of every court's
+records — and redirects are followed by hand, at most three and only within the
+same host; any other URL leaves the decision truncated.
 
 ### Examples
 
@@ -179,7 +201,8 @@ python manage.py import_entscheidsuche --source bundesgericht,atf,ge_tp,vd_tc \
     --language fr --query "429 CPP détention indemnité tort moral"
 # Every court of Vaud and Geneva since 2020
 python manage.py import_entscheidsuche --canton VD,GE --from-date 2020-01-01
-# Rebuild Valais from scratch (alias swap)
+# Rebuild Valais from scratch (alias swap); the first rebuild of an index
+# imported before aliases were used also needs --migrate-concrete-index
 python manage.py import_entscheidsuche --canton VS --recreate-index
 # Everything (about 800,000 decisions)
 python manage.py import_entscheidsuche --all
@@ -188,7 +211,8 @@ python manage.py import_entscheidsuche --all
 The makim wrapper takes the same options
 (`makim federal.import --source atf --language fr --query "429 CPP"`,
 `--canton`, `--level`, `--all`, `--from-date`, `--to-date`, `--limit`,
-`--max-failures`, `--recreate-index`, `--dry-run`) and runs the command in the
+`--max-failures`, `--recreate-index`, `--migrate-concrete-index`, `--dry-run`)
+and runs the command in the
 app container when `USE_CONTAINER=true`
 ([`scripts/import_entscheidsuche.sh`](../scripts/import_entscheidsuche.sh)).
 
@@ -295,7 +319,8 @@ source, keyed by its lower-cased `hierarchy[1]` code, labelled
   file them there one day). The `vs_tc` and `vs_bzg` keys and labels are
   unchanged (they are stored on projects). **Deployment note:** an index
   imported before this split holds all Valais decisions in `vs_bzg`; rebuild
-  with `import_entscheidsuche --canton VS --recreate-index`.
+  with `import_entscheidsuche --canton VS --recreate-index` (plus
+  `--migrate-concrete-index` if `vs_bzg` is still a concrete index).
 - **Appenzell Ausserrhoden.** The ARGVP collection (`AR_KG_005`) mixes decisions
   of the Obergericht (`meta` `OG`, 524), of the Kantonsgericht (`KG`, 82) and of
   the government (`Verwaltung`, 581, not registered). The Obergericht's go to

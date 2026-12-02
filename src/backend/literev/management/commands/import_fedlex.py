@@ -50,13 +50,10 @@ from django.core.management.base import (
 )
 
 from literev.libs.statutes import (
-    StatuteIndexState,
     check_mapping,
     create_versioned_index,
     elasticsearch_client,
     index_act_import,
-    index_state,
-    swap_alias,
 )
 from lr_fedlex import (
     LANGUAGES,
@@ -65,6 +62,7 @@ from lr_fedlex import (
     import_act,
     resolve_acts,
 )
+from lr_search import alias_state, swap_alias, swap_refusal
 
 
 def _split(value: str | None) -> list[str]:
@@ -131,19 +129,24 @@ class Command(BaseCommand):
         target = ""
         fresh = False
         # A rebuild that replaces an index swaps the alias at the end.
-        pending_swap: StatuteIndexState | None = None
+        pending_swap = False
         if not dry_run:
             es = elasticsearch_client()
-            state = index_state(es, alias)
+            state = alias_state(es, alias)
             if options["recreate"] or not state.exists:
+                # A legacy concrete statute index is replaced; any other
+                # index behind the alias is not deleted.
+                refusal = swap_refusal(state, replace_concrete=True)
+                if refusal:
+                    raise CommandError(refusal)
                 target = create_versioned_index(es, alias)
                 fresh = True
                 self.stdout.write(f"Created index '{target}'.")
                 if state.exists:
-                    pending_swap = state
+                    pending_swap = True
                 else:
                     # First import: nothing to protect, serve as it fills.
-                    swap_alias(es, state, target)
+                    swap_alias(es, alias, target)
                     self.stdout.write(f"Alias '{alias}' points to '{target}'.")
             else:
                 if len(state.indices) != 1:
@@ -163,17 +166,17 @@ class Command(BaseCommand):
             if es is not None:
                 es.indices.refresh(index=target)
         except BaseException:
-            if es is not None and pending_swap is not None:
+            if es is not None and pending_swap:
                 es.indices.delete(index=target)
             raise
-        if es is not None and pending_swap is not None:
+        if es is not None and pending_swap:
             if failures:
                 es.indices.delete(index=target)
                 raise CommandError(
                     f"{len(failures)} import(s) failed; '{alias}' still "
                     "serves the previous index:\n" + "\n".join(failures)
                 )
-            swap_alias(es, pending_swap, target)
+            swap_alias(es, alias, target, replace_concrete=True)
             self.stdout.write(f"Alias '{alias}' now points to '{target}'.")
         verb = "Would index" if dry_run else "Indexed"
         self.stdout.write(
