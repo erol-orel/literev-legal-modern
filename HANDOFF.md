@@ -97,7 +97,9 @@ On the server, after the normal deploy:
    decisions; needs disk for two copies of an index during each rebuild, and a
    polite crawl). At minimum rebuild Valais (`--canton VS --recreate-index`):
    earlier imports put Valais decisions in the wrong source. The first
-   `--recreate-index` on a source replaces its concrete index with an alias.
+   `--recreate-index` on a source still stored as a concrete index (every index
+   imported before this branch) needs `--migrate-concrete-index`; without it the
+   rebuild is refused before anything is fetched.
 6. Behind a reverse proxy, let encoded slashes (`%2F`) through to Django:
    decision links encode slashes in record keys (nginx `proxy_pass` without a
    URI does; Apache needs `AllowEncodedSlashes`).

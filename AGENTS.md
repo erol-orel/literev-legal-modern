@@ -108,7 +108,7 @@ src/
         entscheidsuche.py  Federal and cantonal court importer (entscheidsuche.ch): court registry, mapping, dates
         entscheidsuche_text.py Full text of decisions truncated upstream (HTML/PDF originals)
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
-        statutes.py        Fedlex statute store wiring, versioned index + alias management
+        statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
         research/          Legal research assistant: ES case-law port, LLM port (OpenAI/Hactar),
                            statute port, Celery runner, service layer, Word memo
@@ -167,7 +167,8 @@ src/
 libs/                      Framework-free packages (no Django imports), installed as a uv workspace
   lr-contracts/            Shared dataclasses and protocols
   lr-query/                Boolean query parsing and ES query construction
-  lr-search/               ES collection, metadata extraction, section index mapping and hybrid query builder
+  lr-search/               ES collection, metadata extraction, section index mapping, hybrid query builder,
+                           versioned-index + atomic alias-swap helpers
   lr-preprocessing/        Language-aware preprocessing and n-grams
   lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna
   lr-rag/                  RAG payload, chunking, and cache-key helpers
