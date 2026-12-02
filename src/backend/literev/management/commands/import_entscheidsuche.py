@@ -15,7 +15,9 @@ empty page.
 
 entscheidsuche cuts the stored text at 100,000 characters; for those
 decisions the original document (HTML or PDF) is downloaded and its full text
-extracted. When that fails the cut text is indexed with ``truncated: true``.
+extracted. Only ``https`` URLs on the entscheidsuche hosts are fetched
+(:data:`DOCUMENT_HOSTS`), and redirects only within the same host. When that
+fails the cut text is indexed with ``truncated: true``.
 
 Examples
 --------
@@ -32,10 +34,12 @@ Import every registered court of Vaud and Geneva, decided since 2020::
 
     python manage.py import_entscheidsuche --canton VD,GE --from-date 2020-01-01
 
-Rebuild the Valais indexes from scratch, swapping them in atomically::
+Rebuild the Valais indexes from scratch, swapping them in atomically
+(``--migrate-concrete-index`` lets the first rebuild replace an index created
+before aliases were used)::
 
-    python manage.py import_entscheidsuche --source vs_tc,vs_bzg \
-        --recreate-index
+    python manage.py import_entscheidsuche --canton VS --recreate-index \
+        --migrate-concrete-index
 
 Documents are indexed under their ``record_key``, so a re-run overwrites
 rather than duplicates. The command exits with an error when a court fails
@@ -52,6 +56,7 @@ import time
 
 from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Sequence
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -77,6 +82,13 @@ from literev.libs.entscheidsuche import (
 )
 from literev.libs.entscheidsuche_text import document_to_text
 from literev.libs.sources import SOURCES_BY_KEY
+from lr_search import (
+    AliasSwapRefused,
+    alias_state,
+    swap_alias,
+    swap_refusal,
+    versioned_index_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +101,11 @@ _PAGE_ATTEMPTS = 3
 _PAGE_RETRY_BACKOFF_S = 5.0
 _FULL_TEXT_MIN_RATIO = 0.9
 USER_AGENT = "literev-legal-importer/1.0"
+# Hosts of the original decision documents (``attachment.content_url``):
+# every sampled record of every court links to one of these, over https.
+DOCUMENT_HOSTS = frozenset({"entscheidsuche.ch", "www.entscheidsuche.ch"})
+_MAX_REDIRECTS = 3
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 # Same fields and boosts as the entscheidsuche.ch search box.
 QUERY_FIELDS: tuple[str, ...] = (
     "title.*^5",
@@ -491,6 +508,27 @@ def source_session() -> requests.Session:
     return session
 
 
+def is_document_url(url: str) -> bool:
+    """Whether ``url`` may be fetched as an original decision document.
+
+    Only ``https`` on :data:`DOCUMENT_HOSTS` (default port, no credentials):
+    the URL comes from the upstream record, and the importer must not be
+    pointed at internal services.
+    """
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname in DOCUMENT_HOSTS
+        and port in (None, 443)
+        and not parsed.username
+        and not parsed.password
+    )
+
+
 def fetch_full_text(
     session: requests.Session,
     url: str,
@@ -500,13 +538,48 @@ def fetch_full_text(
 ) -> str | None:
     """Download an original decision document and extract its text.
 
-    Returns ``None`` when the download or the extraction fails.
+    Only :func:`is_document_url` URLs are fetched; redirects are followed by
+    hand, at most :data:`_MAX_REDIRECTS` and only to a document URL on the
+    same host. Returns ``None`` when the URL is refused or the download or
+    the extraction fails.
     """
-    throttle.wait()
-    try:
-        response = session.get(url, timeout=_REQUEST_TIMEOUT_S, verify=verify)
-    except requests.RequestException as error:
-        logger.warning("Full text of %s not downloaded: %s", url, error)
+    if not is_document_url(url):
+        logger.warning(
+            "Full text of %s not downloaded: not an entscheidsuche document "
+            "URL",
+            url,
+        )
+        return None
+    current = url
+    for _ in range(_MAX_REDIRECTS + 1):
+        throttle.wait()
+        try:
+            response = session.get(
+                current,
+                timeout=_REQUEST_TIMEOUT_S,
+                verify=verify,
+                allow_redirects=False,
+            )
+        except requests.RequestException as error:
+            logger.warning("Full text of %s not downloaded: %s", url, error)
+            return None
+        if response.status_code not in _REDIRECT_STATUSES:
+            break
+        location = urljoin(current, response.headers.get("Location", ""))
+        if not is_document_url(location) or (
+            urlparse(location).hostname != urlparse(current).hostname
+        ):
+            logger.warning(
+                "Full text of %s not downloaded: redirected to %s",
+                url,
+                location,
+            )
+            return None
+        current = location
+    else:
+        logger.warning(
+            "Full text of %s not downloaded: too many redirects", url
+        )
         return None
     if response.status_code >= 400:
         logger.warning(
@@ -537,35 +610,12 @@ def is_complete_text(full_text: str, cut_text: str) -> bool:
     )
 
 
-def swap_alias(client: Any, alias: str, new_index: str) -> list[str]:
-    """Point ``alias`` at ``new_index`` and drop what it named before.
-
-    One atomic ``_aliases`` call: the previous indexes of the alias, or a
-    concrete index called ``alias`` (first migration), are removed in the
-    same request that adds the alias, so searches never see a gap.
-
-    Returns
-    -------
-    list[str]
-        The indexes that were removed.
-    """
-    client.indices.refresh(index=new_index)
-    actions: list[dict[str, Any]] = [
-        {"add": {"index": new_index, "alias": alias}}
-    ]
-    if client.indices.exists_alias(name=alias):
-        previous = sorted(client.indices.get_alias(name=alias))
-    elif client.indices.exists(index=alias):
-        previous = [alias]
-    else:
-        previous = []
-    actions += [
-        {"remove_index": {"index": index}}
-        for index in previous
-        if index != new_index
-    ]
-    client.indices.update_aliases(actions=actions)
-    return [index for index in previous if index != new_index]
+def _may_replace_concrete(
+    court: EntscheidsucheCourt, target: str, options: dict[str, Any]
+) -> bool:
+    """Only a concrete index named like the court's own source key, and only
+    with ``--migrate-concrete-index``."""
+    return bool(options["migrate_concrete_index"]) and target == court.source
 
 
 def _iso_date(value: str) -> datetime.date:
@@ -730,6 +780,16 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
+            "--migrate-concrete-index",
+            action="store_true",
+            help=(
+                "Allow --recreate-index to replace a concrete index named "
+                "like the source key (created before aliases were used): it "
+                "is deleted when the new index is swapped in. Without it the "
+                "import refuses to touch such an index."
+            ),
+        )
+        parser.add_argument(
             "--insecure",
             action="store_true",
             help="Skip TLS verification for the source (public data).",
@@ -882,21 +942,23 @@ class Command(BaseCommand):
                 session, url, verify=verify, throttle=throttle
             )
 
-        write_index = target
-        if client is not None and options["recreate_index"]:
-            stamp = datetime.datetime.now(datetime.timezone.utc)
-            write_index = f"{target}-{stamp:%Y%m%d%H%M%S}"
         documents = self._mapped_documents(
             decisions, court, target, options, stats, fetch
         )
+        rebuild = bool(options["recreate_index"])
         if client is None:
             for _ in documents:
                 pass
-        elif write_index == target:
+        elif not rebuild and alias_state(client, target).exists:
             self._bulk_index(
                 client, target, documents, options["bulk_size"], stats
             )
         else:
+            # A rebuild, or the first import: fill a new version of the
+            # index and point the alias named after the source at it, so
+            # the importer never creates a concrete index under that name.
+            write_index = versioned_index_name(target)
+            removed: list[str] = []
             try:
                 self._bulk_index(
                     client,
@@ -905,22 +967,40 @@ class Command(BaseCommand):
                     options["bulk_size"],
                     stats,
                 )
-                if stats.failed > options["max_failures"]:
+                if rebuild and stats.failed > options["max_failures"]:
                     raise ImportFailed(
                         f"{stats.failed} bulk action(s) failed; "
                         f"'{target}' was left unchanged."
+                    )
+                if not stats.indexed and rebuild:
+                    raise ImportFailed(
+                        f"nothing was imported; '{target}' was left unchanged."
+                    )
+                if stats.indexed:
+                    client.indices.refresh(index=write_index)
+                    removed = swap_alias(
+                        client,
+                        target,
+                        write_index,
+                        replace_concrete=_may_replace_concrete(
+                            court, target, options
+                        ),
                     )
             except BaseException:
                 client.indices.delete(
                     index=write_index, ignore_unavailable=True
                 )
                 raise
-            removed = swap_alias(client, target, write_index)
-            self.stdout.write(
-                f"{target}: alias now points to {write_index}"
-                + (f" (removed {', '.join(removed)})" if removed else "")
-                + "."
-            )
+            if stats.indexed:
+                self.stdout.write(
+                    f"{target}: alias now points to {write_index}"
+                    + (f" (removed {', '.join(removed)})" if removed else "")
+                    + "."
+                )
+            else:
+                client.indices.delete(
+                    index=write_index, ignore_unavailable=True
+                )
         if not stats.limited and stats.seen != stats.matching:
             self.stderr.write(
                 f"{target}: warning: entscheidsuche reported "
@@ -935,6 +1015,19 @@ class Command(BaseCommand):
     ) -> None:
         if options["index"] and len(courts) != 1:
             raise CommandError("--index needs exactly one court.")
+        if (
+            options["index"]
+            and options["index"] in SOURCES_BY_KEY
+            and options["index"] != courts[0].source
+        ):
+            raise CommandError(
+                f"--index {options['index']} is the index of another source; "
+                f"{courts[0].source} must not be written into it."
+            )
+        if options["migrate_concrete_index"] and not options["recreate_index"]:
+            raise CommandError(
+                "--migrate-concrete-index only applies to --recreate-index."
+            )
         if (
             options["from_date"]
             and options["to_date"]
@@ -964,6 +1057,31 @@ class Command(BaseCommand):
                 "--allow-partial-recreate if that is intended."
             )
 
+    def _check_targets(
+        self,
+        client: Any,
+        courts: list[EntscheidsucheCourt],
+        options: dict[str, Any],
+    ) -> None:
+        """Refuse, before fetching anything, a rebuild that would delete an
+        index this importer did not create."""
+        problems = []
+        for court in courts:
+            target = options["index"] or court.source
+            state = alias_state(client, target)
+            allowed = _may_replace_concrete(court, target, options)
+            refusal = swap_refusal(state, replace_concrete=allowed)
+            if not refusal:
+                continue
+            if state.concrete and target == court.source:
+                refusal += (
+                    " If it holds this source's decisions, add "
+                    "--migrate-concrete-index."
+                )
+            problems.append(refusal)
+        if problems:
+            raise CommandError(" ".join(problems))
+
     def handle(self, *args: Any, **options: Any) -> None:
         try:
             courts = select_courts(
@@ -985,6 +1103,8 @@ class Command(BaseCommand):
             raise CommandError(
                 f"Elasticsearch is not reachable at {settings.ES_HOST_URL}."
             )
+        if client is not None and options["recreate_index"]:
+            self._check_targets(client, courts, options)
         failures: list[str] = []
         totals = CourtStats()
         for court in courts:
@@ -997,6 +1117,7 @@ class Command(BaseCommand):
                 requests.RequestException,
                 SourceQueryError,
                 ImportFailed,
+                AliasSwapRefused,
                 ApiError,
                 TransportError,
             ) as error:

@@ -192,6 +192,8 @@ class FakeIndices:
             ((kind, spec),) = action.items()
             if kind == "remove_index":
                 del self.cluster.index_store[spec["index"]]
+                for names in self.cluster.aliases.values():
+                    names.discard(spec["index"])
             elif kind == "remove":
                 self.cluster.aliases[spec["alias"]].discard(spec["index"])
             else:
@@ -466,11 +468,24 @@ def test_recreate_swaps_the_alias_when_every_act_imported() -> None:
     assert "fedlex_articles-1" not in es.index_store
     assert sorted(es.documents()) == ["312.0:fr:429", "312.0:fr:430"]
     (actions,) = es.indices.alias_actions
+    # Dropping the previous version and moving the alias is one atomic step.
     assert actions == [
-        {"remove": {"index": "fedlex_articles-1", "alias": ALIAS}},
+        {"remove_index": {"index": "fedlex_articles-1"}},
         {"add": {"index": created, "alias": ALIAS}},
     ]
     assert f"Alias '{ALIAS}' now points to '{created}'." in out
+
+
+def test_recreate_refuses_an_alias_over_indexes_it_did_not_version() -> None:
+    es = FakeElasticsearch()
+    es.add_index("statutes_manual", [_old_doc("1")])
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
+        pytest.raises(CommandError, match="statutes_manual"),
+    ):
+        _run(_session("fr"), es, "--languages", "fr", "--recreate")
+    assert es.indices.created == []
+    assert es.aliases == {ALIAS: {"statutes_manual"}}
 
 
 def test_recreate_replaces_a_legacy_concrete_index() -> None:

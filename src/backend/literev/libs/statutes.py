@@ -11,13 +11,13 @@ indexes (``fedlex_articles-20261201153000``): an incremental import writes
 into the index behind the alias, a full rebuild fills a new index and swaps
 the alias atomically when every act imported, so readers never see a
 half-built index. An index created before aliases were used (a concrete
-index named like the alias) is replaced by the first full rebuild.
+index named like the alias) is replaced by the first full rebuild. The alias
+helpers are shared with the court importer (``lr_search.aliases``).
 """
 
 from __future__ import annotations
 
 import dataclasses
-import datetime as dt
 import functools
 
 from typing import Any
@@ -37,17 +37,15 @@ from lr_fedlex import (
     stale_delete_refusal,
     stale_documents_query,
 )
+from lr_search import versioned_index_name
 
 __all__ = [
     "IndexWrite",
-    "StatuteIndexState",
     "create_versioned_index",
     "elasticsearch_client",
     "get_statute_store",
     "index_act_import",
-    "index_state",
     "statute_payload",
-    "swap_alias",
 ]
 
 
@@ -109,33 +107,6 @@ def _body(response: Any) -> dict[str, Any]:
     return body if isinstance(body, dict) else {}
 
 
-@dataclasses.dataclass(frozen=True)
-class StatuteIndexState:
-    """What ``alias`` currently is in the cluster.
-
-    ``indices`` are the indexes behind the alias; ``legacy`` is set when
-    ``alias`` is itself a concrete index (built before aliases were used).
-    """
-
-    alias: str
-    indices: tuple[str, ...]
-    legacy: bool
-
-    @property
-    def exists(self) -> bool:
-        return bool(self.indices)
-
-
-def index_state(client: Any, alias: str) -> StatuteIndexState:
-    """Resolve ``alias`` to the index(es) holding the documents."""
-    if client.indices.exists_alias(name=alias):
-        names = tuple(sorted(_body(client.indices.get_alias(name=alias))))
-        return StatuteIndexState(alias=alias, indices=names, legacy=False)
-    if client.indices.exists(index=alias):
-        return StatuteIndexState(alias=alias, indices=(alias,), legacy=True)
-    return StatuteIndexState(alias=alias, indices=(), legacy=False)
-
-
 def index_mapping_version(client: Any, index: str) -> int:
     """``lr_fedlex`` mapping version of ``index`` (0 for older indexes)."""
     mappings = _body(client.indices.get_mapping(index=index))
@@ -145,7 +116,7 @@ def index_mapping_version(client: Any, index: str) -> int:
 
 def create_versioned_index(client: Any, alias: str) -> str:
     """Create an empty index for ``alias`` with the current mapping."""
-    name = f"{alias}-{dt.datetime.now(dt.UTC):%Y%m%d%H%M%S%f}"
+    name = versioned_index_name(alias)
     mapping = index_mapping()
     client.indices.create(
         index=name,
@@ -153,28 +124,6 @@ def create_versioned_index(client: Any, alias: str) -> str:
         mappings=mapping["mappings"],
     )
     return name
-
-
-def swap_alias(client: Any, state: StatuteIndexState, new_index: str) -> None:
-    """Point ``state.alias`` at ``new_index`` atomically, drop the old ones.
-
-    A legacy concrete index named like the alias is removed in the same
-    atomic step, so the name never stops resolving.
-    """
-    actions: list[dict[str, Any]] = []
-    if state.legacy:
-        actions.append({"remove_index": {"index": state.alias}})
-    else:
-        actions.extend(
-            {"remove": {"index": old, "alias": state.alias}}
-            for old in state.indices
-        )
-    actions.append({"add": {"index": new_index, "alias": state.alias}})
-    client.indices.update_aliases(actions=actions)
-    if not state.legacy:
-        for old in state.indices:
-            if old != new_index:
-                client.indices.delete(index=old)
 
 
 @dataclasses.dataclass(frozen=True)

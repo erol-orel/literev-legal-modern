@@ -835,6 +835,10 @@ groups:
             help: Rebuild each index and swap it in (alias) once imported without errors.
             type: bool
             action: store_true
+          migrate-concrete-index:
+            help: With recreate-index, also replace a concrete index named like the source key.
+            type: bool
+            action: store_true
           dry-run:
             help: Map and print documents without indexing them.
             type: bool
@@ -852,6 +856,7 @@ groups:
             --max-failures "${{ args.max_failures }}" \
             ${{ '--all' if args.all else '' }} \
             ${{ '--recreate-index' if args.recreate_index else '' }} \
+            ${{ '--migrate-concrete-index' if args.migrate_concrete_index else '' }} \
             ${{ '--dry-run' if args.dry_run else '' }}
           echo "[II] entscheidsuche import done."
 

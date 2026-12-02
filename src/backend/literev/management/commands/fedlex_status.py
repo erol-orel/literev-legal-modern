@@ -30,7 +30,7 @@ from django.core.management.base import (
 )
 from elasticsearch import ApiError, TransportError
 
-from literev.libs.statutes import elasticsearch_client, index_state
+from literev.libs.statutes import elasticsearch_client
 from lr_fedlex import (
     CATALOGUE,
     LANGUAGES,
@@ -38,6 +38,7 @@ from lr_fedlex import (
     indexed_versions,
     version_status,
 )
+from lr_search import alias_state
 
 
 class Command(BaseCommand):
@@ -79,7 +80,7 @@ class Command(BaseCommand):
         alias = options["index"] or settings.FEDLEX_INDEX
         es = elasticsearch_client()
         try:
-            exists = index_state(es, alias).exists
+            exists = alias_state(es, alias).exists
             versions = list(indexed_versions(es, alias)) if exists else []
         except (ApiError, TransportError) as exc:
             raise CommandError(

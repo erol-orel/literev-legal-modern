@@ -379,7 +379,9 @@ def apply_filters(
             ),
             get_documents_by_result(project, filter_dict.get("Result", [])),
             get_documents_by_year_range(
-                project, filter_dict.get("year_range", [])
+                project,
+                filter_dict.get("year_range", []),
+                include_undated=filter_type != "filter-exclude",
             ),
         ]
 
@@ -585,9 +587,33 @@ def get_documents_by_result(project: Project, results: list[str]) -> set[int]:
 
 
 def get_documents_by_year_range(
-    project: Project, year_ranges: list[str]
+    project: Project, year_ranges: list[str], *, include_undated: bool = True
 ) -> set[int]:
-    """Retrieve document IDs filtered by year range."""
+    """Retrieve document IDs filtered by year range.
+
+    Like the search's date filter (``lr_query.date_range_filter``), a
+    document without ``decision_date`` (the court published no date, or
+    only the year) matches every range when ``include_undated`` is true, so
+    a year refinement keeps the undated decisions the search brought in.
+    ``Document`` does not store the year of year-only decisions, so here
+    they count as undated whatever the range.
+
+    Parameters
+    ----------
+    project : Project
+        The project whose documents are filtered.
+    year_ranges : list[str]
+        Years (``"2020"``) or ranges (``"2017-2022"``); empty matches
+        nothing.
+    include_undated : bool
+        Whether documents without a decision date match. Exclusion filters
+        pass ``False``: excluding a range must not drop undated decisions.
+
+    Returns
+    -------
+    set[int]
+        The matching document IDs.
+    """
     result: set[int] = set()
     no_clusters = (
         Document.objects.filter(project=project).count()
@@ -603,14 +629,12 @@ def get_documents_by_year_range(
         start_date = f"{start_year}-01-01"
         end_date = f"{end_year}-12-31"
 
-        if no_clusters:
-            documents = Document.objects.filter(
-                project=project, decision_date__range=(start_date, end_date)
-            )
-        else:
-            documents = Document.objects.filter(
-                project=project, decision_date__range=(start_date, end_date)
-            ).exclude(clusterelement__isnull=True)
+        in_range = Q(decision_date__range=(start_date, end_date))
+        if include_undated:
+            in_range |= Q(decision_date__isnull=True)
+        documents = Document.objects.filter(in_range, project=project)
+        if not no_clusters:
+            documents = documents.exclude(clusterelement__isnull=True)
 
         result.update(documents.values_list("pk", flat=True))
 

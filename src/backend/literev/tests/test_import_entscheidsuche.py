@@ -34,13 +34,14 @@ from literev.management.commands.import_entscheidsuche import (
     Throttle,
     build_source_query,
     check_page,
+    fetch_full_text,
     fetch_page,
     in_date_range,
     is_complete_text,
+    is_document_url,
     iter_decisions,
     select_courts,
     source_session,
-    swap_alias,
 )
 
 DATA = Path(__file__).parent / "data" / "entscheidsuche"
@@ -62,12 +63,15 @@ class FakeResponse:
         status_code: int = 200,
         content: bytes = b"",
         content_type: str = "application/json",
+        location: str = "",
     ) -> None:
         self.payload = payload
         self.status_code = status_code
         self.text = json.dumps(payload)
         self.content = content
         self.headers = {"Content-Type": content_type}
+        if location:
+            self.headers["Location"] = location
 
     def json(self) -> Any:
         return self.payload
@@ -113,7 +117,9 @@ class FakeSession:
         self.bodies.append(json)
         return self.pages.pop(0) if self.pages else EMPTY
 
-    def get(self, url: str, **_: Any) -> FakeResponse:
+    def get(self, url: str, **kwargs: Any) -> FakeResponse:
+        # Redirects are followed by the importer itself.
+        assert kwargs.get("allow_redirects") is False
         self.downloads.append(url)
         return self.documents.get(url, FakeResponse(status_code=404))
 
@@ -375,7 +381,95 @@ def test_source_session_identifies_itself() -> None:
         )
 
 
-# -- alias swap ------------------------------------------------------------
+# -- full text download ---------------------------------------------------
+
+DOC_URL = "https://entscheidsuche.ch/docs/CH_BGer/CH_BGer_006_6B-333-2025.html"
+HTML = FakeResponse(
+    content="<html><body><p>Arrêt complet</p></body></html>".encode(),
+    content_type="text/html",
+)
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (DOC_URL, True),
+        ("https://www.entscheidsuche.ch/docs/ZH_OG/x.pdf", True),
+        ("https://ENTSCHEIDSUCHE.CH:443/docs/x.html", True),
+        ("http://entscheidsuche.ch/docs/x.html", False),
+        ("https://entscheidsuche.ch:9200/docs/x.html", False),
+        ("https://user:pw@entscheidsuche.ch/docs/x.html", False),
+        ("https://entscheidsuche.ch.example.test/docs/x.html", False),
+        ("https://localhost:9200/_cat/indices", False),
+        ("https://169.254.169.254/latest/meta-data/", False),
+        ("file:///etc/hostname", False),
+        ("https://entscheidsuche.ch:notaport/x", False),
+        ("", False),
+    ],
+)
+def test_is_document_url(url: str, expected: bool) -> None:
+    assert is_document_url(url) is expected
+
+
+def _fetch(session: FakeSession, url: str = DOC_URL) -> str | None:
+    return fetch_full_text(
+        session,  # type: ignore[arg-type]
+        url,
+        verify=True,
+        throttle=Throttle(0),
+    )
+
+
+def test_fetch_full_text_refuses_other_hosts_without_a_request() -> None:
+    other = "http://10.0.0.1/x"
+    session = FakeSession([], documents={other: HTML})
+    assert _fetch(session, other) is None
+    assert session.downloads == []
+
+
+def test_fetch_full_text_follows_a_redirect_on_the_same_host() -> None:
+    moved = "https://entscheidsuche.ch/docs/CH_BGer/moved.html"
+    session = FakeSession(
+        [],
+        documents={
+            DOC_URL: FakeResponse(status_code=301, location="moved.html"),
+            moved: HTML,
+        },
+    )
+    assert _fetch(session) == "Arrêt complet"
+    assert session.downloads == [DOC_URL, moved]
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://www.entscheidsuche.ch/docs/CH_BGer/x.html",
+        "http://entscheidsuche.ch/docs/CH_BGer/x.html",
+        "https://localhost:9200/_cat/indices",
+    ],
+)
+def test_fetch_full_text_refuses_cross_host_redirects(location: str) -> None:
+    session = FakeSession(
+        [],
+        documents={
+            DOC_URL: FakeResponse(status_code=302, location=location),
+            location: HTML,
+        },
+    )
+    assert _fetch(session) is None
+    assert session.downloads == [DOC_URL]
+
+
+def test_fetch_full_text_stops_after_too_many_redirects() -> None:
+    session = FakeSession(
+        [],
+        documents={DOC_URL: FakeResponse(status_code=302, location=DOC_URL)},
+    )
+    assert _fetch(session) is None
+    assert len(session.downloads) == 4
+
+
+# -- Elasticsearch fakes ---------------------------------------------------
 
 
 class FakeIndices:
@@ -428,31 +522,12 @@ class FakeClient:
         return True
 
 
-def test_swap_alias_replaces_a_concrete_index_atomically() -> None:
-    indices = FakeIndices({"atf", "atf-20261201120000"})
-    removed = swap_alias(FakeClient(indices), "atf", "atf-20261201120000")
-    assert removed == ["atf"]
-    # One request: the old index goes and the alias comes in the same call.
-    assert indices.actions == [
-        [
-            {"add": {"index": "atf-20261201120000", "alias": "atf"}},
-            {"remove_index": {"index": "atf"}},
-        ]
-    ]
-    assert indices.aliases == {"atf": {"atf-20261201120000"}}
-
-
-def test_swap_alias_moves_an_existing_alias() -> None:
-    indices = FakeIndices({"atf-1", "atf-2"}, aliases={"atf": {"atf-1"}})
-    assert swap_alias(FakeClient(indices), "atf", "atf-2") == ["atf-1"]
-    assert indices.aliases == {"atf": {"atf-2"}}
-    assert indices.indexes == {"atf-2"}
-
-
-def test_swap_alias_creates_the_alias() -> None:
-    indices = FakeIndices({"atf-1"})
-    assert swap_alias(FakeClient(indices), "atf", "atf-1") == []
-    assert indices.aliases == {"atf": {"atf-1"}}
+def aliased(*sources: str) -> FakeIndices:
+    """Indexes already imported behind their alias (``<source>-1``)."""
+    return FakeIndices(
+        {f"{source}-1" for source in sources},
+        aliases={source: {f"{source}-1"} for source in sources},
+    )
 
 
 # -- command ---------------------------------------------------------------
@@ -468,7 +543,7 @@ def fake_streaming_bulk(
     ) -> Iterator[tuple[bool, dict[str, Any]]]:
         for action in actions:
             indexed.append(action)
-            if indices is not None:
+            if indices is not None and action["_index"] not in indices.aliases:
                 indices.indexes.add(action["_index"])
             if action["_id"].startswith(failing):
                 yield False, {"index": {"error": "mapper_parsing_exception"}}
@@ -497,7 +572,8 @@ def index_with(
     indices: FakeIndices | None = None,
     **kwargs: Any,
 ) -> Any:
-    client = FakeClient(indices or FakeIndices(set()))
+    indices = indices if indices is not None else FakeIndices(set())
+    client = FakeClient(indices)
     return (
         mock.patch.object(
             command.Command, "_destination_client", return_value=client
@@ -554,7 +630,7 @@ def test_command_indexes_each_court_into_its_own_index() -> None:
     ti = record(TI_TRAP)
     session = FakeSession([page([zh], 1), EMPTY, page([ti], 1)])
     indexed: list[dict[str, Any]] = []
-    patches = index_with(indexed)
+    patches = index_with(indexed, aliased("zh_og", "ti_trap"))
     with patches[0], patches[1]:
         output, _ = run(
             "--source", "zh_og,ti_trap", "--max-failures", "1", session=session
@@ -592,7 +668,7 @@ def test_command_continues_after_a_failed_court() -> None:
         ]
     )
     indexed: list[dict[str, Any]] = []
-    patches = index_with(indexed)
+    patches = index_with(indexed, aliased("zh_og", "ti_trap"))
     with (
         patches[0],
         patches[1],
@@ -648,8 +724,31 @@ def test_command_keeps_the_cut_text_when_the_download_fails() -> None:
     assert "full text downloaded for 0, 1 left truncated" in output
 
 
-def test_recreate_index_swaps_in_a_new_index() -> None:
-    indices = FakeIndices({"zh_og"})
+def test_first_import_creates_a_version_behind_the_alias() -> None:
+    indices = FakeIndices(set())
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed, indices)
+    with patches[0], patches[1]:
+        output, _ = run("--source", "zh_og", session=session)
+    new_index = indexed[0]["_index"]
+    assert new_index.startswith("zh_og-")
+    assert indices.aliases == {"zh_og": {new_index}}
+    assert indices.indexes == {new_index}
+    assert f"zh_og: alias now points to {new_index}." in output
+
+
+def test_first_import_without_documents_leaves_no_index() -> None:
+    indices = FakeIndices(set())
+    patches = index_with([], indices)
+    with patches[0], patches[1]:
+        run("--source", "zh_og", session=FakeSession([EMPTY]))
+    assert indices.aliases == {}
+    assert indices.indexes == set()
+
+
+def test_recreate_index_swaps_in_a_new_version() -> None:
+    indices = aliased("zh_og")
     session = FakeSession([page([record(ZH_OG)], 1)])
     indexed: list[dict[str, Any]] = []
     patches = index_with(indexed, indices)
@@ -661,11 +760,90 @@ def test_recreate_index_swaps_in_a_new_index() -> None:
     assert new_index.startswith("zh_og-")
     assert indices.aliases == {"zh_og": {new_index}}
     assert indices.indexes == {new_index}
+    assert (
+        f"zh_og: alias now points to {new_index} (removed zh_og-1)." in output
+    )
+
+
+def test_recreate_index_refuses_a_concrete_index_before_fetching() -> None:
+    indices = FakeIndices({"zh_og"})
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    patches = index_with([], indices)
+    with (
+        patches[0],
+        patches[1],
+        pytest.raises(CommandError, match="--migrate-concrete-index"),
+    ):
+        run("--source", "zh_og", "--recreate-index", session=session)
+    assert session.urls == []
+    assert indices.indexes == {"zh_og"}
+
+
+def test_recreate_index_migrates_a_concrete_index_when_confirmed() -> None:
+    indices = FakeIndices({"zh_og"})
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed, indices)
+    with patches[0], patches[1]:
+        output, _ = run(
+            "--source",
+            "zh_og",
+            "--recreate-index",
+            "--migrate-concrete-index",
+            session=session,
+        )
+    new_index = indexed[0]["_index"]
+    assert indices.aliases == {"zh_og": {new_index}}
+    assert indices.indexes == {new_index}
     assert f"zh_og: alias now points to {new_index} (removed zh_og)." in output
 
 
+def test_recreate_index_never_migrates_a_custom_concrete_index() -> None:
+    indices = FakeIndices({"decisions"})
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    patches = index_with([], indices)
+    with (
+        patches[0],
+        patches[1],
+        pytest.raises(CommandError, match="concrete index"),
+    ):
+        run(
+            "--source",
+            "zh_og",
+            "--index",
+            "decisions",
+            "--recreate-index",
+            "--migrate-concrete-index",
+            session=session,
+        )
+    assert session.urls == []
+    assert indices.indexes == {"decisions"}
+
+
+def test_recreate_index_refuses_an_alias_over_foreign_indexes() -> None:
+    indices = FakeIndices(
+        {"zh_og_manual"}, aliases={"zh_og": {"zh_og_manual"}}
+    )
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    patches = index_with([], indices)
+    with (
+        patches[0],
+        patches[1],
+        pytest.raises(CommandError, match="zh_og_manual"),
+    ):
+        run(
+            "--source",
+            "zh_og",
+            "--recreate-index",
+            "--migrate-concrete-index",
+            session=session,
+        )
+    assert session.urls == []
+    assert indices.indexes == {"zh_og_manual"}
+
+
 def test_recreate_index_leaves_the_index_alone_on_failure() -> None:
-    indices = FakeIndices({"ti_trap"})
+    indices = aliased("ti_trap")
     session = FakeSession([page([record(TI_TRAP)], 1)])
     indexed: list[dict[str, Any]] = []
     patches = index_with(indexed, indices)
@@ -675,19 +853,36 @@ def test_recreate_index_leaves_the_index_alone_on_failure() -> None:
         pytest.raises(CommandError, match="left unchanged"),
     ):
         run("--source", "ti_trap", "--recreate-index", session=session)
-    assert indices.indexes == {"ti_trap"}
-    assert indices.aliases == {}
+    assert indices.indexes == {"ti_trap-1"}
+    assert indices.aliases == {"ti_trap": {"ti_trap-1"}}
     assert indices.deleted == [indexed[0]["_index"]]
 
 
 def test_recreate_index_leaves_the_index_alone_when_upstream_fails() -> None:
-    indices = FakeIndices({"zh_og"})
+    indices = aliased("zh_og")
     session = FakeSession([FakeResponse({"error": "boom"}, status_code=500)])
     patches = index_with([], indices)
     with patches[0], patches[1], pytest.raises(CommandError):
         run("--source", "zh_og", "--recreate-index", session=session)
-    assert indices.indexes == {"zh_og"}
-    assert indices.aliases == {}
+    assert indices.indexes == {"zh_og-1"}
+    assert indices.aliases == {"zh_og": {"zh_og-1"}}
+
+
+def test_recreate_index_without_documents_leaves_the_index_alone() -> None:
+    indices = aliased("zh_og")
+    patches = index_with([], indices)
+    with (
+        patches[0],
+        patches[1],
+        pytest.raises(CommandError, match="nothing was imported"),
+    ):
+        run(
+            "--source",
+            "zh_og",
+            "--recreate-index",
+            session=FakeSession([EMPTY]),
+        )
+    assert indices.aliases == {"zh_og": {"zh_og-1"}}
 
 
 @pytest.mark.parametrize(
@@ -695,6 +890,9 @@ def test_recreate_index_leaves_the_index_alone_when_upstream_fails() -> None:
     [
         ["--source", "atf", "--all"],
         ["--source", "atf,bundesgericht", "--index", "x"],
+        ["--source", "zh_og", "--index", "chambre_penale"],
+        ["--source", "zh_og", "--index", "atf", "--recreate-index"],
+        ["--source", "zh_og", "--migrate-concrete-index"],
         ["--from-date", "2020-01-02", "--to-date", "2020-01-01"],
         ["--source", "chambre_civile"],
         ["--recreate-index", "--query", "429 CPP"],
