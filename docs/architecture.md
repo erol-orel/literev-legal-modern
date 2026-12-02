@@ -105,6 +105,10 @@ Rules:
   `django.conf.settings`, or modules from `src/backend/literev/`.
 - Django-aware, app-local helper logic belongs in `src/backend/literev/libs/`.
 - Reusable framework-free code belongs in repo-root `libs/lr-*`.
+- A lib may depend on another lib, never the other way round: `lr-research`
+  uses `lr-fedlex` for statute citations (`lr_fedlex.references` is the only
+  citation grammar; the engine adds a thin layer for English forms and full
+  act names).
 - Compatibility wrappers may still exist in legacy modules during the cutover,
   but they should delegate into repo-root `libs/` rather than hosting new shared
   logic.

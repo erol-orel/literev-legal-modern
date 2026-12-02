@@ -69,7 +69,9 @@ def test_parse_reference_forms(text: str, expected: tuple[str, ...]) -> None:
 
 def test_written_act_is_kept() -> None:
     reference = parse_reference("Art. 431 Abs. 2 StPO")
-    assert reference == ArticleReference("CPP", "431", "2", "", "StPO")
+    assert reference == ArticleReference(
+        "CPP", "431", "2", "", "StPO", "312.0"
+    )
     assert act_variants(reference) == ["CPP", "StPO"]
     constitution = parse_reference("art. 29 Cst.")
     assert constitution is not None

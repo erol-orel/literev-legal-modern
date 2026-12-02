@@ -38,7 +38,12 @@ from .model import (
     ReadDecision,
 )
 from .prompts import reading_messages
-from .references import canonical_act, find_references, parse_reference
+from .references import (
+    find_references,
+    parse_reference,
+    same_act,
+    same_article,
+)
 from .text import (
     QUOTE_MIN_SCORE,
     best_quote_match,
@@ -342,9 +347,8 @@ class _Evidence:
             return ""
         for found in find_references(self.text):
             for cited in found.references:
-                if cited.article == reference.article and (
-                    canonical_act(cited.act).lower()
-                    == canonical_act(reference.act).lower()
+                if same_article(cited.article, reference.article) and (
+                    same_act(cited.act, reference.act)
                 ):
                     return basis
         return ""
