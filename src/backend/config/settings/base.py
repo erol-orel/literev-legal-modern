@@ -45,6 +45,12 @@ os.environ["NUMBA_CACHE_DIR"] = (
 NUMBA_CACHE_DIR = Path(os.environ["NUMBA_CACHE_DIR"])
 NUMBA_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
+# Vendor usage telemetry is off: ragas and Chroma would otherwise report usage
+# metadata (metric and model names, counts; no text) to their vendors. Set
+# before either library is imported.
+os.environ.setdefault("RAGAS_DO_NOT_TRACK", "true")
+os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
+
 # HTTP redirect is issued to the same URL
 APPEND_SLASH = True
 

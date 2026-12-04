@@ -15,7 +15,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from django.test import override_settings
-from elasticsearch import ApiError, Elasticsearch, NotFoundError
+from elasticsearch import (
+    ApiError,
+    BadRequestError,
+    Elasticsearch,
+    NotFoundError,
+)
 from elasticsearch import ConnectionError as ESConnectionError
 
 from literev.libs.research import case_law
@@ -433,6 +438,46 @@ class TestSearch:
 
         with pytest.raises(case_law.CaseLawUnavailable):
             case_law.ElasticsearchCaseLawSearch(client).search("bail")
+
+    def test_errors_never_quote_the_query(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """ES reasons can quote the query, built from the client's facts."""
+        reason = "failed to create query: [Dupont a vole]"
+        body = {
+            "error": {
+                "type": "parsing_exception",
+                "root_cause": [
+                    {"type": "parsing_exception", "reason": reason}
+                ],
+            },
+            "status": 400,
+        }
+        client = MagicMock()
+        client.msearch.side_effect = BadRequestError(
+            "parsing_exception", MagicMock(status=400), body
+        )
+
+        with pytest.raises(case_law.CaseLawUnavailable) as raised:
+            case_law.ElasticsearchCaseLawSearch(client).search("Dupont a vole")
+
+        assert str(raised.value) == (
+            "BadRequestError (HTTP 400, parsing_exception)"
+        )
+        assert "Dupont" not in caplog.text
+
+        client.msearch.side_effect = None
+        client.msearch.return_value = _responses(
+            {"error": {"type": "query_shard_exception", "reason": reason}},
+            {"error": {"type": reason}},
+            [],
+        )
+        case_law.ElasticsearchCaseLawSearch(client).search("Dupont a vole")
+        assert "Dupont" not in caplog.text
+        assert "query_shard_exception" in caplog.text
+        assert case_law.describe_error(ApiError(str(body), None, body)) == (
+            "ApiError"
+        )
 
 
 class TestHitMapping:

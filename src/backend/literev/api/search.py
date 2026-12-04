@@ -93,7 +93,9 @@ class ConvertToBooleanQueryAPIView(APIView):
                 )
 
         except Exception as exc:  # pragma: no cover - defensive logging path
-            logger.error("Error generating boolean query: %s", exc)
+            logger.error(
+                "Error generating boolean query (%s).", type(exc).__name__
+            )
             return Response(
                 {"detail": "An error occurred while processing the request."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,

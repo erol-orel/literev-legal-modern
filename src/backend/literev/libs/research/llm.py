@@ -14,8 +14,10 @@ and 5xx replies, timeouts and connection errors are retried with exponential
 backoff (honouring ``retry-after-ms`` and ``Retry-After``), within an overall
 deadline per call (``RESEARCH_LLM_DEADLINE_S``); each request gets a timeout
 sized to the requested output length (at most ``RESEARCH_LLM_TIMEOUT_S``).
-Failures raise :class:`LLMServiceError` with a fixed, readable message; raw
-error details (hosts, response bodies) go to the log only.
+Failures raise :class:`LLMServiceError` with a fixed, readable message; error
+details go to the log only, and only as status codes, error codes, request ids
+and sizes: never prompts, replies or the provider's error messages, which may
+quote the request (client facts, docs/legal-research.md "Confidentiality").
 ``complete_json`` raises ``ValueError`` when the reply is not a JSON object,
 as ``lr_contracts.research.LLMPort`` requires.
 
@@ -135,6 +137,24 @@ class LLMLimits:
     deadline_s: float = 420.0
     max_output_tokens: int = 16384
     max_retries: int = MAX_RETRIES
+
+
+def describe_openai_error(exc: Exception) -> str:
+    """Class, HTTP status, error code and request id of an OpenAI error.
+
+    The provider's message is left out: it may quote the request.
+    """
+    parts = [type(exc).__name__]
+    status = getattr(exc, "status_code", None)
+    if status:
+        parts.append(f"HTTP {status}")
+    code = getattr(exc, "code", None)
+    if code:
+        parts.append(f"code {code}")
+    request_id = getattr(exc, "request_id", None)
+    if request_id:
+        parts.append(f"request {request_id}")
+    return ", ".join(parts)
 
 
 def _reject_constant(name: str) -> Any:
@@ -393,7 +413,11 @@ class OpenAIResearchLLM:
             clock=self._clock,
         )
         if not response.choices:
-            logger.error("OpenAI returned no choices: %r", response)
+            logger.error(
+                "OpenAI returned no choices (model %s, response %s).",
+                self.model,
+                getattr(response, "id", None),
+            )
             raise LLMServiceError(INVALID_REPLY_ERROR)
         choice = response.choices[0]
         return choice.message.content or "", choice.finish_reason or ""
@@ -407,29 +431,37 @@ class OpenAIResearchLLM:
             )
         except openai.RateLimitError as exc:
             if getattr(exc, "code", None) == "insufficient_quota":
-                logger.error("OpenAI quota exhausted: %s", exc)
+                logger.error(
+                    "OpenAI quota exhausted (%s).", describe_openai_error(exc)
+                )
                 raise LLMServiceError(QUOTA_ERROR) from exc
             raise TransientLLMError(
                 RATE_LIMIT_ERROR,
-                str(exc),
+                describe_openai_error(exc),
                 retry_after_seconds(exc.response.headers),
             ) from exc
         except openai.APITimeoutError as exc:
             # A subclass of APIConnectionError: the model was slow, not
             # unreachable.
-            raise TransientLLMError(TIMEOUT_ERROR, repr(exc)) from exc
+            raise TransientLLMError(
+                TIMEOUT_ERROR, describe_openai_error(exc)
+            ) from exc
         except openai.APIConnectionError as exc:
-            raise TransientLLMError(UNREACHABLE_ERROR, repr(exc)) from exc
+            raise TransientLLMError(
+                UNREACHABLE_ERROR, describe_openai_error(exc)
+            ) from exc
         except openai.APIStatusError as exc:
             status = exc.status_code
             if status in RETRYABLE_STATUSES or status >= 500:
                 raise TransientLLMError(
                     UNAVAILABLE_ERROR,
-                    f"HTTP {status}: {exc}",
+                    describe_openai_error(exc),
                     retry_after_seconds(exc.response.headers),
                 ) from exc
             logger.error(
-                "OpenAI rejected the request (HTTP %s): %s", status, exc
+                "OpenAI rejected the request (model %s, %s).",
+                self.model,
+                describe_openai_error(exc),
             )
             if status in (401, 403):
                 raise LLMServiceError(AUTH_ERROR) from exc
@@ -437,7 +469,11 @@ class OpenAIResearchLLM:
                 raise LLMServiceError(PROMPT_TOO_LONG_ERROR) from exc
             raise LLMServiceError(REJECTED_ERROR) from exc
         except openai.APIError as exc:
-            logger.error("OpenAI call failed: %s", exc)
+            logger.error(
+                "OpenAI call failed (model %s, %s).",
+                self.model,
+                describe_openai_error(exc),
+            )
             raise LLMServiceError(UNAVAILABLE_ERROR) from exc
 
 
@@ -604,11 +640,19 @@ class HactarResearchLLM:
         try:
             data = response.json()
         except ValueError as exc:
-            logger.error("Hactar reply is not JSON: %.500s", response.text)
+            logger.error(
+                "Hactar reply is not JSON (model %s, %d characters).",
+                self.model,
+                len(response.text or ""),
+            )
             raise LLMServiceError(INVALID_REPLY_ERROR) from exc
         message = data.get("message") if isinstance(data, dict) else None
         if not isinstance(message, dict):
-            logger.error("Hactar reply has no message: %.500r", data)
+            logger.error(
+                "Hactar reply has no message (model %s, keys %s).",
+                self.model,
+                sorted(map(str, data)) if isinstance(data, dict) else "-",
+            )
             raise LLMServiceError(INVALID_REPLY_ERROR)
         return str(message.get("content") or ""), str(
             data.get("done_reason") or ""
@@ -638,9 +682,11 @@ class HactarResearchLLM:
             )
         if status >= 400:
             logger.error(
-                "Hactar rejected the request (HTTP %s): %.500s",
+                "Hactar rejected the request (HTTP %s, model %s, "
+                "%d-character body).",
                 status,
-                response.text,
+                self.model,
+                len(response.text or ""),
             )
             if status in (401, 403):
                 raise LLMServiceError(AUTH_ERROR)

@@ -125,7 +125,10 @@ async def get_faithfulness_score(
 
     if not np.isfinite(faithfulnesswh_score):
         logging.warning(
-            f"Scoring returned NaN for query: {query}, answer: {response} and citation_context: {citation}. Defaulting to 0.0."
+            "Scoring returned NaN (%d-character answer, %d citation "
+            "contexts); defaulting to 0.0.",
+            len(response or ""),
+            len(citation or []),
         )
         return 0.0
 

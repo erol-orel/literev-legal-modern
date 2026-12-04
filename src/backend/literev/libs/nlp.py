@@ -216,7 +216,10 @@ def call_model(prompt: str, api_key: str):
         if "choices" in result and len(result["choices"]) > 0:
             return result["choices"][0]["message"]["content"]
         else:
-            logger.error(f"Unexpected API response format: {result}")
+            logger.error(
+                "Unexpected API response format (keys %s).",
+                sorted(map(str, result)) if isinstance(result, dict) else "-",
+            )
             return ""
 
     except requests.exceptions.RequestException as e:
@@ -382,7 +385,11 @@ def build_prompt(cluster: Cluster, USE_HACTAR_LLM: bool) -> str:
             settings.OPENAI_API_KEY,
         )
 
-    logger.info(f"rag_query : {rag_query}")
+    logger.info(
+        "Cluster %s: retrieval query of %d characters.",
+        cluster.id,
+        len(rag_query or ""),
+    )
     prompt = prompt_template.format(keywords=cluster.topic)
 
     for i, document in enumerate(documents, start=1):
@@ -418,7 +425,9 @@ def build_prompt(cluster: Cluster, USE_HACTAR_LLM: bool) -> str:
 
         # For now only get the chunk which got the best score
         document_context_str = document_context[-1].replace("\n", "")
-        logger.info(f"document context : {document_context_str}")
+        logger.info(
+            "Document %d context: %d characters.", i, len(document_context_str)
+        )
 
         prompt_fragments.append(f"\ndocument {i} : " + document_context_str)
 
@@ -431,9 +440,7 @@ def build_prompt(cluster: Cluster, USE_HACTAR_LLM: bool) -> str:
     full_prompt = (
         prompt + "\n".join(prompt_fragments) + "\n" + prompt_constraints
     )
-    logger.info(
-        f"full prompt ({len(enc.encode(full_prompt))}) : {full_prompt}"
-    )
+    logger.info("Full prompt: %d tokens.", len(enc.encode(full_prompt)))
 
     return full_prompt
 
