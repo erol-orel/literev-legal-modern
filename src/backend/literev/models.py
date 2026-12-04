@@ -71,7 +71,12 @@ class Document(models.Model):
 class Cluster(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE)
     order = models.IntegerField(default=-1)
+    # TF-IDF keywords, comma-separated; also the key the topic filter and the
+    # colour map use.
     topic = models.CharField(max_length=8196)
+    # Short LLM-written title (3-6 words), written with the summary; empty
+    # for clusters described before labels existed or when the call failed.
+    label = models.CharField(max_length=128, default="", blank=True)
     summary = models.TextField(default="")
 
 

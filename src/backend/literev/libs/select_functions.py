@@ -58,6 +58,7 @@ def create_final_file(project: Project) -> str:
 
     if exist_clusters:
         metadata["number_cluster"] = []
+        metadata["topic_label"] = []
         metadata["topic"] = []
     metadata["decision_type"] = []
     metadata["procedure_type"] = []
@@ -79,16 +80,24 @@ def create_final_file(project: Project) -> str:
         # metadata["raw_document"].append(document.raw_document_text)
 
         if exist_clusters:
-            try:
-                cluster_element = ClusterElement.objects.get(
+            cluster_element = (
+                ClusterElement.objects.filter(
                     cluster__project=project, document=document
                 )
-            except ClusterElement.DoesNotExist:
+                .select_related("cluster")
+                .first()
+            )
+            if cluster_element is None:
+                # Not clustered (e.g. an English ECtHR text): empty cells keep
+                # every column the same length.
+                metadata["number_cluster"].append("")
+                metadata["topic_label"].append("")
+                metadata["topic"].append("")
                 continue
 
-            # metadata["number_cluster"].append(cluster_element.cluster.topic)
             topic = cluster_element.cluster.topic
             metadata["number_cluster"].append(cluster_element.cluster.order)
+            metadata["topic_label"].append(cluster_element.cluster.label)
             metadata["topic"].append(", ".join(topic.split(", ")[:10]))
 
     path_to_file = f"{settings.ARTICLE_DATA}/export_project_{project.id}_"

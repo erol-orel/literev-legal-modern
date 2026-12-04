@@ -52,6 +52,41 @@ document content pages now consume `/api/project/documents/<id>/` and
 `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
 document text.
 
+## Project Clusters
+
+The clustering task (`task_clustering.back_clustering_documents`) stores each
+cluster's 30 TF-IDF keywords in `Cluster.topic`, then describes the cluster
+with `libs.nlp.nlp_topic_description`: one LLM call writes a short `label` (3–6
+words) and a 4–6 sentence `summary`, returned as JSON (OpenAI JSON mode; the
+Hactar route relies on the prompt). A second, earlier call turns the keywords
+into the search query that picks one passage from each of the cluster's ten
+most representative decisions. The prompts and the lenient reply parser live in
+`lr_clustering.description`; a reply that is not JSON is kept whole as the
+summary with no label, and a failed description leaves both empty without
+stopping the task.
+
+- **Language**: the label and summary are written in the dominant language of
+  the cluster's representative decisions (`Document.language` from the source
+  feed, else detected from the text; French when unknown). The documents'
+  language is the one the code knows reliably: the keywords shown next to the
+  label come from the same texts, project RAG answers follow the decision's
+  language, and the UI has no per-user language yet.
+- **Courts**: the prompts name the project's sources from the registry
+  (`libs/sources.py`), e.g. "Chambre Penale (canton of GE)" or "Tribunal
+  fédéral (Bundesgericht) (Swiss federal court)", instead of assuming Geneva.
+- **API**: each overview `cluster_summaries` item carries `label` (empty for
+  clusters described before labels existed), `keywords` (the first ten),
+  `topic_label` (`label`, else `keywords`: what the card shows as its title)
+  and `topic` (all keywords: the colour and filter key).
+  `POST .../clusters/<cluster_id>/summary/` writes both summary and label (a
+  reply without a label keeps the existing one) and answers 503 when the LLM
+  gives no summary.
+- **Where labels show**: the project page cards (keywords as secondary text),
+  the Topic filter options and chips (the option value keeps the keywords,
+  which the filter matches on and saved refinements store), the table-selection
+  topic badge (keywords in its tooltip), the cluster-map hover (plots drawn
+  after this change) and the CSV export (`topic_label` column).
+
 ## Legal Research Assistant
 
 The research assistant ([legal-research.md](../legal-research.md)) is wired

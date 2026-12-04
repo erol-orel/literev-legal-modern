@@ -56,12 +56,17 @@ Tasks are defined in `src/backend/literev/tasks.py` and decorated with `@app.tas
 
 ### Pipeline tasks
 
+Project creation starts one chain (`tasks.py`): `back_get_documents` →
+`get_nl_rag_ans` → `back_preparing_documents` → `back_preprocess_documents` →
+`back_get_early_results` → `back_clustering_documents` →
+`back_plotting_documents`.
+
 | Task | Triggered by | What it does |
 |---|---|---|
-| `fetch_and_process_documents` | Project creation | ES collection → preprocessing → clustering |
-| `preprocess_documents_task` | Pipeline task | Run `literev_core.preprocessing` on all documents |
-| `cluster_documents_task` | Pipeline task | TF-IDF → PaCMAP → HDBSCAN → Optuna |
-| `generate_cluster_labels_task` | Pipeline task | LLM topic + summary generation per cluster |
+| `back_get_documents` | Project creation | ES collection into `Document` rows |
+| `back_preprocess_documents` | Pipeline chain | Run `literev_core.preprocessing` on all documents |
+| `back_clustering_documents` | Pipeline chain | TF-IDF → PaCMAP → HDBSCAN → Optuna, then one LLM call per cluster for its label and summary (in the language of its decisions; a failed call leaves them empty) |
+| `back_plotting_documents` | Pipeline chain | Bokeh cluster map (hover shows the label and keywords) |
 
 ### RAG tasks
 
@@ -173,11 +178,12 @@ Complex workflows use Celery canvas (chain, chord):
 ```python
 from celery import chain, chord
 
-# Pipeline chain: preprocessing → clustering → labeling
+# Pipeline chain (excerpt): preprocessing → clustering and labels → map
 pipeline = chain(
-    preprocess_documents_task.s(project_id),
-    cluster_documents_task.s(),
-    generate_cluster_labels_task.s(),
+    back_preprocess_documents.si(project_id),
+    back_get_early_results.si(project_id),
+    back_clustering_documents.si(project_id),
+    back_plotting_documents.si(project_id),
 )
 pipeline.apply_async()
 

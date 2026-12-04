@@ -313,12 +313,6 @@ def _summary_prompt_template(language: str) -> str:
 class OpenAIAnswerClient:
     def __init__(self, api_key):
         self.api_key = api_key
-        self.document_answering_system_prompt = (
-            "You are a factual legal assistant. "
-            "Always answer in French based solely on the provided context. "
-            "If you are absolutely certain the context has no relevant information, "
-            'return exactly the string "Réponse non disponible".'
-        )
         self.document_answering_user_prompt = (
             'Question: "{query}"\n\n'
             "Context:\n{context}\n\n"
@@ -424,23 +418,6 @@ class OpenAIAnswerClient:
 class OpenAISummaryGenerator:
     def __init__(self, api_key: str):
         self.api_key = api_key
-        self.summary_template_prompt = (
-            "Based on ALL of the given answers extracted from the documents, "
-            "write a concise and coherent summary as a single sentence, in French. "
-            "Summarize only the legal perspectives that are directly mentioned or clearly supported by the answers. "
-            "Do not invent or infer arguments that are not explicitly stated. "
-            "Avoid vague or emotional expressions. Focus on legal arguments and facts. "
-            "If there is absolutely no relevant information, return exactly: `Résumé non disponible`. "
-            "\n\n"
-            "**Instructions:**\n"
-            "1. Do NOT mention specific names or individual cases.\n"
-            "2. If all answers agree on one idea, return a single-sentence summary.\n"
-            "3. If there are multiple legal arguments or points of view:\n"
-            "   - Provide a short summary sentence.\n"
-            "The original question is: `{query}`\n\n"
-            "Given Answers:\n"
-            "{context}"
-        )
 
     def get_summary(
         self, query: str, answers: list[str], create_considerations: bool
