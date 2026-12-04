@@ -163,3 +163,102 @@ def test_clean_label_trims_long_and_odd_labels() -> None:
         "mot0 mot1 mot2 mot3 mot4 mot5 mot6 mot7…"
     )
     assert len(clean_label("x" * 300)) == 120
+
+
+@pytest.mark.parametrize(
+    ("reply", "label", "summary"),
+    [
+        (
+            '{"titre": "Résiliation du bail", "résumé": "Les décisions."}',
+            "Résiliation du bail",
+            "Les décisions.",
+        ),
+        (
+            '{"Titel": "Kündigung des Mietvertrags", '
+            '"Zusammenfassung": "Die Entscheide."}',
+            "Kündigung des Mietvertrags",
+            "Die Entscheide.",
+        ),
+        (
+            '{"titolo": "Detenzione preventiva", "riassunto": "Le decisioni."}',
+            "Detenzione preventiva",
+            "Le decisioni.",
+        ),
+        (
+            '{"title": "Unlawful detention", "description": "The judgments."}',
+            "Unlawful detention",
+            "The judgments.",
+        ),
+        (
+            '{"label": "Bail", "résumé": "Les décisions."}',
+            "Bail",
+            "Les décisions.",
+        ),
+    ],
+)
+def test_parse_reply_with_translated_keys(
+    reply: str, label: str, summary: str
+) -> None:
+    assert parse_description_reply(reply) == ClusterDescription(
+        label=label, summary=summary
+    )
+
+
+def test_parse_reply_with_nested_object() -> None:
+    reply = '{"cluster": {"label": "Bail", "summary": "Les décisions."}}'
+
+    assert parse_description_reply(reply) == ClusterDescription(
+        label="Bail", summary="Les décisions."
+    )
+
+
+def test_json_with_unknown_keys_keeps_its_longest_text() -> None:
+    reply = '{"titre": "Bail", "texte": "Les décisions portent sur le congé."}'
+
+    assert parse_description_reply(reply) == ClusterDescription(
+        label="Bail", summary="Les décisions portent sur le congé."
+    )
+
+
+def test_json_with_a_null_summary_keeps_only_the_label() -> None:
+    reply = '{"label": "Bail", "summary": null}'
+
+    assert parse_description_reply(reply) == ClusterDescription(label="Bail")
+
+
+def test_parse_reply_with_a_trailing_comma() -> None:
+    reply = (
+        '{"label": "Bail", "summary": "Les décisions "valident" le congé.",}'
+    )
+
+    assert parse_description_reply(reply) == ClusterDescription(
+        label="Bail", summary='Les décisions "valident" le congé.'
+    )
+
+
+def test_quoted_words_followed_by_a_colon_do_not_end_the_summary() -> None:
+    reply = (
+        '{"label": "Bail", "summary": "Le juge a répondu "oui", "non": '
+        'selon le "motif"."}'
+    )
+
+    description = parse_description_reply(reply)
+
+    assert description.summary == (
+        'Le juge a répondu "oui", "non": selon le "motif".'
+    )
+
+
+def test_label_cut_off_by_the_token_limit_is_dropped() -> None:
+    reply = '{"summary": "Le "congé" est valable.", "label": "Résiliation du b'
+
+    assert parse_description_reply(reply) == ClusterDescription(
+        label="", summary='Le "congé" est valable.'
+    )
+
+
+@pytest.mark.parametrize("reply", ["[" * 100_000, '{"a": ' * 100_000])
+def test_deeply_nested_reply_does_not_raise(reply: str) -> None:
+    description = parse_description_reply(reply)
+
+    assert description.label == ""

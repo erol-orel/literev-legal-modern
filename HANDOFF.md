@@ -196,7 +196,10 @@ On the server, after the normal deploy:
     is no backfill command (it would cost one LLM call per cluster). Existing
     cluster-map plots keep the keyword hover until they are redrawn. Each
     cluster still costs two sequential LLM calls plus embeddings of up to ten
-    decisions inside the clustering task.
+    decisions inside the clustering task. On Hactar both calls now use
+    `/ollama/api/chat` (options `temperature`/`num_predict`/`num_ctx`, and
+    `format: "json"` for the description), like the research assistant; this
+    route has not been tried from the clustering task against the live gateway.
 18. **Section RAG answers in French for German/Italian decisions.** The section
     pipeline (single-source projects on a source with section embeddings,
     federal courts included) tells the model to answer in French:

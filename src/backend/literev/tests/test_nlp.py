@@ -190,33 +190,70 @@ class NLPTest(TestCase):
         )
 
     @override_settings(
-        DEBUG=False, HACTAR_API_KEY="hactar-test", USE_HACTAR_LLM=True
+        DEBUG=False,
+        HACTAR_API_KEY="hactar-test",
+        HACTAR_BASE_URL="https://hactar.example/",
+        RESEARCH_LLM_TIMEOUT_S=99,
+        USE_HACTAR_LLM=True,
     )
-    def test_hactar_route_sends_the_token_cap_at_the_top_level(self) -> None:
-        reply = {
-            "choices": [
+    def test_hactar_route_sends_ollama_options_and_json_format(self) -> None:
+        replies = iter(
+            [
+                {"message": {"content": "Kündigung Mietvertrag"}},
                 {
                     "message": {
                         "content": '{"label": "Bail", "summary": "Résumé."}'
-                    }
-                }
+                    },
+                    "done_reason": "stop",
+                },
             ]
-        }
+        )
         with (
             patch.object(nlp.requests, "post") as post,
             patch.object(nlp, "_augmenter", return_value=FakeAugmenter()),
         ):
-            post.return_value.json.return_value = reply
+            post.return_value.json.side_effect = lambda: next(replies)
             description = nlp_topic_description(self.cluster)
 
         self.assertEqual(description, ClusterDescription("Bail", "Résumé."))
-        payload = post.call_args.kwargs["json"]
-        self.assertEqual(payload["max_tokens"], nlp.DESCRIPTION_MAX_TOKENS)
-        self.assertEqual(payload["temperature"], 0.0)
-        self.assertEqual(set(payload["messages"][0]), {"role", "content"})
+        query_call, description_call = post.call_args_list
         self.assertEqual(
-            post.call_args.kwargs["timeout"], nlp.HACTAR_TIMEOUT_S
+            description_call.args[0], "https://hactar.example/ollama/api/chat"
         )
+        self.assertEqual(description_call.kwargs["timeout"], 99)
+        payload = description_call.kwargs["json"]
+        self.assertEqual(payload["model"], nlp.LLM_MODEL)
+        self.assertIs(payload["stream"], False)
+        self.assertEqual(payload["format"], "json")
+        self.assertNotIn("max_tokens", payload)
+        options = payload["options"]
+        self.assertEqual(options["temperature"], 0.0)
+        self.assertEqual(options["num_predict"], nlp.DESCRIPTION_MAX_TOKENS)
+        prompt = payload["messages"][0]["content"]
+        # The window holds the prompt (~3 characters a token) and the reply.
+        self.assertGreaterEqual(
+            options["num_ctx"], len(prompt) // 3 + nlp.DESCRIPTION_MAX_TOKENS
+        )
+        self.assertLessEqual(options["num_ctx"], nlp.HACTAR_MAX_CONTEXT)
+        query_payload = query_call.kwargs["json"]
+        self.assertNotIn("format", query_payload)
+        self.assertEqual(
+            query_payload["options"]["num_predict"], nlp.MAX_TOKENS_RESPONSE
+        )
+
+    def test_hactar_call_fails_soft(self) -> None:
+        with patch.object(nlp.requests, "post") as post:
+            post.side_effect = nlp.requests.exceptions.ConnectionError("down")
+            self.assertEqual(nlp.call_model("Prompt", "key"), "")
+
+            post.side_effect = None
+            post.return_value.json.return_value = {"error": "no model"}
+            self.assertEqual(nlp.call_model("Prompt", "key"), "")
+
+            post.reset_mock()
+            too_long = "x" * (nlp.HACTAR_MAX_CONTEXT * 4)
+            self.assertEqual(nlp.call_model(too_long, "key"), "")
+            post.assert_not_called()
 
     @override_settings(DEBUG=True, OPENAI_API_KEY="", USE_HACTAR_LLM=False)
     def test_dev_mode_without_key_returns_a_dummy_summary(self) -> None:

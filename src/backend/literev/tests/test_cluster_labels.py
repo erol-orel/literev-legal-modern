@@ -90,6 +90,8 @@ class ClusterLabelDisplayTests(TestCase):
         row = self._render_rows()[0]
 
         self.assertEqual(row["topic"], f"Topic 1 : {TEN_KEYWORDS}")
+        # Already on the badge: not repeated as secondary text.
+        self.assertEqual(row["topic_keywords"], "")
 
     def test_csv_export_has_the_label_and_unclustered_rows(self) -> None:
         unclustered = Document.objects.create(
@@ -109,12 +111,19 @@ class ClusterLabelDisplayTests(TestCase):
         ):
             frame = pd.read_csv(
                 select_functions.create_final_file(self.project),
+                index_col=0,
                 keep_default_na=False,
             )
 
         self.assertEqual(list(frame["topic_label"]), [LABEL, ""])
         self.assertEqual(list(frame["topic"]), [TEN_KEYWORDS, ""])
         self.assertEqual(list(frame["number_cluster"]), ["1", ""])
+        # The label is appended last: the older columns keep their positions.
+        self.assertEqual(
+            list(frame.columns[:3]),
+            ["number_cluster", "topic", "decision_type"],
+        )
+        self.assertEqual(frame.columns[-1], "topic_label")
 
     def test_cluster_map_hover_shows_label_and_keywords(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

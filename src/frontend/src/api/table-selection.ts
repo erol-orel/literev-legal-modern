@@ -22,7 +22,10 @@ export interface TableSelectionRow {
   es_score?: number;
   /** "Topic N : <label>", or the cluster's keywords when it has no label. */
   topic?: string;
-  /** The cluster's first ten keywords (empty for unclassified documents). */
+  /**
+   * The cluster's first ten keywords when `topic` shows its label; empty
+   * when `topic` already shows them and for unclassified documents.
+   */
   topic_keywords?: string;
   color?: string;
   hdbscan_score?: number;

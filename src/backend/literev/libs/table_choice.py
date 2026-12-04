@@ -145,19 +145,22 @@ def render_table_choice(
                 else:
                     topic_key = UNCLASSIFIED_PAPERS_TOPIC
 
+                # The badge shows the cluster's label when it has one, with
+                # its keywords as secondary text; else the keywords alone.
+                secondary_keywords = ""
                 if topic_value != UNCLASSIFIED_PAPERS_TOPIC:
                     topic_number = topic_value.split(" : ", maxsplit=1)[0]
                     shown_keywords = ", ".join(topic_key.split(", ")[:10])
-                    # The cluster's label when it has one, else its keywords.
-                    topic_name = label_dict.get(topic_key) or shown_keywords
-                    topic10 = f"{topic_number} : {topic_name}"
+                    label = label_dict.get(topic_key, "")
+                    if label:
+                        secondary_keywords = shown_keywords
+                    topic10 = f"{topic_number} : {label or shown_keywords}"
                 else:
-                    shown_keywords = ""
                     topic10 = topic_value
                 render_e.update(
                     {
                         "topic": topic10,
-                        "topic_keywords": shown_keywords,
+                        "topic_keywords": secondary_keywords,
                         "hdbscan_score": float(score_value)
                         if isinstance(score_value, (int, float))
                         else 0.0,

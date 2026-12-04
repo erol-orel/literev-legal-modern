@@ -57,13 +57,21 @@ document text.
 The clustering task (`task_clustering.back_clustering_documents`) stores each
 cluster's 30 TF-IDF keywords in `Cluster.topic`, then describes the cluster
 with `libs.nlp.nlp_topic_description`: one LLM call writes a short `label` (3–6
-words) and a 4–6 sentence `summary`, returned as JSON (OpenAI JSON mode; the
-Hactar route relies on the prompt). A second, earlier call turns the keywords
+words) and a 4–6 sentence `summary`, returned as JSON (OpenAI JSON mode, or
+Ollama's `format: "json"` on Hactar). A second, earlier call turns the keywords
 into the search query that picks one passage from each of the cluster's ten
 most representative decisions. The prompts and the lenient reply parser live in
-`lr_clustering.description`; a reply that is not JSON is kept whole as the
-summary with no label, and a failed description leaves both empty without
-stopping the task.
+`lr_clustering.description`: it accepts keys translated into the description's
+language (`titre`/`résumé`, `Titel`/`Zusammenfassung`…), drops a label cut off
+by the token limit, and keeps a reply that is not JSON whole as the summary
+with no label. A failed description leaves both empty without stopping the
+task.
+
+- **Hactar**: the calls go to `{HACTAR_BASE_URL}/ollama/api/chat`, like the
+  research assistant, with `temperature`, `num_predict` and a `num_ctx` sized
+  from the prompt under `options` (Open WebUI's `/api/chat/completions` drops
+  top-level sampling parameters for Ollama models), and time out after
+  `RESEARCH_LLM_TIMEOUT_S`.
 
 - **Language**: the label and summary are written in the dominant language of
   the cluster's representative decisions (`Document.language` from the source
@@ -84,8 +92,9 @@ stopping the task.
 - **Where labels show**: the project page cards (keywords as secondary text),
   the Topic filter options and chips (the option value keeps the keywords,
   which the filter matches on and saved refinements store), the table-selection
-  topic badge (keywords in its tooltip), the cluster-map hover (plots drawn
-  after this change) and the CSV export (`topic_label` column).
+  topic badge (keywords as secondary text under it), the cluster-map hover
+  (plots drawn after this change) and the CSV export (`topic_label`, the last
+  column, so the older columns keep their positions).
 
 ## Legal Research Assistant
 

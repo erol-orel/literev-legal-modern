@@ -7,20 +7,25 @@ keywords shown next to it come from the same texts, and the project's RAG
 answers are written in the decision's language too. The prompts name the courts
 the project searched instead of assuming one court or one language.
 
-Replies are parsed leniently (code fences, text around the object, unescaped
-quotes, a reply cut off by the token limit); a reply that is not JSON at all is
-kept whole as the summary with no label, which is how clusters were described
-before labels existed.
+Replies are parsed leniently (code fences, text around the object, keys
+translated into the language of the description, unescaped quotes, a reply cut
+off by the token limit); a reply that is not JSON at all is kept whole as the
+summary with no label, which is how clusters were described before labels
+existed.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import re
+import unicodedata
 
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, Iterator, Sequence
+
+logger = logging.getLogger(__name__)
 
 LANGUAGE_NAMES: dict[str, str] = {
     "fr": "French",
@@ -36,10 +41,53 @@ LABEL_MAX_CHARS = 120
 # Courts named in a prompt before the rest are only counted.
 MAX_NAMED_COURTS = 6
 
+# Keys accepted for the two fields, lower-cased and without accents. The
+# prompt asks for "label" and "summary" right after "Write in German:" (or
+# French, Italian…), and models without a JSON mode sometimes translate them.
+_LABEL_KEYS = frozenset(
+    {
+        "label",
+        "title",
+        "titre",
+        "libelle",
+        "intitule",
+        "etiquette",
+        "titel",
+        "bezeichnung",
+        "etikett",
+        "uberschrift",
+        "titolo",
+        "etichetta",
+    }
+)
+_SUMMARY_KEYS = frozenset(
+    {
+        "summary",
+        "description",
+        "resume",
+        "synthese",
+        "zusammenfassung",
+        "beschreibung",
+        "riassunto",
+        "sintesi",
+        "sommario",
+        "descrizione",
+    }
+)
+_KNOWN_KEYS = _LABEL_KEYS | _SUMMARY_KEYS
+# Levels of nested objects searched for the two fields.
+_MAX_DEPTH = 3
+
 _FENCE_RE = re.compile(r"^```[a-zA-Z]*\s*|\s*```$")
-# End of a string value in almost-JSON text: a quote followed by the next key,
-# the closing brace or the end of the reply.
-_VALUE_END_RE = re.compile(r'"(?=\s*(?:,\s*"[A-Za-z_]+"\s*:|\}|$))')
+# A key in almost-JSON text, up to the start of its value.
+_KEY_RE = re.compile(r'"([^"\\\n]{1,40})"\s*:\s*')
+# What may follow the closing quote of a string value: the next key (checked
+# against the known keys, so a quoted '"oui", "non":' inside a summary does not
+# end it), or an optional trailing comma and the closing brace, the closing
+# bracket or the end of the reply.
+_NEXT_KEY_RE = re.compile(r'\s*,\s*"([^"\\\n]{1,40})"\s*:')
+_VALUE_CLOSE_RE = re.compile(r"\s*,?\s*(?:[}\]]|$)")
+_QUOTE_RE = re.compile(r'(?<!\\)"')
 # Quotes, guillemets, dashes and punctuation trimmed from both ends of a
 # label (the escapes are guillemets, curly and low quotes, en and em dashes).
 _LABEL_STRIP = (
@@ -194,38 +242,94 @@ def _json_object(text: str) -> dict[str, Any] | None:
     cleaned = _FENCE_RE.sub("", text)
     try:
         value = json.loads(cleaned)
-    except ValueError:
+    except (ValueError, RecursionError):
         start = cleaned.find("{")
         if start < 0:
             return None
         try:
             value, _ = json.JSONDecoder().raw_decode(cleaned[start:])
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
     return value if isinstance(value, dict) else None
 
 
-def _field(payload: dict[str, Any], key: str) -> Any:
+def _key(name: str) -> str:
+    """``name`` lower-cased and without accents (``"Résumé"`` → ``"resume"``)."""
+    decomposed = unicodedata.normalize("NFKD", name.strip().lower())
+    return "".join(
+        char for char in decomposed if not unicodedata.combining(char)
+    )
+
+
+def _field(
+    payload: dict[str, Any], keys: frozenset[str], depth: int = 0
+) -> Any:
+    """Value of the first of ``keys`` in ``payload`` or its nested objects."""
     for name, value in payload.items():
-        if isinstance(name, str) and name.strip().lower() == key:
+        if isinstance(name, str) and _key(name) in keys:
             return value
+    if depth < _MAX_DEPTH:
+        for value in payload.values():
+            if isinstance(value, dict):
+                found = _field(value, keys, depth + 1)
+                if found is not None:
+                    return found
     return None
 
 
-def _lenient_string(text: str, key: str) -> str | None:
-    """Value of ``"key": "..."`` in almost-JSON text, or ``None``.
+def _other_texts(value: Any, depth: int = 0) -> Iterator[str]:
+    """Non-empty strings of a parsed reply, except those under a label key."""
+    if isinstance(value, str):
+        if value.strip():
+            yield value.strip()
+    elif depth < _MAX_DEPTH and isinstance(value, dict):
+        for name, item in value.items():
+            if not (isinstance(name, str) and _key(name) in _LABEL_KEYS):
+                yield from _other_texts(item, depth + 1)
+    elif depth < _MAX_DEPTH and isinstance(value, list):
+        for item in value:
+            yield from _other_texts(item, depth + 1)
 
-    Reads up to the quote that closes the value (the one followed by the next
-    key, the closing brace or the end of the reply), so unescaped quotes
-    inside the value and a reply cut off mid-value are both tolerated.
+
+def _value_end(rest: str) -> int | None:
+    """Index of the quote closing the string value ``rest`` starts with."""
+    for quote in _QUOTE_RE.finditer(rest):
+        after = quote.end()
+        if _VALUE_CLOSE_RE.match(rest, after):
+            return quote.start()
+        next_key = _NEXT_KEY_RE.match(rest, after)
+        if next_key and _key(next_key.group(1)) in _KNOWN_KEYS:
+            return quote.start()
+    return None
+
+
+def _lenient_string(
+    text: str, keys: frozenset[str]
+) -> tuple[str, bool] | None:
+    """String value of the first of ``keys`` in almost-JSON text.
+
+    Reads up to the quote that closes the value (the one followed by another
+    known key, the closing brace or the end of the reply), so unescaped quotes
+    inside the value and a trailing comma are tolerated.
+
+    Returns
+    -------
+    tuple[str, bool] | None
+        The value and whether its closing quote was found (``False`` when the
+        reply was cut off inside it), or ``None`` when no such key has a
+        string value.
     """
-    start = re.search(rf'"{key}"\s*:\s*"', text, re.IGNORECASE)
-    if start is None:
-        return None
-    rest = text[start.end() :]
-    end = _VALUE_END_RE.search(rest)
-    raw = rest[: end.start()] if end else rest
-    return raw.replace('\\"', '"').replace("\\n", "\n").strip()
+    for match in _KEY_RE.finditer(text):
+        if _key(match.group(1)) not in keys or not text.startswith(
+            '"', match.end()
+        ):
+            continue
+        rest = text[match.end() + 1 :]
+        end = _value_end(rest)
+        raw = rest if end is None else rest[:end]
+        value = raw.replace('\\"', '"').replace("\\n", "\n").strip()
+        return value, end is not None
+    return None
 
 
 def _as_text(value: Any) -> str:
@@ -274,8 +378,12 @@ def parse_description_reply(reply: str | None) -> ClusterDescription:
     Returns
     -------
     ClusterDescription
-        Label and summary from the JSON object. Almost-JSON (unescaped quotes,
-        a reply cut off by the token limit) is read field by field. Any other
+        Label and summary from the JSON object, whose keys may be translated
+        (``titre``/``résumé``, ``Titel``/``Zusammenfassung``…) or nested; an
+        object with no summary key gives its longest other text as the
+        summary. Almost-JSON (unescaped quotes, a trailing comma, a reply cut
+        off by the token limit) is read field by field; a label whose closing
+        quote is missing is dropped rather than kept truncated. Any other
         non-empty reply becomes the summary with no label, as before labels
         existed; an empty reply gives an empty description.
     """
@@ -285,15 +393,25 @@ def parse_description_reply(reply: str | None) -> ClusterDescription:
 
     payload = _json_object(text)
     if payload is not None:
-        return ClusterDescription(
-            label=clean_label(_field(payload, "label")),
-            summary=_as_text(_field(payload, "summary")),
-        )
+        label = clean_label(_field(payload, _LABEL_KEYS))
+        summary = _as_text(_field(payload, _SUMMARY_KEYS))
+        if not summary:
+            summary = max(_other_texts(payload), key=len, default="")
+            if summary:
+                logger.warning(
+                    "Cluster description has no summary key (keys: %s); "
+                    "using its longest text.",
+                    ", ".join(str(name) for name in list(payload)[:10]),
+                )
+        if summary:
+            return ClusterDescription(label=label, summary=summary)
 
-    summary = _lenient_string(text, "summary")
-    label = _lenient_string(text, "label")
-    if summary is not None or label is not None:
+    lenient_summary = _lenient_string(text, _SUMMARY_KEYS)
+    lenient_label = _lenient_string(text, _LABEL_KEYS)
+    if lenient_summary is not None or lenient_label is not None:
+        label_text, label_closed = lenient_label or ("", False)
         return ClusterDescription(
-            label=clean_label(label), summary=summary or ""
+            label=clean_label(label_text) if label_closed else "",
+            summary=lenient_summary[0] if lenient_summary else "",
         )
     return ClusterDescription(summary=text)

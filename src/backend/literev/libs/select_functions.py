@@ -58,7 +58,6 @@ def create_final_file(project: Project) -> str:
 
     if exist_clusters:
         metadata["number_cluster"] = []
-        metadata["topic_label"] = []
         metadata["topic"] = []
     metadata["decision_type"] = []
     metadata["procedure_type"] = []
@@ -66,6 +65,10 @@ def create_final_file(project: Project) -> str:
     metadata["standards"] = []
     metadata["result"] = []
     metadata["summary"] = []
+    if exist_clusters:
+        # Last, so readers of the older columns by position find them in
+        # place.
+        metadata["topic_label"] = []
     # metadata["raw_document"] = []
 
     for tablechoice in list_tablechoice:
