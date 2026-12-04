@@ -326,10 +326,22 @@ def decision_attribution(document: dict[str, Any]) -> dict[str, Any]:
 
 
 def _resolve_source_key(hit: dict[str, Any], document: dict[str, Any]) -> str:
-    """The source key of a hit: its index, or the collector name for aliases."""
+    """The source key of a hit: its index, or the collector name for aliases.
+
+    A search through an alias reports the versioned index behind it
+    (``chambre_penale-20261204…``, see ``lr_search.versioned_index_name``),
+    which maps back to the source named by the alias. The collector name is
+    the last resort: for the Geneva chambers it holds the collection code
+    (``ata``, ``acjc``), not the source key.
+    """
+    from lr_search import is_version_of
+
     index = _text(hit.get("_index"))
     if source_info(index) is not None:
         return index
+    alias = index.rpartition("-")[0]
+    if source_info(alias) is not None and is_version_of(index, alias):
+        return alias
     collector = _text(document.get("collector_name"))
     if source_info(collector) is not None:
         return collector
