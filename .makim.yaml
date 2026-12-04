@@ -405,6 +405,53 @@ groups:
           fi
           echo "[II] Fedlex import done."
 
+      reindex-case-law:
+        help: |
+          Rebuild case-law indexes with the current case-law mapping (elision
+          analyzer on the text fields) inside Elasticsearch, then swap their
+          alias. Concrete indexes (Geneva chambers, echr) need
+          --migrate-concrete-index true. See docs/services/elasticsearch.md.
+          e.g. makim django.reindex-case-law --all true --dry-run true
+        env-file: .env
+        args:
+          source:
+            help: Comma-separated source keys (empty with --all true).
+            type: string
+            default: ""
+          all:
+            help: Every registered source that has an index (true or false).
+            type: string
+            default: "false"
+          migrate-concrete-index:
+            help: Allow replacing concrete indexes named like the source (true or false).
+            type: string
+            default: "false"
+          dry-run:
+            help: Report what would be rebuilt, change nothing (true or false).
+            type: string
+            default: "false"
+        run: |
+          CMD="python manage.py reindex_case_law"
+          if [[ -n "${{ args.source }}" ]]; then
+            CMD="$CMD --source ${{ args.source }}"
+          fi
+          if [[ "${{ args.all }}" == "true" ]]; then
+            CMD="$CMD --all"
+          fi
+          if [[ "${{ args.migrate_concrete_index }}" == "true" ]]; then
+            CMD="$CMD --migrate-concrete-index"
+          fi
+          if [[ "${{ args.dry_run }}" == "true" ]]; then
+            CMD="$CMD --dry-run"
+          fi
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            $CMD
+          fi
+
       fedlex-status:
         help: |
           List the indexed statute versions that expired or expire within

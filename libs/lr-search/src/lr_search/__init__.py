@@ -7,6 +7,14 @@ from .aliases import (
     swap_refusal,
     versioned_index_name,
 )
+from .case_law_mapping import (
+    CASE_LAW_ANALYZER,
+    CASE_LAW_MAPPING_VERSION,
+    CASE_LAW_TEXT_FIELDS,
+    ELISION_ARTICLES,
+    case_law_index_body,
+    case_law_mapping_version,
+)
 from .collectors import ElasticSearchCollector, MetaData
 from .hybrid import (
     build_hybrid_search_body,
@@ -27,6 +35,10 @@ from .indexing import (
 )
 
 __all__ = [
+    "CASE_LAW_ANALYZER",
+    "CASE_LAW_MAPPING_VERSION",
+    "CASE_LAW_TEXT_FIELDS",
+    "ELISION_ARTICLES",
     "AliasState",
     "AliasSwapRefused",
     "ElasticSearchCollector",
@@ -35,6 +47,8 @@ __all__ = [
     "batched",
     "build_hybrid_search_body",
     "bulk_index_action",
+    "case_law_index_body",
+    "case_law_mapping_version",
     "dense_vector_field",
     "group_hits_by_section",
     "is_version_of",
