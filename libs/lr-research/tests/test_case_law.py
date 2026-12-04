@@ -102,43 +102,16 @@ def test_build_searches_deduplicates_and_scopes_languages() -> None:
         include_international=True,
     )
     assert dropped == []
-    # The reranker scores against the issue's question, not the keywords;
-    # an adverse search keeps its keywords after the question.
     assert searches[0] == Search(
-        "fr",
-        "tort moral détention",
-        None,
-        ("I1", "I2"),
-        False,
-        rerank_query="Tort moral",
+        "fr", "tort moral détention", None, ("I1", "I2"), False
     )
-    assert (
-        Search(
-            "fr",
-            "réduction faute",
-            None,
-            ("I1",),
-            True,
-            rerank_query="Tort moral réduction faute",
-        )
-        in searches
-    )
+    assert Search("fr", "réduction faute", None, ("I1",), True) in searches
     # ECHR queries run on the ECHR only, in English and in French.
     assert Search(
-        "en",
-        "Switzerland compensation detention",
-        ("echr",),
-        ("I1",),
-        False,
-        rerank_query="Tort moral",
+        "en", "Switzerland compensation detention", ("echr",), ("I1",), False
     ) in (searches)
     assert Search(
-        "fr",
-        "Suisse réparation détention",
-        ("echr",),
-        ("I1",),
-        False,
-        rerank_query="Tort moral",
+        "fr", "Suisse réparation détention", ("echr",), ("I1",), False
     ) in (searches)
     assert [s.query for s in searches].count("tort moral détention") == 1
     assert len(searches) == 7

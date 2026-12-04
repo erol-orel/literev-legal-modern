@@ -111,8 +111,7 @@ class Search:
 
     ``kind`` is ``keyword`` for the planner's keyword queries (rule,
     adverse and ECHR) and ``forum`` for a keyword query run only on the
-    courts of the forum canton (``cantons``). ``rerank_query`` is the question a cross-encoder
-    scores the hits against: the issue's question rather than keywords.
+    courts of the forum canton (``cantons``).
     """
 
     language: str
@@ -122,7 +121,6 @@ class Search:
     adverse: bool
     kind: SearchKind = "keyword"
     cantons: tuple[str, ...] = ()
-    rerank_query: str = ""
 
 
 @dataclass(slots=True)
@@ -221,15 +219,6 @@ def _forum_query(
     return None
 
 
-def _rerank_query(issue: PlannedIssue, query: str, adverse: bool) -> str:
-    """What a cross-encoder scores a search's hits against.
-
-    The issue's question; an adverse search keeps its keywords after it, so
-    the reranker still looks for the decisions that refused the claim.
-    """
-    return f"{issue.question} {query}" if adverse else issue.question
-
-
 def build_searches(
     plan: Plan,
     *,
@@ -293,7 +282,6 @@ def build_searches(
                     False,
                     kind="forum",
                     cantons=(plan.forum_canton,),
-                    rerank_query=issue.question,
                 ),
                 f"forum:{plan.forum_canton}",
             )
@@ -320,7 +308,6 @@ def build_searches(
                                     international,
                                     (issue.id,),
                                     False,
-                                    rerank_query=issue.question,
                                 ),
                                 "echr",
                             )
@@ -337,9 +324,6 @@ def build_searches(
                                 sources,
                                 (issue.id,),
                                 adverse,
-                                rerank_query=_rerank_query(
-                                    issue, queries[rank], adverse
-                                ),
                             ),
                             "ch",
                         )
@@ -356,7 +340,6 @@ def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
             sources=search.sources,
             size=SEARCH_SIZE,
             cantons=search.cantons or None,
-            rerank_query=search.rerank_query or None,
         )
     )
 

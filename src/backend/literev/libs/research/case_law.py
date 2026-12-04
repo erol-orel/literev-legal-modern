@@ -630,15 +630,13 @@ class ElasticsearchCaseLawSearch:
         sources: Sequence[str] | None = None,
         size: int = 20,
         cantons: Sequence[str] | None = None,
-        rerank_query: str | None = None,
     ) -> list[CaseLawHit]:
         """Return up to ``size`` decisions matching ``query``.
 
         Runs one sub-search per court level over the requested sources (only
         the cantonal courts of ``cantons`` when given), optionally reranks
-        each level with the cross-encoder (``RERANK_ENABLED``) against
-        ``rerank_query`` (the query when ``None``) and interleaves the
-        levels by rank.
+        each level with the cross-encoder (``RERANK_ENABLED``) and
+        interleaves the levels by rank.
 
         Raises
         ------
@@ -727,9 +725,7 @@ class ElasticsearchCaseLawSearch:
             ]
 
         if rerank:
-            groups = _rerank_by_level(
-                (rerank_query or "").strip() or text, groups
-            )
+            groups = _rerank_by_level(text, groups)
         return interleave_levels(groups, size)
 
     def _msearch(

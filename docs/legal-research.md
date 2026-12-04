@@ -150,15 +150,13 @@ The case-law stage builds its searches in this order:
    second query, rule queries before adverse ones, then the ECHR queries.
 
 The forum searches (at most one per issue) are never cut. Keyword searches stop
-at `MAX_SEARCHES` (60);
-the ones left out are counted in the log and in `verification.warnings` and
-listed in `search_trace.dropped`. Neither the log nor the warnings ever carry a
-query: the queries restate the client's facts, so they appear only in
-`search_trace`; a failed search is reported as a count too. Every search passes the issue's question as
-`rerank_query`, so the cross-encoder (`RERANK_ENABLED`) scores the hits against
-the question rather than the keywords. The Elasticsearch adapter requires a
-query of at most 12 words to match three quarters of its terms; a longer one
-matches on any term.
+at `MAX_SEARCHES` (60); the ones left out are counted in the log and in
+`verification.warnings` and listed in `search_trace.dropped`. Neither the log
+nor the warnings ever carry a query: the queries restate the client's facts, so
+they appear only in `search_trace`; a failed search is reported as a count too.
+The cross-encoder (`RERANK_ENABLED`) scores each search's hits against its
+keyword query. The Elasticsearch adapter requires a query of at most 12 words
+to match three quarters of its terms; a longer one matches on any term.
 
 Results are fused by rank within each court level. An ATF and the decision it
 was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The

@@ -315,11 +315,7 @@ def test_the_case_law_stage_searches_and_reads_the_forum_courts() -> None:
 
     assert "AARP/318/2021" not in read("")
     assert "AARP/318/2021" in read("GE")
-    assert (
-        "429 CPP tort moral",
-        ("GE",),
-        "Tort moral pour détention injustifiée",
-    ) in port.scoped
+    assert ("429 CPP tort moral", ("GE",)) in port.scoped
 
 
 # Planning -----------------------------------------------------------------------

@@ -91,8 +91,6 @@ class CaseLawSearchPort(Protocol):
 
     ``cantons`` restricts the search to the cantonal courts of these cantons
     (two-letter codes, within ``sources``): the forum's own practice.
-    ``rerank_query`` is the natural-language question a cross-encoder, when
-    the port has one, scores the hits against; ``None`` means the query.
     """
 
     def search(
@@ -103,7 +101,6 @@ class CaseLawSearchPort(Protocol):
         sources: Sequence[str] | None = None,
         size: int = 20,
         cantons: Sequence[str] | None = None,
-        rerank_query: str | None = None,
     ) -> list[CaseLawHit]: ...
 
     def fetch_text(self, source: str, record_key: str) -> str: ...

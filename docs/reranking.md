@@ -11,13 +11,14 @@ top‑N** for answering and display. It is applied in three places
 (`rag_pdf.py`) and the results table (`table_choice.py`).
 
 The research assistant's case-law adapter (`libs/research/case_law.py`) also
-reranks each court level's hits (`rerank_scores`). It scores them against the
-issue's question, which the engine passes as `rerank_query`, not against the
-keyword string that found them; an adverse search adds its
-keywords after the question so the decisions that refused the claim still rank
-first. The research reranker has not been measured with
-`scripts/replay_retrieval.py --rerank` yet (no reranker is reachable from the
-development environment).
+reranks each court level's hits (`rerank_scores`) against the keyword query that
+found them. Scoring every search of an issue against the issue's question was
+tried and reverted: it was never measured, it pulls the planner's different
+query angles (principle, amounts, facts, practice) back to the same decisions,
+and the question, which may restate the client's facts, would leave the server
+with a remote reranker (Cohere, a remote URL) where the keywords do today. The
+research reranker has not been measured with `scripts/replay_retrieval.py
+--rerank` yet (no reranker is reachable from the development environment).
 
 ## Disabled by default
 

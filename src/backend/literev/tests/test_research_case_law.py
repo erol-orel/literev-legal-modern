@@ -590,25 +590,6 @@ class TestReranking:
         assert [hit.score for hit in hits] == [0.9, 0.8, 0.1, 0.2]
 
     @override_settings(RERANK_ENABLED=True)
-    def test_reranks_against_the_question_when_given(self) -> None:
-        client = MagicMock()
-        client.msearch.return_value = _responses(
-            [_hit("bundesgericht", "F1", 9), _hit("bundesgericht", "F2", 8)],
-        )
-        with patch.object(
-            case_law, "rerank_scores", return_value=[0.1, 0.9]
-        ) as rerank:
-            case_law.ElasticsearchCaseLawSearch(client).search(
-                "429 CPP tort moral montant journalier",
-                sources=["bundesgericht"],
-                rerank_query="Quel montant de tort moral par jour ?",
-            )
-
-        assert rerank.call_args.args[0] == (
-            "Quel montant de tort moral par jour ?"
-        )
-
-    @override_settings(RERANK_ENABLED=True)
     def test_reranker_failure_keeps_bm25_order(self) -> None:
         client = MagicMock()
         client.msearch.return_value = _responses(
