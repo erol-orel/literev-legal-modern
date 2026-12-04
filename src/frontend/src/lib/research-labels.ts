@@ -4,6 +4,7 @@ import type {
   CourtLevel,
   DecisionStance,
   IssueConfidence,
+  RelevanceLevel,
   ResearchPipelineStage,
 } from "@/api/research";
 
@@ -99,6 +100,7 @@ export interface MemoLabels {
   /** The reading stage's view of a decision: say it is the model's. */
   assessment: string;
   stances: Record<DecisionStance, string>;
+  relevanceLevels: Record<RelevanceLevel, string>;
   leading: string;
   formerLaw: string;
   /** "Question 1" / "Questions 1, 3" next to a decision. */
@@ -205,6 +207,11 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
       mixed: "Mitigée",
       neutral: "Neutre",
     },
+    relevanceLevels: {
+      high: "Pertinence élevée",
+      medium: "Pertinence moyenne",
+      low: "Pertinence faible",
+    },
     leading: "Arrêt de principe",
     formerLaw: "Ancien droit",
     issueRef: { one: "Question", other: "Questions" },
@@ -305,6 +312,11 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
       mixed: "Gemischt",
       neutral: "Neutral",
     },
+    relevanceLevels: {
+      high: "Hohe Bedeutung",
+      medium: "Mittlere Bedeutung",
+      low: "Geringe Bedeutung",
+    },
     leading: "Leitentscheid",
     formerLaw: "Altes Recht",
     issueRef: { one: "Rechtsfrage", other: "Rechtsfragen" },
@@ -404,6 +416,11 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
       mixed: "Mista",
       neutral: "Neutra",
     },
+    relevanceLevels: {
+      high: "Pertinenza elevata",
+      medium: "Pertinenza media",
+      low: "Pertinenza bassa",
+    },
     leading: "Decisione di principio",
     formerLaw: "Diritto previgente",
     issueRef: { one: "Questione", other: "Questioni" },
@@ -501,6 +518,11 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
       adverse: "Adverse",
       mixed: "Mixed",
       neutral: "Neutral",
+    },
+    relevanceLevels: {
+      high: "High relevance",
+      medium: "Medium relevance",
+      low: "Low relevance",
     },
     leading: "Leading case",
     formerLaw: "Former law",

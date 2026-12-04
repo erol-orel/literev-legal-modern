@@ -73,7 +73,7 @@ function researchBackend(options: {
     const [path, search = ""] = url.split("?");
     if (path === "/api/project/research/" && method === "GET") {
       const params = new URLSearchParams(search);
-      const page = Number(params.get("page") ?? 1);
+      const before = Number(params.get("before") ?? Infinity);
       const size = options.pageSize ?? 20;
       const q = (params.get("q") ?? "").toLowerCase();
       const rows = (options.summaries ?? researchSummariesFixture).filter(
@@ -81,13 +81,14 @@ function researchBackend(options: {
           !deleted.has(entry.id) &&
           `${entry.title} ${entry.question}`.toLowerCase().includes(q),
       );
+      const window = rows.filter((row) => row.id < before);
+      const results = window.slice(0, size);
       return {
         body: {
           count: rows.length,
-          next: page * size < rows.length ? `?page=${page + 1}` : null,
-          previous: null,
+          next: window.length > size ? results[size - 1].id : null,
           active: rows.filter((row) => row.status === "running").length,
-          results: rows.slice((page - 1) * size, page * size),
+          results,
         },
       };
     }
@@ -317,9 +318,15 @@ describe("research routes", () => {
         "62% · Indemnisation pour 4,5 mois de détention provisoire · LiteRev Legal",
       ),
     );
+    // The planner's issues and facts to establish come as the research
+    // plan, said to be unchecked; its scenarios are left for the memo.
+    const plan = within(preview).getByRole("region", { name: "Research plan" });
+    expect(plan).toHaveTextContent("not checked against the sources");
     expect(
-      within(preview).getByRole("region", { name: "Questions juridiques" }),
+      within(plan).getByRole("region", { name: "Questions juridiques" }),
     ).toHaveTextContent("Montant du tort moral");
+    expect(plan).toHaveTextContent("Issue de la procédure pénale");
+    expect(within(preview).queryByText("Scénarios")).not.toBeInTheDocument();
     const statutes = within(preview).getByRole("region", {
       name: "Bases légales",
     });
@@ -334,8 +341,12 @@ describe("research routes", () => {
     expect(decisions).toHaveTextContent("Waiting to be read");
     expect(decisions).toHaveTextContent("Could not be read");
     expect(decisions).toHaveTextContent("Extrait vérifié");
+    expect(decisions).toHaveTextContent("Pertinence élevée");
+    expect(decisions).toHaveTextContent(/checked against the decision/);
     expect(
-      within(decisions).getByRole("link", { name: /Open at passage/ }),
+      within(decisions).getByRole("link", {
+        name: "Open at passage: 6B_1234/2020",
+      }),
     ).toHaveAttribute(
       "href",
       expect.stringMatching(/^\/decision\/bundesgericht\/FIXTURE_CH_BGer/),
@@ -396,7 +407,9 @@ describe("research routes", () => {
       ),
     );
     const s2 = document.getElementById("memo-ref-S2") as HTMLElement;
-    await user.click(within(s2).getByRole("button", { name: /Not relevant/ }));
+    await user.click(
+      within(s2).getByRole("button", { name: "Not relevant: AARP/567/2021" }),
+    );
     await waitFor(() =>
       expect(
         within(s2).getByRole("button", { name: /Not relevant/ }),
@@ -432,6 +445,49 @@ describe("research routes", () => {
     expect(
       await screen.findByText(/1 decision marked as not relevant/),
     ).toBeInTheDocument();
+  });
+
+  it("keeps a comment that could not be saved in its editor", async () => {
+    const user = userEvent.setup();
+    const backend = researchBackend({ details: [researchFixture()] });
+    let failing = true;
+    const fetch = mockFetch((url, init) =>
+      failing && url.endsWith("/feedback/") && init?.method === "PUT"
+        ? { status: 500, body: { detail: "Server error." } }
+        : backend(url, init),
+    );
+    renderApp("/research/12/");
+    // Who reads the feedback is said before anything is typed.
+    expect(
+      await screen.findByText(/The LiteRev team reads your rating, comment/),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Add a comment/ }));
+    const editor = screen.getByLabelText("Comment for the LiteRev team");
+    expect(editor).toHaveAccessibleDescription(/The LiteRev team reads/);
+    await user.type(editor, "Il manque l'ATF 146 IV 231.");
+    await user.click(screen.getByRole("button", { name: "Save comment" }));
+    await waitFor(() =>
+      expect(fetchCalls(fetch)).toContain(
+        "PUT /api/project/research/12/feedback/",
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Save comment" }),
+      ).toBeEnabled(),
+    );
+    expect(screen.getByLabelText("Comment for the LiteRev team")).toHaveValue(
+      "Il manque l'ATF 146 IV 231.",
+    );
+
+    failing = false;
+    await user.click(screen.getByRole("button", { name: "Save comment" }));
+    expect(
+      await screen.findByText("Il manque l'ATF 146 IV 231."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Comment for the LiteRev team"),
+    ).not.toBeInTheDocument();
   });
 
   it("creates a follow-up from a suggested question", async () => {
@@ -513,8 +569,51 @@ describe("research routes", () => {
       ).toHaveLength(1),
     );
     expect(fetchCalls(fetch)).toContain(
-      "GET /api/project/research/?page=1&page_size=20&q=d%C3%A9lai",
+      "GET /api/project/research/?page_size=20&q=d%C3%A9lai",
     );
+  });
+
+  it("keeps the history shown when older research cannot be loaded", async () => {
+    const user = userEvent.setup();
+    const summaries: ResearchSummary[] = Array.from(
+      { length: 25 },
+      (_, index) => ({
+        id: 100 - index,
+        question: `Question numéro ${index + 1}`,
+        title: "",
+        status: "completed",
+        created_at: "2026-11-30T10:00:00Z",
+        parent: null,
+      }),
+    );
+    const backend = researchBackend({ summaries, pageSize: 20 });
+    let failing = true;
+    mockFetch((url, init) =>
+      failing && url.includes("before=")
+        ? { status: 404, body: { detail: "Not found." } }
+        : backend(url, init),
+    );
+    renderApp("/research/");
+    await user.click(
+      await screen.findByRole("button", { name: "Show more (5 older)" }),
+    );
+    expect(
+      await screen.findByText("Older research could not be loaded."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: /Question numéro/ }),
+    ).toHaveLength(20);
+
+    failing = false;
+    await user.click(screen.getByRole("button", { name: /^Try again/ }));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("link", { name: /Question numéro/ }),
+      ).toHaveLength(25),
+    );
+    expect(
+      screen.queryByText("Older research could not be loaded."),
+    ).not.toBeInTheDocument();
   });
 
   it("explains when a research does not exist", async () => {

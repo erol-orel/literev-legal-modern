@@ -88,7 +88,8 @@ function CopyReferenceButton({
 
 /**
  * A verbatim excerpt with whether the verifier found it in the decision;
- * `passagePath` adds a link to read it in the decision (verified ones only).
+ * `passagePath` adds a link to read it in the decision (verified ones only),
+ * whose accessible name ends with `passageName` (which decision, where).
  */
 function Quote({
   text,
@@ -96,12 +97,14 @@ function Quote({
   language,
   labels,
   passagePath,
+  passageName,
 }: {
   text: string;
   verified: boolean;
   language: string;
   labels: MemoLabels;
   passagePath?: string;
+  passageName?: string;
 }) {
   return (
     <figure className="space-y-1.5">
@@ -127,6 +130,11 @@ function Quote({
           <Link
             to={passagePath}
             state={DECISION_LINK_STATE}
+            aria-label={
+              passageName
+                ? `${OPEN_AT_PASSAGE}: ${passageName}`
+                : OPEN_AT_PASSAGE
+            }
             className="inline-flex items-center gap-1 font-medium text-primary hover:underline print:hidden"
           >
             <FileText className="size-3.5" aria-hidden />
@@ -139,8 +147,8 @@ function Quote({
 }
 
 /**
- * The reader's assessment as badges: stance, leading case, former law and
- * the memo issues the decision addresses. Nothing for older memos.
+ * The reader's assessment as badges: stance, relevance, leading case, former
+ * law and the memo issues the decision addresses. Nothing for older memos.
  */
 function AssessmentBadges({
   decision,
@@ -152,7 +160,13 @@ function AssessmentBadges({
   issueNumbers: ReadonlyMap<string, number>;
 }) {
   const issues = issueNumbersLabel(decision.issues, issueNumbers, labels);
-  if (!decision.stance && !issues && !decision.leading && !decision.former_law)
+  if (
+    !decision.stance &&
+    !decision.relevance_level &&
+    !issues &&
+    !decision.leading &&
+    !decision.former_law
+  )
     return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -163,6 +177,11 @@ function AssessmentBadges({
       {decision.stance && (
         <Badge variant={STANCE_VARIANT[decision.stance]}>
           {labels.stances[decision.stance]}
+        </Badge>
+      )}
+      {decision.relevance_level && (
+        <Badge variant="outline">
+          {labels.relevanceLevels[decision.relevance_level]}
         </Badge>
       )}
       {decision.leading && <Badge variant="default">{labels.leading}</Badge>}
@@ -368,6 +387,12 @@ function DecisionCard({
                           )
                         : undefined
                     }
+                    passageName={[
+                      decision.citation || decision.record_key,
+                      point.pinpoint,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
                   />
                 )}
               </li>
@@ -457,7 +482,10 @@ function DecisionCard({
           </Button>
         )}
         <CopyReferenceButton decision={decision} labels={labels} />
-        <NotRelevantToggle decisionId={decision.id} />
+        <NotRelevantToggle
+          decisionId={decision.id}
+          citation={decision.citation || decision.record_key}
+        />
       </div>
       {decision.url && (
         <p className="hidden break-all text-xs text-muted-foreground print:block">

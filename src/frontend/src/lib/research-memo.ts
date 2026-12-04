@@ -149,16 +149,23 @@ export function issueNumberMap(memo: ResearchMemo): Map<string, number> {
 
 /**
  * The reader's assessment of a decision as short labels, in the memo
- * language: stance, the issues it addresses, leading case, former law.
- * Empty for memos written before the assessment was recorded.
+ * language, in the order of the Word export: stance, relevance, the issues
+ * it addresses, leading case, former law. Empty for memos written before
+ * the assessment was recorded.
  */
 export function assessmentLabels(
-  decision: Pick<MemoCaseLaw, "stance" | "issues" | "leading" | "former_law">,
+  decision: Pick<
+    MemoCaseLaw,
+    "stance" | "relevance_level" | "issues" | "leading" | "former_law"
+  >,
   labels: MemoLabels,
   issueNumbers: ReadonlyMap<string, number>,
 ): string[] {
   return [
     decision.stance ? labels.stances[decision.stance] : "",
+    decision.relevance_level
+      ? labels.relevanceLevels[decision.relevance_level]
+      : "",
     issueNumbersLabel(decision.issues, issueNumbers, labels),
     decision.leading ? labels.leading : "",
     decision.former_law ? labels.formerLaw : "",

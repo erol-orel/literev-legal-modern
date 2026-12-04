@@ -462,7 +462,7 @@ describe("memoToText", () => {
     expect(text).toContain("Lacunes\n- Aucune décision vaudoise");
     expect(text).toContain("Décisions citées : ATF 143 IV 339");
     expect(text).toContain(
-      "Tribunal fédéral, 6B_1234/2020, 1 mars 2021, consid. 2.3\nAppréciation de l'assistant : Favorable · Questions 1, 2 · Arrêt de principe",
+      "Tribunal fédéral, 6B_1234/2020, 1 mars 2021, consid. 2.3\nAppréciation de l'assistant : Favorable · Pertinence élevée · Questions 1, 2 · Arrêt de principe",
     );
   });
 });
@@ -586,6 +586,12 @@ describe("MemoView verification and links", () => {
     expect(
       screen.queryByRole("button", { name: "Back to the text" }),
     ).not.toBeInTheDocument();
+    // Getting the focus back does not reopen the citation's card.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // Focusing the marker again later still opens it.
+    act(() => chip.blur());
+    act(() => chip.focus());
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
   it("keeps checklist labels plain and puts citations next to them", () => {
@@ -743,6 +749,7 @@ describe("MemoView bottom line and new sections", () => {
     const s1 = document.getElementById("memo-ref-S1") as HTMLElement;
     expect(within(s1).getByText("Appréciation de l'assistant")).toBeVisible();
     expect(within(s1).getByText("Favorable")).toBeInTheDocument();
+    expect(within(s1).getByText("Pertinence élevée")).toBeInTheDocument();
     expect(within(s1).getByText("Arrêt de principe")).toBeInTheDocument();
     expect(within(s1).getByText("Questions 1, 2")).toBeInTheDocument();
     const s2 = document.getElementById("memo-ref-S2") as HTMLElement;
@@ -769,7 +776,7 @@ describe("MemoView bottom line and new sections", () => {
         "6B_1234/2020",
         "Tribunal fédéral",
         "1 mars 2021",
-        "Favorable · Arrêt de principe",
+        "Favorable · Pertinence élevée · Arrêt de principe",
         "1, 2",
       ],
       ["6B_5678/2021", "Tribunal fédéral", "", "", ""],
@@ -777,7 +784,7 @@ describe("MemoView bottom line and new sections", () => {
         "AARP/567/2021",
         "Chambre pénale d'appel et de révision (GE) · GE",
         "17 août 2021",
-        "Défavorable · Ancien droit",
+        "Défavorable · Pertinence moyenne · Ancien droit",
         "2",
       ],
       [
@@ -793,7 +800,9 @@ describe("MemoView bottom line and new sections", () => {
   it("gives each verified point quote its own link to the passage", () => {
     renderMemo();
     const s1 = document.getElementById("memo-ref-S1") as HTMLElement;
-    const links = within(s1).getAllByRole("link", { name: "Open at passage" });
+    const links = within(s1).getAllByRole("link", {
+      name: /^Open at passage: 6B_1234\/2020/,
+    });
     expect(links).toHaveLength(2);
     expect(links[1]).toHaveAttribute(
       "href",

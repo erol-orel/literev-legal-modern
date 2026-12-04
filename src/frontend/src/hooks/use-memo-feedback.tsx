@@ -20,8 +20,11 @@ import { errorMessage } from "@/lib/errors";
 
 interface MemoFeedback {
   feedback: ResearchFeedback;
-  /** Change part of the feedback; the rest is kept as it is. */
-  save: (change: Partial<ResearchFeedbackInput>) => void;
+  /**
+   * Change part of the feedback; the rest is kept as it is. Resolves to
+   * whether this change was saved (a failure is also shown as a toast).
+   */
+  save: (change: Partial<ResearchFeedbackInput>) => Promise<boolean>;
 }
 
 const MemoFeedbackContext = createContext<MemoFeedback | null>(null);
@@ -42,33 +45,35 @@ export function MemoFeedbackProvider({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const query = useResearchFeedback(researchId);
-  const { mutate } = useSaveFeedback(researchId);
+  const { mutateAsync } = useSaveFeedback(researchId);
 
   const save = useCallback(
-    (change: Partial<ResearchFeedbackInput>) => {
+    async (change: Partial<ResearchFeedbackInput>) => {
       // The cache holds every change made so far, saved or not.
       const current =
         queryClient.getQueryData<ResearchFeedback>(
           researchKeys.feedback(researchId),
         ) ?? EMPTY_FEEDBACK;
-      mutate(
-        {
+      // mutateAsync settles for this very call, even when another change
+      // is saved meanwhile (mutate's own callbacks only follow the last).
+      try {
+        await mutateAsync({
           rating: current.rating,
           comment: current.comment,
           not_relevant: current.not_relevant,
           ...change,
-        },
-        {
-          onError: (error) =>
-            toast({
-              variant: "destructive",
-              title: "Feedback not saved",
-              description: errorMessage(error, "Please try again."),
-            }),
-        },
-      );
+        });
+        return true;
+      } catch (error) {
+        toast({
+          variant: "destructive",
+          title: "Feedback not saved",
+          description: errorMessage(error, "Please try again."),
+        });
+        return false;
+      }
     },
-    [mutate, queryClient, researchId, toast],
+    [mutateAsync, queryClient, researchId, toast],
   );
 
   const feedback = query.data;

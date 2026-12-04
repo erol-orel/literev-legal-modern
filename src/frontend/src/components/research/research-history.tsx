@@ -109,11 +109,23 @@ function HistoryRow({
   );
 }
 
+/** Rows of all loaded pages, each research once. */
+function uniqueEntries(
+  pages: { results: ResearchSummary[] }[],
+): ResearchSummary[] {
+  const byId = new Map<number, ResearchSummary>();
+  for (const entry of pages.flatMap((page) => page.results)) {
+    if (!byId.has(entry.id)) byId.set(entry.id, entry);
+  }
+  return [...byId.values()];
+}
+
 /**
  * The lawyer's previous research, newest first: status, relative date and
  * delete (with confirmation). The server pages and filters the list (title
- * or question, ignoring case and accents); it refreshes itself only while
- * one of the user's research is pending or running.
+ * or question, ignoring case and accents); its first page refreshes itself
+ * only while one of the user's research is pending or running. A page that
+ * fails to load keeps the rows already shown.
  */
 export function ResearchHistory() {
   const now = useNow();
@@ -126,7 +138,7 @@ export function ResearchHistory() {
     null,
   );
 
-  const entries = list.data?.pages.flatMap((page) => page.results) ?? [];
+  const entries = uniqueEntries(list.data?.pages ?? []);
   const total = list.data?.pages[0]?.count ?? 0;
   // Shown rows may be the previous filter's while the new one loads.
   const filtering = list.isPlaceholderData;
@@ -166,7 +178,7 @@ export function ResearchHistory() {
               </li>
             ))}
           </ul>
-        ) : list.isError ? (
+        ) : list.isError && !list.data ? (
           <Alert variant="destructive">
             <AlertTitle>History unavailable</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
@@ -209,7 +221,12 @@ export function ResearchHistory() {
               ))}
             </ul>
             {list.hasNextPage && (
-              <div className="mt-3 text-center">
+              <div className="mt-3 space-y-1 text-center">
+                {list.isFetchNextPageError && (
+                  <p className="text-xs text-destructive" role="alert">
+                    Older research could not be loaded.
+                  </p>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -217,7 +234,8 @@ export function ResearchHistory() {
                   onClick={() => void list.fetchNextPage()}
                 >
                   {list.isFetchingNextPage && <Spinner className="size-3.5" />}
-                  Show more{remaining > 0 ? ` (${remaining} older)` : ""}
+                  {list.isFetchNextPageError ? "Try again" : "Show more"}
+                  {remaining > 0 ? ` (${remaining} older)` : ""}
                 </Button>
               </div>
             )}

@@ -19,7 +19,11 @@ import { Link } from "react-router-dom";
 
 import { DECISION_LINK_STATE } from "@/api/research";
 import { Badge } from "@/components/ui/badge";
-import { useMemoCitations } from "@/hooks/use-memo-citations";
+import {
+  focusQuietly,
+  isQuietFocus,
+  useMemoCitations,
+} from "@/hooks/use-memo-citations";
 import type { MemoLabels } from "@/lib/research-labels";
 import type { CitationTarget } from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
@@ -38,11 +42,33 @@ const TEXT = {
 const OPEN_DELAY_MS = 250;
 const CLOSE_DELAY_MS = 200;
 
-const TABBABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const TABBABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "details > summary:first-of-type",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+/**
+ * Whether Tab can reach `element`: not taken out of the tab order
+ * (`tabindex="-1"`), nor hidden by CSS, `hidden` or `inert`.
+ */
+function reachable(element: HTMLElement): boolean {
+  if (element.getAttribute("tabindex") === "-1") return false;
+  if (element.closest("[hidden], [inert]")) return false;
+  // Without layout (jsdom) there is no checkVisibility: count it as shown.
+  return typeof element.checkVisibility === "function"
+    ? element.checkVisibility({ checkVisibilityCSS: true })
+    : true;
+}
 
 function tabbables(root: ParentNode): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(TABBABLE));
+  return Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+    reachable,
+  );
 }
 
 /** Focus what follows `element` in the page's tab order, skipping `skip`. */
@@ -163,8 +189,6 @@ export function CitationChip({
   const timer = useRef<number | undefined>(undefined);
   // A click focuses the marker too, but it jumps away: no card for that.
   const pointerDown = useRef(false);
-  // Focus put back on the marker by the card must not reopen it.
-  const quietFocus = useRef(false);
   const contentId = useId();
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -191,10 +215,10 @@ export function CitationChip({
     window.clearTimeout(timer.current);
     setOpen(false);
   };
+  // Focus put back on the marker (by the card, or "back to the text")
+  // must not reopen the card.
   const focusChip = () => {
-    quietFocus.current = true;
-    triggerRef.current?.focus();
-    quietFocus.current = false;
+    if (triggerRef.current) focusQuietly(triggerRef.current);
   };
   const showInMemo = () => {
     close();
@@ -250,8 +274,9 @@ export function CitationChip({
           onPointerLeave={(event) => {
             if (isMouse(event)) setOpenLater(false, CLOSE_DELAY_MS);
           }}
-          onFocus={() => {
-            if (pointerDown.current || quietFocus.current) return;
+          onFocus={(event) => {
+            if (pointerDown.current || isQuietFocus(event.currentTarget))
+              return;
             window.clearTimeout(timer.current);
             setOpen(true);
           }}

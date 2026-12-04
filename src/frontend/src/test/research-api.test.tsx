@@ -33,7 +33,10 @@ import {
   useResearch,
   useResearchList,
   useSaveFeedback,
+  withFreshHead,
   type ResearchFeedback,
+  type ResearchListPage,
+  type ResearchSummary,
 } from "@/api/research";
 import { __setAppContextForTests, getAppContext } from "@/lib/context";
 import { assignLocation } from "@/lib/navigation";
@@ -462,34 +465,90 @@ describe("research API requests", () => {
     const fetch = mockFetch(() => ({
       body: {
         count: 42,
-        next: "http://testserver/api/project/research/?page=3",
-        previous: "http://testserver/api/project/research/?page=1",
+        next: 11,
         active: 1,
         results: researchSummariesFixture,
       },
     }));
     const page = await fetchResearchList(apiUrls(), {
-      page: 2,
+      before: 13,
       q: "détention",
     });
     expect(fetchCalls(fetch)).toEqual([
-      "GET /api/project/research/?page=2&page_size=20&q=d%C3%A9tention",
+      "GET /api/project/research/?page_size=20&before=13&q=d%C3%A9tention",
     ]);
     expect(page).toEqual({
       count: 42,
-      hasNext: true,
+      next: 11,
       active: 1,
       results: researchSummariesFixture,
     });
 
-    // A server that does not paginate: one page, active counted here.
-    mockFetch(() => ({ body: researchSummariesFixture }));
+    mockFetch(() => ({ body: { results: [], next: "x" } }));
     expect(await fetchResearchList(apiUrls())).toEqual({
-      count: 2,
-      hasNext: false,
-      active: 1,
-      results: researchSummariesFixture,
+      count: 0,
+      next: null,
+      active: 0,
+      results: [],
     });
+  });
+
+  it("merges a fresh first page into the loaded history", () => {
+    const row = (id: number, status = "completed"): ResearchSummary => ({
+      ...researchSummariesFixture[0],
+      id,
+      status: status as ResearchSummary["status"],
+    });
+    const page = (ids: number[], next: number | null): ResearchListPage => ({
+      count: 9,
+      next,
+      active: 1,
+      results: ids.map((id) => row(id)),
+    });
+    const data = {
+      pages: [page([9, 8, 7], 7), page([6, 5, 4], 4)],
+      pageParams: [null, 7],
+    };
+    const ids = (merged: typeof data) =>
+      merged.pages.map((p) => p.results.map((r) => r.id));
+
+    // A new research on top, another finished: older rows stay loaded.
+    const created = withFreshHead(data, {
+      count: 10,
+      next: 8,
+      active: 0,
+      results: [row(10), row(9, "failed"), row(8)],
+    });
+    expect(ids(created)).toEqual([
+      [10, 9, 8, 7],
+      [6, 5, 4],
+    ]);
+    expect(created.pages[0]).toMatchObject({ count: 10, active: 0, next: 7 });
+    expect(created.pages[0].results[1].status).toBe("failed");
+
+    // A research deleted elsewhere disappears, without a duplicate row.
+    const deleted = withFreshHead(data, {
+      count: 8,
+      next: 6,
+      active: 1,
+      results: [row(9), row(7), row(6)],
+    });
+    expect(ids(deleted)).toEqual([
+      [9, 7, 6],
+      [5, 4],
+    ]);
+
+    // A first page that is the whole list replaces it.
+    expect(
+      ids(
+        withFreshHead(data, {
+          count: 2,
+          next: null,
+          active: 0,
+          results: [row(9), row(8)],
+        }),
+      ),
+    ).toEqual([[9, 8]]);
   });
 
   it("runs a research again and reads and replaces its feedback", async () => {
@@ -692,7 +751,7 @@ describe("research hooks", () => {
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(fetchCalls(fetch)[0]).toBe(
-      "GET /api/project/research/?page=1&page_size=20&q=bail",
+      "GET /api/project/research/?page_size=20&q=bail",
     );
     expect(result.current.hasNextPage).toBe(false);
 
@@ -705,6 +764,38 @@ describe("research hooks", () => {
       vi.advanceTimersByTimeAsync(RESEARCH_LIST_POLL_INTERVAL_MS * 3),
     );
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("polls only the first page of a longer history", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const row = (id: number): ResearchSummary => ({
+      ...researchSummariesFixture[1],
+      id,
+    });
+    const fetch = mockFetch((url) => ({
+      body: url.includes("before=")
+        ? { count: 4, next: null, active: 1, results: [row(2), row(1)] }
+        : { count: 4, next: 3, active: 1, results: [row(4), row(3)] },
+    }));
+    const { result } = renderHook(() => useResearchList(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await act(() => result.current.fetchNextPage());
+    expect(fetchCalls(fetch)).toEqual([
+      "GET /api/project/research/?page_size=20",
+      "GET /api/project/research/?page_size=20&before=3",
+    ]);
+
+    await act(() =>
+      vi.advanceTimersByTimeAsync(RESEARCH_LIST_POLL_INTERVAL_MS + 10),
+    );
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(fetchCalls(fetch)[2]).toBe(
+      "GET /api/project/research/?page_size=20",
+    );
+    // Both pages are still shown, each row once.
+    expect(
+      result.current.data?.pages.flatMap((p) => p.results.map((r) => r.id)),
+    ).toEqual([4, 3, 2, 1]);
   });
 
   it("shows a feedback change at once and keeps the server's answer", async () => {

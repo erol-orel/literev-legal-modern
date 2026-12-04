@@ -26,6 +26,27 @@ export function citationElementId(id: string): string {
   return `memo-ref-${id}`;
 }
 
+const quietlyFocused = new WeakSet<HTMLElement>();
+
+/**
+ * Give `element` focus back without what its focus handler does on arrival
+ * (a citation marker opening its preview card): returning to the text is
+ * not a request to read the preview again.
+ */
+export function focusQuietly(element: HTMLElement): void {
+  quietlyFocused.add(element);
+  try {
+    element.focus({ preventScroll: true });
+  } finally {
+    quietlyFocused.delete(element);
+  }
+}
+
+/** Whether `element` is receiving focus from {@link focusQuietly}. */
+export function isQuietFocus(element: HTMLElement): boolean {
+  return quietlyFocused.has(element);
+}
+
 interface MemoCitations {
   index: Map<string, CitationTarget>;
   /** Labels in the memo's language (for the citation previews). */
@@ -99,7 +120,7 @@ export function MemoCitationsProvider({
   const goBack = () => {
     if (returnTo?.isConnected) {
       scrollToElement(returnTo, "center");
-      returnTo.focus({ preventScroll: true });
+      focusQuietly(returnTo);
     }
     setReturnTo(null);
     window.clearTimeout(returnTimer.current);

@@ -18,7 +18,10 @@ const TEXT = {
   commentLabel: "Comment for the LiteRev team",
   commentPlaceholder:
     "What was missing or wrong? A decision, a provision, an amount…",
+  disclosure:
+    "The LiteRev team reads your rating, comment and decisions marked as not relevant, with the question, to improve the assistant.",
   save: "Save comment",
+  saving: "Saving…",
   cancel: "Cancel",
   saved: "Thank you: your feedback helps improve the research.",
   notRelevant: "Not relevant",
@@ -27,8 +30,17 @@ const TEXT = {
     `${count} decision${count === 1 ? "" : "s"} marked as not relevant.`,
 };
 
-/** "Not relevant" on a decision card; renders nothing without feedback. */
-export function NotRelevantToggle({ decisionId }: { decisionId: string }) {
+/**
+ * "Not relevant" on a decision card, its accessible name naming the decision
+ * (`citation`); renders nothing without feedback.
+ */
+export function NotRelevantToggle({
+  decisionId,
+  citation,
+}: {
+  decisionId: string;
+  citation: string;
+}) {
   const context = useMemoFeedback();
   if (!context || !decisionId) return null;
   const { feedback, save } = context;
@@ -38,9 +50,12 @@ export function NotRelevantToggle({ decisionId }: { decisionId: string }) {
       variant="ghost"
       size="sm"
       aria-pressed={flagged}
+      aria-label={
+        citation ? `${TEXT.notRelevant}: ${citation}` : TEXT.notRelevant
+      }
       title={TEXT.notRelevantHint}
       onClick={() =>
-        save({
+        void save({
           not_relevant: flagged
             ? feedback.not_relevant.filter((id) => id !== decisionId)
             : [...feedback.not_relevant, decisionId],
@@ -62,13 +77,15 @@ export function MemoFeedbackPanel() {
   const context = useMemoFeedback();
   const headingId = useId();
   const commentId = useId();
+  const disclosureId = useId();
   const [draft, setDraft] = useState<string | null>(null);
+  const [savingComment, setSavingComment] = useState(false);
 
   if (!context) return null;
   const { feedback, save } = context;
   const rate = (rating: 1 | -1) => {
     const next = feedback.rating === rating ? null : rating;
-    save({ rating: next });
+    void save({ rating: next });
     // "Not useful" invites a word on what was wrong.
     if (next === -1 && !feedback.comment && draft === null) setDraft("");
   };
@@ -114,17 +131,28 @@ export function MemoFeedbackPanel() {
             )}
           </div>
         </div>
+        <p id={disclosureId} className="text-xs text-muted-foreground">
+          {TEXT.disclosure}
+        </p>
 
         {draft !== null ? (
           <form
             className="space-y-2"
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
               event.preventDefault();
-              save({ comment: draft.trim() });
-              setDraft(null);
+              if (savingComment) return;
+              setSavingComment(true);
+              // The editor stays open until the comment is saved: a failed
+              // save must not lose what was typed.
+              const saved = await save({ comment: draft.trim() });
+              setSavingComment(false);
+              if (saved) setDraft(null);
             }}
           >
-            <label htmlFor={commentId} className="sr-only">
+            <label
+              htmlFor={commentId}
+              className="text-xs font-medium text-foreground"
+            >
               {TEXT.commentLabel}
             </label>
             <Textarea
@@ -133,6 +161,7 @@ export function MemoFeedbackPanel() {
               onChange={(event) => setDraft(event.target.value)}
               maxLength={FEEDBACK_COMMENT_MAX_LENGTH}
               placeholder={TEXT.commentPlaceholder}
+              aria-describedby={disclosureId}
               rows={3}
             />
             <div className="flex justify-end gap-2">
@@ -144,8 +173,8 @@ export function MemoFeedbackPanel() {
               >
                 {TEXT.cancel}
               </Button>
-              <Button type="submit" size="sm">
-                {TEXT.save}
+              <Button type="submit" size="sm" disabled={savingComment}>
+                {savingComment ? TEXT.saving : TEXT.save}
               </Button>
             </div>
           </form>

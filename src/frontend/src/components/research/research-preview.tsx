@@ -28,7 +28,12 @@ import { verifiedPassage } from "@/lib/research-memo";
 
 const TEXT = {
   title: "Found so far",
-  note: "Checked against the sources as the research runs. The memo will confirm, complete or leave out these items.",
+  note: "Provisional: the memo will confirm, complete or leave out these items.",
+  plan: "Research plan",
+  planNote:
+    "Planned by the assistant from your question; not checked against the sources.",
+  decisionsNote:
+    "Citations, quotations and amounts in each holding are checked against the decision and the provisions found as soon as it is read, as in the memo.",
   keywordMatch: "keyword match",
   decisionsRead: (read: number, total: number) => `${read} of ${total} read`,
   decisionsFound: (count: number) => `${count} found by the searches`,
@@ -103,6 +108,11 @@ function DecisionRow({
             {labels.stances[decision.stance]}
           </Badge>
         )}
+        {decision.relevance_level && (
+          <Badge variant="outline" title={labels.assessment}>
+            {labels.relevanceLevels[decision.relevance_level]}
+          </Badge>
+        )}
         {decision.leading && <Badge>{labels.leading}</Badge>}
         {decision.former_law && (
           <Badge variant="warning">{labels.formerLaw}</Badge>
@@ -153,6 +163,9 @@ function DecisionRow({
             passage?.quote,
           )}
           state={DECISION_LINK_STATE}
+          aria-label={`${passage ? TEXT.openAtPassage : TEXT.openDecision}: ${
+            decision.citation || decision.record_key
+          }`}
           className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
         >
           <FileText className="size-3.5" aria-hidden />
@@ -165,9 +178,10 @@ function DecisionRow({
 
 /**
  * What a running research has established so far, under the progress
- * stepper: the issues and facts to establish from the plan, the provisions
- * found and the decisions as the reader checks them (holding and verified
- * passage). Headings follow the language of the question.
+ * stepper: the research plan (issues and facts to establish, said to be
+ * unchecked), the provisions found and the decisions as each is read (the
+ * holding after the memo's checks, the verified passage). Headings follow
+ * the language of the question.
  */
 export function ResearchPreview({ preview }: { preview: Preview }) {
   const labels = memoLabels(preview.language);
@@ -197,51 +211,47 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
           </p>
         </div>
 
-        {preview.issues.length > 0 && (
-          <PreviewSection
-            id="research-preview-issues"
-            title={labels.issues}
-            icon={ListChecks}
+        {(preview.issues.length > 0 || preview.missing_facts.length > 0) && (
+          <section
+            aria-labelledby="research-preview-plan"
+            className="space-y-3 rounded-lg border border-dashed p-3"
           >
-            <ol className="list-decimal space-y-1 pl-5 text-sm text-foreground">
-              {preview.issues.map((issue) => (
-                <li key={issue.id || issue.question}>{issue.question}</li>
-              ))}
-            </ol>
-          </PreviewSection>
-        )}
-
-        {preview.missing_facts.length > 0 && (
-          <PreviewSection
-            id="research-preview-facts"
-            title={labels.missingFacts}
-            icon={TriangleAlert}
-          >
-            <ul className="list-disc space-y-1 pl-5 text-sm text-foreground">
-              {preview.missing_facts.map((fact) => (
-                <li key={fact}>{fact}</li>
-              ))}
-            </ul>
-          </PreviewSection>
-        )}
-
-        {preview.scenarios.length > 0 && (
-          <PreviewSection
-            id="research-preview-scenarios"
-            title={labels.scenarios}
-            icon={ListChecks}
-          >
-            <ul className="space-y-1 text-sm text-foreground">
-              {preview.scenarios.map((scenario, index) => (
-                <li key={scenario.id || index}>
-                  <span className="font-medium">
-                    {scenario.id || index + 1}.
-                  </span>{" "}
-                  {labels.scenarioIf} {scenario.condition}
-                </li>
-              ))}
-            </ul>
-          </PreviewSection>
+            <div lang="en" className="space-y-0.5">
+              <h3
+                id="research-preview-plan"
+                className="text-sm font-semibold text-foreground"
+              >
+                {TEXT.plan}
+              </h3>
+              <p className="text-xs text-muted-foreground">{TEXT.planNote}</p>
+            </div>
+            {preview.issues.length > 0 && (
+              <PreviewSection
+                id="research-preview-issues"
+                title={labels.issues}
+                icon={ListChecks}
+              >
+                <ol className="list-decimal space-y-1 pl-5 text-sm text-foreground">
+                  {preview.issues.map((issue) => (
+                    <li key={issue.id || issue.question}>{issue.question}</li>
+                  ))}
+                </ol>
+              </PreviewSection>
+            )}
+            {preview.missing_facts.length > 0 && (
+              <PreviewSection
+                id="research-preview-facts"
+                title={labels.missingFacts}
+                icon={TriangleAlert}
+              >
+                <ul className="list-disc space-y-1 pl-5 text-sm text-foreground">
+                  {preview.missing_facts.map((fact) => (
+                    <li key={fact}>{fact}</li>
+                  ))}
+                </ul>
+              </PreviewSection>
+            )}
+          </section>
         )}
 
         {preview.statutes.length > 0 && (
@@ -304,6 +314,9 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
               </span>
             }
           >
+            <p lang="en" className="text-xs text-muted-foreground">
+              {TEXT.decisionsNote}
+            </p>
             {decisions.length > 0 ? (
               <ul className="space-y-2">
                 {decisions.map((decision) => (

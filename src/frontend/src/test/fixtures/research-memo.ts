@@ -568,10 +568,7 @@ export function researchFixture(overrides: Partial<Research> = {}): Research {
 /** Partial results of a running research, as the server sends them. */
 export const researchPreviewFixture: ResearchPreview = {
   language: "fr",
-  title: researchMemoFixture.title,
-  facts: "Détention provisoire de 137 jours.",
   missing_facts: ["Issue de la procédure pénale"],
-  scenarios: [{ id: "A", condition: "Acquittement ou classement" }],
   issues: [
     { id: "I1", question: "Droit à une indemnité pour la détention subie" },
     { id: "I2", question: "Montant du tort moral" },

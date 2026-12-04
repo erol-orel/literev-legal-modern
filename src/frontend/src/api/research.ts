@@ -8,7 +8,7 @@ import {
   type Query,
   type QueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { useAppContext } from "@/hooks/use-app-context";
 import { api } from "@/lib/api-client";
@@ -62,8 +62,9 @@ export interface ResearchSummary {
 export interface ResearchListPage {
   /** Research matching the filter, across all pages. */
   count: number;
-  hasNext: boolean;
-  /** The user's pending or running research, across all pages. */
+  /** `before` of the next page (the last row's id), null on the last. */
+  next: number | null;
+  /** The user's pending or running research, whatever the filter. */
   active: number;
   results: ResearchSummary[];
 }
@@ -326,13 +327,13 @@ export interface PreviewDecision extends MemoCaseLaw {
   status: PreviewDecisionStatus;
 }
 
-/** Partial results of a running research (docs/legal-research.md). */
+/**
+ * Partial results of a running research (docs/legal-research.md). `issues`
+ * and `missing_facts` are the research plan, which no source checks.
+ */
 export interface ResearchPreview {
   language: string;
-  title: string;
-  facts: string;
   missing_facts: string[];
-  scenarios: Array<{ id: string; condition: string }>;
   issues: Array<{ id: string; question: string }>;
   statutes: PreviewStatute[];
   /** Decisions the searches found; null until the case-law search is done. */
@@ -813,13 +814,7 @@ export function normalizePreview(raw: unknown): ResearchPreview | null {
   const preview = raw as Loose;
   return {
     language: str(preview.language),
-    title: str(preview.title),
-    facts: str(preview.facts),
     missing_facts: strList(preview.missing_facts),
-    scenarios: list(preview.scenarios, (scenario) => ({
-      id: str(scenario.id),
-      condition: str(scenario.condition),
-    })).filter((scenario) => scenario.condition),
     issues: list(preview.issues, (issue) => ({
       id: str(issue.id),
       question: str(issue.question),
@@ -1017,35 +1012,28 @@ export function decisionPath(
   return term ? `${path}?q=${encodeURIComponent(term)}` : path;
 }
 
+/** One page of the history: the newest, or those older than `before`. */
 export async function fetchResearchList(
   apiUrls: ApiUrls,
-  { page = 1, q = "" }: { page?: number; q?: string } = {},
+  { before = null, q = "" }: { before?: number | null; q?: string } = {},
 ): Promise<ResearchListPage> {
   const params = new URLSearchParams({
-    page: String(page),
     page_size: String(RESEARCH_LIST_PAGE_SIZE),
   });
+  if (before !== null) params.set("before", String(before));
   if (q) params.set("q", q);
-  const data = await withSession(
-    api.get<unknown>(`${apiUrls.researchBase}?${params.toString()}`),
+  const envelope = asRecord(
+    await withSession(
+      api.get<unknown>(`${apiUrls.researchBase}?${params.toString()}`),
+    ),
   );
-  // A server that does not paginate yet answers a bare list.
-  if (Array.isArray(data)) {
-    const results = data.map(normalizeSummary);
-    return {
-      count: results.length,
-      hasNext: false,
-      active: results.filter((row) => isResearchActive(row.status)).length,
-      results,
-    };
-  }
-  const envelope = asRecord(data);
   const results = Array.isArray(envelope.results)
     ? envelope.results.map(normalizeSummary)
     : [];
+  const next = count(envelope.next);
   return {
     count: count(envelope.count) ?? results.length,
-    hasNext: Boolean(envelope.next),
+    next: next && next > 0 ? next : null,
     active: count(envelope.active) ?? 0,
     results,
   };
@@ -1155,6 +1143,8 @@ export const researchKeys = {
   /** Every history list, whatever its filter. */
   lists: () => ["research", "list"] as const,
   list: (q: string) => ["research", "list", q] as const,
+  /** The first page of a history list, polled while a research runs. */
+  listHead: (q: string) => ["research", "list-head", q] as const,
   detail: (id: number) => ["research", "detail", id] as const,
   feedback: (id: number) => ["research", "feedback", id] as const,
   decision: (source: string, recordKey: string) =>
@@ -1177,33 +1167,88 @@ export function researchRefetchInterval(
     : false;
 }
 
-type ResearchListData = InfiniteData<ResearchListPage, number>;
+type ResearchListData = InfiniteData<ResearchListPage, number | null>;
+
+/**
+ * `data` with a fresh copy of its first page (`head`) merged in: the rows
+ * the head covers (ids down to its oldest row, or all when it is the whole
+ * list) come from it — new, changed or deleted —, older rows stay as
+ * loaded, so the pages already shown are kept without fetching them again.
+ */
+export function withFreshHead(
+  data: ResearchListData,
+  head: ResearchListPage,
+): ResearchListData {
+  const [first, ...rest] = data.pages;
+  if (!first || head.next === null)
+    return { pages: [head], pageParams: [null] };
+  const fresh = new Set(head.results.map((row) => row.id));
+  const oldest = Math.min(...head.results.map((row) => row.id));
+  const older = (page: ResearchListPage) =>
+    page.results.filter((row) => row.id < oldest && !fresh.has(row.id));
+  const results = [...head.results, ...older(first)];
+  return {
+    ...data,
+    pages: [
+      {
+        ...head,
+        results,
+        next: first.next === null ? null : results[results.length - 1].id,
+      },
+      ...rest.map((page) => ({ ...page, results: older(page) })),
+    ],
+  };
+}
 
 /**
  * The history, newest first, one server page at a time (`fetchNextPage`),
- * filtered on the server by `search`. It refreshes every 10 s only while the
- * server reports a pending or running research, and not in background tabs.
+ * filtered on the server by `search`. Pages are cut by id, so research
+ * created or deleted meanwhile never repeats or skips a row. While the
+ * server reports a pending or running research, only the first page is
+ * polled (every 10 s, not in background tabs) and merged into the list.
  */
 export function useResearchList(search = "") {
   const { api: apiUrls } = useAppContext();
+  const queryClient = useQueryClient();
   const q = search.trim();
-  return useInfiniteQuery({
+  const list = useInfiniteQuery({
     queryKey: researchKeys.list(q),
     queryFn: ({ pageParam }) =>
-      fetchResearchList(apiUrls, { page: pageParam, q }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage, _pages, lastPageParam) =>
-      lastPage.hasNext ? lastPageParam + 1 : undefined,
+      fetchResearchList(apiUrls, { before: pageParam, q }),
+    initialPageParam: null as number | null,
+    getNextPageParam: (lastPage) => lastPage.next ?? undefined,
     // While the filter changes, keep showing the previous rows.
     placeholderData: keepPreviousData,
     retry: retryTransient,
     retryDelay,
+  });
+  const firstPage = list.isPlaceholderData ? undefined : list.data?.pages[0];
+  const listUpdatedAt = list.dataUpdatedAt;
+  const head = useQuery({
+    queryKey: researchKeys.listHead(q),
+    queryFn: () => fetchResearchList(apiUrls, { q }),
+    enabled: (firstPage?.active ?? 0) > 0,
+    // The list has just fetched this page: the first poll waits.
+    initialData: firstPage,
+    initialDataUpdatedAt: listUpdatedAt,
+    staleTime: RESEARCH_LIST_POLL_INTERVAL_MS,
     refetchInterval: (query) =>
-      query.state.status !== "error" &&
-      query.state.data?.pages.some((page) => page.active > 0)
+      query.state.status !== "error" && (query.state.data?.active ?? 0) > 0
         ? RESEARCH_LIST_POLL_INTERVAL_MS
         : false,
+    retry: retryTransient,
+    retryDelay,
   });
+  const { data: headData, dataUpdatedAt: headUpdatedAt } = head;
+  useEffect(() => {
+    // Only a poll newer than the list changes it.
+    if (!headData || headUpdatedAt <= listUpdatedAt) return;
+    queryClient.setQueryData<ResearchListData>(
+      researchKeys.list(q),
+      (data) => data && withFreshHead(data, headData),
+    );
+  }, [headData, headUpdatedAt, listUpdatedAt, q, queryClient]);
+  return list;
 }
 
 /** A research summary from any history list already in the cache. */
