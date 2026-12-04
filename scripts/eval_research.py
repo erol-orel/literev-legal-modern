@@ -55,6 +55,8 @@ from typing import Any, Callable, Iterable, Sequence
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_GOLD = ROOT / "scripts" / "research_gold_set.json"
+# The default of RESEARCH_LLM_MAX_CONTEXT: production sizes the brief from it.
+DEFAULT_CONTEXT_TOKENS = 128000
 
 try:  # Installed in the uv workspace; otherwise use the checkout.
     import lr_research  # noqa: F401
@@ -488,11 +490,16 @@ def load_factory(spec: str) -> Callable[[], Any]:
 
 
 def run_cases(
-    cases: list[dict[str, Any]], factory: Callable[[], Any], out: Path
+    cases: list[dict[str, Any]],
+    factory: Callable[[], Any],
+    out: Path,
+    context_tokens: int = DEFAULT_CONTEXT_TOKENS,
 ) -> dict[str, str]:
     """Run the engine on each case and write ``<id>.json`` to ``out``.
 
-    Returns the error message of each case that failed.
+    ``context_tokens`` sizes the writing brief, as the runner does from
+    ``RESEARCH_LLM_MAX_CONTEXT``. Returns the error message of each case
+    that failed.
     """
     from lr_research import ResearchError, ResearchOptions, run_research
 
@@ -506,7 +513,7 @@ def run_cases(
             memo = run_research(
                 case["question"],
                 ports,
-                ResearchOptions(),
+                ResearchOptions(context_tokens=context_tokens),
                 on_progress=lambda stage, percent, message: print(
                     f"  {percent:3d}% {message}", file=sys.stderr
                 ),
@@ -568,6 +575,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--only", action="append", default=[], help="case id (repeatable)"
     )
     parser.add_argument("--json", type=Path, help="write the scores here")
+    parser.add_argument(
+        "--context-tokens",
+        type=int,
+        default=DEFAULT_CONTEXT_TOKENS,
+        help="context window of the chat model, which sizes the writing "
+        "brief (default %(default)s, as RESEARCH_LLM_MAX_CONTEXT)",
+    )
     args = parser.parse_args(argv)
 
     cases = json.loads(args.gold.read_text(encoding="utf-8"))
@@ -577,7 +591,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise SystemExit("no gold case matches --only")
     failures: dict[str, str] = {}
     if args.ports:
-        failures = run_cases(cases, load_factory(args.ports), args.memos)
+        failures = run_cases(
+            cases, load_factory(args.ports), args.memos, args.context_tokens
+        )
         for case_id, message in failures.items():
             print(f"{case_id} failed: {message}", file=sys.stderr)
     scores = evaluate(cases, args.memos, failures)

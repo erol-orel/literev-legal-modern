@@ -8,10 +8,13 @@ import random
 import re
 import time
 
-from typing import Any, Callable, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Optional, Tuple
 
-from openai import OpenAI
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    # Only a type here: importing the SDK costs ~1 s at ``import lr_legal``.
+    from openai import OpenAI
 
 logger = logging.getLogger("__name__")
 logger.setLevel(logging.INFO)
