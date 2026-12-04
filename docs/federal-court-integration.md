@@ -282,12 +282,15 @@ All verified against the live data (November–December 2026):
   quotes. It is cut when it starts in the second half of the text, after a
   blank line, with an `Urteil` / `Beschluss` / `Verfügung vom <date>` heading,
   and every line from there on is indented; otherwise the text is kept.
-- **Neuchâtel statute appendix.** Neuchâtel records (40 of 50 Tribunal cantonal
+- **Neuchâtel statute appendix.** Tribunal cantonal records (`ne_tc`; 40 of 50
   decisions sampled) append, after the closing `Neuchâtel, le 29 juin 2021`
   line, the text of the articles applied (`Art. 429 CPP`, `Prétentions`, …),
   which made the decision match searches for those articles' wording. It is cut
   after the last closing line of that form when what follows starts with an
-  `Art.` heading and is at most half the text. Both cleaners are narrow on
+  `Art.` heading, is at most half the text and holds no word of an operative
+  part or of a notice of appeal (`Par ces motifs`, `Rejette`, `voies de
+  droit`, `recours en matière`, `LTF`). The other Neuchâtel courts are never
+  cut. Both cleaners are narrow on
   purpose: none cut anything in the other indexed courts, and a decision is
   never cut when in doubt
   ([`entscheidsuche_text.py`](../src/backend/literev/libs/entscheidsuche_text.py)).

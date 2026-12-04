@@ -338,10 +338,12 @@ All models live in
   `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
   the links of its text),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
-  decisions citing it, paginated) and
-  `/api/project/statutes/<act>/<article>/?lang=` (one Fedlex article). Research
-  is owner-only (another user's id answers 404) and capped per user (429); see
-  [docs/legal-research.md](docs/legal-research.md) for shapes and status codes
+  decisions citing it, paginated),
+  `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings
+  and cited-by count) and `/api/project/statutes/<act>/<article>/?lang=` (one
+  Fedlex article). Research is owner-only (another user's id answers 404) and
+  capped per user (429); see [docs/legal-research.md](docs/legal-research.md)
+  for shapes and status codes
 - Serializers: `ProjectRAGSerializer`, `ProjectDocumentRAGSerializer` — see
   [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)
 

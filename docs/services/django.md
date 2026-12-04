@@ -38,8 +38,10 @@ boundary through `AuthenticatedFrontendView` while the React router mirrors that
 boundary for in-app navigation. The search workflow exposes dedicated DRF
 endpoints under `/api/project/search/` (including `search/sources/`: the source
 options with each source's `documents` and `latest_decision_date`, from one
-`msearch` cached an hour, `null` when Elasticsearch is down; the source picker
-loads it lazily so no page render waits on it), the running/historical workflow
+`msearch` cached an hour in the default cache, which is per process (LocMem),
+so each worker asks once; the `msearch` times out after 1 s and a failure is
+remembered for a minute, with `null` values; the source picker loads it lazily
+so no page render waits on it), the running/historical workflow
 exposes
 dedicated DRF endpoints under `/api/project/running/`,
 `/api/project/historical/`, and `/api/project/projects/<id>/`, the project
@@ -88,6 +90,7 @@ into Django by:
 | GET    | `/api/project/research/<id>/report.docx/`                           | the memo as a Word file; `409` until the research is completed                                                                                |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable             |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable          |
 
 Rules the endpoints enforce:
 
@@ -164,6 +167,12 @@ it exits with an error when a document fails, when documents HUDOC lists were
 not read, or when HUDOC keeps refusing requests. The search preview reports
 `unsupported_language_documents` (English matches the project pipeline
 discards); see [../echr-integration.md](../echr-integration.md).
+
+`build_citation_graph` (`--index`, `--output`, `--limit`) scans case-law
+indexes and writes the citation graph as JSON: edges with their treatment,
+in-degrees and the `treated_negatively` set. It reads `document_text`, or
+`raw_document_text` in older indexes; see
+[../adverse-authority.md](../adverse-authority.md).
 
 ## Test Commands
 

@@ -144,11 +144,25 @@ On the server, after the normal deploy:
 
 - **« Cited by »**: `GET /api/project/decisions/<source>/<record_key>/cited-by/`
   finds the decisions citing one by phrase search of its citation forms over
-  every case-law index (one `msearch`, ~100 ms locally), with the citing
-  passages, a treatment per passage (`lr_legal.classify_treatment`, made
-  stricter: negations, word starts, narrowed cues) and negative-wording signals.
-  The viewer shows it as a « Cited by (N) » tab; negative treatments are shown
-  as things to check, never as verdicts.
+  every case-law index (one `msearch`; median 24 ms, p95 65 ms over all 3,831
+  local decisions), with the citing passages, a treatment per citation
+  (`lr_legal.classify_treatment`: overruled, criticized, distinguished, else
+  cited) and the negative treatments of any page as signals. The viewer shows it
+  as a « Cited by (N) » tab, fetched once the tab is open; inferred treatments
+  are shown as things to check, with their explanation as visible text.
+- **Treatment labels follow the 90% rule**: a label ships only while a probe of
+  the corpus (at least 30 instances, or all of them, checked by eye) finds 90%
+  of them right. December 2026, local index: overruled 14/14, criticized 12/12,
+  distinguished 30/30; « followed » failed (none of 30 sampled was more than a
+  stock-phrase mention) and was removed. The probe set was also the development
+  set: re-probe after a large import
+  ([adverse-authority.md](docs/adverse-authority.md)).
+- **Subsequent history**: `GET …/history/` returns the later decisions ruling on
+  an appeal against a decision (header names its case number **and** date;
+  outcome read from the operative part) and the cited-by count. The viewer shows
+  "Set aside on appeal" / "Partly set aside on appeal" / "Appeal dismissed" at
+  the top, with the operative words. Probe: 21/21 pairs right; 30/30 per outcome
+  on a sample of all 430 appeal headers.
 - **Clickable references**: the decision object carries `links` (ATF and Federal
   Court dockets that resolve to an indexed decision, federal statute articles of
   the Fedlex catalogue); statute articles open in a popover. Cantonal case
@@ -161,16 +175,18 @@ On the server, after the normal deploy:
 - **Corpus freshness**: `GET /api/project/search/sources/` gives each source's
   decision count and latest decision date (cached an hour), shown in the source
   picker.
-- **Importer**: the Zurich digest and the Neuchâtel statute appendix are cut,
-  `standards` lists the federal articles the text cites, `scraped_at` keeps the
-  scrape date. **These apply on (re-)import only**: re-import the cantonal
-  courts of Zurich and Neuchâtel to clean their texts, and every entscheidsuche
-  court to fill `standards` and `scraped_at`
+- **Importer**: the Zurich digest and the statute appendix of the Neuchâtel
+  Tribunal cantonal (`ne_tc` only, never a tail with operative or appeal words)
+  are cut, `standards` lists the federal articles the text cites, `scraped_at`
+  keeps the scrape date. **These apply on (re-)import only**: re-import the
+  cantonal courts of Zurich and Neuchâtel to clean their texts, and every
+  entscheidsuche court to fill `standards` and `scraped_at`
   ([federal-court-integration.md](docs/federal-court-integration.md)).
-- Open: measure the treatment labels on a larger sample of citing passages (a
-  probe of real passages gave no false negative treatment after the fixes); a
-  decision cited only under another form (a cantonal number written differently,
-  a generic number such as `2020/12`) shows no citing decision.
+- **`build_citation_graph`** reads `document_text` (the entscheidsuche indexes)
+  or, in older indexes, `raw_document_text`; it used to read only the latter and
+  found no decision in the entscheidsuche indexes.
+- Open: a decision cited only under another form (a cantonal number written
+  differently, a generic number such as `2020/12`) shows no citing decision.
 
 ## Open items
 
@@ -220,6 +236,19 @@ On the server, after the normal deploy:
     `RESEARCH_MAX_RUNNING_PER_USER=3` (above the global cap, so only the global
     cap triggers by default). Tune both to real usage, or route research to a
     dedicated queue (`docs/services/celery.md`).
+17. **Re-probe the treatment labels and the subsequent history** after a large
+    import, on a fresh sample (the December 2026 probe set was also the
+    development set; [adverse-authority.md](docs/adverse-authority.md)). Drop a
+    label that falls under 90%.
+18. **Subsequent-history recall**: Bern and Zurich operative parts without « Es
+    wird erkannt » / « Demnach erkennt » give no outcome (101 of 430 appeal
+    headers), Vaud « CAPE » references are not matched by Federal Court headers,
+    and a reasoned judgment dated after its operative ruling is missed. Each
+    needs its own probe before it ships.
+19. **Dead `followed` badge in the RAG result**:
+    `src/frontend/src/components/rag/treatment-badge.tsx` and the comment in
+    `src/frontend/src/api/rag.ts` still list `followed`, which the classifier no
+    longer produces (the badge is not wired to data yet).
 
 ## Frontend contract (still applies)
 
