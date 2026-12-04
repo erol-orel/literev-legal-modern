@@ -223,10 +223,10 @@ def call_model(prompt: str, api_key: str):
             return ""
 
     except requests.exceptions.RequestException as e:
-        logger.error(f"API request failed: {e}")
+        logger.error("API request failed (%s).", type(e).__name__)
         return ""
     except json.JSONDecodeError as e:
-        logger.error(f"Failed to decode API response: {e}")
+        logger.error("Failed to decode API response (%s).", type(e).__name__)
         return ""
 
 
@@ -273,15 +273,15 @@ def call_chatgpt(prompt: str, api_key: str = settings.OPENAI_API_KEY) -> str:
         )
     except openai.RateLimitError as e:
         if settings.DEBUG:
-            logger.debug(f"RateLimitError in dev mode: {e}")
+            logger.debug("RateLimitError in dev mode (%s).", type(e).__name__)
             return "RateLimit Error devmode dummy text"
         else:
             # if not in dev mode, log error and return empty string
-            logger.error(f"OpenAI API RateLimitError: {e}")
+            logger.error("OpenAI API RateLimitError (%s).", type(e).__name__)
             return ""
     except openai.OpenAIError as e:
         # all other OpenAI api errors will fall here and return an empty string
-        logger.error(f"OpenAI API Error:{e}")
+        logger.error("OpenAI API error (%s).", type(e).__name__)
         return ""
 
     return cast(str, response.choices[0].message.content)

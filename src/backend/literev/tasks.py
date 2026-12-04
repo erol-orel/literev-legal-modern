@@ -207,7 +207,9 @@ def back_get_documents(self, project_id: int) -> bool:
 
         except Exception as e:
             logger.error(
-                f"Failed to collect documents for index: {index}: {e}"
+                "Failed to collect documents for index %s (%s).",
+                index,
+                type(e).__name__,
             )
             failed_indices.append(index)
 
@@ -622,7 +624,9 @@ def back_get_update_documents(
 
         except Exception as e:
             logger.error(
-                f"Failed to collect documents for index: {index}: {e}"
+                "Failed to collect documents for index %s (%s).",
+                index,
+                type(e).__name__,
             )
             failed_indices.append(index)
 

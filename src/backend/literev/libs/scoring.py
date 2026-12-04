@@ -348,7 +348,10 @@ def sort_by_keyword_score(
         )
         return sorted_list
 
-    logging.warning(f"There is no keyword in the tf idf matrix: {keyword}")
+    logging.warning(
+        "The sort keyword is not in the TF-IDF matrix (%d characters).",
+        len(keyword),
+    )
 
     return list(tablechoice)
 

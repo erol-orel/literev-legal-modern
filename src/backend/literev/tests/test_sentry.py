@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 
+from pathlib import Path
 from typing import Any, Iterator
 from unittest.mock import patch
 
@@ -24,6 +25,8 @@ from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
 
 from config.sentry import (
+    FILTERED_LOG_MESSAGE,
+    OWN_EXCEPTION_PACKAGES,
     env_rate,
     scrub_breadcrumb,
     scrub_event,
@@ -42,6 +45,7 @@ def _record(msg: str, *args: Any) -> logging.LogRecord:
         msg,
         args,
         None,
+        func="get_filters",
     )
 
 
@@ -95,6 +99,30 @@ class TestScrubEvent:
         scrub_event(event, {"log_record": record})
 
         assert SECRET not in json.dumps(event)
+
+    def test_messages_logged_without_arguments_are_replaced(self) -> None:
+        """An f-string's text already holds the values: send the location."""
+        record = _record(f"Invalid JSON data for key filter_x: {SECRET}")
+        event = {"logentry": {"message": record.msg}, "logger": record.name}
+
+        scrub_event(event, {"log_record": record})
+
+        assert event["logentry"] == {
+            "message": f"{FILTERED_LOG_MESSAGE} test_sentry.py:1 in get_filters"
+        }
+        assert event["logger"] == "literev.libs.research.llm"
+
+    def test_messages_without_a_record_need_parameters(self) -> None:
+        captured = {"logentry": {"message": f"Failed for {SECRET}"}}
+        formatted = {
+            "logentry": {"message": "Failed for %s", "params": [SECRET]}
+        }
+
+        scrub_event(captured, {})
+        scrub_event(formatted, {})
+
+        assert captured["logentry"] == {"message": FILTERED_LOG_MESSAGE}
+        assert formatted["logentry"] == {"message": "Failed for %s"}
 
     def test_celery_job_keeps_the_task_name_only(self) -> None:
         event = {
@@ -188,10 +216,51 @@ class TestScrubBreadcrumb:
         assert crumb["message"] == "Planning research for %s"
         assert crumb["data"] == {}
 
+    def test_log_breadcrumbs_without_arguments_are_replaced(self) -> None:
+        record = _record(f"There is no keyword in the matrix: {SECRET}")
+        crumb = {"type": "log", "category": record.name, "message": record.msg}
+
+        scrub_breadcrumb(crumb, {"log_record": record})
+
+        assert crumb["message"].startswith(FILTERED_LOG_MESSAGE)
+        assert crumb["category"] == "literev.libs.research.llm"
+        assert SECRET not in json.dumps(crumb)
+
     def test_http_breadcrumbs_lose_their_query(self) -> None:
         crumb = {"type": "http", "data": {"url": "u", "http.query": SECRET}}
         scrub_breadcrumb(crumb, {})
         assert crumb["data"] == {"url": "u"}
+
+
+def test_own_packages_are_matched_exactly() -> None:
+    values = [
+        {"type": "Error", "module": module, "value": SECRET}
+        for module in (
+            "configparser",
+            "literevil.errors",
+            "lr_other",
+            "config.sentry",
+            "literev_core.preprocessing",
+            "lr_research.llm",
+        )
+    ]
+    event = {"exception": {"values": values}}
+
+    scrub_event(event, {})
+
+    kept = [v["value"] == SECRET for v in event["exception"]["values"]]
+    assert kept == [False, False, False, True, True, True]
+
+
+def test_every_framework_free_library_is_an_own_package() -> None:
+    libs = Path(__file__).resolve().parents[4] / "libs"
+    packages = {
+        package.name
+        for package in libs.glob("lr-*/src/lr_*")
+        if (package / "__init__.py").exists()
+    }
+    assert packages
+    assert packages <= OWN_EXCEPTION_PACKAGES
 
 
 def test_env_rate_defaults_and_clamps(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -287,6 +356,7 @@ def test_failing_research_request_sends_no_client_data(
         research_logger.info("Creating research for %s", question)
         research_logger.warning("Slow start for %s", question)
         research_logger.error("Could not create research for %s", question)
+        research_logger.error(f"Could not store {question}")
         raise RuntimeError(f"database unavailable while storing {question}")
 
     # The test client bypasses the WSGI handler that opens a request scope
@@ -317,6 +387,12 @@ def test_failing_research_request_sends_no_client_data(
     assert {"message": "Could not create research for %s"} in [
         event.get("logentry") for event in events
     ]
+    assert any(
+        str((event.get("logentry") or {}).get("message", "")).startswith(
+            FILTERED_LOG_MESSAGE
+        )
+        for event in events
+    )
     exception_event = next(event for event in events if event.get("exception"))
     # The test client bypasses the WSGI middleware that adds the method and
     # URL; the Django integration still attaches (scrubbed) request data.

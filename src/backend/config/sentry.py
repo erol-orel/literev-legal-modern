@@ -9,7 +9,9 @@ could still attach:
 
 - request data other than the method, the URL path and a few technical
   headers (no body, query string, cookies or referrer);
-- the arguments of log messages (only the format string is kept) and the
+- the arguments of log messages (only the format string is kept), the whole
+  message of records logged without arguments (most likely f-strings, whose
+  text already holds the values; the code location is sent instead), and the
   extras of log records;
 - the local variables of stack frames;
 - the messages of exceptions defined outside the application (libraries and
@@ -37,10 +39,29 @@ SAFE_REQUEST_HEADERS = frozenset(
 )
 # Keys of breadcrumb and span data that hold a URL's query string or fragment.
 URL_QUERY_KEYS = ("http.query", "http.fragment")
-# Modules whose exception messages are written by the application (and
-# reviewed to hold no user content); other messages are replaced.
-OWN_EXCEPTION_MODULES = ("literev", "lr_", "config")
+# Top-level packages whose exception messages are written by the application
+# (and reviewed to hold no user content); other messages are replaced.
+OWN_EXCEPTION_PACKAGES = frozenset(
+    {
+        "config",
+        "literev",
+        "literev_core",
+        "lr_clustering",
+        "lr_contracts",
+        "lr_echr",
+        "lr_fedlex",
+        "lr_legal",
+        "lr_preprocessing",
+        "lr_query",
+        "lr_rag",
+        "lr_refinement",
+        "lr_research",
+        "lr_search",
+    }
+)
 FILTERED = "[Filtered]"
+# Sent instead of the message of a log record that has no arguments.
+FILTERED_LOG_MESSAGE = "[Filtered log message]"
 
 
 def env_rate(name: str, default: float) -> float:
@@ -69,9 +90,23 @@ def env_rate(name: str, default: float) -> float:
 
 
 def _log_template(record: Any) -> str:
-    """The format string of a log record, never its arguments."""
+    """The format string of a log record, never the values in it.
+
+    A record logged without arguments was most likely formatted before the
+    call (an f-string, ruff G004), so its text may hold user content: it is
+    replaced by a constant naming the code location, which also keeps such
+    events grouped per call site. The logger name travels separately (the
+    event's ``logger``, the breadcrumb's ``category``).
+    """
     message = getattr(record, "msg", "")
-    return message if isinstance(message, str) else type(message).__name__
+    if not isinstance(message, str):
+        return type(message).__name__
+    if getattr(record, "args", None):
+        return message
+    filename = getattr(record, "filename", "?")
+    lineno = getattr(record, "lineno", 0)
+    function = getattr(record, "funcName", "?")
+    return f"{FILTERED_LOG_MESSAGE} {filename}:{lineno} in {function}"
 
 
 def _scrub_request(event: dict[str, Any]) -> None:
@@ -103,8 +138,14 @@ def _scrub_logentry(event: dict[str, Any], hint: dict[str, Any]) -> None:
     if record is not None:
         template = _log_template(record)
     else:
+        # Without the record (``capture_message``), only a message that came
+        # with separate parameters is known to be a format string.
         message = logentry.get("message")
-        template = message if isinstance(message, str) else ""
+        template = (
+            message
+            if isinstance(message, str) and logentry.get("params")
+            else FILTERED_LOG_MESSAGE
+        )
     event["logentry"] = {"message": template}
 
 
@@ -146,10 +187,8 @@ def _filter_foreign_exception_messages(event: dict[str, Any]) -> None:
         if not isinstance(value, dict) or not value.get("value"):
             continue
         module = value.get("module")
-        if not (
-            isinstance(module, str)
-            and module.startswith(OWN_EXCEPTION_MODULES)
-        ):
+        package = module.split(".", 1)[0] if isinstance(module, str) else ""
+        if package not in OWN_EXCEPTION_PACKAGES:
             value["value"] = FILTERED
 
 
