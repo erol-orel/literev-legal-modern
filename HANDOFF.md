@@ -5,7 +5,7 @@ LiteRev Legal without the earlier chat history. Read [AGENTS.md](AGENTS.md) for
 conventions and the code map; this file covers **where the work stands** and
 **what is open**.
 
-Last updated: 2026-12-01, on branch `claude/dazzling-fermi-uufc5a` (the legal
+Last updated: 2026-12-04, on branch `claude/dazzling-fermi-uufc5a` (the legal
 research assistant). Before that branch, the last code change on `main` was
 `f0136ca` (PR #79, 2026-09-02).
 
@@ -71,6 +71,41 @@ fixed before integration:
 - `scripts/replay_retrieval.py`: replays the case-law stage alone (no LLM) from
   a stored research's plan or a hand-written one and scores the gold set's
   decisions (rank per court level, read or not), to measure retrieval changes.
+
+### Taken from the old app (December 2026 audit)
+
+The earlier FastAPI version (`erol-orel/literev-legal`: Qwen3 embeddings, hybrid
+BM25 + kNN, vLLM) and the sprint-1 rewrite (`erol-orel/LiteRev-Legal-Prod`) were
+audited for answer quality. Ideas were ported, not code, each measured on the
+local corpus and challenged by an independent reviewer:
+
+- **Trilingual concept-group Boolean queries** (projects): AND between concepts,
+  OR within each concept's fr/de/it terms for the languages of the selected
+  sources (`lr_query.concepts`). On the test question: 544 → 1,024 decisions.
+- **Elision analyzer** for the case-law indexes (no stemming; ADR 0002,
+  `reindex_case_law`): `autorité AND expulsion` 95 → 347 decisions.
+- **Structure-aware reading** (`lr_legal.split_decision`): facts, reasoning and
+  operative part found; the operative part is read first. Indemnity lines of the
+  operative part read: 58% → 96% (held-out 70% → 99%).
+- **Research search**: keyword queries must match 75% of their terms, the forum
+  canton's decisions are kept, an ATF is read with its docket judgment, and
+  every search and dropped query is in the trace (`scripts/replay_retrieval.py`
+  replays them).
+- **Answer layout** of the old prompt (assessment per decision, overview table)
+  and **live partial results**, checked by the verifier before they are shown.
+- **Cluster labels** in the decisions' language; « Cité par », appeal outcome
+  and clickable references in the decision viewer.
+- **Confidentiality** (art. 321 CP): Sentry and logs without client text, a
+  research access log, retention purge, optional two-factor sign-in.
+
+Measured and **not** taken: HyDE (fewer relevant decisions on all four replayed
+plans, +75% Elasticsearch time), phrase signals (worse on the replayed plans)
+and the "followed" treatment label (wrong in every probed instance). Also left
+out: stemming (ADR 0002) and the old client-side RRF fusion (the research path
+has no dense case-law retrieval to fuse; the unused builder was removed). The
+original `thegraphnetwork-literev/literev-legal` repository was not reachable
+from the build session; if it differs from `erol-orel/literev-legal`, it was not
+audited. Audit and review reports were kept outside the repository.
 
 **Not yet run against a real LLM** (no key in the build environment): every
 LLM-facing piece is tested with fake ports and scripted replies, and the whole
@@ -428,14 +463,11 @@ add a daily cron line running `manage.py purge_research` (or
     `RESEARCH_HACTAR_MAX_CONTEXT` (131,072). Measure a full-context writing call
     on the gateway, its latency and the GPU memory Ollama reserves for
     `num_ctx`, then set the speed and the context from it.
-
-<!-- Decision viewer items, numbered from 40 until the list is renumbered. -->
-
-40. **Re-probe the treatment labels and the subsequent history** after a large
+36. **Re-probe the treatment labels and the subsequent history** after a large
     import, on a fresh sample (the December 2026 probe set was also the
     development set; [adverse-authority.md](docs/adverse-authority.md)). Drop a
     label that falls under 90%.
-41. **Subsequent-history recall**: Bern and Zurich operative parts without « Es
+37. **Subsequent-history recall**: Bern and Zurich operative parts without « Es
     wird erkannt » / « Demnach erkennt » give no outcome (101 of 430 appeal
     headers), Vaud « CAPE » references are not matched by Federal Court headers,
     and a reasoned judgment dated after its operative ruling is missed. Each

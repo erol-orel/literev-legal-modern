@@ -351,10 +351,10 @@ All models live in
   and cited-by count) and `/api/project/statutes/<act>/<article>/?lang=` (one
   Fedlex article). Research is owner-only (another user's id answers 404) and
   capped per user (429); see [docs/legal-research.md](docs/legal-research.md)
-  for shapes and status codes. Each create, list, view and export is written to
-  `ResearchAccessLog` by one `record_access(user, research_id, action)` call,
-  and every deletion (API, admin, account deletion, purge) by a `pre_delete`
-  signal
+  for shapes and status codes. Each create, list, view, export, feedback and
+  re-run is written to `ResearchAccessLog` by a
+  `record_access(user, research_id, action)` call, and every deletion (API,
+  admin, account deletion, purge) by a `pre_delete` signal
   ([libs/research/access_log.py](src/backend/literev/libs/research/access_log.py))
 - Serializers: `ProjectRAGSerializer`, `ProjectDocumentRAGSerializer` — see
   [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)
