@@ -59,7 +59,7 @@ DEFAULT_GOLD = ROOT / "scripts" / "research_gold_set.json"
 try:  # Installed in the uv workspace; otherwise use the checkout.
     import lr_research  # noqa: F401
 except ImportError:  # pragma: no cover - depends on the environment
-    for lib in ("lr-contracts", "lr-fedlex", "lr-research"):
+    for lib in ("lr-contracts", "lr-fedlex", "lr-legal", "lr-research"):
         sys.path.insert(0, str(ROOT / "libs" / lib / "src"))
 
 from lr_research.citations import find_decision_citations

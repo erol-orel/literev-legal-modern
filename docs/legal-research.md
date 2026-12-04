@@ -122,7 +122,7 @@ stages and reports progress through the callback
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues; for each issue the candidate legal bases (article references) and keyword search queries in French, German and Italian.  |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate.                                                                                             |
 | `case_law`  | 30–55   | Run each query through `CaseLawSearchPort.search` in each language; merge by `(source, record_key)`; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court. |
-| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the matched passages and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                  |
+| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
 
@@ -130,6 +130,48 @@ The engine must never invent a source: anything the LLM cites that was not
 retrieved is dropped and reported in `verification.warnings`. When the corpus
 has nothing relevant for an issue, the memo says so instead of answering from
 the model's memory.
+
+### Reading excerpts
+
+The model reads at most 12,000 characters of a decision (24,000 for a leading
+decision). `lr_legal.split_decision` first locates the decision's facts,
+reasoning and operative part from their headings (« En fait », « Erwägungen »,
+« Par ces motifs », « Demnach erkennt », « Per questi motivi », « THE LAW »,
+and the phrasings of individual courts); it returns `None` rather than guess.
+`lr_research.reading.build_excerpts` then chooses, in this order:
+
+| Structure found                    | Excerpts, in order                                                                                                                                                                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| decision fits the budget           | `Full text`                                                                                                                                                                                                                   |
+| operative part or reasoning found  | `Operative part` (its first 3,000 characters), the search passages not already in it, `Reasoning` windows where the query terms are densest (numbered windows of the text before the operative part when the reasoning has no heading), `Facts (beginning)` (its first 1,500 characters) |
+| nothing found (`split_decision` is `None`) | the search passages, windows of the whole text where the query terms are densest, and the last 1,500 characters labelled `End of the decision` (it may hold signatures or appendices rather than the operative part)  |
+
+The excerpts are labelled `[label]` in the reading prompt; passages are
+numbered.
+
+Measured with real ES highlights for three benchmark-style queries per
+language (indemnity for unjustified detention), every excerpt attributed to
+the part of the decision it comes from. "Sample" is the 30 hand-checked
+decisions of the processing audit (federal, ATF, cantonal; fr/de/it), whose
+reference operative part runs to the appeal instructions; "held-out" is 47
+decisions set aside while the splitter was built, against its spans checked by
+eye (its first pass got 5 of their 159 parts wrong; those were then fixed, so
+the set is no longer strictly held out). Indemnity lines are the operative
+part's mentions of art. 429, indemnité, Entschädigung, Genugtuung, indennità,
+riparazione, tort moral.
+
+| Set      | Excerpts                               | Header | Facts | Reasoning | Operative | Trailer | Operative part ≥80% read | Indemnity lines of the operative part read | End excerpt without operative text |
+| -------- | -------------------------------------- | ------ | ----- | --------- | --------- | ------- | ------------------------ | ------------------------------------------ | ---------------------------------- |
+| sample   | before (passages, windows, blind tail) | 6%     | 20%   | 59%       | 10%       | 5%      | 13/26                    | 58% (all of them in 7/17)                  | 6                                  |
+| sample   | structured                             | 2%     | 17%   | 68%       | 12%       | 1%      | 17/26                    | 88% (12/17)                                | 0                                  |
+| held-out | before                                 | 4%     | 23%   | 57%       | 10%       | 6%      | 22/41                    | 70% (15/29)                                | 11                                 |
+| held-out | structured                             | 1%     | 16%   | 68%       | 14%       | 1%      | 33/41                    | 91% (23/29)                                | 0                                  |
+
+Long operative parts (Geneva police court, Zurich, Ticino criminal court)
+are still cut at 3,000 characters. Reading their first and last 1,500
+characters instead was tried and was not better (86% of the sample's
+indemnity lines against 88%): costs and indemnities often come just before
+the notification list that ends the operative part.
 
 ## REST API
 

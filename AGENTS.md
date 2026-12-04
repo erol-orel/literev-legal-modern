@@ -173,7 +173,8 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
-  lr-legal/                Legal text splitting, minor/major extraction, legal references and Fedlex links
+  lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), minor/major
+                           extraction, legal references and Fedlex links
   lr-research/             Legal research engine (framework-free, testable with fake ports)
   lr-fedlex/               Fedlex act catalogue, SPARQL client, parser, citation parser, statute store
   lr-echr/                 HUDOC (ECtHR) client, text extraction, citations, mapping

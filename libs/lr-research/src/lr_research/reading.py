@@ -1,15 +1,18 @@
 """Reading stage: the model reads each kept decision; the engine checks it.
 
-For each decision the model receives the issues it matched and the best
-passages (the search highlights, windows cut around the query terms in the
-full text, and the end of the decision where the operative part states the
-amounts; leading decisions get twice the budget). It extracts the holding,
-relevance, stance, one verbatim quote, rules of practice with their quotes,
-the leading decisions the court relies on, and the amounts awarded with the
-days they compensate and their legal basis. The engine then checks every
-quote, amount, day count, basis and cited decision against the decision's own
-text, takes the pinpoint from the considérant under which the verified quote
-stands, and drops what it cannot find. A failing read never stops the run.
+For each decision the model receives the issues it matched and excerpts of
+the decision (leading decisions get twice the budget): when
+:func:`lr_legal.split_decision` finds its parts, the operative part where the
+amounts are awarded, the search highlights, windows of the reasoning cut
+around the query terms and the beginning of the facts; otherwise the
+highlights, windows of the whole text and its last characters. It extracts
+the holding, relevance, stance, one verbatim quote, rules of practice with
+their quotes, the leading decisions the court relies on, and the amounts
+awarded with the days they compensate and their legal basis. The engine
+then checks every quote, amount, day count, basis and cited decision against
+the decision's own text, takes the pinpoint from the considérant under which
+the verified quote stands, and drops what it cannot find. A failing read
+never stops the run.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from typing import Any
 
 from lr_contracts.research import CaseLawSearchPort, LLMPort
+from lr_legal.structure import DecisionParts, split_decision
 
 from .citations import find_decision_citations
 from .i18n import t
@@ -63,6 +67,8 @@ MAX_READ_CHARS = 12000
 LEADING_READ_CHARS = 24000
 WINDOW_CHARS = 1600
 TAIL_CHARS = 1500
+OPERATIVE_CHARS = 3000
+FACTS_CHARS = 1500
 READ_MAX_TOKENS = 2500
 MAX_POINTS = 3
 MAX_CITED = 8
@@ -122,11 +128,20 @@ def build_excerpts(
     Returns
     -------
     list[tuple[str, str]]
-        ``(label, text)`` pairs within :func:`read_budget`: the search
-        passages, then (when they fill less than half the budget) windows of
-        the full text where the terms are densest, then the decision's end.
+        ``(label, text)`` pairs within :func:`read_budget`. The whole text
+        when it fits. Otherwise, when :func:`lr_legal.split_decision` finds
+        the operative part or the reasoning: the operative part (its first
+        ``OPERATIVE_CHARS``), the search passages, windows of the reasoning
+        where the terms are densest, and the beginning of the facts. When it
+        finds neither: the search passages, then (when they fill less than
+        half the budget) windows of the whole text, then its end.
     """
     budget = read_budget(candidate)
+    parts = split_decision(full_text) if full_text else None
+    if parts is not None and (parts.operative or parts.reasoning):
+        if len(full_text) <= budget:
+            return [("Full text", full_text.strip())]
+        return _structured_excerpts(candidate, full_text, terms, budget, parts)
     excerpts: list[tuple[str, str]] = []
     used = 0
     for passage in candidate.passages:
@@ -158,8 +173,78 @@ def build_excerpts(
         space = full_text.find(" ", start)
         ending = full_text[space:].strip() if space >= 0 else ""
         if ending:
-            excerpts.append(("End of the decision (operative part)", ending))
+            # Not labelled as the operative part: the last characters may
+            # be signatures, appeal instructions or an appendix.
+            excerpts.append(("End of the decision", ending))
     return excerpts
+
+
+def _structured_excerpts(
+    candidate: Candidate,
+    full_text: str,
+    terms: list[str],
+    budget: int,
+    parts: DecisionParts,
+) -> list[tuple[str, str]]:
+    """Operative part, passages, reasoning windows, beginning of the facts."""
+    excerpts: list[tuple[str, str]] = []
+    operative = ""
+    if parts.operative:
+        start, end = parts.operative
+        operative = _clip(full_text, start, min(end, start + OPERATIVE_CHARS))
+        excerpts.append(("Operative part", operative))
+    used = len(operative)
+    facts_room = (
+        min(FACTS_CHARS, parts.facts[1] - parts.facts[0]) if parts.facts else 0
+    )
+    in_operative = " ".join(operative.split())
+    for passage in candidate.passages:
+        room = budget - facts_room - used
+        if room < 300:
+            break
+        if " ".join(passage.split()) in in_operative:
+            continue
+        piece = passage[:room]
+        excerpts.append((str(len(excerpts) + 1), piece))
+        used += len(piece)
+    room = budget - facts_room - used
+    # The reasoning, or everything before the operative part.
+    region_start, region_end = parts.reasoning or (
+        0,
+        parts.operative[0] if parts.operative else len(full_text),
+    )
+    region = full_text[region_start:region_end]
+    if room >= 300 and region.strip():
+        spans = window_spans(
+            region, terms, window=WINDOW_CHARS, budget=room
+        ) or [(0, min(room, len(region)))]
+        for start, end in spans:
+            label = "Reasoning" if parts.reasoning else str(len(excerpts) + 1)
+            excerpts.append(
+                (
+                    label,
+                    _clip(full_text, region_start + start, region_start + end),
+                )
+            )
+            used += end - start
+    if parts.facts:
+        room = min(facts_room, budget - used)
+        if room >= 300:
+            start = parts.facts[0]
+            excerpts.append(
+                ("Facts (beginning)", _clip(full_text, start, start + room))
+            )
+    return excerpts
+
+
+def _clip(text: str, start: int, end: int) -> str:
+    """``text[start:end]`` stripped, cut back to a space if mid-word."""
+    if 0 < end < len(text) and not (
+        text[end - 1].isspace() or text[end].isspace()
+    ):
+        space = text.rfind(" ", start, end)
+        end = space if space > start else end
+    return text[start:end].strip()
 
 
 def _parse_amount(value: object) -> float | None:
