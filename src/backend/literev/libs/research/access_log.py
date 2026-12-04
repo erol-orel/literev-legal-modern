@@ -41,7 +41,11 @@ from literev.models import LegalResearch, ResearchAccessLog
 # show who read what and when.
 VIEW_LOG_WINDOW = timedelta(minutes=10)
 PURGE_BATCH_SIZE = 500
-_ACTIONS = frozenset(action for action, _ in ResearchAccessLog.ACTION_CHOICES)
+# Deletions are written by the deletion signal only, so that no path logs
+# one twice.
+_RECORDED_ACTIONS = frozenset(
+    action for action, _ in ResearchAccessLog.ACTION_CHOICES
+) - {ResearchAccessLog.ACTION_DELETE, ResearchAccessLog.ACTION_PURGE}
 _DEDUPLICATED = frozenset(
     {ResearchAccessLog.ACTION_VIEW, ResearchAccessLog.ACTION_LIST}
 )
@@ -75,10 +79,10 @@ def record_access(
     Raises
     ------
     ValueError
-        For an unknown action.
+        For an unknown action, or ``delete`` or ``purge``.
     """
-    if action not in _ACTIONS:
-        raise ValueError(f"Unknown research access action: {action}")
+    if action not in _RECORDED_ACTIONS:
+        raise ValueError(f"Not a recordable research access action: {action}")
     now = timezone.now()
     if (
         action in _DEDUPLICATED

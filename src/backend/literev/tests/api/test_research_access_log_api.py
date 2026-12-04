@@ -210,6 +210,15 @@ class ApiAccessLogTests(AccessLogTestCase):
         with self.assertRaises(ValueError):
             access_log.record_access(self.user, 1, "read")
 
+    def test_deletions_are_left_to_the_signal(self) -> None:
+        for action in (
+            ResearchAccessLog.ACTION_DELETE,
+            ResearchAccessLog.ACTION_PURGE,
+        ):
+            with self.assertRaises(ValueError):
+                access_log.record_access(self.user, 1, action)
+        self.assertEqual(self._entries(), [])
+
     def test_list_entries_name_no_research(self) -> None:
         access_log.record_access(
             self.user, None, ResearchAccessLog.ACTION_LIST

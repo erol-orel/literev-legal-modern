@@ -130,7 +130,8 @@ Rules the endpoints enforce:
   or the one given to `access_log.deleting_as()`; the API delete view names
   its user explicitly, and the purge runs as `deleting_as(None, "purge")`.
   Outside a request (shell, cron) the actor is empty. Deletions load only the
-  primary key and owner, never the question and memo.
+  primary key and owner, never the question and memo. `record_access` refuses
+  `delete` and `purge`, so no path logs a deletion twice.
 - Everything the app writes to a research row or to the Word file goes through
   `libs/text_cleaning.py`, which removes the characters PostgreSQL or XML
   reject (NUL, other C0 controls, lone surrogates, U+FFFE/U+FFFF; `NaN` and
