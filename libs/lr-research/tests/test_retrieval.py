@@ -1,4 +1,4 @@
-"""Tests of the retrieval aids: HyDE, the forum canton and ATF twins."""
+"""Tests of the retrieval aids: the forum canton and ATF twins."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from lr_research.case_law import (
 from lr_research.chaining import cited_targets, find_cited, read_keys
 from lr_research.citations import decision_keys
 from lr_research.model import Candidate, Plan, PlannedIssue, ReadDecision
-from lr_research.planning import MAX_HYDE_CHARS, plan_record, validate_plan
+from lr_research.planning import plan_record, validate_plan
 
 
 def _hit(
@@ -69,16 +69,11 @@ def _plan(forum: str = "GE", language: str = "fr") -> Plan:
                     "de": ["429 StPO Genugtuung"],
                 },
                 adverse_queries={"fr": ["429 CPP tort moral réduit"]},
-                hyde={
-                    "fr": "Une indemnité de 200 francs par jour est appropriée",
-                    "de": "Eine Genugtuung von 200 Franken pro Tag",
-                },
             ),
             PlannedIssue(
                 "I2",
                 "Perte de gain",
                 queries={"fr": ["429 CPP perte de gain"]},
-                hyde={"fr": "L'Etat répare la perte de gain du prévenu"},
             ),
         ],
         procedure=[],
@@ -90,7 +85,7 @@ def _plan(forum: str = "GE", language: str = "fr") -> Plan:
 # Searches ---------------------------------------------------------------------
 
 
-def test_hyde_and_forum_searches_come_first_and_escape_the_cap(
+def test_forum_searches_come_first_and_escape_the_cap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(case_law, "MAX_SEARCHES", 2)
@@ -101,19 +96,12 @@ def test_hyde_and_forum_searches_come_first_and_escape_the_cap(
         include_international=False,
     )
     assert [search_kind(s) for s in searches] == [
-        "hyde",
-        "hyde",
-        "hyde",
         "forum",
         "forum",
         "rule",
         "rule",
     ]
-    hyde = searches[0]
-    assert hyde.query == "Une indemnité de 200 francs par jour est appropriée"
-    # The cross-encoder scores the hits against the issue's question.
-    assert hyde.rerank_query == "Tort moral pour détention injustifiée"
-    forum = searches[3]
+    forum = searches[0]
     assert (forum.language, forum.query, forum.cantons) == (
         "fr",
         "429 CPP tort moral",
@@ -346,28 +334,6 @@ def _raw_plan(**issue: object) -> dict[str, object]:
     }
 
 
-def test_validate_plan_reads_the_hyde_passages() -> None:
-    def hyde(value: object) -> dict[str, str]:
-        plan = validate_plan(
-            _raw_plan(hyde=value),
-            query_languages=["fr", "de", "it"],
-            fallback_language="fr",
-        )
-        return plan.issues[0].hyde
-
-    assert hyde("Selon la jurisprudence") == {"fr": "Selon la jurisprudence"}
-    assert hyde({"FR": "Selon", "xx": "Nope", "en": "No"}) == {"fr": "Selon"}
-    assert hyde({"fr": "a", "de": "b", "it": "c"}) == {"fr": "a", "de": "b"}
-    assert hyde(["not", "a", "dict"]) == {}
-    long = hyde({"fr": "mot " * 200})["fr"]
-    assert len(long) <= MAX_HYDE_CHARS
-    assert long.endswith("mot")
-    # Operators and quotes are stripped as in a keyword query.
-    assert hyde({"fr": 'Le "tort moral" AND la détention'}) == {
-        "fr": "Le tort moral la détention"
-    }
-
-
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
@@ -399,7 +365,6 @@ def test_the_traced_plan_rebuilds_the_same_searches() -> None:
                 "queries": {"fr": ["429 CPP tort moral"], "de": ["429 StPO"]},
                 "adverse_queries": {"fr": ["429 CPP réduit"]},
                 "echr_queries": {"en": ["Article 5 § 5 compensation"]},
-                "hyde": {"fr": "Selon la jurisprudence"},
             }
         ],
     }

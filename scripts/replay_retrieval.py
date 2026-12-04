@@ -14,7 +14,7 @@ A plan file is either
     under ``result``; its ``search_trace.plan`` is replayed, or
   * a hand-written plan in the planner's JSON shape (``language``,
     ``forum_canton``, ``issues`` with ``question``, ``queries``,
-    ``adverse_queries``, ``echr_queries`` and ``hyde``), such as those in
+    ``adverse_queries`` and ``echr_queries``), such as those in
     ``scripts/retrieval_plans/``.
 
 Both go through ``lr_research.planning.validate_plan``, like a planner reply.
@@ -39,7 +39,7 @@ Usage::
 
     python scripts/replay_retrieval.py scripts/retrieval_plans/*.json
     python scripts/replay_retrieval.py research-42.json --case G1-crim-detention-compensation
-    python scripts/replay_retrieval.py plan.json --without forum,hyde
+    python scripts/replay_retrieval.py plan.json --no-forum
     python scripts/replay_retrieval.py plan.json --no-rerank --json out.json
     python scripts/replay_retrieval.py plan.json --set lr_research.case_law:MAX_SEARCHES=80
 """
@@ -47,7 +47,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import importlib
 import json
 import os
@@ -59,8 +58,6 @@ from typing import Any, Callable, Sequence
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_GOLD = ROOT / "scripts" / "research_gold_set.json"
-# Plan features --without can strip, to measure what each one brings.
-FEATURES = ("hyde", "forum")
 
 try:  # Installed in the uv workspace; otherwise use the checkout.
     import lr_research  # noqa: F401
@@ -122,11 +119,9 @@ def load_plan(path: Path) -> dict[str, Any]:
 
 
 def build_plan(
-    raw: dict[str, Any],
-    options: ResearchOptions,
-    without: Sequence[str] = (),
+    raw: dict[str, Any], options: ResearchOptions, *, forum: bool = True
 ) -> Plan:
-    """Validate ``raw`` as a planner reply, minus the ``without`` features.
+    """Validate ``raw`` as a planner reply.
 
     Parameters
     ----------
@@ -134,9 +129,9 @@ def build_plan(
         The plan in the planner's JSON shape.
     options
         The run's options (query languages, ECHR on or off).
-    without
-        Features of :data:`FEATURES` to strip: ``hyde`` empties every
-        issue's HyDE passages, ``forum`` the forum canton.
+    forum
+        ``False`` empties the forum canton, to measure what its searches
+        bring.
 
     Returns
     -------
@@ -150,11 +145,7 @@ def build_plan(
         fallback_language=str(raw.get("language") or languages[0]),
         international=options.include_international,
     )
-    if "hyde" in without:
-        plan.issues = [
-            dataclasses.replace(issue, hyde={}) for issue in plan.issues
-        ]
-    if "forum" in without:
+    if not forum:
         plan.forum_canton = ""
     return plan
 
@@ -255,7 +246,6 @@ class CaseReplay:
 
     case: str
     plan: str
-    without: list[str]
     forum_canton: str
     searches: int
     dropped: list[dict[str, Any]]
@@ -293,7 +283,6 @@ def score(
     plan: Plan,
     result: CaseLawResult,
     gold: Sequence[str],
-    without: Sequence[str] = (),
 ) -> CaseReplay:
     """Locate each gold decision in ``result``."""
     rows = gold_rows(gold)
@@ -325,7 +314,6 @@ def score(
     return CaseReplay(
         case=case,
         plan=plan_name,
-        without=list(without),
         forum_canton=plan.forum_canton,
         searches=len(result.searches),
         dropped=[search_record(search) for search in result.dropped],
@@ -343,11 +331,8 @@ def _number(value: int | None) -> str:
 
 def format_replay(replay: CaseReplay) -> str:
     """A plain-text report of one replay."""
-    stripped = (
-        f", without {'+'.join(replay.without)}" if replay.without else ""
-    )
     lines = [
-        f"{replay.case} ({replay.plan}{stripped}): {replay.searches} "
+        f"{replay.case} ({replay.plan}): {replay.searches} "
         f"searches, {len(replay.dropped)} dropped, forum "
         f"{replay.forum_canton or '-'}"
     ]
@@ -410,9 +395,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="override RERANK_ENABLED (default port only)",
     )
     parser.add_argument(
-        "--without",
-        default="",
-        help=f"comma-separated plan features to strip: {', '.join(FEATURES)}",
+        "--no-forum",
+        action="store_true",
+        help="ignore the plan's forum canton",
     )
     parser.add_argument(
         "--set",
@@ -435,10 +420,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.case and len(args.plans) > 1:
         raise SystemExit("--case needs exactly one plan")
-    without = [name for name in args.without.split(",") if name]
-    unknown = sorted(set(without) - set(FEATURES))
-    if unknown:
-        raise SystemExit(f"--without: unknown feature(s) {', '.join(unknown)}")
     options = ResearchOptions(
         languages=tuple(code for code in args.languages.split(",") if code),
         include_international=not args.no_international,
@@ -459,10 +440,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 f"{case}: not in the gold set, nothing scored", file=sys.stderr
             )
-        plan = build_plan(raw, options, without)
+        plan = build_plan(raw, options, forum=not args.no_forum)
         result = replay(plan, port, options)
         replays.append(
-            score(case, path.name, plan, result, gold.get(case, []), without)
+            score(case, path.name, plan, result, gold.get(case, []))
         )
         print(format_replay(replays[-1]))
     if args.json:

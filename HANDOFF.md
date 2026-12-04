@@ -196,13 +196,12 @@ On the server, after the normal deploy:
     research's `search_trace.plan` or `scripts/retrieval_plans/*.json`) and
     scores the gold set. Locally only G1 has gold decisions in the index (7 of
     11; AARP/318/2021 is in `chambre_penale`, which the local sample lacks, so
-    the forum reserve reading it is shown on a fake port). On G1, keyword
-    `minimum_should_match` 75 % raised every gold decision's rank (shipped);
-    phrase signals did worse (not shipped); running all 66 searches instead of
-    60 gained nothing. HyDE brings ATF 143 IV 339 from 89th to 14th federal but,
-    with the 75 % keyword match, costs ATF 137 IV 352 its reading slot (4/11 →
-    3/11 read): re-measure HyDE and the reranker (`--rerank`) on the server with
-    plans the real planner writes for every gold case.
+    the forum reserve reading it is shown on a fake port); three more plans were
+    scored on lexical silver sets (`docs/rag-evaluation.md`). Keyword
+    `minimum_should_match` 75 % read more relevant decisions on all four
+    (shipped); phrase signals did worse (not shipped) and HyDE read fewer on all
+    four (removed). Re-measure on the server with plans the real planner writes
+    for every gold case, and measure the reranker (`--rerank`) there.
 18. **`dockets` of ATF documents** (the Federal Court decision an ATF was
     published from) is only filled by a re-import (`makim federal.import`);
     until then ATF/docket twins are still merged after reading, from the ATF

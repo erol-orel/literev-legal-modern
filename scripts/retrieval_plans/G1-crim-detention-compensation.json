@@ -1,6 +1,6 @@
 {
   "case": "G1-crim-detention-compensation",
-  "note": "Hand-written plan of the retrieval audit, in the planner's JSON shape. The HyDE passages were written after reading some gold decisions (I2 after 6B_528/2021), so they may favour them: compare variants of this plan with each other, not with a planner's plan.",
+  "note": "Hand-written plan of the retrieval audit, in the planner's JSON shape, written knowing the gold set: compare variants of this plan with each other, not with a planner's plan.",
   "question": "Éventuelle indemnisation d'une prostituée qui a fait 4,5 mois de détention préventive à Genève : sur quelles bases, pour quels montants, avec quels risques et dans quels délais ?",
   "language": "fr",
   "forum_canton": "GE",
@@ -27,10 +27,6 @@
         "fr": ["429 CPP indemnité refusée condamnation détention imputée"],
         "de": ["429 StPO Entschädigung verweigert Verurteilung Anrechnung"],
         "it": ["429 CPP indennità negata condanna computo"]
-      },
-      "hyde": {
-        "fr": "Si le prévenu est acquitté totalement ou en partie ou s'il bénéficie d'une ordonnance de classement, il a droit à une indemnité selon l'art. 429 CPP; en cas de condamnation, la détention provisoire est imputée sur la peine (art. 51 CP) et seule la détention excédant la peine prononcée donne droit à une réparation selon l'art. 431 al. 2 CPP.",
-        "de": "Wird die beschuldigte Person ganz oder teilweise freigesprochen oder das Verfahren eingestellt, hat sie Anspruch auf Entschädigung nach Art. 429 StPO; bei einer Verurteilung wird die Untersuchungshaft auf die Strafe angerechnet (Art. 51 StGB), und nur die Überhaft gibt Anspruch auf Entschädigung nach Art. 431 Abs. 2 StPO."
       }
     },
     {
@@ -55,10 +51,6 @@
         "fr": ["429 CPP tort moral réduit montant inférieur détention"],
         "de": ["429 StPO Genugtuung herabgesetzt tiefer Ansatz"],
         "it": ["429 CPP torto morale ridotto importo"]
-      },
-      "hyde": {
-        "fr": "Selon la jurisprudence, une indemnité de 200 francs par jour de détention injustifiée est en principe appropriée pour une détention de courte durée; lorsque la détention a duré plusieurs mois, le montant journalier de la réparation du tort moral au sens de l'art. 429 al. 1 let. c CPP peut être réduit, compte tenu des circonstances particulières.",
-        "de": "Nach der Rechtsprechung ist bei kürzeren Freiheitsentzügen eine Genugtuung von 200 Franken pro Tag ungerechtfertigter Haft angemessen; bei längerer Haftdauer von mehreren Monaten ist der Tagessatz der Genugtuung nach Art. 429 Abs. 1 lit. c StPO in der Regel zu reduzieren, wobei die besonderen Umstände zu berücksichtigen sind."
       }
     },
     {
@@ -79,10 +71,6 @@
         "fr": ["429 CPP dommage économique non prouvé perte de gain rejetée"],
         "de": ["429 StPO Erwerbsausfall nicht nachgewiesen"],
         "it": ["429 CPP danno economico non provato"]
-      },
-      "hyde": {
-        "fr": "En cas d'acquittement, l'Etat doit réparer le dommage économique au sens de l'art. 429 al. 1 let. b CPP, notamment la perte de gain résultant de la détention; il incombe au prévenu de prouver son dommage et le lien de causalité avec la procédure.",
-        "de": "Wird die beschuldigte Person freigesprochen, hat der Staat die wirtschaftlichen Einbussen nach Art. 429 Abs. 1 lit. b StPO zu entschädigen, namentlich den Lohn- oder Erwerbsausfall infolge der Untersuchungshaft; die beschuldigte Person trägt die Beweislast für den Schaden und den Kausalzusammenhang."
       }
     },
     {
@@ -110,10 +98,6 @@
           "430 StPO Entschädigung verweigert rechtswidrig schuldhaft Verfahren veranlasst"
         ],
         "it": ["430 CPP indennità negata provocato illecitamente procedimento"]
-      },
-      "hyde": {
-        "fr": "Une indemnité peut être réduite ou refusée en vertu de l'art. 430 al. 1 let. a CPP lorsque le prévenu a provoqué illicitement et fautivement l'ouverture de la procédure; les frais peuvent être mis à la charge du prévenu acquitté selon l'art. 426 al. 2 CPP, ce qui exclut en principe une indemnisation, sans violer la présomption d'innocence.",
-        "de": "Die Entschädigung kann nach Art. 430 Abs. 1 lit. a StPO herabgesetzt oder verweigert werden, wenn die beschuldigte Person rechtswidrig und schuldhaft die Einleitung des Verfahrens bewirkt hat; werden ihr die Kosten nach Art. 426 Abs. 2 StPO auferlegt, ist eine Entschädigung grundsätzlich ausgeschlossen, ohne dass die Unschuldsvermutung verletzt wird."
       }
     },
     {
@@ -133,10 +117,6 @@
         "fr": ["429 CPP prétentions non chiffrées renonciation irrecevable"],
         "de": ["429 StPO nicht beziffert Verzicht verwirkt"],
         "it": ["429 CPP pretese non quantificate rinuncia"]
-      },
-      "hyde": {
-        "fr": "Selon l'art. 429 al. 2 CPP, l'autorité pénale examine d'office les prétentions du prévenu et peut l'enjoindre de les chiffrer et de les justifier; si le prévenu ne donne pas suite à cette invitation, il est réputé avoir renoncé à son droit à l'indemnité.",
-        "de": "Nach Art. 429 Abs. 2 StPO prüft die Strafbehörde den Entschädigungsanspruch von Amtes wegen und kann die beschuldigte Person auffordern, ihre Ansprüche zu beziffern und zu belegen; kommt sie dieser Aufforderung nicht nach, liegt ein Verzicht vor."
       }
     },
     {
@@ -157,10 +137,6 @@
         "fr": ["431 CPP détention excessive réparation réduite imputation"],
         "de": ["431 StPO Überhaft Anrechnung statt Entschädigung"],
         "it": ["431 CPP detenzione eccessiva computo"]
-      },
-      "hyde": {
-        "fr": "Selon l'art. 431 al. 2 CPP, en cas de détention provisoire excessive, l'autorité pénale accorde une juste indemnité et réparation du tort moral lorsque la détention ne peut être imputée sur une autre peine; le montant peut tenir compte du coût de la vie dans le pays où l'ayant droit est expulsé.",
-        "de": "Nach Art. 431 Abs. 2 StPO hat die beschuldigte Person bei Überhaft Anspruch auf angemessene Entschädigung und Genugtuung, soweit die Haft nicht an andere Sanktionen angerechnet werden kann; bei der Bemessung können die tieferen Lebenshaltungskosten im Land berücksichtigt werden, in das die Person ausgewiesen wird."
       }
     },
     {
@@ -180,10 +156,6 @@
         "fr": ["396 CPP recours tardif indemnité irrecevable"],
         "de": ["396 StPO Beschwerde verspätet Entschädigung"],
         "it": ["396 CPP reclamo tardivo"]
-      },
-      "hyde": {
-        "fr": "Le recours contre l'ordonnance de classement doit être déposé dans les dix jours (art. 396 al. 1 CPP); l'indemnité pour tort moral porte intérêt à 5 % dès la date moyenne de la détention.",
-        "de": "Die Beschwerde gegen die Einstellungsverfügung ist innert zehn Tagen einzureichen (Art. 396 Abs. 1 StPO); die Genugtuung ist ab dem mittleren Verfall der Haft zu 5 % zu verzinsen."
       }
     }
   ]

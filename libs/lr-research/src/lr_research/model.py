@@ -39,9 +39,7 @@ class PlannedIssue:
     supporting decisions, one list per language; ``adverse_queries`` searches
     for decisions that reduced or refused such claims, so the memo can face
     the other side's best authority; ``echr_queries`` searches the ECHR
-    source, in English and in French. ``hyde`` holds, per language, a short
-    passage written the way a court would state the rule: it runs as one
-    more search and is never shown or cited.
+    source, in English and in French.
     """
 
     id: str
@@ -50,7 +48,6 @@ class PlannedIssue:
     queries: dict[str, list[str]] = field(default_factory=dict)
     adverse_queries: dict[str, list[str]] = field(default_factory=dict)
     echr_queries: dict[str, list[str]] = field(default_factory=dict)
-    hyde: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

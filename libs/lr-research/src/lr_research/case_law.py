@@ -1,9 +1,9 @@
 """Case-law stage: run the planned searches, merge, rank and select.
 
 Every query runs in its own language against the Swiss sources (and, in
-English and French, against the ECHR). Each issue's decision-style passage
-(``hyde``) and its search of the forum canton's courts run first and are
-never cut by ``MAX_SEARCHES``. Hits are merged by ``(source, record_key)``,
+English and French, against the ECHR). Each issue's search of the forum
+canton's courts runs first and is never cut by ``MAX_SEARCHES``. Hits are
+merged by ``(source, record_key)``,
 except that an ATF and the Federal Court docket it was published from (its
 ``aliases``) are one decision, kept under the ATF. Each search gives a
 decision a rank-based contribution, computed within its court level; a
@@ -55,8 +55,9 @@ logger = logging.getLogger(__name__)
 INTERNATIONAL_SOURCES: tuple[str, ...] = ("echr",)
 
 SEARCH_SIZE = 20
-# Keyword searches run at most; the HyDE and forum searches come on top.
-# The keyword searches beyond the cap are reported as dropped.
+# Keyword searches run at most; the forum searches (one per issue at
+# most) come on top. The keyword searches beyond the cap are reported as
+# dropped.
 MAX_SEARCHES = 60
 # A search contributes (RANK_K + 1) / (RANK_K + 1 + rank): 1.0 for the first
 # decision of a court level, about 0.5 for the seventh.
@@ -101,7 +102,7 @@ _GRAND_CHAMBER_RE = re.compile(
 _TAG_RE = re.compile(r"</?(?:em|mark|b|strong|i|span)(?:\s[^>]*)?>", re.I)
 
 
-SearchKind = Literal["keyword", "hyde", "forum"]
+SearchKind = Literal["keyword", "forum"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,9 +110,8 @@ class Search:
     """One case-law query to run.
 
     ``kind`` is ``keyword`` for the planner's keyword queries (rule,
-    adverse and ECHR), ``hyde`` for an issue's decision-style passage and
-    ``forum`` for a keyword query run only on the courts of the forum
-    canton (``cantons``). ``rerank_query`` is the question a cross-encoder
+    adverse and ECHR) and ``forum`` for a keyword query run only on the
+    courts of the forum canton (``cantons``). ``rerank_query`` is the question a cross-encoder
     scores the hits against: the issue's question rather than keywords.
     """
 
@@ -179,8 +179,8 @@ def canton_of(hit: CaseLawHit) -> str:
 
 
 def search_kind(search: Search) -> str:
-    """What a search looks for: ``hyde``, ``forum``, ``rule``, ``adverse``
-    or ``echr``."""
+    """What a search looks for: ``forum``, ``rule``, ``adverse`` or
+    ``echr``."""
     if search.kind != "keyword":
         return search.kind
     if search.sources and set(search.sources) <= set(INTERNATIONAL_SOURCES):
@@ -254,9 +254,8 @@ def build_searches(
     -------
     tuple[list[Search], list[Search]]
         The searches to run, best first, and the keyword searches the cap
-        left out. Each issue's HyDE passages come first, then its search of
-        the forum canton's courts; these are never dropped. The keyword
-        searches follow, queries with the same words merged, each issue's
+        left out. Each issue's search of the forum canton's courts comes
+        first and is never dropped. The keyword searches follow, queries with the same words merged, each issue's
         first query in every language before any second query, so the cap
         of ``MAX_SEARCHES`` trims the least useful ones.
     """
@@ -281,22 +280,6 @@ def build_searches(
                 known, issues=(*known.issues, *search.issues)
             )
 
-    for issue in plan.issues:
-        for lang in languages:
-            passage = issue.hyde.get(lang, "")
-            if passage:
-                add(
-                    Search(
-                        lang,
-                        passage,
-                        sources,
-                        (issue.id,),
-                        False,
-                        kind="hyde",
-                        rerank_query=issue.question,
-                    ),
-                    "hyde",
-                )
     for issue in plan.issues:
         forum = _forum_query(issue, plan, languages)
         if forum is not None:
@@ -530,14 +513,11 @@ def merge_hits(
         An ATF and the docket it was published from (one of its
         ``aliases``) are one candidate under the ATF, with the better rank
         of the two in each search and the ATF's passages. A forum search's
-        contribution counts in ``forum_score`` only; a HyDE passage becomes
-        one of the candidate's ``queries`` only when no keyword query found
-        it.
+        contribution counts in ``forum_score`` only.
     """
     identity = _twin_identity(results)
     candidates: dict[tuple[str, str], Candidate] = {}
     rule_score: dict[tuple[str, str], float] = {}
-    hyde_found: dict[tuple[str, str], list[str]] = {}
     forum_found: dict[tuple[str, str], list[float]] = {}
     for search, hits in zip(searches, results, strict=True):
         for key, rank, hit in _per_decision(hits, identity):
@@ -562,9 +542,7 @@ def merge_hits(
                     cleaned = clean_passage(passage)
                     if cleaned and cleaned not in candidate.passages:
                         candidate.passages.append(cleaned)
-            if search.kind == "hyde":
-                hyde_found.setdefault(key, []).append(search.query)
-            elif search.query not in candidate.queries:
+            if search.query not in candidate.queries:
                 candidate.queries.append(search.query)
             if search.kind == "forum":
                 forum_found.setdefault(key, []).append(norm)
@@ -581,9 +559,6 @@ def merge_hits(
                     and issue_id not in candidate.strong_issues
                 ):
                     candidate.strong_issues.append(issue_id)
-    for key, passages in hyde_found.items():
-        if not candidates[key].queries:
-            candidates[key].queries.extend(passages)
     preferred = language if language in TAGGED_LANGUAGES else ""
     for key, candidate in candidates.items():
         candidate.score = _fused(candidate.contributions)

@@ -49,9 +49,6 @@ def script() -> ModuleType:
 def memo() -> dict[str, Any]:
     plan = plan_response()
     plan["forum_canton"] = "GE"
-    plan["issues"][0]["hyde"] = {
-        "fr": "Une indemnité de 200 francs par jour de détention injustifiée"
-    }
     llm = FakeLLM(
         planning=lambda s, u: plan,
         reading=reading_response,
@@ -79,7 +76,7 @@ def test_replaying_a_stored_research_runs_the_same_searches(
     result = script.replay(plan, FakeCaseLaw(french_corpus()), options)
     trace = memo["search_trace"]
     assert [search_record(s) for s in result.searches] == trace["queries"]
-    assert {"hyde", "forum"} <= {s["kind"] for s in trace["queries"]}
+    assert "forum" in {s["kind"] for s in trace["queries"]}
     for level, counts in trace["levels"].items():
         assert counts["found"] == sum(
             1 for c in result.ranked if c.hit.level == level
@@ -89,17 +86,16 @@ def test_replaying_a_stored_research_runs_the_same_searches(
         )
 
 
-def test_features_can_be_stripped(
+def test_the_forum_can_be_ignored(
     script: ModuleType, memo: dict[str, Any]
 ) -> None:
     raw = memo["search_trace"]["plan"]
     options = ResearchOptions()
-    plan = script.build_plan(raw, options, ["hyde", "forum"])
+    plan = script.build_plan(raw, options, forum=False)
     assert plan.forum_canton == ""
-    assert all(not issue.hyde for issue in plan.issues)
     result = script.replay(plan, FakeCaseLaw(french_corpus()), options)
     kinds = {search_record(s)["kind"] for s in result.searches}
-    assert not {"hyde", "forum"} & kinds
+    assert "forum" not in kinds
 
 
 def test_gold_decisions_are_located_by_citation_and_alias(

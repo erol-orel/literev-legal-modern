@@ -128,40 +128,37 @@ stages and reports progress through the callback
 
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian, and a short passage written as a court states the rule (HyDE). |
+| `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian. |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate.                                                                                             |
-| `case_law`  | 30–55   | Run each issue's HyDE passages, its search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court, and up to 2 of the forum's courts. |
+| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court, and up to 2 of the forum's courts. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the matched passages and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                  |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
 
 ### Case-law searches
 
-The planner may name a `forum_canton` (the two-letter code of the canton whose
-courts would hear the matter: `GE` for « … à Genève »; empty when the question
-does not say) and gives each issue `hyde`: two or three sentences, keyed by
-language (the question's and German, or French for a German question), in the
-style of a considérant. Both are validated: an unknown canton becomes empty, a
-passage is cut to 400 characters and at most two languages are kept.
+The planner may name a `forum_canton`: the two-letter code of the canton whose
+courts would hear the matter (`GE` for « … à Genève »), empty when the question
+does not say; an unknown canton becomes empty.
 
 The case-law stage builds its searches in this order:
 
-1. each issue's HyDE passages, as plain full-text searches;
-2. per issue, its first keyword query in a language of the forum's courts,
+1. per issue, its first keyword query in a language of the forum's courts,
    restricted to the forum canton's cantonal courts
    (`CaseLawSearchPort.search(..., cantons=["GE"])`);
-3. the keyword queries: each issue's first query in every language before any
+2. the keyword queries: each issue's first query in every language before any
    second query, rule queries before adverse ones, then the ECHR queries.
 
-The first two kinds are never cut. Keyword searches stop at `MAX_SEARCHES` (60);
+The forum searches (at most one per issue) are never cut. Keyword searches stop
+at `MAX_SEARCHES` (60);
 the ones left out are counted in the log and in `verification.warnings` and
 listed in `search_trace.dropped`. Neither the log nor the warnings ever carry a
 query: the queries restate the client's facts, so they appear only in
 `search_trace`; a failed search is reported as a count too. Every search passes the issue's question as
 `rerank_query`, so the cross-encoder (`RERANK_ENABLED`) scores the hits against
 the question rather than the keywords. The Elasticsearch adapter requires a
-query of at most 12 words (a keyword query) to match three quarters of its
-terms; a longer one (a HyDE passage) matches on any term.
+query of at most 12 words to match three quarters of its terms; a longer one
+matches on any term.
 
 Results are fused by rank within each court level. An ATF and the decision it
 was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The
@@ -442,8 +439,7 @@ for decisions; the frontend turns them into links to the corresponding item.
           "question": "Montant du tort moral pour détention injustifiée",
           "queries": { "fr": ["429 CPP tort moral détention injustifiée"] },
           "adverse_queries": { "fr": ["429 CPP tort moral réduit"] },
-          "echr_queries": { "en": ["Switzerland Article 5 § 5 compensation"] },
-          "hyde": { "fr": "Selon la jurisprudence, une indemnité de 200 francs" }
+          "echr_queries": { "en": ["Switzerland Article 5 § 5 compensation"] }
         }
       ]
     },
@@ -485,7 +481,7 @@ that returned nothing, so the UI can show coverage gaps honestly. `plan` holds
 the plan's searches in the planner's own JSON shape, so that
 `scripts/replay_retrieval.py` can replay the retrieval without the model.
 `queries` lists the searches run and `dropped` those the cap left out, each with
-its `kind` (`hyde`, `forum`, `rule`, `adverse` or `echr`) and the `issues` it
+its `kind` (`forum`, `rule`, `adverse` or `echr`) and the `issues` it
 serves. Memos stored before these fields existed lack them.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys

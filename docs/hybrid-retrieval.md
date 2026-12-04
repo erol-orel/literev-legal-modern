@@ -37,7 +37,9 @@ returned.** It fixes _ordering_, not _recall_. If the query and a relevant
 decision share no surface tokens — synonymy ("congé" vs "résiliation"),
 paraphrase, or cross-lingual (a French query over a German BGE) — BM25 drops it
 before the reranker ever sees it. That gap is exactly what a dense retriever
-closes.
+closes. A model-written passage searched with BM25 (HyDE without the dense leg)
+does not: the research assistant tried it, read fewer relevant decisions with
+it and dropped it ([rag-evaluation.md](rag-evaluation.md)).
 
 ## The four pipelines, on speed and recall
 

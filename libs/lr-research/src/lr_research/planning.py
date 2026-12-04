@@ -26,10 +26,6 @@ MAX_QUERIES_PER_LANGUAGE = 4
 MAX_ADVERSE_PER_LANGUAGE = 2
 MAX_ECHR_PER_LANGUAGE = 3
 MAX_SCENARIOS = 6
-# A HyDE passage is a long OR query: kept short so it matches the point at
-# issue rather than the whole field, in at most two languages per issue.
-MAX_HYDE_CHARS = 400
-MAX_HYDE_LANGUAGES = 2
 ECHR_LANGUAGES: tuple[str, ...] = ("en", "fr")
 PLANNING_MAX_TOKENS = 12000
 
@@ -104,17 +100,10 @@ def plan_research(
     )
 
 
-def clean_query(text: str, limit: int = 200) -> str:
-    """Strip boolean operators, quotes and extra spaces from a query.
-
-    A query longer than ``limit`` is cut at the last word that fits.
-    """
-    cleaned = _SPACE_RE.sub(" ", _OPERATOR_RE.sub(" ", text)).strip(" ,;.-")
-    if len(cleaned) <= limit:
-        return cleaned
-    head = cleaned[: limit + 1]
-    cut = head.rsplit(" ", 1)[0] if " " in head else head[:limit]
-    return cut.strip(" ,;.-")
+def clean_query(text: str) -> str:
+    """Strip boolean operators, quotes and extra spaces from a query."""
+    cleaned = _OPERATOR_RE.sub(" ", text)
+    return _SPACE_RE.sub(" ", cleaned).strip(" ,;.-")[:200]
 
 
 class _Caps:
@@ -165,32 +154,6 @@ def _queries(
                 continue
             collected[lang].append(query)
     return collected
-
-
-def _hyde(
-    value: object, languages: list[str], default_language: str
-) -> dict[str, str]:
-    """The issue's decision-style passages, one per query language.
-
-    Operators and quotes are stripped as in a query; each passage is cut to
-    ``MAX_HYDE_CHARS`` at a word and at most ``MAX_HYDE_LANGUAGES`` are kept.
-    """
-    if isinstance(value, str):
-        value = {default_language: value}
-    passages: dict[str, str] = {}
-    for lang, text in value.items() if isinstance(value, dict) else ():
-        code = str(lang).strip().lower()
-        passage = clean_query(
-            as_text(text, 2 * MAX_HYDE_CHARS), MAX_HYDE_CHARS
-        )
-        if (
-            code in languages
-            and passage
-            and code not in passages
-            and len(passages) < MAX_HYDE_LANGUAGES
-        ):
-            passages[code] = passage
-    return passages
 
 
 def _forum(value: object) -> str:
@@ -369,9 +332,6 @@ def validate_plan(
                     caps,
                 ),
                 echr_queries=echr,
-                hyde=_hyde(
-                    entry.get("hyde"), query_languages, default_query_language
-                ),
             )
         )
     if not issues:
@@ -450,7 +410,6 @@ def plan_record(plan: Plan) -> dict[str, Any]:
                 "queries": issue.queries,
                 "adverse_queries": issue.adverse_queries,
                 "echr_queries": issue.echr_queries,
-                "hyde": issue.hyde,
             }
             for issue in plan.issues
         ],
