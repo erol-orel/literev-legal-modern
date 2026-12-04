@@ -19,8 +19,9 @@ import logging
 import re
 import unicodedata
 
+from dataclasses import dataclass
 from datetime import timedelta
-from functools import partial
+from functools import cache, partial
 from typing import Any, Iterable
 
 from django.conf import settings
@@ -47,6 +48,9 @@ TITLE_FROM_QUESTION_CHARS = 120
 STALE_GRACE_S = 600
 # Longest list filter (``?q=``) applied; longer text is cut.
 LIST_FILTER_MAX_CHARS = 200
+# Research summaries per page of the list, by default and at most.
+LIST_PAGE_SIZE = 20
+LIST_MAX_PAGE_SIZE = 100
 
 NEVER_STARTED_ERROR = (
     "The research never started: no worker picked it up in time. Please run "
@@ -245,42 +249,66 @@ def expire_stale_research(queryset: QuerySet[LegalResearch]) -> int:
 
 # Letters a lawyer may type without their accent, with the accented forms
 # they stand for (French, German and Italian).
-_ACCENTED = {
-    "a": "aàâäáã",
-    "c": "cç",
-    "e": "eéèêë",
-    "i": "iîïíì",
-    "n": "nñ",
-    "o": "oôöóòõ",
-    "u": "uûüúù",
-    "y": "yÿ",
-}
+# Apostrophes typed or pasted interchangeably: ASCII, right single quotation
+# mark (as in word processors) and modifier letter apostrophe.
+_APOSTROPHES = "'\u2019\u02bc"
+# Latin letters with diacritics: Latin-1 Supplement, Latin Extended-A and -B,
+# Latin Extended Additional.
+_LATIN_LETTERS = (range(0x00C0, 0x0250), range(0x1E00, 0x1F00))
 
 
-def _letter_pattern(char: str) -> str:
-    forms = _ACCENTED.get(char)
-    if forms is None:
+def _fold(char: str) -> str:
+    """``char`` in lower case without its diacritics (``Ř`` → ``r``)."""
+    return "".join(
+        part
+        for part in unicodedata.normalize("NFD", char.lower())
+        if not unicodedata.combining(part)
+    )
+
+
+@cache
+def _letter_forms() -> dict[str, str]:
+    """Each letter and the letters that fold to it (``r``: ``ŔŕŖŗŘř…``)."""
+    forms: dict[str, str] = {}
+    for block in _LATIN_LETTERS:
+        for code in block:
+            char = chr(code)
+            base = _fold(char)
+            if len(base) == 1 and base != char:
+                forms[base] = forms.get(base, "") + char
+    return forms
+
+
+def _char_pattern(char: str) -> str:
+    if char in _APOSTROPHES:
+        return f"[{_APOSTROPHES}]"
+    base = _fold(char)
+    if len(base) != 1 or not base.isalpha():
         return re.escape(char)
     # Upper-case forms too: case folding of accented letters depends on the
     # database's locale.
-    return f"[{forms}{forms.upper()}]"
+    variants = (base, base.upper(), char, char.lower(), char.upper())
+    letters = dict.fromkeys(
+        [v for v in variants if len(v) == 1]
+        + list(_letter_forms().get(base, ""))
+    )
+    return f"[{''.join(letters)}]"
 
 
 def accent_insensitive_pattern(text: str) -> str:
     """A PostgreSQL regular expression matching ``text`` without accents.
 
-    ``detention`` matches « Détention ». Meant for a case-insensitive match
-    (``__iregex``); whitespace runs match any whitespace and every other
-    character matches itself. Empty for a blank ``text``.
+    ``detention`` matches « Détention », ``dvorak`` « Dvořák » and
+    ``l'indemnite`` « l\u2019indemnité »: every letter matches the letters that
+    share its base letter once diacritics are removed (Unicode
+    decomposition), and the apostrophes match each other. Meant for a
+    case-insensitive match (``__iregex``); whitespace runs match any
+    whitespace and other characters match themselves. Control characters
+    are ignored. Empty for a blank ``text``.
     """
-    folded = "".join(
-        char
-        for char in unicodedata.normalize("NFD", text.lower())
-        if not unicodedata.combining(char)
-    )
     return r"\s+".join(
-        "".join(_letter_pattern(char) for char in word)
-        for word in folded.split()
+        "".join(_char_pattern(char) for char in word)
+        for word in clean_text(text).split()
     )
 
 
@@ -298,6 +326,51 @@ def user_research(user: User, search: str = "") -> QuerySet[LegalResearch]:
             Q(title__iregex=pattern) | Q(question__iregex=pattern)
         )
     return queryset.order_by("-created_at", "-id")
+
+
+@dataclass(frozen=True)
+class ResearchPage:
+    """One page of the user's research list.
+
+    ``next_before`` is the ``before`` of the next page (``None`` on the
+    last); ``count`` counts every research the filter keeps; ``active`` the
+    user's pending and running research, whatever the filter.
+    """
+
+    rows: list[LegalResearch]
+    count: int
+    next_before: int | None
+    active: int
+
+
+def research_page(
+    user: User,
+    *,
+    search: str = "",
+    before: int | None = None,
+    size: int = LIST_PAGE_SIZE,
+) -> ResearchPage:
+    """A page of the user's research summaries, newest first.
+
+    Pages are cut by id (ids grow with creation): ``before`` keeps the
+    research older than that id, so a page never repeats or skips a row
+    when research is created or deleted meanwhile.
+    """
+    queryset = user_research(user, search).only(
+        "id", "question", "title", "status", "created_at", "parent_id"
+    )
+    window = queryset.order_by("-id")
+    if before is not None:
+        window = window.filter(id__lt=before)
+    rows = list(window[: size + 1])
+    more = len(rows) > size
+    rows = rows[:size]
+    return ResearchPage(
+        rows=rows,
+        count=queryset.count(),
+        next_before=rows[-1].pk if more else None,
+        active=active_research_count(user),
+    )
 
 
 def active_research_count(user: User) -> int:

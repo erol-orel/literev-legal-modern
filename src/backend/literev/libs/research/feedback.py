@@ -121,7 +121,9 @@ def export_record(feedback: ResearchFeedback) -> dict[str, Any]:
 
     The question, the memo's provisions and decisions (each with whether
     the lawyer flagged it as not relevant and the reader's stance), the
-    rating and the comment. No user data beyond the research itself.
+    rating and the comment. The account is left out, but the question and
+    the comment are copied verbatim and may hold client facts: handle the
+    export as confidential.
     """
     research = feedback.research
     memo = _memo(research)

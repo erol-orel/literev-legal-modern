@@ -6,6 +6,9 @@ flagged as not relevant, the rating and the comment. Reviewers turn the
 useful ones into entries of ``scripts/research_gold_set.json``
 (``must_cite_statutes``, ``must_cite_decisions``, ``key_points``).
 
+The lines name no account, but the question and the comment are copied
+verbatim and may hold client facts: treat the export as confidential.
+
 Examples
 --------
 ::
@@ -36,7 +39,9 @@ from literev.libs.research.feedback import export_feedback
 class Command(BaseCommand):
     help = (
         "Write the feedback on research memos as JSON lines (to grow the "
-        "research gold set)."
+        "research gold set). No account is named, but the questions and "
+        "comments are copied verbatim and may hold client facts: treat the "
+        "output as confidential."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:

@@ -258,9 +258,7 @@ class ResearchReadTests(ResearchApiTestCase):
 
         payload = self.client.get(reverse("api-research")).json()
 
-        self.assertEqual(
-            set(payload), {"count", "next", "previous", "active", "results"}
-        )
+        self.assertEqual(set(payload), {"count", "next", "active", "results"})
         results = payload["results"]
         self.assertEqual(
             [item["id"] for item in results], [newer.pk, older.pk]
@@ -320,46 +318,49 @@ class ResearchReadTests(ResearchApiTestCase):
 
 
 class ResearchListTests(ResearchApiTestCase):
-    def test_list_is_paginated(self) -> None:
+    def _page(self, **params: Any) -> dict[str, Any]:
+        response = self.client.get(reverse("api-research"), params)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return response.json()
+
+    def test_list_is_paginated_by_id(self) -> None:
         created = [
             self._research(question=f"Question juridique numéro {n}")
             for n in range(5)
         ]
-        for offset, research in enumerate(created):
-            LegalResearch.objects.filter(pk=research.pk).update(
-                created_at=timezone.now() - datetime.timedelta(hours=offset)
+        newest = [research.pk for research in reversed(created)]
+
+        first = self._page(page_size=2)
+        self.assertEqual([item["id"] for item in first["results"]], newest[:2])
+        self.assertEqual(first["count"], 5)
+        self.assertEqual(first["next"], newest[1])
+
+        # Research created or deleted meanwhile never shifts the next page.
+        self._research(question="Question juridique créée entre-temps")
+        LegalResearch.objects.filter(pk=newest[0]).delete()
+        second = self._page(page_size=2, before=first["next"])
+        self.assertEqual(
+            [item["id"] for item in second["results"]], newest[2:4]
+        )
+        last = self._page(page_size=2, before=second["next"])
+        self.assertEqual([item["id"] for item in last["results"]], newest[4:])
+        self.assertIsNone(last["next"])
+        # A cursor past the end, or on a deleted row, is not an error.
+        self.assertEqual(self._page(before=newest[4])["results"], [])
+        self.assertEqual(len(self._page(before=newest[0])["results"]), 4)
+
+    def test_invalid_list_parameters_answer_400(self) -> None:
+        for params in (
+            {"page_size": 100_000},
+            {"page_size": 0},
+            {"before": "x"},
+            {"before": 0},
+            {"q": "dé\x00tention"},
+        ):
+            response = self.client.get(reverse("api-research"), params)
+            self.assertEqual(
+                response.status_code, status.HTTP_400_BAD_REQUEST, params
             )
-
-        first = self.client.get(reverse("api-research"), {"page_size": 2})
-        second = self.client.get(
-            reverse("api-research"), {"page_size": 2, "page": 3}
-        )
-        past = self.client.get(
-            reverse("api-research"), {"page_size": 2, "page": 4}
-        )
-
-        self.assertEqual(
-            [item["id"] for item in first.json()["results"]],
-            [created[0].pk, created[1].pk],
-        )
-        self.assertEqual(first.json()["count"], 5)
-        self.assertIn("page=2", first.json()["next"])
-        self.assertIsNone(first.json()["previous"])
-        self.assertEqual(
-            [item["id"] for item in second.json()["results"]],
-            [created[4].pk],
-        )
-        self.assertIsNone(second.json()["next"])
-        self.assertEqual(past.status_code, status.HTTP_404_NOT_FOUND)
-
-    def test_page_size_is_capped(self) -> None:
-        for n in range(3):
-            self._research(question=f"Question juridique numéro {n}")
-        payload = self.client.get(
-            reverse("api-research"), {"page_size": 100_000}
-        ).json()
-        self.assertEqual(len(payload["results"]), 3)
-        self.assertIsNone(payload["next"])
 
     def test_filter_ignores_case_and_accents(self) -> None:
         detention = self._research(
@@ -381,14 +382,35 @@ class ResearchListTests(ResearchApiTestCase):
         self.assertEqual(ids("bail (commercial"), [])
         self.assertEqual(len(ids("")), 3)
 
-    def test_accent_insensitive_pattern(self) -> None:
-        e, n = "[eéèêëEÉÈÊË]", "[nñNÑ]"
-        pattern = service.accent_insensitive_pattern("Détention  a.b")
-        self.assertEqual(
-            pattern,
-            f"d{e}t{e}{n}t[iîïíìIÎÏÍÌ][oôöóòõOÔÖÓÒÕ]{n}"
-            r"\s+[aàâäáãAÀÂÄÁÃ]\.b",
+    def test_filter_folds_any_diacritic_and_apostrophe(self) -> None:
+        dvorak = self._research(
+            question="Droits d'auteur sur une œuvre de Dvořák jouée à Genève"
         )
+        apostrophe = self._research(
+            question="Calcul de l\u2019indemnité pour détention injustifiée"
+        )
+
+        def ids(query: str) -> list[int]:
+            response = self.client.get(reverse("api-research"), {"q": query})
+            return [item["id"] for item in response.json()["results"]]
+
+        self.assertEqual(ids("dvorak"), [dvorak.pk])
+        self.assertEqual(ids("DVOŘÁK"), [dvorak.pk])
+        self.assertEqual(ids("l'indemnite"), [apostrophe.pk])
+        self.assertEqual(ids("d\u2019auteur"), [dvorak.pk])
+        # Control characters are ignored.
+        self.assertEqual(ids("l'indem\x07nite"), [apostrophe.pk])
+
+    def test_accent_insensitive_pattern(self) -> None:
+        pattern = service.accent_insensitive_pattern("Dé  a.b'\x01")
+        letters = pattern.split("\\s+")
+        self.assertEqual(len(letters), 2)
+        self.assertTrue(letters[0].startswith("[dD"))
+        for accented in "eéèêëEÉÈÊËěĚ":
+            self.assertIn(accented, pattern)
+        self.assertIn("]\\.[bB", letters[1])
+        self.assertTrue(letters[1].endswith("['\u2019\u02bc]"))
+        self.assertNotIn("\x01", pattern)
         self.assertEqual(service.accent_insensitive_pattern("   "), "")
 
     def test_active_counts_every_page(self) -> None:

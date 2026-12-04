@@ -12,7 +12,6 @@ from typing import Any, cast
 from django.contrib.auth.models import User
 from django.http import HttpResponse
 from rest_framework import serializers, status
-from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -28,13 +27,14 @@ from literev.libs.research.feedback import (
 )
 from literev.libs.research.report import build_research_docx, report_filename
 from literev.libs.research.service import (
+    LIST_MAX_PAGE_SIZE,
+    LIST_PAGE_SIZE,
     MAX_LANGUAGES_PER_REQUEST,
     MAX_SOURCES_PER_REQUEST,
     QUESTION_MAX_LENGTH,
     QUESTION_MIN_LENGTH,
     ResearchBusy,
     ResearchStillRunning,
-    active_research_count,
     create_research,
     delete_user_research,
     find_parent,
@@ -44,7 +44,7 @@ from literev.libs.research.service import (
     normalize_sources,
     rerun_research,
     research_options_payload,
-    user_research,
+    research_page,
 )
 from literev.models import LegalResearch, ResearchFeedback
 
@@ -205,40 +205,48 @@ class ResearchFeedbackSerializer(serializers.Serializer):
             raise serializers.ValidationError(str(exc)) from exc
 
 
-class ResearchPagination(PageNumberPagination):
-    """Pages of the research list, with the user's count of active research.
+class ResearchListQuerySerializer(serializers.Serializer):
+    """Query parameters of the research list (NUL characters answer 400)."""
 
-    ``active`` lets a client poll the list only while something runs, even
-    when the running research is not on the page it shows.
-    """
-
-    page_size = 20
-    page_size_query_param = "page_size"
-    max_page_size = 100
-
-    def __init__(self, active: int) -> None:
-        self.active = active
-
-    def get_paginated_response(self, data: Any) -> Response:
-        response = super().get_paginated_response(data)
-        response.data["active"] = self.active
-        return response
+    q = serializers.CharField(
+        required=False, allow_blank=True, trim_whitespace=False
+    )
+    before = serializers.IntegerField(required=False, min_value=1)
+    page_size = serializers.IntegerField(
+        required=False, min_value=1, max_value=LIST_MAX_PAGE_SIZE
+    )
 
 
 class ResearchListCreateAPIView(APIView):
-    """List the user's research (newest first, paginated) or start one."""
+    """List the user's research (newest first, by pages) or start one.
+
+    The list answers ``count`` (research the filter keeps), ``next`` (the
+    ``before`` of the next page, or ``null``), ``active`` (the user's
+    pending and running research, so a client polls only while something
+    runs) and ``results``.
+    """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
-        user = cast(User, request.user)
-        research = user_research(
-            user, search=str(request.query_params.get("q", ""))
-        ).only("id", "question", "title", "status", "created_at", "parent_id")
-        paginator = ResearchPagination(active=active_research_count(user))
-        page = paginator.paginate_queryset(research, request, view=self)
-        return paginator.get_paginated_response(
-            ResearchSummarySerializer(page, many=True).data
+        query = ResearchListQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        page = research_page(
+            cast(User, request.user),
+            search=params.get("q", ""),
+            before=params.get("before"),
+            size=params.get("page_size", LIST_PAGE_SIZE),
+        )
+        return Response(
+            {
+                "count": page.count,
+                "next": page.next_before,
+                "active": page.active,
+                "results": ResearchSummarySerializer(
+                    page.rows, many=True
+                ).data,
+            }
         )
 
     def post(self, request: Request) -> Response:

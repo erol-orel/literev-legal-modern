@@ -20,6 +20,7 @@ import pytest
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError
 from django.test import TestCase, TransactionTestCase, override_settings
 
 from literev.libs.research import runner
@@ -609,9 +610,20 @@ class ProgressRecorderTests(TestCase):
             status=LegalResearch.STATUS_RUNNING,
         )
         self.now = 0.0
+        self.scheduled: list[tuple[float, Callable[[], None], MagicMock]] = []
         self.recorder = runner.ProgressRecorder(
-            self.research.pk, interval_s=1.0, clock=lambda: self.now
+            self.research.pk,
+            interval_s=1.0,
+            clock=lambda: self.now,
+            schedule=self._schedule,
         )
+
+    def _schedule(
+        self, delay_s: float, action: Callable[[], None]
+    ) -> MagicMock:
+        timer = MagicMock()
+        self.scheduled.append((delay_s, action, timer))
+        return timer
 
     def _row(self) -> tuple[str, int, str]:
         self.research.refresh_from_db()
@@ -702,6 +714,73 @@ class ProgressRecorderTests(TestCase):
         self.recorder("writing", 80, "b")
         self.assertEqual(self._preview(), {"decisions": [1, 2]})
         self.assertEqual(self._row()[0], "writing")
+
+    def test_throttled_snapshot_is_written_when_the_interval_ends(
+        self,
+    ) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 0.2
+        self.recorder.snapshot({"decisions": [1]})
+        self.now = 0.4
+        self.recorder.snapshot({"decisions": [1, 2]})
+        # One delayed write, due when the interval since the last one ends.
+        [(delay, flush, _)] = self.scheduled
+        self.assertAlmostEqual(delay, 0.8)
+        self.assertIsNone(self._preview())
+        self.now = 1.0
+        flush()
+        self.assertEqual(self._preview(), {"decisions": [1, 2]})
+        # Nothing left to write: a second run of the timer is a no-op.
+        self.now = 3.0
+        flush()
+        self.assertEqual(self._row(), ("reading", 55, "a"))
+
+    def test_close_calls_off_the_delayed_write(self) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 0.2
+        self.recorder.snapshot({"decisions": [1]})
+        [(_, flush, timer)] = self.scheduled
+        self.recorder.close()
+        timer.cancel.assert_called_once()
+        flush()
+        self.assertIsNone(self._preview())
+
+    def test_delayed_write_to_a_row_that_left_running_is_dropped(
+        self,
+    ) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 0.2
+        self.recorder.snapshot({"decisions": [1]})
+        [(_, flush, _)] = self.scheduled
+        LegalResearch.objects.filter(pk=self.research.pk).update(
+            status=LegalResearch.STATUS_COMPLETED
+        )
+        self.now = 1.0
+        flush()
+        self.assertIsNone(self._preview())
+
+    def test_a_failed_preview_write_does_not_stop_the_research(self) -> None:
+        update = runner.ProgressRecorder._update
+
+        def preview_fails(
+            recorder: runner.ProgressRecorder, fields: dict[str, Any]
+        ) -> None:
+            if "preview" in fields:
+                raise DatabaseError("value too long")
+            update(recorder, fields)
+
+        with (
+            patch.object(runner.ProgressRecorder, "_update", preview_fails),
+            self.assertLogs(runner.logger, "WARNING"),
+        ):
+            self.recorder("reading", 55, "a")
+            self.now = 0.5
+            self.recorder("reading", 58, "b")
+            self.now = 2.0
+            # Written without the preview: the progress held back goes out.
+            self.recorder.snapshot({"decisions": [1]})
+        self.assertIsNone(self._preview())
+        self.assertEqual(self._row(), ("reading", 58, "b"))
 
     def test_snapshot_after_the_interval_is_written_at_once(self) -> None:
         self.recorder("reading", 55, "a")
