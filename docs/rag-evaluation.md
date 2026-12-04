@@ -119,12 +119,15 @@ whenever a real memo misses something a specialist would have found.
 Decisions recall mixes the planner, the search and citation chaining. To measure
 a retrieval change alone (query building, rank fusion, the reading-set quotas,
 the Elasticsearch body, the reranker), replay the case-law stage without the
-model: the script validates a plan as a planner reply, runs
-`lr_research.case_law.search_case_law` against the Django adapter on
-`ES_HOST_URL` (read-only) and, for each of the case's `must_cite_decisions`,
-prints its rank among all decisions, its rank within its court level and
-whether it is in the reading set (an ATF also matches through the docket it was
-published from). `MRR` is the mean of 1 / rank within the level, 0 for a gold
+model: the script runs a stored research's recorded searches again
+(`lr_research.case_law.run_searches`), or validates a hand-written plan as a
+planner reply and runs `lr_research.case_law.search_case_law`, against the
+Django adapter on `ES_HOST_URL` (read-only) and, for each of the case's
+`must_cite_decisions`, prints its rank among all decisions, its rank within its
+court level and whether it is in the reading set (an ATF also matches through
+the docket it was published from). Changes to how the searches are built (the
+cap, deduplication, the forum search) only show on a hand-written plan: a stored
+research runs the searches it ran. `MRR` is the mean of 1 / rank within the level, 0 for a gold
 decision not retrieved. A gold decision missing from the indexes cannot be
 found: compare runs on the same indexes.
 
@@ -132,7 +135,7 @@ found: compare runs on the same indexes.
 # A hand-written plan (scripts/retrieval_plans/<case id>.json):
 python scripts/replay_retrieval.py scripts/retrieval_plans/G1-crim-detention-compensation.json
 
-# The plan a real research used (its search_trace.plan), scored as G1:
+# The searches a real research ran (its search_trace), scored as G1:
 python scripts/replay_retrieval.py research-42.json --case G1-crim-detention-compensation
 
 # What the forum canton's searches bring; the reranker on or off:

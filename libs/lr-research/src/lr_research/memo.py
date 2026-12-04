@@ -13,7 +13,6 @@ from .case_law import CaseLawResult, canton_of, search_record
 from .i18n import t
 from .markers import MARKER_RE
 from .model import LEVELS, Plan, ReadDecision, StatuteEntry
-from .planning import plan_record
 from .quantum import build_comparables
 from .references import format_label
 
@@ -136,10 +135,10 @@ def search_trace(
     ``levels`` counts, per court level, how many decisions the searches
     ``found``, how many were ``read`` and how many were ``retained`` in the
     memo; ``sources_without_results`` lists the searched sources that
-    returned nothing. ``plan`` (the searches the planner wrote),
-    ``queries`` (the searches run, with their kind and issues) and
-    ``dropped`` (those the cap left out) let the retrieval be replayed
-    without the model (``scripts/replay_retrieval.py``).
+    returned nothing. ``queries`` (the searches run, with their kind and
+    issues), ``dropped`` (those the cap left out), ``forum_canton`` and
+    ``regime_changes`` let the retrieval be replayed without the model
+    (``scripts/replay_retrieval.py``).
     """
     levels = {
         level: {
@@ -152,7 +151,11 @@ def search_trace(
         for level in LEVELS
     }
     return {
-        "plan": plan_record(plan),
+        "forum_canton": plan.forum_canton,
+        "regime_changes": [
+            {"act": change.act, "since": change.since}
+            for change in plan.regime_changes
+        ],
         "queries": [search_record(search) for search in case_law.searches],
         "dropped": [search_record(search) for search in case_law.dropped],
         "sources_searched": list(case_law.sources_searched),

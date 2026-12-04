@@ -11,13 +11,17 @@ selection, the Elasticsearch body, the reranker) is measured on the gold set
 A plan file is either
 
   * a stored research: a memo, or the API's research detail with the memo
-    under ``result``; its ``search_trace.plan`` is replayed, or
+    under ``result``; the searches its ``search_trace`` records (``queries``,
+    ``dropped``, ``forum_canton``, ``regime_changes``) run again exactly as
+    they ran (``lr_research.case_law.run_searches``), or
   * a hand-written plan in the planner's JSON shape (``language``,
     ``forum_canton``, ``issues`` with ``question``, ``queries``,
     ``adverse_queries`` and ``echr_queries``), such as those in
-    ``scripts/retrieval_plans/``.
+    ``scripts/retrieval_plans/``, validated like a planner reply
+    (``lr_research.planning.validate_plan``) and searched as
+    ``search_case_law`` does. Measure a change to how the searches are
+    built (the cap, deduplication, the forum search) on such plans.
 
-Both go through ``lr_research.planning.validate_plan``, like a planner reply.
 The gold case is ``--case``, else the plan's ``case`` key, else the file
 name. For every gold decision (``must_cite_decisions``, matched by citation,
 including the docket an ATF was published from) the script prints its rank
@@ -69,19 +73,22 @@ from lr_contracts.research import CaseLawSearchPort
 from lr_research import ResearchOptions
 from lr_research.case_law import (
     CaseLawResult,
+    Search,
     canton_of,
+    run_searches,
     search_case_law,
+    search_from_record,
     search_record,
 )
 from lr_research.citations import decision_keys, find_decision_citations
-from lr_research.model import Plan
+from lr_research.model import Plan, PlannedIssue, RegimeChange
 from lr_research.planning import validate_plan
 
 # Loading ------------------------------------------------------------------------
 
 
 def load_plan(path: Path) -> dict[str, Any]:
-    """Read the planner-shaped plan stored in ``path``.
+    """Read the plan or the stored research in ``path``.
 
     Parameters
     ----------
@@ -92,12 +99,14 @@ def load_plan(path: Path) -> dict[str, Any]:
     Returns
     -------
     dict[str, Any]
-        The plan in the planner's JSON shape.
+        A hand-written plan in the planner's JSON shape, or, for a stored
+        research, ``{"case", "language", "search_trace"}``.
 
     Raises
     ------
     SystemExit
-        When the file holds neither a plan nor a memo with a traced plan.
+        When the file holds neither a plan nor a memo whose trace records
+        its searches.
     """
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
@@ -106,13 +115,18 @@ def load_plan(path: Path) -> dict[str, Any]:
     memo: dict[str, Any] = result if isinstance(result, dict) else data
     trace = memo.get("search_trace")
     if isinstance(trace, dict):
-        plan = trace.get("plan")
-        if not isinstance(plan, dict):
+        if not isinstance(trace.get("queries"), list) or (
+            "forum_canton" not in trace
+        ):
             raise SystemExit(
-                f"{path}: the memo's search_trace has no plan (it was stored "
-                "before plans were traced)"
+                f"{path}: the memo's search_trace does not record its "
+                "searches (it was stored before they were traced)"
             )
-        return {"case": data.get("case", ""), **plan}
+        return {
+            "case": data.get("case", ""),
+            "language": memo.get("language", ""),
+            "search_trace": trace,
+        }
     if isinstance(data.get("issues"), list):
         return data
     raise SystemExit(f"{path}: neither a plan nor a memo")
@@ -148,6 +162,60 @@ def build_plan(
     if not forum:
         plan.forum_canton = ""
     return plan
+
+
+def recorded_searches(
+    raw: dict[str, Any], options: ResearchOptions, *, forum: bool = True
+) -> tuple[Plan, list[Search], list[Search]]:
+    """The searches a stored research ran, and the plan to run them under.
+
+    Parameters
+    ----------
+    raw
+        :func:`load_plan`'s reply for a stored research.
+    options
+        The run's options (sources).
+    forum
+        ``False`` leaves out the forum canton's searches.
+
+    Returns
+    -------
+    tuple[Plan, list[Search], list[Search]]
+        A plan holding what the stage reads from it (language, issue ids,
+        forum canton, regime changes), the searches run and those the cap
+        dropped.
+    """
+    trace = raw["search_trace"]
+    canton = str(trace.get("forum_canton") or "") if forum else ""
+    sources = tuple(options.sources) if options.sources else None
+
+    def rebuild(records: Any) -> list[Search]:
+        return [
+            search_from_record(record, sources=sources, forum_canton=canton)
+            for record in records or []
+            if isinstance(record, dict)
+            and (canton or record.get("kind") != "forum")
+        ]
+
+    searches = rebuild(trace.get("queries"))
+    issues = dict.fromkeys(i for search in searches for i in search.issues)
+    plan = Plan(
+        language=str(raw.get("language") or options.languages[0]),
+        title="",
+        facts="",
+        assumptions=[],
+        missing_facts=[],
+        issues=[PlannedIssue(issue, "") for issue in issues],
+        procedure=[],
+        evidence=[],
+        regime_changes=[
+            RegimeChange(str(change.get("act", "")), str(change["since"]))
+            for change in trace.get("regime_changes") or []
+            if isinstance(change, dict) and change.get("since")
+        ],
+        forum_canton=canton,
+    )
+    return plan, searches, rebuild(trace.get("dropped"))
 
 
 def load_factory(spec: str) -> Callable[[], CaseLawSearchPort]:
@@ -211,19 +279,44 @@ def apply_override(spec: str) -> tuple[Any, str, Any]:
 
 
 def replay(
-    plan: Plan, port: CaseLawSearchPort, options: ResearchOptions
+    plan: Plan,
+    port: CaseLawSearchPort,
+    options: ResearchOptions,
+    recorded: tuple[list[Search], list[Search]] | None = None,
 ) -> CaseLawResult:
-    """Run the case-law stage on ``plan`` as ``run_research`` would."""
+    """Run the case-law stage as ``run_research`` would.
+
+    Parameters
+    ----------
+    plan
+        The plan to search, or the plan :func:`recorded_searches` built.
+    port
+        The case-law port.
+    options
+        The run's options.
+    recorded
+        The searches run and dropped by a stored research, run again
+        instead of the plan's.
+    """
+    sources = tuple(options.sources) if options.sources else None
+    limits: dict[str, Any] = {
+        "max_decisions": max(1, options.max_decisions),
+        "per_level_min": max(0, options.per_level_min),
+        "max_workers": max(1, options.max_workers),
+        "on_step": lambda done, total: None,
+    }
+    if recorded is not None:
+        searches, dropped = recorded
+        return run_searches(
+            plan, searches, port, dropped=dropped, sources=sources, **limits
+        )
     return search_case_law(
         plan,
         port,
         languages=list(options.languages),
-        sources=tuple(options.sources) if options.sources else None,
+        sources=sources,
         include_international=options.include_international,
-        max_decisions=max(1, options.max_decisions),
-        per_level_min=max(0, options.per_level_min),
-        max_workers=max(1, options.max_workers),
-        on_step=lambda done, total: None,
+        **limits,
     )
 
 
@@ -440,8 +533,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 f"{case}: not in the gold set, nothing scored", file=sys.stderr
             )
-        plan = build_plan(raw, options, forum=not args.no_forum)
-        result = replay(plan, port, options)
+        if "search_trace" in raw:
+            plan, searches, dropped = recorded_searches(
+                raw, options, forum=not args.no_forum
+            )
+            result = replay(plan, port, options, (searches, dropped))
+        else:
+            plan = build_plan(raw, options, forum=not args.no_forum)
+            result = replay(plan, port, options)
         replays.append(
             score(case, path.name, plan, result, gold.get(case, []))
         )

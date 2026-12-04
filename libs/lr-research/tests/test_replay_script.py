@@ -65,6 +65,20 @@ def memo() -> dict[str, Any]:
     )
 
 
+def _replayed(
+    script: ModuleType, memo: dict[str, Any], *, forum: bool = True
+) -> tuple[Any, Any]:
+    options = ResearchOptions()
+    raw = {"language": memo["language"], "search_trace": memo["search_trace"]}
+    plan, searches, dropped = script.recorded_searches(
+        raw, options, forum=forum
+    )
+    result = script.replay(
+        plan, FakeCaseLaw(french_corpus()), options, (searches, dropped)
+    )
+    return plan, result
+
+
 def test_replaying_a_stored_research_runs_the_same_searches(
     script: ModuleType, memo: dict[str, Any], tmp_path: Path
 ) -> None:
@@ -72,9 +86,16 @@ def test_replaying_a_stored_research_runs_the_same_searches(
     # The API's research detail keeps the memo under "result".
     path.write_text(json.dumps({"id": 7, "result": memo}), encoding="utf-8")
     options = ResearchOptions()
-    plan = script.build_plan(script.load_plan(path), options)
-    result = script.replay(plan, FakeCaseLaw(french_corpus()), options)
+    plan, searches, dropped = script.recorded_searches(
+        script.load_plan(path), options
+    )
+    assert plan.forum_canton == "GE"
+    result = script.replay(
+        plan, FakeCaseLaw(french_corpus()), options, (searches, dropped)
+    )
     trace = memo["search_trace"]
+    # The trace records the searches once, not the plan they came from.
+    assert "plan" not in trace
     assert [search_record(s) for s in result.searches] == trace["queries"]
     assert "forum" in {s["kind"] for s in trace["queries"]}
     for level, counts in trace["levels"].items():
@@ -89,21 +110,23 @@ def test_replaying_a_stored_research_runs_the_same_searches(
 def test_the_forum_can_be_ignored(
     script: ModuleType, memo: dict[str, Any]
 ) -> None:
-    raw = memo["search_trace"]["plan"]
-    options = ResearchOptions()
-    plan = script.build_plan(raw, options, forum=False)
+    plan, result = _replayed(script, memo, forum=False)
     assert plan.forum_canton == ""
-    result = script.replay(plan, FakeCaseLaw(french_corpus()), options)
     kinds = {search_record(s)["kind"] for s in result.searches}
-    assert "forum" not in kinds
+    assert kinds and "forum" not in kinds
+    raw = json.loads(
+        (PLANS / "G1-crim-detention-compensation.json").read_text()
+    )
+    assert (
+        script.build_plan(raw, ResearchOptions(), forum=False).forum_canton
+        == ""
+    )
 
 
 def test_gold_decisions_are_located_by_citation_and_alias(
     script: ModuleType, memo: dict[str, Any]
 ) -> None:
-    options = ResearchOptions()
-    plan = script.build_plan(memo["search_trace"]["plan"], options)
-    result = script.replay(plan, FakeCaseLaw(french_corpus()), options)
+    plan, result = _replayed(script, memo)
     gold = [
         "ATF 143 IV 339 consid. 3.1",
         # The docket ATF 143 IV 339 was published from: the same judgment
@@ -167,12 +190,14 @@ def test_the_cli_replays_a_hand_written_plan(
     assert record["gold_read"] >= 1
 
 
-def test_load_plan_rejects_a_memo_without_a_traced_plan(
+def test_load_plan_rejects_a_memo_without_traced_searches(
     script: ModuleType, tmp_path: Path
 ) -> None:
     path = tmp_path / "old.json"
-    path.write_text(json.dumps({"search_trace": {"levels": {}}}))
-    with pytest.raises(SystemExit, match="no plan"):
+    # Stored before the searches were traced with their kind and forum.
+    old = {"queries": [{"language": "fr", "query": "429 CPP"}], "levels": {}}
+    path.write_text(json.dumps({"search_trace": old}))
+    with pytest.raises(SystemExit, match="does not record its searches"):
         script.load_plan(path)
     path.write_text(json.dumps(["not", "a", "plan"]))
     with pytest.raises(SystemExit, match="JSON object"):

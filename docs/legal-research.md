@@ -186,10 +186,13 @@ keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
 as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
 score (without the leading and issue bonuses).
 
-`scripts/replay_retrieval.py` replays this stage without the model, from a
-research's `search_trace.plan` or a hand-written plan
-(`scripts/retrieval_plans/`), and scores the gold set's expected decisions: rank
-per level and whether each is read. Measure retrieval changes with it.
+`scripts/replay_retrieval.py` replays this stage without the model and scores
+the gold set's expected decisions: rank per level and whether each is read. A
+stored research runs again the searches its `search_trace` records, exactly as
+they ran (`lr_research.case_law.run_searches`); a hand-written plan
+(`scripts/retrieval_plans/`) is searched as a planner's would be, so changes to
+how the searches are built are measured on such plans. Measure retrieval
+changes with it.
 
 The engine must never invent a source: anything the LLM cites that was not
 retrieved is dropped and reported in `verification.warnings`. When the corpus
@@ -448,20 +451,8 @@ for decisions; the frontend turns them into links to the corresponding item.
     "warnings": ["Dropped citation S9: not among the retrieved decisions"]
   },
   "search_trace": {
-    "plan": {
-      "language": "fr",
-      "forum_canton": "GE",
-      "regime_changes": [{ "act": "CPP", "since": "2024-01-01" }],
-      "issues": [
-        {
-          "id": "I1",
-          "question": "Montant du tort moral pour détention injustifiée",
-          "queries": { "fr": ["429 CPP tort moral détention injustifiée"] },
-          "adverse_queries": { "fr": ["429 CPP tort moral réduit"] },
-          "echr_queries": { "en": ["Switzerland Article 5 § 5 compensation"] }
-        }
-      ]
-    },
+    "forum_canton": "GE",
+    "regime_changes": [{ "act": "CPP", "since": "2011-01-01" }],
     "queries": [
       {
         "language": "fr",
@@ -496,12 +487,13 @@ In `case_law`, `decision_date` is an empty string when the decision is undated,
 and `canton` follows `CaseLawHit.canton`. In `search_trace`, `levels` counts the
 decisions per court level that the searches found, that were read in depth and
 that the memo retained; `sources_without_results` lists the searched sources
-that returned nothing, so the UI can show coverage gaps honestly. `plan` holds
-the plan's searches in the planner's own JSON shape, so that
-`scripts/replay_retrieval.py` can replay the retrieval without the model.
-`queries` lists the searches run and `dropped` those the cap left out, each with
-its `kind` (`forum`, `rule`, `adverse` or `echr`) and the `issues` it
-serves. Memos stored before these fields existed lack them.
+that returned nothing, so the UI can show coverage gaps honestly. `queries`
+lists the searches run and `dropped` those the cap left out, each with its
+`kind` (`forum`, `rule`, `adverse` or `echr`) and the `issues` it serves; with
+`forum_canton` (the canton a `forum` search is scoped to, `""` for none) and
+`regime_changes` they let `scripts/replay_retrieval.py` run the same searches
+again without the model. The planner's queries are recorded there only, not a
+second time as a plan. Memos stored before these fields existed lack them.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
 of amounts, `amounts.comparables`, `draft` and `gaps` are optional: consumers

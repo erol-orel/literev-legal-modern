@@ -192,16 +192,17 @@ On the server, after the normal deploy:
     cap triggers by default). Tune both to real usage, or route research to a
     dedicated queue (`docs/services/celery.md`).
 17. **Research retrieval is measured on one gold case only.**
-    `scripts/replay_retrieval.py` replays the case-law stage from a plan (a
-    research's `search_trace.plan` or `scripts/retrieval_plans/*.json`) and
-    scores the gold set. Locally only G1 has gold decisions in the index (7 of
-    11; AARP/318/2021 is in `chambre_penale`, which the local sample lacks, so
-    the forum reserve reading it is shown on a fake port); three more plans were
-    scored on lexical silver sets (`docs/rag-evaluation.md`). Keyword
-    `minimum_should_match` 75 % read more relevant decisions on all four
-    (shipped); phrase signals did worse (not shipped) and HyDE read fewer on all
-    four (removed). Re-measure on the server with plans the real planner writes
-    for every gold case, and measure the reranker (`--rerank`) there.
+    `scripts/replay_retrieval.py` replays the case-law stage (the searches a
+    research's `search_trace` records, or a plan in
+    `scripts/retrieval_plans/*.json`) and scores the gold set. Locally only G1
+    has gold decisions in the index (7 of 11; AARP/318/2021 is in
+    `chambre_penale`, which the local sample lacks, so the forum reserve reading
+    it is shown on a fake port); three more plans were scored on lexical silver
+    sets (`docs/rag-evaluation.md`). Keyword `minimum_should_match` 75 % read
+    more relevant decisions on all four (shipped); phrase signals did worse (not
+    shipped) and HyDE read fewer on all four (removed). Re-measure on the server
+    with plans the real planner writes for every gold case, and measure the
+    reranker (`--rerank`) there.
 18. **`dockets` of ATF documents** (the Federal Court decision an ATF was
     published from) is only filled by a re-import (`makim federal.import`);
     until then ATF/docket twins are still merged after reading, from the ATF

@@ -387,30 +387,3 @@ def validate_plan(
         warnings=warnings,
         forum_canton=_forum(raw.get("forum_canton")),
     )
-
-
-def plan_record(plan: Plan) -> dict[str, Any]:
-    """The searches of a plan, in the planner's own JSON shape.
-
-    Stored in the memo's ``search_trace.plan`` so that
-    :func:`validate_plan` can rebuild the plan and the retrieval be replayed
-    without the model.
-    """
-    return {
-        "language": plan.language,
-        "forum_canton": plan.forum_canton,
-        "regime_changes": [
-            {"act": change.act, "since": change.since}
-            for change in plan.regime_changes
-        ],
-        "issues": [
-            {
-                "id": issue.id,
-                "question": issue.question,
-                "queries": issue.queries,
-                "adverse_queries": issue.adverse_queries,
-                "echr_queries": issue.echr_queries,
-            }
-            for issue in plan.issues
-        ],
-    }

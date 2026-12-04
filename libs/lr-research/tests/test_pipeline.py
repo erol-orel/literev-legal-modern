@@ -497,11 +497,8 @@ def test_search_trace_reports_queries_and_coverage(
         "issues": ["I1"],
     } in (trace["queries"])
     assert trace["dropped"] == []
-    assert [issue["id"] for issue in trace["plan"]["issues"]] == [
-        "I1",
-        "I2",
-        "I3",
-    ]
+    assert trace["forum_canton"] == ""
+    assert trace["regime_changes"] == [{"act": "CPP", "since": "2011-01-01"}]
     assert trace["decisions_considered"] == 7
     assert trace["levels"]["federal"] == {"found": 4, "read": 4, "retained": 3}
     assert trace["levels"]["international"]["retained"] == 1

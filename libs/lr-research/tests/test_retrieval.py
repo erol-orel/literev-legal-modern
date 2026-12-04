@@ -24,7 +24,9 @@ from lr_research.case_law import (
     build_searches,
     merge_hits,
     search_case_law,
+    search_from_record,
     search_kind,
+    search_record,
     select_decisions,
 )
 from lr_research.chaining import cited_targets, find_cited, read_keys
@@ -34,7 +36,7 @@ from lr_research.citations import (
     published_from,
 )
 from lr_research.model import Candidate, Plan, PlannedIssue, ReadDecision
-from lr_research.planning import plan_record, validate_plan
+from lr_research.planning import validate_plan
 from lr_research.reading import (
     LEADING_READ_CHARS,
     TWIN_READ_CHARS,
@@ -668,7 +670,7 @@ def test_validate_plan_reads_the_forum_canton(
     assert plan.forum_canton == expected
 
 
-def test_the_traced_plan_rebuilds_the_same_searches() -> None:
+def test_the_traced_searches_rebuild_the_same_searches() -> None:
     raw = {
         "language": "fr",
         "forum_canton": "GE",
@@ -682,20 +684,29 @@ def test_the_traced_plan_rebuilds_the_same_searches() -> None:
             }
         ],
     }
-    options = {"query_languages": ["fr", "de"], "fallback_language": "fr"}
-    plan = validate_plan(raw, **options)  # type: ignore[arg-type]
-    replayed = validate_plan(plan_record(plan), **options)  # type: ignore[arg-type]
-    assert replayed.forum_canton == "GE"
-    assert replayed.regime_changes == plan.regime_changes
-    assert replayed.issues == plan.issues
-    assert build_searches(
-        replayed,
-        languages=["fr", "de"],
-        sources=None,
-        include_international=True,
-    ) == build_searches(
-        plan, languages=["fr", "de"], sources=None, include_international=True
+    plan = validate_plan(
+        raw, query_languages=["fr", "de"], fallback_language="fr"
     )
+    for sources in (None, ("atf", "echr", "ge_cj")):
+        searches, _ = build_searches(
+            plan,
+            languages=["fr", "de"],
+            sources=sources,
+            include_international=True,
+        )
+        assert {search_kind(s) for s in searches} == {
+            "forum",
+            "rule",
+            "adverse",
+            "echr",
+        }
+        rebuilt = [
+            search_from_record(
+                search_record(search), sources=sources, forum_canton="GE"
+            )
+            for search in searches
+        ]
+        assert rebuilt == searches
 
 
 # Chaining -----------------------------------------------------------------------

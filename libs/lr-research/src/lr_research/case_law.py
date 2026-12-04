@@ -196,6 +196,45 @@ def search_record(search: Search) -> dict[str, Any]:
     }
 
 
+def search_from_record(
+    record: dict[str, Any],
+    *,
+    sources: tuple[str, ...] | None,
+    forum_canton: str,
+) -> Search:
+    """The search a :func:`search_record` describes, to run it again.
+
+    Parameters
+    ----------
+    record
+        One entry of ``search_trace.queries`` or ``search_trace.dropped``.
+    sources
+        The sources the research searched, or ``None`` for all.
+    forum_canton
+        The canton whose courts a ``forum`` search is scoped to.
+
+    Returns
+    -------
+    Search
+        The search :func:`build_searches` built.
+    """
+    kind = str(record.get("kind") or "rule")
+    scope = sources
+    if kind == "echr":
+        scope = tuple(
+            s for s in INTERNATIONAL_SOURCES if sources is None or s in sources
+        )
+    return Search(
+        str(record.get("language") or ""),
+        str(record.get("query") or ""),
+        scope,
+        tuple(str(issue) for issue in record.get("issues") or ()),
+        kind == "adverse",
+        kind="forum" if kind == "forum" else "keyword",
+        cantons=(forum_canton,) if kind == "forum" else (),
+    )
+
+
 def _query_key(language: str, query: str) -> tuple[str, frozenset[str]]:
     """Queries with the same words (in any order) are the same search."""
     words = {w for w in re.findall(r"\w+", fold(query)) if len(w) > 2}
@@ -741,7 +780,51 @@ def search_case_law(
     max_workers: int,
     on_step: Callable[[int, int], None],
 ) -> CaseLawResult:
-    """Run the case-law stage.
+    """Run the case-law stage: :func:`build_searches`, then
+    :func:`run_searches`.
+
+    Raises
+    ------
+    SearchUnavailable
+        When every search failed.
+    """
+    searches, dropped = build_searches(
+        plan,
+        languages=languages,
+        sources=sources,
+        include_international=include_international,
+    )
+    return run_searches(
+        plan,
+        searches,
+        port,
+        dropped=dropped,
+        sources=sources,
+        max_decisions=max_decisions,
+        per_level_min=per_level_min,
+        max_workers=max_workers,
+        on_step=on_step,
+    )
+
+
+def run_searches(
+    plan: Plan,
+    searches: list[Search],
+    port: CaseLawSearchPort,
+    *,
+    dropped: list[Search],
+    sources: tuple[str, ...] | None,
+    max_decisions: int,
+    per_level_min: int,
+    max_workers: int,
+    on_step: Callable[[int, int], None],
+) -> CaseLawResult:
+    """Run ``searches``, then merge, rank and select their decisions.
+
+    ``plan`` gives the question's language, the issues, the forum canton
+    and the regime changes; ``dropped`` the searches the cap left out.
+    ``scripts/replay_retrieval.py`` runs a stored research's searches
+    (rebuilt with :func:`search_from_record`) through it.
 
     Raises
     ------
@@ -749,12 +832,6 @@ def search_case_law(
         When every search failed.
     """
     language = plan.language
-    searches, dropped = build_searches(
-        plan,
-        languages=languages,
-        sources=sources,
-        include_international=include_international,
-    )
     if dropped:
         # Counts only: the queries carry the client's facts (they are in the
         # memo's search_trace).
