@@ -277,6 +277,7 @@ DJANGO_APPS = [
 THIRD_PARTY_APPS: list[str] = [
     "allauth",
     "allauth.account",
+    "allauth.mfa",
     "allauth.socialaccount",
 ]
 
@@ -514,6 +515,10 @@ NUMBER_ARTICLE_BY_PAGE = env.int("NUMBER_ARTICLE_BY_PAGE", default=30)
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#session-cookie-httponly
 SESSION_COOKIE_HTTPONLY = True
+# Sessions end SESSION_COOKIE_AGE seconds after sign-in (default 8 hours, a
+# working day; Django's own default is two weeks), or when the browser closes
+# if the user did not tick "Remember me".
+SESSION_COOKIE_AGE = _env_int("SESSION_COOKIE_AGE", 8 * 60 * 60)
 # https://docs.djangoproject.com/en/dev/ref/settings/#csrf-cookie-httponly
 CSRF_COOKIE_HTTPONLY = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-browser-xss-filter
@@ -544,6 +549,21 @@ ACCOUNT_EMAIL_VERIFICATION = env(
     "ACCOUNT_EMAIL_VERIFICATION", default="optional"
 )
 ACCOUNT_SIGNUP_FORM_CLASS = "literev.signup_forms.LegalSignupForm"
+
+# Two-factor authentication (allauth.mfa), optional per user: an
+# authenticator app (TOTP) plus single-use recovery codes, managed at
+# /accounts/2fa/. The Django admin signs in through allauth too (see
+# config/urls.py), so it asks for the second factor as well.
+MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
+MFA_TOTP_ISSUER = "LiteRev Legal"
+
+# The API authenticates with the session only: HTTP Basic (a DRF default)
+# would let a password alone bypass the second factor.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+}
 
 DOWNLOAD_PDF_ARTICLE = False
 

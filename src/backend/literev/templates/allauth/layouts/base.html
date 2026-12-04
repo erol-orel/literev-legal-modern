@@ -1,0 +1,32 @@
+{% extends "account/base.html" %}
+
+{% comment %}
+  Layout of the allauth pages the app does not override (two-factor
+  authentication, password change, e-mail addresses): the sign-in card, plus
+  links back to the app and between the account pages for signed-in users.
+{% endcomment %}
+
+{% block nav %}
+  {% if user.is_authenticated %}
+    <nav class="d-flex flex-wrap gap-3 small mb-3"
+         aria-label="Account">
+      <a href="{% url 'research' %}">Back to LiteRev</a>
+      <a href="{% url 'mfa_index' %}">Two-factor authentication</a>
+      <a href="{% url 'account_change_password' %}">Change password</a>
+      <a href="{% url 'account_logout' %}">Sign out</a>
+    </nav>
+  {% endif %}
+{% endblock nav %}
+
+{% block js_code %}
+  <script>
+  // allauth renders plain form elements; give them the Bootstrap look of the
+  // sign-in page.
+  document.querySelectorAll('.card-body input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), .card-body textarea').forEach(element => {
+    element.classList.add("form-control");
+  });
+  document.querySelectorAll(".card-body button").forEach(element => {
+    element.classList.add("btn", "btn-primary", "mt-2");
+  });
+  </script>
+{% endblock js_code %}

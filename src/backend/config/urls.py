@@ -15,6 +15,7 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+from allauth.account.decorators import secure_admin_login
 from django.contrib import admin
 from django.urls import URLPattern, URLResolver, include, path
 from django.conf import settings
@@ -25,6 +26,10 @@ from literev.urls import (
 )
 
 URL = URLPattern | URLResolver
+
+# The admin signs in through allauth, so staff get the same login, rate limits
+# and second factor (allauth.mfa) as everyone else.
+admin.site.login = secure_admin_login(admin.site.login)  # type: ignore[method-assign]
 
 urlpatterns: list[URL] = [
     path("", include("literev.urls")),

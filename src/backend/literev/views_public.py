@@ -77,6 +77,7 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
             "blog": reverse("blog"),
             "login": reverse("account_login"),
             "logout": reverse("account_logout"),
+            "accountSecurity": reverse("mfa_index"),
         },
         "api": {
             "searchConvertQuery": reverse("api-search-convert-query"),

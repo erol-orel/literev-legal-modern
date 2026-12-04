@@ -29,6 +29,8 @@ export interface UrlMap {
   blog: string;
   login: string;
   logout: string;
+  /** Two-factor authentication settings (server-rendered allauth page). */
+  accountSecurity: string;
 }
 
 /** DRF endpoint bases. `*Base` values are prefixes callers append ids/paths to. */
@@ -111,6 +113,7 @@ const DEFAULT_CONTEXT: AppContext = {
     blog: "/blog/",
     login: "/accounts/login/",
     logout: "/accounts/logout/",
+    accountSecurity: "/accounts/2fa/",
   },
   api: {
     searchConvertQuery: "/api/project/search/convert-query/",
