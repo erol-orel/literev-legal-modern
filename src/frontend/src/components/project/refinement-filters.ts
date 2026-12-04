@@ -7,6 +7,8 @@ export interface AppliedFilter {
   field: string;
   fieldLabel: string;
   value: string;
+  /** What the chip shows when it differs from the value (a topic's label). */
+  valueLabel?: string;
   /** Union group index; ignored for excluded filters. */
   group: number;
 }

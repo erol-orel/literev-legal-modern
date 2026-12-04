@@ -899,6 +899,7 @@ function DocumentRow({
               <span
                 className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium text-foreground"
                 style={{ backgroundColor: `${row.color || "#adb5bd"}80` }}
+                title={row.topic_keywords || undefined}
               >
                 {row.topic}
               </span>

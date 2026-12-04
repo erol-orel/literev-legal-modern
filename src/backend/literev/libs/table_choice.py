@@ -83,6 +83,7 @@ def render_table_choice(
     hdbscan_scores = load_hdbscan_prob(project)
     topic_scores: dict[int, dict[str, str | float]] = {}
     color_dict: dict[str, str] = {}
+    label_dict: dict[str, str] = {}
 
     if hdbscan_scores and project.step != "clustering":
         has_hdbscan_scores = True
@@ -98,6 +99,11 @@ def render_table_choice(
         topics, palette = get_color_map(topics_for_color)
         color_dict = {
             topic_str: color for topic_str, color in zip(topics, palette)
+        }
+        label_dict = {
+            cluster.topic: cluster.label
+            for cluster in clusters
+            if cluster.label
         }
 
     for tablechoice_e in tablechoice_items:
@@ -139,20 +145,19 @@ def render_table_choice(
                 else:
                     topic_key = UNCLASSIFIED_PAPERS_TOPIC
 
-                topic10 = (
-                    topic_value.split(" : ", maxsplit=1)[0]
-                    + " : "
-                    + ", ".join(
-                        topic_value.split(" : ", maxsplit=1)[1].split(", ")[
-                            :10
-                        ]
-                    )
-                    if topic_value != UNCLASSIFIED_PAPERS_TOPIC
-                    else topic_value
-                )
+                if topic_value != UNCLASSIFIED_PAPERS_TOPIC:
+                    topic_number = topic_value.split(" : ", maxsplit=1)[0]
+                    shown_keywords = ", ".join(topic_key.split(", ")[:10])
+                    # The cluster's label when it has one, else its keywords.
+                    topic_name = label_dict.get(topic_key) or shown_keywords
+                    topic10 = f"{topic_number} : {topic_name}"
+                else:
+                    shown_keywords = ""
+                    topic10 = topic_value
                 render_e.update(
                     {
                         "topic": topic10,
+                        "topic_keywords": shown_keywords,
                         "hdbscan_score": float(score_value)
                         if isinstance(score_value, (int, float))
                         else 0.0,

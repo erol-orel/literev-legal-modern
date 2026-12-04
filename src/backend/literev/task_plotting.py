@@ -153,6 +153,7 @@ def plot_clusters(
     config["decision_date"] = []
     config["descriptors"] = []
     config["topic"] = []
+    config["topic_label"] = []
     config["topic_10"] = []
     config["standards"] = []
     config["result"] = []
@@ -230,6 +231,8 @@ def plot_clusters(
         config["descriptors"].append(point.document.descriptors)
         config["topic"].append(point.cluster.topic)
         topic_10 = ", ".join(point.cluster.topic.split(", ")[:10])
+        # The LLM label, or the keywords for a cluster without one.
+        config["topic_label"].append(point.cluster.label or topic_10)
         config["topic_10"].append(topic_10)
         config["standards"].append(point.document.standards)
         config["result"].append(point.document.result)
@@ -292,7 +295,11 @@ def plot_clusters(
 						</div>
 						<div>
 								<span style="font-size: 12px; color: blue;">Topic:</span>
-								<span style="font-size: 12px; font-weight: bold;">@topic_10</span>
+								<span style="font-size: 12px; font-weight: bold;">@topic_label</span>
+						</div>
+						<div>
+								<span style="font-size: 12px; color: blue;">Keywords:</span>
+								<span style="font-size: 12px;">@topic_10</span>
 						</div>
 						<div>
 								<span style="font-size: 12px; color: blue;">Topic number:</span>

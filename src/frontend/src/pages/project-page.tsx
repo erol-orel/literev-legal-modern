@@ -1,11 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   FileText,
   Files,
   Layers,
   MessagesSquare,
-  Sparkles,
   Target,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -14,6 +13,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { BokehPlot } from "@/components/common/bokeh-plot";
 import { PageHeader } from "@/components/common/page-header";
 import { ProgressDisplay } from "@/components/common/progress-display";
+import { ClusterCard } from "@/components/project/cluster-card";
 import { RefinementBuilder } from "@/components/project/refinement-builder";
 import { RefinementList } from "@/components/project/refinement-list";
 import { Stat } from "@/components/common/stat";
@@ -28,20 +28,13 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useToast } from "@/hooks/use-toast";
 import {
   askTopDocuments,
   createProjectRefinement,
   fetchProjectOverview,
-  generateProjectClusterSummary,
   isOverviewRedirect,
-  type ClusterSummaryItem,
   type ProjectOverview,
 } from "@/api/project-overview";
 import { ApiError } from "@/lib/api-client";
@@ -286,113 +279,6 @@ export function ProjectPage() {
       </Button>
     );
   }
-}
-
-function ClusterCard({
-  projectId,
-  cluster,
-}: {
-  projectId: string;
-  cluster: ClusterSummaryItem;
-}) {
-  const { api: apiUrls } = useAppContext();
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-
-  const summarize = useMutation({
-    mutationFn: () =>
-      generateProjectClusterSummary(apiUrls, projectId, cluster.cluster_id),
-    onSuccess: (result) => {
-      queryClient.setQueryData<ProjectOverview>(
-        ["overview", projectId],
-        (prev) =>
-          prev
-            ? {
-                ...prev,
-                cluster_summaries: prev.cluster_summaries.map((c) =>
-                  c.cluster_id === cluster.cluster_id ? result.cluster : c,
-                ),
-              }
-            : prev,
-      );
-      toast({ variant: "success", title: "Summary generated" });
-    },
-    onError: (error) =>
-      toast({
-        variant: "destructive",
-        title: "Summary unavailable",
-        description:
-          error instanceof ApiError ? error.messages.join(" ") : "Error.",
-      }),
-  });
-
-  const rep = cluster.representative_document;
-
-  return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-start gap-3">
-          <span
-            className="mt-1 size-3 shrink-0 rounded-full"
-            style={{ backgroundColor: cluster.topic_color || "hsl(var(--muted-foreground))" }}
-            aria-hidden="true"
-          />
-          <div className="min-w-0 flex-1">
-            <CardTitle className="text-sm font-semibold leading-snug">
-              {cluster.topic_label || "Cluster"}
-            </CardTitle>
-            <CardDescription className="mt-1">
-              {formatNumber(cluster.total_documents)} documents
-            </CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {cluster.summary_text ? (
-          <p className="text-sm leading-relaxed text-foreground/90">
-            {cluster.summary_text}
-          </p>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => summarize.mutate()}
-            disabled={summarize.isPending}
-          >
-            {summarize.isPending ? (
-              <Spinner className="size-4" />
-            ) : (
-              <Sparkles className="size-4 text-primary" />
-            )}
-            Generate summary
-          </Button>
-        )}
-
-        {rep && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Link
-                to={`/contentdocument/${rep.document_id}/`}
-                className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground transition-colors hover:bg-accent"
-              >
-                <FileText className="size-3.5 shrink-0" />
-                {rep.procedure_type && (
-                  <Badge variant="outline" className="shrink-0 font-normal">
-                    {rep.procedure_type}
-                  </Badge>
-                )}
-                <span className="truncate">
-                  {[rep.decision_type, rep.result].filter(Boolean).join(" · ") ||
-                    (rep.procedure_type ? "" : "Representative document")}
-                </span>
-              </Link>
-            </TooltipTrigger>
-            <TooltipContent>Open representative document</TooltipContent>
-          </Tooltip>
-        )}
-      </CardContent>
-    </Card>
-  );
 }
 
 function ProjectSkeleton() {

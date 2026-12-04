@@ -188,6 +188,35 @@ On the server, after the normal deploy:
     `RESEARCH_MAX_RUNNING_PER_USER=3` (above the global cap, so only the global
     cap triggers by default). Tune both to real usage, or route research to a
     dedicated queue (`docs/services/celery.md`).
+17. **Cluster labels** (migration 0029, `Cluster.label`): new projects get a 3–6
+    word label with each cluster summary, in the language of the cluster's
+    decisions (see `docs/services/django.md`, "Project Clusters"). Clusters
+    created before keep their keywords as title until someone generates a
+    summary again, which the page only offers while the summary is empty; there
+    is no backfill command (it would cost one LLM call per cluster). Existing
+    cluster-map plots keep the keyword hover until they are redrawn. Each
+    cluster still costs two sequential LLM calls plus embeddings of up to ten
+    decisions inside the clustering task.
+18. **Section RAG answers in French for German/Italian decisions.** The section
+    pipeline (single-source projects on a source with section embeddings,
+    federal courts included) tells the model to answer in French:
+    `chroma_utils.STRICT_GUARD` and the `PROMPTS` user template, and
+    `CustomRagAnswersGenerator.get_prompt_summary` in `rag_pdf.py` (« Toutes les
+    réponses doivent être rédigées en français »). The generic pipeline already
+    answers in the decision's language. The JSON keys (« Examen des faits »…)
+    must stay as they are: the parsers and the Word export read them. The answer
+    date in both prompts is computed at import time and its month name depends
+    on the server locale.
+19. **Geneva-only project filters.** The Chamber filter is offered only when
+    `selected_indices == ["civil_court"]` (`project_overview.py`), a legacy
+    index name, so it never shows; a court filter for multi-source projects
+    needs `Document.source` (item 15). The Result filter offers the Geneva
+    feed's French outcomes (`RESULT_OPTIONS`), and other sources leave `result`
+    empty.
+20. **French chrome in project outputs**: the RAG Word export headings
+    (`report_docx.py`) are French whatever the decisions' or the question's
+    language, and RAG law-article links resolve Fedlex pages with `lang="fr"`
+    (`rag_workspace._enrich_law_articles`). Settle with the UI language work.
 
 ## Frontend contract (still applies)
 

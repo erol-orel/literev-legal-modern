@@ -9,9 +9,7 @@ from django.conf import settings
 from django.db.models import Count
 
 from config.celery import app
-from literev.libs.nlp import (
-    nlp_topic_description,  # ,get_cluster_summary # function that will be used later
-)
+from literev.libs.nlp import nlp_topic_description
 from literev.libs.utils import (
     get_optuna_storage_uri,
     get_study_name,
@@ -19,12 +17,30 @@ from literev.libs.utils import (
 )
 from literev.models import Cluster, ClusterElement, Document, Project
 from literev_core.clustering import cluster_corpuses
+from lr_clustering import ClusterDescription
 
 logger = logging.getLogger(__name__)
 
 UNCLASSIFIED_PAPERS_TOPIC = "unclassified papers"
 
 CLUSTERING_MIN_DOCUMENTS = settings.CLUSTERING_MIN_DOCUMENTS
+
+
+def _describe_cluster(cluster: Cluster) -> ClusterDescription:
+    """Label and summary of ``cluster``, empty when the LLM step fails.
+
+    A failed description must not stop the clustering task: the project page
+    then shows the keywords and offers to generate the summary again.
+    """
+    try:
+        return nlp_topic_description(cluster)
+    except Exception:
+        logger.exception(
+            "Could not describe cluster %s of project %s",
+            cluster.pk,
+            cluster.project_id,
+        )
+        return ClusterDescription()
 
 
 @app.task(bind=True)
@@ -181,39 +197,13 @@ def back_clustering_documents(self, project_id: int):
                 pos_y=pos_y,
             )
 
-        topic_summary_text = (
-            nlp_topic_description(cluster) if cluster_num != -1 else ""
+        description = (
+            _describe_cluster(cluster)
+            if cluster_num != -1
+            else ClusterDescription()
         )
-
-        # After the clustering is done, we generate the topic description
-        # new_chambres = settings.LITEREV_CHAMBER_NAMES
-        # TODO implement later extracting chunk from chroma_db
-        # if project.selected_indices[0] in new_chambres:
-        #     try:
-        #         chamber_name = project.selected_indices[0]
-        #         question = (
-        #             project.natural_language_query
-        #             if project.natural_language_query
-        #             else project.query
-        #         )
-        # topic_summary_text = (
-        #     get_cluster_summary(cluster, chamber_name, question)
-        #     if cluster_num != -1
-        #     else ""
-        #         )
-        #     except Exception as e:
-        #         logging.info(
-        #             f"An error ocurred when creating cluster summary: {e}"
-        #         )
-        #         topic_summary_text = (
-        #             f"Error during creating cluster summary: {e}"
-        #         )
-        # else:
-        #     topic_summary_text = (
-        #         nlp_topic_description(cluster) if cluster_num != -1 else ""
-        #     )
-
-        cluster.summary = topic_summary_text
+        cluster.label = description.label
+        cluster.summary = description.summary
         cluster.save()
 
         # Removing old clusters from early results check this step

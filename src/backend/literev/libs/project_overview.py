@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from typing import Any, TypedDict, cast
 
@@ -38,7 +39,11 @@ from literev.models import (
 )
 from literev.task_plotting import get_color_map
 
+logger = logging.getLogger(__name__)
+
 UNCLASSIFIED_PAPERS_TOPIC = "unclassified papers"
+# Keywords of a cluster shown in the UI (``Cluster.topic`` keeps 30).
+SHOWN_KEYWORDS = 10
 RESULT_OPTIONS = [
     "REJETE",
     "ADMIS",
@@ -76,6 +81,8 @@ class RepresentativeDocument(TypedDict):
 class ClusterSummaryItem(TypedDict, total=False):
     cluster_id: int
     cluster_order: int
+    keywords: str
+    label: str
     representative_document: RepresentativeDocument | None
     summary_text: str
     topic: str
@@ -134,6 +141,11 @@ def _step_label(step: str) -> str:
     return step.replace("-", " ").replace("_", " ").title()
 
 
+def _shown_keywords(topic: str) -> str:
+    """Return the first keywords of a cluster topic, as shown in the UI."""
+    return ", ".join(topic.split(", ")[:SHOWN_KEYWORDS])
+
+
 def _parse_refinement_filters(raw_filters: Any) -> dict[str, Any]:
     if isinstance(raw_filters, str):
         try:
@@ -165,16 +177,23 @@ def _build_topic_options(project: Project) -> list[FilterOption]:
     for cluster in grouped_clusters:
         topic = cluster["topic"]
         if topic == UNCLASSIFIED_PAPERS_TOPIC:
-            label = topic
+            value = label = topic
         else:
             visible_index += 1
-            label = f"{visible_index}: {', '.join(topic.split(', ')[:10])}"
+            # The value keeps the keywords: the topic filter matches clusters
+            # on them, and saved refinements store it.
+            value = f"{visible_index}: {_shown_keywords(topic)}"
+            label = (
+                f"{visible_index}: {cluster['label']}"
+                if cluster["label"]
+                else value
+            )
 
         topic_options.append(
             {
                 "label": label,
                 "tooltip": topic,
-                "value": label,
+                "value": value,
             }
         )
 
@@ -313,7 +332,7 @@ def serialize_cluster_summaries(project: Project) -> list[ClusterSummaryItem]:
     topic_colors = dict(zip(topics, palette))
 
     grouped_clusters = (
-        clusters.values("topic", "summary", "order", "id")
+        clusters.values("topic", "label", "summary", "order", "id")
         .annotate(
             center_x=Avg("clusterelement__pos_x", output_field=FloatField()),
             center_y=Avg("clusterelement__pos_y", output_field=FloatField()),
@@ -337,6 +356,8 @@ def serialize_cluster_summaries(project: Project) -> list[ClusterSummaryItem]:
             unclassified_cluster = {
                 "cluster_id": cluster_id,
                 "cluster_order": -1,
+                "keywords": "",
+                "label": "",
                 "representative_document": None,
                 "summary_text": (
                     "Unclassified papers are the outliers or noise points that "
@@ -367,17 +388,23 @@ def serialize_cluster_summaries(project: Project) -> list[ClusterSummaryItem]:
             .first()
         )
 
+        keywords = _shown_keywords(topic)
+        label = cluster["label"]
         cluster_summaries.append(
             {
                 "cluster_id": cluster_id,
                 "cluster_order": cluster_order,
+                "keywords": keywords,
+                "label": label,
                 "representative_document": _serialize_representative_document(
                     most_centered_element
                 ),
                 "summary_text": summary_text,
                 "topic": topic,
                 "topic_color": topic_colors.get(topic, ""),
-                "topic_label": ", ".join(topic.split(", ")[:10]),
+                # Clusters described before labels existed show their
+                # keywords instead.
+                "topic_label": label or keywords,
                 "total_documents": total_documents,
             }
         )
@@ -547,21 +574,36 @@ def generate_cluster_summary(
     project: Project,
     cluster_id: int,
 ) -> GeneratedSummaryPayload:
-    """Generate and persist a cluster summary for the current project."""
+    """Generate and persist a cluster's summary and label.
+
+    Raises
+    ------
+    ValueError
+        The cluster is not in the project.
+    RuntimeError
+        The LLM gave no summary (service unavailable or failed call).
+    """
     cluster = Cluster.objects.filter(project=project, id=cluster_id).first()
     if not cluster:
         raise ValueError("Cluster not found.")
 
     from literev.libs.nlp import nlp_topic_description
 
-    summary_text = nlp_topic_description(cluster)
-    if not summary_text:
-        raise RuntimeError(
-            "It seems the service is still not available. Please, try again later."
-        )
+    unavailable = (
+        "It seems the service is still not available. Please, try again later."
+    )
+    try:
+        description = nlp_topic_description(cluster)
+    except Exception as exc:
+        logger.exception("Could not describe cluster %s", cluster.pk)
+        raise RuntimeError(unavailable) from exc
+    if not description.summary:
+        raise RuntimeError(unavailable)
 
-    cluster.summary = summary_text
-    cluster.save(update_fields=["summary"])
+    cluster.summary = description.summary
+    # A reply without a label keeps the label the cluster already has.
+    cluster.label = description.label or cluster.label
+    cluster.save(update_fields=["summary", "label"])
 
     summary_lookup = {
         item["cluster_id"]: item

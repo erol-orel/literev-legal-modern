@@ -89,6 +89,7 @@ export function RefinementBuilder({
 
   const addFilter = () => {
     if (!activeType || !value.trim()) return;
+    const option = activeType.options?.find((o) => o.value === value.trim());
     setApplied((prev) => [
       ...prev,
       {
@@ -96,6 +97,7 @@ export function RefinementBuilder({
         field,
         fieldLabel: activeType.label,
         value: value.trim(),
+        valueLabel: option?.label,
         group: currentGroup,
       },
     ]);
@@ -277,11 +279,11 @@ export function RefinementBuilder({
                         </span>
                       )}
                       <Badge variant="default" className="gap-1">
-                        {filter.fieldLabel}: {filter.value}
+                        {filter.fieldLabel}: {filter.valueLabel ?? filter.value}
                         <button
                           type="button"
                           onClick={() => removeFilter(filter)}
-                          aria-label={`Remove ${filter.fieldLabel} ${filter.value}`}
+                          aria-label={`Remove ${filter.fieldLabel} ${filter.valueLabel ?? filter.value}`}
                           className="ml-0.5 rounded-full hover:text-foreground"
                         >
                           <X className="size-3" />
@@ -304,11 +306,11 @@ export function RefinementBuilder({
                     variant="destructive"
                     className="gap-1"
                   >
-                    {filter.fieldLabel}: {filter.value}
+                    {filter.fieldLabel}: {filter.valueLabel ?? filter.value}
                     <button
                       type="button"
                       onClick={() => removeFilter(filter)}
-                      aria-label={`Remove ${filter.fieldLabel} ${filter.value}`}
+                      aria-label={`Remove ${filter.fieldLabel} ${filter.valueLabel ?? filter.value}`}
                       className="ml-0.5 rounded-full hover:text-foreground"
                     >
                       <X className="size-3" />
