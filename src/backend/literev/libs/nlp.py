@@ -252,15 +252,18 @@ def call_model(
         response.raise_for_status()
         result = response.json()
     except requests.exceptions.RequestException as e:
-        logger.error(f"API request failed: {e}")
+        logger.error("API request failed (%s).", type(e).__name__)
         return ""
     except json.JSONDecodeError as e:
-        logger.error(f"Failed to decode API response: {e}")
+        logger.error("Failed to decode API response (%s).", type(e).__name__)
         return ""
 
     message = result.get("message") if isinstance(result, dict) else None
     if not isinstance(message, dict):
-        logger.error(f"Unexpected API response format: {result!r:.500}")
+        logger.error(
+            "Unexpected API response format (keys %s).",
+            sorted(map(str, result)) if isinstance(result, dict) else "-",
+        )
         return ""
     return str(message.get("content") or "")
 
@@ -309,15 +312,15 @@ def call_chatgpt(
         response = openai_client.chat.completions.create(**request)
     except openai.RateLimitError as e:
         if settings.DEBUG:
-            logger.debug(f"RateLimitError in dev mode: {e}")
+            logger.debug("RateLimitError in dev mode (%s).", type(e).__name__)
             return "RateLimit Error devmode dummy text"
         else:
             # if not in dev mode, log error and return empty string
-            logger.error(f"OpenAI API RateLimitError: {e}")
+            logger.error("OpenAI API RateLimitError (%s).", type(e).__name__)
             return ""
     except openai.OpenAIError as e:
         # all other OpenAI api errors will fall here and return an empty string
-        logger.error(f"OpenAI API Error:{e}")
+        logger.error("OpenAI API error (%s).", type(e).__name__)
         return ""
 
     return cast(str, response.choices[0].message.content or "")
@@ -469,7 +472,11 @@ def build_cluster_prompt(cluster: Cluster) -> str:
         call_llm(build_query_prompt(keywords, language, courts)).strip()
         or keywords
     )
-    logger.info(f"rag_query : {rag_query}")
+    logger.info(
+        "Cluster %s: retrieval query of %d characters.",
+        cluster.id,
+        len(rag_query),
+    )
 
     augmented = _augmenter()
     excerpts: list[str] = []
@@ -496,9 +503,7 @@ def build_cluster_prompt(cluster: Cluster) -> str:
     full_prompt = build_description_prompt(
         keywords, excerpts, language, courts
     )
-    logger.info(
-        f"full prompt ({len(enc.encode(full_prompt))}) : {full_prompt}"
-    )
+    logger.info("Full prompt: %d tokens.", len(enc.encode(full_prompt)))
     return full_prompt
 
 

@@ -293,7 +293,10 @@ def get_filters(post_data: dict[str, str]) -> dict[str, dict[str, Any]]:
                 if value and value != "{}":
                     filters[key] = json.loads(value)
             except json.JSONDecodeError:
-                logging.error(f"Invalid JSON data for key {key}: {value}")
+                logging.error(
+                    "Invalid JSON data in a filter (%d characters).",
+                    len(value),
+                )
 
     return filters
 

@@ -553,7 +553,11 @@ def search_case_law(
             raise
         pool.shutdown(wait=True)
     if searches and len(failed) == len(searches):
-        raise SearchUnavailable(str(next(iter(failed.values()))))
+        # A fixed message: the port's error text can quote the query, which
+        # is built from the client's facts. Each failure was logged above.
+        raise SearchUnavailable("Every case-law search failed.") from next(
+            iter(failed.values())
+        )
     warnings = []
     if planned > len(searches):
         warnings.append(

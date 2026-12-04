@@ -207,7 +207,8 @@ class HactarGen(HactarConnectionHelper, GenerationBase):
             }
 
             logger.info(
-                f"Requesting chat completion from Hactar... with following prompt : {messages}"
+                "Requesting chat completion from Hactar (%d messages).",
+                len(messages),
             )
             response = requests.post(
                 f"{self.api_base_url}/ollama/api/chat",
@@ -221,7 +222,10 @@ class HactarGen(HactarConnectionHelper, GenerationBase):
             self.logs["model_params"] = model_params
             self.logs["raw_response"] = result
 
-            logger.info(f"Response : {result.get('message')}")
+            logger.info(
+                "Hactar replied (%d-character message).",
+                len(str(result.get("message") or "")),
+            )
             generation_speed = (
                 result.get("eval_count") / result.get("eval_duration") * 10**9
             )
@@ -232,8 +236,10 @@ class HactarGen(HactarConnectionHelper, GenerationBase):
                 parsed_dict = json.loads(content)
                 return self.structured_output(**parsed_dict)
             except (KeyError, json.JSONDecodeError) as e:
-                logger.error(f"Failed to parse response: {e}")
-                raise ValueError(f"Invalid response format: {result}")
+                logger.error(
+                    "Failed to parse response (%s).", type(e).__name__
+                )
+                raise ValueError("Invalid response format from Hactar.") from e
 
         if self.system_message:
             messages = [

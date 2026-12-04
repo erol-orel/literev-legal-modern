@@ -132,7 +132,21 @@ into Django by:
   `llm.py` implements `LLMPort` (OpenAI JSON mode or Hactar), `statutes.py`
   builds the `StatutePort` over `FEDLEX_INDEX`, `runner.py` is the body of the
   `run_legal_research` Celery task, `service.py` validates, creates, lists and
-  deletes research, and `report.py` renders the Word memo.
+  deletes research, `report.py` renders the Word memo, and `access_log.py`
+  records who accessed which research and purges what is past retention.
+- `models.ResearchAccessLog`: one row per access, never the question: who
+  acted (`user`, empty for the system, and `username`, kept when the account
+  is deleted), whose research it was (`owner_user_id`, `owner_username`,
+  plain values that outlive the account), `research_id` (kept when the
+  research is deleted; empty for `list`), `action` and `created_at`.
+  Read-only in the Django admin (Literev > Research access log: filter by
+  action and date, search by user name, owner or research id); no API serves
+  it.
+- The Django admin's Legal research pages are read-only. The list shows id,
+  user, status, stage and date, never the question; opening a research there
+  is logged as a `view` by the staff user (with the owner), like a read
+  through the API. Deleting one, or a user account with its research, is
+  logged by the deletion signal below.
 
 | Method | Path                                                 | Behaviour                                                                                                                       |
 | ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -162,6 +176,26 @@ Rules the endpoints enforce:
   message for a job no worker picked up and another for a job whose worker
   died (see [celery.md](celery.md#legal-research-task)). When nothing is
   stale this costs one `SELECT`; nothing is written.
+- Each access is logged with one `record_access(user, research_id, action)`
+  call in the view, after the action succeeded: `create` (POST), `list` (GET
+  list, which returns the titles and questions), `view` (GET detail), `export`
+  (each `report.docx` download) and, from the memo stream, `feedback` and
+  `rerun`. Repeated `list` or `view` reads by the same user (and research)
+  within 10 minutes count once, because the page polls while a job runs and
+  refetches on focus. Requests answered `404` (another user's research) are
+  not logged.
+- Every deletion of a research is logged by a `pre_delete` signal on
+  `LegalResearch` (`access_log.log_research_deletion`, connected in
+  `LiterevConfig.ready`), whatever deletes it: the API, the admin, deleting
+  the owner's account (cascade), the retention purge or a shell. The entry is
+  written in the deletion's transaction, so a failed deletion leaves none.
+  The actor is the request's user, set by
+  `access_log.AccessLogActorMiddleware` (after `AuthenticationMiddleware`),
+  or the one given to `access_log.deleting_as()`; the API delete view names
+  its user explicitly, and the purge runs as `deleting_as(None, "purge")`.
+  Outside a request (shell, cron) the actor is empty. Deletions load only the
+  primary key and owner, never the question and memo. `record_access` refuses
+  `delete` and `purge`, so no path logs a deletion twice.
 - Everything the app writes to a research row or to the Word file goes through
   `libs/text_cleaning.py`, which removes the characters PostgreSQL or XML
   reject (NUL, other C0 controls, lone surrogates, U+FFFE/U+FFFF; `NaN` and
@@ -211,6 +245,21 @@ versions that expired or expire within `--days` and exits non-zero when one
 expired or an act is missing (`makim django.fedlex-status`), for a scheduled
 re-import. The statute API `GET /api/project/statutes/<act>/<article>/?lang=fr`
 serves one article from that index. See [statutes.md](../statutes.md).
+
+### Research retention
+
+`purge_research` (`makim django.purge-research`) deletes the research created
+more than `RESEARCH_RETENTION_DAYS` days ago (follow-ups are deleted on their
+own age; a newer follow-up of a deleted research keeps its memo and loses its
+`parent`) and the access-log entries older than
+`RESEARCH_ACCESS_LOG_RETENTION_DAYS` (default 730). Unset or `0` keeps
+everything. Each purged research leaves a `purge` entry (user empty, owner
+kept) in the access log, written by the deletion signal. Research are deleted
+in batches of 500, loading only their id and owner, each batch in its own
+transaction that skips rows another process has locked, and expired log entries
+in one statement; the command is idempotent, so it is safe to run daily from
+cron or to interrupt. `--dry-run` only counts. A running job
+whose row is purged stops at its next progress update, as after a delete.
 
 `import_echr` (`makim echr.import`) imports European Court of Human Rights
 judgments, decisions and Commission reports from HUDOC into the `echr` index;

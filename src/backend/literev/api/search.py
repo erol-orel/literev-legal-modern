@@ -96,7 +96,9 @@ class ConvertToBooleanQueryAPIView(APIView):
                 cast(list[str], data["selected_indices"]),
             )
         except ConceptQueryError as exc:
-            logger.warning("Unusable boolean-query reply: %s", exc)
+            logger.warning(
+                "Unusable boolean-query reply (%s).", type(exc).__name__
+            )
             return Response(
                 {
                     "detail": "Could not generate a Boolean query. "
@@ -105,7 +107,9 @@ class ConvertToBooleanQueryAPIView(APIView):
                 status=status.HTTP_502_BAD_GATEWAY,
             )
         except RuntimeError as exc:
-            logger.error("Error generating boolean query: %s", exc)
+            logger.error(
+                "Error generating boolean query (%s).", type(exc).__name__
+            )
             return Response(
                 {
                     "detail": "The language model could not be reached. "

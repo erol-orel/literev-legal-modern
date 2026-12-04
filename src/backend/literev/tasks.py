@@ -182,7 +182,9 @@ def back_get_documents(self, project_id: int) -> bool:
     end_date = project.range_end_date
 
     logger.info(
-        f"Starting document collection for project {project_id} with query: {project_query}"
+        "Starting document collection for project %s (%d-character query).",
+        project_id,
+        len(project_query or ""),
     )
 
     failed_indices = []
@@ -205,7 +207,9 @@ def back_get_documents(self, project_id: int) -> bool:
 
         except Exception as e:
             logger.error(
-                f"Failed to collect documents for index: {index}: {e}"
+                "Failed to collect documents for index %s (%s).",
+                index,
+                type(e).__name__,
             )
             failed_indices.append(index)
 
@@ -547,7 +551,11 @@ def task_rag_result_table(
             rag.run_pipeline()  # type: ignore
 
     except Exception as e:
-        logging.error(f"[task_rag_result_table] (#{project_rag_id}): {e}")
+        logging.error(
+            "[task_rag_result_table] (#%s) failed (%s).",
+            project_rag_id,
+            type(e).__name__,
+        )
         project_rag_fallback = ProjectRAG.objects.filter(
             id=project_rag_id
         ).first()
@@ -594,7 +602,9 @@ def back_get_update_documents(
     end_date = new_project.range_end_date
 
     logger.info(
-        f"Starting document collection for project {old_project_id} with query: {new_project_query}"
+        "Starting document collection for project %s (%d-character query).",
+        old_project_id,
+        len(new_project_query or ""),
     )
 
     failed_indices = []
@@ -614,7 +624,9 @@ def back_get_update_documents(
 
         except Exception as e:
             logger.error(
-                f"Failed to collect documents for index: {index}: {e}"
+                "Failed to collect documents for index %s (%s).",
+                index,
+                type(e).__name__,
             )
             failed_indices.append(index)
 

@@ -49,7 +49,9 @@ class _ProgressError(Exception):
     """Carries an exception raised by the caller's progress callback."""
 
     def __init__(self, original: Exception) -> None:
-        super().__init__(str(original))
+        # Not ``str(original)``: the caller's error text may hold user content
+        # and this module's messages are kept by error reporting.
+        super().__init__("The progress callback failed.")
         self.original = original
 
 

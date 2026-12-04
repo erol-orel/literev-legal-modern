@@ -257,9 +257,12 @@ def delete_user_research(user: User, research_id: int) -> bool:
 
     A running job notices the deletion at its next progress write and stops.
     """
-    deleted, _ = LegalResearch.objects.filter(
-        user=user, pk=research_id
-    ).delete()
+    # Load only what the deletion log needs, not the question and memo.
+    deleted, _ = (
+        LegalResearch.objects.filter(user=user, pk=research_id)
+        .only("pk", "user")
+        .delete()
+    )
     return bool(deleted)
 
 

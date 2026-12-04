@@ -61,7 +61,8 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Report export    | python-docx (Word memo, imported lazily)                                                                                         |
 | Deep learning    | PyTorch ≥2.5.1                                                                                                                   |
 | Visualization    | matplotlib ≥3.9, bokeh ≥3.4 (cluster map)                                                                                        |
-| Error tracking   | Sentry SDK (production)                                                                                                          |
+| Authentication   | django-allauth with MFA (TOTP + recovery codes; qrcode, fido2), session login only                                               |
+| Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                 |
 | Task automation  | makim 1.20.0 (replaces Make); sugar for Docker Compose profiles                                                                  |
 | Linter/formatter | ruff (Python), ESLint with zero warnings + prettier (frontend)                                                                   |
 | Type checker     | mypy + django-stubs; `tsc` for the frontend                                                                                      |
@@ -88,7 +89,7 @@ src/
       urls.py              Root URL routing
       wsgi.py / asgi.py
     literev/               Main Django application
-      models.py            All 11 Django models
+      models.py            All Django models (12)
       views_public.py      Generic frontend entry views for public and React-owned authenticated pages
       templates/generic.html Minimal Django template that mounts the shared React shell; migrated workflow templates have been retired
       api/
@@ -294,6 +295,7 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | `ProjectDocumentRAG`  | LLM answer for one document — includes citations and confidence score                                                 |
 | `ProjectRAGStats`     | Classification statistics for closed-ended questions                                                                  |
 | `LegalResearch`       | One research-assistant question: owner, status/stage/progress, options, memo JSON, optional parent (follow-up)        |
+| `ResearchAccessLog`   | Who listed, viewed, exported or deleted whose research, and when (no question text); Django admin only                |
 
 All models live in
 [src/backend/literev/models.py](src/backend/literev/models.py).
@@ -336,14 +338,23 @@ All models live in
   `/api/project/decisions/<source>/<record_key>/` (any case-law document) and
   `/api/project/statutes/<act>/<article>/?lang=` (one Fedlex article). Research
   is owner-only (another user's id answers 404) and capped per user (429); see
-  [docs/legal-research.md](docs/legal-research.md) for shapes and status codes
+  [docs/legal-research.md](docs/legal-research.md) for shapes and status codes.
+  Each create, list, view and export is written to `ResearchAccessLog` by one
+  `record_access(user, research_id, action)` call, and every deletion (API,
+  admin, account deletion, purge) by a `pre_delete` signal
+  ([libs/research/access_log.py](src/backend/literev/libs/research/access_log.py))
 - Serializers: `ProjectRAGSerializer`, `ProjectDocumentRAGSerializer` — see
   [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)
 
 ### Authentication
 
 - Django built-in `User` + `django-allauth` (social auth ready)
-- Session-based authentication with CSRF protection
+- Optional two-factor authentication per user (`allauth.mfa`: TOTP + recovery
+  codes) at `/accounts/2fa/`, linked from the React account menu; the Django
+  admin signs in through the allauth login (`secure_admin_login`)
+- Session-based authentication with CSRF protection; DRF accepts sessions only
+  (no HTTP Basic, which would skip the second factor); sessions expire
+  `SESSION_COOKIE_AGE` (8 hours by default) after their last save
 - Django/allauth pages remain server-rendered; the React router mirrors login
   redirects for migrated authenticated routes, but Django remains the source of
   truth for access control
@@ -440,6 +451,9 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                          |
 | `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                  |
 | `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)           |
+| `RESEARCH_RETENTION_DAYS`                                                     | Days `manage.py purge_research` keeps research (unset = forever)                          |
+| `RESEARCH_ACCESS_LOG_RETENTION_DAYS`                                          | Days `purge_research` keeps research access-log entries (default 730; 0 = forever)        |
+| `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                  |
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                |
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                   |
 | `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                  |
@@ -449,6 +463,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `NUMBER_TRIALS` / `NUMBER_OPTUNA_JOBS`                                        | Hyperparameter optimization                                                               |
 | `NUMBA_CACHE_DIR`                                                             | Writable Numba/PacMAP cache dir                                                           |
 | `SENTRY_DSN`                                                                  | Sentry error tracking (prod only)                                                         |
+| `SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_PROFILES_SAMPLE_RATE`                   | Sentry trace / profile sampling (defaults 0.1 / 0)                                        |
 | `CERTBOT_DOMAIN` / `CERTBOT_EMAIL`                                            | SSL certificate (prod only)                                                               |
 | `HOST_UID` / `HOST_GID`                                                       | Docker user mapping                                                                       |
 
@@ -484,6 +499,7 @@ makim django.embed-sections     # build the ES <source>_sections indexes
 makim federal.import            # import court decisions (federal and cantonal) from entscheidsuche
 makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX
 makim django.fedlex-status      # list statute versions that expired or expire soon
+makim django.purge-research    # delete research and access logs past retention (cron-safe)
 makim echr.import               # import ECtHR judgments and decisions (HUDOC)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim elasticsearch.index-json  # index documents

@@ -27,6 +27,7 @@ from lr_research import (
     ResearchPorts,
     run_research,
 )
+from lr_research.case_law import SearchUnavailable
 
 MEMO_KEYS = {
     "language",
@@ -758,6 +759,20 @@ def test_case_law_outage_raises_research_error(llm, corpus, statutes) -> None:
         "La recherche de jurisprudence est indisponible : aucune requête "
         "n'a abouti."
     )
+
+
+def test_case_law_outage_keeps_port_errors_out_of_messages(
+    llm, corpus, statutes
+) -> None:
+    """Port errors can quote the query; they are chained, never copied."""
+    with pytest.raises(ResearchError) as info:
+        _run(
+            llm, corpus, statutes, case_law=FakeCaseLaw(corpus, fail_all=True)
+        )
+    cause = info.value.__cause__
+    assert isinstance(cause, SearchUnavailable)
+    assert str(cause) == "Every case-law search failed."
+    assert str(cause.__cause__) == "elasticsearch unavailable"
 
 
 def test_statute_outage_is_a_warning(llm, corpus) -> None:

@@ -283,4 +283,70 @@ class LegalResearch(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"LegalResearch {self.pk} ({self.status}): {self.question[:60]}"
+        # No question text: this string lands in the admin's history
+        # (django_admin_log), which outlives the research.
+        return f"LegalResearch {self.pk} ({self.status})"
+
+
+class ResearchAccessLog(models.Model):
+    """Who did what with a research, and when (never the question).
+
+    Written by the research API and the admin (``record_access`` in
+    ``libs/research/access_log.py``) and, for every deletion whatever its
+    path (API, admin, user deletion, retention purge), by a ``pre_delete``
+    signal. Readable in the Django admin only. ``user`` is who acted (empty
+    for the system); ``owner_*`` is whose research it was. ``research_id``
+    is not a foreign key, so the log of a research outlives it; it is empty
+    for a ``list``.
+    """
+
+    ACTION_CREATE = "create"
+    ACTION_LIST = "list"
+    ACTION_VIEW = "view"
+    ACTION_EXPORT = "export"
+    ACTION_FEEDBACK = "feedback"
+    ACTION_RERUN = "rerun"
+    ACTION_DELETE = "delete"
+    ACTION_PURGE = "purge"
+    ACTION_CHOICES = [
+        (ACTION_CREATE, "Created"),
+        (ACTION_LIST, "Listed their research"),
+        (ACTION_VIEW, "Viewed"),
+        (ACTION_EXPORT, "Exported (Word)"),
+        (ACTION_FEEDBACK, "Gave feedback"),
+        (ACTION_RERUN, "Re-ran"),
+        (ACTION_DELETE, "Deleted"),
+        (ACTION_PURGE, "Deleted by the retention purge"),
+    ]
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="research_access_logs",
+    )
+    # The username at the time, kept when the account is deleted.
+    username = models.CharField(max_length=150, blank=True, default="")
+    research_id = models.PositiveBigIntegerField(
+        null=True, blank=True, db_index=True
+    )
+    action = models.CharField(max_length=16, choices=ACTION_CHOICES)
+    # The research owner's id and username, kept when the account is deleted.
+    owner_user_id = models.PositiveBigIntegerField(null=True, blank=True)
+    owner_username = models.CharField(max_length=150, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        target = (
+            f"research {self.research_id}"
+            if self.research_id is not None
+            else "research list"
+        )
+        return (
+            f"{self.username or 'system'} {self.action} {target} "
+            f"at {self.created_at:%Y-%m-%d %H:%M:%S}"
+        )

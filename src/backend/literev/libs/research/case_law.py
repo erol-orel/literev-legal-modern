@@ -98,6 +98,9 @@ LEVEL_NAMES: dict[str, str] = {
 }
 MAX_RERANK_POOL = 100
 TITLE_FALLBACK_CHARS = 200
+# An Elasticsearch error type such as ``parsing_exception``; anything else in
+# an error's message (a reason, a raw response body) is not reported.
+_ERROR_TYPE = re.compile(r"[a-z][a-z0-9_.]{0,79}")
 
 # Metadata returned with each hit; the full text is fetched separately.
 HIT_SOURCE_FIELDS: list[str] = [
@@ -143,6 +146,37 @@ def _status_of(error: Any) -> int:
         return int(status) if status is not None else 0
     except (TypeError, ValueError):
         return 0
+
+
+def describe_error(error: Any) -> str:
+    """Type and HTTP status of an Elasticsearch error, without its reason.
+
+    The reason ES gives can quote the query, which is built from the user's
+    question (docs/legal-research.md, "Confidentiality"), so it is never
+    logged or put in an exception message.
+
+    Parameters
+    ----------
+    error
+        A client exception, or the ``error`` object of an msearch item.
+
+    Returns
+    -------
+    str
+        For example ``"BadRequestError (HTTP 400, parsing_exception)"``.
+    """
+    if isinstance(error, dict):
+        kind = error.get("type")
+        if isinstance(kind, str) and _ERROR_TYPE.fullmatch(kind):
+            return kind
+        return "unknown_error"
+    status = _status_of(error)
+    details = [f"HTTP {status}"] if status else []
+    kind = getattr(error, "error", None)
+    if isinstance(kind, str) and _ERROR_TYPE.fullmatch(kind):
+        details.append(kind)
+    name = type(error).__name__
+    return f"{name} ({', '.join(details)})" if details else name
 
 
 def _is_rejection(item: dict[str, Any]) -> bool:
@@ -497,7 +531,7 @@ def find_document(
     except NotFoundError:
         pass
     except (ApiError, TransportError) as exc:
-        raise CaseLawUnavailable(str(exc)) from exc
+        raise CaseLawUnavailable(describe_error(exc)) from exc
 
     body = {
         "size": 1,
@@ -522,7 +556,7 @@ def find_document(
     except NotFoundError:
         return None
     except (ApiError, TransportError) as exc:
-        raise CaseLawUnavailable(str(exc)) from exc
+        raise CaseLawUnavailable(describe_error(exc)) from exc
     hits = (response.get("hits") or {}).get("hits") or []
     if not hits:
         return None
@@ -673,15 +707,19 @@ class ElasticsearchCaseLawSearch:
         }
         if failed and len(failed) == len(results):
             raise CaseLawUnavailable(
-                f"Every case-law sub-search failed: {failed}"
+                "Every case-law sub-search failed: "
+                + ", ".join(
+                    f"{level} {describe_error(error)}"
+                    for level, error in failed.items()
+                )
             )
         groups: dict[str, list[CaseLawHit]] = {}
         for level, result in results.items():
             if level in failed:
                 logger.warning(
-                    "Case-law search failed for the %s courts: %s",
+                    "Case-law search failed for the %s courts (%s).",
                     level,
-                    failed[level],
+                    describe_error(failed[level]),
                 )
                 self._warn(
                     f"The {LEVEL_NAMES[level]} could not be searched for "
@@ -691,9 +729,11 @@ class ElasticsearchCaseLawSearch:
             shards = result.get("_shards") or {}
             if int(shards.get("failed") or 0) > 0:
                 logger.warning(
-                    "Case-law search of the %s courts was partial: %s",
+                    "Case-law search of the %s courts was partial "
+                    "(%s of %s shards failed).",
                     level,
-                    shards,
+                    shards.get("failed"),
+                    shards.get("total"),
                 )
                 self._warn(
                     f"Some searches of the {LEVEL_NAMES[level]} returned "
@@ -734,9 +774,9 @@ class ElasticsearchCaseLawSearch:
                 if _status_of(exc) == 429 and not last_attempt:
                     self._sleep(MSEARCH_BACKOFF_S * 2**attempt)
                     continue
-                raise CaseLawUnavailable(str(exc)) from exc
+                raise CaseLawUnavailable(describe_error(exc)) from exc
             except TransportError as exc:
-                raise CaseLawUnavailable(str(exc)) from exc
+                raise CaseLawUnavailable(describe_error(exc)) from exc
             items = list(response.get("responses") or [])
             retry: list[tuple[str, dict[str, Any]]] = []
             for index, (level, header) in enumerate(pending):

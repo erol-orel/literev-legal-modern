@@ -128,6 +128,37 @@ On the server, after the normal deploy:
 8. Run `scripts/eval_research.py` on the gold set with the production model and
    keep the scores as the baseline.
 
+## Confidentiality hardening
+
+Client facts typed into the research assistant must not leak to third parties or
+logs (art. 321 CP), and the firm must see who opened what. What is in place
+([docs/legal-research.md](docs/legal-research.md#confidentiality) is the summary
+for users):
+
+- **Sentry** (`src/backend/config/sentry.py`): errors only, no request bodies,
+  cookies, query strings, local variables, log arguments, pre-formatted
+  (f-string) log messages or library exception messages; traces sampled at
+  `SENTRY_TRACES_SAMPLE_RATE` (0.1), no profiling. Research/RAG log lines record
+  ids, sizes, statuses and models only; local tracebacks still hold library
+  error text.
+- **Access log**: `ResearchAccessLog` (migration `0030`), written by
+  `record_access()` from `api/research.py` (create, list, view, export) and the
+  read-only `LegalResearch` admin (view), and by a `pre_delete` signal for every
+  deletion (API, admin, account deletion, purge, shell), with the actor from
+  `AccessLogActorMiddleware` or `deleting_as()` and the owner kept. Read-only in
+  the Django admin.
+- **Retention**: `RESEARCH_RETENTION_DAYS` (unset = forever) and
+  `RESEARCH_ACCESS_LOG_RETENTION_DAYS` (730), applied by `purge_research`.
+- **Sign-in**: sessions expire 8 hours after their last save
+  (`SESSION_COOKIE_AGE`), optional TOTP 2FA with recovery codes at
+  `/accounts/2fa/` (account menu), admin login through allauth (signed-in
+  non-staff are sent to `/research/`), DRF session auth only.
+
+To deploy: install the new extra (`django-allauth[mfa]`, which pulls `qrcode`
+and `fido2`), `migrate` (our `0029` and `0030` plus allauth's `mfa` tables), and
+add a daily cron line running `manage.py purge_research` (or
+`makim django.purge-research`) once the firm has chosen its retention periods.
+
 ## Decisions for the owner
 
 1. **HUDOC licence.** Reproduction is free for private, information and
@@ -249,6 +280,33 @@ On the server, after the normal deploy:
     `*` or `?`), but users may still type them. Either support them in
     `lr_query.parsing` (a `query_string`/`wildcard` clause) or reject them in
     `/api/project/search/validate/`.
+22. **Retention and provider terms need the firm's decision**: how long to keep
+    research (`RESEARCH_RETENTION_DAYS`, unset today) and access logs (two years
+    by default; counsel should confirm against art. 4 para. 5 OPDo), and whether
+    the OpenAI agreement (retention, zero data retention, region) allows client
+    facts. Database backups keep purged research until they rotate out. Ask
+    counsel too whether art. 4 para. 5 OPDo requires keeping the access log
+    separately from the system that processes the data: today it sits in the
+    same PostgreSQL database as the research.
+23. **2FA is optional.** Forcing it needs a small middleware that sends
+    signed-in users without an authenticator to `/accounts/2fa/` (allauth has no
+    setting for it), switched on by a new env flag such as `MFA_REQUIRED`.
+24. **The default cache is per-process (`LocMemCache`)**, so allauth's login
+    rate limits and its "TOTP code already used" marker hold per gunicorn
+    worker, not globally. A Redis default cache would make them global.
+25. **Admin staff can read research questions.** The `LegalResearch` admin is
+    read-only and logs each opening as a `view`, but staff still see the
+    question and memo. Unregister it or restrict it to superusers if the firm
+    wants questions visible to their author only. Reads through the database or
+    a Django shell are not logged; deletions are, except in raw SQL.
+26. **The project workflow has no access log or retention**: RAG questions on
+    projects are typed by lawyers too, and `ProjectRAG` rows are kept forever.
+27. **Adopt ruff `G004` (no f-strings in logging calls) repo-wide** in one
+    mechanical commit once the parallel branches are merged (about 190 calls
+    today), so that log messages are templates and their values stay in the
+    arguments. Until then the Sentry hook replaces a message logged without
+    arguments by `[Filtered log message]` and its code location, so those calls
+    lose their text in Sentry; the local logs still get it in full.
 
 ## Frontend contract (still applies)
 

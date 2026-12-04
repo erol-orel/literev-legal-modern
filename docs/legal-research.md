@@ -432,6 +432,59 @@ decisions a retrieved decision relies on; the memo may mention them only as
 The memo is written in the language of the question. Sources in other languages
 are cited as they are; quotes stay in their original language.
 
+## Confidentiality
+
+Lawyers type client facts into the question, which falls under professional
+secrecy (art. 321 CP). What leaves the server, and what stays in it:
+
+- **The LLM provider gets the question.** Every stage sends the model the
+  question, the plan derived from it, and the retrieved statute and decision
+  texts; a follow-up also sends the earlier question and its short answer. The
+  provider is OpenAI (`RESEARCH_LLM_MODEL`) or, with `USE_HACTAR_LLM`, the
+  UNIGE-hosted Hactar gateway. Whether OpenAI keeps API data (retention, zero
+  data retention, region) depends on the firm's agreement with it; check that
+  agreement before using real client facts.
+- **The reranker gets the search queries.** With `RERANK_ENABLED`, the keyword
+  queries built from the question and the candidate passages go to the
+  reranker; with `RERANKER_PROVIDER=cohere` that is Cohere's API. The default
+  `local` provider keeps them on the server.
+- **Elasticsearch gets the search queries.** It runs inside the deployment;
+  keep its slow-query log off or treat it as holding client data.
+- **Nothing goes to Sentry; log lines carry no content.** Sentry gets errors
+  only, without request bodies, cookies, query strings, local variables, log
+  arguments, log messages formatted before the call (f-strings; Sentry gets
+  `[Filtered log message]` and the code location) or the messages of library
+  exceptions (`src/backend/config/sentry.py`). Log lines in the research and
+  RAG code record ids, sizes, statuses, stages and model names, never the
+  question, facts, prompts or model replies. The research engine's own
+  exceptions carry fixed messages, chained to the library error. Tracebacks
+  written to the local logs (container stdout) do include the library error
+  text, which for Elasticsearch can quote the query: they stay on the server,
+  but treat those logs as holding client data. Code that logs or raises must
+  keep it that way: user content goes neither in a log format string nor in
+  the message of an application exception. Vendor usage telemetry (ragas,
+  Chroma) is off.
+- **Who accessed what.** Every create, list, view and Word export (and
+  feedback and re-run) is written to `ResearchAccessLog`: who acted, whose research,
+  research id, action and time, never the question. Opening a research in the
+  Django admin is logged as a view too. Every deletion is logged, whatever its
+  path: the API, the admin, deleting the owner's account, the retention purge
+  or a shell. The log is readable in the Django admin only.
+  `LegalResearch.__str__` holds no question either, so the admin's own change
+  history does not copy it. Direct database access is not logged.
+- **How long it is kept.** `RESEARCH_RETENTION_DAYS` (unset: forever) and
+  `RESEARCH_ACCESS_LOG_RETENTION_DAYS` (default two years), applied by
+  `manage.py purge_research` from cron (see
+  [services/django.md](services/django.md#research-retention)). Database
+  backups keep deleted research until they rotate out.
+- **Sign-in.** Sessions expire `SESSION_COOKIE_AGE` (8 hours by default)
+  after their last save (sign-in, or a request that changes the session);
+  two-factor authentication (TOTP and recovery codes) is available to every
+  user at `/accounts/2fa/` and also guards the Django admin.
+
+Staff with access to the Django admin can read `LegalResearch` rows, questions
+included (read-only, each opening logged); keep that group small.
+
 ## Frontend
 
 - `/research` — composer with example questions, source and language filters,

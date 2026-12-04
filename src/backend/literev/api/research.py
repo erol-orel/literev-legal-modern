@@ -2,7 +2,9 @@
 
 Thin views: request validation and response shaping only; the logic lives in
 ``literev.libs.research``. A research is visible to its creator only: another
-user's research answers 404, exactly like a missing one.
+user's research answers 404, exactly like a missing one. Every successful
+access is recorded in the research access log: ``record_access`` here, and
+the ``pre_delete`` signal for deletions.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from literev.libs.research.access_log import deleting_as, record_access
 from literev.libs.research.case_law import CaseLawUnavailable, fetch_decision
 from literev.libs.research.report import build_research_docx, report_filename
 from literev.libs.research.service import (
@@ -35,7 +38,7 @@ from literev.libs.research.service import (
     research_options_payload,
     user_research,
 )
-from literev.models import LegalResearch
+from literev.models import LegalResearch, ResearchAccessLog
 
 _DOCX_CONTENT_TYPE = (
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -158,10 +161,13 @@ class ResearchListCreateAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
-        research = user_research(cast(User, request.user)).only(
+        user = cast(User, request.user)
+        research = user_research(user).only(
             "id", "question", "title", "status", "created_at", "parent_id"
         )
-        return Response(ResearchSummarySerializer(research, many=True).data)
+        data = ResearchSummarySerializer(research, many=True).data
+        record_access(user, None, ResearchAccessLog.ACTION_LIST)
+        return Response(data)
 
     def post(self, request: Request) -> Response:
         user = cast(User, request.user)
@@ -182,6 +188,7 @@ class ResearchListCreateAPIView(APIView):
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS
             )
+        record_access(user, research.pk, ResearchAccessLog.ACTION_CREATE)
         return Response(
             ResearchSerializer(research).data, status=status.HTTP_201_CREATED
         )
@@ -193,13 +200,20 @@ class ResearchDetailAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request, research_id: int) -> Response:
-        research = get_user_research(cast(User, request.user), research_id)
+        user = cast(User, request.user)
+        research = get_user_research(user, research_id)
         if research is None:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        record_access(user, research.pk, ResearchAccessLog.ACTION_VIEW)
         return Response(ResearchSerializer(research).data)
 
     def delete(self, request: Request, research_id: int) -> Response:
-        if not delete_user_research(cast(User, request.user), research_id):
+        user = cast(User, request.user)
+        # The deletion signal logs it; name the actor explicitly, as DRF's
+        # user is not the one the middleware saw for every authentication.
+        with deleting_as(user):
+            deleted = delete_user_research(user, research_id)
+        if not deleted:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -212,7 +226,8 @@ class ResearchReportDocxAPIView(APIView):
     def get(
         self, request: Request, research_id: int
     ) -> Response | HttpResponse:
-        research = get_user_research(cast(User, request.user), research_id)
+        user = cast(User, request.user)
+        research = get_user_research(user, research_id)
         if research is None:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         if research.status != LegalResearch.STATUS_COMPLETED or not isinstance(
@@ -230,6 +245,7 @@ class ResearchReportDocxAPIView(APIView):
         response = HttpResponse(content, content_type=_DOCX_CONTENT_TYPE)
         filename = report_filename(research.title or research.question)
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        record_access(user, research.pk, ResearchAccessLog.ACTION_EXPORT)
         return response
 
 
