@@ -10,7 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Research } from "@/api/research";
+import type { Research, ResearchSummary } from "@/api/research";
 import { App } from "@/app/app";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { __setAppContextForTests } from "@/lib/context";
@@ -24,6 +24,7 @@ import {
 import {
   FIXTURE_QUESTION,
   researchFixture,
+  researchPreviewFixture,
   researchSummariesFixture,
 } from "@/test/fixtures/research-memo";
 import { TestProviders } from "@/test/research-test-utils";
@@ -48,20 +49,46 @@ function renderApp(path: string) {
 
 const location = () => screen.getByTestId("location").textContent;
 
-/** A backend for the research endpoints: list, detail sequence, create. */
+/**
+ * A backend for the research endpoints: the paginated list (`pageSize` rows
+ * per page, `q` matched on title and question), detail sequence, create,
+ * rerun and feedback.
+ */
 function researchBackend(options: {
   details?: Research[];
   created?: Research;
+  summaries?: ResearchSummary[];
+  pageSize?: number;
 }): MockHandler {
   let detailCall = 0;
   const deleted = new Set<number>();
+  let feedback: unknown = {
+    rating: null,
+    comment: "",
+    not_relevant: [],
+    updated_at: null,
+  };
   return (url, init) => {
     const method = init?.method ?? "GET";
-    if (url === "/api/project/research/" && method === "GET") {
+    const [path, search = ""] = url.split("?");
+    if (path === "/api/project/research/" && method === "GET") {
+      const params = new URLSearchParams(search);
+      const page = Number(params.get("page") ?? 1);
+      const size = options.pageSize ?? 20;
+      const q = (params.get("q") ?? "").toLowerCase();
+      const rows = (options.summaries ?? researchSummariesFixture).filter(
+        (entry) =>
+          !deleted.has(entry.id) &&
+          `${entry.title} ${entry.question}`.toLowerCase().includes(q),
+      );
       return {
-        body: researchSummariesFixture.filter(
-          (entry) => !deleted.has(entry.id),
-        ),
+        body: {
+          count: rows.length,
+          next: page * size < rows.length ? `?page=${page + 1}` : null,
+          previous: null,
+          active: rows.filter((row) => row.status === "running").length,
+          results: rows.slice((page - 1) * size, page * size),
+        },
       };
     }
     const match = /^\/api\/project\/research\/(\d+)\/$/.exec(url);
@@ -71,6 +98,18 @@ function researchBackend(options: {
     }
     if (url === "/api/project/research/" && method === "POST") {
       return { status: 201, body: options.created };
+    }
+    if (/^\/api\/project\/research\/\d+\/rerun\/$/.test(url)) {
+      return { status: 201, body: options.created };
+    }
+    if (/^\/api\/project\/research\/\d+\/feedback\/$/.test(url)) {
+      if (method === "PUT") {
+        feedback = {
+          ...JSON.parse(String(init?.body)),
+          updated_at: "2026-12-04T10:00:00Z",
+        };
+      }
+      return { body: feedback };
     }
     if (/^\/api\/project\/research\/\d+\/$/.test(url) && method === "GET") {
       const details = options.details ?? [];
@@ -247,13 +286,152 @@ describe("research routes", () => {
     ).toHaveAttribute("href", expect.stringMatching(/^\/research\/\?q=/));
     await user.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(location()).toBe("/research/31/"));
-    const post = fetchCalls(fetch).indexOf("POST /api/project/research/");
-    expect(fetchBody(fetch, post)).toEqual({
-      question: FIXTURE_QUESTION,
-      sources: ["bundesgericht"],
-      languages: ["fr"],
-      parent: 12,
+    // The server runs it again with the stored question and options.
+    expect(fetchCalls(fetch)).toContain("POST /api/project/research/30/rerun/");
+  });
+
+  it("shows what the research found so far, the elapsed time and % in the tab", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-11-30T10:02:05Z"));
+    mockFetch(
+      researchBackend({
+        details: [
+          researchFixture({
+            status: "running",
+            stage: "reading",
+            progress: 62.4,
+            message: "Lecture des décisions (1/3)…",
+            result: null,
+            preview: researchPreviewFixture,
+          }),
+        ],
+      }),
+    );
+    renderApp("/research/12/");
+    const preview = await screen.findByRole("region", {
+      name: "Found so far",
     });
+    expect(screen.getByText("Elapsed 2:05")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.title).toBe(
+        "62% · Indemnisation pour 4,5 mois de détention provisoire · LiteRev Legal",
+      ),
+    );
+    expect(
+      within(preview).getByRole("region", { name: "Questions juridiques" }),
+    ).toHaveTextContent("Montant du tort moral");
+    const statutes = within(preview).getByRole("region", {
+      name: "Bases légales",
+    });
+    expect(statutes).toHaveTextContent("Art. 429 al. 1 CPP");
+    expect(statutes).toHaveTextContent("(keyword match)");
+    const decisions = within(preview).getByRole("region", {
+      name: /Jurisprudence/,
+    });
+    expect(decisions).toHaveTextContent(
+      "1 of 3 read · 87 found by the searches",
+    );
+    expect(decisions).toHaveTextContent("Waiting to be read");
+    expect(decisions).toHaveTextContent("Could not be read");
+    expect(decisions).toHaveTextContent("Extrait vérifié");
+    expect(
+      within(decisions).getByRole("link", { name: /Open at passage/ }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/decision\/bundesgericht\/FIXTURE_CH_BGer/),
+    );
+  });
+
+  it("updates a completed memo as a new research, after confirmation", async () => {
+    const user = userEvent.setup();
+    const fetch = mockFetch(
+      researchBackend({
+        details: [
+          researchFixture(),
+          researchFixture({ id: 50, status: "pending", result: null }),
+        ],
+        created: researchFixture({ id: 50, status: "pending", result: null }),
+      }),
+    );
+    renderApp("/research/12/");
+    await user.click(await screen.findByRole("button", { name: /Update/ }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Run this research again?",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Run again" }));
+    await waitFor(() => expect(location()).toBe("/research/50/"));
+    expect(fetchCalls(fetch).filter((call) => call.startsWith("POST"))).toEqual(
+      ["POST /api/project/research/12/rerun/"],
+    );
+  });
+
+  it("says why an update could not start", async () => {
+    const user = userEvent.setup();
+    mockFetch((url, init) =>
+      url.endsWith("/rerun/")
+        ? {
+            status: 429,
+            body: { detail: "You already have 3 research running." },
+          }
+        : researchBackend({ details: [researchFixture()] })(url, init),
+    );
+    renderApp("/research/12/");
+    await user.click(await screen.findByRole("button", { name: /Update/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Run again" }));
+    expect(
+      await within(dialog).findByText(/already have 3 research running/),
+    ).toBeInTheDocument();
+    expect(location()).toBe("/research/12/");
+  });
+
+  it("records the lawyer's feedback and decisions marked not relevant", async () => {
+    const user = userEvent.setup();
+    const fetch = mockFetch(researchBackend({ details: [researchFixture()] }));
+    renderApp("/research/12/");
+    await user.click(await screen.findByRole("button", { name: /^Useful/ }));
+    await waitFor(() =>
+      expect(fetchCalls(fetch)).toContain(
+        "PUT /api/project/research/12/feedback/",
+      ),
+    );
+    const s2 = document.getElementById("memo-ref-S2") as HTMLElement;
+    await user.click(within(s2).getByRole("button", { name: /Not relevant/ }));
+    await waitFor(() =>
+      expect(
+        within(s2).getByRole("button", { name: /Not relevant/ }),
+      ).toHaveAttribute("aria-pressed", "true"),
+    );
+    await waitFor(() =>
+      expect(
+        fetchCalls(fetch).filter((call) => call.startsWith("PUT")),
+      ).toHaveLength(2),
+    );
+    const puts = fetchCalls(fetch)
+      .map((call, index) => [call, index] as const)
+      .filter(([call]) => call.startsWith("PUT"))
+      .map(([, index]) => fetchBody(fetch, index));
+    expect(puts).toEqual([
+      { rating: 1, comment: "", not_relevant: [] },
+      { rating: 1, comment: "", not_relevant: ["S2"] },
+    ]);
+    expect(screen.getByRole("button", { name: /^Useful/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(screen.getByRole("button", { name: /Add a comment/ }));
+    await user.type(
+      screen.getByLabelText("Comment for the LiteRev team"),
+      "Il manque l'ATF 146 IV 231.",
+    );
+    await user.click(screen.getByRole("button", { name: "Save comment" }));
+    expect(
+      await screen.findByText("Il manque l'ATF 146 IV 231."),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(/1 decision marked as not relevant/),
+    ).toBeInTheDocument();
   });
 
   it("creates a follow-up from a suggested question", async () => {
@@ -289,6 +467,54 @@ describe("research routes", () => {
       question: "Quels intérêts courent sur l'indemnité pour tort moral ?",
       parent: 12,
     });
+  });
+
+  it("pages and filters the history on the server", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const summaries: ResearchSummary[] = Array.from(
+      { length: 25 },
+      (_, index) => ({
+        id: 100 - index,
+        question: `Question numéro ${index + 1} sur la détention`,
+        title: index === 3 ? "Délai de congé" : "",
+        status: "completed",
+        created_at: "2026-11-30T10:00:00Z",
+        parent: null,
+      }),
+    );
+    const fetch = mockFetch(researchBackend({ summaries, pageSize: 20 }));
+    renderApp("/research/");
+    const more = await screen.findByRole("button", {
+      name: "Show more (5 older)",
+    });
+    const list = screen
+      .getByRole("link", {
+        name: "Question numéro 1 sur la détention",
+      })
+      .closest("ul") as HTMLElement;
+    expect(within(list).getAllByRole("listitem")).toHaveLength(20);
+    await user.click(more);
+    await waitFor(() =>
+      expect(within(list).getAllByRole("listitem")).toHaveLength(25),
+    );
+    expect(
+      screen.queryByRole("button", { name: /Show more/ }),
+    ).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Filter research history"), "délai");
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(
+      await screen.findByRole("link", { name: "Délai de congé" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("link", { name: /Question numéro|Délai/ }),
+      ).toHaveLength(1),
+    );
+    expect(fetchCalls(fetch)).toContain(
+      "GET /api/project/research/?page=1&page_size=20&q=d%C3%A9lai",
+    );
   });
 
   it("explains when a research does not exist", async () => {

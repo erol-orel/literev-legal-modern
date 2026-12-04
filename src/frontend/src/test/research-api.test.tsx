@@ -9,21 +9,31 @@ import {
   decisionPath,
   deleteResearch,
   fetchDecision,
+  fetchFeedback,
   fetchResearch,
   fetchResearchList,
   fetchStatute,
   normalizeDecision,
+  normalizeFeedback,
   normalizeMemo,
+  normalizePreview,
   normalizeResearch,
   parseDecisionPath,
+  RESEARCH_LIST_POLL_INTERVAL_MS,
   RESEARCH_POLL_INTERVAL_MS,
+  researchKeys,
   researchReportUrl,
+  rerunResearch,
   retryDelay,
+  saveFeedback,
   stageIndex,
   stageStates,
   TRANSIENT_RETRIES,
   useCreateResearch,
   useResearch,
+  useResearchList,
+  useSaveFeedback,
+  type ResearchFeedback,
 } from "@/api/research";
 import { __setAppContextForTests, getAppContext } from "@/lib/context";
 import { assignLocation } from "@/lib/navigation";
@@ -31,6 +41,7 @@ import { fetchBody, fetchCalls, mockFetch } from "@/test/mock-fetch";
 import {
   researchFixture,
   researchMemoFixture,
+  researchPreviewFixture,
   researchSummariesFixture,
 } from "@/test/fixtures/research-memo";
 
@@ -114,6 +125,107 @@ describe("research API types", () => {
       year: null,
     });
     expect(partial.amounts.items[0].days).toBeNull();
+  });
+
+  it("keeps the reader's assessment only when the memo records it", () => {
+    const memo = normalizeMemo({
+      case_law: [
+        { id: "S1" },
+        {
+          id: "S2",
+          stance: "hostile",
+          relevance_level: "none",
+          issues: "I1",
+          leading: "true",
+          former_law: 1,
+        },
+        {
+          id: "S3",
+          stance: "adverse",
+          relevance_level: "low",
+          issues: ["I2", ""],
+          leading: true,
+          former_law: true,
+        },
+      ],
+    });
+    // Older memos and unusable values: no claim about the decision.
+    for (const decision of memo.case_law.slice(0, 2)) {
+      expect(decision).toMatchObject({
+        stance: null,
+        relevance_level: null,
+        issues: [],
+        leading: false,
+        former_law: false,
+      });
+    }
+    expect(memo.case_law[2]).toMatchObject({
+      stance: "adverse",
+      relevance_level: "low",
+      issues: ["I2"],
+      leading: true,
+      former_law: true,
+    });
+  });
+
+  it("normalizes the partial results of a running research", () => {
+    expect(normalizePreview(null)).toBeNull();
+    expect(normalizePreview([])).toBeNull();
+    expect(normalizePreview(researchPreviewFixture)).toEqual({
+      ...researchPreviewFixture,
+      decisions: researchPreviewFixture.decisions.map((decision) => ({
+        ...decision,
+        decision_date: decision.decision_date || null,
+      })),
+    });
+
+    const early = normalizePreview({
+      language: "fr",
+      issues: [{ id: "I1", question: "Droit à une indemnité" }, {}],
+      statutes: [{ label: "Art. 429 CPP", url: "javascript:alert(1)" }],
+      decisions: [{ id: "S9", status: "reading", url: "https://x.test/d" }],
+    });
+    expect(early).toMatchObject({
+      issues: [{ id: "I1", question: "Droit à une indemnité" }],
+      missing_facts: [],
+      statutes: [{ label: "Art. 429 CPP", url: "", from_plan: true }],
+      // Not yet searched: the count stays unknown, never 0.
+      decisions_found: null,
+    });
+    // Preview decisions carry no memo id and only known statuses.
+    expect(early?.decisions[0]).toMatchObject({
+      id: "",
+      status: "pending",
+      url: "https://x.test/d",
+    });
+    expect(
+      normalizeResearch({ status: "running", preview: researchPreviewFixture })
+        .preview?.decisions_found,
+    ).toBe(87);
+    expect(normalizeResearch({ status: "completed" }).preview).toBeNull();
+  });
+
+  it("normalizes feedback, keeping only valid ratings", () => {
+    expect(normalizeFeedback(null)).toEqual({
+      rating: null,
+      comment: "",
+      not_relevant: [],
+      updated_at: null,
+    });
+    expect(
+      normalizeFeedback({
+        rating: 2,
+        comment: "Il manque l'ATF 146 IV 231.",
+        not_relevant: ["S3", "S3", ""],
+        updated_at: "2026-12-04T10:00:00Z",
+      }),
+    ).toEqual({
+      rating: null,
+      comment: "Il manque l'ATF 146 IV 231.",
+      not_relevant: ["S3"],
+      updated_at: "2026-12-04T10:00:00Z",
+    });
+    expect(normalizeFeedback({ rating: -1 }).rating).toBe(-1);
   });
 
   it("fills every missing memo field with a safe default", () => {
@@ -346,13 +458,74 @@ describe("research API requests", () => {
     expect(headers).toHaveProperty("X-CSRFToken");
   });
 
-  it("lists research from a bare list or a paginated envelope", async () => {
-    mockFetch(() => ({ body: researchSummariesFixture }));
-    expect(await fetchResearchList(apiUrls())).toHaveLength(2);
-    mockFetch(() => ({
-      body: { count: 2, results: researchSummariesFixture },
+  it("lists research one server page at a time, filtered on the server", async () => {
+    const fetch = mockFetch(() => ({
+      body: {
+        count: 42,
+        next: "http://testserver/api/project/research/?page=3",
+        previous: "http://testserver/api/project/research/?page=1",
+        active: 1,
+        results: researchSummariesFixture,
+      },
     }));
-    expect(await fetchResearchList(apiUrls())).toHaveLength(2);
+    const page = await fetchResearchList(apiUrls(), {
+      page: 2,
+      q: "détention",
+    });
+    expect(fetchCalls(fetch)).toEqual([
+      "GET /api/project/research/?page=2&page_size=20&q=d%C3%A9tention",
+    ]);
+    expect(page).toEqual({
+      count: 42,
+      hasNext: true,
+      active: 1,
+      results: researchSummariesFixture,
+    });
+
+    // A server that does not paginate: one page, active counted here.
+    mockFetch(() => ({ body: researchSummariesFixture }));
+    expect(await fetchResearchList(apiUrls())).toEqual({
+      count: 2,
+      hasNext: false,
+      active: 1,
+      results: researchSummariesFixture,
+    });
+  });
+
+  it("runs a research again and reads and replaces its feedback", async () => {
+    const feedback: ResearchFeedback = {
+      rating: 1,
+      comment: "Utile",
+      not_relevant: ["S2"],
+      updated_at: "2026-12-04T10:00:00Z",
+    };
+    const fetch = mockFetch((url, init) =>
+      url.endsWith("/rerun/")
+        ? { status: 201, body: researchFixture({ id: 13, status: "pending" }) }
+        : { body: init?.method === "PUT" ? feedback : {} },
+    );
+    expect((await rerunResearch(apiUrls(), 12)).id).toBe(13);
+    expect(await fetchFeedback(apiUrls(), 12)).toMatchObject({
+      rating: null,
+      not_relevant: [],
+    });
+    expect(
+      await saveFeedback(apiUrls(), 12, {
+        rating: 1,
+        comment: "Utile",
+        not_relevant: ["S2"],
+      }),
+    ).toEqual(feedback);
+    expect(fetchCalls(fetch)).toEqual([
+      "POST /api/project/research/12/rerun/",
+      "GET /api/project/research/12/feedback/",
+      "PUT /api/project/research/12/feedback/",
+    ]);
+    expect(fetchBody(fetch, 2)).toEqual({
+      rating: 1,
+      comment: "Utile",
+      not_relevant: ["S2"],
+    });
   });
 
   it("builds decision, statute and report URLs, one path segment per key", async () => {
@@ -506,6 +679,68 @@ describe("research hooks", () => {
     });
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(2));
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("polls the history only while the server reports an active research", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let active = 1;
+    const fetch = mockFetch(() => ({
+      body: { count: 2, next: null, active, results: researchSummariesFixture },
+    }));
+    const { result } = renderHook(() => useResearchList(" bail "), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(fetchCalls(fetch)[0]).toBe(
+      "GET /api/project/research/?page=1&page_size=20&q=bail",
+    );
+    expect(result.current.hasNextPage).toBe(false);
+
+    active = 0;
+    await act(() =>
+      vi.advanceTimersByTimeAsync(RESEARCH_LIST_POLL_INTERVAL_MS + 10),
+    );
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await act(() =>
+      vi.advanceTimersByTimeAsync(RESEARCH_LIST_POLL_INTERVAL_MS * 3),
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a feedback change at once and keeps the server's answer", async () => {
+    let resolveSave: (() => void) | undefined;
+    mockFetch(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      await new Promise<void>((resolve) => {
+        resolveSave = resolve;
+      });
+      return { body: { ...body, updated_at: "2026-12-04T10:00:00Z" } };
+    });
+    client.setQueryData(researchKeys.feedback(12), {
+      rating: null,
+      comment: "",
+      not_relevant: [],
+      updated_at: null,
+    });
+    const { result } = renderHook(() => useSaveFeedback(12), { wrapper });
+    act(() => {
+      result.current.mutate({ rating: -1, comment: "", not_relevant: ["S2"] });
+    });
+    await waitFor(() =>
+      expect(client.getQueryData(researchKeys.feedback(12))).toMatchObject({
+        rating: -1,
+        not_relevant: ["S2"],
+        updated_at: null,
+      }),
+    );
+    await waitFor(() => expect(resolveSave).toBeDefined());
+    act(() => resolveSave?.());
+    await waitFor(() =>
+      expect(client.getQueryData(researchKeys.feedback(12))).toMatchObject({
+        rating: -1,
+        updated_at: "2026-12-04T10:00:00Z",
+      }),
+    );
   });
 
   it("does not fetch without a valid id", () => {

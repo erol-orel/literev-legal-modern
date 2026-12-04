@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import type { ResearchMemo } from "@/api/research";
+import { memoLabels, type MemoLabels } from "@/lib/research-labels";
 import { buildCitationIndex, type CitationTarget } from "@/lib/research-memo";
 import { scrollToElement } from "@/lib/scroll";
 
@@ -27,6 +28,8 @@ export function citationElementId(id: string): string {
 
 interface MemoCitations {
   index: Map<string, CitationTarget>;
+  /** Labels in the memo's language (for the citation previews). */
+  labels: MemoLabels;
   highlightedId: string | null;
   /** Jump to the cited item; `origin` is where to come back to. */
   focusCitation: (id: string, origin?: HTMLElement | null) => void;
@@ -34,6 +37,7 @@ interface MemoCitations {
 
 const EMPTY: MemoCitations = {
   index: new Map(),
+  labels: memoLabels(null),
   highlightedId: null,
   focusCitation: () => undefined,
 };
@@ -102,8 +106,13 @@ export function MemoCitationsProvider({
   };
 
   const value = useMemo(
-    () => ({ index, highlightedId, focusCitation }),
-    [index, highlightedId, focusCitation],
+    () => ({
+      index,
+      labels: memoLabels(memo.language),
+      highlightedId,
+      focusCitation,
+    }),
+    [index, memo.language, highlightedId, focusCitation],
   );
 
   return (

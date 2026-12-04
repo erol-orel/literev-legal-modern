@@ -1,15 +1,17 @@
 import type {
   CourtLevel,
+  DecisionStance,
   MemoCaseLaw,
   MemoDraft,
   MemoVerification,
   ResearchMemo,
 } from "@/api/research";
-import { ECHR_CREDIT, ECHR_SOURCE } from "@/api/research";
+import { decisionPath, ECHR_CREDIT, ECHR_SOURCE } from "@/api/research";
 import { markdownToText } from "@/lib/markdown";
 import {
   formatAmount,
   formatMemoDate,
+  issueNumbersLabel,
   memoLabels,
   type MemoLabels,
 } from "@/lib/research-labels";
@@ -41,8 +43,47 @@ export interface CitationTarget {
   kind: "statute" | "decision";
   /** Short label: `Art. 429 al. 1 let. c CPP`, `6B_1234/2020`. */
   label: string;
-  /** Tooltip text: label plus heading, or court and date. */
+  /** Accessible name: label plus heading, or court and date. */
   detail: string;
+  /** Preview text: the decision's holding, or the article's text. */
+  excerpt: string;
+  /** A passage the verifier found in the decision ("" when none was). */
+  quote: string;
+  /** Where that passage is (`consid. 2.3`). */
+  pinpoint: string;
+  /** In-app viewer of the decision at that passage; "" for a statute. */
+  passagePath: string;
+  /** The Fedlex article, or the decision's original. */
+  url: string;
+  stance: DecisionStance | null;
+}
+
+/** Preview excerpts stop after about this many characters. */
+export const EXCERPT_MAX_CHARS = 300;
+
+/** `text` cut at a word boundary near `max` characters, with an ellipsis. */
+export function shorten(text: string, max = EXCERPT_MAX_CHARS): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * The passage that supports a decision, verified only: the main quote, else
+ * the first verified quote of its points.
+ */
+export function verifiedPassage(
+  decision: MemoCaseLaw,
+): { quote: string; pinpoint: string } | null {
+  if (decision.quote && decision.quote_verified) {
+    return { quote: decision.quote, pinpoint: decision.pinpoint };
+  }
+  const point = decision.points.find((p) => p.quote && p.quote_verified);
+  return point
+    ? { quote: point.quote, pinpoint: point.pinpoint || decision.pinpoint }
+    : null;
 }
 
 /** Index every statute and decision the memo cites by its id. */
@@ -60,6 +101,12 @@ export function buildCitationIndex(
       kind: "statute",
       label,
       detail: basis.heading ? `${label} — ${basis.heading}` : label,
+      excerpt: shorten(basis.text || markdownToText(basis.relevance)),
+      quote: "",
+      pinpoint: "",
+      passagePath: "",
+      url: basis.url,
+      stance: null,
     });
   }
   for (const decision of memo.case_law) {
@@ -71,14 +118,51 @@ export function buildCitationIndex(
     ]
       .filter(Boolean)
       .join(", ");
+    const passage = verifiedPassage(decision);
+    const canOpen = Boolean(decision.source && decision.record_key);
     index.set(decision.id, {
       id: decision.id,
       kind: "decision",
       label,
       detail: meta && meta !== label ? `${label} — ${meta}` : label,
+      excerpt: shorten(markdownToText(decision.holding)),
+      quote: passage?.quote ?? "",
+      pinpoint: passage?.pinpoint ?? decision.pinpoint,
+      passagePath: canOpen
+        ? decisionPath(decision.source, decision.record_key, passage?.quote)
+        : "",
+      url: decision.url,
+      stance: decision.stance,
     });
   }
   return index;
+}
+
+/** Issue id (`I2`) → its number in the memo, as the issue cards show it. */
+export function issueNumberMap(memo: ResearchMemo): Map<string, number> {
+  const numbers = new Map<string, number>();
+  memo.issues.forEach((issue, position) => {
+    if (issue.id && !numbers.has(issue.id)) numbers.set(issue.id, position + 1);
+  });
+  return numbers;
+}
+
+/**
+ * The reader's assessment of a decision as short labels, in the memo
+ * language: stance, the issues it addresses, leading case, former law.
+ * Empty for memos written before the assessment was recorded.
+ */
+export function assessmentLabels(
+  decision: Pick<MemoCaseLaw, "stance" | "issues" | "leading" | "former_law">,
+  labels: MemoLabels,
+  issueNumbers: ReadonlyMap<string, number>,
+): string[] {
+  return [
+    decision.stance ? labels.stances[decision.stance] : "",
+    issueNumbersLabel(decision.issues, issueNumbers, labels),
+    decision.leading ? labels.leading : "",
+    decision.former_law ? labels.formerLaw : "",
+  ].filter(Boolean);
 }
 
 /** Court levels in reading order. */
@@ -144,6 +228,7 @@ export function draftToText(
 export function memoToText(memo: ResearchMemo, question: string): string {
   const labels = memoLabels(memo.language);
   const index = buildCitationIndex(memo);
+  const issueNumbers = issueNumberMap(memo);
   const c = labels.colon;
   const md = (source: string) =>
     markdownToText(source, (id) => index.get(id)?.label ?? null);
@@ -358,9 +443,12 @@ export function memoToText(memo: ResearchMemo, question: string): string {
       .map(({ level, decisions }) =>
         [
           labels.levels[level],
-          ...decisions.map((decision) =>
-            lines(
+          ...decisions.map((decision) => {
+            const assessment = assessmentLabels(decision, labels, issueNumbers);
+            return lines(
               decisionReference(decision, labels),
+              assessment.length > 0 &&
+                `${labels.assessment}${c}${assessment.join(" · ")}`,
               decision.holding &&
                 `${labels.holding}${c}${md(decision.holding)}`,
               decision.relevance &&
@@ -393,8 +481,8 @@ export function memoToText(memo: ResearchMemo, question: string): string {
                   .join("; ")}`,
               decision.url,
               decision.source === ECHR_SOURCE && ECHR_CREDIT,
-            ),
-          ),
+            );
+          }),
         ].join("\n\n"),
       )
       .join("\n\n"),

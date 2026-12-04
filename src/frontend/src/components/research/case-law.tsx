@@ -16,21 +16,40 @@ import {
   ECHR_CREDIT,
   ECHR_SOURCE,
   HUDOC_URL,
+  type DecisionStance,
   type MemoCaseLaw,
   type ResearchMemo,
 } from "@/api/research";
+import { CitationChip } from "@/components/research/citation-chip";
 import { Markdown } from "@/components/research/markdown";
+import { NotRelevantToggle } from "@/components/research/memo-feedback";
 import { FieldLabel, MemoSection } from "@/components/research/memo-section";
-import { Badge } from "@/components/ui/badge";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCitationTarget } from "@/hooks/use-memo-citations";
 import { useToast } from "@/hooks/use-toast";
 import {
   formatAmount,
   formatMemoDate,
+  issueNumbersLabel,
   type MemoLabels,
 } from "@/lib/research-labels";
-import { decisionReference, groupCaseLaw } from "@/lib/research-memo";
+import {
+  assessmentLabels,
+  decisionReference,
+  groupCaseLaw,
+  issueNumberMap,
+} from "@/lib/research-memo";
+
+/** Stance in words first; the colour only repeats it. */
+const STANCE_VARIANT: Record<DecisionStance, BadgeProps["variant"]> = {
+  favourable: "success",
+  adverse: "warning",
+  mixed: "secondary",
+  neutral: "muted",
+};
+
+const OPEN_AT_PASSAGE = "Open at passage";
 
 function CopyReferenceButton({
   decision,
@@ -67,17 +86,22 @@ function CopyReferenceButton({
   );
 }
 
-/** A verbatim excerpt with whether the verifier found it in the decision. */
+/**
+ * A verbatim excerpt with whether the verifier found it in the decision;
+ * `passagePath` adds a link to read it in the decision (verified ones only).
+ */
 function Quote({
   text,
   verified,
   language,
   labels,
+  passagePath,
 }: {
   text: string;
   verified: boolean;
   language: string;
   labels: MemoLabels;
+  passagePath?: string;
 }) {
   return (
     <figure className="space-y-1.5">
@@ -99,17 +123,152 @@ function Quote({
             {labels.quoteUnverified}
           </span>
         )}
+        {verified && passagePath && (
+          <Link
+            to={passagePath}
+            state={DECISION_LINK_STATE}
+            className="inline-flex items-center gap-1 font-medium text-primary hover:underline print:hidden"
+          >
+            <FileText className="size-3.5" aria-hidden />
+            {OPEN_AT_PASSAGE}
+          </Link>
+        )}
       </figcaption>
     </figure>
+  );
+}
+
+/**
+ * The reader's assessment as badges: stance, leading case, former law and
+ * the memo issues the decision addresses. Nothing for older memos.
+ */
+function AssessmentBadges({
+  decision,
+  labels,
+  issueNumbers,
+}: {
+  decision: MemoCaseLaw;
+  labels: MemoLabels;
+  issueNumbers: ReadonlyMap<string, number>;
+}) {
+  const issues = issueNumbersLabel(decision.issues, issueNumbers, labels);
+  if (!decision.stance && !issues && !decision.leading && !decision.former_law)
+    return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+        {labels.assessment}
+        <span className="sr-only">{labels.colon}</span>
+      </span>
+      {decision.stance && (
+        <Badge variant={STANCE_VARIANT[decision.stance]}>
+          {labels.stances[decision.stance]}
+        </Badge>
+      )}
+      {decision.leading && <Badge variant="default">{labels.leading}</Badge>}
+      {decision.former_law && (
+        <Badge variant="warning">{labels.formerLaw}</Badge>
+      )}
+      {issues && <Badge variant="outline">{issues}</Badge>}
+    </div>
+  );
+}
+
+/**
+ * One line per decision, in the order of the cards: what a litigator scans
+ * first (which decisions help, which the other side will cite).
+ */
+function CaseLawOverview({
+  decisions,
+  labels,
+  issueNumbers,
+}: {
+  decisions: MemoCaseLaw[];
+  labels: MemoLabels;
+  issueNumbers: ReadonlyMap<string, number>;
+}) {
+  return (
+    <details open className="group rounded-lg border print:hidden">
+      <summary className="cursor-pointer select-none px-4 py-2.5 text-sm font-semibold text-foreground">
+        {labels.caseLawOverview}
+      </summary>
+      <div className="overflow-x-auto border-t">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-muted/40 text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-3 py-2 font-medium">
+                <span className="sr-only">{labels.sources}</span>
+              </th>
+              <th scope="col" className="px-3 py-2 font-medium">
+                {labels.columnDecision}
+              </th>
+              <th scope="col" className="px-3 py-2 font-medium">
+                {labels.columnCourt}
+              </th>
+              <th scope="col" className="px-3 py-2 font-medium">
+                {labels.columnDate}
+              </th>
+              <th scope="col" className="px-3 py-2 font-medium">
+                {labels.assessment}
+              </th>
+              <th scope="col" className="px-3 py-2 font-medium">
+                {labels.issueRef.other}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {decisions.map((decision, index) => (
+              <tr key={decision.id || index} className="align-top">
+                <td className="px-3 py-2">
+                  {decision.id && <CitationChip id={decision.id} />}
+                </td>
+                <td className="px-3 py-2 font-medium text-foreground">
+                  {decision.citation || decision.record_key}
+                </td>
+                <td className="px-3 py-2 text-muted-foreground">
+                  {[
+                    decision.court,
+                    decision.canton && decision.canton !== "CH"
+                      ? decision.canton
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">
+                  {formatMemoDate(decision.decision_date, labels)}
+                </td>
+                <td className="px-3 py-2 text-foreground">
+                  {assessmentLabels(
+                    { ...decision, issues: [] },
+                    labels,
+                    issueNumbers,
+                  ).join(" · ")}
+                </td>
+                <td className="px-3 py-2 tabular-nums text-muted-foreground">
+                  {decision.issues
+                    .map((id) => issueNumbers.get(id))
+                    .filter((n): n is number => n !== undefined)
+                    .sort((a, b) => a - b)
+                    .join(", ")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }
 
 function DecisionCard({
   decision,
   labels,
+  issueNumbers,
 }: {
   decision: MemoCaseLaw;
   labels: MemoLabels;
+  issueNumbers: ReadonlyMap<string, number>;
 }) {
   const target = useCitationTarget(decision.id);
   const date = formatMemoDate(decision.decision_date, labels);
@@ -144,6 +303,11 @@ function DecisionCard({
             .filter(Boolean)
             .join(" · ")}
         </p>
+        <AssessmentBadges
+          decision={decision}
+          labels={labels}
+          issueNumbers={issueNumbers}
+        />
       </header>
 
       {decision.holding && (
@@ -195,6 +359,15 @@ function DecisionCard({
                     verified={point.quote_verified}
                     language={decision.language}
                     labels={labels}
+                    passagePath={
+                      canOpen
+                        ? decisionPath(
+                            decision.source,
+                            decision.record_key,
+                            point.quote,
+                          )
+                        : undefined
+                    }
                   />
                 )}
               </li>
@@ -284,6 +457,7 @@ function DecisionCard({
           </Button>
         )}
         <CopyReferenceButton decision={decision} labels={labels} />
+        <NotRelevantToggle decisionId={decision.id} />
       </div>
       {decision.url && (
         <p className="hidden break-all text-xs text-muted-foreground print:block">
@@ -319,6 +493,8 @@ export function CaseLawSection({
   labels: MemoLabels;
 }) {
   const groups = groupCaseLaw(memo.case_law);
+  const issueNumbers = issueNumberMap(memo);
+  const ordered = groups.flatMap((group) => group.decisions);
   return (
     <MemoSection
       id="memo-case-law"
@@ -330,6 +506,13 @@ export function CaseLawSection({
         <p className="text-sm text-muted-foreground">{labels.noCaseLaw}</p>
       ) : (
         <div className="space-y-6">
+          {ordered.length > 1 && (
+            <CaseLawOverview
+              decisions={ordered}
+              labels={labels}
+              issueNumbers={issueNumbers}
+            />
+          )}
           {groups.map(({ level, decisions }) => (
             <section
               key={level}
@@ -350,6 +533,7 @@ export function CaseLawSection({
                   key={decision.id || `${level}-${index}`}
                   decision={decision}
                   labels={labels}
+                  issueNumbers={issueNumbers}
                 />
               ))}
             </section>

@@ -16,6 +16,7 @@ import type {
   Decision,
   Research,
   ResearchMemo,
+  ResearchPreview,
   ResearchSummary,
 } from "@/api/research";
 
@@ -259,6 +260,11 @@ export const researchMemoFixture: ResearchMemo = {
           basis: "art. 429 al. 1 let. c CPP",
         },
       ],
+      stance: "favourable",
+      relevance_level: "high",
+      issues: ["I2", "I1"],
+      leading: true,
+      former_law: false,
     },
     {
       id: "S2",
@@ -289,6 +295,11 @@ export const researchMemoFixture: ResearchMemo = {
           basis: "art. 429 al. 1 let. c CPP",
         },
       ],
+      stance: "adverse",
+      relevance_level: "medium",
+      issues: ["I2"],
+      leading: false,
+      former_law: true,
     },
     {
       id: "S3",
@@ -320,6 +331,11 @@ export const researchMemoFixture: ResearchMemo = {
           basis: "art. 41 CEDH",
         },
       ],
+      stance: null,
+      relevance_level: null,
+      issues: [],
+      leading: false,
+      former_law: false,
     },
     {
       id: "S4",
@@ -341,6 +357,11 @@ export const researchMemoFixture: ResearchMemo = {
       points: [],
       cited: [],
       amounts: [],
+      stance: null,
+      relevance_level: null,
+      issues: [],
+      leading: false,
+      former_law: false,
     },
   ],
   amounts: {
@@ -538,10 +559,67 @@ export function researchFixture(overrides: Partial<Research> = {}): Research {
     options: { sources: [], languages: [] },
     created_at: "2026-11-30T10:00:00Z",
     updated_at: "2026-11-30T10:03:00Z",
+    preview: null,
     result: researchMemoFixture,
     ...overrides,
   };
 }
+
+/** Partial results of a running research, as the server sends them. */
+export const researchPreviewFixture: ResearchPreview = {
+  language: "fr",
+  title: researchMemoFixture.title,
+  facts: "Détention provisoire de 137 jours.",
+  missing_facts: ["Issue de la procédure pénale"],
+  scenarios: [{ id: "A", condition: "Acquittement ou classement" }],
+  issues: [
+    { id: "I1", question: "Droit à une indemnité pour la détention subie" },
+    { id: "I2", question: "Montant du tort moral" },
+  ],
+  statutes: [
+    {
+      id: "L1",
+      label: "Art. 429 al. 1 CPP",
+      act: "CPP",
+      article: "429",
+      heading: "Prétentions",
+      url: "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_429",
+      from_plan: true,
+    },
+    {
+      id: "L2",
+      label: "Art. 431 CPP",
+      act: "CPP",
+      article: "431",
+      heading: "Mesures de contrainte illicites",
+      url: "",
+      from_plan: false,
+    },
+  ],
+  decisions_found: 87,
+  decisions: [
+    {
+      ...researchMemoFixture.case_law[0],
+      id: "",
+      status: "read",
+    },
+    {
+      ...researchMemoFixture.case_law[1],
+      id: "",
+      holding: "",
+      quote: "",
+      quote_verified: false,
+      stance: null,
+      relevance_level: null,
+      status: "pending",
+    },
+    {
+      ...researchMemoFixture.case_law[3],
+      id: "",
+      status: "failed",
+    },
+  ],
+};
 
 export const researchSummariesFixture: ResearchSummary[] = [
   {

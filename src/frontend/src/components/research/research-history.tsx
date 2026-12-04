@@ -5,7 +5,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -20,13 +20,27 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/errors";
-import { foldQuery } from "@/lib/text-search";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { formatDate } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
-const PAGE_SIZE = 12;
+/** The filter box appears once the history is longer than this. */
+const FILTER_FROM = 5;
+
+/** Typing pauses this long before the server is asked to filter. */
+const FILTER_DEBOUNCE_MS = 300;
+
+/** `value`, once it has stopped changing for `delayMs`. */
+function useDebounced<T>(value: T, delayMs: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return settled;
+}
 
 /** Re-render every minute so relative dates ("5 minutes ago") stay true. */
 function useNow(intervalMs = 60_000): number {
@@ -97,29 +111,26 @@ function HistoryRow({
 
 /**
  * The lawyer's previous research, newest first: status, relative date and
- * delete (with confirmation). Refreshes itself while any entry is running.
+ * delete (with confirmation). The server pages and filters the list (title
+ * or question, ignoring case and accents); it refreshes itself only while
+ * one of the user's research is pending or running.
  */
 export function ResearchHistory() {
-  const list = useResearchList();
-  const remove = useDeleteResearch();
-  const { toast } = useToast();
   const now = useNow();
   const [filter, setFilter] = useState("");
-  const [visible, setVisible] = useState(PAGE_SIZE);
+  const query = useDebounced(filter.trim(), FILTER_DEBOUNCE_MS);
+  const list = useResearchList(query);
+  const remove = useDeleteResearch();
+  const { toast } = useToast();
   const [pendingDelete, setPendingDelete] = useState<ResearchSummary | null>(
     null,
   );
 
-  const entries = useMemo(() => {
-    const rows = list.data ?? [];
-    const needle = foldQuery(filter);
-    if (!needle) return rows;
-    return rows.filter((row) =>
-      foldQuery(`${row.title} ${row.question}`).includes(needle),
-    );
-  }, [list.data, filter]);
-
-  const total = list.data?.length ?? 0;
+  const entries = list.data?.pages.flatMap((page) => page.results) ?? [];
+  const total = list.data?.pages[0]?.count ?? 0;
+  // Shown rows may be the previous filter's while the new one loads.
+  const filtering = list.isPlaceholderData;
+  const remaining = Math.max(total - entries.length, 0);
 
   return (
     <Card>
@@ -128,7 +139,7 @@ export function ResearchHistory() {
           <History className="size-4 text-muted-foreground" aria-hidden />
           Recent research
         </CardTitle>
-        {total > 5 && (
+        {(filter !== "" || query !== "" || total > FILTER_FROM) && (
           <div className="relative w-full sm:w-64">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -137,10 +148,7 @@ export function ResearchHistory() {
             <Input
               type="search"
               value={filter}
-              onChange={(event) => {
-                setFilter(event.target.value);
-                setVisible(PAGE_SIZE);
-              }}
+              onChange={(event) => setFilter(event.target.value)}
               placeholder="Filter by question or title"
               aria-label="Filter research history"
               className="pl-8"
@@ -177,18 +185,21 @@ export function ResearchHistory() {
               </Button>
             </AlertDescription>
           </Alert>
-        ) : total === 0 ? (
+        ) : entries.length === 0 && query ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            Your research will be listed here. Ask your first question above.
+            No research matches “{query}”.
           </p>
         ) : entries.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            No research matches “{filter}”.
+            Your research will be listed here. Ask your first question above.
           </p>
         ) : (
           <>
-            <ul className="space-y-2">
-              {entries.slice(0, visible).map((entry) => (
+            <ul
+              className={cn("space-y-2", filtering && "opacity-60")}
+              aria-busy={filtering || undefined}
+            >
+              {entries.map((entry) => (
                 <HistoryRow
                   key={entry.id}
                   entry={entry}
@@ -197,14 +208,16 @@ export function ResearchHistory() {
                 />
               ))}
             </ul>
-            {entries.length > visible && (
+            {list.hasNextPage && (
               <div className="mt-3 text-center">
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setVisible((count) => count + PAGE_SIZE)}
+                  disabled={list.isFetchingNextPage}
+                  onClick={() => void list.fetchNextPage()}
                 >
-                  Show more ({entries.length - visible} older)
+                  {list.isFetchingNextPage && <Spinner className="size-3.5" />}
+                  Show more{remaining > 0 ? ` (${remaining} older)` : ""}
                 </Button>
               </div>
             )}

@@ -1,8 +1,12 @@
 import {
+  keepPreviousData,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
   type Query,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 
@@ -54,6 +58,16 @@ export interface ResearchSummary {
   parent: number | null;
 }
 
+/** One page of `GET /api/project/research/?page=&q=`. */
+export interface ResearchListPage {
+  /** Research matching the filter, across all pages. */
+  count: number;
+  hasNext: boolean;
+  /** The user's pending or running research, across all pages. */
+  active: number;
+  results: ResearchSummary[];
+}
+
 /** Full research object (`GET /api/project/research/<id>/`). */
 export interface Research {
   id: number;
@@ -69,6 +83,8 @@ export interface Research {
   options: ResearchOptions;
   created_at: string;
   updated_at: string;
+  /** What the engine has checked so far; only while running. */
+  preview: ResearchPreview | null;
   result: ResearchMemo | null;
 }
 
@@ -158,6 +174,10 @@ export interface MemoDraft {
   outline: string[];
 }
 
+/** The reader's view of a decision for the client (a model judgment). */
+export type DecisionStance = "favourable" | "adverse" | "mixed" | "neutral";
+export type RelevanceLevel = "high" | "medium" | "low";
+
 export interface MemoCaseLaw {
   id: string;
   source: string;
@@ -179,6 +199,13 @@ export interface MemoCaseLaw {
   /** Leading decisions it relies on, as plain citations (not retrieved). */
   cited: string[];
   amounts: DecisionAmount[];
+  /** The reading stage's assessment; null/[]/false when the memo has none. */
+  stance: DecisionStance | null;
+  relevance_level: RelevanceLevel | null;
+  /** Ids of the memo's issues (`I1`) the decision addresses. */
+  issues: string[];
+  leading: boolean;
+  former_law: boolean;
 }
 
 export interface MemoAmountItem {
@@ -277,6 +304,60 @@ export interface ResearchMemo {
   search_trace: MemoSearchTrace;
   disclaimer: string;
 }
+
+export type PreviewDecisionStatus = "pending" | "read" | "failed";
+
+/** A provision found so far; `from_plan` false = keyword hit (provisional). */
+export interface PreviewStatute {
+  id: string;
+  label: string;
+  act: string;
+  article: string;
+  heading: string;
+  url: string;
+  from_plan: boolean;
+}
+
+/**
+ * A decision selected for reading. Once `read`, it carries the checked
+ * fields of a memo decision (`id` stays empty: ids come with the memo).
+ */
+export interface PreviewDecision extends MemoCaseLaw {
+  status: PreviewDecisionStatus;
+}
+
+/** Partial results of a running research (docs/legal-research.md). */
+export interface ResearchPreview {
+  language: string;
+  title: string;
+  facts: string;
+  missing_facts: string[];
+  scenarios: Array<{ id: string; condition: string }>;
+  issues: Array<{ id: string; question: string }>;
+  statutes: PreviewStatute[];
+  /** Decisions the searches found; null until the case-law search is done. */
+  decisions_found: number | null;
+  decisions: PreviewDecision[];
+}
+
+/** The lawyer's feedback on a memo (`/research/<id>/feedback/`). */
+export interface ResearchFeedback {
+  /** 1 useful, -1 not useful, null not rated. */
+  rating: 1 | -1 | null;
+  comment: string;
+  /** Memo decision ids (`S3`) flagged as not relevant. */
+  not_relevant: string[];
+  updated_at: string | null;
+}
+
+export type ResearchFeedbackInput = Omit<ResearchFeedback, "updated_at">;
+
+export const EMPTY_FEEDBACK: ResearchFeedback = {
+  rating: null,
+  comment: "",
+  not_relevant: [],
+  updated_at: null,
+};
 
 /** Decision object (`GET /api/project/decisions/<source>/<record_key>/`). */
 export interface Decision {
@@ -393,6 +474,9 @@ export const RESEARCH_POLL_INTERVAL_MS = 2000;
 
 /** How often the history list refreshes while any of its entries is active. */
 export const RESEARCH_LIST_POLL_INTERVAL_MS = 10_000;
+
+/** History entries fetched per page. */
+export const RESEARCH_LIST_PAGE_SIZE = 20;
 
 /** Failed requests from a poll are retried this many times, with backoff. */
 export const TRANSIENT_RETRIES = 5;
@@ -569,9 +653,63 @@ function oneOf<T extends string>(
   return allowed.includes(value as T) ? (value as T) : fallback;
 }
 
+/** `value` when it is one of `allowed`, otherwise null (absent in the contract). */
+function oneOfOrNull<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+): T | null {
+  return allowed.includes(value as T) ? (value as T) : null;
+}
+
 const LEVELS = ["federal", "cantonal", "international"] as const;
 const CONFIDENCES = ["high", "medium", "low"] as const;
 const UNITS = ["per_day", "total", "percent"] as const;
+const STANCES = ["favourable", "adverse", "mixed", "neutral"] as const;
+const RELEVANCE_LEVELS = ["high", "medium", "low"] as const;
+const PREVIEW_STATUSES = ["pending", "read", "failed"] as const;
+
+/** One decision of the memo (or of the preview, where `id` is empty). */
+function normalizeCaseLaw(decision: Loose): MemoCaseLaw {
+  return {
+    id: str(decision.id),
+    source: str(decision.source),
+    record_key: str(decision.record_key),
+    court: str(decision.court),
+    level: oneOf(decision.level, LEVELS, "cantonal"),
+    canton: str(decision.canton),
+    citation: str(decision.citation),
+    decision_date: str(decision.decision_date) || null,
+    language: str(decision.language),
+    url: httpUrl(decision.url),
+    holding: str(decision.holding),
+    relevance: str(decision.relevance),
+    pinpoint: str(decision.pinpoint),
+    quote: str(decision.quote),
+    quote_verified: decision.quote_verified === true,
+    points: list(decision.points, (point) => ({
+      rule: str(point.rule),
+      quote: str(point.quote),
+      pinpoint: str(point.pinpoint),
+      quote_verified: point.quote_verified === true,
+    })).filter((point) => point.rule || point.quote),
+    cited: strList(decision.cited),
+    // An amount that is not a number is dropped, never shown as 0.
+    amounts: list(decision.amounts, (amount) => ({
+      amount: finite(amount.amount),
+      currency: str(amount.currency),
+      unit: oneOf(amount.unit, UNITS, "total"),
+      context: str(amount.context),
+      days: count(amount.days),
+      basis: str(amount.basis),
+    })).filter((amount): amount is DecisionAmount => amount.amount !== null),
+    stance: oneOfOrNull(decision.stance, STANCES),
+    relevance_level: oneOfOrNull(decision.relevance_level, RELEVANCE_LEVELS),
+    issues: strList(decision.issues),
+    // Only an explicit true counts: these are claims about the decision.
+    leading: decision.leading === true,
+    former_law: decision.former_law === true,
+  };
+}
 
 /** Fill every missing memo field with an empty default of the right shape. */
 export function normalizeMemo(raw: unknown): ResearchMemo {
@@ -613,39 +751,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
       url: httpUrl(basis.url),
       relevance: str(basis.relevance),
     })),
-    case_law: list(memo.case_law, (decision) => ({
-      id: str(decision.id),
-      source: str(decision.source),
-      record_key: str(decision.record_key),
-      court: str(decision.court),
-      level: oneOf(decision.level, LEVELS, "cantonal"),
-      canton: str(decision.canton),
-      citation: str(decision.citation),
-      decision_date: str(decision.decision_date) || null,
-      language: str(decision.language),
-      url: httpUrl(decision.url),
-      holding: str(decision.holding),
-      relevance: str(decision.relevance),
-      pinpoint: str(decision.pinpoint),
-      quote: str(decision.quote),
-      quote_verified: decision.quote_verified === true,
-      points: list(decision.points, (point) => ({
-        rule: str(point.rule),
-        quote: str(point.quote),
-        pinpoint: str(point.pinpoint),
-        quote_verified: point.quote_verified === true,
-      })).filter((point) => point.rule || point.quote),
-      cited: strList(decision.cited),
-      // An amount that is not a number is dropped, never shown as 0.
-      amounts: list(decision.amounts, (amount) => ({
-        amount: finite(amount.amount),
-        currency: str(amount.currency),
-        unit: oneOf(amount.unit, UNITS, "total"),
-        context: str(amount.context),
-        days: count(amount.days),
-        basis: str(amount.basis),
-      })).filter((amount): amount is DecisionAmount => amount.amount !== null),
-    })),
+    case_law: list(memo.case_law, normalizeCaseLaw),
     amounts: {
       summary: str(amounts.summary),
       items: list(amounts.items, (item) => ({
@@ -701,6 +807,41 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
   };
 }
 
+/** The partial results of a running research; null when there are none. */
+export function normalizePreview(raw: unknown): ResearchPreview | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const preview = raw as Loose;
+  return {
+    language: str(preview.language),
+    title: str(preview.title),
+    facts: str(preview.facts),
+    missing_facts: strList(preview.missing_facts),
+    scenarios: list(preview.scenarios, (scenario) => ({
+      id: str(scenario.id),
+      condition: str(scenario.condition),
+    })).filter((scenario) => scenario.condition),
+    issues: list(preview.issues, (issue) => ({
+      id: str(issue.id),
+      question: str(issue.question),
+    })).filter((issue) => issue.question),
+    statutes: list(preview.statutes, (statute) => ({
+      id: str(statute.id),
+      label: str(statute.label),
+      act: str(statute.act),
+      article: str(statute.article),
+      heading: str(statute.heading),
+      url: httpUrl(statute.url),
+      from_plan: statute.from_plan !== false,
+    })).filter((statute) => statute.label),
+    decisions_found: count(preview.decisions_found),
+    decisions: list(preview.decisions, (decision) => ({
+      ...normalizeCaseLaw(decision),
+      id: "",
+      status: oneOf(decision.status, PREVIEW_STATUSES, "pending"),
+    })),
+  };
+}
+
 const STATUSES = ["pending", "running", "completed", "failed"] as const;
 const STAGES = [...RESEARCH_STAGES, "done"] as const;
 
@@ -727,6 +868,7 @@ export function normalizeResearch(raw: unknown): Research {
     },
     created_at: str(research.created_at),
     updated_at: str(research.updated_at),
+    preview: normalizePreview(research.preview),
     result: research.result ? normalizeMemo(research.result) : null,
   };
 }
@@ -741,6 +883,18 @@ function normalizeSummary(raw: unknown): ResearchSummary {
     status: oneOf(summary.status, STATUSES, "pending"),
     created_at: str(summary.created_at),
     parent: parent == null || parent === "" ? null : num(parent),
+  };
+}
+
+/** Normalize a feedback object; anything unreadable is left empty. */
+export function normalizeFeedback(raw: unknown): ResearchFeedback {
+  const feedback = asRecord(raw);
+  const rating = feedback.rating;
+  return {
+    rating: rating === 1 || rating === -1 ? rating : null,
+    comment: str(feedback.comment),
+    not_relevant: [...new Set(strList(feedback.not_relevant))],
+    updated_at: str(feedback.updated_at) || null,
   };
 }
 
@@ -865,11 +1019,36 @@ export function decisionPath(
 
 export async function fetchResearchList(
   apiUrls: ApiUrls,
-): Promise<ResearchSummary[]> {
-  const data = await withSession(api.get<unknown>(apiUrls.researchBase));
-  // The contract returns a bare list; tolerate a paginated DRF envelope too.
-  const rows = Array.isArray(data) ? data : asRecord(data).results;
-  return Array.isArray(rows) ? rows.map(normalizeSummary) : [];
+  { page = 1, q = "" }: { page?: number; q?: string } = {},
+): Promise<ResearchListPage> {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(RESEARCH_LIST_PAGE_SIZE),
+  });
+  if (q) params.set("q", q);
+  const data = await withSession(
+    api.get<unknown>(`${apiUrls.researchBase}?${params.toString()}`),
+  );
+  // A server that does not paginate yet answers a bare list.
+  if (Array.isArray(data)) {
+    const results = data.map(normalizeSummary);
+    return {
+      count: results.length,
+      hasNext: false,
+      active: results.filter((row) => isResearchActive(row.status)).length,
+      results,
+    };
+  }
+  const envelope = asRecord(data);
+  const results = Array.isArray(envelope.results)
+    ? envelope.results.map(normalizeSummary)
+    : [];
+  return {
+    count: count(envelope.count) ?? results.length,
+    hasNext: Boolean(envelope.next),
+    active: count(envelope.active) ?? 0,
+    results,
+  };
 }
 
 export async function fetchResearch(
@@ -899,6 +1078,45 @@ export async function createResearch(
 
 export function deleteResearch(apiUrls: ApiUrls, id: number): Promise<null> {
   return withSession(api.delete<null>(`${apiUrls.researchBase}${id}/`));
+}
+
+/** Start the same question again as a new research (same options). */
+export async function rerunResearch(
+  apiUrls: ApiUrls,
+  id: number,
+): Promise<Research> {
+  return normalizeResearch(
+    await withSession(api.post<unknown>(`${apiUrls.researchBase}${id}/rerun/`)),
+  );
+}
+
+function feedbackUrl(apiUrls: ApiUrls, id: number): string {
+  return `${apiUrls.researchBase}${id}/feedback/`;
+}
+
+export async function fetchFeedback(
+  apiUrls: ApiUrls,
+  id: number,
+): Promise<ResearchFeedback> {
+  return normalizeFeedback(
+    await withSession(api.get<unknown>(feedbackUrl(apiUrls, id))),
+  );
+}
+
+export async function saveFeedback(
+  apiUrls: ApiUrls,
+  id: number,
+  feedback: ResearchFeedbackInput,
+): Promise<ResearchFeedback> {
+  return normalizeFeedback(
+    await withSession(
+      api.put<unknown>(feedbackUrl(apiUrls, id), {
+        rating: feedback.rating,
+        comment: feedback.comment,
+        not_relevant: feedback.not_relevant,
+      }),
+    ),
+  );
 }
 
 export async function fetchDecision(
@@ -934,8 +1152,11 @@ export function fetchStatute(
 
 export const researchKeys = {
   all: ["research"] as const,
-  list: () => ["research", "list"] as const,
+  /** Every history list, whatever its filter. */
+  lists: () => ["research", "list"] as const,
+  list: (q: string) => ["research", "list", q] as const,
   detail: (id: number) => ["research", "detail", id] as const,
+  feedback: (id: number) => ["research", "feedback", id] as const,
   decision: (source: string, recordKey: string) =>
     ["decision", source, recordKey] as const,
   statute: (act: string, article: string, lang: string) =>
@@ -956,20 +1177,49 @@ export function researchRefetchInterval(
     : false;
 }
 
-export function useResearchList() {
+type ResearchListData = InfiniteData<ResearchListPage, number>;
+
+/**
+ * The history, newest first, one server page at a time (`fetchNextPage`),
+ * filtered on the server by `search`. It refreshes every 10 s only while the
+ * server reports a pending or running research, and not in background tabs.
+ */
+export function useResearchList(search = "") {
   const { api: apiUrls } = useAppContext();
-  return useQuery({
-    queryKey: researchKeys.list(),
-    queryFn: () => fetchResearchList(apiUrls),
+  const q = search.trim();
+  return useInfiniteQuery({
+    queryKey: researchKeys.list(q),
+    queryFn: ({ pageParam }) =>
+      fetchResearchList(apiUrls, { page: pageParam, q }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _pages, lastPageParam) =>
+      lastPage.hasNext ? lastPageParam + 1 : undefined,
+    // While the filter changes, keep showing the previous rows.
+    placeholderData: keepPreviousData,
     retry: retryTransient,
     retryDelay,
-    // Refresh statuses while something is running (not in background tabs).
     refetchInterval: (query) =>
       query.state.status !== "error" &&
-      query.state.data?.some((item) => isResearchActive(item.status))
+      query.state.data?.pages.some((page) => page.active > 0)
         ? RESEARCH_LIST_POLL_INTERVAL_MS
         : false,
   });
+}
+
+/** A research summary from any history list already in the cache. */
+export function cachedResearchSummary(
+  queryClient: QueryClient,
+  id: number,
+): ResearchSummary | undefined {
+  for (const [, data] of queryClient.getQueriesData<ResearchListData>({
+    queryKey: researchKeys.lists(),
+  })) {
+    for (const page of data?.pages ?? []) {
+      const found = page.results.find((row) => row.id === id);
+      if (found) return found;
+    }
+  }
+  return undefined;
 }
 
 export function useResearch(id: number | null) {
@@ -988,31 +1238,29 @@ export function useResearch(id: number | null) {
 }
 
 /**
- * Start a research. Each one is a paid job, so `start` ignores calls while a
- * request is in flight: a double click, or two chips tapped in a row, can
- * never create two jobs (the guard is synchronous, unlike `isPending`).
+ * A mutation that starts a research. Each one is a paid job, so `start`
+ * ignores calls while a request is in flight: a double click, or two chips
+ * tapped in a row, can never create two jobs (the guard is synchronous,
+ * unlike `isPending`).
  */
-export function useCreateResearch() {
-  const { api: apiUrls } = useAppContext();
+function useStartResearch<TVariables>(
+  request: (variables: TVariables) => Promise<Research>,
+) {
   const queryClient = useQueryClient();
   const inFlight = useRef(false);
   const mutation = useMutation({
-    mutationFn: (payload: CreateResearchPayload) =>
-      createResearch(apiUrls, payload),
+    mutationFn: request,
     onSuccess: (research) => {
       queryClient.setQueryData(researchKeys.detail(research.id), research);
-      void queryClient.invalidateQueries({ queryKey: researchKeys.list() });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.lists() });
     },
   });
   const { mutate } = mutation;
   const start = useCallback(
-    (
-      payload: CreateResearchPayload,
-      onSuccess?: (research: Research) => void,
-    ) => {
+    (variables: TVariables, onSuccess?: (research: Research) => void) => {
       if (inFlight.current) return;
       inFlight.current = true;
-      mutate(payload, {
+      mutate(variables, {
         onSuccess,
         onSettled: () => {
           inFlight.current = false;
@@ -1024,18 +1272,84 @@ export function useCreateResearch() {
   return { ...mutation, start };
 }
 
+/** Start a new research (`start(payload, onSuccess)`). */
+export function useCreateResearch() {
+  const { api: apiUrls } = useAppContext();
+  return useStartResearch((payload: CreateResearchPayload) =>
+    createResearch(apiUrls, payload),
+  );
+}
+
+/** Run a research again with its question and options (`start(id)`). */
+export function useRerunResearch() {
+  const { api: apiUrls } = useAppContext();
+  return useStartResearch((id: number) => rerunResearch(apiUrls, id));
+}
+
 export function useDeleteResearch() {
   const { api: apiUrls } = useAppContext();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => deleteResearch(apiUrls, id),
     onSuccess: (_data, id) => {
-      queryClient.setQueryData<ResearchSummary[]>(
-        researchKeys.list(),
-        (rows) => rows?.filter((row) => row.id !== id),
+      queryClient.setQueriesData<ResearchListData>(
+        { queryKey: researchKeys.lists() },
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              results: page.results.filter((row) => row.id !== id),
+            })),
+          },
       );
       queryClient.removeQueries({ queryKey: researchKeys.detail(id) });
-      void queryClient.invalidateQueries({ queryKey: researchKeys.list() });
+      queryClient.removeQueries({ queryKey: researchKeys.feedback(id) });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.lists() });
+    },
+  });
+}
+
+/** The user's feedback on a completed memo. */
+export function useResearchFeedback(id: number, enabled = true) {
+  const { api: apiUrls } = useAppContext();
+  return useQuery({
+    queryKey: researchKeys.feedback(id),
+    queryFn: () => fetchFeedback(apiUrls, id),
+    enabled: enabled && id > 0,
+    staleTime: Infinity,
+    retry: retryTransient,
+    retryDelay,
+  });
+}
+
+/**
+ * Save the whole feedback object. The cache shows the change at once; saves
+ * of one research run one after the other (so the server keeps the last
+ * change made), and once the last one settles the cache takes the server's
+ * answer, or is reloaded when that save failed.
+ */
+export function useSaveFeedback(id: number) {
+  const { api: apiUrls } = useAppContext();
+  const queryClient = useQueryClient();
+  const key = researchKeys.feedback(id);
+  return useMutation({
+    mutationKey: key,
+    mutationFn: (feedback: ResearchFeedbackInput) =>
+      saveFeedback(apiUrls, id, feedback),
+    scope: { id: key.join(":") },
+    onMutate: async (feedback) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData<ResearchFeedback>(key, (current) => ({
+        ...(current ?? EMPTY_FEEDBACK),
+        ...feedback,
+      }));
+    },
+    onSettled: (saved) => {
+      // This save is still counted; a later one will settle the cache.
+      if (queryClient.isMutating({ mutationKey: key }) > 1) return;
+      if (saved) queryClient.setQueryData(key, saved);
+      else void queryClient.invalidateQueries({ queryKey: key });
     },
   });
 }
