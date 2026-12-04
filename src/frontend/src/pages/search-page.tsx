@@ -282,20 +282,29 @@ export function SearchPage() {
                   className="font-mono text-[0.8rem]"
                   placeholder={'"contrat" AND "résiliation" NOT "litige"'}
                   value={form.query}
-                  onChange={(e) => set("query", e.target.value)}
+                  onChange={(e) => {
+                    set("query", e.target.value);
+                    // The note describes the generated query, not an edit.
+                    setQueryLanguages(null);
+                  }}
                 />
-                {queryLanguages && form.query.trim() ? (
-                  missingLanguages.length > 0 ? (
-                    <p className="flex items-start gap-1.5 text-xs text-foreground">
-                      <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
-                      {QUERY_LANGUAGE_COPY.missing(missingLanguages)}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {QUERY_LANGUAGE_COPY.covered(queryLanguages)}
-                    </p>
-                  )
-                ) : null}
+                {/* Always mounted so screen readers announce changes. */}
+                <div role="status">
+                  {queryLanguages &&
+                  form.query.trim() &&
+                  form.selectedIndices.length > 0 ? (
+                    missingLanguages.length > 0 ? (
+                      <p className="flex items-start gap-1.5 text-xs text-foreground">
+                        <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
+                        {QUERY_LANGUAGE_COPY.missing(missingLanguages)}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {QUERY_LANGUAGE_COPY.covered(queryLanguages)}
+                      </p>
+                    )
+                  ) : null}
+                </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">

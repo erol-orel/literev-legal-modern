@@ -289,10 +289,30 @@ describe("SearchPage Boolean query generation", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Select all federal courts" }),
     );
-    expect(
-      screen.getByText(
-        "The selected sources also decide in German and Italian. Generate the query again to add German and Italian terms.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The selected sources also decide in German and Italian. Generate the query again to add German and Italian terms.",
+    );
+  });
+
+  it("drops the language note after a manual edit or without sources", async () => {
+    stubConversion(["fr"]);
+    const user = userEvent.setup();
+    renderPage("/search/?q=indemnisation");
+    await selectGenevaChamber(user);
+    await user.click(
+      screen.getByRole("button", { name: "Generate Boolean query" }),
+    );
+    const note = "Terms in French, the languages of the selected sources.";
+    expect(await screen.findByText(note)).toBeInTheDocument();
+
+    // Deselecting every source hides it.
+    await user.click(screen.getByRole("checkbox", { name: "Chambre Penale" }));
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Chambre Penale" }));
+    expect(screen.getByText(note)).toBeInTheDocument();
+
+    // Editing the query by hand hides it for good.
+    await user.type(screen.getByLabelText("Boolean query"), " AND bail");
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
   });
 });
