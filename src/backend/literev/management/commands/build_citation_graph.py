@@ -33,9 +33,11 @@ from typing import Any
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandParser
 
-from lr_legal import build_citation_edges
+from lr_legal import Treatment, build_citation_edges, is_negative_treatment
 
-TEXT_FIELD = "raw_document_text"
+# The case-law indexes hold "document_text"; older Geneva indexes only
+# "raw_document_text".
+TEXT_FIELDS: tuple[str, ...] = ("document_text", "raw_document_text")
 
 
 class Command(BaseCommand):
@@ -82,10 +84,18 @@ class Command(BaseCommand):
             client,
             index=indices,
             query={"query": {"match_all": {}}},
-            _source=[TEXT_FIELD],
+            _source=list(TEXT_FIELDS),
         ):
             record_key = str(hit.get("_id") or "")
-            text = str((hit.get("_source") or {}).get(TEXT_FIELD) or "")
+            document = hit.get("_source") or {}
+            text = next(
+                (
+                    str(document[field])
+                    for field in TEXT_FIELDS
+                    if document.get(field)
+                ),
+                "",
+            )
             if record_key and text:
                 records.append((record_key, text))
                 if limit and len(records) >= limit:
@@ -107,7 +117,7 @@ class Command(BaseCommand):
         negative = Counter(
             edge["target"]
             for edge in edges
-            if edge.get("treatment") in ("overruled", "criticized")
+            if is_negative_treatment(Treatment(edge["treatment"]))
         )
         graph = {
             "n_decisions": len(records),

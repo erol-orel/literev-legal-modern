@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { useAppContext } from "@/hooks/use-app-context";
 import { api } from "@/lib/api-client";
 import type { ApiUrls } from "@/lib/context";
 
@@ -27,6 +30,74 @@ export interface CreatedProject {
   total_documents: number;
   detail: string;
   urls: { running: string; project: string };
+}
+
+/** The size and freshness of a source (`GET search/sources/`). */
+export interface SourceStatus {
+  /** Source key. */
+  value: string;
+  /** Decisions indexed; `null` when unknown. */
+  documents: number | null;
+  /** Date of the latest decision (`YYYY-MM-DD`); `null` when unknown. */
+  latest_decision_date: string | null;
+}
+
+/** The server caches the counts for an hour: so does the page. */
+const SOURCE_STATUS_STALE_MS = 60 * 60 * 1000;
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The usable entries of a `search/sources/` response; unknown values are null. */
+export function normalizeSourceStatus(raw: unknown): SourceStatus[] {
+  const sources =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as { sources?: unknown }).sources
+      : null;
+  if (!Array.isArray(sources)) return [];
+  const statuses: SourceStatus[] = [];
+  for (const item of sources) {
+    if (!item || typeof item !== "object") continue;
+    const { value, documents, latest_decision_date: latest } = item as Record<
+      string,
+      unknown
+    >;
+    if (typeof value !== "string" || !value) continue;
+    statuses.push({
+      value,
+      documents:
+        typeof documents === "number" &&
+        Number.isInteger(documents) &&
+        documents >= 0
+          ? documents
+          : null,
+      latest_decision_date:
+        typeof latest === "string" && ISO_DATE.test(latest) ? latest : null,
+    });
+  }
+  return statuses;
+}
+
+export async function fetchSourceStatus(
+  apiUrls: ApiUrls,
+): Promise<SourceStatus[]> {
+  return normalizeSourceStatus(await api.get<unknown>(apiUrls.searchSources));
+}
+
+/**
+ * Size and latest decision date of each source, by source key. Undefined
+ * while loading or when the request failed: the freshness is a hint, never
+ * a reason to block the source picker.
+ */
+export function useSourceStatus(): Map<string, SourceStatus> | undefined {
+  const { api: apiUrls } = useAppContext();
+  return useQuery({
+    queryKey: ["search", "sources"],
+    queryFn: () => fetchSourceStatus(apiUrls),
+    staleTime: SOURCE_STATUS_STALE_MS,
+    retry: false,
+    select: (sources) =>
+      new Map(sources.map((source) => [source.value, source])),
+  }).data;
 }
 
 /** A drafted Boolean query and the languages its terms are in. */

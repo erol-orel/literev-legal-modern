@@ -780,6 +780,7 @@ class TestDocumentLookup:
             "ocr": False,
             "unofficial_translation": False,
             "text": "Full text",
+            "links": [],
         }
         assert set(case_law.ATTRIBUTION_FIELDS) <= set(
             client.get.call_args.kwargs["source_includes"]

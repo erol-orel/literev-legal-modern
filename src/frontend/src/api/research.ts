@@ -10,6 +10,12 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 
+import {
+  normalizeLinks,
+  normalizeSections,
+  type DecisionLink,
+  type DecisionSections,
+} from "@/api/decisions";
 import { useAppContext } from "@/hooks/use-app-context";
 import { api } from "@/lib/api-client";
 import { getAppContext, type ApiUrls } from "@/lib/context";
@@ -398,6 +404,10 @@ export interface Decision {
   /** An ECHR text not translated by the Court. */
   unofficial_translation: boolean;
   text: string;
+  /** Cited decisions and statutes in `text` (code-point offsets). */
+  links: DecisionLink[];
+  /** Facts / reasoning / operative part of `text`; null when unknown. */
+  sections: DecisionSections | null;
 }
 
 /** Source key of the European Court of Human Rights. */
@@ -944,6 +954,8 @@ export function normalizeDecision(raw: unknown): Decision {
     ocr: flag(decision.ocr),
     unofficial_translation: flag(decision.unofficial_translation),
     text: str(decision.text),
+    links: normalizeLinks(decision.links),
+    sections: normalizeSections(decision.sections),
   };
 }
 

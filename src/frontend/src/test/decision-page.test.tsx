@@ -7,6 +7,7 @@ import { decisionPath } from "@/api/research";
 import { DecisionPage } from "@/pages/decision-page";
 import { __setAppContextForTests } from "@/lib/context";
 import { fetchCalls, mockFetch } from "@/test/mock-fetch";
+import { decisionBackend } from "@/test/fixtures/decision";
 import {
   decisionFixture,
   echrDecisionFixture,
@@ -35,15 +36,20 @@ afterEach(() => {
 
 describe("DecisionPage", () => {
   it("shows the decision header, text and actions", async () => {
-    const fetch = mockFetch(() => ({ body: decisionFixture }));
+    const fetch = mockFetch(decisionBackend(decisionFixture));
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
 
     expect(
       await screen.findByRole("heading", { name: "6B_1234/2020" }),
     ).toBeInTheDocument();
-    expect(fetchCalls(fetch)).toEqual([
-      "GET /api/project/decisions/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/",
-    ]);
+    // Then its history, whose count the « Cited by » tab shows; the citing
+    // decisions wait until the tab is opened.
+    await waitFor(() =>
+      expect(fetchCalls(fetch)).toEqual([
+        "GET /api/project/decisions/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/",
+        "GET /api/project/decisions/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/history/",
+      ]),
+    );
     expect(screen.getByText("Federal")).toBeInTheDocument();
     expect(screen.getByText("FR")).toBeInTheDocument();
     expect(
@@ -62,7 +68,7 @@ describe("DecisionPage", () => {
   });
 
   it("highlights the quote passed in ?q= and jumps to it", async () => {
-    mockFetch(() => ({ body: decisionFixture }));
+    mockFetch(decisionBackend(decisionFixture));
     renderDecision(
       `/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/?q=${encodeURIComponent(
         "un montant de 200 francs par jour en cas de détention injustifiée de courte durée",
@@ -80,7 +86,7 @@ describe("DecisionPage", () => {
 
   it("searches the text ignoring accents and steps through matches", async () => {
     const user = userEvent.setup();
-    mockFetch(() => ({ body: decisionFixture }));
+    mockFetch(decisionBackend(decisionFixture));
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
     const input = await screen.findByLabelText("Find in text");
 
@@ -123,9 +129,12 @@ describe("DecisionPage", () => {
     }));
     renderDecision("/decision/echr/001-12345/fr/");
     await screen.findByRole("heading", { name: "6B_1234/2020" });
-    expect(fetchCalls(fetch)).toEqual([
-      "GET /api/project/decisions/echr/001-12345%2Ffr/",
-    ]);
+    await waitFor(() =>
+      expect(fetchCalls(fetch)).toEqual([
+        "GET /api/project/decisions/echr/001-12345%2Ffr/",
+        "GET /api/project/decisions/echr/001-12345%2Ffr/history/",
+      ]),
+    );
     expect(screen.getByText("International")).toBeInTheDocument();
   });
 
@@ -133,7 +142,7 @@ describe("DecisionPage", () => {
     mockFetch(() => ({ status: 404, body: { detail: "Not found." } }));
     renderDecision("/decision/atf/147-IV-73/");
     expect(await screen.findByText("Decision not found")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Research/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Research" })).toHaveAttribute(
       "href",
       "/research/",
     );
@@ -150,7 +159,7 @@ describe("DecisionPage", () => {
 describe("DecisionPage navigation and hostile data", () => {
   it("goes back to the memo after using find-in-text", async () => {
     const user = userEvent.setup();
-    mockFetch(() => ({ body: decisionFixture }));
+    mockFetch(decisionBackend(decisionFixture));
     render(
       <TestProviders
         initialEntries={[
@@ -180,10 +189,10 @@ describe("DecisionPage navigation and hostile data", () => {
   });
 
   it("offers the research page, not history, when opened directly", async () => {
-    mockFetch(() => ({ body: decisionFixture }));
+    mockFetch(decisionBackend(decisionFixture));
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
     expect(
-      await screen.findByRole("link", { name: /Research/ }),
+      await screen.findByRole("link", { name: "Research" }),
     ).toHaveAttribute("href", "/research/");
   });
 
@@ -195,9 +204,14 @@ describe("DecisionPage navigation and hostile data", () => {
       }));
       renderDecision(decisionPath("chambre_penale", key));
       await screen.findByRole("heading", { name: "6B_1234/2020" });
-      expect(fetchCalls(fetch)).toEqual([
-        `GET /api/project/decisions/chambre_penale/${encodeURIComponent(key)}/`,
-      ]);
+      await waitFor(() =>
+        expect(fetchCalls(fetch)).toEqual([
+          `GET /api/project/decisions/chambre_penale/${encodeURIComponent(key)}/`,
+          `GET /api/project/decisions/chambre_penale/${encodeURIComponent(
+            key,
+          )}/history/`,
+        ]),
+      );
     },
   );
 
@@ -229,7 +243,7 @@ describe("DecisionPage navigation and hostile data", () => {
 
 describe("DecisionPage attribution", () => {
   it("credits the European Court and flags OCR and unofficial translations", async () => {
-    mockFetch(() => ({ body: echrDecisionFixture }));
+    mockFetch(decisionBackend(echrDecisionFixture));
     renderDecision("/decision/echr/FIXTURE_ECHR_001-12345/");
     await screen.findByRole("heading", {
       name: "X c. Suisse, n° 12345/19, 12 janvier 2021",
@@ -270,7 +284,7 @@ describe("DecisionPage attribution", () => {
   });
 
   it("shows no credit or notes for Swiss decisions", async () => {
-    mockFetch(() => ({ body: decisionFixture }));
+    mockFetch(decisionBackend(decisionFixture));
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
     await screen.findByRole("heading", { name: "6B_1234/2020" });
     expect(screen.queryByTestId("decision-credit")).not.toBeInTheDocument();

@@ -24,6 +24,15 @@ against the live data (November-December 2026):
   previous decision and close with the start of the next one. The entry is
   kept from its own heading (``21. Extrait de l'arrêt … du 1er juillet
   2008``) to the next decision's heading.
+* :func:`trim_zurich_digest` — Zurich Obergericht records end with a
+  tab-indented digest of the operative part (``\tBeschluss vom 8. Januar
+  2013``, ``\tErwägungen:``, ``\t1. In teilweiser Gutheissung …``) after the
+  signatures, cut off mid-sentence; 217 of 300 records carried it.
+* :func:`trim_neuchatel_appendix` — Neuchâtel Tribunal cantonal decisions
+  (``ne_tc`` only) end, after their place and date (``Neuchâtel, le 29 juin
+  2021``), with the text of the statute articles applied (``Art. 429 CPP
+  …``); 40 of 50 records carried it. A tail holding words of an operative
+  part or of a notice of appeal is never cut.
 
 Everything here is pure; the downloads live in the management command.
 """
@@ -75,6 +84,29 @@ _ENTRY_MAX_PREFIX = 3000
 # UTF-8 read as Latin-1: "Ã¼" for "ü", "Â§" for "§" (old Thurgau texts).
 _MOJIBAKE_RE = re.compile("[\u00c2\u00c3][\u0080-\u00bf]")
 _MOJIBAKE_MIN = 3
+# The Zurich digest: three line breaks, then only tab-indented lines, the
+# first naming the decision ("Urteil vom 8. Januar 2013", "Beschluss und
+# Urteil vom …", "Verfügung vom …"). It starts after the signatures, never
+# in the first half of a record.
+_ZURICH_DIGEST_RE = re.compile(
+    r"\n\n\n(?=\t(?:Urteil|Beschluss|Verfügung)"
+    r"(?: und (?:Urteil|Beschluss|Verfügung))? vom \d{1,2}\.\s*\w+\s+\d{4})"
+)
+# The closing place and date of a Neuchâtel decision, alone on its line.
+_NEUCHATEL_CLOSING_RE = re.compile(
+    r"(?m)^[ \t\xa0]*(?:Neuchâtel|La Chaux-de-Fonds)\s*,\s*(?:le\s+)?"
+    r"\d{1,2}(?:er)?[\s\xa0]+\w+[\s\xa0]+\d{4}[ \t\xa0\r]*$"
+)
+_NEUCHATEL_APPENDIX_RE = re.compile(r"[\s\xa0]*Art\.?[\s\xa0]*\d")
+# Words of an operative part or of a notice of appeal: a tail holding one
+# is part of the decision, not an appended statute.
+_DECISION_WORDS_RE = re.compile(
+    r"(?i:par ces motifs|dispositif|voies? de (?:droit|recours)|"
+    r"recours en matière|tribunal fédéral|\bLTF\b)|"
+    r"\b(?:Rejette|Admet|Annule|Confirme|Notifie|Renvoie|Condamne)\b"
+)
+# What is cut is a tail: at most this share of the text.
+_APPENDIX_MAX_SHARE = 0.5
 
 
 class _TextExtractor(HTMLParser):
@@ -283,3 +315,45 @@ def trim_numbered_entry(text: str, number: str) -> str:
             end = own.end() + line.start()
             break
     return text[own.start() : end].strip()
+
+
+def trim_zurich_digest(text: str) -> str:
+    """Cut the digest a Zurich Obergericht record appends to the decision.
+
+    Only a block in the second half of the text whose every non-blank line
+    is tab-indented, the first one naming the decision with its date
+    (``\tBeschluss vom 8. Januar 2013``), is cut; the decision itself never
+    indents its lines with tabs.
+    """
+    for match in _ZURICH_DIGEST_RE.finditer(text):
+        if match.start() < len(text) * (1 - _APPENDIX_MAX_SHARE):
+            continue
+        block = text[match.end() :]
+        if all(
+            line.startswith("\t") for line in block.split("\n") if line.strip()
+        ):
+            return text[: match.start()].rstrip()
+    return text
+
+
+def trim_neuchatel_appendix(text: str) -> str:
+    """Cut the statute articles appended to a Neuchâtel decision.
+
+    The decision ends with its place and date (``Neuchâtel, le 29 juin
+    2021``, ``La Chaux-de-Fonds, le …``); the rest is cut only when it
+    starts with an article heading (``Art. 429 CPP``), is at most half of
+    the text and holds no word of an operative part or of a notice of
+    appeal (``Par ces motifs``, ``Rejette``, ``voies de droit``,
+    ``recours en matière pénale``, ``LTF``).
+    """
+    closings = list(_NEUCHATEL_CLOSING_RE.finditer(text))
+    if not closings:
+        return text
+    end = closings[-1].end()
+    if len(text) - end > len(text) * _APPENDIX_MAX_SHARE:
+        return text
+    if not _NEUCHATEL_APPENDIX_RE.match(text, end):
+        return text
+    if _DECISION_WORDS_RE.search(text, end):
+        return text
+    return text[:end].rstrip()

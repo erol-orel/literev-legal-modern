@@ -2,6 +2,7 @@ from django.http import HttpResponse
 from django.urls import URLPattern, URLResolver, include, path, re_path
 from rest_framework.routers import DefaultRouter
 
+from literev.api import decisions as decisions_api
 from literev.api import project_lists as project_lists_api
 from literev.api import document_content as document_content_api
 from literev.api import project_overview as project_overview_api
@@ -50,6 +51,11 @@ api_urlpatterns: list[URL] = [
         "search/projects/",
         search_api.SearchProjectAPIView.as_view(),
         name="api-search-projects",
+    ),
+    path(
+        "search/sources/",
+        search_api.SearchSourcesAPIView.as_view(),
+        name="api-search-sources",
     ),
     path(
         "running/",
@@ -206,6 +212,18 @@ api_urlpatterns: list[URL] = [
         "research/<int:research_id>/report.docx/",
         research_api.ResearchReportDocxAPIView.as_view(),
         name="api-research-report-docx",
+    ),
+    # Before api-decision, whose <path:record_key> would take "/cited-by"
+    # and "/history".
+    path(
+        "decisions/<str:source>/<path:record_key>/cited-by/",
+        decisions_api.DecisionCitedByAPIView.as_view(),
+        name="api-decision-cited-by",
+    ),
+    path(
+        "decisions/<str:source>/<path:record_key>/history/",
+        decisions_api.DecisionHistoryAPIView.as_view(),
+        name="api-decision-history",
     ),
     path(
         "decisions/<str:source>/<path:record_key>/",

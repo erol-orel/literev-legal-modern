@@ -49,6 +49,7 @@ from django.conf import settings
 from django.utils.html import strip_tags
 
 from literev.libs.reranking import rerank_scores
+from literev.libs.research.decision_links import decision_links, hit_source
 from literev.libs.research.es_client import elasticsearch_client
 from literev.libs.sources import SOURCES, SourceInfo, source_info
 from lr_contracts.research import CaseLawHit, CourtLevel
@@ -374,29 +375,6 @@ def decision_attribution(document: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _resolve_source_key(hit: dict[str, Any], document: dict[str, Any]) -> str:
-    """The source key of a hit: its index, or the collector name for aliases.
-
-    A search through an alias reports the versioned index behind it
-    (``chambre_penale-20261204…``, see ``lr_search.versioned_index_name``),
-    which maps back to the source named by the alias. The collector name is
-    the last resort: for the Geneva chambers it holds the collection code
-    (``ata``, ``acjc``), not the source key.
-    """
-    from lr_search import is_version_of
-
-    index = _text(hit.get("_index"))
-    if source_info(index) is not None:
-        return index
-    alias = index.rpartition("-")[0]
-    if source_info(alias) is not None and is_version_of(index, alias):
-        return alias
-    collector = _text(document.get("collector_name"))
-    if source_info(collector) is not None:
-        return collector
-    return index
-
-
 def decision_metadata(
     source_key: str, document: dict[str, Any], record_key: str
 ) -> dict[str, Any]:
@@ -441,7 +419,7 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
     record_key = _text(document.get("record_key")) or _text(hit.get("_id"))
     if not record_key:
         return None
-    source_key = _resolve_source_key(hit, document)
+    source_key = hit_source(hit, document) or _text(hit.get("_index"))
     meta = decision_metadata(source_key, document, record_key)
     fragments = (hit.get("highlight") or {}).get("document_text") or []
     passages = tuple(
@@ -603,7 +581,8 @@ def fetch_decision(
 
     Only registered sources are looked up. The shape is the "Decision
     object" of docs/legal-research.md: display metadata, the attribution
-    (``credit``, ``ocr``, ``unofficial_translation``) and the full ``text``.
+    (``credit``, ``ocr``, ``unofficial_translation``), the full ``text`` and
+    the ``links`` of its citations (``decision_links``).
 
     Raises
     ------
@@ -617,10 +596,14 @@ def fetch_decision(
     if document is None:
         return None
     key = _text(document.get("record_key")) or record_key
+    text = _document_text(document)
     return {
         **decision_metadata(source, document, key),
         **decision_attribution(document),
-        "text": _document_text(document),
+        "text": text,
+        "links": decision_links(
+            text, source=source, record_key=key, client=es
+        ),
     }
 
 

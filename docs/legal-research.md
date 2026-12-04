@@ -296,6 +296,8 @@ its creator can read or delete it.
 | PUT    | `/api/project/research/<id>/feedback/`               | feedback object                                                             | `200` feedback object                            |
 | GET    | `/api/project/research/<id>/report.docx/`            | —                                                                           | Word memo                                        |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                                  |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/` | `?page=1` (1–50)                                                            | cited-by object                          |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/history/`  | —                                                                           | history object                           |
 | GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                         |
 
 `parent` makes the new research a follow-up: the engine receives the parent's
@@ -334,7 +336,8 @@ Validation and status codes:
   must be registered source keys; `languages` must be among `fr`, `de`, `it`;
   `parent` must be one of the user's own completed research. For the list,
   `before` and `page_size` must be positive integers (`page_size` at most 100)
-  and `q` must not contain a NUL character.
+  and `q` must not contain a NUL character. The cited-by `page` must be an
+  integer from 1 to 50.
 - `400` for invalid feedback: `rating` must be `1`, `-1` or `null`, `comment`
   at most 2,000 characters, `not_relevant` ids of the memo's `case_law`.
 - `404` for another user's research, an unknown source or a missing decision or
@@ -344,7 +347,8 @@ Validation and status codes:
 - `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
   pending or running, or the app `RESEARCH_MAX_RUNNING_GLOBAL` (also for
   `rerun`).
-- `503` from the decisions endpoint when Elasticsearch is unreachable.
+- `503` from the decisions, cited-by and history endpoints when
+  Elasticsearch is unreachable.
 
 While a research is pending, `stage` is `planning`; `title` is derived from the
 question until the memo provides one.
@@ -424,7 +428,24 @@ Decision object:
   "credit": "",
   "ocr": false,
   "unofficial_translation": false,
-  "text": "full text"
+  "text": "full text",
+  "links": [
+    {
+      "start": 812,
+      "end": 826,
+      "kind": "decision",
+      "source": "atf",
+      "record_key": "CH_BGE_006_BGE-143-IV-339_2017"
+    },
+    {
+      "start": 1040,
+      "end": 1065,
+      "kind": "statute",
+      "act": "CPP",
+      "sr": "312.0",
+      "article": "429"
+    }
+  ]
 }
 ```
 
@@ -433,6 +454,144 @@ Decision object:
 translation), empty when the source requires none; `ocr` is true when the text
 comes from OCR of a scanned document; `unofficial_translation` is true for ECHR
 texts translated outside the Court.
+
+**Offsets.** Every offset in the decision, cited-by and history objects
+(`links`, `sections`, passage `highlights`) is a Unicode code point index into
+the string it belongs to: Python's string unit. The frontend converts them to
+UTF-16 once, where it draws them (`codePointToUtf16` in
+`src/frontend/src/lib/decision-text.ts`); the two differ only after a character
+outside the Basic Multilingual Plane. A decision with an empty `text` has no
+`links` and `sections` is `null`.
+
+`sections`, when the decision's structure is known, gives the `[start, end)`
+range of its parts in `text`: `{"facts": [s, e], "reasoning": [s, e],
+"operative": [s, e]}`, each part optional; `null` when none is known. The viewer
+turns them into jump links.
+
+`links` are the references in `text` the viewer makes clickable, sorted and
+never overlapping, with `start` and `end` offsets as above. A `decision` link is
+a citation of an ATF (`ATF 143 IV 339`, `BGE`, `DTF`, with or without the
+collection prefix) or of a Federal Court docket (`6B_1234/2020`) that resolves,
+in one search over `atf`, `atf_avant_1954` and `bundesgericht`, to an indexed
+decision other than this one; a citation that does not resolve stays plain
+text. A `statute` link is a federal article of the Fedlex catalogue
+(`art. 429 al. 1 let. c CPP`); `sr` is what the statute endpoint is asked for.
+At most 300 citations are resolved per decision.
+
+Cited-by object (`GET .../cited-by/?page=`), the decisions citing this one, the
+most recent first, 20 per page:
+
+```json
+{
+  "source": "atf",
+  "record_key": "CH_BGE_006_BGE-143-IV-339_2017",
+  "citation": "ATF 143 IV 339",
+  "phrases": ["143 IV 339", "6B_478/2016"],
+  "page": 1,
+  "page_size": 20,
+  "total": 254,
+  "has_more": true,
+  "results": [
+    {
+      "source": "vd_tc",
+      "record_key": "...",
+      "court": "...",
+      "level": "cantonal",
+      "canton": "VD",
+      "citation": "CAPE 30 juillet 2019/315",
+      "decision_date": "2019-07-30",
+      "language": "fr",
+      "title": "...",
+      "url": "...",
+      "treatment": "cited",
+      "passages": [
+        {
+          "text": "Selon la jurisprudence, ... (ATF 143 IV 339 consid. 3.2).",
+          "highlights": [[62, 72]],
+          "treatment": "cited"
+        }
+      ],
+      "appeal": null
+    }
+  ],
+  "signals": [],
+  "published_as": null
+}
+```
+
+- `phrases` are the forms searched for, as phrases, in the text of every
+  case-law index: an ATF's number without its collection prefix (it matches
+  `ATF`, `BGE`, `DTF` and lists of references) and every docket of the
+  judgment(s) it publishes (its `dockets` field, else the header line naming
+  them, read by the importer's `lr_research.citations.published_from`); a
+  Federal Court judgment's docket; a distinctive cantonal case number; an ECHR
+  application number (`29553/08`). A number too generic to search (`2020/12`)
+  gives no phrase and no result. Sources are searched through their aliases, so
+  versioned indexes (`<source>-<digits>`) are found and named by their source.
+- The decision's own versions are never listed: itself, the other language
+  versions of an ATF, and for a Federal Court judgment the ATF that publishes it
+  (same docket and date), which is returned as `published_as`
+  (`{source, record_key, citation, decision_date}`).
+- `passages` are up to three highlighted fragments around the citation;
+  `highlights` are `[start, end)` code-point offsets in `text`. `treatment` is
+  classified by `lr_legal.classify_treatment` from the citation's sentence:
+  `overruled`, `criticized` or `distinguished` when a rule ties a cue to that
+  citation, else `cited`. A label is sent only while a corpus probe finds at
+  least 90% of its instances right (docs/adverse-authority.md); there is no
+  `followed`. A decision's `treatment` is the most severe of its passages.
+- `signals` (at most 10) are citing decisions, on any page, whose text
+  classifies a citation of this decision `overruled` or `criticized`. A search
+  in the same `msearch` finds up to 30 candidates (an `intervals` query: a cue
+  of those labels within 60 positions of a phrase, in either order); each
+  candidate's full text is then classified around every citation, and only
+  confirmed ones are kept, with the citation's sentence and the next one as the
+  passage. `distinguished` is not searched for: it shows on the page where the
+  decision is listed. A listed decision that is also a signal takes the
+  signal's treatment and passage. Signals are hints for the lawyer to read, not
+  verdicts.
+- `appeal` is set when the citing decision rules on an appeal against this
+  one: `{"outcome": "set_aside" | "partly_set_aside" | "dismissed",
+  "passage": "..."}` (see the history object).
+- `total` counts every citing decision; pages stop after the first 1,000
+  (`has_more` is false on page 50). The page, the signals, the appeal rulings
+  and the published version come from one `msearch`.
+
+History object (`GET .../history/`), cheap enough for every opening of the
+viewer (one count and one search, in one `msearch`):
+
+```json
+{
+  "source": "vd_tc",
+  "record_key": "...",
+  "citation": "CAPE 12 mars 2020/101",
+  "subsequent_history": [
+    {
+      "source": "bundesgericht",
+      "record_key": "...",
+      "court": "Tribunal fédéral",
+      "level": "federal",
+      "canton": "CH",
+      "citation": "6B_500/2020",
+      "decision_date": "2020-11-05",
+      "language": "fr",
+      "title": "...",
+      "url": "...",
+      "outcome": "partly_set_aside",
+      "passage": "Le recours est partiellement admis. Le jugement attaqué est annulé ..."
+    }
+  ],
+  "cited_by_total": 1
+}
+```
+
+- `subsequent_history` lists, oldest first (at most 5), the later decisions
+  that rule on an appeal against this one: their header names it after
+  « recours contre » / « Beschwerde gegen » / « ricorso contro » by one of its
+  `phrases` **and** its date, and their operative part says what the appeal did
+  (`lr_legal.appeal_ruling`). `passage` is the operative clauses that decide
+  it. A ruling whose operative part has no recognised formula is left out, not
+  guessed. Empty for ECHR judgments and leading decisions (no appeal lies).
+- `cited_by_total` is the cited-by object's `total`, from a count query.
 
 ## Memo (`result`)
 
@@ -749,4 +908,18 @@ included (read-only, each opening logged); keep that group small.
   export, update (`rerun`), follow-up question, open the searches as a
   project, feedback (useful / not useful with a comment, "not relevant" per
   decision).
-- `/decision/:source/*` — full-text viewer for any case-law index document.
+- `/decision/:source/*` — full-text viewer for any case-law index document:
+  find in text (`?q=`), cited decisions and federal statute articles clickable
+  (`links`; an article opens its text in a popover), jump links to the facts,
+  reasoning and operative part when the decision carries its sections (the
+  focus moves to the section), the subsequent history at the top ("Set aside
+  on appeal", "Partly set aside on appeal", "Appeal dismissed", with the
+  operative words and a link), a « Cited by (N) » tab (`?view=cited-by&page=`;
+  N from the history object, the citing decisions fetched only once the tab is
+  open) with the citing passages, treatment badges whose explanation is
+  visible text, appeal rulings marked, and the negative signals as things to
+  check, and "Research from this decision" (the composer prefilled with its
+  reference and title).
+- The source picker (search page and research composer) shows each source's
+  number of decisions and latest decision date from
+  `GET /api/project/search/sources/`.

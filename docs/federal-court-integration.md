@@ -275,6 +275,37 @@ All verified against the live data (November–December 2026):
   German keywords on French decisions): `summary` stays empty rather than being
   in the wrong language. An abstract that only lists provisions (Geneva's
   Tribunal pénal: `CP.139; CP.146; LMDPu10`) goes, deduplicated, to `standards`.
+- **Zurich digest.** Zurich records (217 of 300 Obergericht decisions sampled)
+  repeat, after the signatures, a tab-indented digest of the decision
+  (`\tBeschluss vom 8. Januar 2013`, `\tErwägungen:`, the operative points and
+  the appeal notice): it duplicated the operative part in search results and
+  quotes. It is cut when it starts in the second half of the text, after a
+  blank line, with an `Urteil` / `Beschluss` / `Verfügung vom <date>` heading,
+  and every line from there on is indented; otherwise the text is kept.
+- **Neuchâtel statute appendix.** Tribunal cantonal records (`ne_tc`; 40 of 50
+  decisions sampled) append, after the closing `Neuchâtel, le 29 juin 2021`
+  line, the text of the articles applied (`Art. 429 CPP`, `Prétentions`, …),
+  which made the decision match searches for those articles' wording. It is cut
+  after the last closing line of that form when what follows starts with an
+  `Art.` heading, is at most half the text and holds no word of an operative
+  part or of a notice of appeal (`Par ces motifs`, `Rejette`, `voies de
+  droit`, `recours en matière`, `LTF`). The other Neuchâtel courts are never
+  cut. Both cleaners are narrow on
+  purpose: none cut anything in the other indexed courts, and a decision is
+  never cut when in doubt
+  ([`entscheidsuche_text.py`](../src/backend/literev/libs/entscheidsuche_text.py)).
+- **Standards from the text.** `standards` used to hold only the provisions an
+  abstract lists, so most courts had none. It now also lists the federal
+  articles the text cites, read with the research engine's reference parser
+  (`lr_research.references.find_references`), as `<ACT>.<article>` in the
+  catalogue's French abbreviation (`CPP.429`, `Cst.29`, `LTF.105`), the most
+  cited first, without the appeal and costs provisions every Federal Court
+  judgment cites (`LTF.42`, `66`, `68`, `78`, `90`, `100`); at most 20 tokens
+  and 480 characters.
+
+These cleanups, `standards` and `scraped_at` apply when a court is imported or
+re-imported; documents already indexed keep their old text and fields until
+then (`--recreate-index` rebuilds a court behind its alias).
 
 ---
 
@@ -382,10 +413,12 @@ fields of the research contract ([legal-research.md](legal-research.md)):
 | `title`         | Subject line: the first sentence of the abstract (for an ATF, the regeste heading: cited articles and subject; sentences do not end at ordinals such as `vom 21.`, Roman numerals or abbreviations), else the `Objet` / `Gegenstand` / `Oggetto` paragraph (Federal Supreme Court), a `betreffend …` line (Zurich) or a line in parentheses (Valais), else the provisions; cut at 200 characters.                       |
 | `decision_year` | The year of the decision, also when only the year is known (`decision_date` then stays empty).                                                                                                                                                                                                                                                                                                                          |
 | `truncated`     | `true` when the text is entscheidsuche's cut text because the full text could not be downloaded.                                                                                                                                                                                                                                                                                                                        |
+| `scraped_at`    | The day entscheidsuche scraped the record (`YYYY-MM-DD`, from its `scrapedate`), or `null`; tells how fresh a document's text is.                                                                                                                                                                                                                                                                                       |
 | `dockets`       | Leading decisions (`atf`) only: the case number(s) the ATF was published from, read from the header line that names them, before the abstract (`6B_478/2016 du 8 juin 2017`, `1P.573/1999`, `U 123/04` for the former Federal Insurance Court); another docket of the header is not one; `[]` otherwise. Research treats the ATF and that decision as one judgment. |
 
 `procedure_type` is the registry label, `decision_type` the first case number,
-`summary` the cleaned abstract, `standards` the provisions an abstract lists and
+`summary` the cleaned abstract, `standards` the provisions an abstract lists
+followed by the federal articles the text cites (§3, data quirks) and
 `descriptors` entscheidsuche's own title line.
 
 ### Federal courts
@@ -576,7 +609,8 @@ The importer creates each new index with `lr_search.case_law_index_body()`: the
 searched text fields (`title`, `descriptors`, `summary`, `document_text`) use the
 `case_law_text` analyzer, which strips elided French and Italian articles
 (`l'autorité` → `autorité`, `dell'autorità` → `autorità`), and keep a `.keyword`
-sub-field. Every other field stays dynamic: `decision_date` is a `date`,
+sub-field. Every other field stays dynamic: `decision_date` and `scraped_at` are
+`date`s,
 `decision_year` a number, `truncated` a boolean, the rest `text` with a
 `.keyword` sub-field, so exact filters use `canton.keyword`, `language.keyword`,
 `citation.keyword`. After `--recreate-index` the source key is an alias of a

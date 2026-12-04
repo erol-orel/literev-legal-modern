@@ -101,7 +101,7 @@ describe("SearchPage sources", () => {
 
   it("sends every selected source to the preview", async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body));
+      const body = JSON.parse(String(init?.body ?? "{}"));
       return new Response(
         JSON.stringify({
           ...body,
@@ -124,9 +124,11 @@ describe("SearchPage sources", () => {
     );
     await user.click(screen.getByRole("button", { name: "Evaluate" }));
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/project/search/preview/");
+    const previews = fetchMock.mock.calls.filter(
+      ([url]) => url === "/api/project/search/preview/",
+    );
+    expect(previews).toHaveLength(1);
+    const [, init] = previews[0];
     expect(JSON.parse(String(init?.body)).selected_indices).toEqual([
       "bundesgericht",
       "atf",
@@ -166,7 +168,7 @@ describe("SearchPage sources", () => {
       vi.stubGlobal(
         "fetch",
         vi.fn(async (_url: string, init?: RequestInit) => {
-          const body = JSON.parse(String(init?.body));
+          const body = JSON.parse(String(init?.body ?? "{}"));
           return new Response(
             JSON.stringify({
               ...body,
@@ -261,8 +263,12 @@ describe("SearchPage Boolean query generation", () => {
         "Terms in French, German and Italian, the languages of the selected sources.",
       ),
     ).toBeInTheDocument();
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/project/search/convert-query/");
+    // The source picker asks for the sources' freshness on its own.
+    const conversion = fetchMock.mock.calls.find(
+      ([url]) => String(url) === "/api/project/search/convert-query/",
+    );
+    expect(conversion).toBeDefined();
+    const [, init] = conversion ?? [];
     expect(JSON.parse(String(init?.body))).toEqual({
       natural_language_query: "indemnisation",
       selected_indices: ["bundesgericht", "atf"],
