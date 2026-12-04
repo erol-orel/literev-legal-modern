@@ -4,6 +4,7 @@ import type {
   CourtLevel,
   IssueConfidence,
   ResearchPipelineStage,
+  SearchKind,
 } from "@/api/research";
 
 /*
@@ -90,6 +91,10 @@ export interface MemoLabels {
   cited: string;
   searchTrace: string;
   queries: string;
+  /** Searches the cap left out. */
+  droppedQueries: string;
+  forumCanton: string;
+  searchKinds: Record<SearchKind, string>;
   sourcesSearched: string;
   decisionsConsidered: string;
   statutesConsidered: string;
@@ -182,6 +187,14 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     cited: "Décisions citées",
     searchTrace: "Traçabilité de la recherche",
     queries: "Requêtes",
+    droppedQueries: "Requêtes non lancées (plafond)",
+    forumCanton: "Tribunaux du for",
+    searchKinds: {
+      forum: "For",
+      rule: "Règle",
+      adverse: "Contraire",
+      echr: "CEDH",
+    },
     sourcesSearched: "Sources consultées",
     decisionsConsidered: "Décisions examinées",
     statutesConsidered: "Dispositions examinées",
@@ -269,6 +282,14 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     cited: "Zitierte Entscheide",
     searchTrace: "Suchprotokoll",
     queries: "Suchanfragen",
+    droppedQueries: "Nicht ausgeführte Suchanfragen (Obergrenze)",
+    forumCanton: "Gerichte des Gerichtsstands",
+    searchKinds: {
+      forum: "Gerichtsstand",
+      rule: "Regel",
+      adverse: "Gegenteilig",
+      echr: "EGMR",
+    },
     sourcesSearched: "Durchsuchte Quellen",
     decisionsConsidered: "Geprüfte Entscheide",
     statutesConsidered: "Geprüfte Bestimmungen",
@@ -355,6 +376,14 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     cited: "Decisioni citate",
     searchTrace: "Traccia della ricerca",
     queries: "Ricerche",
+    droppedQueries: "Ricerche non eseguite (limite)",
+    forumCanton: "Tribunali del foro",
+    searchKinds: {
+      forum: "Foro",
+      rule: "Regola",
+      adverse: "Contraria",
+      echr: "CEDU",
+    },
     sourcesSearched: "Fonti consultate",
     decisionsConsidered: "Decisioni esaminate",
     statutesConsidered: "Disposizioni esaminate",
@@ -440,6 +469,14 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     cited: "Cites",
     searchTrace: "Search trace",
     queries: "Queries",
+    droppedQueries: "Queries not run (search cap)",
+    forumCanton: "Forum courts",
+    searchKinds: {
+      forum: "Forum",
+      rule: "Rule",
+      adverse: "Adverse",
+      echr: "ECHR",
+    },
     sourcesSearched: "Sources searched",
     decisionsConsidered: "Decisions considered",
     statutesConsidered: "Statutes considered",

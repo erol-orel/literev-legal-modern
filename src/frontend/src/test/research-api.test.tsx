@@ -138,12 +138,40 @@ describe("research API types", () => {
     expect(memo.court_preparation.checklist).toEqual([]);
     expect(memo.search_trace).toEqual({
       queries: [],
+      dropped: [],
+      forum_canton: "",
+      regime_changes: [],
       sources_searched: [],
       sources_without_results: [],
       levels: {},
       decisions_considered: null,
       statutes_considered: null,
     });
+  });
+
+  it("reads each search's kind and issues, and the searches left out", () => {
+    const trace = normalizeMemo({
+      search_trace: {
+        queries: [
+          { language: "fr", query: "429 CPP", kind: "forum", issues: ["I1"] },
+          // Stored before searches recorded their kind.
+          { language: "de", query: "429 StPO" },
+          { language: "fr", query: "", kind: "rule" },
+        ],
+        dropped: [{ language: "it", query: "429 CPP", kind: "other" }],
+        forum_canton: "GE",
+        regime_changes: [{ act: "CPP", since: "2011-01-01" }, { act: "x" }],
+      },
+    }).search_trace;
+    expect(trace.queries).toEqual([
+      { language: "fr", query: "429 CPP", kind: "forum", issues: ["I1"] },
+      { language: "de", query: "429 StPO", kind: null, issues: [] },
+    ]);
+    expect(trace.dropped).toEqual([
+      { language: "it", query: "429 CPP", kind: null, issues: [] },
+    ]);
+    expect(trace.forum_canton).toBe("GE");
+    expect(trace.regime_changes).toEqual([{ act: "CPP", since: "2011-01-01" }]);
   });
 
   it("never turns a missing or unreadable verification into zeros", () => {
