@@ -105,7 +105,7 @@ export interface RagDocumentAnswer {
     url_document: string;
     /**
      * How later decisions treat this one, from the citation graph
-     * (overruled / criticized / distinguished / followed). Absent until the
+     * (overruled / criticized / distinguished). Absent until the
      * graph is built (`manage.py build_citation_graph`) and surfaced by the API.
      */
     treatment?: string;

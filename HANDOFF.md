@@ -413,10 +413,6 @@ add a daily cron line running `manage.py purge_research` (or
     headers), Vaud « CAPE » references are not matched by Federal Court headers,
     and a reasoned judgment dated after its operative ruling is missed. Each
     needs its own probe before it ships.
-42. **Dead `followed` badge in the RAG result**:
-    `src/frontend/src/components/rag/treatment-badge.tsx` and the comment in
-    `src/frontend/src/api/rag.ts` still list `followed`, which the classifier no
-    longer produces (the badge is not wired to data yet).
 
 ## Frontend contract (still applies)
 
