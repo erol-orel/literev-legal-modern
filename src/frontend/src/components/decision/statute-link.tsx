@@ -18,6 +18,8 @@ const STRINGS = {
   version: (date: string) => `Version of ${formatDate(date)}`,
   fedlex: "Fedlex",
   newTab: " (opens in a new tab)",
+  dialog: (link: DecisionLinkToStatute) =>
+    `Text of art. ${link.article} ${link.act || `SR ${link.sr}`}`,
 };
 
 /** Languages the statute index holds (`lr_fedlex.LANGUAGES`). */
@@ -114,7 +116,7 @@ export function StatuteLink({
           {children}
         </button>
       </PopoverTrigger>
-      <PopoverContent>
+      <PopoverContent aria-label={STRINGS.dialog(link)}>
         <ArticlePreview link={link} language={language} />
       </PopoverContent>
     </Popover>

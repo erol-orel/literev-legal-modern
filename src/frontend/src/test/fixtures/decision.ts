@@ -1,4 +1,4 @@
-import type { CitedBy } from "@/api/decisions";
+import type { CitedBy, DecisionHistory } from "@/api/decisions";
 import type { Decision, StatuteArticle } from "@/api/research";
 import type { MockHandler } from "@/test/mock-fetch";
 
@@ -68,7 +68,7 @@ export const statuteFixture: StatuteArticle = {
   paragraphs: [],
 };
 
-const FOLLOWED =
+const MENTION =
   "Selon la jurisprudence (arrêt 6B_1234/2020 du 1er mars 2021 consid. 2.3), le montant est de 200 francs par jour.";
 const CITED =
   "Le recourant invoque l'arrêt 6B_1234/2020, qui concerne une autre période de détention.";
@@ -97,14 +97,15 @@ export const citedByFixture: CitedBy = {
       language: "fr",
       title: "",
       url: "",
-      treatment: "followed",
+      treatment: "cited",
       passages: [
         {
-          text: FOLLOWED,
-          highlights: [codePointSpan(FOLLOWED, "6B_1234/2020")],
-          treatment: "followed",
+          text: MENTION,
+          highlights: [codePointSpan(MENTION, "6B_1234/2020")],
+          treatment: "cited",
         },
       ],
+      appeal: null,
     },
     {
       source: "ju_tpi",
@@ -125,6 +126,7 @@ export const citedByFixture: CitedBy = {
           treatment: "cited",
         },
       ],
+      appeal: null,
     },
   ],
   signals: [
@@ -147,6 +149,7 @@ export const citedByFixture: CitedBy = {
           treatment: "criticized",
         },
       ],
+      appeal: null,
     },
   ],
   published_as: {
@@ -155,6 +158,81 @@ export const citedByFixture: CitedBy = {
     citation: "ATF 147 IV 1",
     decision_date: "2021-03-01",
   },
+};
+
+/** A cantonal judgment the Federal Court partly set aside on appeal. */
+export const appealedDecisionFixture: Decision = {
+  ...decisionFixture,
+  source: "vd_tc",
+  record_key: "VD_TC_FIXTURE_APPEALED",
+  court: "Tribunal cantonal (VD)",
+  level: "cantonal",
+  canton: "VD",
+  citation: "CAPE 12 mars 2020/101",
+  decision_date: "2020-03-12",
+  title: "Indemnisation pour détention injustifiée (fixture cantonale)",
+};
+
+const APPEAL_HEADER =
+  "Recours contre le jugement de la Cour d'appel pénale du Tribunal cantonal du canton de Vaud du 12 mars 2020 (CAPE 12 mars 2020/101).";
+const APPEAL_RULING =
+  "Le recours est partiellement admis. Le jugement attaqué est annulé et la cause est renvoyée à l'autorité cantonale pour nouvelle décision.";
+
+/** Its history: the appeal ruling, and how often it is cited. */
+export const appealHistoryFixture: DecisionHistory = {
+  source: appealedDecisionFixture.source,
+  record_key: appealedDecisionFixture.record_key,
+  citation: appealedDecisionFixture.citation,
+  subsequent_history: [
+    {
+      source: "bundesgericht",
+      record_key: "FIXTURE_CH_BGer_6B-500-2020",
+      court: "Tribunal fédéral",
+      citation: "6B_500/2020",
+      decision_date: "2020-11-05",
+      language: "fr",
+      outcome: "partly_set_aside",
+      passage: APPEAL_RULING,
+    },
+  ],
+  cited_by_total: 1,
+};
+
+/** Its « Cited by » page: the appeal ruling, marked as such. */
+export const appealCitedByFixture: CitedBy = {
+  source: appealedDecisionFixture.source,
+  record_key: appealedDecisionFixture.record_key,
+  citation: appealedDecisionFixture.citation,
+  phrases: ["CAPE 12 mars 2020/101"],
+  page: 1,
+  page_size: 20,
+  total: 1,
+  has_more: false,
+  results: [
+    {
+      source: "bundesgericht",
+      record_key: "FIXTURE_CH_BGer_6B-500-2020",
+      court: "Tribunal fédéral",
+      level: "federal",
+      canton: "CH",
+      citation: "6B_500/2020",
+      decision_date: "2020-11-05",
+      language: "fr",
+      title: "",
+      url: "",
+      treatment: "cited",
+      passages: [
+        {
+          text: APPEAL_HEADER,
+          highlights: [codePointSpan(APPEAL_HEADER, "CAPE 12 mars 2020/101")],
+          treatment: "cited",
+        },
+      ],
+      appeal: { outcome: "partly_set_aside", passage: APPEAL_RULING },
+    },
+  ],
+  signals: [],
+  published_as: null,
 };
 
 /** No decision cites it. */
@@ -175,18 +253,30 @@ export function emptyCitedBy(decision: Decision): CitedBy {
 }
 
 /**
- * The decision viewer's backend: the decision, its « Cited by » pages (or an
- * error status) and the statute articles, by URL.
+ * The decision viewer's backend: the decision, its history, its « Cited
+ * by » pages (or an error status) and the statute articles, by URL.
  */
 export function decisionBackend(
   decision: Decision,
   options: {
     citedBy?: (page: number) => CitedBy;
     citedByStatus?: number;
+    history?: DecisionHistory;
     statutes?: Record<string, StatuteArticle>;
   } = {},
 ): MockHandler {
   return (url) => {
+    if (url.endsWith("/history/")) {
+      return {
+        body: options.history ?? {
+          source: decision.source,
+          record_key: decision.record_key,
+          citation: decision.citation,
+          subsequent_history: [],
+          cited_by_total: options.citedBy?.(1).total ?? 0,
+        },
+      };
+    }
     const citedBy = url.match(/\/cited-by\/\?page=(\d+)$/);
     if (citedBy) {
       if (options.citedByStatus) {

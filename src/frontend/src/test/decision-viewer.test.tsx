@@ -4,13 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   normalizeCitedBy,
+  normalizeHistory,
   normalizeLinks,
   normalizeSections,
 } from "@/api/decisions";
+import { normalizeSourceStatus } from "@/api/search";
 import { __setAppContextForTests } from "@/lib/context";
 import { codePointToUtf16, textPieces } from "@/lib/decision-text";
 import { DecisionPage } from "@/pages/decision-page";
 import {
+  appealCitedByFixture,
+  appealedDecisionFixture,
+  appealHistoryFixture,
   citedByFixture,
   decisionBackend,
   linkedDecisionFixture,
@@ -87,14 +92,57 @@ describe("decision text helpers", () => {
     const citedBy = normalizeCitedBy({
       total: 3,
       results: [
-        { source: "atf", record_key: "k", treatment: "invented" },
+        {
+          source: "atf",
+          record_key: "k",
+          // A label the server no longer sends, and an unknown outcome.
+          treatment: "followed",
+          appeal: { outcome: "remanded", passage: "x" },
+        },
+        { source: "a", record_key: "b", appeal: { outcome: "dismissed" } },
         { citation: "no record key" },
       ],
     });
-    expect(citedBy.results).toHaveLength(1);
+    expect(citedBy.results).toHaveLength(2);
     expect(citedBy.results[0].treatment).toBe("cited");
+    expect(citedBy.results[0].appeal).toBeNull();
+    expect(citedBy.results[1].appeal).toEqual({
+      outcome: "dismissed",
+      passage: "",
+    });
     expect(citedBy.page).toBe(1);
     expect(citedBy.published_as).toBeNull();
+
+    const history = normalizeHistory({
+      cited_by_total: -1,
+      subsequent_history: [
+        { source: "a", record_key: "b", outcome: "set_aside" },
+        { source: "a", record_key: "c", outcome: "followed" },
+        { outcome: "dismissed" },
+      ],
+    });
+    expect(history.cited_by_total).toBe(0);
+    expect(history.subsequent_history.map((item) => item.record_key)).toEqual(
+      ["b"],
+    );
+    expect(normalizeHistory("garbage").subsequent_history).toEqual([]);
+  });
+
+  it("keeps only usable source statuses", () => {
+    expect(normalizeSourceStatus(null)).toEqual([]);
+    expect(
+      normalizeSourceStatus({
+        sources: [
+          { value: "ge_tp", documents: 12, latest_decision_date: "2026-01-02" },
+          { value: "vd_tc", documents: "12", latest_decision_date: "hier" },
+          { documents: 3 },
+          "garbage",
+        ],
+      }),
+    ).toEqual([
+      { value: "ge_tp", documents: 12, latest_decision_date: "2026-01-02" },
+      { value: "vd_tc", documents: null, latest_decision_date: null },
+    ]);
   });
 });
 
@@ -161,6 +209,8 @@ describe("DecisionPage links", () => {
     expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(
       anchor,
     );
+    // Reading goes on from the section.
+    expect(anchor).toHaveFocus();
   });
 
   it("shows no section links when the sections are unknown", async () => {
@@ -200,35 +250,45 @@ describe("DecisionPage « Cited by »", () => {
 
   it("lists the citing decisions with their passages and treatment", async () => {
     const user = userEvent.setup();
-    mockFetch(decisionBackend(decisionFixture, { citedBy }));
+    const fetch = mockFetch(decisionBackend(decisionFixture, { citedBy }));
     renderDecision();
-    const tab = await screen.findByRole("tab", { name: /Cited by \(45\)/ });
-    expect(tab).toHaveAccessibleName(
-      /^Cited by \(45\) ?, with passages to check$/,
+    // The count comes from the history; the citing decisions are searched
+    // only once the tab is opened.
+    const tab = await screen.findByRole("tab", { name: "Cited by (45)" });
+    expect(fetchCalls(fetch).some((call) => call.includes("/cited-by/"))).toBe(
+      false,
     );
     await user.click(tab);
 
-    const list = screen.getByRole("list", { name: "Cited by" });
+    const list = await screen.findByRole("list", { name: "Cited by" });
+    expect(tab).toHaveAccessibleName(
+      /^Cited by \(45\) ?, with passages to check$/,
+    );
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(2);
-    const followed = within(items[0]).getByRole("link", {
+    const first = within(items[0]).getByRole("link", {
       name: "CAPE 30 juillet 2021/315",
     });
     // Opens on the citation, highlighted by find-in-text.
-    expect(followed).toHaveAttribute(
+    expect(first).toHaveAttribute(
       "href",
       "/decision/vd_tc/VD_TC_FIXTURE_1/?q=6B_1234%2F2020",
     );
-    expect(within(items[0]).getByText("Followed")).toBeInTheDocument();
+    // "Selon la jurisprudence" is a plain mention: no inferred label.
+    expect(within(items[0]).getByText("Cited")).not.toHaveAttribute(
+      "aria-describedby",
+    );
     expect(within(items[0]).getByText("6B_1234/2020").tagName).toBe("MARK");
     expect(within(items[1]).getByText("Cited")).toBeInTheDocument();
 
-    // Negative wording is a signal to check, with its passage.
+    // Negative wording is a signal to check, with its passage; the label's
+    // explanation is visible text tied to the badge.
     const signals = screen.getByText(/To check:/).closest("[role=alert]");
     expect(signals).not.toBeNull();
-    expect(
-      within(signals as HTMLElement).getByText("Criticized?"),
-    ).toBeInTheDocument();
+    const badge = within(signals as HTMLElement).getByText("Criticized?");
+    expect(badge).toHaveAccessibleDescription(
+      "The wording suggests criticism of the cited decision. Read the passage.",
+    );
     expect(
       within(signals as HTMLElement).getByText(/est critiquable/),
     ).toBeInTheDocument();
@@ -269,6 +329,49 @@ describe("DecisionPage « Cited by »", () => {
     // The text is still there.
     await userEvent.setup().click(screen.getByRole("tab", { name: "Text" }));
     expect(screen.getByLabelText("Find in text")).toBeVisible();
+  });
+
+  it("shows the subsequent history at the top and marks the appeal ruling", async () => {
+    const user = userEvent.setup();
+    mockFetch(
+      decisionBackend(appealedDecisionFixture, {
+        history: appealHistoryFixture,
+        citedBy: () => appealCitedByFixture,
+      }),
+    );
+    renderDecision("/decision/vd_tc/VD_TC_FIXTURE_APPEALED/");
+    const history = await screen.findByTestId("subsequent-history");
+    expect(
+      within(history).getByText("Partly set aside on appeal"),
+    ).toBeInTheDocument();
+    expect(
+      within(history).getByRole("link", {
+        name: "Tribunal fédéral, 6B_500/2020, 05 Nov 2020",
+      }),
+    ).toHaveAttribute("href", "/decision/bundesgericht/FIXTURE_CH_BGer_6B-500-2020/");
+    expect(
+      within(history).getByText(/Le recours est partiellement admis/),
+    ).toBeInTheDocument();
+    // Above the tabs: seen before the text.
+    expect(
+      history.compareDocumentPosition(screen.getByRole("tablist")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: "Cited by (1)" }));
+    const list = await screen.findByRole("list", { name: "Cited by" });
+    const item = within(list).getByRole("listitem");
+    expect(within(item).getByText("Appeal partly allowed")).toBeInTheDocument();
+    expect(
+      within(item).getByText(/Ruling on an appeal against this decision/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no history when the decision was not appealed", async () => {
+    mockFetch(decisionBackend(decisionFixture));
+    renderDecision();
+    await screen.findByRole("tab", { name: "Cited by (0)" });
+    expect(screen.queryByTestId("subsequent-history")).not.toBeInTheDocument();
   });
 
   it("says when no decision cites it", async () => {

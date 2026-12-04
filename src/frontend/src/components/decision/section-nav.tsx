@@ -27,7 +27,8 @@ function sectionLabels(language: string): Record<SectionKey, string> {
 
 /**
  * Jump links to the facts, reasoning and operative part of a decision, in
- * text order. Nothing when no section is known.
+ * text order. Nothing when no section is known. `onJump` scrolls to the
+ * section and moves the focus there, so reading goes on from it.
  */
 export function SectionNav({
   sections,
@@ -58,7 +59,7 @@ export function SectionNav({
           )}
           <button
             type="button"
-            className="rounded px-1 py-0.5 font-medium text-primary hover:bg-primary/10 hover:underline"
+            className="rounded px-1 py-0.5 font-medium text-primary hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => onJump(key)}
             lang={language || undefined}
           >

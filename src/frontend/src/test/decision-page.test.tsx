@@ -42,11 +42,12 @@ describe("DecisionPage", () => {
     expect(
       await screen.findByRole("heading", { name: "6B_1234/2020" }),
     ).toBeInTheDocument();
-    // Then « Cited by », so its tab can show how often the decision is cited.
+    // Then its history, whose count the « Cited by » tab shows; the citing
+    // decisions wait until the tab is opened.
     await waitFor(() =>
       expect(fetchCalls(fetch)).toEqual([
         "GET /api/project/decisions/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/",
-        "GET /api/project/decisions/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/cited-by/?page=1",
+        "GET /api/project/decisions/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/history/",
       ]),
     );
     expect(screen.getByText("Federal")).toBeInTheDocument();
@@ -131,7 +132,7 @@ describe("DecisionPage", () => {
     await waitFor(() =>
       expect(fetchCalls(fetch)).toEqual([
         "GET /api/project/decisions/echr/001-12345%2Ffr/",
-        "GET /api/project/decisions/echr/001-12345%2Ffr/cited-by/?page=1",
+        "GET /api/project/decisions/echr/001-12345%2Ffr/history/",
       ]),
     );
     expect(screen.getByText("International")).toBeInTheDocument();
@@ -208,7 +209,7 @@ describe("DecisionPage navigation and hostile data", () => {
           `GET /api/project/decisions/chambre_penale/${encodeURIComponent(key)}/`,
           `GET /api/project/decisions/chambre_penale/${encodeURIComponent(
             key,
-          )}/cited-by/?page=1`,
+          )}/history/`,
         ]),
       );
     },

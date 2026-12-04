@@ -7,6 +7,7 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  Gavel,
   Languages,
   MessageSquarePlus,
   ScanText,
@@ -34,10 +35,15 @@ import {
 import {
   CITED_BY_MAX_PAGE,
   useCitedBy,
+  useDecisionHistory,
+  type AppealOutcome,
   type SectionKey,
+  type SubsequentDecision,
 } from "@/api/decisions";
 import {
+  DECISION_LINK_STATE,
   decisionCredit,
+  decisionPath,
   ECHR_SOURCE,
   HUDOC_URL,
   openedFromApp,
@@ -72,13 +78,30 @@ import { QUESTION_MAX_LENGTH } from "@/lib/question";
 import { decisionReference } from "@/lib/research-memo";
 import { scrollToElement } from "@/lib/scroll";
 import { bestQuoteQuery, findMatches, foldText } from "@/lib/text-search";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn, formatDate, formatNumber } from "@/lib/utils";
 
 const STRINGS = {
   research: "Research from this decision",
   textTab: "Text",
   citedByTab: "Cited by",
   toCheck: ", with passages to check",
+  historyNote:
+    "Read from the ruling's operative part. Open it before relying on this decision.",
+  historyRuling: (court: string, citation: string, date: string | null) =>
+    [court, citation, date ? formatDate(date) : ""].filter(Boolean).join(", "),
+};
+
+/** Subsequent history: what a ruling on an appeal did to this decision. */
+const APPEAL_HISTORY: Record<
+  AppealOutcome,
+  { title: string; variant: "destructive" | "warning" | "info" }
+> = {
+  set_aside: { title: "Set aside on appeal", variant: "destructive" },
+  partly_set_aside: {
+    title: "Partly set aside on appeal",
+    variant: "warning",
+  },
+  dismissed: { title: "Appeal dismissed", variant: "info" },
 };
 
 /** Longest title carried into the research composer. */
@@ -172,7 +195,13 @@ function CopyCitationButton({ decision }: { decision: Decision }) {
   );
 }
 
-function DecisionHeader({ decision }: { decision: Decision }) {
+function DecisionHeader({
+  decision,
+  rulings,
+}: {
+  decision: Decision;
+  rulings: SubsequentDecision[];
+}) {
   const labels = memoLabels(decision.language);
   const levelName =
     COURT_LEVEL_NAMES[decision.level as keyof typeof COURT_LEVEL_NAMES];
@@ -212,6 +241,7 @@ function DecisionHeader({ decision }: { decision: Decision }) {
         )}
         <DecisionCredit decision={decision} />
       </div>
+      <SubsequentHistory rulings={rulings} />
       <ProvenanceNotes decision={decision} />
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <CopyCitationButton decision={decision} />
@@ -258,6 +288,52 @@ function DecisionCredit({ decision }: { decision: Decision }) {
         </>
       )}
     </p>
+  );
+}
+
+/**
+ * The rulings on appeals against this decision, oldest first: each says
+ * what it did to the decision, with its operative words and a link to it.
+ */
+function SubsequentHistory({ rulings }: { rulings: SubsequentDecision[] }) {
+  if (!rulings.length) return null;
+  return (
+    <div className="space-y-2" data-testid="subsequent-history">
+      {rulings.map((ruling) => {
+        const { title, variant } = APPEAL_HISTORY[ruling.outcome];
+        return (
+          <Alert key={`${ruling.source}/${ruling.record_key}`} variant={variant}>
+            <Gavel aria-hidden />
+            <AlertTitle>{title}</AlertTitle>
+            <AlertDescription className="space-y-1">
+              <p>
+                <Link
+                  to={decisionPath(ruling.source, ruling.record_key)}
+                  state={DECISION_LINK_STATE}
+                  className="font-medium text-primary hover:underline"
+                >
+                  {STRINGS.historyRuling(
+                    ruling.court,
+                    ruling.citation,
+                    ruling.decision_date,
+                  )}
+                </Link>
+              </p>
+              {ruling.passage && (
+                <p>
+                  <q lang={ruling.language || undefined} className="font-serif">
+                    {ruling.passage}
+                  </q>
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {STRINGS.historyNote}
+              </p>
+            </AlertDescription>
+          </Alert>
+        );
+      })}
+    </div>
   );
 }
 
@@ -443,9 +519,11 @@ function DecisionText({
             <SectionNav
               sections={decision.sections}
               language={decision.language}
-              onJump={(key) =>
-                scrollToElement(document.getElementById(anchorId(key)))
-              }
+              onJump={(key) => {
+                const anchor = document.getElementById(anchorId(key));
+                scrollToElement(anchor);
+                anchor?.focus({ preventScroll: true });
+              }}
             />
           </div>
         )}
@@ -486,12 +564,14 @@ export function DecisionPage() {
   const decision = useDecision(source, recordKey);
   const view = searchParams.get("view") === "cited-by" ? "cited-by" : "text";
   const citedPage = citedByPage(searchParams.get("page"));
-  // Fetched with the decision so the tab shows how often it is cited.
+  // A count and the appeal rulings, with the decision; the citing
+  // decisions themselves only once their tab is open.
+  const history = useDecisionHistory(source, recordKey, Boolean(decision.data));
   const citedBy = useCitedBy(
     source,
     recordKey,
     citedPage,
-    Boolean(decision.data),
+    Boolean(decision.data) && view === "cited-by",
   );
 
   useScrollReset(`${source}/${recordKey}`);
@@ -607,16 +687,20 @@ export function DecisionPage() {
 
   const data = decision.data;
   const signals = citedBy.data?.signals.length ?? 0;
+  const citedTotal = citedBy.data?.total ?? history.data?.cited_by_total;
 
   return (
     <>
-      <DecisionHeader decision={data} />
+      <DecisionHeader
+        decision={data}
+        rulings={history.data?.subsequent_history ?? []}
+      />
       <Tabs value={view} onValueChange={setView}>
         <TabsList className="print:hidden">
           <TabsTrigger value="text">{STRINGS.textTab}</TabsTrigger>
           <TabsTrigger value="cited-by">
             {STRINGS.citedByTab}
-            {citedBy.data && ` (${formatNumber(citedBy.data.total)})`}
+            {citedTotal !== undefined && ` (${formatNumber(citedTotal)})`}
             {signals > 0 && (
               <>
                 <span className="sr-only">{STRINGS.toCheck}</span>

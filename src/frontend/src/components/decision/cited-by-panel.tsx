@@ -1,9 +1,10 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { AlertTriangle, BookMarked, Quote } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { useId, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 
 import type {
+  AppealOutcome,
   CitationTreatment,
   CitedBy,
   CitingDecision,
@@ -23,36 +24,44 @@ import { cn, formatDate, formatNumber } from "@/lib/utils";
 /** Pages stop after this many citing decisions (the server's window). */
 const MAX_LISTED = 1000;
 
+/**
+ * The badge of each treatment and, for the inferred ones, the explanation
+ * shown under it (and tied to it with `aria-describedby`). "Cited" is a
+ * plain mention: no explanation, nothing inferred.
+ */
 const TREATMENTS: Record<
   CitationTreatment,
-  { label: string; variant: BadgeProps["variant"]; title: string }
+  { label: string; variant: BadgeProps["variant"]; explanation: string }
 > = {
-  followed: {
-    label: "Followed",
-    variant: "success",
-    title: "The passage applies or confirms this decision.",
-  },
-  cited: {
-    label: "Cited",
-    variant: "muted",
-    title: "A mention without a clear treatment.",
-  },
+  cited: { label: "Cited", variant: "muted", explanation: "" },
   distinguished: {
     label: "Distinguished?",
     variant: "secondary",
-    title: "The wording suggests the case was distinguished. Read the passage.",
+    explanation:
+      "The wording suggests this case was distinguished from the cited one. Read the passage.",
   },
   criticized: {
     label: "Criticized?",
     variant: "warning",
-    title: "The wording suggests criticism. Read the passage.",
+    explanation:
+      "The wording suggests criticism of the cited decision. Read the passage.",
   },
   overruled: {
     label: "Overruled?",
     variant: "destructive",
-    title:
-      "The wording suggests a change of case law. Read the passage before relying on this decision.",
+    explanation:
+      "The wording suggests a change of case law. Read the passage before relying on the cited decision.",
   },
+};
+
+/** A citing decision that rules on an appeal against the cited one. */
+const APPEALS: Record<
+  AppealOutcome,
+  { label: string; variant: BadgeProps["variant"] }
+> = {
+  set_aside: { label: "Appeal allowed", variant: "destructive" },
+  partly_set_aside: { label: "Appeal partly allowed", variant: "warning" },
+  dismissed: { label: "Appeal dismissed", variant: "secondary" },
 };
 
 const STRINGS = {
@@ -69,7 +78,8 @@ const STRINGS = {
   summary: (total: number, phrases: string[]) =>
     `${formatNumber(total)} ${total === 1 ? "decision cites" : "decisions cite"} ${quoted(phrases)}, the most recent first.`,
   method:
-    "Labels are read from the wording around the citation; when it is unclear the decision stays “Cited”. They are hints, not verdicts.",
+    "“Distinguished?”, “Criticized?” and “Overruled?” are read from the wording around the citation, with rules checked by hand on this case law; anything else stays “Cited”. They are hints, not verdicts.",
+  appeal: "Ruling on an appeal against this decision:",
   window: `Only the ${formatNumber(MAX_LISTED)} most recent are listed.`,
   publishedTitle: (citation: string) => `Published as ${citation}`,
   published:
@@ -89,10 +99,20 @@ function quoted(phrases: string[]): string {
   return phrases.map((phrase) => `“${phrase}”`).join(" or ");
 }
 
-function TreatmentBadge({ treatment }: { treatment: CitationTreatment }) {
-  const { label, variant, title } = TREATMENTS[treatment];
+function TreatmentBadge({
+  treatment,
+  describedBy,
+}: {
+  treatment: CitationTreatment;
+  describedBy?: string;
+}) {
+  const { label, variant } = TREATMENTS[treatment];
   return (
-    <Badge variant={variant} title={title} data-treatment={treatment}>
+    <Badge
+      variant={variant}
+      data-treatment={treatment}
+      aria-describedby={describedBy}
+    >
       {label}
     </Badge>
   );
@@ -143,6 +163,9 @@ function citedText(item: CitingDecision): string {
 }
 
 function CitingItem({ item }: { item: CitingDecision }) {
+  const explanationId = useId();
+  const { explanation } = TREATMENTS[item.treatment];
+  const appeal = item.appeal ? APPEALS[item.appeal.outcome] : null;
   return (
     <li className="space-y-2 rounded-lg border p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -153,8 +176,21 @@ function CitingItem({ item }: { item: CitingDecision }) {
         >
           {item.citation}
         </Link>
-        <TreatmentBadge treatment={item.treatment} />
+        <TreatmentBadge
+          treatment={item.treatment}
+          describedBy={explanation ? explanationId : undefined}
+        />
+        {appeal && (
+          <Badge variant={appeal.variant} data-appeal={item.appeal?.outcome}>
+            {appeal.label}
+          </Badge>
+        )}
       </div>
+      {explanation && (
+        <p id={explanationId} className="text-xs text-muted-foreground">
+          {explanation}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         {[
           item.court,
@@ -164,6 +200,14 @@ function CitingItem({ item }: { item: CitingDecision }) {
           .filter(Boolean)
           .join(" · ")}
       </p>
+      {item.appeal?.passage && (
+        <p className="text-sm">
+          <span className="text-muted-foreground">{STRINGS.appeal}</span>{" "}
+          <q lang={item.language || undefined} className="font-serif">
+            {item.appeal.passage}
+          </q>
+        </p>
+      )}
       {item.passages.map((passage, index) => (
         <Passage key={index} passage={passage} language={item.language} />
       ))}
@@ -212,8 +256,9 @@ function Published({ published }: { published: CitedBy["published_as"] }) {
 /**
  * « Cité par »: the decisions of the index that cite this one, the most
  * recent first, each with the passages around the citation and how they
- * treat it. Treatments other than "followed" and "cited" are presented as
- * things to check, never as verdicts.
+ * treat it. Treatments other than "cited" are presented as things to
+ * check, never as verdicts; a ruling on an appeal against this decision
+ * says so, with its operative words.
  */
 export function CitedByPanel({
   query,

@@ -77,7 +77,9 @@ export const DecisionTextBody = memo(function DecisionTextBody({
             key={key}
             id={anchorId(key)}
             data-section={key}
-            className="scroll-mt-40"
+            // Focus target of the section links.
+            tabIndex={-1}
+            className="scroll-mt-40 outline-none"
           />
         ))}
         <PieceContent piece={piece} current={current} />

@@ -1,5 +1,12 @@
 import { ChevronRight, Search, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { useSourceStatus, type SourceStatus } from "@/api/search";
 import { Button } from "@/components/ui/button";
@@ -331,12 +338,14 @@ function SourceList({
   status?: Map<string, SourceStatus>;
   onSetMany: (values: string[], on: boolean) => void;
 }) {
+  // Unique per list: the same source may be listed twice on a page.
+  const idPrefix = useId();
   return (
     <ul className="space-y-0.5">
       {sources.map((source) => {
         const known = status?.get(source.value);
         const freshness = known?.documents != null ? known : undefined;
-        const freshnessId = `source-freshness-${source.value}`;
+        const freshnessId = `${idPrefix}freshness-${source.value}`;
         return (
           <li
             key={source.value}

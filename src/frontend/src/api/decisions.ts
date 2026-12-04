@@ -7,8 +7,9 @@ import { httpUrl } from "@/lib/safe-url";
 
 /*
  * The decision viewer's own data: the links in a decision's text, its
- * sections, and the decisions that cite it (« Cité par »). Offsets are
- * Unicode code points, as the server counts them (see `lib/decision-text`).
+ * sections, the decisions that cite it (« Cité par ») and its subsequent
+ * history. Offsets are Unicode code points, as the server counts them;
+ * `lib/decision-text` converts them to UTF-16 once, where they are drawn.
  */
 
 /** A citation in the text that opens another decision in the viewer. */
@@ -41,21 +42,38 @@ export type SectionKey = (typeof SECTION_KEYS)[number];
 /** `[start, end)` offsets of each known part; a part may be missing. */
 export type DecisionSections = Partial<Record<SectionKey, [number, number]>>;
 
-/** How a citing decision treats the cited one, read from its wording. */
+/**
+ * How a citing decision treats the cited one, read from its wording.
+ * Only labels whose rules were measured precise are sent; any other value
+ * reads as "cited".
+ */
 export type CitationTreatment =
-  | "followed"
   | "cited"
   | "distinguished"
   | "criticized"
   | "overruled";
 
 const TREATMENTS: readonly CitationTreatment[] = [
-  "followed",
   "cited",
   "distinguished",
   "criticized",
   "overruled",
 ];
+
+/** What a ruling on an appeal did to the decision under appeal. */
+export type AppealOutcome = "set_aside" | "partly_set_aside" | "dismissed";
+
+const APPEAL_OUTCOMES: readonly AppealOutcome[] = [
+  "set_aside",
+  "partly_set_aside",
+  "dismissed",
+];
+
+/** The outcome of an appeal and the operative words that decide it. */
+export interface AppealRuling {
+  outcome: AppealOutcome;
+  passage: string;
+}
 
 /** A passage of a citing decision; `highlights` mark the citation. */
 export interface CitingPassage {
@@ -78,6 +96,8 @@ export interface CitingDecision {
   /** The most severe treatment among its passages. */
   treatment: CitationTreatment;
   passages: CitingPassage[];
+  /** Set when this decision rules on an appeal against the cited one. */
+  appeal: AppealRuling | null;
 }
 
 /** The leading decision (ATF) that publishes a Federal Court judgment. */
@@ -104,6 +124,30 @@ export interface CitedBy {
   /** Citing decisions whose wording may question this one: to check. */
   signals: CitingDecision[];
   published_as: PublishedVersion | null;
+}
+
+/** A later decision ruling on an appeal against this one. */
+export interface SubsequentDecision {
+  source: string;
+  record_key: string;
+  court: string;
+  citation: string;
+  decision_date: string | null;
+  language: string;
+  outcome: AppealOutcome;
+  /** The operative words that decide the appeal. */
+  passage: string;
+}
+
+/** `GET /api/project/decisions/<source>/<record_key>/history/`. */
+export interface DecisionHistory {
+  source: string;
+  record_key: string;
+  citation: string;
+  /** Rulings on appeals against this decision, oldest first. */
+  subsequent_history: SubsequentDecision[];
+  /** How many decisions cite this one (the « Cited by » tab's count). */
+  cited_by_total: number;
 }
 
 type Loose = Record<string, unknown>;
@@ -142,6 +186,18 @@ function treatment(value: unknown): CitationTreatment {
   return TREATMENTS.includes(value as CitationTreatment)
     ? (value as CitationTreatment)
     : "cited";
+}
+
+function appealOutcome(value: unknown): AppealOutcome | null {
+  return APPEAL_OUTCOMES.includes(value as AppealOutcome)
+    ? (value as AppealOutcome)
+    : null;
+}
+
+function appealRuling(value: unknown): AppealRuling | null {
+  const item = record(value);
+  const outcome = item ? appealOutcome(item.outcome) : null;
+  return item && outcome ? { outcome, passage: str(item.passage) } : null;
 }
 
 /** The usable links of a decision, in text order, without overlaps. */
@@ -210,6 +266,7 @@ function normalizeCiting(item: Loose): CitingDecision {
         : [],
       treatment: treatment(passage.treatment),
     })),
+    appeal: appealRuling(item.appeal),
   };
 }
 
@@ -246,16 +303,69 @@ export function normalizeCitedBy(raw: unknown): CitedBy {
   };
 }
 
+export function normalizeHistory(raw: unknown): DecisionHistory {
+  const data = record(raw) ?? {};
+  const history: SubsequentDecision[] = [];
+  for (const item of records(data.subsequent_history)) {
+    const outcome = appealOutcome(item.outcome);
+    if (!outcome || !str(item.source) || !str(item.record_key)) continue;
+    history.push({
+      source: str(item.source),
+      record_key: str(item.record_key),
+      court: str(item.court),
+      citation: str(item.citation) || str(item.record_key),
+      decision_date: str(item.decision_date) || null,
+      language: str(item.language),
+      outcome,
+      passage: str(item.passage),
+    });
+  }
+  return {
+    source: str(data.source),
+    record_key: str(data.record_key),
+    citation: str(data.citation),
+    subsequent_history: history,
+    cited_by_total: offset(data.cited_by_total) ?? 0,
+  };
+}
+
+/** `<decisionsBase><source>/<record_key>/`, one path segment per value. */
+function decisionApiPath(
+  apiUrls: ApiUrls,
+  source: string,
+  recordKey: string,
+): string {
+  // `/` in a record key becomes `%2F`.
+  return `${apiUrls.decisionsBase}${encodeURIComponent(
+    source,
+  )}/${encodeURIComponent(recordKey)}/`;
+}
+
 export function citedByUrl(
   apiUrls: ApiUrls,
   source: string,
   recordKey: string,
   page: number,
 ): string {
-  // One path segment per value: `/` in a record key becomes `%2F`.
-  return `${apiUrls.decisionsBase}${encodeURIComponent(
-    source,
-  )}/${encodeURIComponent(recordKey)}/cited-by/?page=${page}`;
+  return `${decisionApiPath(apiUrls, source, recordKey)}cited-by/?page=${page}`;
+}
+
+export function historyUrl(
+  apiUrls: ApiUrls,
+  source: string,
+  recordKey: string,
+): string {
+  return `${decisionApiPath(apiUrls, source, recordKey)}history/`;
+}
+
+export async function fetchDecisionHistory(
+  apiUrls: ApiUrls,
+  source: string,
+  recordKey: string,
+): Promise<DecisionHistory> {
+  return normalizeHistory(
+    await api.get<unknown>(historyUrl(apiUrls, source, recordKey)),
+  );
 }
 
 export async function fetchCitedBy(
@@ -275,12 +385,36 @@ export const CITED_BY_MAX_PAGE = 50;
 /** The citing decisions change only when decisions are imported. */
 const CITED_BY_STALE_MS = 10 * 60 * 1000;
 
-/** One page of the decisions citing a decision (the previous page shows while the next loads). */
+/**
+ * The subsequent history of a decision and how often it is cited: one
+ * count and one search, cheap enough for every opening of the viewer.
+ * No data on failure: the history is a hint, never a blocker.
+ */
+export function useDecisionHistory(
+  source: string,
+  recordKey: string,
+  enabled: boolean,
+) {
+  const { api: apiUrls } = useAppContext();
+  return useQuery({
+    queryKey: ["decision", source, recordKey, "history"] as const,
+    queryFn: () => fetchDecisionHistory(apiUrls, source, recordKey),
+    enabled: enabled && Boolean(source && recordKey),
+    staleTime: CITED_BY_STALE_MS,
+    retry: false,
+  });
+}
+
+/**
+ * One page of the decisions citing a decision (the previous page shows
+ * while the next loads). Fetched only while the « Cited by » tab is open:
+ * the search reads the citing decisions' text.
+ */
 export function useCitedBy(
   source: string,
   recordKey: string,
   page: number,
-  enabled = true,
+  enabled: boolean,
 ) {
   const { api: apiUrls } = useAppContext();
   return useQuery({
