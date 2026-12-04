@@ -235,6 +235,15 @@ RESEARCH_MAX_RUNNING_GLOBAL = _env_int("RESEARCH_MAX_RUNNING_GLOBAL", 2)
 # died is marked failed on the next read once it has not progressed for this
 # long plus a grace period.
 RESEARCH_TIME_LIMIT_S = _env_int("RESEARCH_TIME_LIMIT_S", 1800)
+# Retention (docs/legal-research.md, "Confidentiality"): ``manage.py
+# purge_research`` deletes research created more than RESEARCH_RETENTION_DAYS
+# days ago (unset, empty or 0 keeps them forever) and research access-log
+# entries older than RESEARCH_ACCESS_LOG_RETENTION_DAYS (default two years;
+# 0 keeps them forever).
+RESEARCH_RETENTION_DAYS = _env_int("RESEARCH_RETENTION_DAYS", 0)
+RESEARCH_ACCESS_LOG_RETENTION_DAYS = _env_int(
+    "RESEARCH_ACCESS_LOG_RETENTION_DAYS", 730
+)
 # The statute index is FEDLEX_INDEX (Federal statutes block below).
 
 # --- Federal statutes (Fedlex) ----------------------------------------------
