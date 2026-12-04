@@ -70,6 +70,18 @@ class SourceOption(TypedDict):
     available: bool
 
 
+class SourceFreshness(TypedDict):
+    documents: int
+    latest_decision_date: str | None
+
+
+class SourceStatus(SourceOption):
+    """A source option with its size and freshness, ``None`` when unknown."""
+
+    documents: int | None
+    latest_decision_date: str | None
+
+
 AVAILABILITY_CACHE_KEY = "literev:search:es-index-names"
 # Seconds the index list is cached, and how long an unreachable
 # Elasticsearch is remembered before it is asked again.
@@ -78,6 +90,44 @@ AVAILABILITY_FAILURE_TTL = 30
 # The probe runs while a page renders: give up quickly when Elasticsearch is
 # down (the failure is then cached for AVAILABILITY_FAILURE_TTL).
 AVAILABILITY_TIMEOUT_S = 0.5
+
+FRESHNESS_CACHE_KEY = "literev:search:source-freshness"
+# The counts change when an import runs: an hour old is fresh enough.
+FRESHNESS_TTL = 3600
+FRESHNESS_FAILURE_TTL = 60
+FRESHNESS_TIMEOUT_S = 5.0
+# Size and latest decision of one index: no hit is fetched, the maximum
+# comes from doc values. Dates in the future (typos upstream) are ignored.
+FRESHNESS_BODY: dict[str, Any] = {
+    "size": 0,
+    "track_total_hits": True,
+    "aggs": {
+        "decided": {
+            "filter": {"range": {"decision_date": {"lte": "now/d"}}},
+            "aggs": {
+                "latest": {
+                    "max": {"field": "decision_date", "format": "yyyy-MM-dd"}
+                }
+            },
+        }
+    },
+}
+
+
+def _probe_client(timeout: float) -> Any:
+    """An Elasticsearch client that gives up after ``timeout`` seconds."""
+    from elasticsearch import Elasticsearch
+
+    return Elasticsearch(
+        [str(getattr(settings, "ES_HOST_URL", "") or "")],
+        basic_auth=(
+            str(getattr(settings, "ES_USERNAME", "") or ""),
+            str(getattr(settings, "ES_PASSWORD", "") or ""),
+        ),
+        verify_certs=bool(getattr(settings, "ES_SSL_CERTS", False)),
+        request_timeout=timeout,
+        max_retries=0,
+    )
 
 
 def available_index_names() -> set[str] | None:
@@ -92,18 +142,7 @@ def available_index_names() -> set[str] | None:
         names = cached.get("names")
         return set(names) if names is not None else None
     try:
-        from elasticsearch import Elasticsearch
-
-        client = Elasticsearch(
-            [str(getattr(settings, "ES_HOST_URL", "") or "")],
-            basic_auth=(
-                str(getattr(settings, "ES_USERNAME", "") or ""),
-                str(getattr(settings, "ES_PASSWORD", "") or ""),
-            ),
-            verify_certs=bool(getattr(settings, "ES_SSL_CERTS", False)),
-            request_timeout=AVAILABILITY_TIMEOUT_S,
-            max_retries=0,
-        )
+        client = _probe_client(AVAILABILITY_TIMEOUT_S)
         response = client.indices.get_alias(index="*")
     except Exception as error:
         logging.warning("Source availability unknown: %s", error)
@@ -143,6 +182,82 @@ def get_search_source_options(
         }
         for source in SOURCES
     ]
+
+
+def source_freshness() -> dict[str, SourceFreshness] | None:
+    """Number of decisions and latest decision date of each source.
+
+    One ``msearch`` of size-0 searches, one per registered source, cached
+    for :data:`FRESHNESS_TTL` seconds. Sources without an index or without
+    a decision are left out. Returns ``None`` when Elasticsearch cannot be
+    asked (remembered for :data:`FRESHNESS_FAILURE_TTL` seconds).
+    """
+    cached = cache.get(FRESHNESS_CACHE_KEY)
+    if isinstance(cached, dict):
+        sources = cached.get("sources")
+        return dict(sources) if sources is not None else None
+    searches: list[dict[str, Any]] = []
+    for source in SOURCES:
+        searches.append(
+            {
+                "index": source.key,
+                "ignore_unavailable": True,
+                "allow_no_indices": True,
+            }
+        )
+        searches.append(FRESHNESS_BODY)
+    try:
+        response = _probe_client(FRESHNESS_TIMEOUT_S).msearch(
+            searches=searches
+        )
+        items = list(response["responses"])
+    except Exception as error:
+        logging.warning("Source freshness unknown: %s", error)
+        cache.set(
+            FRESHNESS_CACHE_KEY, {"sources": None}, FRESHNESS_FAILURE_TTL
+        )
+        return None
+    freshness: dict[str, SourceFreshness] = {}
+    for source, item in zip(SOURCES, items):
+        hits = item.get("hits") or {}
+        total = hits.get("total") or {}
+        documents = int(total.get("value") or 0)
+        if item.get("error") or not documents:
+            continue
+        latest = (
+            ((item.get("aggregations") or {}).get("decided") or {}).get(
+                "latest"
+            )
+            or {}
+        ).get("value_as_string")
+        freshness[source.key] = {
+            "documents": documents,
+            "latest_decision_date": str(latest)[:10] if latest else None,
+        }
+    cache.set(FRESHNESS_CACHE_KEY, {"sources": freshness}, FRESHNESS_TTL)
+    return freshness
+
+
+def get_source_status() -> list[SourceStatus]:
+    """The source options with each source's size and freshness.
+
+    ``documents`` and ``latest_decision_date`` are ``None`` when unknown
+    (Elasticsearch down, or no decision in the source).
+    """
+    freshness = source_freshness() or {}
+    statuses: list[SourceStatus] = []
+    for option in get_search_source_options():
+        known = freshness.get(option["value"])
+        statuses.append(
+            {
+                **option,
+                "documents": known["documents"] if known else None,
+                "latest_decision_date": (
+                    known["latest_decision_date"] if known else None
+                ),
+            }
+        )
+    return statuses
 
 
 def validate_selected_indices(selected_indices: Sequence[str]) -> list[str]:

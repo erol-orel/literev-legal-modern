@@ -241,3 +241,35 @@ def test_unsupported_language_count_filters_on_english() -> None:
         )
         in filters
     )
+
+
+class SearchSourcesApiTests(APITestCase):
+    def test_sources_with_their_freshness(self) -> None:
+        user = get_user_model().objects.create_user(
+            username="sources-user", password="secure-password"
+        )
+        self.client.force_authenticate(user=user)
+        statuses = [
+            {
+                "value": "atf",
+                "label": "ATF",
+                "level": "federal",
+                "canton": "CH",
+                "available": True,
+                "documents": 46,
+                "latest_decision_date": "2025-08-26",
+            }
+        ]
+        with patch(
+            "literev.api.search.get_source_status", return_value=statuses
+        ):
+            response = self.client.get(reverse("api-search-sources"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {"sources": statuses})
+
+    def test_sign_in_is_required(self) -> None:
+        response = self.client.get(reverse("api-search-sources"))
+        self.assertIn(
+            response.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )

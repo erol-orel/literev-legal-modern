@@ -20,10 +20,27 @@ from literev.libs.search import (
     build_search_payload,
     build_search_preview,
     create_and_launch_search_project,
+    get_source_status,
 )
 from literev_core.boolean_query import convert_nl_to_boolean
 
 logger = logging.getLogger(__name__)
+
+
+class SearchSourcesAPIView(APIView):
+    """``GET /api/project/search/sources/``: the sources and their freshness.
+
+    The source options of the search page with, per source, ``documents``
+    (number of decisions) and ``latest_decision_date``, both ``None`` when
+    unknown. Cached for an hour; never fails because Elasticsearch is down.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        return Response(
+            {"sources": get_source_status()}, status=status.HTTP_200_OK
+        )
 
 
 class SearchRequestSerializer(serializers.Serializer):

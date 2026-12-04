@@ -83,6 +83,7 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
             "searchValidate": reverse("api-search-validate"),
             "searchPreview": reverse("api-search-preview"),
             "searchProjects": reverse("api-search-projects"),
+            "searchSources": reverse("api-search-sources"),
             "runningProjects": reverse("api-running-projects"),
             "historicalProjects": reverse("api-historical-projects"),
             "historicalDeleteAll": reverse("api-historical-delete-all"),

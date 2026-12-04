@@ -1,7 +1,8 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { useState, type ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SourcePicker } from "@/components/search/source-picker";
 import {
@@ -12,6 +13,17 @@ import {
 } from "@/lib/sources";
 
 import { SOURCES } from "./fixtures/sources";
+import { mockFetch } from "./mock-fetch";
+
+/** Render with a query client of its own (the picker fetches freshness). */
+function renderPicker(ui: ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
+  );
+}
 
 function Harness({
   initial = [],
@@ -98,8 +110,17 @@ describe("source helpers", () => {
 });
 
 describe("SourcePicker", () => {
+  beforeEach(() => {
+    // Freshness unknown unless a test says otherwise.
+    mockFetch(() => ({ status: 503, body: {} }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("shows federal, cantonal and international groups with counts", () => {
-    render(<Harness initial={["chambre_administrative"]} />);
+    renderPicker(<Harness initial={["chambre_administrative"]} />);
     expect(summary()).toBe("1 of 9 sources selected");
     expect(
       screen.getByRole("region", { name: "Federal courts" }),
@@ -122,7 +143,7 @@ describe("SourcePicker", () => {
   });
 
   it("points every canton toggle at its rendered list", () => {
-    render(<Harness />);
+    renderPicker(<Harness />);
     const toggle = screen.getByRole("button", { name: /^Zurich \(ZH\)/ });
     const list = document.getElementById(
       toggle.getAttribute("aria-controls") ?? "",
@@ -139,7 +160,9 @@ describe("SourcePicker", () => {
         : source,
     );
     const onChange = vi.fn();
-    render(<SourcePicker sources={sources} value={[]} onChange={onChange} />);
+    renderPicker(
+      <SourcePicker sources={sources} value={[]} onChange={onChange} />,
+    );
     expect(summary()).toBe("0 of 7 sources selected");
     expect(
       screen.getByText(
@@ -159,7 +182,7 @@ describe("SourcePicker", () => {
   it("selects a whole group with its checkbox, in server order", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<Harness initial={["zh_og"]} onChange={onChange} />);
+    renderPicker(<Harness initial={["zh_og"]} onChange={onChange} />);
     await user.click(
       screen.getByRole("checkbox", { name: "Select all federal courts" }),
     );
@@ -179,7 +202,7 @@ describe("SourcePicker", () => {
 
   it("selects every court of a canton and expands it", async () => {
     const user = userEvent.setup();
-    render(<Harness />);
+    renderPicker(<Harness />);
     await user.click(
       screen.getByRole("checkbox", { name: "Select all courts of Zurich" }),
     );
@@ -201,7 +224,7 @@ describe("SourcePicker", () => {
   it("filters courts and selects only the matching ones", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<Harness onChange={onChange} />);
+    renderPicker(<Harness onChange={onChange} />);
     await user.type(screen.getByLabelText("Filter sources"), "geneve");
     expect(summary()).toBe("0 of 9 sources selected · 3 matching “geneve”");
     expect(screen.getByText("Genève — Tribunal pénal")).toBeInTheDocument();
@@ -220,7 +243,7 @@ describe("SourcePicker", () => {
 
   it("selects everything, removes a chip and clears", async () => {
     const user = userEvent.setup();
-    render(<Harness />);
+    renderPicker(<Harness />);
     await user.click(screen.getByRole("button", { name: "Select all" }));
     expect(summary()).toBe("9 of 9 sources selected");
     const chips = screen.getByRole("list", { name: "Selected sources" });
@@ -237,7 +260,50 @@ describe("SourcePicker", () => {
   });
 
   it("says when no source is available", () => {
-    render(<SourcePicker sources={[]} value={[]} onChange={() => {}} />);
+    renderPicker(<SourcePicker sources={[]} value={[]} onChange={() => {}} />);
     expect(screen.getByText("No sources are available.")).toBeInTheDocument();
+  });
+
+  it("shows the size and latest decision of each source discreetly", async () => {
+    const fetch = mockFetch((url) =>
+      url === "/api/project/search/sources/"
+        ? {
+            body: {
+              sources: [
+                {
+                  ...SOURCES[2],
+                  documents: 1234,
+                  latest_decision_date: "2026-10-02",
+                },
+                { ...SOURCES[3], documents: 46, latest_decision_date: null },
+                { ...SOURCES[6], documents: null, latest_decision_date: null },
+              ],
+            },
+          }
+        : { status: 404, body: {} },
+    );
+    renderPicker(<Harness />);
+    const court = screen.getByRole("checkbox", {
+      name: "Tribunal fédéral (Bundesgericht)",
+    });
+    expect(await screen.findByText("1,234 · 02 Oct 2026")).toBeInTheDocument();
+    // The checkbox keeps its name; the numbers describe it.
+    expect(court).toHaveAccessibleDescription(
+      "1,234 decisions indexed, the latest of 02 Oct 2026",
+    );
+    expect(screen.getByText("46")).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: SOURCES[6].label, hidden: true }),
+    ).not.toHaveAttribute("aria-describedby");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("works without the freshness", () => {
+    renderPicker(<Harness />);
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Tribunal fédéral (Bundesgericht)",
+      }),
+    ).not.toHaveAttribute("aria-describedby");
   });
 });

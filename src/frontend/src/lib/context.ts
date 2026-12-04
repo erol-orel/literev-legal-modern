@@ -37,6 +37,8 @@ export interface ApiUrls {
   searchValidate: string;
   searchPreview: string;
   searchProjects: string;
+  /** Sources with their size and latest decision date. */
+  searchSources: string;
   runningProjects: string;
   historicalProjects: string;
   historicalDeleteAll: string;
@@ -117,6 +119,7 @@ const DEFAULT_CONTEXT: AppContext = {
     searchValidate: "/api/project/search/validate/",
     searchPreview: "/api/project/search/preview/",
     searchProjects: "/api/project/search/projects/",
+    searchSources: "/api/project/search/sources/",
     runningProjects: "/api/project/running/",
     historicalProjects: "/api/project/historical/",
     historicalDeleteAll: "/api/project/historical/delete-all/",
@@ -151,7 +154,9 @@ type PartialContext = {
 };
 
 /** Deep-merge a partial over the defaults, one nested level per top-level key. */
-function normalizeContext(partial: PartialContext | null | undefined): AppContext {
+function normalizeContext(
+  partial: PartialContext | null | undefined,
+): AppContext {
   const source = partial ?? {};
   return {
     ...DEFAULT_CONTEXT,
@@ -196,9 +201,7 @@ export function getAppContext(): AppContext {
  * Test hook: install a partial context (merged over defaults) or pass `null` to
  * clear the override and the DOM cache. Not used by production code.
  */
-export function __setAppContextForTests(
-  partial: PartialContext | null,
-): void {
+export function __setAppContextForTests(partial: PartialContext | null): void {
   cached = null;
   testOverride = partial ? normalizeContext(partial) : null;
 }

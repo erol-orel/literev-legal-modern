@@ -53,6 +53,11 @@ api_urlpatterns: list[URL] = [
         name="api-search-projects",
     ),
     path(
+        "search/sources/",
+        search_api.SearchSourcesAPIView.as_view(),
+        name="api-search-sources",
+    ),
+    path(
         "running/",
         project_lists_api.RunningProjectsAPIView.as_view(),
         name="api-running-projects",

@@ -1,5 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { useAppContext } from "@/hooks/use-app-context";
 import { api } from "@/lib/api-client";
-import type { ApiUrls } from "@/lib/context";
+import type { ApiUrls, Source } from "@/lib/context";
 
 /** Payload accepted by the validate / preview / projects endpoints. */
 export interface SearchPayload {
@@ -27,6 +30,40 @@ export interface CreatedProject {
   total_documents: number;
   detail: string;
   urls: { running: string; project: string };
+}
+
+/** A source with its size and freshness (`GET search/sources/`). */
+export interface SourceStatus extends Source {
+  /** Decisions indexed; `null` when unknown. */
+  documents: number | null;
+  /** Date of the latest decision (`YYYY-MM-DD`); `null` when unknown. */
+  latest_decision_date: string | null;
+}
+
+/** The server caches the counts for an hour: so does the page. */
+const SOURCE_STATUS_STALE_MS = 60 * 60 * 1000;
+
+export function fetchSourceStatus(
+  apiUrls: ApiUrls,
+): Promise<{ sources: SourceStatus[] }> {
+  return api.get(apiUrls.searchSources);
+}
+
+/**
+ * Size and latest decision date of each source, by source key. Undefined
+ * while loading or when the request failed: the freshness is a hint, never
+ * a reason to block the source picker.
+ */
+export function useSourceStatus(): Map<string, SourceStatus> | undefined {
+  const { api: apiUrls } = useAppContext();
+  return useQuery({
+    queryKey: ["search", "sources"],
+    queryFn: () => fetchSourceStatus(apiUrls),
+    staleTime: SOURCE_STATUS_STALE_MS,
+    retry: false,
+    select: (data) =>
+      new Map(data.sources.map((source) => [source.value, source])),
+  }).data;
 }
 
 export function convertToBooleanQuery(
