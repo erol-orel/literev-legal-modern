@@ -138,12 +138,18 @@ decision). `lr_legal.split_decision` first locates the decision's facts,
 reasoning and operative part from their headings (« En fait », « Erwägungen »,
 « Par ces motifs », « Demnach erkennt », « Per questi motivi », « THE LAW »,
 and the phrasings of individual courts); it returns `None` rather than guess.
-`lr_research.reading.build_excerpts` then chooses, in this order:
+A heading listed in a table of contents (a title such as « TABLE DES
+MATIÈRES », entries ending with page numbers, or HUDOC's outline of headings
+before a judgment) is skipped for its occurrence in the text; a « Par ces
+motifs » sentence of the reasoning (« Pour ces motifs, on ne saurait… »), a
+lower court's dispositif quoted after « a statué comme suit » and a judge's
+« For these reasons, I voted… » in a separate opinion are not operative
+parts. `lr_research.reading.build_excerpts` then chooses, in this order:
 
 | Structure found                    | Excerpts, in order                                                                                                                                                                                                            |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | decision fits the budget           | `Full text`                                                                                                                                                                                                                   |
-| operative part or reasoning found  | `Operative part` (its first 3,000 characters), the search passages not already in it, `Reasoning` windows where the query terms are densest (numbered windows of the text before the operative part when the reasoning has no heading), `Facts (beginning)` (its first 1,500 characters) |
+| operative part or reasoning found  | `Operative part` (up to 40% of the budget: a longer one is read from its first half of that, to a line end, and the lines where the query terms are densest, else its end), the search passages not already in it, `Reasoning` windows where the query terms are densest (numbered windows of the text before the operative part when the reasoning has no heading), `End of the decision` (its last 1,500 characters, when no operative part was found: the ruling may stand inline at the end of the reasoning), `Facts (beginning)` (its first 1,500 characters) |
 | nothing found (`split_decision` is `None`) | the search passages, windows of the whole text where the query terms are densest, and the last 1,500 characters labelled `End of the decision` (it may hold signatures or appendices rather than the operative part)  |
 
 The excerpts are labelled `[label]` in the reading prompt; passages are
@@ -153,25 +159,37 @@ Measured with real ES highlights for three benchmark-style queries per
 language (indemnity for unjustified detention), every excerpt attributed to
 the part of the decision it comes from. "Sample" is the 30 hand-checked
 decisions of the processing audit (federal, ATF, cantonal; fr/de/it), whose
-reference operative part runs to the appeal instructions; "held-out" is 47
-decisions set aside while the splitter was built, against its spans checked by
-eye (its first pass got 5 of their 159 parts wrong; those were then fixed, so
-the set is no longer strictly held out). Indemnity lines are the operative
-part's mentions of art. 429, indemnité, Entschädigung, Genugtuung, indennità,
-riparazione, tort moral.
+reference operative part runs to the appeal instructions. "Held-out" is the
+evaluation keys set aside while the splitter was built (53 decisions), keeping
+the 47 in French, German or Italian where the splitter finds the reasoning; 41
+of them have an operative part, which is what the operative columns score. Its
+reference spans are the splitter's own spans, checked by eye (its first pass
+got 5 of their 159 parts wrong; those were then fixed, so the set is no longer
+strictly held out). Indemnity lines are the operative part's mentions of art.
+429, indemnité, Entschädigung, Genugtuung, indennità, riparazione, tort moral.
 
 | Set      | Excerpts                               | Header | Facts | Reasoning | Operative | Trailer | Operative part ≥80% read | Indemnity lines of the operative part read | End excerpt without operative text |
 | -------- | -------------------------------------- | ------ | ----- | --------- | --------- | ------- | ------------------------ | ------------------------------------------ | ---------------------------------- |
 | sample   | before (passages, windows, blind tail) | 6%     | 20%   | 59%       | 10%       | 5%      | 13/26                    | 58% (all of them in 7/17)                  | 6                                  |
-| sample   | structured                             | 2%     | 17%   | 68%       | 12%       | 1%      | 17/26                    | 88% (12/17)                                | 0                                  |
-| held-out | before                                 | 4%     | 23%   | 57%       | 10%       | 6%      | 22/41                    | 70% (15/29)                                | 11                                 |
-| held-out | structured                             | 1%     | 16%   | 68%       | 14%       | 1%      | 33/41                    | 91% (23/29)                                | 0                                  |
+| sample   | structured                             | 2%     | 17%   | 67%       | 13%       | 1%      | 19/26                    | 96% (15/17)                                | 0                                  |
+| held-out | before                                 | 4%     | 23%   | 57%       | 10%       | 7%      | 22/41                    | 70% (15/29)                                | 11                                 |
+| held-out | structured                             | 1%     | 16%   | 66%       | 16%       | 1%      | 35/41                    | 99% (27/29)                                | 0                                  |
 
 Long operative parts (Geneva police court, Zurich, Ticino criminal court)
-are still cut at 3,000 characters. Reading their first and last 1,500
-characters instead was tried and was not better (86% of the sample's
-indemnity lines against 88%): costs and indemnities often come just before
-the notification list that ends the operative part.
+were first cut at 3,000 characters (88% and 91% of the indemnity lines).
+Reading 40% of the budget from their beginning only reads 92% and 95%;
+its first half and the lines where the query terms are densest read 96% and
+99%. The lines still missed in the sample (two Geneva police court
+judgments) follow the signature: the appeal instructions and the fee table of
+the defence counsel, which `split_decision` leaves out of the operative part.
+When no operative part is found, the decision's last characters are read
+again. Of the 98 such decisions of the import (more than 12,000 characters,
+not ATF) under the splitter's first version, whose ending only 21 then read,
+74 now have their last characters read; 23 of the other 24 now have an
+operative part, read as such (inline Commission rulings, « FOR THOSE
+REASONS »), and the last one ends with PDF metadata. Of the 74 decisions
+without an operative part under the current splitter, 73 have the end of
+their reasoning read.
 
 ### Model context
 
@@ -186,6 +204,16 @@ level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
 characters of excerpts and up to about 9,000 of instructions, question,
 issues and database summary, at three characters a token, plus 2,500 tokens
 of answer), so its budget is fixed and fits any supported model.
+
+Each request's timeout is sized to its prompt and its output: 30 s plus the
+requested output tokens at 40 tokens a second, capped by
+`RESEARCH_LLM_TIMEOUT_S`, plus the prompt's tokens at 500 a second, all within
+the call's `RESEARCH_LLM_DEADLINE_S`. A writing brief that fills Hactar's
+131,072-token context gets about four minutes to be read on top of the time to
+write. Hactar's latency and memory use at that context size are unmeasured:
+the 500 tokens a second is an assumption, and a smaller
+`RESEARCH_HACTAR_MAX_CONTEXT` keeps the brief (and the GPU memory Ollama
+reserves for `num_ctx`) smaller until they are measured.
 
 ## REST API
 
@@ -282,9 +310,11 @@ Decision object:
 `sections` gives the offsets `[start, end)` of the decision's parts in `text`,
 as found by `lr_legal.split_decision`: `facts`, `reasoning` and `operative`
 (the operative part, up to the signature or the appeal instructions). The
-offsets are JavaScript string indexes (UTF-16 code units, so
-`text.slice(start, end)` in the browser), which differ from Python character
-offsets after an emoji. Any key is missing when that part was not found, and
+offsets count Unicode code points (Python string indexes). JavaScript indexes
+strings in UTF-16 code units, so a client converts them before
+`text.slice(start, end)` when the text holds characters outside the Basic
+Multilingual Plane (an emoji quoted from a message takes two code units). Any
+key is missing when that part was not found, and
 `sections` is `null` when no part was found (headings missing, a published
 extract, an OCR text without them). Each part starts at its heading; the text
 before the first part (court, parties) and after the operative part
