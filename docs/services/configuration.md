@@ -154,7 +154,7 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_HACTAR_MODEL`                | `mistral-small3.1:24b` | model used instead when `USE_HACTAR_LLM` routes generation to Hactar                                                |
 | `RESEARCH_HACTAR_MAX_CONTEXT`          | `131072`               | context window of that Hactar model, in tokens; each request asks for prompt plus output and fails clearly above it |
 | `RESEARCH_LLM_MAX_CONTEXT`             | `128000`               | context the engine may fill on the OpenAI route, in tokens; the writing brief is trimmed to fit it with the memo    |
-| `RESEARCH_LLM_TIMEOUT_S`               | `240`                  | longest single LLM request, in seconds (shorter requests get a timeout sized to their output)                       |
+| `RESEARCH_LLM_TIMEOUT_S`               | `240`                  | longest wait for one request's output, in seconds; reading the prompt adds its time, within the deadline          |
 | `RESEARCH_LLM_DEADLINE_S`              | `420`                  | budget of one LLM call including retries and backoff, kept to at most a third of `RESEARCH_TIME_LIMIT_S`            |
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`       | `16384`                | cap on the output tokens the engine may request per call (the model's limit)                                        |
 | `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES` | `o1,o3,o4,gpt-5`       | model-name prefixes of models that reject `temperature` (reasoning models); the parameter is omitted for them       |

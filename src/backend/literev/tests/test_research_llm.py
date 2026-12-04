@@ -114,6 +114,19 @@ class TestRetryHelpers:
         assert llm.request_timeout(limits, 12000, 400) == 240
         assert llm.request_timeout(limits, 12000, 50) == 50
 
+    def test_request_timeout_adds_the_time_to_read_a_long_prompt(
+        self,
+    ) -> None:
+        limits = llm.LLMLimits(request_timeout_s=240, deadline_s=420)
+        # A full 128k-token Hactar context: ~256 s to read, on top of the
+        # output's 240 s, within the 400 s left of the deadline.
+        prompt_chars = int(128_000 * llm.PROMPT_CHARS_PER_TOKEN)
+        assert llm.request_timeout(limits, 1500, 400, 30_000) == (
+            30 + 1500 / 40 + 30_000 / 3 / 500
+        )
+        assert llm.request_timeout(limits, 12000, 400, prompt_chars) == 400
+        assert llm.request_timeout(limits, 1500, 400, prompt_chars) > 240
+
     def test_temperature_support_by_model_name(self) -> None:
         prefixes = ["o1", "o3", "gpt-5"]
         assert llm.sends_temperature("gpt-4.1-mini", prefixes)
@@ -249,7 +262,8 @@ class TestOpenAIResearchLLM:
         assert str(raised.value) == llm.TIMEOUT_ERROR
         assert clock.now <= 150
         timeouts = [call.kwargs["timeout"] for call in create.call_args_list]
-        assert timeouts[0] == 100
+        # The output's 100 s plus reading a two-character prompt.
+        assert timeouts[0] == pytest.approx(100, abs=0.01)
         assert timeouts[-1] < 100
 
     def test_requests_timing_out_say_so(self) -> None:
