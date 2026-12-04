@@ -1,4 +1,5 @@
-"""Research jobs as the REST API sees them: validate, create, read, delete.
+"""Research jobs as the REST API sees them: validate, create, list, read,
+delete and run again.
 
 A research belongs to its creator; every lookup here is scoped to the user,
 so another user's research is indistinguishable from a missing one.
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 
 from datetime import timedelta
 from functools import partial
@@ -24,7 +26,7 @@ from typing import Any, Iterable
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import connection, transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from literev.libs.sources import source_info
@@ -43,6 +45,8 @@ TITLE_FROM_QUESTION_CHARS = 120
 # Extra time, beyond the task's time limit, before an active job without
 # progress is considered dead.
 STALE_GRACE_S = 600
+# Longest list filter (``?q=``) applied; longer text is cut.
+LIST_FILTER_MAX_CHARS = 200
 
 NEVER_STARTED_ERROR = (
     "The research never started: no worker picked it up in time. Please run "
@@ -231,6 +235,7 @@ def expire_stale_research(queryset: QuerySet[LegalResearch]) -> int:
             status=LegalResearch.STATUS_FAILED,
             message="",
             error=error,
+            preview=None,
             updated_at=now,
         )
     if expired:
@@ -238,11 +243,68 @@ def expire_stale_research(queryset: QuerySet[LegalResearch]) -> int:
     return expired
 
 
-def user_research(user: User) -> QuerySet[LegalResearch]:
-    """The user's research, newest first, after expiring dead jobs."""
+# Letters a lawyer may type without their accent, with the accented forms
+# they stand for (French, German and Italian).
+_ACCENTED = {
+    "a": "aàâäáã",
+    "c": "cç",
+    "e": "eéèêë",
+    "i": "iîïíì",
+    "n": "nñ",
+    "o": "oôöóòõ",
+    "u": "uûüúù",
+    "y": "yÿ",
+}
+
+
+def _letter_pattern(char: str) -> str:
+    forms = _ACCENTED.get(char)
+    if forms is None:
+        return re.escape(char)
+    # Upper-case forms too: case folding of accented letters depends on the
+    # database's locale.
+    return f"[{forms}{forms.upper()}]"
+
+
+def accent_insensitive_pattern(text: str) -> str:
+    """A PostgreSQL regular expression matching ``text`` without accents.
+
+    ``detention`` matches « Détention ». Meant for a case-insensitive match
+    (``__iregex``); whitespace runs match any whitespace and every other
+    character matches itself. Empty for a blank ``text``.
+    """
+    folded = "".join(
+        char
+        for char in unicodedata.normalize("NFD", text.lower())
+        if not unicodedata.combining(char)
+    )
+    return r"\s+".join(
+        "".join(_letter_pattern(char) for char in word)
+        for word in folded.split()
+    )
+
+
+def user_research(user: User, search: str = "") -> QuerySet[LegalResearch]:
+    """The user's research, newest first, after expiring dead jobs.
+
+    ``search`` keeps the research whose title or question contains it,
+    ignoring case and accents.
+    """
     queryset = LegalResearch.objects.filter(user=user)
     expire_stale_research(queryset)
+    pattern = accent_insensitive_pattern(search[:LIST_FILTER_MAX_CHARS])
+    if pattern:
+        queryset = queryset.filter(
+            Q(title__iregex=pattern) | Q(question__iregex=pattern)
+        )
     return queryset.order_by("-created_at", "-id")
+
+
+def active_research_count(user: User) -> int:
+    """How many of the user's research are pending or running."""
+    return LegalResearch.objects.filter(
+        user=user, status__in=LegalResearch.ACTIVE_STATUSES
+    ).count()
 
 
 def get_user_research(user: User, research_id: int) -> LegalResearch | None:
@@ -348,6 +410,42 @@ def create_research(
     # row so a queueing failure is reported in the response.
     research.refresh_from_db()
     return research
+
+
+class ResearchStillRunning(Exception):
+    """A research cannot be run again while it is pending or running."""
+
+
+def rerun_research(user: User, research: LegalResearch) -> LegalResearch:
+    """Start a new research with the question and options of ``research``.
+
+    The new research keeps the original's sources, languages and parent (a
+    parent that was deleted, or is no longer completed, is dropped); the
+    original is left as it is.
+
+    Raises
+    ------
+    ResearchStillRunning
+        When ``research`` is still pending or running.
+    ResearchBusy
+        When a concurrency limit is reached (see :func:`create_research`).
+    """
+    if research.status in LegalResearch.ACTIVE_STATUSES:
+        raise ResearchStillRunning("This research is still running.")
+    options = research_options_payload(research)
+    parent = research.parent
+    if parent is not None and (
+        parent.user_id != user.pk
+        or parent.status != LegalResearch.STATUS_COMPLETED
+    ):
+        parent = None
+    return create_research(
+        user,
+        question=research.question,
+        sources=options["sources"],
+        languages=options["languages"],
+        parent=parent,
+    )
 
 
 def research_options_payload(research: LegalResearch) -> dict[str, Any]:

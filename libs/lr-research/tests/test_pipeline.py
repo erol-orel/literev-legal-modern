@@ -132,6 +132,11 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
             "url",
             "holding",
             "relevance",
+            "relevance_level",
+            "stance",
+            "issues",
+            "leading",
+            "former_law",
             "pinpoint",
             "quote",
             "quote_verified",
@@ -139,6 +144,15 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
             "cited",
             "amounts",
         }
+        assert decision["relevance_level"] in {"high", "medium", "low"}
+        assert decision["stance"] in {
+            "favourable",
+            "adverse",
+            "mixed",
+            "neutral",
+        }
+        assert isinstance(decision["leading"], bool)
+        assert isinstance(decision["former_law"], bool)
         for point in decision["points"]:
             assert set(point) == {
                 "rule",
@@ -284,6 +298,133 @@ def test_case_law_records_come_from_retrieved_data(
     # Highest relevance first, leading decisions first within a level.
     assert memo["case_law"][0]["citation"] == "ATF 143 IV 339"
     assert memo["case_law"][-1]["citation"].startswith("A.B. v. Switzerland")
+
+
+def test_case_law_records_carry_the_reading_assessment(
+    llm, corpus, statutes
+) -> None:
+    memo, _ = _run(llm, corpus, statutes)
+    decisions = _by_citation(memo)
+
+    atf = decisions["ATF 143 IV 339"]
+    assert atf["stance"] == "favourable"
+    assert atf["relevance_level"] == "high"
+    assert atf["issues"] == ["I1"]
+    assert atf["leading"] is True
+    assert atf["former_law"] is False
+    adverse = decisions["6B_9001/2099"]
+    assert adverse["stance"] == "adverse"
+    assert adverse["issues"] == ["I3"]
+    assert adverse["leading"] is False
+    assert decisions["ACPR/9001/2099"]["stance"] == "mixed"
+    assert decisions["ACPR/9001/2099"]["issues"] == ["I1", "I2"]
+
+
+def _snapshots(
+    llm: FakeLLM, corpus: list[StoredDecision], statutes: FakeStatutes
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    snapshots: list[dict[str, Any]] = []
+    memo = run_research(
+        QUESTION,
+        ResearchPorts(
+            case_law=FakeCaseLaw(corpus), statutes=statutes, llm=llm
+        ),
+        on_snapshot=snapshots.append,
+    )
+    return memo, snapshots
+
+
+def test_snapshots_grow_with_the_run_and_hold_only_checked_material(
+    llm, corpus, statutes
+) -> None:
+    memo, snapshots = _snapshots(llm, corpus, statutes)
+
+    first = snapshots[0]
+    assert first["language"] == "fr"
+    assert [issue["id"] for issue in first["issues"]] == ["I1", "I2", "I3"]
+    assert first["missing_facts"] and first["scenarios"]
+    assert "statutes" not in first and "decisions" not in first
+    with_statutes = next(s for s in snapshots if "statutes" in s)
+    assert "decisions" not in with_statutes
+    assert set(with_statutes["statutes"][0]) == {
+        "id",
+        "label",
+        "act",
+        "article",
+        "heading",
+        "url",
+        "from_plan",
+    }
+    assert any(entry["from_plan"] for entry in with_statutes["statutes"])
+    selected = next(s for s in snapshots if "decisions" in s)
+    assert selected["decisions_found"] >= len(selected["decisions"])
+    assert {d["status"] for d in selected["decisions"]} == {"pending"}
+
+    # Readings arrive one by one and are never taken back.
+    read_counts = [
+        sum(d["status"] == "read" for d in s.get("decisions", []))
+        for s in snapshots
+    ]
+    assert read_counts == sorted(read_counts)
+    assert read_counts[-1] == len(memo["case_law"])
+
+    last = {d["citation"]: d for d in snapshots[-1]["decisions"]}
+    # The decision the reader found irrelevant left the preview.
+    assert "4A_9003/2099" not in last
+    for record in memo["case_law"]:
+        shown = last[record["citation"]]
+        assert shown["status"] == "read"
+        assert {**shown, "id": record["id"], "status": None} == {
+            **record,
+            "status": None,
+        }
+    # The reader's unverified quote is never shown.
+    assert last["CREP 2099/9001"]["quote"] == ""
+    assert last["CREP 2099/9001"]["quote_verified"] is False
+
+
+def test_snapshots_are_independent_copies(llm, corpus, statutes) -> None:
+    _, snapshots = _snapshots(llm, corpus, statutes)
+    snapshots[0]["issues"].clear()
+    assert snapshots[1]["issues"]
+
+
+def test_a_failed_read_is_marked_in_the_preview(corpus, statutes) -> None:
+    def reader(system: str, user: str) -> dict[str, Any]:
+        if "Citation: ACPR/9001/2099" in user:
+            raise TimeoutError("LLM timeout")
+        return reading_response(system, user)
+
+    llm = FakeLLM(
+        planning=lambda s, u: plan_response(),
+        reading=reader,
+        writing=writing_response,
+    )
+    _, snapshots = _snapshots(llm, corpus, statutes)
+    last = {d["citation"]: d for d in snapshots[-1]["decisions"]}
+    assert last["ACPR/9001/2099"]["status"] == "failed"
+    assert "holding" not in last["ACPR/9001/2099"]
+
+
+def test_snapshot_callback_errors_propagate_unchanged(
+    llm, corpus, statutes
+) -> None:
+    class Cancelled(Exception):
+        pass
+
+    def on_snapshot(snapshot: dict[str, Any]) -> None:
+        if any(d["status"] == "read" for d in snapshot.get("decisions", [])):
+            raise Cancelled()
+
+    with pytest.raises(Cancelled):
+        run_research(
+            QUESTION,
+            ResearchPorts(
+                case_law=FakeCaseLaw(corpus), statutes=statutes, llm=llm
+            ),
+            on_snapshot=on_snapshot,
+        )
+    assert llm.stage_calls("writing") == []
 
 
 def test_quotes_amounts_and_pinpoints_are_checked(
@@ -713,6 +854,12 @@ def test_a_failing_read_is_recorded_and_the_run_continues(
         for w in memo["verification"]["warnings"]
     )
     assert len(memo["case_law"]) == 6
+    # No assessment is reported for a decision nobody read; the issues are
+    # those whose searches found it.
+    assert "stance" not in geneva
+    assert "relevance_level" not in geneva
+    assert "former_law" not in geneva
+    assert geneva["issues"] and geneva["leading"] is False
 
 
 def test_invalid_reading_json_is_repaired_once(corpus, statutes) -> None:

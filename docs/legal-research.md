@@ -113,9 +113,10 @@ LEI/AIG, …) mapped to SR numbers.
 
 ## Pipeline
 
-`lr_research.run_research(question, ports, options, on_progress)` runs these
-stages and reports progress through the callback
-(`on_progress(stage: str, percent: int, message: str)`):
+`lr_research.run_research(question, ports, options, on_progress, on_snapshot)`
+runs these stages and reports progress through the callback
+(`on_progress(stage: str, percent: int, message: str)`) and partial results
+through `on_snapshot(preview: dict)` (see "Partial results" below):
 
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -131,34 +132,131 @@ retrieved is dropped and reported in `verification.warnings`. When the corpus
 has nothing relevant for an issue, the memo says so instead of answering from
 the model's memory.
 
+### Partial results (`on_snapshot`)
+
+`run_research(..., on_snapshot=callback)` also publishes what the run has
+established so far, so the lawyer can start reading long before the memo is
+written. The callback receives the whole preview each time (a JSON-ready dict;
+later snapshots only add to earlier ones), from the calling thread, and its
+exceptions propagate unchanged like those of `on_progress`. Snapshots are
+published after planning (the plan), after the statutes stage (the provisions
+found), after the case-law search (the decisions selected for reading), when
+citation chaining adds decisions, and as each decision's reading completes. No
+LLM call is added and the memo's text is never streamed: the writer's output is
+only shown once the verifier has checked it.
+
+Only checked material appears: a decision's `quote`, `points`, `amounts` and
+`cited` are the ones the reading stage verified against the decision's text,
+exactly as they will appear in the memo; a decision the reader judged
+irrelevant disappears from the preview, as it will from the memo. The preview
+is provisional: statutes found by keyword search may be dropped from the memo
+if it never cites them, and decision ids (`S1`…) are only assigned when the
+memo is written.
+
+```json
+{
+  "language": "fr",
+  "title": "Indemnisation pour 4,5 mois de détention provisoire",
+  "facts": "Facts as understood from the question.",
+  "missing_facts": ["Fact the lawyer must establish"],
+  "scenarios": [{ "id": "A", "condition": "Acquittement ou classement" }],
+  "issues": [{ "id": "I1", "question": "Droit à une indemnité" }],
+  "statutes": [
+    {
+      "id": "L1",
+      "label": "Art. 429 al. 1 let. c CPP",
+      "act": "CPP",
+      "article": "429",
+      "heading": "Prétentions",
+      "url": "https://www.fedlex.admin.ch/...#art_429",
+      "from_plan": true
+    }
+  ],
+  "decisions_found": 87,
+  "decisions": [
+    {
+      "source": "bundesgericht",
+      "record_key": "...",
+      "court": "Tribunal fédéral",
+      "level": "federal",
+      "canton": "CH",
+      "citation": "6B_1234/2020",
+      "decision_date": "2021-03-01",
+      "language": "fr",
+      "url": "https://...",
+      "leading": false,
+      "status": "pending | read | failed"
+    }
+  ]
+}
+```
+
+`statutes` appears once the statutes stage has finished, `decisions` and
+`decisions_found` (decisions the searches found) once the case-law search has.
+`from_plan` is false for a provision found by keyword search (provisional). A
+decision with `status` `read` also carries the memo's case-law fields (below,
+without `id`): `holding`, `relevance`, `relevance_level`, `stance`, `issues`,
+`former_law`, `pinpoint`, `quote`, `quote_verified`, `points`, `cited`,
+`amounts`; `failed` means the reading failed (the memo will list the decision
+from its database summary).
+
 ## REST API
 
 All endpoints require authentication; a research belongs to its creator and only
 its creator can read or delete it.
 
-| Method | Path                                                 | Body / query                                                                | Response                                 |
-| ------ | ---------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------- |
-| POST   | `/api/project/research/`                             | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int}` | `201` research object (status `pending`) |
-| GET    | `/api/project/research/`                             | —                                                                           | list of research summaries, newest first |
-| GET    | `/api/project/research/<id>/`                        | —                                                                           | research object                          |
-| DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                    |
-| GET    | `/api/project/research/<id>/report.docx/`            | —                                                                           | Word memo                                |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                          |
-| GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                 |
+| Method | Path                                                 | Body / query                                                                | Response                                         |
+| ------ | ---------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ |
+| POST   | `/api/project/research/`                             | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int}` | `201` research object (status `pending`)         |
+| GET    | `/api/project/research/`                             | `?page=1&page_size=20&q=text`                                               | page of research summaries, newest first         |
+| GET    | `/api/project/research/<id>/`                        | —                                                                           | research object                                  |
+| DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                            |
+| POST   | `/api/project/research/<id>/rerun/`                  | —                                                                           | `201` new research object (status `pending`)     |
+| GET    | `/api/project/research/<id>/feedback/`               | —                                                                           | feedback object (empty when none was given)      |
+| PUT    | `/api/project/research/<id>/feedback/`               | feedback object                                                             | `200` feedback object                            |
+| GET    | `/api/project/research/<id>/report.docx/`            | —                                                                           | Word memo                                        |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                                  |
+| GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                         |
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
+
+`rerun` starts a new research with the same question, sources, languages and
+parent as a completed or failed one (to update a memo with the latest case
+law, or to retry a failure); the original stays as it is.
+
+The list is paginated: `page` (from 1) and `page_size` (default 20, at most
+100); `q` keeps the research whose title or question contains the text,
+ignoring case and accents. `active` counts the user's pending and running
+research across all pages, so a client polls the list only while it is not
+zero:
+
+```json
+{
+  "count": 42,
+  "next": "https://…/api/project/research/?page=2",
+  "previous": null,
+  "active": 1,
+  "results": [
+    /* research summaries */
+  ]
+}
+```
 
 Validation and status codes:
 
 - `400` for invalid input: the question must be 10–2,000 characters; `sources`
   must be registered source keys; `languages` must be among `fr`, `de`, `it`;
   `parent` must be one of the user's own completed research.
+- `400` for invalid feedback: `rating` must be `1`, `-1` or `null`, `comment`
+  at most 2,000 characters, `not_relevant` ids of the memo's `case_law`.
 - `404` for another user's research, an unknown source or a missing decision or
-  article.
-- `409` for `report.docx` before the research is completed.
+  article, and for a page past the last one.
+- `409` for `report.docx` and `feedback` before the research is completed, and
+  for `rerun` while it is still pending or running.
 - `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
-  pending or running.
+  pending or running, or the app `RESEARCH_MAX_RUNNING_GLOBAL` (also for
+  `rerun`).
 - `503` from the decisions endpoint when Elasticsearch is unreachable.
 
 While a research is pending, `stage` is `planning`; `title` is derived from the
@@ -193,9 +291,34 @@ Research object:
   "options": { "sources": [], "languages": [] },
   "created_at": "...",
   "updated_at": "...",
+  "preview": null,
   "result": null
 }
 ```
+
+`preview` is the engine's latest snapshot while the research is `running`
+(see "Partial results"), and `null` otherwise: before the first snapshot,
+once the memo is stored (`result` replaces it) and after a failure. The
+elapsed time is measured from `created_at`.
+
+Feedback object (one per research and user; only the owner of a completed
+research can read or give it):
+
+```json
+{
+  "rating": 1,
+  "comment": "Il manque l'ATF 146 IV 231.",
+  "not_relevant": ["S3"],
+  "updated_at": "2026-12-04T10:00:00Z"
+}
+```
+
+`rating` is `1` (useful), `-1` (not useful) or `null`; `not_relevant` lists
+the memo's decisions the lawyer flagged as not relevant to the question. `PUT`
+replaces the whole object; `GET` before any feedback answers
+`{"rating": null, "comment": "", "not_relevant": [], "updated_at": null}`.
+`manage.py export_research_feedback` writes the feedback as JSON lines for
+reviewers growing `scripts/research_gold_set.json`.
 
 Decision object:
 
@@ -297,6 +420,11 @@ for decisions; the frontend turns them into links to the corresponding item.
       "url": "https://...",
       "holding": "What the court decided, in one or two sentences",
       "relevance": "Why it matters for this question",
+      "relevance_level": "high | medium | low",
+      "stance": "favourable | adverse | mixed | neutral",
+      "issues": ["I1"],
+      "leading": true,
+      "former_law": false,
       "pinpoint": "consid. 2.3",
       "quote": "Verbatim excerpt",
       "quote_verified": true,
@@ -417,8 +545,21 @@ that the memo retained; `sources_without_results` lists the searched sources
 that returned nothing, so the UI can show coverage gaps honestly.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
-of amounts, `amounts.comparables`, `draft` and `gaps` are optional: consumers
-must render a memo without them. `assessment.scenarios` branches the answer on
+of amounts, `amounts.comparables`, `draft`, `gaps` and the per-decision
+assessment (`relevance_level`, `stance`, `issues`, `leading`, `former_law`) are
+optional: consumers must render a memo without them.
+
+The per-decision assessment is what the reading stage recorded, never written
+for the memo: `stance` is the reader's view of whether the decision helps the
+client (`favourable`), will be invoked by the other side (`adverse`), both
+(`mixed`) or neither (`neutral`) — the assistant's appreciation, to be shown as
+such; `relevance_level` how closely it fits the question; `issues` the ids of
+the memo's issues it addresses; `leading` that it is a leading decision (ATF /
+BGE / DTF series, ECtHR Grand Chamber); `former_law` that the court applied law
+that no longer governs the question. `stance`, `relevance_level` and
+`former_law` are absent for a decision the model could not read (its record
+then comes from the database summary); its `issues` are those whose searches
+found it. `assessment.scenarios` branches the answer on
 facts the question leaves open (for example how the proceedings ended) instead
 of assuming them. `amounts.comparables` is built by the engine from the amounts
 extracted from the decisions it read — never by the model — with the implied
@@ -432,15 +573,25 @@ are cited as they are; quotes stay in their original language.
 ## Frontend
 
 - `/research` — composer with example questions, source and language filters,
-  and the list of previous research.
-- `/research/:id` — progress while running (stages above), then the memo in the
+  and the list of previous research (paginated, filtered on the server, polled
+  only while one is pending or running).
+- `/research/:id` — while running: the stages above with the elapsed time and
+  the percentage in the browser tab title, and under them the preview as it
+  grows (issues, facts to establish, scenarios, provisions with their Fedlex
+  links, decisions with their verified holding and quote). Then the memo in the
   order a lawyer reads it on a Monday morning: bottom line (short answer,
   chances, next action and its deadline), scenarios, missing facts, the
   calculation (amounts and comparables), the analysis by issue, arguments for
   and against, procedure, court preparation (pleading outline, evidence, client
-  questions, checklist), draft outline, legal bases and case law (grouped by
-  level), risks and gaps, then verification and the search trace collapsed. Each
-  `[L…]`/`[S…]` marker links to its item; decisions open in the decision viewer.
-  Actions: copy, Word export, follow-up question, open the searches as a
-  project.
+  questions, checklist), draft outline, legal bases and case law (an overview
+  table of the decisions — citation, court, date, assessment, issues — then the
+  decisions grouped by level, with badges for the assessment, leading decisions
+  and former law), risks and gaps, then verification and the search trace
+  collapsed. Each `[L…]`/`[S…]` marker links to its item and, on hover or
+  keyboard focus, previews the holding and verified quote (or the article
+  text) with a link to the passage; decisions open in the decision viewer at
+  the quote, and each point's quote has its own link. Actions: copy, Word
+  export, update (`rerun`), follow-up question, open the searches as a
+  project, feedback (useful / not useful with a comment, "not relevant" per
+  decision).
 - `/decision/:source/*` — full-text viewer for any case-law index document.

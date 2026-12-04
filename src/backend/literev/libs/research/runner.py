@@ -10,6 +10,9 @@ Robustness rules:
 - Every row write is a filtered ``UPDATE`` (never ``save()``), so a row the
   user deleted mid-run is never re-created; a progress write that finds the
   row gone raises :class:`ResearchCancelled`, which stops the engine.
+- The engine's partial results (``on_snapshot``) go to ``preview`` through
+  the same throttled writes as the progress; ``preview`` is cleared when the
+  memo is stored or the research fails.
 - Everything written to the row is cleaned first (``text_cleaning``): no NUL,
   lone surrogate or non-finite number can make PostgreSQL reject the memo.
 - Any exception, including a failure to store the memo, ends in ``failed``
@@ -114,11 +117,15 @@ class ResearchTimedOut(Exception):
 
 
 class ProgressRecorder:
-    """Thread-safe ``on_progress`` callback that persists engine progress.
+    """Thread-safe engine callbacks that persist progress and partial results.
 
-    Writes are throttled to one per ``interval_s`` except on a stage change.
-    Progress never moves backwards; a stage outside :data:`STAGES` keeps the
-    last valid one. Every report first checks the job's wall-clock deadline. Writes made from the engine's worker
+    The recorder is the ``on_progress`` callback; :meth:`snapshot` is the
+    ``on_snapshot`` one. Writes are throttled to one per ``interval_s``
+    except on a stage change; a snapshot that arrives within the interval is
+    kept and goes out with the next write, so the latest one is never lost
+    (the next stage change at the latest). Progress never moves backwards; a
+    stage outside :data:`STAGES` keeps the last valid one. Every report first
+    checks the job's wall-clock deadline. Writes made from the engine's worker
     threads close that thread's database connection afterwards, so a thread
     pool does not leak connections.
 
@@ -149,6 +156,8 @@ class ProgressRecorder:
         self._lock = threading.Lock()
         self._owner = threading.get_ident()
         self._last_write: float | None = None
+        self._preview: Any = None
+        self._preview_pending = False
         self.stage = "planning"
         self.progress = 0
         self.message = ""
@@ -163,10 +172,7 @@ class ProgressRecorder:
         ResearchTimedOut
             When the job is past its deadline.
         """
-        if self._deadline is not None and self._clock() > self._deadline:
-            raise ResearchTimedOut(
-                f"Legal research {self._research_id} exceeded its time limit."
-            )
+        self._check_deadline()
         with self._lock:
             stage = valid_stage(stage, self.stage)
             stage_changed = stage != self.stage
@@ -177,26 +183,58 @@ class ProgressRecorder:
             self.progress = max(self.progress, min(100, max(0, value)))
             self.stage = stage
             self.message = clean_text(str(message or ""))[:MESSAGE_MAX_CHARS]
-            now = self._clock()
-            if (
-                not stage_changed
-                and self._last_write is not None
-                and now - self._last_write < self._interval
-            ):
-                return
-            self._last_write = now
-            self._write()
+            self._write_unless_throttled(force=stage_changed)
+
+    def snapshot(self, preview: Any) -> None:
+        """Record the engine's latest partial results (``preview``).
+
+        Each snapshot holds the whole preview so far, so only the latest
+        one matters; it is cleaned like the memo before it is stored.
+
+        Raises
+        ------
+        ResearchCancelled
+            When the row was deleted or is no longer running.
+        ResearchTimedOut
+            When the job is past its deadline.
+        """
+        self._check_deadline()
+        with self._lock:
+            self._preview = preview if isinstance(preview, dict) else None
+            self._preview_pending = True
+            self._write_unless_throttled(force=False)
+
+    def _check_deadline(self) -> None:
+        if self._deadline is not None and self._clock() > self._deadline:
+            raise ResearchTimedOut(
+                f"Legal research {self._research_id} exceeded its time limit."
+            )
+
+    def _write_unless_throttled(self, *, force: bool) -> None:
+        now = self._clock()
+        if (
+            not force
+            and self._last_write is not None
+            and now - self._last_write < self._interval
+        ):
+            return
+        self._last_write = now
+        self._write()
 
     def _write(self) -> None:
+        fields: dict[str, Any] = {
+            "stage": self.stage,
+            "progress": self.progress,
+            "message": self.message,
+            "updated_at": timezone.now(),
+        }
+        if self._preview_pending:
+            fields["preview"] = clean_json(self._preview)
+            self._preview_pending = False
         try:
             updated = LegalResearch.objects.filter(
                 pk=self._research_id, status=LegalResearch.STATUS_RUNNING
-            ).update(
-                stage=self.stage,
-                progress=self.progress,
-                message=self.message,
-                updated_at=timezone.now(),
-            )
+            ).update(**fields)
         finally:
             if threading.get_ident() != self._owner:
                 connection.close()
@@ -318,11 +356,10 @@ def add_search_warnings(memo: Any, warnings: list[str]) -> Any:
     return memo
 
 
-def run_engine(
-    research: LegalResearch, on_progress: Callable[[str, int, str], None]
-) -> Any:
+def run_engine(research: LegalResearch, recorder: ProgressRecorder) -> Any:
     """Build the ports and options and run ``lr_research.run_research``.
 
+    ``recorder`` receives the progress reports and the partial results.
     Returns the memo with the case-law search's warnings (partial search
     failures) added to its verification.
     """
@@ -337,7 +374,11 @@ def run_engine(
     )
     options = ResearchOptions(**engine_options(research))
     memo = run_research(
-        research.question, ports, options=options, on_progress=on_progress
+        research.question,
+        ports,
+        options=options,
+        on_progress=recorder,
+        on_snapshot=recorder.snapshot,
     )
     return add_search_warnings(memo, case_law.warnings)
 
@@ -427,6 +468,7 @@ def mark_failed(research_id: int, *, stage: str, error: str) -> None:
         stage=valid_stage(stage, "planning"),
         message="",
         error=clean_text(error)[:ERROR_MAX_CHARS],
+        preview=None,
         updated_at=timezone.now(),
     )
 
@@ -457,6 +499,7 @@ def store_memo(research_id: int, memo: Any, *, fallback_title: str) -> bool:
         progress=100,
         message="",
         error="",
+        preview=None,
         result=payload,
         title=(title or fallback_title)[:TITLE_MAX_CHARS],
         updated_at=timezone.now(),
@@ -484,6 +527,7 @@ def execute_research(research_id: int) -> None:
         progress=0,
         message="",
         error="",
+        preview=None,
         updated_at=timezone.now(),
     )
     if not started:

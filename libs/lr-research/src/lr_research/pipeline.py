@@ -16,6 +16,7 @@ from .memo import assemble_memo, drop_uncited_search_statutes
 from .model import ReadDecision
 from .options import ResearchError, ResearchOptions, ResearchPorts
 from .planning import plan_research
+from .preview import Preview, SnapshotCallback
 from .prompts import fit_writing_messages
 from .quantum import build_comparables
 from .reading import read_decisions
@@ -88,6 +89,20 @@ class _Progress:
         return report
 
 
+def _guarded(callback: SnapshotCallback | None) -> SnapshotCallback | None:
+    """``callback`` with its exceptions carried past :func:`_stage`."""
+    if callback is None:
+        return None
+
+    def call(snapshot: dict[str, Any]) -> None:
+        try:
+            callback(snapshot)
+        except Exception as exc:
+            raise _ProgressError(exc) from exc
+
+    return call
+
+
 def _stage(stage: str, language: str, action: Callable[[], T]) -> T:
     """Run one stage and turn its failures into :class:`ResearchError`."""
     try:
@@ -151,6 +166,7 @@ def run_research(
     ports: ResearchPorts,
     options: ResearchOptions = ResearchOptions(),
     on_progress: ProgressCallback | None = None,
+    on_snapshot: SnapshotCallback | None = None,
 ) -> dict[str, Any]:
     """Research a legal question and return the memo.
 
@@ -167,6 +183,11 @@ def run_research(
         and percent ranges of docs/legal-research.md, from the calling
         thread, with non-decreasing percents. Exceptions it raises propagate
         unchanged (which lets the caller cancel a run).
+    on_snapshot
+        Called as ``on_snapshot(preview)`` with the partial results of
+        docs/legal-research.md ("Partial results"): after planning, the
+        statutes and the case-law search, and as each reading completes.
+        Same thread and exception rules as ``on_progress``.
 
     Returns
     -------
@@ -179,7 +200,13 @@ def run_research(
         When a stage fails; ``stage`` names it.
     """
     try:
-        return _run(question, ports, options, _Progress(on_progress))
+        return _run(
+            question,
+            ports,
+            options,
+            _Progress(on_progress),
+            Preview(_guarded(on_snapshot)),
+        )
     except _ProgressError as exc:
         raise exc.original from None
     finally:
@@ -191,6 +218,7 @@ def _run(
     ports: ResearchPorts,
     options: ResearchOptions,
     progress: _Progress,
+    preview: Preview,
 ) -> dict[str, Any]:
     text = (question or "").strip()
     guessed = guess_language(text)
@@ -215,6 +243,7 @@ def _run(
         ),
     )
     lang = plan.language
+    preview.plan(plan)
     progress(
         "planning",
         14,
@@ -239,6 +268,7 @@ def _run(
             ),
         ),
     )
+    preview.statutes(statutes.entries)
     progress(
         "statutes",
         29,
@@ -280,6 +310,7 @@ def _run(
             ),
         ),
     )
+    preview.decisions(case_law.selected, found=len(case_law.ranked))
     progress(
         "case_law",
         54,
@@ -306,6 +337,7 @@ def _run(
             llm=ports.llm,
             max_workers=max_workers,
             on_step=progress.steps("reading", 55, 19, reading_message),
+            on_read=preview.read,
         ),
     )
 
@@ -325,6 +357,7 @@ def _run(
         ranked = {c.key for c in case_law.ranked}
         case_law.selected.extend(chained)
         case_law.ranked.extend(c for c in chained if c.key not in ranked)
+        preview.decisions(chained, found=len(case_law.ranked))
         return read_decisions(
             chained,
             question=text,
@@ -333,6 +366,7 @@ def _run(
             llm=ports.llm,
             max_workers=max_workers,
             on_step=progress.steps("reading", 74, 5, reading_message),
+            on_read=preview.read,
         )
 
     reads += _stage("reading", lang, follow_citations)

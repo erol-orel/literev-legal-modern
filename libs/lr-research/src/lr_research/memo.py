@@ -14,7 +14,7 @@ from lr_contracts.research import CaseLawHit
 from .case_law import CaseLawResult
 from .i18n import t
 from .markers import MARKER_RE
-from .model import LEVELS, Plan, ReadDecision, StatuteEntry
+from .model import LEVELS, Candidate, Plan, ReadDecision, StatuteEntry
 from .quantum import build_comparables
 from .references import format_label
 
@@ -64,11 +64,10 @@ def legal_basis_record(entry: StatuteEntry) -> dict[str, Any]:
     }
 
 
-def case_law_record(decision: ReadDecision) -> dict[str, Any]:
-    """The memo record of one decision."""
-    hit = decision.candidate.hit
+def decision_identity(candidate: Candidate) -> dict[str, Any]:
+    """Where a decision comes from and how it is cited (no reading yet)."""
+    hit = candidate.hit
     return {
-        "id": decision.id,
         "source": hit.source,
         "record_key": hit.record_key,
         "court": hit.court,
@@ -78,8 +77,38 @@ def case_law_record(decision: ReadDecision) -> dict[str, Any]:
         "decision_date": hit.decision_date or "",
         "language": hit.language,
         "url": hit.url,
+    }
+
+
+def decision_assessment(decision: ReadDecision) -> dict[str, Any]:
+    """The reading stage's assessment of a decision, as recorded.
+
+    ``stance``, ``relevance_level`` and ``former_law`` come from the model's
+    reading and are left out when the decision could not be read (their
+    values would be defaults, not an assessment); ``issues`` and ``leading``
+    are always known.
+    """
+    assessment: dict[str, Any] = {
+        "issues": list(decision.issues),
+        "leading": decision.candidate.leading,
+    }
+    if decision.ok:
+        assessment.update(
+            relevance_level=decision.relevance_level,
+            stance=decision.stance,
+            former_law=decision.former_law,
+        )
+    return assessment
+
+
+def case_law_record(decision: ReadDecision) -> dict[str, Any]:
+    """The memo record of one decision."""
+    return {
+        "id": decision.id,
+        **decision_identity(decision.candidate),
         "holding": decision.holding,
         "relevance": decision.relevance,
+        **decision_assessment(decision),
         "pinpoint": decision.pinpoint,
         "quote": decision.quote,
         "quote_verified": decision.quote_verified,

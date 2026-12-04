@@ -71,7 +71,11 @@ class FakeResearchPorts:
 
 @dataclass
 class FakeEngine:
-    """Stand-in for ``lr_research`` recording every ``run_research`` call."""
+    """Stand-in for ``lr_research`` recording every ``run_research`` call.
+
+    ``behaviour(on_progress)`` plays the run; a behaviour that also takes
+    ``on_snapshot`` receives the partial-results callback too.
+    """
 
     behaviour: Callable[..., Any]
     calls: list[dict[str, Any]] = field(default_factory=list)
@@ -90,6 +94,7 @@ class FakeEngine:
         ports: Any,
         options: Any = None,
         on_progress: Callable[[str, int, str], None] | None = None,
+        on_snapshot: Callable[[dict[str, Any]], None] | None = None,
     ) -> Any:
         self.calls.append(
             {
@@ -97,8 +102,11 @@ class FakeEngine:
                 "ports": ports,
                 "options": options,
                 "on_progress": on_progress,
+                "on_snapshot": on_snapshot,
             }
         )
+        if "on_snapshot" in inspect.signature(self.behaviour).parameters:
+            return self.behaviour(on_progress, on_snapshot=on_snapshot)
         return self.behaviour(on_progress)
 
 
@@ -180,6 +188,42 @@ class ResearchTaskTests(TestCase):
             seen,
             [("running", "case_law", 42, "Recherche de jurisprudence…")],
         )
+
+    def test_partial_results_are_shown_while_running_then_cleared(
+        self,
+    ) -> None:
+        seen: list[Any] = []
+        preview = {"language": "fr", "issues": [{"id": "I1", "question": "?"}]}
+
+        def behaviour(
+            on_progress: Callable[[str, int, str], None],
+            on_snapshot: Callable[[dict[str, Any]], None],
+        ) -> dict:
+            on_snapshot(preview)
+            on_progress("statutes", 15, "Recherche des dispositions…")
+            seen.append(LegalResearch.objects.get(pk=self.research.pk).preview)
+            return MEMO
+
+        self._run(behaviour)
+
+        self.assertEqual(seen, [preview])
+        self.assertEqual(self.research.status, LegalResearch.STATUS_COMPLETED)
+        self.assertIsNone(self.research.preview)
+
+    def test_partial_results_are_cleared_when_the_research_fails(
+        self,
+    ) -> None:
+        def behaviour(
+            on_progress: Callable[[str, int, str], None],
+            on_snapshot: Callable[[dict[str, Any]], None],
+        ) -> dict:
+            on_snapshot({"language": "fr", "title": "\x00Titre"})
+            raise FakeResearchError("Le modèle n'a pas répondu.", "writing")
+
+        self._run(behaviour)
+
+        self.assertEqual(self.research.status, LegalResearch.STATUS_FAILED)
+        self.assertIsNone(self.research.preview)
 
     def test_engine_error_is_stored_with_its_stage(self) -> None:
         def behaviour(on_progress: Callable[[str, int, str], None]) -> dict:
@@ -637,6 +681,51 @@ class ProgressRecorderTests(TestCase):
         with self.assertRaises(runner.ResearchCancelled):
             self.recorder("planning", 1, "")
 
+    def _preview(self) -> Any:
+        self.research.refresh_from_db()
+        return self.research.preview
+
+    def test_snapshot_is_stored_cleaned(self) -> None:
+        self.recorder.snapshot({"title": "Ti\x00tre", "score": float("nan")})
+        self.assertEqual(self._preview(), {"title": "Titre", "score": None})
+
+    def test_throttled_snapshot_goes_out_with_the_next_write(self) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 0.2
+        self.recorder.snapshot({"decisions": [1]})
+        self.assertIsNone(self._preview())
+        self.now = 0.4
+        self.recorder.snapshot({"decisions": [1, 2]})
+        self.assertIsNone(self._preview())
+        # A stage change always writes, with the latest snapshot.
+        self.now = 0.5
+        self.recorder("writing", 80, "b")
+        self.assertEqual(self._preview(), {"decisions": [1, 2]})
+        self.assertEqual(self._row()[0], "writing")
+
+    def test_snapshot_after_the_interval_is_written_at_once(self) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 1.5
+        self.recorder.snapshot({"decisions": [1]})
+        self.assertEqual(self._preview(), {"decisions": [1]})
+
+    def test_snapshot_never_reaches_a_row_that_left_running(self) -> None:
+        LegalResearch.objects.filter(pk=self.research.pk).update(
+            status=LegalResearch.STATUS_COMPLETED
+        )
+        with self.assertRaises(runner.ResearchCancelled):
+            self.recorder.snapshot({"decisions": [1]})
+        self.assertIsNone(self._preview())
+
+    def test_snapshot_checks_the_deadline(self) -> None:
+        recorder = runner.ProgressRecorder(
+            self.research.pk, deadline_s=10, clock=lambda: self.now
+        )
+        self.now = 11
+        with self.assertRaises(runner.ResearchTimedOut):
+            recorder.snapshot({"decisions": [1]})
+        self.assertIsNone(self._preview())
+
 
 def test_add_search_warnings_creates_the_verification_block() -> None:
     memo = {"title": "T"}
@@ -670,6 +759,5 @@ def test_engine_options_match_the_real_research_options() -> None:
         assert name in parameters
     ports = inspect.signature(lr_research.ResearchPorts).parameters
     assert {"case_law", "statutes", "llm"} <= set(ports)
-    assert (
-        "on_progress" in inspect.signature(lr_research.run_research).parameters
-    )
+    run_parameters = inspect.signature(lr_research.run_research).parameters
+    assert {"on_progress", "on_snapshot"} <= set(run_parameters)
