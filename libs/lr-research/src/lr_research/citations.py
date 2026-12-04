@@ -356,14 +356,26 @@ def find_decision_citations(text: str) -> list[DecisionCitation]:
     return deduped
 
 
+def alias_keys(hit: CaseLawHit) -> set[str]:
+    """The keys of the other citations of the same judgment (its docket)."""
+    return {
+        citation.key
+        for citation in find_decision_citations("\n".join(hit.aliases))
+    }
+
+
 def decision_keys(hit: CaseLawHit) -> set[str]:
-    """The keys under which a retrieved decision may be cited."""
+    """The keys under which a retrieved decision may be cited.
+
+    They include the keys of its ``aliases``: an ATF can be cited by the
+    docket it was published from.
+    """
     keys = {
         citation.key
         for citation in find_decision_citations(
             f"{hit.citation}\n{hit.title if hit.level == 'international' else ''}"
         )
-    }
+    } | alias_keys(hit)
     for match in _RECORD_DOCKET_RE.finditer(hit.record_key):
         keys.add(
             f"docket:{match['chamber'].upper()}:{int(match['num'])}:"

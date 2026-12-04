@@ -1,11 +1,15 @@
 """Case-law stage: run the planned searches, merge, rank and select.
 
 Every query runs in its own language against the Swiss sources (and, in
-English and French, against the ECHR). Hits are merged by
-``(source, record_key)``. Each search gives a decision a rank-based
-contribution, computed within its court level; a decision's retrieval score
-is the mean of its ``FUSION_DEPTH`` best contributions, so being returned by
-many searches cannot outweigh ranking high in a few. That matters because
+English and French, against the ECHR). Each issue's decision-style passage
+(``hyde``) and its search of the forum canton's courts run first and are
+never cut by ``MAX_SEARCHES``. Hits are merged by ``(source, record_key)``,
+except that an ATF and the Federal Court docket it was published from (its
+``aliases``) are one decision, kept under the ATF. Each search gives a
+decision a rank-based contribution, computed within its court level; a
+decision's retrieval score is the mean of its ``FUSION_DEPTH`` best
+contributions, so being returned by many searches cannot outweigh ranking
+high in a few. That matters because
 the language pools differ in size: a small pool (few Italian decisions)
 returns the same decisions to every query of its language, and summing
 contributions would let them crowd out the leading decisions of a larger
@@ -21,11 +25,14 @@ ones. Leading decisions take at most ``LEADING_SHARE`` of the budget and
 decisions in another language than the question's at most
 ``OTHER_LANGUAGE_SHARE``, unless nothing else is left: the budget goes to the
 question's language and the leading decisions, with room for the courts'
-practice.
+practice. When the question names the forum canton, up to ``FORUM_MIN``
+decisions of its courts are read too; the searches scoped to the forum only
+count for those slots, so they never lift a decision above the others.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import math
 import re
@@ -33,11 +40,13 @@ import re
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from typing import Any, Literal
 
 from lr_contracts.research import CaseLawHit, CaseLawSearchPort
 
+from .citations import alias_keys, decision_keys
 from .i18n import t
-from .model import LEVELS, Candidate, Plan
+from .model import CANTON_LANGUAGES, LEVELS, Candidate, Plan, PlannedIssue
 from .text import fold
 
 logger = logging.getLogger(__name__)
@@ -46,6 +55,8 @@ logger = logging.getLogger(__name__)
 INTERNATIONAL_SOURCES: tuple[str, ...] = ("echr",)
 
 SEARCH_SIZE = 20
+# Keyword searches run at most; the HyDE and forum searches come on top.
+# The keyword searches beyond the cap are reported as dropped.
 MAX_SEARCHES = 60
 # A search contributes (RANK_K + 1) / (RANK_K + 1 + rank): 1.0 for the first
 # decision of a court level, about 0.5 for the seventh.
@@ -76,6 +87,9 @@ ADVERSE_MIN = 2
 # decision's score.
 SCORE_FLOOR = 0.25
 FORMER_LAW_FACTOR = 0.5
+# Reading slots kept for decisions of the forum canton's courts that clear
+# the score floor.
+FORUM_MIN = 2
 
 _LEADING_RE = re.compile(
     r"\b(?:ATF|BGE|DTF)\s+\d{1,3}\s+(?:I[AV]?|II|III|IV|V)\b", re.IGNORECASE
@@ -87,20 +101,37 @@ _GRAND_CHAMBER_RE = re.compile(
 _TAG_RE = re.compile(r"</?(?:em|mark|b|strong|i|span)(?:\s[^>]*)?>", re.I)
 
 
+SearchKind = Literal["keyword", "hyde", "forum"]
+
+
 @dataclass(frozen=True, slots=True)
 class Search:
-    """One case-law query to run."""
+    """One case-law query to run.
+
+    ``kind`` is ``keyword`` for the planner's keyword queries (rule,
+    adverse and ECHR), ``hyde`` for an issue's decision-style passage and
+    ``forum`` for a keyword query run only on the courts of the forum
+    canton (``cantons``). ``rerank_query`` is the question a cross-encoder
+    scores the hits against: the issue's question rather than keywords.
+    """
 
     language: str
     query: str
     sources: tuple[str, ...] | None
     issues: tuple[str, ...]
     adverse: bool
+    kind: SearchKind = "keyword"
+    cantons: tuple[str, ...] = ()
+    rerank_query: str = ""
 
 
 @dataclass(slots=True)
 class CaseLawResult:
-    """Outcome of the case-law stage."""
+    """Outcome of the case-law stage.
+
+    ``dropped`` lists the keyword searches of the plan that ``MAX_SEARCHES``
+    left out.
+    """
 
     selected: list[Candidate]
     ranked: list[Candidate]
@@ -108,6 +139,7 @@ class CaseLawResult:
     sources_searched: list[str]
     sources_without_results: list[str]
     warnings: list[str] = field(default_factory=list)
+    dropped: list[Search] = field(default_factory=list)
 
 
 class SearchUnavailable(Exception):
@@ -129,10 +161,73 @@ def clean_passage(text: str) -> str:
     return re.sub(r"[ \t]+", " ", _TAG_RE.sub("", text or "")).strip()
 
 
+def canton_of(hit: CaseLawHit) -> str:
+    """Return the decision's canton.
+
+    The hit's ``canton`` wins when set; otherwise federal decisions are
+    ``CH``, international ones have none, and cantonal ones take the canton
+    prefix of their source key (``vd_tc`` → ``VD``) when it is one.
+    """
+    if hit.canton:
+        return hit.canton
+    if hit.level == "federal":
+        return "CH"
+    if hit.level == "cantonal":
+        prefix = hit.source.split("_", 1)[0].upper()
+        return prefix if prefix in CANTON_LANGUAGES else ""
+    return ""
+
+
+def search_kind(search: Search) -> str:
+    """What a search looks for: ``hyde``, ``forum``, ``rule``, ``adverse``
+    or ``echr``."""
+    if search.kind != "keyword":
+        return search.kind
+    if search.sources and set(search.sources) <= set(INTERNATIONAL_SOURCES):
+        return "echr"
+    return "adverse" if search.adverse else "rule"
+
+
+def search_record(search: Search) -> dict[str, Any]:
+    """A search as the memo's ``search_trace`` records it."""
+    return {
+        "language": search.language,
+        "query": search.query,
+        "kind": search_kind(search),
+        "issues": list(search.issues),
+    }
+
+
 def _query_key(language: str, query: str) -> tuple[str, frozenset[str]]:
     """Queries with the same words (in any order) are the same search."""
     words = {w for w in re.findall(r"\w+", fold(query)) if len(w) > 2}
     return language, frozenset(words or {fold(query).strip()})
+
+
+def _forum_query(
+    issue: PlannedIssue, plan: Plan, languages: list[str]
+) -> tuple[str, str] | None:
+    """The issue's first keyword query in a language of the forum's courts.
+
+    The question's language is preferred when the forum's courts use it.
+    """
+    spoken = CANTON_LANGUAGES.get(plan.forum_canton, ())
+    order = [plan.language] if plan.language in spoken else []
+    order += [lang for lang in spoken if lang not in order]
+    for lang in order:
+        queries = issue.queries.get(lang, [])
+        if lang in languages and queries:
+            return lang, queries[0]
+    return None
+
+
+def _rerank_query(issue: PlannedIssue, query: str, adverse: bool) -> str:
+    """What a cross-encoder scores a search's hits against.
+
+    The issue's question; an adverse search keeps its keywords after it, so
+    the reranker still looks for the decisions that refused the claim.
+    """
+    return f"{issue.question} {query}" if adverse else issue.question
 
 
 def build_searches(
@@ -141,8 +236,8 @@ def build_searches(
     languages: list[str],
     sources: tuple[str, ...] | None,
     include_international: bool,
-) -> tuple[list[Search], int]:
-    """List the searches to run, deduplicated and capped.
+) -> tuple[list[Search], list[Search]]:
+    """List the searches to run, deduplicated and prioritised.
 
     Parameters
     ----------
@@ -157,11 +252,13 @@ def build_searches(
 
     Returns
     -------
-    tuple[list[Search], int]
-        The searches, best first, and how many were planned. Queries with
-        the same words are merged; the order takes each issue's first query
-        in every language before any second query, so the cap of
-        ``MAX_SEARCHES`` trims the least useful ones.
+    tuple[list[Search], list[Search]]
+        The searches to run, best first, and the keyword searches the cap
+        left out. Each issue's HyDE passages come first, then its search of
+        the forum canton's courts; these are never dropped. The keyword
+        searches follow, queries with the same words merged, each issue's
+        first query in every language before any second query, so the cap
+        of ``MAX_SEARCHES`` trims the least useful ones.
     """
     international = tuple(
         s for s in INTERNATIONAL_SOURCES if sources is None or s in sources
@@ -170,27 +267,54 @@ def build_searches(
     merged: dict[tuple[str, frozenset[str]], Search] = {}
     order: list[tuple[str, frozenset[str]]] = []
 
-    def add(
-        lang: str,
-        query: str,
-        scope: tuple[str, ...] | None,
-        issue_id: str,
-        adverse: bool,
-    ) -> None:
-        target = "echr" if scope == international else "ch"
-        key = (f"{lang}:{target}", _query_key(lang, query)[1])
+    def add(search: Search, target: str) -> None:
+        key = (
+            f"{search.language}:{target}",
+            _query_key(search.language, search.query)[1],
+        )
         known = merged.get(key)
         if known is None:
-            merged[key] = Search(lang, query, scope, (issue_id,), adverse)
+            merged[key] = search
             order.append(key)
-        elif issue_id not in known.issues:
-            merged[key] = Search(
-                lang,
-                known.query,
-                scope,
-                (*known.issues, issue_id),
-                known.adverse,
+        elif search.issues[0] not in known.issues:
+            merged[key] = dataclasses.replace(
+                known, issues=(*known.issues, *search.issues)
             )
+
+    for issue in plan.issues:
+        for lang in languages:
+            passage = issue.hyde.get(lang, "")
+            if passage:
+                add(
+                    Search(
+                        lang,
+                        passage,
+                        sources,
+                        (issue.id,),
+                        False,
+                        kind="hyde",
+                        rerank_query=issue.question,
+                    ),
+                    "hyde",
+                )
+    for issue in plan.issues:
+        forum = _forum_query(issue, plan, languages)
+        if forum is not None:
+            lang, query = forum
+            add(
+                Search(
+                    lang,
+                    query,
+                    sources,
+                    (issue.id,),
+                    False,
+                    kind="forum",
+                    cantons=(plan.forum_canton,),
+                    rerank_query=issue.question,
+                ),
+                f"forum:{plan.forum_canton}",
+            )
+    priority = len(order)
 
     pools = [i.queries for i in plan.issues] + [
         i.adverse_queries for i in plan.issues
@@ -207,30 +331,38 @@ def build_searches(
                     for lang, queries in issue.echr_queries.items():
                         if rank < len(queries):
                             add(
-                                lang,
-                                queries[rank],
-                                international,
-                                issue.id,
-                                False,
+                                Search(
+                                    lang,
+                                    queries[rank],
+                                    international,
+                                    (issue.id,),
+                                    False,
+                                    rerank_query=issue.question,
+                                ),
+                                "echr",
                             )
                     continue
-                pool = (
-                    issue.adverse_queries
-                    if kind == "adverse"
-                    else issue.queries
-                )
+                adverse = kind == "adverse"
+                pool = issue.adverse_queries if adverse else issue.queries
                 for lang in languages:
                     queries = pool.get(lang, [])
                     if rank < len(queries):
                         add(
-                            lang,
-                            queries[rank],
-                            sources,
-                            issue.id,
-                            kind == "adverse",
+                            Search(
+                                lang,
+                                queries[rank],
+                                sources,
+                                (issue.id,),
+                                adverse,
+                                rerank_query=_rerank_query(
+                                    issue, queries[rank], adverse
+                                ),
+                            ),
+                            "ch",
                         )
     searches = [merged[key] for key in order]
-    return searches[:MAX_SEARCHES], len(searches)
+    cap = priority + MAX_SEARCHES
+    return searches[:cap], searches[cap:]
 
 
 def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
@@ -240,15 +372,24 @@ def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
             languages=(search.language,),
             sources=search.sources,
             size=SEARCH_SIZE,
+            cantons=search.cantons or None,
+            rerank_query=search.rerank_query or None,
         )
     )
 
 
 def _strong_issues(candidate: Candidate) -> list[str]:
     """Issues the decision ranks high for (all its issues when unknown)."""
-    if candidate.contributions:
+    if candidate.contributions or candidate.forum_score:
         return candidate.strong_issues
     return candidate.issues
+
+
+def _fused(contributions: list[float]) -> float:
+    """The mean of the ``FUSION_DEPTH`` best contributions."""
+    return (
+        sum(sorted(contributions, reverse=True)[:FUSION_DEPTH]) / FUSION_DEPTH
+    )
 
 
 def final_score(candidate: Candidate) -> float:
@@ -278,6 +419,7 @@ def apply_regime_changes(
         decided = candidate.hit.decision_date or ""
         if decided and decided[:10] < cutoff:
             candidate.score *= FORMER_LAW_FACTOR
+            candidate.forum_score *= FORMER_LAW_FACTOR
     return sorted(candidates, key=lambda c: (-final_score(c), c.order))
 
 
@@ -301,6 +443,60 @@ def _level_ranks(hits: list[CaseLawHit]) -> dict[tuple[str, str], int]:
         for rank, (_, hit) in enumerate(entries):
             ranks.setdefault((hit.source, hit.record_key), rank)
     return ranks
+
+
+def _twin_identity(
+    results: list[list[CaseLawHit]],
+) -> Callable[[CaseLawHit], tuple[str, str]]:
+    """Map each hit to its decision's identity, twins to the ATF.
+
+    A hit with ``aliases`` (an ATF and the docket it was published from)
+    owns them: any other hit citable under one of them is the same
+    judgment and takes the ATF's ``(source, record_key)``.
+    """
+    owners: dict[str, tuple[str, str]] = {}
+    for hits in results:
+        for hit in hits:
+            for key in alias_keys(hit):
+                owners.setdefault(key, (hit.source, hit.record_key))
+
+    def identity(hit: CaseLawHit) -> tuple[str, str]:
+        own = (hit.source, hit.record_key)
+        if not owners or hit.aliases:
+            return own
+        return next(
+            (owners[key] for key in decision_keys(hit) if key in owners), own
+        )
+
+    return identity
+
+
+def _per_decision(
+    hits: list[CaseLawHit],
+    identity: Callable[[CaseLawHit], tuple[str, str]],
+) -> list[tuple[tuple[str, str], int, CaseLawHit]]:
+    """One ``(identity, rank, hit)`` per decision of one search's hits.
+
+    Twins keep the better rank of the two and the ATF's own hit.
+    """
+    ranks = _level_ranks(hits)
+    found: dict[tuple[str, str], tuple[int, CaseLawHit]] = {}
+    for hit in hits:
+        key = identity(hit)
+        rank = ranks[(hit.source, hit.record_key)]
+        known = found.get(key)
+        if known is None:
+            found[key] = (rank, hit)
+            continue
+        kept = known[1]
+        if (
+            (kept.source, kept.record_key)
+            != key
+            == (hit.source, hit.record_key)
+        ):
+            kept = hit
+        found[key] = (min(rank, known[0]), kept)
+    return [(key, rank, hit) for key, (rank, hit) in found.items()]
 
 
 def merge_hits(
@@ -331,18 +527,20 @@ def merge_hits(
     -------
     list[Candidate]
         Best first; ties keep the order in which decisions were first found.
+        An ATF and the docket it was published from (one of its
+        ``aliases``) are one candidate under the ATF, with the better rank
+        of the two in each search and the ATF's passages. A forum search's
+        contribution counts in ``forum_score`` only; a HyDE passage becomes
+        one of the candidate's ``queries`` only when no keyword query found
+        it.
     """
+    identity = _twin_identity(results)
     candidates: dict[tuple[str, str], Candidate] = {}
     rule_score: dict[tuple[str, str], float] = {}
+    hyde_found: dict[tuple[str, str], list[str]] = {}
+    forum_found: dict[tuple[str, str], list[float]] = {}
     for search, hits in zip(searches, results, strict=True):
-        ranks = _level_ranks(hits)
-        seen: set[tuple[str, str]] = set()
-        for hit in hits:
-            key = (hit.source, hit.record_key)
-            if key in seen:
-                continue
-            seen.add(key)
-            rank = ranks[key]
+        for key, rank, hit in _per_decision(hits, identity):
             norm = (RANK_K + 1) / (RANK_K + 1 + rank)
             candidate = candidates.get(key)
             if candidate is None:
@@ -350,6 +548,27 @@ def merge_hits(
                     hit=hit, order=len(candidates), leading=is_leading(hit)
                 )
                 candidates[key] = candidate
+            elif candidate.key != key and (hit.source, hit.record_key) == key:
+                # The ATF replaces its docket twin found first, and so do
+                # its passages (the reader reads the ATF's text).
+                candidate.hit = hit
+                candidate.leading = is_leading(hit)
+                candidate.passages = []
+            for issue_id in search.issues:
+                if issue_id not in candidate.issues:
+                    candidate.issues.append(issue_id)
+            if (hit.source, hit.record_key) == candidate.key:
+                for passage in hit.passages:
+                    cleaned = clean_passage(passage)
+                    if cleaned and cleaned not in candidate.passages:
+                        candidate.passages.append(cleaned)
+            if search.kind == "hyde":
+                hyde_found.setdefault(key, []).append(search.query)
+            elif search.query not in candidate.queries:
+                candidate.queries.append(search.query)
+            if search.kind == "forum":
+                forum_found.setdefault(key, []).append(norm)
+                continue
             candidate.contributions.append(norm)
             candidate.best_rank = min(candidate.best_rank, rank)
             if search.adverse:
@@ -357,23 +576,20 @@ def merge_hits(
             else:
                 rule_score[key] = rule_score.get(key, 0.0) + norm
             for issue_id in search.issues:
-                if issue_id not in candidate.issues:
-                    candidate.issues.append(issue_id)
                 if (
                     rank <= STRONG_RANK
                     and issue_id not in candidate.strong_issues
                 ):
                     candidate.strong_issues.append(issue_id)
-            if search.query not in candidate.queries:
-                candidate.queries.append(search.query)
-            for passage in hit.passages:
-                cleaned = clean_passage(passage)
-                if cleaned and cleaned not in candidate.passages:
-                    candidate.passages.append(cleaned)
+    for key, passages in hyde_found.items():
+        if not candidates[key].queries:
+            candidates[key].queries.extend(passages)
     preferred = language if language in TAGGED_LANGUAGES else ""
     for key, candidate in candidates.items():
-        best = sorted(candidate.contributions, reverse=True)[:FUSION_DEPTH]
-        candidate.score = sum(best) / FUSION_DEPTH
+        candidate.score = _fused(candidate.contributions)
+        candidate.forum_score = _fused(
+            candidate.contributions + forum_found.get(key, [])
+        )
         tagged = (candidate.hit.language or "").lower()
         if (
             preferred
@@ -396,6 +612,7 @@ def select_decisions(
     max_decisions: int,
     per_level_min: int,
     issue_ids: list[str],
+    forum: str = "",
 ) -> list[Candidate]:
     """Choose the decisions to read.
 
@@ -410,6 +627,8 @@ def select_decisions(
         round-robin by rank when available.
     issue_ids
         Issues that should each get at least one decision.
+    forum
+        The forum canton's code, or ``""``.
 
     Returns
     -------
@@ -418,12 +637,14 @@ def select_decisions(
         issue that has one (so no issue is left unread while decisions
         exist), then the level minimum, then the leading decisions ranking
         among the first ``LEADING_TOP_RANK + 1`` of some search, then up to
-        ``ADVERSE_MIN`` decisions found mainly by adverse queries, then the
-        best remaining ones. Leading decisions take at most
+        ``FORUM_MIN`` decisions of the forum's courts by ``forum_score``,
+        then up to ``ADVERSE_MIN`` decisions found mainly by adverse
+        queries, then the best remaining ones. Leading decisions take at most
         ``LEADING_SHARE`` of the budget, and decisions in another language
-        than the question's (leading ones excepted) at most
+        than the question's (leading ones and the forum's excepted) at most
         ``OTHER_LANGUAGE_SHARE``, unless nothing else is left or an issue
-        has no other decision.
+        has no other decision. Every quota only takes decisions scoring at
+        least ``SCORE_FLOOR`` of the best one.
     """
     chosen: list[Candidate] = []
     keys: set[tuple[str, str]] = set()
@@ -486,6 +707,18 @@ def select_decisions(
             and final_score(candidate) >= LEADING_FLOOR * best_score
         ):
             take(candidate)
+    if forum:
+        local = [
+            c
+            for c in ranked
+            if c.hit.level == "cantonal" and canton_of(c.hit) == forum
+        ]
+        have = sum(1 for c in local if c.key in keys)
+        for candidate in sorted(local, key=lambda c: -c.forum_score):
+            if have >= FORUM_MIN or candidate.forum_score < floor:
+                break
+            if take(candidate, shares=False):
+                have += 1
     missing_adverse = ADVERSE_MIN - sum(1 for c in chosen if c.adverse)
     for candidate in ranked:
         if missing_adverse <= 0:
@@ -523,12 +756,19 @@ def search_case_law(
         When every search failed.
     """
     language = plan.language
-    searches, planned = build_searches(
+    searches, dropped = build_searches(
         plan,
         languages=languages,
         sources=sources,
         include_international=include_international,
     )
+    if dropped:
+        logger.info(
+            "Case-law search capped: %d searches run, %d dropped: %s",
+            len(searches),
+            len(dropped),
+            [(s.language, s.query) for s in dropped],
+        )
     results: list[list[CaseLawHit]] = [[] for _ in searches]
     failed: dict[int, Exception] = {}
     if searches:
@@ -555,13 +795,13 @@ def search_case_law(
     if searches and len(failed) == len(searches):
         raise SearchUnavailable(str(next(iter(failed.values()))))
     warnings = []
-    if planned > len(searches):
+    if dropped:
         warnings.append(
             t(
                 "warn.searches_truncated",
                 language,
                 kept=len(searches),
-                total=planned,
+                total=len(searches) + len(dropped),
             )
         )
     warnings += [
@@ -581,6 +821,7 @@ def search_case_law(
         max_decisions=max_decisions,
         per_level_min=per_level_min,
         issue_ids=[issue.id for issue in plan.issues],
+        forum=plan.forum_canton,
     )
     with_hits = {c.hit.source for c in ranked}
     if sources:
@@ -597,4 +838,5 @@ def search_case_law(
         sources_searched=searched,
         sources_without_results=without,
         warnings=warnings,
+        dropped=dropped,
     )

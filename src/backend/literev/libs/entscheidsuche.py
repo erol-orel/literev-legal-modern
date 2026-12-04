@@ -1007,6 +1007,36 @@ def citation(
     return references[0]
 
 
+# The docket an ATF was published from, printed in its header above the
+# abstract: "6B_478/2016 du 8 juin 2017", "1P.573/1999 vom …", or several
+# for joined cases ("6B_611/2012 / 6B_693/2012").
+_HEADER_DOCKET_RE = re.compile(
+    r"(?<![\w/])(\d{1,2}[A-Z])([_.])(\d{1,5})/(\d{4})(?![\w/])"
+)
+_HEADER_END_RE = re.compile(r"\b(?:Regeste|Regesto|Résumé)\b")
+_HEADER_DOCKET_CHARS = 800
+
+
+def leading_decision_dockets(text: str) -> list[str]:
+    """Return the dockets a leading decision (ATF) was published from.
+
+    The Federal Supreme Court publishes an ATF as an extract of a judgment
+    that also exists under its docket in ``bundesgericht``; the docket is
+    stored in the ATF's ``dockets`` field so research reads the judgment
+    once. Only the header above the abstract is read.
+    """
+    head = text[:_HEADER_DOCKET_CHARS]
+    end = _HEADER_END_RE.search(head)
+    if end is not None:
+        head = head[: end.start()]
+    dockets: list[str] = []
+    for match in _HEADER_DOCKET_RE.finditer(head):
+        docket = f"{match[1]}{match[2]}{match[3]}/{match[4]}"
+        if docket not in dockets:
+            dockets.append(docket)
+    return dockets
+
+
 def _match_date(match: re.Match[str]) -> datetime.date | None:
     groups = match.groupdict()
     try:
@@ -1245,4 +1275,9 @@ def map_hit(
             summary, text, provisions, _entry_number(case_numbers)
         ),
         "truncated": truncated,
+        "dockets": (
+            leading_decision_dockets(text)
+            if style == "leading_decision"
+            else []
+        ),
     }

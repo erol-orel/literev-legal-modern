@@ -21,7 +21,10 @@ class CaseLawHit:
     decision's id inside it; together they identify the decision.
     ``passages`` holds the excerpts that matched the query, best first.
     ``canton`` is the two-letter canton code, ``CH`` for federal courts and
-    empty for international courts or when unknown.
+    empty for international courts or when unknown. ``aliases`` lists the
+    other citations of the same judgment: the docket number a leading
+    decision (ATF / BGE / DTF) was published from (``6B_478/2016``), so the
+    engine reads the ATF and its Federal Court docket only once.
     """
 
     source: str
@@ -37,6 +40,7 @@ class CaseLawHit:
     score: float
     passages: tuple[str, ...] = ()
     canton: str = ""
+    aliases: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +88,11 @@ class CaseLawSearchPort(Protocol):
     language tag are still returned. ``search`` must raise (not return an
     empty list) when the search backend is unavailable, so an outage is never
     mistaken for "no relevant case law".
+
+    ``cantons`` restricts the search to the cantonal courts of these cantons
+    (two-letter codes, within ``sources``): the forum's own practice.
+    ``rerank_query`` is the natural-language question a cross-encoder, when
+    the port has one, scores the hits against; ``None`` means the query.
     """
 
     def search(
@@ -93,6 +102,8 @@ class CaseLawSearchPort(Protocol):
         languages: Sequence[str] = (),
         sources: Sequence[str] | None = None,
         size: int = 20,
+        cantons: Sequence[str] | None = None,
+        rerank_query: str | None = None,
     ) -> list[CaseLawHit]: ...
 
     def fetch_text(self, source: str, record_key: str) -> str: ...

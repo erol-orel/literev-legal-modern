@@ -265,6 +265,30 @@ class TestSearch:
             assert header["search_type"] == "dfs_query_then_fetch"
         assert all(body["size"] == 5 for body in bodies)
 
+    def test_cantons_restrict_the_search_to_the_forum_courts(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([])
+
+        case_law.ElasticsearchCaseLawSearch(client).search(
+            "indemnité détention", cantons=["ge"]
+        )
+
+        searches = client.msearch.call_args.kwargs["searches"]
+        assert len(searches) == 2
+        assert searches[0]["index"] == "chambre_penale"
+
+    def test_cantons_outside_the_requested_sources_search_nothing(
+        self,
+    ) -> None:
+        client = MagicMock()
+
+        hits = case_law.ElasticsearchCaseLawSearch(client).search(
+            "bail", sources=["vd_tc", "atf"], cantons=["GE"]
+        )
+
+        assert hits == []
+        client.msearch.assert_not_called()
+
     def test_requested_sources_only_and_unknown_ones_ignored(self) -> None:
         client = MagicMock()
         client.msearch.return_value = _responses([])
@@ -514,6 +538,22 @@ class TestHitMapping:
         assert hit.source == "vd_tc"
         assert hit.court == "Vaud — Tribunal cantonal"
 
+    def test_dockets_of_a_leading_decision_become_its_aliases(self) -> None:
+        hit = case_law.hit_to_case_law(
+            _hit(
+                "atf",
+                "CH_BGE_006_BGE-143-IV-339_2017",
+                citation="ATF 143 IV 339",
+                dockets=["6B_478/2016", "", "ATF 143 IV 339"],
+            )
+        )
+        assert hit is not None
+        assert hit.aliases == ("6B_478/2016",)
+        # Decisions imported before the field existed have no aliases.
+        older = case_law.hit_to_case_law(_hit("atf", "K1"))
+        assert older is not None
+        assert older.aliases == ()
+
     def test_hit_without_identifier_is_dropped(self) -> None:
         assert (
             case_law.hit_to_case_law({"_index": "atf", "_source": {}}) is None
@@ -539,6 +579,25 @@ class TestReranking:
         assert rerank.call_args.args[0] == "détention"
         assert [hit.record_key for hit in hits] == ["F2", "C1", "F1", "C2"]
         assert [hit.score for hit in hits] == [0.9, 0.8, 0.1, 0.2]
+
+    @override_settings(RERANK_ENABLED=True)
+    def test_reranks_against_the_question_when_given(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            [_hit("bundesgericht", "F1", 9), _hit("bundesgericht", "F2", 8)],
+        )
+        with patch.object(
+            case_law, "rerank_scores", return_value=[0.1, 0.9]
+        ) as rerank:
+            case_law.ElasticsearchCaseLawSearch(client).search(
+                "429 CPP tort moral montant journalier",
+                sources=["bundesgericht"],
+                rerank_query="Quel montant de tort moral par jour ?",
+            )
+
+        assert rerank.call_args.args[0] == (
+            "Quel montant de tort moral par jour ?"
+        )
 
     @override_settings(RERANK_ENABLED=True)
     def test_reranker_failure_keeps_bm25_order(self) -> None:

@@ -9,6 +9,18 @@ from lr_contracts.research import CaseLawHit, StatuteArticle
 LEVELS: tuple[str, ...] = ("federal", "cantonal", "international")
 RELEVANCE_LEVELS: tuple[str, ...] = ("high", "medium", "low", "none")
 STANCES: tuple[str, ...] = ("favourable", "adverse", "mixed", "neutral")
+# The 26 cantons and the official languages of their courts, main first.
+CANTON_LANGUAGES: dict[str, tuple[str, ...]] = {
+    **dict.fromkeys(("GE", "VD", "NE", "JU"), ("fr",)),
+    **dict.fromkeys(("FR", "VS"), ("fr", "de")),
+    "BE": ("de", "fr"),
+    "GR": ("de", "it"),
+    "TI": ("it",),
+    **dict.fromkeys(
+        ("AG AI AR BL BS GL LU NW OW SG SH SO SZ TG UR ZG ZH".split()),
+        ("de",),
+    ),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +39,9 @@ class PlannedIssue:
     supporting decisions, one list per language; ``adverse_queries`` searches
     for decisions that reduced or refused such claims, so the memo can face
     the other side's best authority; ``echr_queries`` searches the ECHR
-    source, in English and in French.
+    source, in English and in French. ``hyde`` holds, per language, a short
+    passage written the way a court would state the rule: it runs as one
+    more search and is never shown or cited.
     """
 
     id: str
@@ -36,6 +50,7 @@ class PlannedIssue:
     queries: dict[str, list[str]] = field(default_factory=dict)
     adverse_queries: dict[str, list[str]] = field(default_factory=dict)
     echr_queries: dict[str, list[str]] = field(default_factory=dict)
+    hyde: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +74,11 @@ class RegimeChange:
 
 @dataclass(slots=True)
 class Plan:
-    """The planner's analysis of the question."""
+    """The planner's analysis of the question.
+
+    ``forum_canton`` is the two-letter code of the canton whose courts would
+    hear the matter, or ``""`` when the question names none.
+    """
 
     language: str
     title: str
@@ -73,6 +92,7 @@ class Plan:
     scenarios: list[Scenario] = field(default_factory=list)
     regime_changes: list[RegimeChange] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    forum_canton: str = ""
 
 
 @dataclass(slots=True)
@@ -97,7 +117,9 @@ class Candidate:
     its court level. ``contributions`` holds what each search gave it,
     ``best_rank`` its best rank within its level in any search, and
     ``language_factor`` the weight of a decision in another language than
-    the question's.
+    the question's. ``forum_score`` is its score counting the searches
+    scoped to the forum canton's courts as well: it only decides the forum's
+    reserved reading slots, never the decision's rank among all decisions.
     """
 
     hit: CaseLawHit
@@ -114,6 +136,7 @@ class Candidate:
     contributions: list[float] = field(default_factory=list)
     best_rank: int = 1_000
     language_factor: float = 1.0
+    forum_score: float = 0.0
 
     @property
     def key(self) -> tuple[str, str]:

@@ -22,6 +22,7 @@ from literev.libs.entscheidsuche import (
     court_for_record,
     decision_date,
     detect_language,
+    leading_decision_dockets,
     map_hit,
     needs_full_text,
 )
@@ -699,3 +700,33 @@ def test_argvp_entry_is_cut_to_its_number_and_titled() -> None:
     )
     assert doc["summary"] == ""
     assert (doc["decision_date"], doc["decision_year"]) == ("1913-05-28", 1913)
+
+
+def test_leading_decision_stores_the_docket_it_was_published_from() -> None:
+    # "6B_478/2016 du 8 juin 2017" in the header of ATF 143 IV 339: the same
+    # judgment is in `bundesgericht` under that docket.
+    assert mapped(ATF)["dockets"] == ["6B_478/2016"]
+    assert mapped(BGER)["dockets"] == []
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        (
+            "Urteilskopf\n\n139 IV 199\n\n27. Auszug aus dem Urteil\n\n"
+            "6B_611/2012 / 6B_693/2012 vom 19. April 2013\n\nRegeste\n\n"
+            "Hinweis auf 6B_1/2010.",
+            ["6B_611/2012", "6B_693/2012"],
+        ),
+        (
+            "Urteilskopf\n\n126 I 1\n\n1. Auszug\n\n1P.573/1999 vom "
+            "8. Februar 2000\n\nRegeste",
+            ["1P.573/1999"],
+        ),
+        ("Urteilskopf\n\n80 II 1\n\nRegeste\n\nVgl. 5C.1/1953.", []),
+    ],
+)
+def test_leading_decision_dockets_are_read_from_the_header(
+    header: str, expected: list[str]
+) -> None:
+    assert leading_decision_dockets(header) == expected

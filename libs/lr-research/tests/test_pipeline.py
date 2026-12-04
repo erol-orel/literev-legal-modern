@@ -481,15 +481,27 @@ def test_search_trace_reports_queries_and_coverage(
     assert {
         "language": "fr",
         "query": "429 CPP perte de gain prostitution revenus",
+        "kind": "rule",
+        "issues": ["I2"],
     } in trace["queries"]
     assert {
         "language": "en",
         "query": "Switzerland Article 5 § 5 compensation detention",
+        "kind": "echr",
+        "issues": ["I1"],
     } in (trace["queries"])
     assert {
         "language": "fr",
         "query": "Suisse article 5 § 5 réparation détention",
+        "kind": "echr",
+        "issues": ["I1"],
     } in (trace["queries"])
+    assert trace["dropped"] == []
+    assert [issue["id"] for issue in trace["plan"]["issues"]] == [
+        "I1",
+        "I2",
+        "I3",
+    ]
     assert trace["decisions_considered"] == 7
     assert trace["levels"]["federal"] == {"found": 4, "read": 4, "retained": 3}
     assert trace["levels"]["international"]["retained"] == 1

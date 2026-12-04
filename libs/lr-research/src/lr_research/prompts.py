@@ -73,7 +73,11 @@ dismissal: notice given in time or not. Keep every scenario the facts leave \
 open. Do not assume anything about the client as a person — nationality, \
 residence status, criminal record, health, family, tax situation —: list \
 these as missing facts and say how each would change the answer. Describe \
-the client and the client's activity in neutral terms.
+the client and the client's activity in neutral terms. Under \
+"forum_canton", give the two-letter code of the canton whose courts would \
+hear the matter (GE, VD, ZH, TI…) when the question names or clearly \
+implies it (« à Genève », a Lausanne employer, the Zurich courts); leave it \
+empty otherwise. The practice of that canton's courts is searched as well.
 
 3. Issues. Break the matter into the distinct legal questions a court would \
 have to decide, in the order it would decide them. When the answer branches, \
@@ -133,7 +137,14 @@ combine it with the article and the specific terms. No full sentences, no \
 boolean operators, no quotation marks, no names of private parties. Vary the \
 angle: one query on the principle, one on how amounts or consequences are \
 computed, one on the specific facts of the matter, one on the courts' \
-practice (rates, interest, tariffs, time limits).{international}
+practice (rates, interest, tariffs, time limits).{international} Finally, \
+for each issue write under "hyde" two or three sentences (at most 60 words) \
+the way a court states the rule in the reasoning of a decision \
+(considérant, Erwägung, considerando): the article, the conditions or how \
+the amount is set, in the statute's own terms. Write it in two of the \
+languages above, keyed by language: the question's language and German (French \
+when the question is in German; French and German when it is in English). It \
+is only a search aid, never shown or cited: name no decision and no party.
 
 6. Adverse authority. A good brief looks as hard for the decisions that hurt \
 the client as for those that help. For each issue also write one or two \
@@ -181,10 +192,15 @@ def _planning_schema(languages: list[str], international: bool) -> str:
             "en": ["keyword query"],
             "fr": ["keyword query"],
         }
+    issue["hyde"] = {
+        "<language code>": "Two or three sentences as the court states "
+        "the rule"
+    }
     example = {
         "language": "fr | de | it | en",
         "title": "Short title of the matter, at most 12 words",
         "facts": "The facts exactly as stated",
+        "forum_canton": "GE | VD | ZH | … or empty",
         "terminology": ["Lay term → statutory term (article)"],
         "assumptions": ["An assumption the analysis relies on"],
         "missing_facts": ["A fact the lawyer must establish, and why"],

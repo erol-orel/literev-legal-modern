@@ -10,6 +10,15 @@ top‑N** for answering and display. It is applied in three places
 (`libs/reranking.rerank_documents`): the two RAG answer-selection paths
 (`rag_pdf.py`) and the results table (`table_choice.py`).
 
+The research assistant's case-law adapter (`libs/research/case_law.py`) also
+reranks each court level's hits (`rerank_scores`). It scores them against the
+issue's question, which the engine passes as `rerank_query`, not against the
+keyword string or the HyDE passage that found them; an adverse search adds its
+keywords after the question so the decisions that refused the claim still rank
+first. The research reranker has not been measured with
+`scripts/replay_retrieval.py --rerank` yet (no reranker is reachable from the
+development environment).
+
 ## Disabled by default
 
 With `RERANK_ENABLED=false` (the default) nothing changes — pure BM25 order.

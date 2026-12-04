@@ -347,6 +347,7 @@ class FakeCaseLaw:
         self.calls: list[
             tuple[str, tuple[str, ...], tuple[str, ...] | None]
         ] = []
+        self.scoped: list[tuple[str, tuple[str, ...], str | None]] = []
         self.fetched: list[str] = []
         self._lock = threading.Lock()
 
@@ -357,6 +358,8 @@ class FakeCaseLaw:
         languages: Sequence[str] = (),
         sources: Sequence[str] | None = None,
         size: int = 20,
+        cantons: Sequence[str] | None = None,
+        rerank_query: str | None = None,
     ) -> list[CaseLawHit]:
         with self._lock:
             self.calls.append(
@@ -366,6 +369,7 @@ class FakeCaseLaw:
                     tuple(sources) if sources is not None else None,
                 )
             )
+            self.scoped.append((query, tuple(cantons or ()), rerank_query))
         if self.fail_all or query in self.failing_queries:
             raise ConnectionError("elasticsearch unavailable")
         folded_query = _fold(query)
@@ -376,6 +380,10 @@ class FakeCaseLaw:
             if languages and hit.language not in languages:
                 continue
             if sources is not None and hit.source not in sources:
+                continue
+            if cantons is not None and (
+                hit.level != "cantonal" or hit.canton not in cantons
+            ):
                 continue
             score = 0
             if hit.record_key not in self.citation_only:

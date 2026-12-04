@@ -13,6 +13,7 @@ from lr_research.case_law import (
     final_score,
     is_leading,
     merge_hits,
+    search_kind,
     select_decisions,
 )
 from lr_research.model import Candidate, Plan, PlannedIssue, RegimeChange
@@ -94,26 +95,62 @@ def _plan() -> Plan:
 
 
 def test_build_searches_deduplicates_and_scopes_languages() -> None:
-    searches, planned = build_searches(
+    searches, dropped = build_searches(
         _plan(),
         languages=["fr", "de", "it"],
         sources=None,
         include_international=True,
     )
-    assert planned == len(searches)
+    assert dropped == []
+    # The reranker scores against the issue's question, not the keywords;
+    # an adverse search keeps its keywords after the question.
     assert searches[0] == Search(
-        "fr", "tort moral détention", None, ("I1", "I2"), False
+        "fr",
+        "tort moral détention",
+        None,
+        ("I1", "I2"),
+        False,
+        rerank_query="Tort moral",
     )
-    assert Search("fr", "réduction faute", None, ("I1",), True) in searches
+    assert (
+        Search(
+            "fr",
+            "réduction faute",
+            None,
+            ("I1",),
+            True,
+            rerank_query="Tort moral réduction faute",
+        )
+        in searches
+    )
     # ECHR queries run on the ECHR only, in English and in French.
     assert Search(
-        "en", "Switzerland compensation detention", ("echr",), ("I1",), False
+        "en",
+        "Switzerland compensation detention",
+        ("echr",),
+        ("I1",),
+        False,
+        rerank_query="Tort moral",
     ) in (searches)
     assert Search(
-        "fr", "Suisse réparation détention", ("echr",), ("I1",), False
+        "fr",
+        "Suisse réparation détention",
+        ("echr",),
+        ("I1",),
+        False,
+        rerank_query="Tort moral",
     ) in (searches)
     assert [s.query for s in searches].count("tort moral détention") == 1
     assert len(searches) == 7
+    assert [search_kind(s) for s in searches] == [
+        "rule",
+        "rule",
+        "adverse",
+        "echr",
+        "echr",
+        "rule",
+        "rule",
+    ]
 
 
 def test_build_searches_without_echr() -> None:

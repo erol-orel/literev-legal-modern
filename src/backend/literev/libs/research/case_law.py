@@ -114,6 +114,7 @@ HIT_SOURCE_FIELDS: list[str] = [
     "summary",
     "descriptors",
     "collector_name",
+    "dockets",
 ]
 # Attribution and provenance the decision viewer must display: the ECHR
 # documents carry the Court's credit ("© ECHR-CEDH", or a translator's credit
@@ -386,6 +387,15 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
     passages = tuple(
         passage for passage in (_clean(_text(f)) for f in fragments) if passage
     )
+    dockets = document.get("dockets") or []
+    aliases = tuple(
+        alias
+        for alias in (
+            _text(d)
+            for d in (dockets if isinstance(dockets, list) else [dockets])
+        )
+        if alias and alias != meta["citation"]
+    )
     return CaseLawHit(
         source=meta["source"],
         record_key=record_key,
@@ -400,6 +410,7 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         score=float(hit.get("_score") or 0.0),
         passages=passages,
         canton=meta["canton"],
+        aliases=aliases,
     )
 
 
@@ -608,12 +619,16 @@ class ElasticsearchCaseLawSearch:
         languages: Sequence[str] = (),
         sources: Sequence[str] | None = None,
         size: int = 20,
+        cantons: Sequence[str] | None = None,
+        rerank_query: str | None = None,
     ) -> list[CaseLawHit]:
         """Return up to ``size`` decisions matching ``query``.
 
-        Runs one sub-search per court level over the requested sources,
-        optionally reranks each level with the cross-encoder
-        (``RERANK_ENABLED``) and interleaves the levels by rank.
+        Runs one sub-search per court level over the requested sources (only
+        the cantonal courts of ``cantons`` when given), optionally reranks
+        each level with the cross-encoder (``RERANK_ENABLED``) against
+        ``rerank_query`` (the query when ``None``) and interleaves the
+        levels by rank.
 
         Raises
         ------
@@ -625,6 +640,13 @@ class ElasticsearchCaseLawSearch:
         selected = resolve_sources(
             sources if sources is not None else self._default_sources
         )
+        if cantons is not None:
+            wanted = {str(code).strip().upper() for code in cantons}
+            selected = [
+                source
+                for source in selected
+                if source.level == "cantonal" and source.canton in wanted
+            ]
         if not text or not selected:
             return []
 
@@ -695,7 +717,9 @@ class ElasticsearchCaseLawSearch:
             ]
 
         if rerank:
-            groups = _rerank_by_level(text, groups)
+            groups = _rerank_by_level(
+                (rerank_query or "").strip() or text, groups
+            )
         return interleave_levels(groups, size)
 
     def _msearch(
