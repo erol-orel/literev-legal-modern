@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -6,13 +7,16 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  Gavel,
   Languages,
+  MessageSquarePlus,
   ScanText,
   Search,
   SearchX,
   X,
 } from "lucide-react";
 import {
+  useCallback,
   useDeferredValue,
   useEffect,
   useId,
@@ -29,7 +33,17 @@ import {
 } from "react-router-dom";
 
 import {
+  CITED_BY_MAX_PAGE,
+  useCitedBy,
+  useDecisionHistory,
+  type AppealOutcome,
+  type SectionKey,
+  type SubsequentDecision,
+} from "@/api/decisions";
+import {
+  DECISION_LINK_STATE,
   decisionCredit,
+  decisionPath,
   ECHR_SOURCE,
   HUDOC_URL,
   openedFromApp,
@@ -37,6 +51,9 @@ import {
   useDecision,
   type Decision,
 } from "@/api/research";
+import { CitedByPanel } from "@/components/decision/cited-by-panel";
+import { DecisionTextBody } from "@/components/decision/decision-text-body";
+import { SectionNav } from "@/components/decision/section-nav";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,6 +61,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { useToast } from "@/hooks/use-toast";
@@ -55,15 +73,63 @@ import {
   LANGUAGE_NAMES,
   memoLabels,
 } from "@/lib/research-labels";
+import { textMarkers } from "@/lib/decision-text";
+import { QUESTION_MAX_LENGTH } from "@/lib/question";
 import { decisionReference } from "@/lib/research-memo";
 import { scrollToElement } from "@/lib/scroll";
-import {
-  bestQuoteQuery,
-  findMatches,
-  foldText,
-  segmentText,
-} from "@/lib/text-search";
-import { cn } from "@/lib/utils";
+import { bestQuoteQuery, findMatches, foldText } from "@/lib/text-search";
+import { cn, formatDate, formatNumber } from "@/lib/utils";
+
+const STRINGS = {
+  research: "Research from this decision",
+  textTab: "Text",
+  citedByTab: "Cited by",
+  toCheck: ", with passages to check",
+  historyNote:
+    "Read from the ruling's operative part. Open it before relying on this decision.",
+  historyRuling: (court: string, citation: string, date: string | null) =>
+    [court, citation, date ? formatDate(date) : ""].filter(Boolean).join(", "),
+};
+
+/** Subsequent history: what a ruling on an appeal did to this decision. */
+const APPEAL_HISTORY: Record<
+  AppealOutcome,
+  { title: string; variant: "destructive" | "warning" | "info" }
+> = {
+  set_aside: { title: "Set aside on appeal", variant: "destructive" },
+  partly_set_aside: {
+    title: "Partly set aside on appeal",
+    variant: "warning",
+  },
+  dismissed: { title: "Appeal dismissed", variant: "info" },
+};
+
+/** Longest title carried into the research composer. */
+const PREFILL_TITLE_CHARS = 300;
+
+/**
+ * The research composer, prefilled with the decision's reference and title
+ * and an empty line for the question.
+ */
+function researchFromDecision(decision: Decision): string {
+  const reference = decisionReference(decision, memoLabels(decision.language));
+  const title =
+    decision.title && decision.title !== decision.citation
+      ? decision.title.slice(0, PREFILL_TITLE_CHARS)
+      : "";
+  const question = `${[reference, title].filter(Boolean).join(" — ")}\n\n`;
+  return `/research/?${new URLSearchParams({
+    q: question.slice(0, QUESTION_MAX_LENGTH),
+  }).toString()}`;
+}
+
+/** The `?page=` of the « Cited by » tab, 1 when missing or out of range. */
+function citedByPage(value: string | null): number {
+  const page = Number(value);
+  return Number.isInteger(page) && page >= 1 && page <= CITED_BY_MAX_PAGE
+    ? page
+    : 1;
+}
 
 function BackButton() {
   const location = useLocation();
@@ -129,7 +195,13 @@ function CopyCitationButton({ decision }: { decision: Decision }) {
   );
 }
 
-function DecisionHeader({ decision }: { decision: Decision }) {
+function DecisionHeader({
+  decision,
+  rulings,
+}: {
+  decision: Decision;
+  rulings: SubsequentDecision[];
+}) {
   const labels = memoLabels(decision.language);
   const levelName =
     COURT_LEVEL_NAMES[decision.level as keyof typeof COURT_LEVEL_NAMES];
@@ -169,9 +241,15 @@ function DecisionHeader({ decision }: { decision: Decision }) {
         )}
         <DecisionCredit decision={decision} />
       </div>
+      <SubsequentHistory rulings={rulings} />
       <ProvenanceNotes decision={decision} />
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <CopyCitationButton decision={decision} />
+        <Button asChild variant="outline" size="sm">
+          <Link to={researchFromDecision(decision)}>
+            <MessageSquarePlus aria-hidden /> {STRINGS.research}
+          </Link>
+        </Button>
         {decision.url && (
           <Button asChild variant="outline" size="sm">
             <a href={decision.url} target="_blank" rel="noopener noreferrer">
@@ -210,6 +288,52 @@ function DecisionCredit({ decision }: { decision: Decision }) {
         </>
       )}
     </p>
+  );
+}
+
+/**
+ * The rulings on appeals against this decision, oldest first: each says
+ * what it did to the decision, with its operative words and a link to it.
+ */
+function SubsequentHistory({ rulings }: { rulings: SubsequentDecision[] }) {
+  if (!rulings.length) return null;
+  return (
+    <div className="space-y-2" data-testid="subsequent-history">
+      {rulings.map((ruling) => {
+        const { title, variant } = APPEAL_HISTORY[ruling.outcome];
+        return (
+          <Alert key={`${ruling.source}/${ruling.record_key}`} variant={variant}>
+            <Gavel aria-hidden />
+            <AlertTitle>{title}</AlertTitle>
+            <AlertDescription className="space-y-1">
+              <p>
+                <Link
+                  to={decisionPath(ruling.source, ruling.record_key)}
+                  state={DECISION_LINK_STATE}
+                  className="font-medium text-primary hover:underline"
+                >
+                  {STRINGS.historyRuling(
+                    ruling.court,
+                    ruling.citation,
+                    ruling.decision_date,
+                  )}
+                </Link>
+              </p>
+              {ruling.passage && (
+                <p>
+                  <q lang={ruling.language || undefined} className="font-serif">
+                    {ruling.passage}
+                  </q>
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {STRINGS.historyNote}
+              </p>
+            </AlertDescription>
+          </Alert>
+        );
+      })}
+    </div>
   );
 }
 
@@ -269,41 +393,20 @@ function DecisionText({
     () => findMatches(folded, deferredQuery),
     [folded, deferredQuery],
   );
-  const segments = useMemo(
-    () => segmentText(decision.text, matches),
-    [decision.text, matches],
+  // Links to the cited decisions and statutes, and the section anchors.
+  const markers = useMemo(
+    () => textMarkers(decision.text, decision.links, decision.sections),
+    [decision.text, decision.links, decision.sections],
+  );
+  const anchorPrefix = useId();
+  const anchorId = useCallback(
+    (key: SectionKey) => `${anchorPrefix}section-${key}`,
+    [anchorPrefix],
   );
   // The current match is tied to the match list it indexes, so a new search
   // starts at its first match without an extra render.
   const [cursor, setCursor] = useState({ matches, index: 0 });
   const current = cursor.matches === matches ? cursor.index : 0;
-
-  // Long decisions render thousands of nodes: build them only when the
-  // matches or the current match change, not on every keystroke.
-  const body = useMemo(
-    () =>
-      segments.map((segment, index) =>
-        segment.type === "text" ? (
-          <span key={index}>{segment.value}</span>
-        ) : (
-          // `.legal-prose mark` gives every match its highlight colour; the
-          // current one is set apart with the primary colour and a ring.
-          <mark
-            key={index}
-            data-match={segment.index}
-            aria-current={segment.index === current ? "true" : undefined}
-            className={cn(
-              "rounded-sm px-0.5",
-              segment.index === current &&
-                "!bg-primary/25 ring-2 ring-primary/60",
-            )}
-          >
-            {segment.value}
-          </mark>
-        ),
-      ),
-    [segments, current],
-  );
 
   useEffect(() => {
     if (matches.length === 0) return;
@@ -411,6 +514,19 @@ function DecisionText({
             </Button>
           </div>
         </div>
+        {decision.sections && (
+          <div className="mt-2">
+            <SectionNav
+              sections={decision.sections}
+              language={decision.language}
+              onJump={(key) => {
+                const anchor = document.getElementById(anchorId(key));
+                scrollToElement(anchor);
+                anchor?.focus({ preventScroll: true });
+              }}
+            />
+          </div>
+        )}
       </div>
 
       <Card>
@@ -420,7 +536,15 @@ function DecisionText({
             lang={decision.language || undefined}
             className="legal-prose whitespace-pre-wrap break-words"
           >
-            {body}
+            <DecisionTextBody
+              text={decision.text}
+              matches={matches}
+              current={current}
+              links={markers.links}
+              anchors={markers.anchors}
+              language={decision.language}
+              anchorId={anchorId}
+            />
           </article>
         </CardContent>
       </Card>
@@ -438,20 +562,46 @@ export function DecisionPage() {
   const recordKey = parsed?.recordKey ?? "";
   const [searchParams, setSearchParams] = useSearchParams();
   const decision = useDecision(source, recordKey);
+  const view = searchParams.get("view") === "cited-by" ? "cited-by" : "text";
+  const citedPage = citedByPage(searchParams.get("page"));
+  // A count and the appeal rulings, with the decision; the citing
+  // decisions themselves only once their tab is open.
+  const history = useDecisionHistory(source, recordKey, Boolean(decision.data));
+  const citedBy = useCitedBy(
+    source,
+    recordKey,
+    citedPage,
+    Boolean(decision.data) && view === "cited-by",
+  );
 
   useScrollReset(`${source}/${recordKey}`);
   useDocumentTitle(
     decision.data ? decision.data.citation || decision.data.title : null,
   );
 
-  // Keep `?q=` in sync (without new history entries) so a reload or a shared
-  // link shows the same highlights.
-  const syncQuery = (value: string) => {
+  // Keep `?q=` (find in text), `?view=` and `?page=` (« Cited by ») in sync,
+  // without new history entries, so a reload, a shared link or coming back
+  // from a citing decision shows the same thing.
+  const updateParams = (update: (next: URLSearchParams) => void) => {
     const next = new URLSearchParams(searchParams);
-    if (value.trim()) next.set("q", value);
-    else next.delete("q");
+    update(next);
     setSearchParams(next, { replace: true, state: location.state });
   };
+  const syncQuery = (value: string) =>
+    updateParams((next) => {
+      if (value.trim()) next.set("q", value);
+      else next.delete("q");
+    });
+  const setView = (value: string) =>
+    updateParams((next) => {
+      if (value === "cited-by") next.set("view", value);
+      else next.delete("view");
+    });
+  const setCitedPage = (page: number) =>
+    updateParams((next) => {
+      if (page > 1) next.set("page", String(page));
+      else next.delete("page");
+    });
 
   if (!source || !recordKey) {
     return (
@@ -536,37 +686,71 @@ export function DecisionPage() {
   }
 
   const data = decision.data;
+  const signals = citedBy.data?.signals.length ?? 0;
+  const citedTotal = citedBy.data?.total ?? history.data?.cited_by_total;
 
   return (
     <>
-      <DecisionHeader decision={data} />
-      {data.text.trim() ? (
-        <DecisionText
-          key={`${source}/${recordKey}`}
-          decision={data}
-          initialQuery={searchParams.get("q") ?? ""}
-          onQueryChange={syncQuery}
-        />
-      ) : (
-        <EmptyState
-          icon={FileText}
-          title="No text available"
-          description={
-            data.url
-              ? "The full text of this decision is not indexed. Open the original instead."
-              : "The full text of this decision is not indexed."
-          }
-          action={
-            data.url ? (
-              <Button asChild variant="outline">
-                <a href={data.url} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink aria-hidden /> Original
-                </a>
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
+      <DecisionHeader
+        decision={data}
+        rulings={history.data?.subsequent_history ?? []}
+      />
+      <Tabs value={view} onValueChange={setView}>
+        <TabsList className="print:hidden">
+          <TabsTrigger value="text">{STRINGS.textTab}</TabsTrigger>
+          <TabsTrigger value="cited-by">
+            {STRINGS.citedByTab}
+            {citedTotal !== undefined && ` (${formatNumber(citedTotal)})`}
+            {signals > 0 && (
+              <>
+                <span className="sr-only">{STRINGS.toCheck}</span>
+                <AlertTriangle className="size-3.5 text-warning" aria-hidden />
+              </>
+            )}
+          </TabsTrigger>
+        </TabsList>
+        {/* Kept mounted so the search and the scroll survive a tab switch. */}
+        <TabsContent
+          value="text"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          {data.text.trim() ? (
+            <DecisionText
+              key={`${source}/${recordKey}`}
+              decision={data}
+              initialQuery={searchParams.get("q") ?? ""}
+              onQueryChange={syncQuery}
+            />
+          ) : (
+            <EmptyState
+              icon={FileText}
+              title="No text available"
+              description={
+                data.url
+                  ? "The full text of this decision is not indexed. Open the original instead."
+                  : "The full text of this decision is not indexed."
+              }
+              action={
+                data.url ? (
+                  <Button asChild variant="outline">
+                    <a
+                      href={data.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink aria-hidden /> Original
+                    </a>
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
+        </TabsContent>
+        <TabsContent value="cited-by">
+          <CitedByPanel query={citedBy} onPageChange={setCitedPage} />
+        </TabsContent>
+      </Tabs>
     </>
   );
 }

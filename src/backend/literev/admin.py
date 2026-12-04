@@ -1,6 +1,12 @@
 # Register your models here.
-from django.contrib import admin
+from typing import Any, cast
 
+from django.contrib import admin
+from django.contrib.admin.utils import unquote
+from django.contrib.auth.models import User
+from django.http import HttpRequest, HttpResponse
+
+from literev.libs.research.access_log import record_access
 from literev.models import (
     Cluster,
     ClusterElement,
@@ -11,6 +17,7 @@ from literev.models import (
     ProjectRAG,
     ProjectRefinement,
     RefinementIteration,
+    ResearchAccessLog,
     TableChoice,
 )
 
@@ -23,4 +30,83 @@ admin.site.register(ProjectRefinement)
 admin.site.register(TableChoice)
 admin.site.register(ProjectRAG)
 admin.site.register(ProjectDocumentRAG)
-admin.site.register(LegalResearch)
+
+
+@admin.register(LegalResearch)
+class LegalResearchAdmin(admin.ModelAdmin):
+    """Read-only view of legal research, each opening logged.
+
+    The question and the memo hold client facts (professional secrecy):
+    opening a research here is logged as a ``view`` in the research access
+    log, like reading it through the API. Deleting one is logged by the
+    deletion signal (``libs/research/access_log.py``). The list shows no
+    question.
+    """
+
+    list_display = ("id", "user", "status", "stage", "created_at")
+    list_filter = ("status",)
+    search_fields = ("id__exact", "user__username")
+    date_hierarchy = "created_at"
+    list_select_related = ("user",)
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: LegalResearch | None = None
+    ) -> bool:
+        return False
+
+    def change_view(
+        self,
+        request: HttpRequest,
+        object_id: str,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        response = super().change_view(
+            request, object_id, form_url, extra_context
+        )
+        if request.method == "GET" and response.status_code == 200:
+            research = self.get_object(request, unquote(object_id))
+            if research is not None:
+                record_access(
+                    cast(User, request.user),
+                    research.pk,
+                    ResearchAccessLog.ACTION_VIEW,
+                    owner=research.user,
+                )
+        return response
+
+
+@admin.register(ResearchAccessLog)
+class ResearchAccessLogAdmin(admin.ModelAdmin):
+    """Read-only view of the research access log.
+
+    Entries are written by the research API, the research admin and the
+    deletion signal only; nobody can add, change or delete them here.
+    """
+
+    list_display = (
+        "created_at",
+        "username",
+        "action",
+        "research_id",
+        "owner_username",
+    )
+    list_filter = ("action", "created_at")
+    search_fields = ("username", "owner_username", "research_id__exact")
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: ResearchAccessLog | None = None
+    ) -> bool:
+        return False
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: ResearchAccessLog | None = None
+    ) -> bool:
+        return False

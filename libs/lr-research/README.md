@@ -35,6 +35,7 @@ memo = run_research(
     ResearchPorts(case_law=..., statutes=..., llm=...),
     ResearchOptions(sources=None, languages=("fr", "de", "it")),
     on_progress=lambda stage, percent, message: ...,
+    on_snapshot=lambda preview: ...,
 )
 ```
 
@@ -52,6 +53,14 @@ memo = run_research(
   de, it, en)… »). An exception raised by the callback propagates unchanged,
   which lets the caller cancel a run: reads not yet started are dropped and the
   engine does not wait for the ones in flight.
+- `on_snapshot(preview)` receives the partial results of the contract ("Partial
+  results"): the plan's issues and missing facts, the statutes found, the
+  decisions selected and each reading as it completes, only with the quotes,
+  points and amounts the reading stage verified, and its holding, relevance and
+  rules after the verifier's own checks (`check_reader_fields`) against that
+  decision and the statutes found. Each call gets a fresh copy of the whole
+  preview, from the calling thread, under the same exception rule as
+  `on_progress`.
 - Every failure is raised as `ResearchError` with `stage` set and a fixed
   message in the question's language; technical details go to the log, never to
   the lawyer. It pickles, so it can cross a Celery boundary.
@@ -188,9 +197,11 @@ docs/legal-research.md) give per-level coverage. `case_law[].canton` follows
 prefix of the source key for cantonal ones; `decision_date` is `""` when
 unknown. The optional keys of the contract (`assessment`, `case_law[].points`,
 `case_law[].cited`, the `days`/`basis` of amounts, `amounts.comparables`,
-`draft`, `gaps`) are always present in the engine's memos, empty when there is
-nothing to say; `days` is `null` when unknown, and every point's
-`quote_verified` is `true` because unverified points are dropped.
+`draft`, `gaps`, and each decision's `issues` and `leading`) are always present
+in the engine's memos, empty when there is nothing to say; `stance`,
+`relevance_level` and `former_law` are present for every decision the model
+read; `days` is `null` when unknown, and every point's `quote_verified` is
+`true` because unverified points are dropped.
 
 ## Layout
 
@@ -200,7 +211,7 @@ nothing to say; `days` is `null` when unknown, and every point's
   `lr_fedlex.references`), `citations.py` (decision citations in prose),
   `markers.py` (citation markers), `text.py` (normalization, quote matching,
   sentences, figures, excerpts), `quantum.py` (comparables), `chaining.py`
-  (citation chaining), `memo.py`, `llm.py`.
+  (citation chaining), `memo.py`, `preview.py` (partial results), `llm.py`.
 - `tests/`: `citation_cases.py`, one table of statute citations checked against
   parsing, prose search and verification; fake ports and a French corpus in
   `research_fixtures.py` (an excerpt of the real ATF 143 IV 339, current Fedlex

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from literev.libs.entscheidsuche import _trim_appendix
 from literev.libs.entscheidsuche_text import (
     CONTENT_CAP,
     document_to_text,
@@ -21,7 +22,9 @@ from literev.libs.entscheidsuche_text import (
     strip_pdf_settings,
     strip_site_chrome,
     trim_collection_entry,
+    trim_neuchatel_appendix,
     trim_numbered_entry,
+    trim_zurich_digest,
 )
 
 BGER_HTML = (
@@ -205,3 +208,129 @@ def test_trim_numbered_entry() -> None:
         "KGP 20.09.2005\n123"
     )
     assert trim_numbered_entry(text, "9999") == text
+
+
+# Trimmed from the Zurich Obergericht record UH110338 (8 January 2013).
+ZURICH_DECISION = (
+    "Obergericht des Kantons Zürich \nIII. Strafkammer    \n \n \n\n"
+    "Geschäfts-Nr.: UH110338-O/U/br \n\nMitwirkend: die Oberrichter lic. "
+    "iur. Th. Meyer, Präsident, Dr. iur. P. Martin und \n\nlic. iur. W. "
+    "Meyer sowie der Gerichtsschreiber lic. iur. L. Künzli \n\n \n\n \n\n"
+    "Beschluss vom 8. Januar 2013 \n \n\nin Sachen \n\n \n\nA._____,  \n"
+    "Beschwerdeführer \n\n \n\ngegen \n\n \n\nStaatsanwaltschaft "
+    "Zürich-Limmat,  \nBeschwerdegegnerin \n\n \n\nbetreffend Entschädigung "
+    "/ Genugtuung  \n \n \n\n- 2 - \n\nErwägungen: \n\n 1. Die "
+    "Staatsanwaltschaft Zürich-Limmat führte gegen A._____ und weitere \n\n"
+    "Beteiligte eine umfangreiche Strafuntersuchung wegen Be-\n\ntrugs und "
+    "Urkundenfälschung. \n\nEs wird beschlossen: \n\n7. Rechtsmittel:  \n\n"
+    "Gegen diesen Entscheid kann Beschwerde in Strafsachen erhoben wer-\nden. "
+    "Die Beschwerde ist innert 30 Tagen, vom Empfang an gerechnet, bei \nder "
+    "Ersten öffentlich-rechtlichen Abteilung des Bundesgerichtes (1000 \n\n"
+    "Lausanne 14) in der in Art. 42 des Bundesgerichtsgesetzes "
+    "vorgeschriebe-\n\nnen Weise schriftlich einzureichen. \n\n \n\n\n\n"
+    "- 14 - \n\nZürich, 8. Januar 2013 \n \n\nObergericht des Kantons "
+    "Zürich \nIII. Strafkammer \n\n \nPräsident: \n\n \n \n \n\nlic. iur. "
+    "Th. Meyer \n\nGerichtsschreiber: \n \n \n \n\nlic. iur. L. Künzli"
+)
+ZURICH_DIGEST = (
+    " \n \n\n\n\tBeschluss vom 8. Januar 2013\n\t\r\n\tErwägungen:\n\t1. "
+    "In teilweiser Gutheissung der Beschwerde wird Dispositiv-Ziffer 4 der "
+    "Verfügung vom 22. September 2011 (B-2/2009/5548) aufgehoben und wie "
+    "folgt neu gefasst:\n\t\uf02d die Staatsanwaltschaft Zürich-Limmat (gegen "
+    "Empfangsbestätigung)\n\n\t7. Rechtsmittel:  Gegen diesen Entscheid kann "
+    "Beschwerde in Strafsachen erhoben werden. Die Beschwerde ist innert "
+    "30 Tagen ... in der in Art...."
+)
+
+
+def test_trim_zurich_digest_keeps_the_decision() -> None:
+    assert trim_zurich_digest(ZURICH_DECISION + ZURICH_DIGEST) == (
+        ZURICH_DECISION
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Nothing appended.
+        ZURICH_DECISION,
+        # A line of the block that is not indented belongs to the decision.
+        ZURICH_DECISION
+        + ZURICH_DIGEST
+        + "\nDer Präsident: lic. iur. Th. Meyer",
+        # The block would be most of the text: it is not an appendix.
+        ZURICH_DECISION[-100:] + ZURICH_DIGEST,
+        # Not the digest heading.
+        ZURICH_DECISION + "\n\n\n\tAnhang\n\tTabelle 1",
+    ],
+)
+def test_trim_zurich_digest_never_cuts_the_decision(text: str) -> None:
+    assert trim_zurich_digest(text) == text
+
+
+# Trimmed from the Neuchâtel Tribunal cantonal decision ARMP.2021.71
+# (29 June 2021): the operative part, place and date, then the appended
+# text of the article applied.
+NEUCHATEL_DECISION = (
+    "A.\xa0\xa0\xa0\na) Le mercredi 10 mars 2021, à 22h30, des "
+    "gardes-frontières\nont intercepté à Z.________ une Citroën C3 Picasso "
+    "immatriculée\nen Belgique, qui avait peu auparavant passé la frontière "
+    "suisse.\n\n\nPar ces motifs,\n\nl'Autorité de recours en matière "
+    "pénale\n\n\n1.\xa0\xa0\xa0 Rejette le\nrecours et confirme "
+    "l\u2019ordonnance entreprise.\n\n\n2.\xa0\xa0\xa0 Met les frais de\nla "
+    "procédure de recours, arrêtés à 400 francs, à la charge de "
+    "X.________.\n\n\n5.\xa0\xa0\xa0 Notifie le\nprésent arrêt à "
+    "X.________, par Me A.________, et au Ministère public, à La\n"
+    "Chaux-de-Fonds (MP.2021.1313-MPNE).\n\n\nNeuchâtel, le 29 juin 2021"
+)
+NEUCHATEL_APPENDIX = (
+    "\n\n\n\n\n\nArt.\xa0429\xa0CPP\n\n\nPrétentions\n\n\n\xa0\n\n\n"
+    "1\xa0Si le prévenu est acquitté totalement ou en partie ou s\u2019il\n"
+    "bénéficie d\u2019une ordonnance de classement, il a droit à:\n\n\na. une "
+    "indemnité pour les dépenses\noccasionnées par l\u2019exercice raisonnable "
+    "de ses droits de procédure;"
+)
+
+
+@pytest.mark.parametrize(
+    "appendix",
+    [
+        NEUCHATEL_APPENDIX,
+        # Windows line breaks and the act on its own line (CPEN.2015.82).
+        "\n\r\n\r\n\n\r\n\r\nArt.\r\n19\r\nCP\n\r\n\r\nIrresponsabilité",
+    ],
+)
+def test_trim_neuchatel_appendix_keeps_the_decision(appendix: str) -> None:
+    assert trim_neuchatel_appendix(NEUCHATEL_DECISION + appendix) == (
+        NEUCHATEL_DECISION
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        NEUCHATEL_DECISION,
+        # The signatures follow the date: nothing is appended.
+        NEUCHATEL_DECISION + "\n\n\nLa greffière\n\nLe président",
+        # A date quoted in the reasons, followed by the decision.
+        "Neuchâtel, le 3 mars 2020\n\nArt. 1 Le recourant ..."
+        + NEUCHATEL_DECISION * 3,
+        # An operative part after the date and an article.
+        NEUCHATEL_DECISION
+        + "\n\nArt. 429 CPP\n\nPar ces motifs, la Cour\n\n1. Rejette le "
+        "recours.",
+        # The notice of appeal.
+        NEUCHATEL_DECISION
+        + "\n\nArt. 100 LTF\n\nLe présent arrêt peut faire l'objet d'un "
+        "recours en matière pénale au Tribunal fédéral dans les 30 jours.",
+    ],
+)
+def test_trim_neuchatel_appendix_never_cuts_the_decision(text: str) -> None:
+    assert trim_neuchatel_appendix(text) == text
+
+
+def test_only_the_tribunal_cantonal_appendix_is_cut() -> None:
+    text = NEUCHATEL_DECISION + NEUCHATEL_APPENDIX
+    assert _trim_appendix(text, "NE", "ne_tc") == NEUCHATEL_DECISION
+    # The regional courts' records are not known to carry it.
+    assert _trim_appendix(text, "NE", "ne_tr") == text

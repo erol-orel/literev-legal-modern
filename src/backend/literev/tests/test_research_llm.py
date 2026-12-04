@@ -476,6 +476,59 @@ class TestHactarResearchLLM:
         assert same_thread[0] is same_thread[1]
 
 
+class TestLogsCarryNoContent:
+    """Logs name the model, status and sizes, never prompts or replies."""
+
+    SECRET = "Mme Rochat a frappe son voisin"
+
+    def _logged(self, caplog: pytest.LogCaptureFixture) -> str:
+        return "\n".join(record.getMessage() for record in caplog.records)
+
+    def test_openai_errors_log_class_status_and_code_only(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level("WARNING", logger=llm.logger.name)
+        port, _, _ = _openai_llm(
+            _status_error(
+                openai.InternalServerError, 500, message=f"echo {self.SECRET}"
+            ),
+            _status_error(
+                openai.BadRequestError,
+                400,
+                {"code": "invalid_prompt"},
+                message=f"Your prompt '{self.SECRET}' was flagged",
+            ),
+        )
+        with pytest.raises(llm.LLMServiceError):
+            port.complete_text(system="s", user=self.SECRET)
+
+        logged = self._logged(caplog)
+        assert self.SECRET not in logged
+        assert "InternalServerError, HTTP 500" in logged
+        assert "BadRequestError, HTTP 400, code invalid_prompt" in logged
+
+    def test_hactar_bad_replies_log_sizes_and_keys_only(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level("ERROR", logger=llm.logger.name)
+        not_json = MagicMock(status_code=200, headers={}, text=self.SECRET)
+        not_json.json.side_effect = ValueError(self.SECRET)
+        no_message = MagicMock(status_code=200, headers={}, text="{}")
+        no_message.json.return_value = {"error": self.SECRET}
+        rejected = MagicMock(status_code=400, headers={}, text=self.SECRET)
+
+        for reply in (not_json, no_message, rejected):
+            port, _, _ = _hactar(reply)
+            with pytest.raises(llm.LLMServiceError):
+                port.complete_text(system="s", user=self.SECRET)
+
+        logged = self._logged(caplog)
+        assert self.SECRET not in logged
+        assert f"{len(self.SECRET)} characters" in logged
+        assert "keys ['error']" in logged
+        assert "HTTP 400" in logged
+
+
 class TestBuildResearchLLM:
     @override_settings(
         USE_HACTAR_LLM=False, OPENAI_API_KEY="sk-test", RESEARCH_LLM_MODEL="m1"

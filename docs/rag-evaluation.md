@@ -113,3 +113,81 @@ The table lists each case and the macro averages, then what each memo missed
 (provisions, decisions, key point numbers). Keyword coverage is a proxy: read
 the uncovered points before concluding that the memo is wrong. Add a case
 whenever a real memo misses something a specialist would have found.
+
+### Replaying the retrieval (`scripts/replay_retrieval.py`)
+
+Decisions recall mixes the planner, the search and citation chaining. To measure
+a retrieval change alone (query building, rank fusion, the reading-set quotas,
+the Elasticsearch body, the reranker), replay the case-law stage without the
+model: the script runs a stored research's recorded searches again
+(`lr_research.case_law.run_searches`), or validates a hand-written plan as a
+planner reply and runs `lr_research.case_law.search_case_law`, against the
+Django adapter on `ES_HOST_URL` (read-only) and, for each of the case's
+`must_cite_decisions`, prints its rank among all decisions, its rank within its
+court level and whether it is in the reading set (an ATF also matches through
+the docket it was published from). Changes to how the searches are built (the
+cap, deduplication, the forum search) only show on a hand-written plan: a stored
+research runs the searches it ran. `MRR` is the mean of 1 / rank within the level, 0 for a gold
+decision not retrieved. A gold decision missing from the indexes cannot be
+found: compare runs on the same indexes.
+
+```bash
+# A hand-written plan (scripts/retrieval_plans/<case id>.json):
+python scripts/replay_retrieval.py scripts/retrieval_plans/G1-crim-detention-compensation.json
+
+# The searches a real research ran (its search_trace), scored as G1:
+python scripts/replay_retrieval.py research-42.json --case G1-crim-detention-compensation
+
+# What the forum canton's searches bring; the reranker on or off:
+python scripts/replay_retrieval.py plan.json --no-forum
+python scripts/replay_retrieval.py plan.json --rerank --json replay.json
+
+# Try a constant before changing it:
+python scripts/replay_retrieval.py plan.json --set lr_research.case_law:MAX_SEARCHES=80
+python scripts/replay_retrieval.py plan.json \
+    --set 'literev.libs.research.case_law:KEYWORD_MINIMUM_SHOULD_MATCH="60%"'
+```
+
+The G1 plan in `scripts/retrieval_plans/` was written by hand during the
+retrieval audit, knowing the gold set, so compare variants of it with each
+other, not with a planner's plan. The review of that work wrote three more plans
+before measuring (R1 German, Landesverweisung, forum BE; R2 Italian, art. 429
+CPP, forum TI; R3 French, expulsion, forum VD) and scored them on silver sets:
+the decisions in the question's language whose text holds the matter's two key
+phrases (a lexical definition, which favours a stricter lexical match). On the
+local sample (7 of G1's 11 gold decisions indexed), decisions read out of 12,
+with the forum searches:
+
+| Plan (relevant decisions) | Keyword queries | + `minimum_should_match` 75 % (shipped) | + 75 % and HyDE (removed) |
+| ------------------------- | --------------- | --------------------------------------- | ------------------------- |
+| G1 fr/GE (11 gold)        | 2, MRR 0.13     | 4, MRR 0.19                             | 3, MRR 0.17               |
+| R1 de/BE (59 silver)      | 6, MRR 0.06     | 8, MRR 0.10                             | 7, MRR 0.10               |
+| R2 it/TI (57 silver)      | 5, MRR 0.12     | 8, MRR 0.13                             | 5, MRR 0.11               |
+| R3 fr/VD (123 silver)     | 3, MRR 0.02     | 6, MRR 0.05                             | 4, MRR 0.04               |
+
+`minimum_should_match` 75 % on the Swiss keyword searches (rule, adverse,
+forum) reads more relevant decisions on all four plans; 60 % was equal or
+worse, and no search returned nothing. The ECHR queries were not measured and
+match on any term. None of the four plans has a query over 12 words, so there
+is no length cut-off. It does not lift every relevant decision: in G1, ATF 143
+IV 339 falls from 67th to 89th among the federal decisions while ATF 137 IV 352
+and ATF 146 IV 332 rise into the reading set. A phrase signal (the leading article pair, or
+word bigrams, as a boosted `should` clause) never helped. All 66 keyword
+searches instead of the 60 kept by the cap changed nothing. Scoring the forum
+reserve on a decision's best hit, and reading the judgment an ATF was published
+from, left these reading sets as they were: the forum's decisions were already
+read, and no local ATF carries `dockets` yet (a re-import fills them).
+
+**HyDE was tried and removed.** The planner wrote, per issue, two or three
+sentences in the style of a considérant, in two languages, searched as plain
+full-text queries before the keyword searches. On all four plans it lowered the
+relevant decisions read (table above). It cost about 75 % more Elasticsearch
+time per research: a 30–60-word query took a median 537 ms against 148 ms for a
+keyword query, and G1 ran 14 of them. In R3 (an expulsion question) it ranked
+ATF 143 IV 339, on compensation for detention, first among the federal decisions
+and had it read: the two French passages matched it on common words. HyDE is
+meant for dense retrieval, where the passage's embedding is compared with the
+documents'; as a BM25 query its common words match everywhere, and rank fusion
+gives the first hit of every search full weight. Do not bring it back without
+the dense leg of [hybrid retrieval](hybrid-retrieval.md), and measure it here
+first.

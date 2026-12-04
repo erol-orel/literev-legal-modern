@@ -20,6 +20,7 @@ import pytest
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError
 from django.test import TestCase, TransactionTestCase, override_settings
 
 from literev.libs.research import runner
@@ -72,7 +73,11 @@ class FakeResearchPorts:
 
 @dataclass
 class FakeEngine:
-    """Stand-in for ``lr_research`` recording every ``run_research`` call."""
+    """Stand-in for ``lr_research`` recording every ``run_research`` call.
+
+    ``behaviour(on_progress)`` plays the run; a behaviour that also takes
+    ``on_snapshot`` receives the partial-results callback too.
+    """
 
     behaviour: Callable[..., Any]
     calls: list[dict[str, Any]] = field(default_factory=list)
@@ -91,6 +96,7 @@ class FakeEngine:
         ports: Any,
         options: Any = None,
         on_progress: Callable[[str, int, str], None] | None = None,
+        on_snapshot: Callable[[dict[str, Any]], None] | None = None,
     ) -> Any:
         self.calls.append(
             {
@@ -98,8 +104,11 @@ class FakeEngine:
                 "ports": ports,
                 "options": options,
                 "on_progress": on_progress,
+                "on_snapshot": on_snapshot,
             }
         )
+        if "on_snapshot" in inspect.signature(self.behaviour).parameters:
+            return self.behaviour(on_progress, on_snapshot=on_snapshot)
         return self.behaviour(on_progress)
 
 
@@ -183,6 +192,42 @@ class ResearchTaskTests(TestCase):
             seen,
             [("running", "case_law", 42, "Recherche de jurisprudence…")],
         )
+
+    def test_partial_results_are_shown_while_running_then_cleared(
+        self,
+    ) -> None:
+        seen: list[Any] = []
+        preview = {"language": "fr", "issues": [{"id": "I1", "question": "?"}]}
+
+        def behaviour(
+            on_progress: Callable[[str, int, str], None],
+            on_snapshot: Callable[[dict[str, Any]], None],
+        ) -> dict:
+            on_snapshot(preview)
+            on_progress("statutes", 15, "Recherche des dispositions…")
+            seen.append(LegalResearch.objects.get(pk=self.research.pk).preview)
+            return MEMO
+
+        self._run(behaviour)
+
+        self.assertEqual(seen, [preview])
+        self.assertEqual(self.research.status, LegalResearch.STATUS_COMPLETED)
+        self.assertIsNone(self.research.preview)
+
+    def test_partial_results_are_cleared_when_the_research_fails(
+        self,
+    ) -> None:
+        def behaviour(
+            on_progress: Callable[[str, int, str], None],
+            on_snapshot: Callable[[dict[str, Any]], None],
+        ) -> dict:
+            on_snapshot({"language": "fr", "title": "\x00Titre"})
+            raise FakeResearchError("Le modèle n'a pas répondu.", "writing")
+
+        self._run(behaviour)
+
+        self.assertEqual(self.research.status, LegalResearch.STATUS_FAILED)
+        self.assertIsNone(self.research.preview)
 
     def test_engine_error_is_stored_with_its_stage(self) -> None:
         def behaviour(on_progress: Callable[[str, int, str], None]) -> dict:
@@ -588,9 +633,20 @@ class ProgressRecorderTests(TestCase):
             status=LegalResearch.STATUS_RUNNING,
         )
         self.now = 0.0
+        self.scheduled: list[tuple[float, Callable[[], None], MagicMock]] = []
         self.recorder = runner.ProgressRecorder(
-            self.research.pk, interval_s=1.0, clock=lambda: self.now
+            self.research.pk,
+            interval_s=1.0,
+            clock=lambda: self.now,
+            schedule=self._schedule,
         )
+
+    def _schedule(
+        self, delay_s: float, action: Callable[[], None]
+    ) -> MagicMock:
+        timer = MagicMock()
+        self.scheduled.append((delay_s, action, timer))
+        return timer
 
     def _row(self) -> tuple[str, int, str]:
         self.research.refresh_from_db()
@@ -660,6 +716,118 @@ class ProgressRecorderTests(TestCase):
         with self.assertRaises(runner.ResearchCancelled):
             self.recorder("planning", 1, "")
 
+    def _preview(self) -> Any:
+        self.research.refresh_from_db()
+        return self.research.preview
+
+    def test_snapshot_is_stored_cleaned(self) -> None:
+        self.recorder.snapshot({"title": "Ti\x00tre", "score": float("nan")})
+        self.assertEqual(self._preview(), {"title": "Titre", "score": None})
+
+    def test_throttled_snapshot_goes_out_with_the_next_write(self) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 0.2
+        self.recorder.snapshot({"decisions": [1]})
+        self.assertIsNone(self._preview())
+        self.now = 0.4
+        self.recorder.snapshot({"decisions": [1, 2]})
+        self.assertIsNone(self._preview())
+        # A stage change always writes, with the latest snapshot.
+        self.now = 0.5
+        self.recorder("writing", 80, "b")
+        self.assertEqual(self._preview(), {"decisions": [1, 2]})
+        self.assertEqual(self._row()[0], "writing")
+
+    def test_throttled_snapshot_is_written_when_the_interval_ends(
+        self,
+    ) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 0.2
+        self.recorder.snapshot({"decisions": [1]})
+        self.now = 0.4
+        self.recorder.snapshot({"decisions": [1, 2]})
+        # One delayed write, due when the interval since the last one ends.
+        [(delay, flush, _)] = self.scheduled
+        self.assertAlmostEqual(delay, 0.8)
+        self.assertIsNone(self._preview())
+        self.now = 1.0
+        flush()
+        self.assertEqual(self._preview(), {"decisions": [1, 2]})
+        # Nothing left to write: a second run of the timer is a no-op.
+        self.now = 3.0
+        flush()
+        self.assertEqual(self._row(), ("reading", 55, "a"))
+
+    def test_close_calls_off_the_delayed_write(self) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 0.2
+        self.recorder.snapshot({"decisions": [1]})
+        [(_, flush, timer)] = self.scheduled
+        self.recorder.close()
+        timer.cancel.assert_called_once()
+        flush()
+        self.assertIsNone(self._preview())
+
+    def test_delayed_write_to_a_row_that_left_running_is_dropped(
+        self,
+    ) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 0.2
+        self.recorder.snapshot({"decisions": [1]})
+        [(_, flush, _)] = self.scheduled
+        LegalResearch.objects.filter(pk=self.research.pk).update(
+            status=LegalResearch.STATUS_COMPLETED
+        )
+        self.now = 1.0
+        flush()
+        self.assertIsNone(self._preview())
+
+    def test_a_failed_preview_write_does_not_stop_the_research(self) -> None:
+        update = runner.ProgressRecorder._update
+
+        def preview_fails(
+            recorder: runner.ProgressRecorder, fields: dict[str, Any]
+        ) -> None:
+            if "preview" in fields:
+                raise DatabaseError("value too long")
+            update(recorder, fields)
+
+        with (
+            patch.object(runner.ProgressRecorder, "_update", preview_fails),
+            self.assertLogs(runner.logger, "WARNING"),
+        ):
+            self.recorder("reading", 55, "a")
+            self.now = 0.5
+            self.recorder("reading", 58, "b")
+            self.now = 2.0
+            # Written without the preview: the progress held back goes out.
+            self.recorder.snapshot({"decisions": [1]})
+        self.assertIsNone(self._preview())
+        self.assertEqual(self._row(), ("reading", 58, "b"))
+
+    def test_snapshot_after_the_interval_is_written_at_once(self) -> None:
+        self.recorder("reading", 55, "a")
+        self.now = 1.5
+        self.recorder.snapshot({"decisions": [1]})
+        self.assertEqual(self._preview(), {"decisions": [1]})
+
+    def test_snapshot_never_reaches_a_row_that_left_running(self) -> None:
+        LegalResearch.objects.filter(pk=self.research.pk).update(
+            status=LegalResearch.STATUS_COMPLETED
+        )
+        with self.assertRaises(runner.ResearchCancelled):
+            self.recorder.snapshot({"decisions": [1]})
+        self.assertIsNone(self._preview())
+
+    def test_snapshot_checks_the_deadline(self) -> None:
+        recorder = runner.ProgressRecorder(
+            self.research.pk, deadline_s=10, clock=lambda: self.now
+        )
+        self.now = 11
+        with self.assertRaises(runner.ResearchTimedOut):
+            recorder.snapshot({"decisions": [1]})
+        self.assertIsNone(self._preview())
+
 
 def test_add_search_warnings_creates_the_verification_block() -> None:
     memo = {"title": "T"}
@@ -694,6 +862,5 @@ def test_engine_options_match_the_real_research_options() -> None:
         assert name in parameters
     ports = inspect.signature(lr_research.ResearchPorts).parameters
     assert {"case_law", "statutes", "llm"} <= set(ports)
-    assert (
-        "on_progress" in inspect.signature(lr_research.run_research).parameters
-    )
+    run_parameters = inspect.signature(lr_research.run_research).parameters
+    assert {"on_progress", "on_snapshot"} <= set(run_parameters)

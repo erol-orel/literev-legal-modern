@@ -7,6 +7,7 @@ export const SOURCES: Source[] = [
     label: "Chambre Administrative",
     level: "cantonal",
     canton: "GE",
+    languages: ["fr"],
     available: true,
   },
   {
@@ -14,6 +15,7 @@ export const SOURCES: Source[] = [
     label: "Chambre Penale",
     level: "cantonal",
     canton: "GE",
+    languages: ["fr"],
     available: true,
   },
   {
@@ -21,6 +23,7 @@ export const SOURCES: Source[] = [
     label: "Tribunal fédéral (Bundesgericht)",
     level: "federal",
     canton: "CH",
+    languages: ["fr", "de", "it"],
     available: true,
   },
   {
@@ -28,6 +31,7 @@ export const SOURCES: Source[] = [
     label: "Tribunal fédéral — arrêts principaux (ATF)",
     level: "federal",
     canton: "CH",
+    languages: ["fr", "de", "it"],
     available: true,
   },
   {
@@ -35,6 +39,7 @@ export const SOURCES: Source[] = [
     label: "Zurich — Tribunal supérieur (Obergericht)",
     level: "cantonal",
     canton: "ZH",
+    languages: ["de"],
     available: true,
   },
   {
@@ -42,6 +47,7 @@ export const SOURCES: Source[] = [
     label: "Zurich — Tribunal administratif (Verwaltungsgericht)",
     level: "cantonal",
     canton: "ZH",
+    languages: ["de"],
     available: true,
   },
   {
@@ -49,6 +55,7 @@ export const SOURCES: Source[] = [
     label: "Vaud — Tribunal cantonal",
     level: "cantonal",
     canton: "VD",
+    languages: ["fr"],
     available: true,
   },
   {
@@ -56,6 +63,7 @@ export const SOURCES: Source[] = [
     label: "Genève — Tribunal pénal",
     level: "cantonal",
     canton: "GE",
+    languages: ["fr"],
     available: true,
   },
   {
@@ -63,6 +71,7 @@ export const SOURCES: Source[] = [
     label: "Cour européenne des droits de l'homme (CEDH)",
     level: "international",
     canton: "",
+    languages: ["fr"],
     available: true,
   },
 ];

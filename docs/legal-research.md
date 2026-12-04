@@ -58,6 +58,7 @@ Importers should also set these optional fields when the source provides them
 | `credit`                 | `© ECHR-CEDH`                                                               | Attribution the UI must display       |
 | `ocr`                    | `true`                                                                       | Text comes from OCR of a scan         |
 | `unofficial_translation` | `true`                                                                       | ECHR text not translated by the Court |
+| `dockets`                | `["6B_478/2016"]`                                                            | Docket(s) a leading decision (ATF) was published from |
 
 ECHR documents also carry `ecli`, `importance` (1 = key case), `articles`
 (Convention articles, e.g. `5-5`; filter with `articles.keyword`),
@@ -65,13 +66,28 @@ ECHR documents also carry `ecli`, `importance` (1 = key case), `articles`
 (separate documents, many cases in only one language), so research queries the
 `echr` source in both.
 
+`dockets` is read at import from the line of an ATF's header that names the
+judgment it was published from (`6B_478/2016 du 8 juin 2017`,
+`6B_611/2012 / 6B_693/2012 vom …`, `1P.573/1999`, `U 123/04` for the former
+Federal Insurance Court; `lr_research.citations.published_from`); a docket
+printed elsewhere in the header, such as the judgment a revision request
+concerns, is another judgment. It is empty for every other decision. The
+case-law adapter returns it as `CaseLawHit.aliases`, and research then treats
+the ATF and the Federal Court decision it was published from as one judgment,
+cited as the ATF. Documents imported before the field existed carry no
+`dockets`: their twins are still merged after reading, from the same header
+line, and a re-import fills the field.
+
 The ECHR source key is `echr` (level `international`, canton empty). It is the
 only ECHR source: entscheidsuche's ECHR collection (`CH_BGE_012`) is kept out of
 `atf`.
 
-Indexes use Elasticsearch's dynamic mapping: `decision_date` is a date and every
-other field is text with a `.keyword` sub-field, so exact filters use
-`canton.keyword`, `language.keyword`, `citation.keyword`. `decision_date` is
+The text fields `title`, `descriptors`, `summary` and `document_text` use the
+`case_law_text` analyzer (`lr_search.case_law_index_body`: standard tokenizer,
+elision of French and Italian articles, lowercase, no stemming), so `autorité`
+matches « l'autorité ». Other fields are mapped dynamically: `decision_date` is
+a date and every other field is text with a `.keyword` sub-field, so exact
+filters use `canton.keyword`, `language.keyword`, `citation.keyword`. `decision_date` is
 missing for undated decisions, and upstream language tags are unreliable, so
 search treats the requested languages as a preference rather than a filter.
 
@@ -113,18 +129,76 @@ LEI/AIG, …) mapped to SR numbers.
 
 ## Pipeline
 
-`lr_research.run_research(question, ports, options, on_progress)` runs these
-stages and reports progress through the callback
-(`on_progress(stage: str, percent: int, message: str)`):
+`lr_research.run_research(question, ports, options, on_progress, on_snapshot)`
+runs these stages and reports progress through the callback
+(`on_progress(stage: str, percent: int, message: str)`) and partial results
+through `on_snapshot(preview: dict)` (see "Partial results" below):
 
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues; for each issue the candidate legal bases (article references) and keyword search queries in French, German and Italian.  |
+| `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian. |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate.                                                                                             |
-| `case_law`  | 30–55   | Run each query through `CaseLawSearchPort.search` in each language; merge by `(source, record_key)`; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court. |
+| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court, and up to 2 of the forum's courts. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
+
+### Case-law searches
+
+The planner may name a `forum_canton`: the two-letter code of the canton whose
+courts would hear the matter (`GE` for « … à Genève »), empty when the question
+does not say; an unknown canton becomes empty.
+
+The case-law stage builds its searches in this order:
+
+1. per issue, its first keyword query in a language of the forum's courts,
+   restricted to the forum canton's cantonal courts
+   (`CaseLawSearchPort.search(..., cantons=["GE"])`);
+2. the keyword queries: each issue's first query in every language before any
+   second query, rule queries before adverse ones, then the ECHR queries.
+
+The forum searches (at most one per issue) are never cut. Keyword searches stop
+at `MAX_SEARCHES` (60); the ones left out are counted in the log and in
+`verification.warnings` and listed in `search_trace.dropped`. Neither the log
+nor the warnings ever carry a query: the queries restate the client's facts, so
+they appear only in `search_trace`; a failed search is reported as a count too.
+The cross-encoder (`RERANK_ENABLED`) scores each search's hits against its
+keyword query. The Swiss keyword searches (rule, adverse and forum) ask for
+decisions containing most of their terms
+(`CaseLawSearchPort.search(..., require_most_terms=True)`; the Elasticsearch
+adapter sets `minimum_should_match` 75 %), which read more relevant decisions
+on every plan measured (`docs/rag-evaluation.md`); the ECHR queries, not
+measured, match on any term.
+
+Results are fused by rank within each court level. An ATF and the decision it
+was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The
+ATF is only the published extract: the full judgment also holds the facts, the
+considérants not published and the operative part, with amounts the extract
+leaves out. When a search returned the judgment too (`Candidate.twin`), the
+reader reads it with the ATF, within the ATF's budget (`TWIN_READ_CHARS` of
+it): the judgment's search passages not in the ATF, its facts and its
+operative part (up to half of what is left, read as in the excerpts below), or
+its last characters when `split_decision` finds no operative part.
+Quotes, amounts and bases are accepted from either version, and the verifier
+checks the memo against both texts. A quote found in the ATF is pinpointed in
+it (`consid. 3.1`); one found only in the judgment carries its docket
+(`6B_478/2016 consid. 4.1`).
+
+The forum-scoped search does not raise a decision's rank among all decisions:
+it only counts in a separate `forum_score`, the decision's best contribution in
+any search (the first hit of a forum search scores 1, as the first hit of a
+keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
+`forum_score` first, are added to the reading set after the leading decisions,
+as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
+score (without the leading and issue bonuses).
+
+`scripts/replay_retrieval.py` replays this stage without the model and scores
+the gold set's expected decisions: rank per level and whether each is read. A
+stored research runs again the searches its `search_trace` records, exactly as
+they ran (`lr_research.case_law.run_searches`); a hand-written plan
+(`scripts/retrieval_plans/`) is searched as a planner's would be, so changes to
+how the searches are built are measured on such plans. Measure retrieval
+changes with it.
 
 The engine must never invent a source: anything the LLM cites that was not
 retrieved is dropped and reported in `verification.warnings`. When the corpus
@@ -215,35 +289,152 @@ the 500 tokens a second is an assumption, and a smaller
 `RESEARCH_HACTAR_MAX_CONTEXT` keeps the brief (and the GPU memory Ollama
 reserves for `num_ctx`) smaller until they are measured.
 
+### Partial results (`on_snapshot`)
+
+`run_research(..., on_snapshot=callback)` also publishes what the run has
+established so far, so the lawyer can start reading long before the memo is
+written. The callback receives the whole preview each time (a JSON-ready dict;
+later snapshots only add to earlier ones), from the calling thread, and its
+exceptions propagate unchanged like those of `on_progress`. Snapshots are
+published after planning (the plan), after the statutes stage (the provisions
+found), after the case-law search (the decisions selected for reading), when
+citation chaining adds decisions, and as each decision's reading completes. No
+LLM call is added and the memo's text is never streamed: the writer's output is
+only shown once the verifier has checked it.
+
+What the preview shows of a decision has gone through the memo's checks:
+its `quote`, `points[].quote`, `pinpoint`, `amounts` and `cited` are the ones
+the reading stage verified against the decision's text, and what the reader
+wrote about it (`holding`, `relevance`, `points[].rule`) goes through the
+verifier's own checks before it is published
+(`verifying.check_reader_fields`): citation markers and links removed;
+sentences citing a decision or an article that is neither in the decision's
+own text nor among the provisions found removed; sentences with a quotation
+not found in the decision removed; sums of money and day counts grounded
+neither in the question, the provisions nor the decision marked "(montant non
+vérifié)" like in the memo. These checks see only that decision and the
+provisions, so the preview can remove or mark more than the memo, never less.
+A judgment read under two citations (its ATF reference and its docket) is
+shown once, as in the memo, and a decision the reader judged irrelevant
+disappears. Of the planner's analysis, which no source checks, only the
+research plan is shown: the `issues` (id and question) and the
+`missing_facts`. The preview is provisional: statutes found by keyword search
+may be dropped from the memo if it never cites them, and decision ids (`S1`…)
+are only assigned when the memo is written.
+
+```json
+{
+  "language": "fr",
+  "missing_facts": ["Fact the lawyer must establish"],
+  "issues": [{ "id": "I1", "question": "Droit à une indemnité" }],
+  "statutes": [
+    {
+      "id": "L1",
+      "label": "Art. 429 al. 1 let. c CPP",
+      "act": "CPP",
+      "article": "429",
+      "heading": "Prétentions",
+      "url": "https://www.fedlex.admin.ch/...#art_429",
+      "from_plan": true
+    }
+  ],
+  "decisions_found": 87,
+  "decisions": [
+    {
+      "source": "bundesgericht",
+      "record_key": "...",
+      "court": "Tribunal fédéral",
+      "level": "federal",
+      "canton": "CH",
+      "citation": "6B_1234/2020",
+      "decision_date": "2021-03-01",
+      "language": "fr",
+      "url": "https://...",
+      "leading": false,
+      "status": "pending | read | failed"
+    }
+  ]
+}
+```
+
+`statutes` appears once the statutes stage has finished, `decisions` and
+`decisions_found` (decisions the searches found) once the case-law search has.
+`from_plan` is false for a provision found by keyword search (provisional). A
+decision with `status` `read` also carries the memo's case-law fields (below,
+without `id`): `holding`, `relevance`, `relevance_level`, `stance`, `issues`,
+`former_law`, `pinpoint`, `quote`, `quote_verified`, `points`, `cited`,
+`amounts`; `failed` means the reading failed (the memo will list the decision
+from its database summary).
+
 ## REST API
 
 All endpoints require authentication; a research belongs to its creator and only
 its creator can read or delete it.
 
-| Method | Path                                                 | Body / query                                                                | Response                                 |
-| ------ | ---------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------- |
-| POST   | `/api/project/research/`                             | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int}` | `201` research object (status `pending`) |
-| GET    | `/api/project/research/`                             | —                                                                           | list of research summaries, newest first |
-| GET    | `/api/project/research/<id>/`                        | —                                                                           | research object                          |
-| DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                    |
-| GET    | `/api/project/research/<id>/report.docx/`            | —                                                                           | Word memo                                |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                          |
-| GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                 |
+| Method | Path                                                 | Body / query                                                                | Response                                         |
+| ------ | ---------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ |
+| POST   | `/api/project/research/`                             | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int}` | `201` research object (status `pending`)         |
+| GET    | `/api/project/research/`                             | `?before=<id>&page_size=20&q=text`                                          | page of research summaries, newest first         |
+| GET    | `/api/project/research/<id>/`                        | —                                                                           | research object                                  |
+| DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                            |
+| POST   | `/api/project/research/<id>/rerun/`                  | —                                                                           | `201` new research object (status `pending`)     |
+| GET    | `/api/project/research/<id>/feedback/`               | —                                                                           | feedback object (empty when none was given)      |
+| PUT    | `/api/project/research/<id>/feedback/`               | feedback object                                                             | `200` feedback object                            |
+| GET    | `/api/project/research/<id>/report.docx/`            | —                                                                           | Word memo                                        |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                                  |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/` | `?page=1` (1–50)                                                            | cited-by object                          |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/history/`  | —                                                                           | history object                           |
+| GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                         |
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
+
+`rerun` starts a new research with the same question, sources, languages and
+parent as a completed or failed one (to update a memo with the latest case
+law, or to retry a failure); the original stays as it is.
+
+The list comes in pages, newest first (by id, which grows with creation):
+`page_size` (default 20, at most 100) summaries with an id below `before`
+(none for the first page). `next` is the `before` of the next page, `null` on
+the last, so research created or deleted meanwhile never repeats or skips a
+row. `count` counts the research the filter keeps. `q` keeps the research
+whose title or question contains the text, ignoring case, diacritics (any
+letter that decomposes to the same base letter: `dvorak` finds « Dvořák ») and
+the apostrophe used (`'`, `’`); control characters in it are ignored. `active`
+counts the user's pending and running research whatever the filter, so a
+client polls only while it is not zero (the first page is enough: a research
+that runs is among the newest):
+
+```json
+{
+  "count": 42,
+  "next": 1187,
+  "active": 1,
+  "results": [
+    /* research summaries */
+  ]
+}
+```
 
 Validation and status codes:
 
 - `400` for invalid input: the question must be 10–2,000 characters; `sources`
   must be registered source keys; `languages` must be among `fr`, `de`, `it`;
-  `parent` must be one of the user's own completed research.
+  `parent` must be one of the user's own completed research. For the list,
+  `before` and `page_size` must be positive integers (`page_size` at most 100)
+  and `q` must not contain a NUL character. The cited-by `page` must be an
+  integer from 1 to 50.
+- `400` for invalid feedback: `rating` must be `1`, `-1` or `null`, `comment`
+  at most 2,000 characters, `not_relevant` ids of the memo's `case_law`.
 - `404` for another user's research, an unknown source or a missing decision or
   article.
-- `409` for `report.docx` before the research is completed.
+- `409` for `report.docx` and `feedback` before the research is completed, and
+  for `rerun` while it is still pending or running.
 - `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
-  pending or running.
-- `503` from the decisions endpoint when Elasticsearch is unreachable.
+  pending or running, or the app `RESEARCH_MAX_RUNNING_GLOBAL` (also for
+  `rerun`).
+- `503` from the decisions, cited-by and history endpoints when
+  Elasticsearch is unreachable.
 
 While a research is pending, `stage` is `planning`; `title` is derived from the
 question until the memo provides one.
@@ -277,9 +468,34 @@ Research object:
   "options": { "sources": [], "languages": [] },
   "created_at": "...",
   "updated_at": "...",
+  "preview": null,
   "result": null
 }
 ```
+
+`preview` is the engine's latest snapshot while the research is `running`
+(see "Partial results"), and `null` otherwise: before the first snapshot,
+once the memo is stored (`result` replaces it) and after a failure. The
+elapsed time is measured from `created_at`.
+
+Feedback object (one per research and user; only the owner of a completed
+research can read or give it):
+
+```json
+{
+  "rating": 1,
+  "comment": "Il manque l'ATF 146 IV 231.",
+  "not_relevant": ["S3"],
+  "updated_at": "2026-12-04T10:00:00Z"
+}
+```
+
+`rating` is `1` (useful), `-1` (not useful) or `null`; `not_relevant` lists
+the memo's decisions the lawyer flagged as not relevant to the question. `PUT`
+replaces the whole object; `GET` before any feedback answers
+`{"rating": null, "comment": "", "not_relevant": [], "updated_at": null}`.
+`manage.py export_research_feedback` writes the feedback as JSON lines for
+reviewers growing `scripts/research_gold_set.json`.
 
 Decision object:
 
@@ -300,31 +516,177 @@ Decision object:
   "unofficial_translation": false,
   "text": "full text",
   "sections": {
-    "facts": [812, 3790],
+    "facts": [640, 3790],
     "reasoning": [3790, 13267],
     "operative": [13267, 13749]
-  }
+  },
+  "links": [
+    {
+      "start": 812,
+      "end": 826,
+      "kind": "decision",
+      "source": "atf",
+      "record_key": "CH_BGE_006_BGE-143-IV-339_2017"
+    },
+    {
+      "start": 1040,
+      "end": 1065,
+      "kind": "statute",
+      "act": "CPP",
+      "sr": "312.0",
+      "article": "429"
+    }
+  ]
 }
 ```
-
-`sections` gives the offsets `[start, end)` of the decision's parts in `text`,
-as found by `lr_legal.split_decision`: `facts`, `reasoning` and `operative`
-(the operative part, up to the signature or the appeal instructions). The
-offsets count Unicode code points (Python string indexes). JavaScript indexes
-strings in UTF-16 code units, so a client converts them before
-`text.slice(start, end)` when the text holds characters outside the Basic
-Multilingual Plane (an emoji quoted from a message takes two code units). Any
-key is missing when that part was not found, and
-`sections` is `null` when no part was found (headings missing, a published
-extract, an OCR text without them). Each part starts at its heading; the text
-before the first part (court, parties) and after the operative part
-(signatures, appeal instructions, appendices) belongs to none.
 
 `credit` is the attribution the viewer must display with the text
 (`© ECHR-CEDH` for ECHR documents, or the translator's credit of an unofficial
 translation), empty when the source requires none; `ocr` is true when the text
 comes from OCR of a scanned document; `unofficial_translation` is true for ECHR
 texts translated outside the Court.
+
+**Offsets.** Every offset in the decision, cited-by and history objects
+(`links`, `sections`, passage `highlights`) is a Unicode code point index into
+the string it belongs to: Python's string unit. The frontend converts them to
+UTF-16 once, where it draws them (`codePointToUtf16` in
+`src/frontend/src/lib/decision-text.ts`); the two differ only after a character
+outside the Basic Multilingual Plane. A decision with an empty `text` has no
+`links` and `sections` is `null`.
+
+`sections`, when the decision's structure is known, gives the `[start, end)`
+range of its parts in `text`: `{"facts": [s, e], "reasoning": [s, e],
+"operative": [s, e]}`, each part optional; `null` when none is known. The viewer
+turns them into jump links. The parts are those `lr_legal.split_decision`
+finds from their headings (none in a published extract or an OCR text without
+them); each starts at its heading, and the text before the first part (court,
+parties) and after the operative part (signatures, appeal instructions,
+appendices) belongs to none.
+
+`links` are the references in `text` the viewer makes clickable, sorted and
+never overlapping, with `start` and `end` offsets as above. A `decision` link is
+a citation of an ATF (`ATF 143 IV 339`, `BGE`, `DTF`, with or without the
+collection prefix) or of a Federal Court docket (`6B_1234/2020`) that resolves,
+in one search over `atf`, `atf_avant_1954` and `bundesgericht`, to an indexed
+decision other than this one; a citation that does not resolve stays plain
+text. A `statute` link is a federal article of the Fedlex catalogue
+(`art. 429 al. 1 let. c CPP`); `sr` is what the statute endpoint is asked for.
+At most 300 citations are resolved per decision.
+
+Cited-by object (`GET .../cited-by/?page=`), the decisions citing this one, the
+most recent first, 20 per page:
+
+```json
+{
+  "source": "atf",
+  "record_key": "CH_BGE_006_BGE-143-IV-339_2017",
+  "citation": "ATF 143 IV 339",
+  "phrases": ["143 IV 339", "6B_478/2016"],
+  "page": 1,
+  "page_size": 20,
+  "total": 254,
+  "has_more": true,
+  "results": [
+    {
+      "source": "vd_tc",
+      "record_key": "...",
+      "court": "...",
+      "level": "cantonal",
+      "canton": "VD",
+      "citation": "CAPE 30 juillet 2019/315",
+      "decision_date": "2019-07-30",
+      "language": "fr",
+      "title": "...",
+      "url": "...",
+      "treatment": "cited",
+      "passages": [
+        {
+          "text": "Selon la jurisprudence, ... (ATF 143 IV 339 consid. 3.2).",
+          "highlights": [[62, 72]],
+          "treatment": "cited"
+        }
+      ],
+      "appeal": null
+    }
+  ],
+  "signals": [],
+  "published_as": null
+}
+```
+
+- `phrases` are the forms searched for, as phrases, in the text of every
+  case-law index: an ATF's number without its collection prefix (it matches
+  `ATF`, `BGE`, `DTF` and lists of references) and every docket of the
+  judgment(s) it publishes (its `dockets` field, else the header line naming
+  them, read by the importer's `lr_research.citations.published_from`); a
+  Federal Court judgment's docket; a distinctive cantonal case number; an ECHR
+  application number (`29553/08`). A number too generic to search (`2020/12`)
+  gives no phrase and no result. Sources are searched through their aliases, so
+  versioned indexes (`<source>-<digits>`) are found and named by their source.
+- The decision's own versions are never listed: itself, the other language
+  versions of an ATF, and for a Federal Court judgment the ATF that publishes it
+  (same docket and date), which is returned as `published_as`
+  (`{source, record_key, citation, decision_date}`).
+- `passages` are up to three highlighted fragments around the citation;
+  `highlights` are `[start, end)` code-point offsets in `text`. `treatment` is
+  classified by `lr_legal.classify_treatment` from the citation's sentence:
+  `overruled`, `criticized` or `distinguished` when a rule ties a cue to that
+  citation, else `cited`. A label is sent only while a corpus probe finds at
+  least 90% of its instances right (docs/adverse-authority.md); there is no
+  `followed`. A decision's `treatment` is the most severe of its passages.
+- `signals` (at most 10) are citing decisions, on any page, whose text
+  classifies a citation of this decision `overruled` or `criticized`. A search
+  in the same `msearch` finds up to 30 candidates (an `intervals` query: a cue
+  of those labels within 60 positions of a phrase, in either order); each
+  candidate's full text is then classified around every citation, and only
+  confirmed ones are kept, with the citation's sentence and the next one as the
+  passage. `distinguished` is not searched for: it shows on the page where the
+  decision is listed. A listed decision that is also a signal takes the
+  signal's treatment and passage. Signals are hints for the lawyer to read, not
+  verdicts.
+- `appeal` is set when the citing decision rules on an appeal against this
+  one: `{"outcome": "set_aside" | "partly_set_aside" | "dismissed",
+  "passage": "..."}` (see the history object).
+- `total` counts every citing decision; pages stop after the first 1,000
+  (`has_more` is false on page 50). The page, the signals, the appeal rulings
+  and the published version come from one `msearch`.
+
+History object (`GET .../history/`), cheap enough for every opening of the
+viewer (one count and one search, in one `msearch`):
+
+```json
+{
+  "source": "vd_tc",
+  "record_key": "...",
+  "citation": "CAPE 12 mars 2020/101",
+  "subsequent_history": [
+    {
+      "source": "bundesgericht",
+      "record_key": "...",
+      "court": "Tribunal fédéral",
+      "level": "federal",
+      "canton": "CH",
+      "citation": "6B_500/2020",
+      "decision_date": "2020-11-05",
+      "language": "fr",
+      "title": "...",
+      "url": "...",
+      "outcome": "partly_set_aside",
+      "passage": "Le recours est partiellement admis. Le jugement attaqué est annulé ..."
+    }
+  ],
+  "cited_by_total": 1
+}
+```
+
+- `subsequent_history` lists, oldest first (at most 5), the later decisions
+  that rule on an appeal against this one: their header names it after
+  « recours contre » / « Beschwerde gegen » / « ricorso contro » by one of its
+  `phrases` **and** its date, and their operative part says what the appeal did
+  (`lr_legal.appeal_ruling`). `passage` is the operative clauses that decide
+  it. A ruling whose operative part has no recognised formula is left out, not
+  guessed. Empty for ECHR judgments and leading decisions (no appeal lies).
+- `cited_by_total` is the cited-by object's `total`, from a count query.
 
 ## Memo (`result`)
 
@@ -399,6 +761,11 @@ for decisions; the frontend turns them into links to the corresponding item.
       "url": "https://...",
       "holding": "What the court decided, in one or two sentences",
       "relevance": "Why it matters for this question",
+      "relevance_level": "high | medium | low",
+      "stance": "favourable | adverse | mixed | neutral",
+      "issues": ["I1"],
+      "leading": true,
+      "former_law": false,
       "pinpoint": "consid. 2.3",
       "quote": "Verbatim excerpt",
       "quote_verified": true,
@@ -485,12 +852,17 @@ for decisions; the frontend turns them into links to the corresponding item.
     "warnings": ["Dropped citation S9: not among the retrieved decisions"]
   },
   "search_trace": {
+    "forum_canton": "GE",
+    "regime_changes": [{ "act": "CPP", "since": "2011-01-01" }],
     "queries": [
       {
         "language": "fr",
-        "query": "indemnité détention provisoire injustifiée tort moral"
+        "query": "indemnité détention provisoire injustifiée tort moral",
+        "kind": "rule",
+        "issues": ["I1"]
       }
     ],
+    "dropped": [],
     "sources_searched": ["bundesgericht", "echr", "..."],
     "sources_without_results": ["echr"],
     "levels": {
@@ -516,11 +888,30 @@ In `case_law`, `decision_date` is an empty string when the decision is undated,
 and `canton` follows `CaseLawHit.canton`. In `search_trace`, `levels` counts the
 decisions per court level that the searches found, that were read in depth and
 that the memo retained; `sources_without_results` lists the searched sources
-that returned nothing, so the UI can show coverage gaps honestly.
+that returned nothing, so the UI can show coverage gaps honestly. `queries`
+lists the searches run and `dropped` those the cap left out, each with its
+`kind` (`forum`, `rule`, `adverse` or `echr`) and the `issues` it serves; with
+`forum_canton` (the canton a `forum` search is scoped to, `""` for none) and
+`regime_changes` they let `scripts/replay_retrieval.py` run the same searches
+again without the model. The planner's queries are recorded there only, not a
+second time as a plan. Memos stored before these fields existed lack them.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
-of amounts, `amounts.comparables`, `draft` and `gaps` are optional: consumers
-must render a memo without them. `assessment.scenarios` branches the answer on
+of amounts, `amounts.comparables`, `draft`, `gaps` and the per-decision
+assessment (`relevance_level`, `stance`, `issues`, `leading`, `former_law`) are
+optional: consumers must render a memo without them.
+
+The per-decision assessment is what the reading stage recorded, never written
+for the memo: `stance` is the reader's view of whether the decision helps the
+client (`favourable`), will be invoked by the other side (`adverse`), both
+(`mixed`) or neither (`neutral`) — the assistant's appreciation, to be shown as
+such; `relevance_level` how closely it fits the question; `issues` the ids of
+the memo's issues it addresses; `leading` that it is a leading decision (ATF /
+BGE / DTF series, ECtHR Grand Chamber); `former_law` that the court applied law
+that no longer governs the question. `stance`, `relevance_level` and
+`former_law` are absent for a decision the model could not read (its record
+then comes from the database summary); its `issues` are those whose searches
+found it. `assessment.scenarios` branches the answer on
 facts the question leaves open (for example how the proceedings ended) instead
 of assuming them. `amounts.comparables` is built by the engine from the amounts
 extracted from the decisions it read — never by the model — with the implied
@@ -531,18 +922,99 @@ decisions a retrieved decision relies on; the memo may mention them only as
 The memo is written in the language of the question. Sources in other languages
 are cited as they are; quotes stay in their original language.
 
+## Confidentiality
+
+Lawyers type client facts into the question, which falls under professional
+secrecy (art. 321 CP). What leaves the server, and what stays in it:
+
+- **The LLM provider gets the question.** Every stage sends the model the
+  question, the plan derived from it, and the retrieved statute and decision
+  texts; a follow-up also sends the earlier question and its short answer. The
+  provider is OpenAI (`RESEARCH_LLM_MODEL`) or, with `USE_HACTAR_LLM`, the
+  UNIGE-hosted Hactar gateway. Whether OpenAI keeps API data (retention, zero
+  data retention, region) depends on the firm's agreement with it; check that
+  agreement before using real client facts.
+- **The reranker gets the search queries.** With `RERANK_ENABLED`, the keyword
+  queries built from the question and the candidate passages go to the
+  reranker; with `RERANKER_PROVIDER=cohere` that is Cohere's API. The default
+  `local` provider keeps them on the server.
+- **Elasticsearch gets the search queries.** It runs inside the deployment;
+  keep its slow-query log off or treat it as holding client data.
+- **Nothing goes to Sentry; log lines carry no content.** Sentry gets errors
+  only, without request bodies, cookies, query strings, local variables, log
+  arguments, log messages formatted before the call (f-strings; Sentry gets
+  `[Filtered log message]` and the code location) or the messages of library
+  exceptions (`src/backend/config/sentry.py`). Log lines in the research and
+  RAG code record ids, sizes, statuses, stages and model names, never the
+  question, facts, prompts or model replies. The research engine's own
+  exceptions carry fixed messages, chained to the library error. Tracebacks
+  written to the local logs (container stdout) do include the library error
+  text, which for Elasticsearch can quote the query: they stay on the server,
+  but treat those logs as holding client data. Code that logs or raises must
+  keep it that way: user content goes neither in a log format string nor in
+  the message of an application exception. Vendor usage telemetry (ragas,
+  Chroma) is off.
+- **Who accessed what.** Every create, list, view (the memo or the
+  feedback), Word export, feedback save and re-run (logged as `rerun` on the
+  original and `create` on the new research) is written to
+  `ResearchAccessLog`: who acted, whose research, research id, action and
+  time, never the question. Opening a research in the
+  Django admin is logged as a view too. Every deletion is logged, whatever its
+  path: the API, the admin, deleting the owner's account, the retention purge
+  or a shell. The log is readable in the Django admin only.
+  `LegalResearch.__str__` holds no question either, so the admin's own change
+  history does not copy it. Direct database access is not logged.
+- **How long it is kept.** `RESEARCH_RETENTION_DAYS` (unset: forever) and
+  `RESEARCH_ACCESS_LOG_RETENTION_DAYS` (default two years), applied by
+  `manage.py purge_research` from cron (see
+  [services/django.md](services/django.md#research-retention)). Database
+  backups keep deleted research until they rotate out.
+- **Sign-in.** Sessions expire `SESSION_COOKIE_AGE` (8 hours by default)
+  after their last save (sign-in, or a request that changes the session);
+  two-factor authentication (TOTP and recovery codes) is available to every
+  user at `/accounts/2fa/` and also guards the Django admin.
+
+Staff with access to the Django admin can read `LegalResearch` rows, questions
+included (read-only, each opening logged); keep that group small.
+
 ## Frontend
 
 - `/research` — composer with example questions, source and language filters,
-  and the list of previous research.
-- `/research/:id` — progress while running (stages above), then the memo in the
+  and the list of previous research (paginated, filtered on the server, polled
+  only while one is pending or running).
+- `/research/:id` — while running: the stages above with the elapsed time and
+  the percentage in the browser tab title, and under them the preview as it
+  grows: the research plan (issues and facts to establish, marked as not
+  checked against the sources), the provisions with their Fedlex links and the
+  decisions as each is read (holding checked like the memo's, verified quote).
+  Then the memo in the
   order a lawyer reads it on a Monday morning: bottom line (short answer,
   chances, next action and its deadline), scenarios, missing facts, the
   calculation (amounts and comparables), the analysis by issue, arguments for
   and against, procedure, court preparation (pleading outline, evidence, client
-  questions, checklist), draft outline, legal bases and case law (grouped by
-  level), risks and gaps, then verification and the search trace collapsed. Each
-  `[L…]`/`[S…]` marker links to its item; decisions open in the decision viewer.
-  Actions: copy, Word export, follow-up question, open the searches as a
-  project.
-- `/decision/:source/*` — full-text viewer for any case-law index document.
+  questions, checklist), draft outline, legal bases and case law (an overview
+  table of the decisions — citation, court, date, assessment, issues — then the
+  decisions grouped by level, with badges for the assessment — stance,
+  relevance, leading decision, former law), risks and gaps, then verification and the search trace
+  collapsed. Each `[L…]`/`[S…]` marker links to its item and, on hover or
+  keyboard focus, previews the holding and verified quote (or the article
+  text) with a link to the passage; decisions open in the decision viewer at
+  the quote, and each point's quote has its own link. Actions: copy, Word
+  export, update (`rerun`), follow-up question, open the searches as a
+  project, feedback (useful / not useful with a comment, "not relevant" per
+  decision).
+- `/decision/:source/*` — full-text viewer for any case-law index document:
+  find in text (`?q=`), cited decisions and federal statute articles clickable
+  (`links`; an article opens its text in a popover), jump links to the facts,
+  reasoning and operative part when the decision carries its sections (the
+  focus moves to the section), the subsequent history at the top ("Set aside
+  on appeal", "Partly set aside on appeal", "Appeal dismissed", with the
+  operative words and a link), a « Cited by (N) » tab (`?view=cited-by&page=`;
+  N from the history object, the citing decisions fetched only once the tab is
+  open) with the citing passages, treatment badges whose explanation is
+  visible text, appeal rulings marked, and the negative signals as things to
+  check, and "Research from this decision" (the composer prefilled with its
+  reference and title).
+- The source picker (search page and research composer) shows each source's
+  number of decisions and latest decision date from
+  `GET /api/project/search/sources/`.

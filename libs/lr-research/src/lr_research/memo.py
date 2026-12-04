@@ -9,37 +9,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from lr_contracts.research import CaseLawHit
-
-from .case_law import CaseLawResult
+from .case_law import CaseLawResult, canton_of, search_record
 from .i18n import t
 from .markers import MARKER_RE
-from .model import LEVELS, Plan, ReadDecision, StatuteEntry
+from .model import LEVELS, Candidate, Plan, ReadDecision, StatuteEntry
 from .quantum import build_comparables
 from .references import format_label
-
-CANTONS = frozenset(
-    "AG AI AR BE BL BS FR GE GL GR JU LU NE NW OW SG SH SO SZ TG TI UR VD "
-    "VS ZG ZH".split()
-)
-
-
-def canton_of(hit: CaseLawHit) -> str:
-    """Return the decision's canton.
-
-    A ``canton`` attribute on the hit wins when present; otherwise federal
-    decisions are ``CH``, international ones have none, and cantonal ones take
-    the canton prefix of their source key (``vd_tc`` → ``VD``) when it is one.
-    """
-    explicit = getattr(hit, "canton", None)
-    if isinstance(explicit, str) and explicit:
-        return explicit
-    if hit.level == "federal":
-        return "CH"
-    if hit.level == "cantonal":
-        prefix = hit.source.split("_", 1)[0].upper()
-        return prefix if prefix in CANTONS else ""
-    return ""
 
 
 def _number(value: float) -> int | float:
@@ -64,11 +39,10 @@ def legal_basis_record(entry: StatuteEntry) -> dict[str, Any]:
     }
 
 
-def case_law_record(decision: ReadDecision) -> dict[str, Any]:
-    """The memo record of one decision."""
-    hit = decision.candidate.hit
+def decision_identity(candidate: Candidate) -> dict[str, Any]:
+    """Where a decision comes from and how it is cited (no reading yet)."""
+    hit = candidate.hit
     return {
-        "id": decision.id,
         "source": hit.source,
         "record_key": hit.record_key,
         "court": hit.court,
@@ -78,8 +52,38 @@ def case_law_record(decision: ReadDecision) -> dict[str, Any]:
         "decision_date": hit.decision_date or "",
         "language": hit.language,
         "url": hit.url,
+    }
+
+
+def decision_assessment(decision: ReadDecision) -> dict[str, Any]:
+    """The reading stage's assessment of a decision, as recorded.
+
+    ``stance``, ``relevance_level`` and ``former_law`` come from the model's
+    reading and are left out when the decision could not be read (their
+    values would be defaults, not an assessment); ``issues`` and ``leading``
+    are always known.
+    """
+    assessment: dict[str, Any] = {
+        "issues": list(decision.issues),
+        "leading": decision.candidate.leading,
+    }
+    if decision.ok:
+        assessment.update(
+            relevance_level=decision.relevance_level,
+            stance=decision.stance,
+            former_law=decision.former_law,
+        )
+    return assessment
+
+
+def case_law_record(decision: ReadDecision) -> dict[str, Any]:
+    """The memo record of one decision."""
+    return {
+        "id": decision.id,
+        **decision_identity(decision.candidate),
         "holding": decision.holding,
         "relevance": decision.relevance,
+        **decision_assessment(decision),
         "pinpoint": decision.pinpoint,
         "quote": decision.quote,
         "quote_verified": decision.quote_verified,
@@ -150,16 +154,20 @@ def reconcile_issues(
 
 
 def search_trace(
+    plan: Plan,
     case_law: CaseLawResult,
     decisions: list[ReadDecision],
     statutes_considered: int,
 ) -> dict[str, Any]:
     """The memo's ``search_trace``, with per-level coverage.
 
-    ``levels`` and ``sources_without_results`` are additions to the schema
-    in docs/legal-research.md: per court level, how many decisions the
-    searches ``found``, how many were ``read`` and how many were
-    ``retained`` in the memo; and the searched sources that returned nothing.
+    ``levels`` counts, per court level, how many decisions the searches
+    ``found``, how many were ``read`` and how many were ``retained`` in the
+    memo; ``sources_without_results`` lists the searched sources that
+    returned nothing. ``queries`` (the searches run, with their kind and
+    issues), ``dropped`` (those the cap left out), ``forum_canton`` and
+    ``regime_changes`` let the retrieval be replayed without the model
+    (``scripts/replay_retrieval.py``).
     """
     levels = {
         level: {
@@ -172,10 +180,13 @@ def search_trace(
         for level in LEVELS
     }
     return {
-        "queries": [
-            {"language": search.language, "query": search.query}
-            for search in case_law.searches
+        "forum_canton": plan.forum_canton,
+        "regime_changes": [
+            {"act": change.act, "since": change.since}
+            for change in plan.regime_changes
         ],
+        "queries": [search_record(search) for search in case_law.searches],
+        "dropped": [search_record(search) for search in case_law.dropped],
         "sources_searched": list(case_law.sources_searched),
         "decisions_considered": len(case_law.ranked),
         "statutes_considered": statutes_considered,
@@ -336,6 +347,8 @@ def assemble_memo(
             "unsupported_statements": [],
             "warnings": [],
         },
-        "search_trace": search_trace(case_law, decisions, statutes_considered),
+        "search_trace": search_trace(
+            plan, case_law, decisions, statutes_considered
+        ),
         "disclaimer": t("disclaimer", language),
     }

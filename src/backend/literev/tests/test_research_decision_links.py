@@ -1,0 +1,158 @@
+"""Unit tests for the links of a decision's text (``decision_links``).
+
+The Elasticsearch client is a mock; the passages are trimmed from decisions
+of the corpus.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+from elasticsearch import ConnectionError as ESConnectionError
+
+from literev.libs.research.decision_links import (
+    citation_references,
+    decision_links,
+    resolve_citations,
+)
+from lr_legal import extract_citations
+
+# ATF 149 IV 289, consid. 2.1.2 (trimmed).
+TEXT = (
+    "L'indemnité allouée doit toutefois être équitable (ATF 143 IV 339 "
+    "consid. 3.1; arrêt 6B_1374/2021 du 18 janvier 2023 consid. 3.1; cf. "
+    "art. 49 CO et 4 CC). Selon la jurisprudence, un montant de 200 fr. par "
+    "jour constitue une indemnité appropriée (ATF 146 IV 231 consid. "
+    "2.3.2; 143 IV 339 consid. 3.1; arrêt 6B_909/2015). Art. 20 LPAC."
+)
+
+
+def _hit(index: str, record_key: str, **source: str) -> dict:
+    return {
+        "_index": index,
+        "_id": record_key,
+        "_source": {"record_key": record_key, **source},
+    }
+
+
+def _client(*hits: dict) -> MagicMock:
+    client = MagicMock()
+    client.search.return_value = {"hits": {"hits": list(hits)}}
+    return client
+
+
+ATF_143 = _hit(
+    "atf-20261201155559",
+    "CH_BGE_006_BGE-143-IV-339_2017",
+    citation="ATF 143 IV 339",
+    decision_type="BGE 143 IV 339",
+    collector_name="atf",
+)
+BGER_1374 = _hit(
+    "bundesgericht",
+    "CH_BGer_006_6B-1374-2021_2023-01-18",
+    citation="6B_1374/2021",
+    decision_type="6B_1374/2021",
+)
+
+
+def test_citation_references() -> None:
+    atf, docket = extract_citations("ATF 143 IV 339 et 6B_478/2016")
+    assert citation_references(atf) == [
+        "ATF 143 IV 339",
+        "BGE 143 IV 339",
+        "DTF 143 IV 339",
+    ]
+    assert citation_references(docket) == ["6B_478/2016"]
+
+
+def test_links_resolved_decisions_and_federal_statutes() -> None:
+    client = _client(ATF_143, BGER_1374)
+
+    links = decision_links(
+        TEXT, source="atf", record_key="CH_BGE_149", client=client
+    )
+
+    spans = [
+        (TEXT[link["start"] : link["end"]], link["kind"]) for link in links
+    ]
+    assert spans == [
+        ("ATF 143 IV 339", "decision"),
+        ("6B_1374/2021", "decision"),
+        ("art. 49 CO", "statute"),
+        ("4 CC", "statute"),
+        ("143 IV 339", "decision"),
+    ]
+    assert links[0] == {
+        "start": links[0]["start"],
+        "end": links[0]["end"],
+        "kind": "decision",
+        "source": "atf",
+        "record_key": "CH_BGE_006_BGE-143-IV-339_2017",
+    }
+    assert links[2] == {
+        "start": links[2]["start"],
+        "end": links[2]["end"],
+        "kind": "statute",
+        "act": "CO",
+        "sr": "220",
+        "article": "49",
+    }
+    # One search resolves every cited decision, by exact references.
+    client.search.assert_called_once()
+    body = client.search.call_args.kwargs["body"]
+    wanted = body["query"]["bool"]["should"][0]["terms"]["citation.keyword"]
+    assert "BGE 146 IV 231" in wanted
+    assert "6B_909/2015" in wanted
+
+
+def test_a_leading_decision_opens_the_atf_index() -> None:
+    # Only a document of the ATF indexes resolves "ATF 143 IV 339", only a
+    # Federal Court document a docket.
+    hit = _hit(
+        "atf", "CH_BGE_143", citation="ATF 143 IV 339", decision_type="x"
+    )
+    twin = _hit("bundesgericht", "CH_BGer_478", citation="ATF 143 IV 339")
+    resolved = resolve_citations(
+        _client(twin, hit), extract_citations("ATF 143 IV 339")
+    )
+    assert resolved == {"ATF_143_IV_339": ("atf", "CH_BGE_143")}
+
+
+def test_never_links_the_decision_to_itself() -> None:
+    links = decision_links(
+        "ATF 143 IV 339",
+        source="atf",
+        record_key="CH_BGE_006_BGE-143-IV-339_2017",
+        client=_client(ATF_143),
+    )
+    assert links == []
+
+
+def test_a_failed_search_keeps_the_statute_links() -> None:
+    client = MagicMock()
+    client.search.side_effect = ESConnectionError("down")
+
+    links = decision_links(TEXT, source="atf", record_key="x", client=client)
+
+    assert {link["kind"] for link in links} == {"statute"}
+
+
+def test_no_search_without_cited_decisions() -> None:
+    client = MagicMock()
+    assert decision_links(
+        "Vu l'art. 429 CPP.", source="atf", record_key="x", client=client
+    ) == [
+        {
+            "start": 5,
+            "end": 17,
+            "kind": "statute",
+            "act": "CPP",
+            "sr": "312.0",
+            "article": "429",
+        }
+    ]
+    assert (
+        decision_links("", source="atf", record_key="x", client=client) == []
+    )
+    client.search.assert_not_called()

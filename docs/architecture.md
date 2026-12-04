@@ -53,7 +53,8 @@ libs/
     tests/                package-local unit tests
   lr-clustering/
     pyproject.toml        standalone library metadata
-    src/lr_clustering/    TF-IDF, PaCMAP, HDBSCAN, and Optuna helpers
+    src/lr_clustering/    TF-IDF, PaCMAP, HDBSCAN, and Optuna helpers; cluster
+                          label/summary prompts and reply parsing
     tests/                package-local unit tests
   lr-refinement/
     pyproject.toml        standalone library metadata
@@ -180,7 +181,9 @@ Document.raw_document_text
 Preprocessed corpus
   -> lr_clustering TF-IDF
   -> lr_clustering PaCMAP + HDBSCAN + Optuna
-  -> Django app stores Cluster and ClusterElement rows
+  -> Django app stores Cluster (TF-IDF keywords) and ClusterElement rows
+  -> one LLM call per cluster writes its label and summary, in the language of
+     its decisions (lr_clustering.description prompts, libs/nlp.py calls)
 ```
 
 ### 4. Refinement
@@ -207,10 +210,27 @@ Lawyer's question
   -> lr_research plans issues, legal bases and searches (LLM port)
   -> lr_research resolves statutes and searches case law (statute / case-law ports)
   -> lr_research reads the best decisions, writes the memo, verifies every citation
-  -> Django app adapts the ports, runs the Celery task, stores and serves the memo
+     (partial results of checked material published along the way: on_snapshot)
+  -> Django app adapts the ports, runs the Celery task, stores the preview and
+     the memo (LegalResearch), serves them and the owner's feedback (ResearchFeedback)
+  -> every create / list / view / export / feedback / rerun is recorded in
+     ResearchAccessLog, and every deletion (API, admin, account deletion, purge)
+     by a signal
+  -> purge_research (cron) deletes research (with its feedback) and access logs
+     past retention
 ```
 
 See [legal-research.md](legal-research.md) and `libs/lr-research/README.md`.
+What leaves the server (the LLM provider, an optional reranker) and what never
+does (Sentry, logs) is listed in
+[legal-research.md](legal-research.md#confidentiality).
+
+The decision viewer reads one document and, at request time, the links of its
+text (`lr_legal` citation spans resolved in one search, `lr_fedlex` statute
+references) and the decisions citing it (« Cited by »: the query bodies of
+`lr_search.citing` in one `msearch` over every case-law index, passages
+classified by `lr_legal.classify_treatment`). Nothing is precomputed: a
+re-import is immediately visible.
 
 ## Testing and CI
 

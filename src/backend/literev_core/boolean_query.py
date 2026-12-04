@@ -1,6 +1,7 @@
-from lr_query import PROMPT_TEMPLATE, convert_nl_to_boolean
+from lr_query import BooleanQuery, ConceptQueryError, convert_nl_to_boolean
 
 __all__ = [
-    "PROMPT_TEMPLATE",
+    "BooleanQuery",
+    "ConceptQueryError",
     "convert_nl_to_boolean",
 ]

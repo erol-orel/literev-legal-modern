@@ -297,13 +297,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "metadata and summary are included.",
     },
     "warn.search_failed": {
-        "fr": "La recherche « {query} » ({language}) a échoué ; elle est "
-        "ignorée.",
-        "de": "Die Suche «{query}» ({language}) ist fehlgeschlagen und wird "
-        "übergangen.",
-        "it": "La ricerca «{query}» ({language}) non è riuscita ed è "
-        "ignorata.",
-        "en": 'The search "{query}" ({language}) failed and was skipped.',
+        "fr": "{failed} des {total} recherches de jurisprudence ont échoué "
+        "et sont ignorées.",
+        "de": "{failed} von {total} Rechtsprechungssuchen sind "
+        "fehlgeschlagen und werden übergangen.",
+        "it": "{failed} delle {total} ricerche giurisprudenziali non sono "
+        "riuscite e sono ignorate.",
+        "en": "{failed} of {total} case-law searches failed and were skipped.",
     },
     "warn.statutes_unavailable": {
         "fr": "La base légale n'a pas pu être entièrement consultée : "

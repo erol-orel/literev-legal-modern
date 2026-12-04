@@ -244,9 +244,13 @@ are the HUDOC `itemid`.
 `standards` within 512, the sizes of the `Document` columns the project workflow
 copies them into (longer values end with `…`).
 
-The index uses dynamic mapping like the other case-law indexes: `decision_date`
-becomes a `date`, booleans `boolean`, `importance` a `long`, and strings `text`
-with a `keyword` sub-field. Exact filters on the list fields therefore use the
+The importer creates the index, when it is missing, with the case-law body of
+the other case-law indexes (`lr_search.case_law_index_body()`): `title`,
+`descriptors`, `summary` and `document_text` use the `case_law_text` analyzer
+(elision of French and Italian articles, lowercase; English text is tokenised
+as before). Every other field is mapped dynamically: `decision_date` becomes a
+`date`, booleans `boolean`, `importance` a `long`, and strings `text` with a
+`keyword` sub-field. Exact filters on the list fields therefore use the
 sub-field: `{"term": {"articles.keyword": "5-5"}}`,
 `{"term": {"application_numbers.keyword": "26382/95"}}`,
 `{"term": {"respondents.keyword": "CHE"}}`. A `term` query on `articles` itself

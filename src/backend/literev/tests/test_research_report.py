@@ -609,3 +609,72 @@ class TestMemoV2:
         text = _text(_document(memo))
         assert "X/1" in text
         assert "Scénarios" not in text
+
+
+ASSESSED_MEMO: dict[str, Any] = {
+    **MEMO,
+    "issues": [
+        {"id": "I1", "question": "Droit à une indemnité"},
+        {"id": "I2", "question": "Montant"},
+    ],
+    "case_law": [
+        {
+            **MEMO["case_law"][0],
+            "stance": "adverse",
+            "relevance_level": "high",
+            "issues": ["I2", "I1", "I9"],
+            "leading": True,
+            "former_law": True,
+        },
+        {**MEMO["case_law"][1], "issues": [], "leading": False},
+    ],
+}
+
+
+class TestDecisionAssessment:
+    """One line per decision with the reading stage's assessment."""
+
+    def test_each_decision_carries_its_assessment(self) -> None:
+        paragraphs = [p.text for p in _document(ASSESSED_MEMO).paragraphs]
+        heading = paragraphs.index(
+            "6B_1234/2020 — Tribunal fédéral, 01.03.2021"
+        )
+        assert paragraphs[heading + 1] == (
+            "Appréciation de l'assistant : défavorable · pertinence élevée · "
+            "questions 1, 2 · arrêt de principe · ancien droit"
+        )
+        # Nothing recorded, nothing to say: no empty line.
+        assert sum("Appréciation" in text for text in paragraphs) == 1
+
+    def test_issue_headings_are_numbered_like_the_assessment(self) -> None:
+        headings = [
+            p.text
+            for p in _document(ASSESSED_MEMO).paragraphs
+            if p.style.name == "Heading 2"
+        ]
+        assert "1. Droit à une indemnité" in headings
+        assert "2. Montant" in headings
+
+    def test_assessment_follows_the_memo_language(self) -> None:
+        text = _text(_document({**ASSESSED_MEMO, "language": "de"}))
+        assert (
+            "Einschätzung des Assistenten: ungünstig · hohe Bedeutung · "
+            "Rechtsfragen 1, 2 · Leitentscheid · altes Recht"
+        ) in text
+
+    def test_memo_without_assessments_has_no_assessment_line(self) -> None:
+        assert "Appréciation" not in _text(_document(MEMO))
+
+    def test_unknown_values_are_ignored(self) -> None:
+        memo = {
+            "case_law": [
+                {
+                    "citation": "X/1",
+                    "stance": "hostile",
+                    "relevance_level": 3,
+                    "issues": "I1",
+                    "leading": "yes",
+                }
+            ]
+        }
+        assert "Appréciation" not in _text(_document(memo))

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import datetime
+import json
 
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
@@ -176,36 +177,192 @@ class SearchApiTests(APITestCase):
         self.assertEqual(Project.objects.count(), 0)
         mocked_get_number_documents.assert_called_once()
 
+
+def _llm_reply(content: str) -> MagicMock:
+    response = MagicMock()
+    response.choices[0].message.content = content
+    return response
+
+
+# What a model answers to the trilingual prompt (fake, no LLM is called).
+CONCEPT_REPLY = json.dumps(
+    {
+        "concepts": [
+            {
+                "concept": "indemnisation",
+                "fr": ["indemnisation", "réparation du tort moral"],
+                "de": ["Entschädigung", "Genugtuung"],
+                "it": ["indennità"],
+            },
+            {
+                "concept": "détention",
+                "fr": ["détention provisoire"],
+                "de": ["Untersuchungshaft"],
+                "it": ["carcerazione preventiva"],
+            },
+        ]
+    },
+    ensure_ascii=False,
+)
+
+
+class ConvertQueryApiTests(APITestCase):
+    def setUp(self) -> None:
+        self.user = get_user_model().objects.create_user(
+            username="convert-user",
+            email="convert@example.com",
+            password="secure-password",
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def _convert(self, *sources: str) -> Any:
+        return self.client.post(
+            reverse("api-search-convert-query"),
+            {
+                "natural_language_query": "Indemnisation après une détention",
+                "selected_indices": list(sources),
+            },
+            format="json",
+        )
+
     @override_settings(
         USE_HACTAR_LLM_FOR_BOOLEAN_QUERY=True,
         HACTAR_BOOLEAN_QUERY_MODEL="test-model",
         HACTAR_BASE_URL="http://hactar.local",
         HACTAR_API_KEY="test-key",
     )
-    @patch(
-        "literev.api.search.convert_nl_to_boolean",
-        return_value='"contrat" AND "résiliation"',
+    @patch("lr_query.boolean_query.litellm")
+    def test_geneva_only_stays_french_on_hactar(self, litellm: Any) -> None:
+        litellm.completion.return_value = _llm_reply(CONCEPT_REPLY)
+
+        response = self._convert("chambre_penale", "ge_tp")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.json(),
+            {
+                "query": '(indemnisation OR "réparation du tort moral")'
+                ' AND "détention provisoire"',
+                "languages": ["fr"],
+            },
+        )
+        kwargs = litellm.completion.call_args.kwargs
+        self.assertEqual(kwargs["model"], "openai/test-model")
+        self.assertEqual(kwargs["api_base"], "http://hactar.local/api")
+        self.assertEqual(kwargs["api_key"], "test-key")
+        self.assertNotIn("response_format", kwargs)
+        self.assertIn(
+            "rédigées en français.", kwargs["messages"][0]["content"]
+        )
+
+    @override_settings(
+        USE_HACTAR_LLM_FOR_BOOLEAN_QUERY=False,
+        CHAT_MODEL="gpt-test",
+        OPENAI_API_KEY="sk-test",
     )
-    def test_convert_query_endpoint_returns_boolean_query(
-        self,
-        mocked_convert_nl_to_boolean,
+    @patch("lr_query.boolean_query.litellm")
+    def test_federal_sources_get_every_language_on_openai(
+        self, litellm: Any
     ) -> None:
+        litellm.completion.return_value = _llm_reply(CONCEPT_REPLY)
+
+        response = self._convert("chambre_penale", "bundesgericht")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["languages"], ["fr", "de", "it"])
+        self.assertEqual(
+            response.json()["query"],
+            '(indemnisation OR "réparation du tort moral" OR Entschädigung'
+            " OR Genugtuung OR indennità) AND"
+            ' ("détention provisoire" OR Untersuchungshaft'
+            ' OR "carcerazione preventiva")',
+        )
+        kwargs = litellm.completion.call_args.kwargs
+        self.assertEqual(kwargs["model"], "openai/gpt-test")
+        self.assertEqual(kwargs["api_key"], "sk-test")
+        self.assertEqual(kwargs["response_format"], {"type": "json_object"})
+        self.assertNotIn("api_base", kwargs)
+
+    @patch("lr_query.boolean_query.litellm")
+    def test_zurich_and_ticino_get_german_and_italian(
+        self, litellm: Any
+    ) -> None:
+        litellm.completion.return_value = _llm_reply(CONCEPT_REPLY)
+
+        response = self._convert("zh_og", "ti_trap")
+
+        self.assertEqual(response.json()["languages"], ["de", "it"])
+        self.assertNotIn("indemnisation", response.json()["query"])
+
+    @patch("lr_query.boolean_query.litellm")
+    def test_generated_query_passes_search_validation(
+        self, litellm: Any
+    ) -> None:
+        litellm.completion.return_value = _llm_reply(CONCEPT_REPLY)
+        query = self._convert("bundesgericht").json()["query"]
+
         response = self.client.post(
-            reverse("api-search-convert-query"),
-            {"natural_language_query": "Quels sont les droits du locataire ?"},
+            reverse("api-search-validate"),
+            {
+                "project_name": "Détention",
+                "selected_indices": ["bundesgericht"],
+                "query": query,
+                "range_begin_date": "2020-01-01",
+                "range_end_date": "2020-12-31",
+            },
             format="json",
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(
-            response.json()["query"],
-            '"contrat" AND "résiliation"',
+        self.assertEqual(response.json()["query"], query)
+
+    @patch("lr_query.boolean_query.litellm")
+    def test_unusable_reply_is_a_clear_502(self, litellm: Any) -> None:
+        litellm.completion.return_value = _llm_reply(
+            "indemnisation AND détention"
         )
-        mocked_convert_nl_to_boolean.assert_called_once_with(
-            "Quels sont les droits du locataire ?",
-            model_name="openai/test-model",
-            base_url="http://hactar.local/api",
-            api_key="test-key",
+
+        response = self._convert("chambre_penale")
+
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertEqual(
+            response.json()["detail"],
+            "Could not generate a Boolean query. The model's reply is not "
+            "valid JSON. Try again, or write the query yourself.",
+        )
+
+    @patch("lr_query.boolean_query.litellm")
+    def test_unreachable_model_is_a_502(self, litellm: Any) -> None:
+        litellm.completion.side_effect = ConnectionError("down")
+
+        response = self._convert("chambre_penale")
+
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertIn("could not be reached", response.json()["detail"])
+
+    @patch("lr_query.boolean_query.litellm")
+    def test_sources_are_required_and_validated(self, litellm: Any) -> None:
+        missing = self.client.post(
+            reverse("api-search-convert-query"),
+            {"natural_language_query": "Indemnisation"},
+            format="json",
+        )
+        unknown = self._convert("not_a_source")
+        empty = self._convert()
+
+        for response in (missing, unknown, empty):
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("selected_indices", unknown.json())
+        litellm.completion.assert_not_called()
+
+    def test_requires_authentication(self) -> None:
+        self.client.force_authenticate(user=None)
+
+        response = self._convert("chambre_penale")
+
+        self.assertIn(
+            response.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
         )
 
 
@@ -241,3 +398,35 @@ def test_unsupported_language_count_filters_on_english() -> None:
         )
         in filters
     )
+
+
+class SearchSourcesApiTests(APITestCase):
+    def test_sources_with_their_freshness(self) -> None:
+        user = get_user_model().objects.create_user(
+            username="sources-user", password="secure-password"
+        )
+        self.client.force_authenticate(user=user)
+        statuses = [
+            {
+                "value": "atf",
+                "label": "ATF",
+                "level": "federal",
+                "canton": "CH",
+                "available": True,
+                "documents": 46,
+                "latest_decision_date": "2025-08-26",
+            }
+        ]
+        with patch(
+            "literev.api.search.get_source_status", return_value=statuses
+        ):
+            response = self.client.get(reverse("api-search-sources"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {"sources": statuses})
+
+    def test_sign_in_is_required(self) -> None:
+        response = self.client.get(reverse("api-search-sources"))
+        self.assertIn(
+            response.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )

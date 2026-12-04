@@ -80,7 +80,12 @@ class _Lookup:
                 self.port.search(query, lang=lang, size=STATUTE_SEARCH_SIZE)
             )
         except Exception:
-            logger.exception("Statute search failed: %r", query)
+            # The query is built from the user's facts: log its size only.
+            logger.exception(
+                "Statute search failed (%s, %d-character query).",
+                lang,
+                len(query),
+            )
             self.failures += 1
             return []
 

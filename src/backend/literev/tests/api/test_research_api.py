@@ -2,20 +2,23 @@
 
 Covers every endpoint for unauthenticated users, other users and the owner;
 creation (validation, queueing, the per-user limit, follow-ups), the
-contract's JSON shapes, stuck-job expiry, deletion, the Word export and the
+contract's JSON shapes, the paginated list, the preview of a running job,
+stuck-job expiry, re-runs, feedback, deletion, the Word export and the
 decision viewer endpoint with a mocked Elasticsearch client.
 """
 
 from __future__ import annotations
 
 import datetime
+import json
 import sys
 
-from io import BytesIO
+from io import BytesIO, StringIO
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -28,7 +31,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.libs.research import runner, service
-from literev.models import LegalResearch
+from literev.models import LegalResearch, ResearchFeedback
 
 DELAY = "literev.tasks.run_legal_research.delay"
 ES_CLIENT = "literev.libs.research.case_law.elasticsearch_client"
@@ -47,8 +50,10 @@ OBJECT_KEYS = {
     "options",
     "created_at",
     "updated_at",
+    "preview",
     "result",
 }
+FEEDBACK_KEYS = {"rating", "comment", "not_relevant", "updated_at"}
 QUESTION = (
     "Éventuelle indemnisation d'une prostituée qui a fait 4,5 mois de "
     "détention préventive"
@@ -79,7 +84,18 @@ MEMO: dict[str, Any] = {
             "holding": "CHF 200 par jour de détention injustifiée.",
             "quote": "un montant de 200 francs par jour",
             "quote_verified": True,
-        }
+            "stance": "favourable",
+            "issues": ["I1"],
+        },
+        {
+            "id": "S2",
+            "source": "vd_tc",
+            "record_key": "VD_TC_1",
+            "court": "Tribunal cantonal",
+            "level": "cantonal",
+            "citation": "CREP 2020/1",
+            "holding": "Indemnité réduite.",
+        },
     ],
 }
 
@@ -134,6 +150,9 @@ class ResearchPermissionTests(ResearchApiTestCase):
             ("get", reverse("api-research-detail", args=[research.pk])),
             ("delete", reverse("api-research-detail", args=[research.pk])),
             ("get", reverse("api-research-report-docx", args=[research.pk])),
+            ("post", reverse("api-research-rerun", args=[research.pk])),
+            ("get", reverse("api-research-feedback", args=[research.pk])),
+            ("put", reverse("api-research-feedback", args=[research.pk])),
             ("get", reverse("api-decision", args=["atf", "ATF_1"])),
         ]
 
@@ -153,11 +172,17 @@ class ResearchPermissionTests(ResearchApiTestCase):
         delay.assert_not_called()
         es_client.assert_not_called()
         self.assertTrue(LegalResearch.objects.filter(pk=research.pk).exists())
+        self.assertEqual(LegalResearch.objects.count(), 1)
+        self.assertFalse(ResearchFeedback.objects.exists())
 
     def test_other_users_research_is_not_found(self) -> None:
         theirs = self._completed(user=self.other)
 
-        for name in ("api-research-detail", "api-research-report-docx"):
+        for name in (
+            "api-research-detail",
+            "api-research-report-docx",
+            "api-research-feedback",
+        ):
             response = self.client.get(reverse(name, args=[theirs.pk]))
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
@@ -167,8 +192,24 @@ class ResearchPermissionTests(ResearchApiTestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertTrue(LegalResearch.objects.filter(pk=theirs.pk).exists())
 
+        with patch(DELAY) as delay:
+            response = self.client.post(
+                reverse("api-research-rerun", args=[theirs.pk])
+            )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        delay.assert_not_called()
+        response = self.client.put(
+            reverse("api-research-feedback", args=[theirs.pk]),
+            {"rating": -1},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(ResearchFeedback.objects.exists())
+        self.assertEqual(LegalResearch.objects.count(), 1)
+
         response = self.client.get(reverse("api-research"))
-        self.assertEqual(response.json(), [])
+        self.assertEqual(response.json()["results"], [])
+        self.assertEqual(response.json()["count"], 0)
 
     def test_owner_can_use_every_research_endpoint(self) -> None:
         research = self._completed()
@@ -217,11 +258,15 @@ class ResearchReadTests(ResearchApiTestCase):
 
         payload = self.client.get(reverse("api-research")).json()
 
+        self.assertEqual(set(payload), {"count", "next", "active", "results"})
+        results = payload["results"]
         self.assertEqual(
-            [item["id"] for item in payload], [newer.pk, older.pk]
+            [item["id"] for item in results], [newer.pk, older.pk]
         )
-        self.assertTrue(all(set(item) == SUMMARY_KEYS for item in payload))
-        self.assertEqual(payload[1]["title"], MEMO["title"])
+        self.assertTrue(all(set(item) == SUMMARY_KEYS for item in results))
+        self.assertEqual(results[1]["title"], MEMO["title"])
+        self.assertEqual(payload["count"], 2)
+        self.assertEqual(payload["active"], 1)
 
     def test_stuck_job_is_expired_on_read(self) -> None:
         research = self._research(status=LegalResearch.STATUS_RUNNING)
@@ -253,7 +298,8 @@ class ResearchReadTests(ResearchApiTestCase):
 
         payload = self.client.get(reverse("api-research")).json()
 
-        self.assertEqual(payload[0]["status"], "failed")
+        self.assertEqual(payload["results"][0]["status"], "failed")
+        self.assertEqual(payload["active"], 0)
         research.refresh_from_db()
         self.assertEqual(research.error, service.NEVER_STARTED_ERROR)
 
@@ -269,6 +315,366 @@ class ResearchReadTests(ResearchApiTestCase):
         self.assertFalse(
             [sql for sql in statements if sql.startswith("UPDATE")]
         )
+
+
+class ResearchListTests(ResearchApiTestCase):
+    def _page(self, **params: Any) -> dict[str, Any]:
+        response = self.client.get(reverse("api-research"), params)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return response.json()
+
+    def test_list_is_paginated_by_id(self) -> None:
+        created = [
+            self._research(question=f"Question juridique numéro {n}")
+            for n in range(5)
+        ]
+        newest = [research.pk for research in reversed(created)]
+
+        first = self._page(page_size=2)
+        self.assertEqual([item["id"] for item in first["results"]], newest[:2])
+        self.assertEqual(first["count"], 5)
+        self.assertEqual(first["next"], newest[1])
+
+        # Research created or deleted meanwhile never shifts the next page.
+        self._research(question="Question juridique créée entre-temps")
+        LegalResearch.objects.filter(pk=newest[0]).delete()
+        second = self._page(page_size=2, before=first["next"])
+        self.assertEqual(
+            [item["id"] for item in second["results"]], newest[2:4]
+        )
+        last = self._page(page_size=2, before=second["next"])
+        self.assertEqual([item["id"] for item in last["results"]], newest[4:])
+        self.assertIsNone(last["next"])
+        # A cursor past the end, or on a deleted row, is not an error.
+        self.assertEqual(self._page(before=newest[4])["results"], [])
+        self.assertEqual(len(self._page(before=newest[0])["results"]), 4)
+
+    def test_invalid_list_parameters_answer_400(self) -> None:
+        for params in (
+            {"page_size": 100_000},
+            {"page_size": 0},
+            {"before": "x"},
+            {"before": 0},
+            {"q": "dé\x00tention"},
+        ):
+            response = self.client.get(reverse("api-research"), params)
+            self.assertEqual(
+                response.status_code, status.HTTP_400_BAD_REQUEST, params
+            )
+
+    def test_filter_ignores_case_and_accents(self) -> None:
+        detention = self._research(
+            question="Indemnisation après une DÉTENTION préventive injustifiée"
+        )
+        self._research(question="Résiliation d'un bail commercial à Genève")
+        titled = self._research(
+            question="Question sans le mot", title="Détention et tort moral"
+        )
+
+        def ids(query: str) -> list[int]:
+            response = self.client.get(reverse("api-research"), {"q": query})
+            return [item["id"] for item in response.json()["results"]]
+
+        self.assertEqual(
+            sorted(ids("detention")), sorted([detention.pk, titled.pk])
+        )
+        self.assertEqual(ids("  preventive   injustifiee "), [detention.pk])
+        self.assertEqual(ids("bail (commercial"), [])
+        self.assertEqual(len(ids("")), 3)
+
+    def test_filter_folds_any_diacritic_and_apostrophe(self) -> None:
+        dvorak = self._research(
+            question="Droits d'auteur sur une œuvre de Dvořák jouée à Genève"
+        )
+        apostrophe = self._research(
+            question="Calcul de l\u2019indemnité pour détention injustifiée"
+        )
+
+        def ids(query: str) -> list[int]:
+            response = self.client.get(reverse("api-research"), {"q": query})
+            return [item["id"] for item in response.json()["results"]]
+
+        self.assertEqual(ids("dvorak"), [dvorak.pk])
+        self.assertEqual(ids("DVOŘÁK"), [dvorak.pk])
+        self.assertEqual(ids("l'indemnite"), [apostrophe.pk])
+        self.assertEqual(ids("d\u2019auteur"), [dvorak.pk])
+        # Control characters are ignored.
+        self.assertEqual(ids("l'indem\x07nite"), [apostrophe.pk])
+
+    def test_accent_insensitive_pattern(self) -> None:
+        pattern = service.accent_insensitive_pattern("Dé  a.b'\x01")
+        letters = pattern.split("\\s+")
+        self.assertEqual(len(letters), 2)
+        self.assertTrue(letters[0].startswith("[dD"))
+        for accented in "eéèêëEÉÈÊËěĚ":
+            self.assertIn(accented, pattern)
+        self.assertIn("]\\.[bB", letters[1])
+        self.assertTrue(letters[1].endswith("['\u2019\u02bc]"))
+        self.assertNotIn("\x01", pattern)
+        self.assertEqual(service.accent_insensitive_pattern("   "), "")
+
+    def test_active_counts_every_page(self) -> None:
+        running = self._research(status=LegalResearch.STATUS_RUNNING)
+        LegalResearch.objects.filter(pk=running.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=3)
+        )
+        self._completed()
+        self._research(user=self.other, status=LegalResearch.STATUS_RUNNING)
+
+        payload = self.client.get(
+            reverse("api-research"), {"page_size": 1}
+        ).json()
+
+        self.assertEqual(payload["active"], 1)
+        self.assertNotEqual(payload["results"][0]["id"], running.pk)
+
+
+class ResearchPreviewTests(ResearchApiTestCase):
+    PREVIEW = {"language": "fr", "issues": [{"id": "I1", "question": "?"}]}
+
+    def test_running_research_shows_its_preview(self) -> None:
+        research = self._research(
+            status=LegalResearch.STATUS_RUNNING, preview=self.PREVIEW
+        )
+        payload = self.client.get(
+            reverse("api-research-detail", args=[research.pk])
+        ).json()
+        self.assertEqual(payload["preview"], self.PREVIEW)
+        self.assertIsNone(payload["result"])
+
+    def test_preview_is_hidden_once_the_research_ends(self) -> None:
+        for fields in (
+            {"status": LegalResearch.STATUS_COMPLETED, "result": MEMO},
+            {"status": LegalResearch.STATUS_FAILED},
+            {"status": LegalResearch.STATUS_PENDING},
+        ):
+            research = self._research(preview=self.PREVIEW, **fields)
+            payload = self.client.get(
+                reverse("api-research-detail", args=[research.pk])
+            ).json()
+            self.assertIsNone(payload["preview"], fields)
+
+    def test_expired_job_loses_its_preview(self) -> None:
+        research = self._research(
+            status=LegalResearch.STATUS_RUNNING, preview=self.PREVIEW
+        )
+        LegalResearch.objects.filter(pk=research.pk).update(
+            updated_at=timezone.now()
+            - service.stale_after()
+            - datetime.timedelta(minutes=1)
+        )
+        self.client.get(reverse("api-research-detail", args=[research.pk]))
+        research.refresh_from_db()
+        self.assertEqual(research.status, LegalResearch.STATUS_FAILED)
+        self.assertIsNone(research.preview)
+
+
+class ResearchRerunTests(ResearchApiTestCase):
+    def _rerun(self, research: LegalResearch) -> Any:
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(
+                reverse("api-research-rerun", args=[research.pk])
+            )
+
+    def test_rerun_starts_the_same_research_again(self) -> None:
+        parent = self._completed()
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED,
+            result=MEMO,
+            parent=parent,
+            options={"sources": ["bundesgericht"], "languages": ["fr"]},
+        )
+
+        with patch(DELAY) as delay:
+            response = self._rerun(research)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        payload = response.json()
+        self.assertEqual(set(payload), OBJECT_KEYS)
+        self.assertNotEqual(payload["id"], research.pk)
+        self.assertEqual(payload["status"], "pending")
+        self.assertEqual(payload["question"], research.question)
+        self.assertEqual(
+            payload["options"],
+            {"sources": ["bundesgericht"], "languages": ["fr"]},
+        )
+        self.assertEqual(payload["parent"], parent.pk)
+        delay.assert_called_once_with(payload["id"])
+        research.refresh_from_db()
+        self.assertEqual(research.status, LegalResearch.STATUS_COMPLETED)
+        self.assertEqual(research.result, MEMO)
+
+    def test_failed_research_can_be_run_again(self) -> None:
+        research = self._research(status=LegalResearch.STATUS_FAILED)
+        with patch(DELAY):
+            response = self._rerun(research)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_a_parent_that_is_no_longer_usable_is_dropped(self) -> None:
+        parent = self._research(status=LegalResearch.STATUS_FAILED)
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED, result=MEMO, parent=parent
+        )
+        with patch(DELAY):
+            response = self._rerun(research)
+        self.assertIsNone(response.json()["parent"])
+
+    def test_running_research_cannot_be_run_again(self) -> None:
+        for state in (
+            LegalResearch.STATUS_PENDING,
+            LegalResearch.STATUS_RUNNING,
+        ):
+            research = self._research(status=state)
+            with patch(DELAY) as delay:
+                response = self._rerun(research)
+            self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+            delay.assert_not_called()
+        self.assertEqual(LegalResearch.objects.count(), 2)
+
+    @override_settings(RESEARCH_MAX_RUNNING_PER_USER=1)
+    def test_rerun_respects_the_limits(self) -> None:
+        research = self._completed()
+        self._research(status=LegalResearch.STATUS_RUNNING)
+        with patch(DELAY) as delay:
+            response = self._rerun(research)
+        self.assertEqual(
+            response.status_code, status.HTTP_429_TOO_MANY_REQUESTS
+        )
+        delay.assert_not_called()
+        self.assertEqual(LegalResearch.objects.count(), 2)
+
+
+class ResearchFeedbackTests(ResearchApiTestCase):
+    def _url(self, research: LegalResearch) -> str:
+        return reverse("api-research-feedback", args=[research.pk])
+
+    def test_no_feedback_yet_reads_as_empty(self) -> None:
+        payload = self.client.get(self._url(self._completed())).json()
+        self.assertEqual(
+            payload,
+            {
+                "rating": None,
+                "comment": "",
+                "not_relevant": [],
+                "updated_at": None,
+            },
+        )
+
+    def test_feedback_is_saved_and_replaced(self) -> None:
+        research = self._completed()
+
+        first = self.client.put(
+            self._url(research),
+            {
+                "rating": -1,
+                "comment": "  Il manque l'ATF 146 IV 231.\x07 ",
+                "not_relevant": ["S2", "S2"],
+            },
+            format="json",
+        )
+        second = self.client.put(
+            self._url(research), {"rating": 1}, format="json"
+        )
+        read = self.client.get(self._url(research)).json()
+
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(set(first.json()), FEEDBACK_KEYS)
+        self.assertEqual(first.json()["rating"], -1)
+        self.assertEqual(
+            first.json()["comment"], "Il manque l'ATF 146 IV 231."
+        )
+        self.assertEqual(first.json()["not_relevant"], ["S2"])
+        self.assertEqual(second.json()["rating"], 1)
+        self.assertEqual(second.json()["not_relevant"], [])
+        self.assertEqual(read, second.json())
+        self.assertEqual(ResearchFeedback.objects.count(), 1)
+        feedback = ResearchFeedback.objects.get()
+        self.assertEqual(feedback.user, self.user)
+        self.assertEqual(feedback.research, research)
+
+    def test_invalid_feedback_is_rejected(self) -> None:
+        research = self._completed()
+        for body, field in (
+            ({"rating": 2}, "rating"),
+            ({"rating": True}, "rating"),
+            ({"comment": "x" * 2001}, "comment"),
+            ({"not_relevant": ["S9"]}, "not_relevant"),
+            ({"not_relevant": ["L1"]}, "not_relevant"),
+            ({"not_relevant": "S1"}, "not_relevant"),
+            ({"not_relevant": ["S1"] * 201}, "not_relevant"),
+        ):
+            response = self.client.put(
+                self._url(research), body, format="json"
+            )
+            self.assertEqual(
+                response.status_code, status.HTTP_400_BAD_REQUEST, body
+            )
+            self.assertIn(field, response.json(), body)
+        self.assertFalse(ResearchFeedback.objects.exists())
+
+    def test_feedback_needs_a_completed_memo(self) -> None:
+        for state in (
+            LegalResearch.STATUS_RUNNING,
+            LegalResearch.STATUS_FAILED,
+        ):
+            research = self._research(status=state)
+            self.assertEqual(
+                self.client.get(self._url(research)).status_code,
+                status.HTTP_409_CONFLICT,
+            )
+            response = self.client.put(
+                self._url(research), {"rating": 1}, format="json"
+            )
+            self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(ResearchFeedback.objects.exists())
+
+    def test_feedback_goes_with_its_research(self) -> None:
+        research = self._completed()
+        self.client.put(self._url(research), {"rating": 1}, format="json")
+        self.client.delete(reverse("api-research-detail", args=[research.pk]))
+        self.assertFalse(ResearchFeedback.objects.exists())
+
+    def test_export_writes_one_json_line_per_feedback(self) -> None:
+        research = self._completed()
+        self.client.put(
+            self._url(research),
+            {"rating": -1, "comment": "S2 hors sujet", "not_relevant": ["S2"]},
+            format="json",
+        )
+        old = self._completed()
+        self.client.put(self._url(old), {"rating": 1}, format="json")
+        ResearchFeedback.objects.filter(research=old).update(
+            updated_at=timezone.now() - datetime.timedelta(days=10)
+        )
+
+        everything, recent = StringIO(), StringIO()
+        call_command(
+            "export_research_feedback", stdout=everything, stderr=StringIO()
+        )
+        since = (timezone.now() - datetime.timedelta(days=1)).date()
+        call_command(
+            "export_research_feedback",
+            since=since.isoformat(),
+            stdout=recent,
+            stderr=StringIO(),
+        )
+
+        lines = everything.getvalue().splitlines()
+        self.assertEqual(len(lines), 2)
+        [line] = recent.getvalue().splitlines()
+        record = json.loads(line)
+        self.assertEqual(record["research_id"], research.pk)
+        self.assertEqual(record["question"], QUESTION)
+        self.assertEqual(record["language"], "fr")
+        self.assertEqual(record["rating"], -1)
+        self.assertEqual(record["comment"], "S2 hors sujet")
+        self.assertEqual(record["statutes"], ["Art. 429 al. 1 let. c CPP"])
+        self.assertEqual(
+            [(d["citation"], d["not_relevant"]) for d in record["decisions"]],
+            [("6B_1234/2020", False), ("CREP 2020/1", True)],
+        )
+        self.assertEqual(record["decisions"][0]["stance"], "favourable")
+        self.assertNotIn("user", record)
 
 
 class ResearchCreateTests(ResearchApiTestCase):
@@ -636,6 +1042,7 @@ class DecisionApiTests(ResearchApiTestCase):
                 "unofficial_translation": False,
                 "text": "Texte intégral",
                 "sections": None,
+                "links": [],
             },
         )
 

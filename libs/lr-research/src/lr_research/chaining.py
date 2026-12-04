@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from lr_contracts.research import CaseLawHit, CaseLawSearchPort
 
 from .case_law import is_leading
-from .citations import decision_keys, find_decision_citations
+from .citations import decision_keys, find_decision_citations, published_from
 from .model import Candidate, ReadDecision
 
 logger = logging.getLogger(__name__)
@@ -30,26 +30,20 @@ logger = logging.getLogger(__name__)
 MAX_CHAINED = 4
 MAX_CHAIN_LOOKUPS = 12
 CHAIN_SEARCH_SIZE = 5
-_HEADER_CHARS = 800
 _RELEVANCE_ORDER = {"high": 0, "medium": 1, "low": 2, "none": 3}
 
 
 def read_keys(read: ReadDecision) -> set[str]:
     """Every key under which a decision read may be cited.
 
-    For a leading decision (ATF series) the docket printed in its header
-    (``6B_478/2016 du 8 juin 2017``) is an alias of the ATF citation.
+    For a leading decision (ATF series) the docket its header names as the
+    judgment it was published from (``6B_478/2016 du 8 juin 2017``) is an
+    alias of the ATF citation.
     """
     hit = read.candidate.hit
     keys = decision_keys(hit)
     if read.candidate.leading and any(key.startswith("atf:") for key in keys):
-        keys |= {
-            citation.key
-            for citation in find_decision_citations(
-                read.source_text[:_HEADER_CHARS]
-            )
-            if citation.key.startswith("docket:")
-        }
+        keys |= {citation.key for citation in published_from(read.source_text)}
     return keys
 
 

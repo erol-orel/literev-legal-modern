@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { PageHeader } from "@/components/common/page-header";
+import { DocumentTopic } from "@/components/project/document-topic";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -895,17 +896,12 @@ function DocumentRow({
           </div>
 
           {hasHdbscanScores && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium text-foreground"
-                style={{ backgroundColor: `${row.color || "#adb5bd"}80` }}
-              >
-                {row.topic}
-              </span>
-              <Badge variant="muted">
-                Topic score {Number(row.hdbscan_score || 0).toFixed(1)}%
-              </Badge>
-            </div>
+            <DocumentTopic
+              topic={row.topic}
+              keywords={row.topic_keywords}
+              color={row.color}
+              score={row.hdbscan_score}
+            />
           )}
         </div>
       </CardContent>

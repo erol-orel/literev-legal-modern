@@ -36,7 +36,13 @@ through `literev.templatetags.frontend`, `views_public.py` only provides minimal
 bootstrap context for the React app, and Django still enforces the primary login
 boundary through `AuthenticatedFrontendView` while the React router mirrors that
 boundary for in-app navigation. The search workflow exposes dedicated DRF
-endpoints under `/api/project/search/`, the running/historical workflow exposes
+endpoints under `/api/project/search/` (including `search/sources/`: the source
+options with each source's `documents` and `latest_decision_date`, from one
+`msearch` cached an hour in the default cache, which is per process (LocMem),
+so each worker asks once; the `msearch` times out after 1 s and a failure is
+remembered for a minute, with `null` values; the source picker loads it lazily
+so no page render waits on it), the running/historical workflow
+exposes
 dedicated DRF endpoints under `/api/project/running/`,
 `/api/project/historical/`, and `/api/project/projects/<id>/`, the project
 overview/refinement workflow exposes dedicated DRF endpoints under
@@ -52,6 +58,70 @@ document content pages now consume `/api/project/documents/<id>/` and
 `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
 document text.
 
+`POST /api/project/search/convert-query/` turns a question in plain language
+into a Boolean query for the search page. It takes `natural_language_query` and
+`selected_indices` (the selected source keys, required and validated like the
+search itself) and answers `{"query": ..., "languages": [...]}`. The languages
+are those of the selected sources (`SourceInfo.languages` in
+`libs/sources.py`: French for the Geneva chambers and the Romandie cantons,
+German and/or Italian per canton, all three for federal courts, French for
+`echr`); the search page lists them under the query and warns when sources added
+later need another one. The model (`CHAT_MODEL` in OpenAI JSON mode, or
+`HACTAR_BOOLEAN_QUERY_MODEL` with `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`) returns
+2 to 4 concept groups with terms per language (`lr_query.concepts`), and
+`lr_query.build_boolean_query` writes the query deterministically: AND between
+concepts, OR within one, multi-word terms and references quoted, several
+terms written as one (« divorce, séparation », « prison OR geôle ») split,
+wildcard terms (which the search cannot run) and duplicates dropped, a concept
+left without a term dropped, the result checked by the parser. A reply that
+yields no usable query
+answers `502` with the reason; an unreachable model answers `502` too. The
+user can still edit the query before searching.
+
+## Project Clusters
+
+The clustering task (`task_clustering.back_clustering_documents`) stores each
+cluster's 30 TF-IDF keywords in `Cluster.topic`, then describes the cluster
+with `libs.nlp.nlp_topic_description`: one LLM call writes a short `label` (3–6
+words) and a 4–6 sentence `summary`, returned as JSON (OpenAI JSON mode, or
+Ollama's `format: "json"` on Hactar). A second, earlier call turns the keywords
+into the search query that picks one passage from each of the cluster's ten
+most representative decisions. The prompts and the lenient reply parser live in
+`lr_clustering.description`: it accepts keys translated into the description's
+language (`titre`/`résumé`, `Titel`/`Zusammenfassung`…), drops a label cut off
+by the token limit, and keeps a reply that is not JSON whole as the summary
+with no label. A failed description leaves both empty without stopping the
+task.
+
+- **Hactar**: the calls go to `{HACTAR_BASE_URL}/ollama/api/chat`, like the
+  research assistant, with `temperature`, `num_predict` and a `num_ctx` sized
+  from the prompt under `options` (Open WebUI's `/api/chat/completions` drops
+  top-level sampling parameters for Ollama models), and time out after
+  `RESEARCH_LLM_TIMEOUT_S`.
+
+- **Language**: the label and summary are written in the dominant language of
+  the cluster's representative decisions (`Document.language` from the source
+  feed, else detected from the text; French when unknown). The documents'
+  language is the one the code knows reliably: the keywords shown next to the
+  label come from the same texts, project RAG answers follow the decision's
+  language, and the UI has no per-user language yet.
+- **Courts**: the prompts name the project's sources from the registry
+  (`libs/sources.py`), e.g. "Chambre Penale (canton of GE)" or "Tribunal
+  fédéral (Bundesgericht) (Swiss federal court)", instead of assuming Geneva.
+- **API**: each overview `cluster_summaries` item carries `label` (empty for
+  clusters described before labels existed), `keywords` (the first ten),
+  `topic_label` (`label`, else `keywords`: what the card shows as its title)
+  and `topic` (all keywords: the colour and filter key).
+  `POST .../clusters/<cluster_id>/summary/` writes both summary and label (a
+  reply without a label keeps the existing one) and answers 503 when the LLM
+  gives no summary.
+- **Where labels show**: the project page cards (keywords as secondary text),
+  the Topic filter options and chips (the option value keeps the keywords,
+  which the filter matches on and saved refinements store), the table-selection
+  topic badge (keywords as secondary text under it), the cluster-map hover
+  (plots drawn after this change) and the CSV export (`topic_label`, the last
+  column, so the older columns keep their positions).
+
 ## Legal Research Assistant
 
 The research assistant ([legal-research.md](../legal-research.md)) is wired
@@ -60,24 +130,54 @@ into Django by:
 - `models.LegalResearch`: one research job per row (`user`, `question`,
   `title`, `parent` for follow-ups, `status` pending/running/completed/failed,
   `stage`, `progress`, `message`, `error`, `options` with the requested
-  `sources` and `languages`, `result` with the memo JSON, `created_at`,
+  `sources` and `languages`, `preview` with the engine's latest partial
+  results while it runs, `result` with the memo JSON, `created_at`,
   `updated_at`), newest first, indexed on `(user, created_at)`.
-- `api/research.py`: the REST endpoints (thin views).
+- `models.ResearchFeedback`: the owner's feedback on a memo (`rating` 1/-1 or
+  null, `comment`, `not_relevant` memo decision ids), one per research and
+  user.
+- `api/research.py`: the REST endpoints (thin views); `api/decisions.py`:
+  the decision viewer's « Cited by » and history endpoints.
 - `libs/research/`: everything else. `case_law.py` implements
   `CaseLawSearchPort` over the per-source indexes and the decision lookup,
+  `decision_links.py` finds the decisions and statute articles a decision's
+  text cites (the `links` of the decision object), `cited_by.py` finds the
+  decisions citing one (citation forms, passages, treatment, signals) with the
+  query bodies of `lr_search.citing`,
   `llm.py` implements `LLMPort` (OpenAI JSON mode or Hactar), `statutes.py`
   builds the `StatutePort` over `FEDLEX_INDEX`, `runner.py` is the body of the
-  `run_legal_research` Celery task, `service.py` validates, creates, lists and
-  deletes research, and `report.py` renders the Word memo.
+  `run_legal_research` Celery task (progress and preview writes),
+  `service.py` validates, creates, lists (filtered, accent-insensitive),
+  reruns and deletes research, `feedback.py` reads, saves and exports
+  feedback, `report.py` renders the Word memo, and `access_log.py` records
+  who accessed which research and purges what is past retention.
+- `models.ResearchAccessLog`: one row per access, never the question: who
+  acted (`user`, empty for the system, and `username`, kept when the account
+  is deleted), whose research it was (`owner_user_id`, `owner_username`,
+  plain values that outlive the account), `research_id` (kept when the
+  research is deleted; empty for `list`), `action` and `created_at`.
+  Read-only in the Django admin (Literev > Research access log: filter by
+  action and date, search by user name, owner or research id); no API serves
+  it.
+- The Django admin's Legal research pages are read-only. The list shows id,
+  user, status, stage and date, never the question; opening a research there
+  is logged as a `view` by the staff user (with the owner), like a read
+  through the API. Deleting one, or a user account with its research, is
+  logged by the deletion signal below.
 
 | Method | Path                                                 | Behaviour                                                                                                                       |
 | ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | POST   | `/api/project/research/`                             | `201` with the research object (`pending`) and queues the job; `400` on validation errors; `429` above the per-user limit       |
-| GET    | `/api/project/research/`                             | the user's research summaries, newest first                                                                                     |
-| GET    | `/api/project/research/<id>/`                        | the research object                                                                                                             |
+| GET    | `/api/project/research/`                             | a page (`?before=<id>`, `?page_size=` ≤ 100, `?q=`) of the user's research summaries, newest first, with `next` and `active`; `400` on bad parameters |
+| GET    | `/api/project/research/<id>/`                        | the research object (`preview` only while running)                                                                              |
 | DELETE | `/api/project/research/<id>/`                        | `204`; a running job stops at its next progress update                                                                          |
+| POST   | `/api/project/research/<id>/rerun/`                  | `201` with a new research (same question, options and parent); `409` while the original is active; `429` like creation         |
+| GET    | `/api/project/research/<id>/feedback/`               | the user's feedback object (empty when none); `409` until the research is completed                                             |
+| PUT    | `/api/project/research/<id>/feedback/`               | replaces the feedback; `400` for an unknown rating, a comment over 2,000 characters or ids not in the memo's case law            |
 | GET    | `/api/project/research/<id>/report.docx/`            | the memo as a Word file; `409` until the research is completed                                                                  |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata, full text and the `sections` offsets of its parts); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable             |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable          |
 
 Rules the endpoints enforce:
 
@@ -98,6 +198,26 @@ Rules the endpoints enforce:
   message for a job no worker picked up and another for a job whose worker
   died (see [celery.md](celery.md#legal-research-task)). When nothing is
   stale this costs one `SELECT`; nothing is written.
+- Each access is logged with one `record_access(user, research_id, action)`
+  call in the view, after the action succeeded: `create` (POST), `list` (GET
+  list, which returns the titles and questions), `view` (GET detail), `export`
+  (each `report.docx` download) and, from the memo stream, `feedback` and
+  `rerun`. Repeated `list` or `view` reads by the same user (and research)
+  within 10 minutes count once, because the page polls while a job runs and
+  refetches on focus. Requests answered `404` (another user's research) are
+  not logged.
+- Every deletion of a research is logged by a `pre_delete` signal on
+  `LegalResearch` (`access_log.log_research_deletion`, connected in
+  `LiterevConfig.ready`), whatever deletes it: the API, the admin, deleting
+  the owner's account (cascade), the retention purge or a shell. The entry is
+  written in the deletion's transaction, so a failed deletion leaves none.
+  The actor is the request's user, set by
+  `access_log.AccessLogActorMiddleware` (after `AuthenticationMiddleware`),
+  or the one given to `access_log.deleting_as()`; the API delete view names
+  its user explicitly, and the purge runs as `deleting_as(None, "purge")`.
+  Outside a request (shell, cron) the actor is empty. Deletions load only the
+  primary key and owner, never the question and memo. `record_access` refuses
+  `delete` and `purge`, so no path logs a deletion twice.
 - Everything the app writes to a research row or to the Word file goes through
   `libs/text_cleaning.py`, which removes the characters PostgreSQL or XML
   reject (NUL, other C0 controls, lone surrogates, U+FFFE/U+FFFF; `NaN` and
@@ -148,12 +268,50 @@ expired or an act is missing (`makim django.fedlex-status`), for a scheduled
 re-import. The statute API `GET /api/project/statutes/<act>/<article>/?lang=fr`
 serves one article from that index. See [statutes.md](../statutes.md).
 
+`export_research_feedback` writes the lawyers' feedback on research memos as
+JSON lines (question, memo provisions and decisions with the ones flagged as
+not relevant, rating, comment) to standard output or `--output`, optionally
+`--since YYYY-MM-DD`, for reviewers growing `scripts/research_gold_set.json`.
+No account is named, but the question and the comment are copied verbatim and
+may hold client facts: treat the export as confidential.
+
 `import_echr` (`makim echr.import`) imports European Court of Human Rights
 judgments, decisions and Commission reports from HUDOC into the `echr` index;
 it exits with an error when a document fails, when documents HUDOC lists were
 not read, or when HUDOC keeps refusing requests. The search preview reports
 `unsupported_language_documents` (English matches the project pipeline
 discards); see [../echr-integration.md](../echr-integration.md).
+
+`build_citation_graph` (`--index`, `--output`, `--limit`) scans case-law
+indexes and writes the citation graph as JSON: edges with their treatment,
+in-degrees and the `treated_negatively` set. It reads `document_text`, or
+`raw_document_text` in older indexes; see
+[../adverse-authority.md](../adverse-authority.md).
+
+`reindex_case_law` (`makim django.reindex-case-law`) rebuilds case-law indexes
+created before the case-law text analyzer (`--source a,b` or `--all`,
+`--migrate-concrete-index` for the Geneva chambers and `echr`, `--force`,
+`--dry-run`, which also lists the sources that need the flag): it copies each
+index inside Elasticsearch into a new version with
+`lr_search.case_law_index_body`, checks that the alias is unchanged and the
+document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
+task before deleting the new index. See
+[elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
+
+### Research retention
+
+`purge_research` (`makim django.purge-research`) deletes the research created
+more than `RESEARCH_RETENTION_DAYS` days ago (follow-ups are deleted on their
+own age; a newer follow-up of a deleted research keeps its memo and loses its
+`parent`) and the access-log entries older than
+`RESEARCH_ACCESS_LOG_RETENTION_DAYS` (default 730). Unset or `0` keeps
+everything. Each purged research leaves a `purge` entry (user empty, owner
+kept) in the access log, written by the deletion signal. Research are deleted
+in batches of 500, loading only their id and owner, each batch in its own
+transaction that skips rows another process has locked, and expired log entries
+in one statement; the command is idempotent, so it is safe to run daily from
+cron or to interrupt. `--dry-run` only counts. A running job
+whose row is purged stops at its next progress update, as after a delete.
 
 ## Test Commands
 

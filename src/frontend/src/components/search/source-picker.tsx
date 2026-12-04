@@ -1,14 +1,35 @@
 import { ChevronRight, Search, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
+import { useSourceStatus, type SourceStatus } from "@/api/search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Source } from "@/lib/context";
 import { groupSources, isAvailable, matchesSource } from "@/lib/sources";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn, formatDate, formatNumber } from "@/lib/utils";
 
 /** How many selected sources are listed as removable chips. */
 const MAX_CHIPS = 8;
+
+/** Size and freshness of a source, next to its name. */
+const FRESHNESS = {
+  short: (status: SourceStatus) =>
+    status.latest_decision_date
+      ? `${formatNumber(status.documents)} · ${formatDate(status.latest_decision_date)}`
+      : formatNumber(status.documents),
+  long: (status: SourceStatus) =>
+    `${formatNumber(status.documents)} ${status.documents === 1 ? "decision" : "decisions"} indexed` +
+    (status.latest_decision_date
+      ? `, the latest of ${formatDate(status.latest_decision_date)}`
+      : ""),
+};
 
 interface SourcePickerProps {
   /** Every selectable source, in server order. */
@@ -26,6 +47,7 @@ interface SourcePickerProps {
  * exist in this deployment (`available: false`) are not offered.
  */
 export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
+  const status = useSourceStatus();
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(
     () =>
@@ -173,6 +195,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
             <SourceList
               sources={groups.federal}
               selected={selected}
+              status={status}
               onSetMany={setMany}
             />
           </SourceGroup>
@@ -233,6 +256,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
                       <SourceList
                         sources={group.sources}
                         selected={selected}
+                        status={status}
                         onSetMany={setMany}
                       />
                     </div>
@@ -252,6 +276,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
             <SourceList
               sources={groups.international}
               selected={selected}
+              status={status}
               onSetMany={setMany}
             />
           </SourceGroup>
@@ -304,29 +329,53 @@ function SourceGroup({
 function SourceList({
   sources,
   selected,
+  status,
   onSetMany,
 }: {
   sources: Source[];
   selected: Set<string>;
+  /** Size and freshness by source key, when known. */
+  status?: Map<string, SourceStatus>;
   onSetMany: (values: string[], on: boolean) => void;
 }) {
+  // Unique per list: the same source may be listed twice on a page.
+  const idPrefix = useId();
   return (
     <ul className="space-y-0.5">
-      {sources.map((source) => (
-        <li key={source.value}>
-          <label className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent/60">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4 shrink-0 accent-primary"
-              checked={selected.has(source.value)}
-              onChange={(event) =>
-                onSetMany([source.value], event.target.checked)
-              }
-            />
-            <span className="leading-tight">{source.label}</span>
-          </label>
-        </li>
-      ))}
+      {sources.map((source) => {
+        const known = status?.get(source.value);
+        const freshness = known?.documents != null ? known : undefined;
+        const freshnessId = `${idPrefix}freshness-${source.value}`;
+        return (
+          <li
+            key={source.value}
+            className="flex items-start gap-2 rounded-md px-2 py-1 hover:bg-accent/60"
+          >
+            <label className="flex flex-1 cursor-pointer items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+                checked={selected.has(source.value)}
+                aria-describedby={freshness ? freshnessId : undefined}
+                onChange={(event) =>
+                  onSetMany([source.value], event.target.checked)
+                }
+              />
+              <span className="leading-tight">{source.label}</span>
+            </label>
+            {freshness && (
+              <span
+                id={freshnessId}
+                className="shrink-0 pt-px text-[11px] tabular-nums text-muted-foreground"
+                title={FRESHNESS.long(freshness)}
+              >
+                <span aria-hidden="true">{FRESHNESS.short(freshness)}</span>
+                <span className="sr-only">{FRESHNESS.long(freshness)}</span>
+              </span>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

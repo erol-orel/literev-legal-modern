@@ -1,0 +1,162 @@
+{
+  "case": "G1-crim-detention-compensation",
+  "note": "Hand-written plan of the retrieval audit, in the planner's JSON shape, written knowing the gold set: compare variants of this plan with each other, not with a planner's plan.",
+  "question": "Éventuelle indemnisation d'une prostituée qui a fait 4,5 mois de détention préventive à Genève : sur quelles bases, pour quels montants, avec quels risques et dans quels délais ?",
+  "language": "fr",
+  "forum_canton": "GE",
+  "issues": [
+    {
+      "question": "Bases selon l'issue (acquittement/classement, imputation, détention excessive)",
+      "queries": {
+        "fr": [
+          "429 CPP indemnité acquittement classement détention provisoire",
+          "431 CPP détention excessive imputation peine",
+          "51 CP imputation détention avant jugement peine"
+        ],
+        "de": [
+          "429 StPO Entschädigung Freispruch Einstellung Untersuchungshaft",
+          "431 StPO Überhaft Anrechnung Strafe",
+          "51 StGB Anrechnung Untersuchungshaft Strafe"
+        ],
+        "it": [
+          "429 CPP indennità assoluzione abbandono carcerazione preventiva",
+          "431 CPP carcerazione eccessiva computo pena"
+        ]
+      },
+      "adverse_queries": {
+        "fr": ["429 CPP indemnité refusée condamnation détention imputée"],
+        "de": ["429 StPO Entschädigung verweigert Verurteilung Anrechnung"],
+        "it": ["429 CPP indennità negata condanna computo"]
+      }
+    },
+    {
+      "question": "Montant du tort moral pour détention injustifiée (taux journalier)",
+      "queries": {
+        "fr": [
+          "429 CPP tort moral détention injustifiée montant journalier",
+          "429 CPP réparation tort moral 200 francs par jour détention",
+          "429 CPP tort moral détention longue durée réduction taux"
+        ],
+        "de": [
+          "429 StPO Genugtuung ungerechtfertigte Untersuchungshaft pro Tag",
+          "429 StPO Genugtuung Haft 200 Franken Tag",
+          "429 StPO Genugtuung lange Haftdauer Reduktion"
+        ],
+        "it": [
+          "429 CPP riparazione torto morale carcerazione preventiva ingiustificata",
+          "429 CPP torto morale 200 franchi al giorno detenzione"
+        ]
+      },
+      "adverse_queries": {
+        "fr": ["429 CPP tort moral réduit montant inférieur détention"],
+        "de": ["429 StPO Genugtuung herabgesetzt tiefer Ansatz"],
+        "it": ["429 CPP torto morale ridotto importo"]
+      }
+    },
+    {
+      "question": "Dommage économique et perte de gain (429 al. 1 let. b CPP)",
+      "queries": {
+        "fr": [
+          "429 CPP dommage économique perte de gain détention",
+          "429 CPP perte de revenu prostitution indemnité preuve",
+          "429 CPP dommage économique fardeau de la preuve lien de causalité"
+        ],
+        "de": [
+          "429 StPO wirtschaftliche Einbussen Erwerbsausfall Haft",
+          "429 StPO Erwerbsausfall Beweis Kausalzusammenhang"
+        ],
+        "it": ["429 CPP danno economico perdita di guadagno detenzione"]
+      },
+      "adverse_queries": {
+        "fr": ["429 CPP dommage économique non prouvé perte de gain rejetée"],
+        "de": ["429 StPO Erwerbsausfall nicht nachgewiesen"],
+        "it": ["429 CPP danno economico non provato"]
+      }
+    },
+    {
+      "question": "Réduction ou refus de l'indemnité (430 al. 1 let. a, 426 al. 2 CPP)",
+      "queries": {
+        "fr": [
+          "430 CPP réduction refus indemnité comportement fautif illicite",
+          "426 CPP frais mis à charge prévenu acquitté indemnité exclue",
+          "430 CPP présomption d'innocence comportement civilement répréhensible"
+        ],
+        "de": [
+          "430 StPO Herabsetzung Verweigerung Entschädigung schuldhaftes Verhalten",
+          "426 StPO Kostenauflage Freispruch Entschädigung"
+        ],
+        "it": [
+          "430 CPP riduzione rifiuto indennità comportamento illecito colpevole",
+          "426 CPP spese a carico imputato assolto indennità"
+        ]
+      },
+      "adverse_queries": {
+        "fr": [
+          "430 CPP indemnité refusée provoqué illicitement ouverture procédure"
+        ],
+        "de": [
+          "430 StPO Entschädigung verweigert rechtswidrig schuldhaft Verfahren veranlasst"
+        ],
+        "it": ["430 CPP indennità negata provocato illecitamente procedimento"]
+      }
+    },
+    {
+      "question": "Examen d'office, chiffrage et renonciation (429 al. 2 CPP)",
+      "queries": {
+        "fr": [
+          "429 CPP examen d'office prétentions chiffrer justifier renonciation",
+          "429 CPP interpellation prévenu indemnité renonciation tacite"
+        ],
+        "de": [
+          "429 StPO von Amtes wegen Entschädigung beziffern belegen Verzicht",
+          "429 StPO Aufforderung Bezifferung Verzicht Einstellung"
+        ],
+        "it": ["429 CPP d'ufficio pretese quantificare comprovare rinuncia"]
+      },
+      "adverse_queries": {
+        "fr": ["429 CPP prétentions non chiffrées renonciation irrecevable"],
+        "de": ["429 StPO nicht beziffert Verzicht verwirkt"],
+        "it": ["429 CPP pretese non quantificate rinuncia"]
+      }
+    },
+    {
+      "question": "Détention excessive ou illicite, coût de la vie (431 CPP)",
+      "queries": {
+        "fr": [
+          "431 CPP détention excessive tort moral montant",
+          "431 CPP détention illicite conditions de détention réparation",
+          "431 CPP indemnité coût de la vie expulsion étranger"
+        ],
+        "de": [
+          "431 StPO Überhaft Genugtuung Höhe",
+          "431 StPO rechtswidrige Haft Haftbedingungen Entschädigung"
+        ],
+        "it": ["431 CPP carcerazione eccessiva torto morale importo"]
+      },
+      "adverse_queries": {
+        "fr": ["431 CPP détention excessive réparation réduite imputation"],
+        "de": ["431 StPO Überhaft Anrechnung statt Entschädigung"],
+        "it": ["431 CPP detenzione eccessiva computo"]
+      }
+    },
+    {
+      "question": "Voies de recours, délais et intérêts",
+      "queries": {
+        "fr": [
+          "396 CPP recours délai 10 jours ordonnance de classement indemnité",
+          "429 CPP intérêt 5% tort moral date moyenne détention"
+        ],
+        "de": [
+          "396 StPO Beschwerde Frist Einstellungsverfügung Entschädigung",
+          "429 StPO Zins 5% Genugtuung mittlerer Verfall"
+        ],
+        "it": ["396 CPP reclamo termine decreto di abbandono indennità"]
+      },
+      "adverse_queries": {
+        "fr": ["396 CPP recours tardif indemnité irrecevable"],
+        "de": ["396 StPO Beschwerde verspätet Entschädigung"],
+        "it": ["396 CPP reclamo tardivo"]
+      }
+    }
+  ]
+}

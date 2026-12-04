@@ -34,7 +34,13 @@ export interface RepresentativeDocument {
 export interface ClusterSummaryItem {
   cluster_id: number;
   cluster_order: number;
+  /** All the cluster's TF-IDF keywords (the colour and filter key). */
   topic: string;
+  /** Short LLM-written title; empty for clusters described before labels. */
+  label: string;
+  /** The first ten keywords, shown under the label. */
+  keywords: string;
+  /** What the card shows as its title: the label, else the keywords. */
   topic_label: string;
   topic_color: string;
   summary_text: string;

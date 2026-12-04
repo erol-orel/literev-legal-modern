@@ -405,6 +405,54 @@ groups:
           fi
           echo "[II] Fedlex import done."
 
+      reindex-case-law:
+        help: |
+          Rebuild case-law indexes with the current case-law mapping (elision
+          analyzer on the text fields) inside Elasticsearch, then swap their
+          alias. Concrete indexes (Geneva chambers, echr) need
+          --migrate-concrete-index. Pause imports into the rebuilt sources.
+          See docs/services/elasticsearch.md.
+          e.g. makim django.reindex-case-law --all --dry-run
+        env-file: .env
+        args:
+          source:
+            help: Comma-separated source keys (empty with --all).
+            type: string
+            default: ""
+            required: false
+          all:
+            help: Every registered source that has an index.
+            type: bool
+            action: store_true
+          migrate-concrete-index:
+            help: Allow replacing concrete indexes named like the source.
+            type: bool
+            action: store_true
+          force:
+            help: Rebuild indexes already on the current mapping too.
+            type: bool
+            action: store_true
+          dry-run:
+            help: Report what would be rebuilt, change nothing.
+            type: bool
+            action: store_true
+        run: |
+          CMD="python manage.py reindex_case_law"
+          if [[ -n "${{ args.source }}" ]]; then
+            CMD="$CMD --source ${{ args.source }}"
+          fi
+          CMD="$CMD ${{ '--all' if args.all else '' }}"
+          CMD="$CMD ${{ '--migrate-concrete-index' if args.migrate_concrete_index else '' }}"
+          CMD="$CMD ${{ '--force' if args.force else '' }}"
+          CMD="$CMD ${{ '--dry-run' if args.dry_run else '' }}"
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            $CMD
+          fi
+
       fedlex-status:
         help: |
           List the indexed statute versions that expired or expire within
@@ -423,6 +471,27 @@ groups:
             default: "fr,de,it"
         run: |
           CMD="python manage.py fedlex_status --days ${{ args.days }} --languages ${{ args.languages }}"
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            $CMD
+          fi
+
+      purge-research:
+        help: |
+          Delete research older than RESEARCH_RETENTION_DAYS and research
+          access-log entries older than RESEARCH_ACCESS_LOG_RETENTION_DAYS.
+          Safe to run daily from cron. e.g. makim django.purge-research --dry-run
+        env-file: .env
+        args:
+          dry-run:
+            help: Only count what would be deleted.
+            type: bool
+            action: store_true
+        run: |
+          CMD="python manage.py purge_research ${{ '--dry-run' if args.dry_run else '' }}"
 
           if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
             sugar compose run --service literev --cmd "$CMD" -- --rm
