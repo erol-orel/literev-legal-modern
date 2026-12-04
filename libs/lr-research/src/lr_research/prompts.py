@@ -406,6 +406,12 @@ def reading_messages(
     ]
     if hit.title:
         parts.append(f"Title: {hit.title}")
+    if candidate.twin is not None:
+        docket = candidate.twin.citation or candidate.twin.record_key
+        parts.append(
+            f"Published from the judgment {docket}: the excerpts labelled "
+            f"{docket} come from that full judgment."
+        )
     if hit.summary:
         parts.append(
             "Summary in the database (not the decision's text): "

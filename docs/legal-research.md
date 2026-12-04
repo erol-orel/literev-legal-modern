@@ -164,10 +164,20 @@ measured, match on any term.
 
 Results are fused by rank within each court level. An ATF and the decision it
 was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The
-forum-scoped search does not raise a decision's rank among all decisions: it
-only counts in a separate `forum_score`, the decision's best contribution in any
-search (the first hit of a forum search scores 1, as the first hit of a keyword
-search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
+ATF is only the published extract: the full judgment also holds the facts, the
+considérants not published and the operative part, with amounts the extract
+leaves out. When a search returned the judgment too (`Candidate.twin`), the
+reader reads it with the ATF, within the ATF's budget (`TWIN_READ_CHARS` of
+it): the judgment's search passages not in the ATF, its facts and its end.
+Quotes, amounts and bases are accepted from either version, and the verifier
+checks the memo against both texts. A quote found in the ATF is pinpointed in
+it (`consid. 3.1`); one found only in the judgment carries its docket
+(`6B_478/2016 consid. 4.1`).
+
+The forum-scoped search does not raise a decision's rank among all decisions:
+it only counts in a separate `forum_score`, the decision's best contribution in
+any search (the first hit of a forum search scores 1, as the first hit of a
+keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
 `forum_score` first, are added to the reading set after the leading decisions,
 as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
 score (without the leading and issue bonuses).

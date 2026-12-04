@@ -7,7 +7,15 @@ import logging
 
 import pytest
 
-from research_fixtures import ATF_TEXT, FakeCaseLaw, StoredDecision
+from research_fixtures import (
+    ATF_TEXT,
+    FakeCaseLaw,
+    FakeLLM,
+    StoredDecision,
+    atf_143_iv_339,
+    plan_response,
+    writing_response,
+)
 
 from lr_contracts.research import CaseLawHit
 from lr_research import case_law
@@ -23,6 +31,13 @@ from lr_research.chaining import cited_targets, find_cited, read_keys
 from lr_research.citations import decision_keys
 from lr_research.model import Candidate, Plan, PlannedIssue, ReadDecision
 from lr_research.planning import plan_record, validate_plan
+from lr_research.reading import (
+    LEADING_READ_CHARS,
+    TWIN_READ_CHARS,
+    read_budget,
+    read_one,
+    twin_excerpts,
+)
 
 
 def _hit(
@@ -216,12 +231,190 @@ def test_an_atf_and_its_docket_are_one_decision_under_the_atf() -> None:
     assert twin.leading is True
     assert twin.best_rank == 0
     assert twin.issues == ["I1", "I2"]
+    # Each version keeps its passages: the reader reads both.
     assert twin.passages == ["atf text"]
+    assert (twin.twin, twin.twin_passages) == (docket, ["docket text"])
     assert len(ranked) == 2
     # Found together by one search, they count once.
-    [both] = merge_hits(searches[:1], [[atf, docket]])
+    [both] = merge_hits(searches[:1], [[docket, atf]])
     assert both.contributions == [1.0]
     assert both.key == ("atf", "ATF_143_IV_339")
+    assert (both.passages, both.twin_passages) == (
+        ["atf text"],
+        ["docket text"],
+    )
+    # An ATF alone has no twin.
+    [alone] = merge_hits(searches[:1], [[atf]])
+    assert alone.twin is None and alone.twin_passages == []
+
+
+# The judgment ATF 143 IV 339 was published from, trimmed: the facts, the
+# considérant on the costs of defence (not published) and the operative part.
+DOCKET_TEXT = """\
+Bundesgericht
+Tribunal fédéral
+6B_478/2016
+Arrêt du 8 juin 2017
+Cour de droit pénal
+Faits :
+A.
+Dans le cadre d'une procédure pénale ouverte à l'encontre de X.________, le \
+Ministère public de la République et canton de Genève a rendu une ordonnance \
+de non-entrée en matière le 5 novembre 2015 dans laquelle il refuse \
+d'allouer à ce dernier une indemnité pour ses frais d'avocat et pour la \
+privation de liberté subie.
+C.
+X.________ forme un recours en matière pénale au Tribunal fédéral contre \
+l'arrêt du 17 mars 2016 et conclut, avec suite de dépens, à l'allocation en \
+sa faveur d'une indemnité équitable de 500 fr. pour la privation de liberté \
+subie et d'une indemnité de 2'600 fr. pour les frais d'avocat encourus pour \
+la procédure cantonale.
+Considérant en droit :
+3.
+Le recourant ne fournit aucun élément qui légitimerait de s'écarter du \
+montant habituel de 200 fr. (cf. supra consid. 3.1). C'est donc un tel \
+montant qui doit être alloué au recourant et l'arrêt attaqué sera réformé en \
+conséquence.
+4.
+Le recourant se plaint d'une violation de l'art. 429 al. 1 let. a CPP. Il \
+prétend au paiement de 2'600 fr. pour les « frais de défense encourus pour \
+la procédure cantonale », correspondant à 600 fr. pour les frais d'avocat \
+devant le ministère public et à 2'000 fr. à titre d'indemnité pour la \
+procédure de recours (cf. arrêt cantonal let. A p. 2).
+4.1. L'allocation d'une indemnité pour frais de défense selon l'art. 429 \
+al. 1 let. a CPP n'est pas limitée aux cas de défense obligatoire visés par \
+l'art. 130 CPP. Elle peut être accordée dans les cas où le recours à un \
+avocat apparaît tout simplement raisonnable.
+Par ces motifs, le Tribunal fédéral prononce :
+3.
+Le canton de Genève versera au conseil du recourant une indemnité de \
+3'000 fr. à titre de dépens pour la procédure devant le Tribunal fédéral.
+"""
+
+
+def _twins() -> tuple[StoredDecision, StoredDecision]:
+    atf = atf_143_iv_339()
+    published = StoredDecision(
+        dataclasses.replace(
+            atf.hit,
+            aliases=("6B_478/2016",),
+            # A highlight of the ATF's own text.
+            passages=("Le taux journalier n'est qu'un critère",),
+        ),
+        atf.text,
+    )
+    docket = StoredDecision(
+        dataclasses.replace(
+            atf.hit,
+            source="bundesgericht",
+            record_key="CH_BGer_006_6B-478-2016_2017-06-08",
+            citation="6B_478/2016",
+            passages=(
+                # Published in the ATF too: not repeated.
+                "Le taux journalier n'est qu'un critère qui permet de "
+                "déterminer un ordre de grandeur pour le tort moral.",
+                "correspondant à 600 fr. pour les frais d'avocat devant le "
+                "ministère public et à 2'000 fr. à titre d'indemnité",
+            ),
+        ),
+        DOCKET_TEXT,
+    )
+    return published, docket
+
+
+READING = {
+    "relevance_level": "high",
+    "stance": "favourable",
+    "issues": ["I1"],
+    "holding": "Frais de défense indemnisés dès que l'avocat est raisonnable.",
+    "relevance": "Frais de défense (I1).",
+    "quote": "Elle peut être accordée dans les cas où le recours à un avocat "
+    "apparaît tout simplement raisonnable.",
+    "points": [
+        {
+            "rule": "Le taux journalier n'est qu'un ordre de grandeur.",
+            "quote": "Le taux journalier n'est qu'un critère qui permet de "
+            "déterminer un ordre de grandeur pour le tort moral.",
+        }
+    ],
+    "amounts": [
+        {
+            "amount": 2000,
+            "currency": "CHF",
+            "unit": "total",
+            "basis": "art. 429 al. 1 let. a CPP",
+            "context": "indemnité pour la procédure de recours",
+        }
+    ],
+}
+
+
+def _read_twins(*stored: StoredDecision) -> tuple[ReadDecision, str]:
+    search = Search("fr", "429 CPP frais de défense", None, ("I1",), False)
+    [candidate] = merge_hits([search], [[s.hit for s in stored]])
+    llm = FakeLLM(
+        planning=lambda s, u: plan_response(),
+        reading=lambda s, u: READING,
+        writing=writing_response,
+    )
+    decision = read_one(
+        candidate,
+        question="Q",
+        plan=_plan(),
+        case_law=FakeCaseLaw(list(stored)),
+        llm=llm,
+    )
+    [(_, _, prompt)] = llm.calls
+    return decision, prompt
+
+
+def test_the_reader_reads_the_judgment_an_atf_was_published_from() -> None:
+    published, docket = _twins()
+    decision, prompt = _read_twins(published, docket)
+
+    # The model reads the judgment's passages the ATF does not hold, then
+    # the judgment itself, labelled with its docket.
+    assert "Published from the judgment 6B_478/2016" in prompt
+    assert "[6B_478/2016, 1]\ncorrespondant à 600 fr." in prompt
+    assert "[6B_478/2016, 2]" not in prompt
+    assert "[6B_478/2016, full text]" in prompt
+    # A quote found only in the judgment is pinpointed in it, a quote of
+    # the ATF in the ATF; the judgment's amounts are accepted.
+    assert decision.quote_verified
+    assert decision.pinpoint == "6B_478/2016 consid. 4.1"
+    assert [p.pinpoint for p in decision.points] == ["consid. 3.1"]
+    [amount] = decision.amounts
+    assert (amount.amount, amount.basis) == (2000, "art. 429 al. 1 let. a CPP")
+    # The verifier checks the memo against both versions, ATF first.
+    assert decision.source_text == f"{ATF_TEXT}\n\n{DOCKET_TEXT}"
+    assert decision.candidate.key == ("atf", "ATF_143_IV_339")
+
+    # Without the judgment, its quote and amount cannot be checked.
+    alone, prompt = _read_twins(published)
+    assert "6B_478/2016, " not in prompt
+    assert not alone.quote_verified and alone.amounts == []
+
+
+def test_the_judgment_is_read_within_the_atfs_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    published, docket = _twins()
+    search = Search("fr", "429 CPP frais de défense", None, ("I1",), False)
+    [candidate] = merge_hits([search], [[published.hit, docket.hit]])
+    assert read_budget(candidate) == LEADING_READ_CHARS - TWIN_READ_CHARS
+
+    # A judgment too long for its share: the passage, then the facts (from
+    # their heading) and the end of the judgment, where the costs are.
+    monkeypatch.setattr("lr_research.reading.TWIN_READ_CHARS", 700)
+    excerpts = twin_excerpts(candidate, DOCKET_TEXT, ATF_TEXT)
+    assert [label for label, _ in excerpts] == [
+        "6B_478/2016, 1",
+        "6B_478/2016, facts",
+        "6B_478/2016, end of the judgment (operative part)",
+    ]
+    assert excerpts[1][1].startswith("Faits :\nA.")
+    assert excerpts[2][1].endswith("devant le Tribunal fédéral.")
+    assert sum(len(text) for _, text in excerpts) <= 700
 
 
 def test_decisions_without_aliases_are_never_merged() -> None:

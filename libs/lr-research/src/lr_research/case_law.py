@@ -446,29 +446,58 @@ def _twin_identity(
 def _per_decision(
     hits: list[CaseLawHit],
     identity: Callable[[CaseLawHit], tuple[str, str]],
-) -> list[tuple[tuple[str, str], int, CaseLawHit]]:
-    """One ``(identity, rank, hit)`` per decision of one search's hits.
+) -> list[tuple[tuple[str, str], int, list[CaseLawHit]]]:
+    """One ``(identity, rank, hits)`` per decision of one search's hits.
 
-    Twins keep the better rank of the two and the ATF's own hit.
+    Twins keep the better rank of the two; ``hits`` holds both, the ATF's
+    own hit first.
     """
     ranks = _level_ranks(hits)
-    found: dict[tuple[str, str], tuple[int, CaseLawHit]] = {}
+    found: dict[tuple[str, str], tuple[int, list[CaseLawHit]]] = {}
     for hit in hits:
         key = identity(hit)
         rank = ranks[(hit.source, hit.record_key)]
         known = found.get(key)
         if known is None:
-            found[key] = (rank, hit)
-            continue
-        kept = known[1]
-        if (
-            (kept.source, kept.record_key)
-            != key
-            == (hit.source, hit.record_key)
-        ):
-            kept = hit
-        found[key] = (min(rank, known[0]), kept)
-    return [(key, rank, hit) for key, (rank, hit) in found.items()]
+            found[key] = (rank, [hit])
+        elif (hit.source, hit.record_key) == key:
+            found[key] = (min(rank, known[0]), [hit, *known[1]])
+        else:
+            found[key] = (min(rank, known[0]), [*known[1], hit])
+    return [(key, rank, same) for key, (rank, same) in found.items()]
+
+
+def _add_passages(passages: list[str], hit: CaseLawHit) -> None:
+    """Append ``hit``'s cleaned passages not yet in ``passages``."""
+    for passage in hit.passages:
+        cleaned = clean_passage(passage)
+        if cleaned and cleaned not in passages:
+            passages.append(cleaned)
+
+
+def _merge_twin(
+    candidate: Candidate, hit: CaseLawHit, key: tuple[str, str]
+) -> None:
+    """Record ``hit``, one version of ``candidate``'s judgment.
+
+    The ATF (``key``) replaces its docket found first, which becomes its
+    ``twin``; a docket found after the ATF becomes the twin if it has none.
+    Each version keeps its own passages.
+    """
+    own = (hit.source, hit.record_key)
+    if own == candidate.key:
+        _add_passages(candidate.passages, hit)
+        return
+    if own == key:
+        candidate.twin, candidate.hit = candidate.hit, hit
+        candidate.twin_passages, candidate.passages = candidate.passages, []
+        candidate.leading = is_leading(hit)
+        _add_passages(candidate.passages, hit)
+        return
+    if candidate.twin is None:
+        candidate.twin = hit
+    if own == (candidate.twin.source, candidate.twin.record_key):
+        _add_passages(candidate.twin_passages, hit)
 
 
 def merge_hits(
@@ -501,7 +530,8 @@ def merge_hits(
         Best first; ties keep the order in which decisions were first found.
         An ATF and the docket it was published from (one of its
         ``aliases``) are one candidate under the ATF, with the better rank
-        of the two in each search and the ATF's passages. A forum search's
+        of the two in each search; the docket is its ``twin``, with its own
+        passages. A forum search's
         contribution counts in ``forum_score`` only: the decision's best
         contribution in any search, so a decision found by one forum search
         scores what it would have as the first hit of a keyword search.
@@ -511,28 +541,21 @@ def merge_hits(
     rule_score: dict[tuple[str, str], float] = {}
     forum_found: dict[tuple[str, str], list[float]] = {}
     for search, hits in zip(searches, results, strict=True):
-        for key, rank, hit in _per_decision(hits, identity):
+        for key, rank, same in _per_decision(hits, identity):
             norm = (RANK_K + 1) / (RANK_K + 1 + rank)
             candidate = candidates.get(key)
             if candidate is None:
                 candidate = Candidate(
-                    hit=hit, order=len(candidates), leading=is_leading(hit)
+                    hit=same[0],
+                    order=len(candidates),
+                    leading=is_leading(same[0]),
                 )
                 candidates[key] = candidate
-            elif candidate.key != key and (hit.source, hit.record_key) == key:
-                # The ATF replaces its docket twin found first, and so do
-                # its passages (the reader reads the ATF's text).
-                candidate.hit = hit
-                candidate.leading = is_leading(hit)
-                candidate.passages = []
+            for hit in same:
+                _merge_twin(candidate, hit, key)
             for issue_id in search.issues:
                 if issue_id not in candidate.issues:
                     candidate.issues.append(issue_id)
-            if (hit.source, hit.record_key) == candidate.key:
-                for passage in hit.passages:
-                    cleaned = clean_passage(passage)
-                    if cleaned and cleaned not in candidate.passages:
-                        candidate.passages.append(cleaned)
             if search.query not in candidate.queries:
                 candidate.queries.append(search.query)
             if search.kind == "forum":
