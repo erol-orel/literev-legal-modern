@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from literev.libs.entscheidsuche import _trim_appendix
 from literev.libs.entscheidsuche_text import (
     CONTENT_CAP,
     document_to_text,
@@ -314,7 +315,22 @@ def test_trim_neuchatel_appendix_keeps_the_decision(appendix: str) -> None:
         # A date quoted in the reasons, followed by the decision.
         "Neuchâtel, le 3 mars 2020\n\nArt. 1 Le recourant ..."
         + NEUCHATEL_DECISION * 3,
+        # An operative part after the date and an article.
+        NEUCHATEL_DECISION
+        + "\n\nArt. 429 CPP\n\nPar ces motifs, la Cour\n\n1. Rejette le "
+        "recours.",
+        # The notice of appeal.
+        NEUCHATEL_DECISION
+        + "\n\nArt. 100 LTF\n\nLe présent arrêt peut faire l'objet d'un "
+        "recours en matière pénale au Tribunal fédéral dans les 30 jours.",
     ],
 )
 def test_trim_neuchatel_appendix_never_cuts_the_decision(text: str) -> None:
     assert trim_neuchatel_appendix(text) == text
+
+
+def test_only_the_tribunal_cantonal_appendix_is_cut() -> None:
+    text = NEUCHATEL_DECISION + NEUCHATEL_APPENDIX
+    assert _trim_appendix(text, "NE", "ne_tc") == NEUCHATEL_DECISION
+    # The regional courts' records are not known to carry it.
+    assert _trim_appendix(text, "NE", "ne_tr") == text

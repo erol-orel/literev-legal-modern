@@ -1172,8 +1172,6 @@ def _clean_text(
     return text
 
 
-# Cleaners of what a canton's records append after the decision itself.
-_APPENDIX_TRIMMERS = {"ZH": trim_zurich_digest, "NE": trim_neuchatel_appendix}
 # Provisions every Federal Court judgment cites for the appeal itself and
 # its costs: they say nothing about what a decision is about.
 _BOILERPLATE_PROVISIONS = frozenset(
@@ -1185,14 +1183,18 @@ _MAX_STANDARDS_CHARS = 480
 _ISO_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 
-def _trim_appendix(text: str, canton: str) -> str:
-    """Cut what a canton's records append after the decision.
+def _trim_appendix(text: str, canton: str, collector_name: str) -> str:
+    """Cut what some records append after the decision.
 
-    Zurich's digest of the operative part and the statute articles
-    Neuchâtel appends (see :mod:`literev.libs.entscheidsuche_text`).
+    Zurich's digest of the operative part and the statute articles the
+    Neuchâtel Tribunal cantonal appends, not its other courts' (see
+    :mod:`literev.libs.entscheidsuche_text`).
     """
-    trimmer = _APPENDIX_TRIMMERS.get(canton)
-    return trimmer(text) if trimmer else text
+    if canton == "ZH":
+        return trim_zurich_digest(text)
+    if collector_name == "ne_tc":
+        return trim_neuchatel_appendix(text)
+    return text
 
 
 def _standards(provisions: list[str], text: str) -> str:
@@ -1280,7 +1282,7 @@ def map_hit(
         truncated = needs_full_text(source)
     original = text[:3000]
     text = _trim_appendix(
-        _clean_text(text, case_numbers, court), _canton(source)
+        _clean_text(text, case_numbers, court), _canton(source), collector_name
     )
     if not has_usable_text(text):
         return None

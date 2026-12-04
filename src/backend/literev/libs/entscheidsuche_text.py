@@ -29,9 +29,10 @@ against the live data (November-December 2026):
   2013``, ``\tErwägungen:``, ``\t1. In teilweiser Gutheissung …``) after the
   signatures, cut off mid-sentence; 217 of 300 records carried it.
 * :func:`trim_neuchatel_appendix` — Neuchâtel Tribunal cantonal decisions
-  end, after their place and date (``Neuchâtel, le 29 juin 2021``), with the
-  text of the statute articles applied (``Art. 429 CPP …``); 40 of 50
-  records carried it.
+  (``ne_tc`` only) end, after their place and date (``Neuchâtel, le 29 juin
+  2021``), with the text of the statute articles applied (``Art. 429 CPP
+  …``); 40 of 50 records carried it. A tail holding words of an operative
+  part or of a notice of appeal is never cut.
 
 Everything here is pure; the downloads live in the management command.
 """
@@ -97,6 +98,13 @@ _NEUCHATEL_CLOSING_RE = re.compile(
     r"\d{1,2}(?:er)?[\s\xa0]+\w+[\s\xa0]+\d{4}[ \t\xa0\r]*$"
 )
 _NEUCHATEL_APPENDIX_RE = re.compile(r"[\s\xa0]*Art\.?[\s\xa0]*\d")
+# Words of an operative part or of a notice of appeal: a tail holding one
+# is part of the decision, not an appended statute.
+_DECISION_WORDS_RE = re.compile(
+    r"(?i:par ces motifs|dispositif|voies? de (?:droit|recours)|"
+    r"recours en matière|tribunal fédéral|\bLTF\b)|"
+    r"\b(?:Rejette|Admet|Annule|Confirme|Notifie|Renvoie|Condamne)\b"
+)
 # What is cut is a tail: at most this share of the text.
 _APPENDIX_MAX_SHARE = 0.5
 
@@ -333,8 +341,10 @@ def trim_neuchatel_appendix(text: str) -> str:
 
     The decision ends with its place and date (``Neuchâtel, le 29 juin
     2021``, ``La Chaux-de-Fonds, le …``); the rest is cut only when it
-    starts with an article heading (``Art. 429 CPP``) and is at most half
-    of the text.
+    starts with an article heading (``Art. 429 CPP``), is at most half of
+    the text and holds no word of an operative part or of a notice of
+    appeal (``Par ces motifs``, ``Rejette``, ``voies de droit``,
+    ``recours en matière pénale``, ``LTF``).
     """
     closings = list(_NEUCHATEL_CLOSING_RE.finditer(text))
     if not closings:
@@ -343,5 +353,7 @@ def trim_neuchatel_appendix(text: str) -> str:
     if len(text) - end > len(text) * _APPENDIX_MAX_SHARE:
         return text
     if not _NEUCHATEL_APPENDIX_RE.match(text, end):
+        return text
+    if _DECISION_WORDS_RE.search(text, end):
         return text
     return text[:end].rstrip()

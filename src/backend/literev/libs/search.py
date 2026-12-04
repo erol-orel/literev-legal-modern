@@ -95,7 +95,9 @@ FRESHNESS_CACHE_KEY = "literev:search:source-freshness"
 # The counts change when an import runs: an hour old is fresh enough.
 FRESHNESS_TTL = 3600
 FRESHNESS_FAILURE_TTL = 60
-FRESHNESS_TIMEOUT_S = 5.0
+# It runs while the search page loads; a slow cluster leaves the counts out
+# (for FRESHNESS_FAILURE_TTL) rather than holding the page.
+FRESHNESS_TIMEOUT_S = 1.0
 # Size and latest decision of one index: no hit is fetched, the maximum
 # comes from doc values. Dates in the future (typos upstream) are ignored.
 FRESHNESS_BODY: dict[str, Any] = {
