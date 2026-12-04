@@ -81,6 +81,13 @@ describe("ResearchProgress", () => {
     renderProgress("verifying", 140, "Vérification…");
     expect(screen.getByText("100%")).toBeInTheDocument();
   });
+
+  it("exposes the percentage to assistive technology", () => {
+    renderProgress("reading", 55, "Lecture…");
+    const bar = screen.getByRole("progressbar", { name: "Research progress" });
+    expect(bar).toHaveAttribute("aria-valuenow", "55");
+    expect(bar).toHaveAttribute("data-state", "loading");
+  });
 });
 
 describe("ResearchProgress with an unknown stage", () => {
