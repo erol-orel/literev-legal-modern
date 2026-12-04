@@ -166,9 +166,10 @@ src/
 
 libs/                      Framework-free packages (no Django imports), installed as a uv workspace
   lr-contracts/            Shared dataclasses and protocols
-  lr-query/                Boolean query parsing and ES query construction
-  lr-search/               ES collection, metadata extraction, section index mapping, hybrid query builder,
-                           versioned-index + atomic alias-swap helpers
+  lr-query/                Boolean query parsing and ES query construction; NL → Boolean concept groups
+                           (one term list per language of the selected sources)
+  lr-search/               ES collection, metadata extraction, case-law index mapping (elision analyzer),
+                           section index mapping, hybrid query builder, versioned-index + atomic alias-swap helpers
   lr-preprocessing/        Language-aware preprocessing and n-grams
   lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna
   lr-rag/                  RAG payload, chunking, and cache-key helpers
@@ -484,6 +485,7 @@ makim federal.import            # import court decisions (federal and cantonal) 
 makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX
 makim django.fedlex-status      # list statute versions that expired or expire soon
 makim echr.import               # import ECtHR judgments and decisions (HUDOC)
+makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 ```

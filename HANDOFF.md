@@ -99,11 +99,25 @@ On the server, after the normal deploy:
    earlier imports put Valais decisions in the wrong source. The first
    `--recreate-index` on a source still stored as a concrete index (every index
    imported before this branch) needs `--migrate-concrete-index`; without it the
-   rebuild is refused before anything is fetched.
-6. Behind a reverse proxy, let encoded slashes (`%2F`) through to Django:
+   rebuild is refused before anything is fetched. Each `--recreate-index` also
+   creates the new version with the case-law text analyzer (elision of French
+   and Italian articles, so `autorité` finds « l'autorité »).
+6. Case-law analyzer for the indexes step 5 does not rebuild: run
+   `manage.py reindex_case_law --all --dry-run`, then
+   `manage.py reindex_case_law --all --migrate-concrete-index` (or
+   `makim django.reindex-case-law --all true --migrate-concrete-index true`). It
+   copies each index inside Elasticsearch, so nothing is downloaded again;
+   `--migrate-concrete-index` is needed for the Geneva chambers and `echr`,
+   which are concrete indexes; sources already rebuilt are skipped. It needs
+   disk for a second copy of the index being rebuilt; do not run an import into
+   a source while it is rebuilt. A restore from a snapshot taken before brings
+   the old mapping back: take a new snapshot afterwards. French and Italian hit
+   counts rise (e.g. `autorité AND expulsion` 95 → 347; see
+   [docs/services/elasticsearch.md](docs/services/elasticsearch.md#case-law-text-analyzer)).
+7. Behind a reverse proxy, let encoded slashes (`%2F`) through to Django:
    decision links encode slashes in record keys (nginx `proxy_pass` without a
    URI does; Apache needs `AllowEncodedSlashes`).
-7. Run `scripts/eval_research.py` on the gold set with the production model and
+8. Run `scripts/eval_research.py` on the gold set with the production model and
    keep the scores as the baseline.
 
 ## Decisions for the owner
@@ -188,6 +202,13 @@ On the server, after the normal deploy:
     `RESEARCH_MAX_RUNNING_PER_USER=3` (above the global cap, so only the global
     cap triggers by default). Tune both to real usage, or route research to a
     dedicated queue (`docs/services/celery.md`).
+17. **Wildcards match nothing in project searches**: `licenc*` or `arr?t` in a
+    Boolean query becomes a `multi_match` on the literal text and returns no
+    decision (`licenciement` alone: 29). The generated queries avoid them (the
+    NL → Boolean prompt forbids them and `lr_query.concepts` strips `*` and
+    `?`), but users may still type them. Either support them in
+    `lr_query.parsing` (a `query_string`/`wildcard` clause) or reject them in
+    `/api/project/search/validate/`.
 
 ## Frontend contract (still applies)
 
