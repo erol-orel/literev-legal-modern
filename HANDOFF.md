@@ -106,6 +106,30 @@ On the server, after the normal deploy:
 7. Run `scripts/eval_research.py` on the gold set with the production model and
    keep the scores as the baseline.
 
+## Confidentiality hardening
+
+Client facts typed into the research assistant must not leak to third parties or
+logs (art. 321 CP), and the firm must see who opened what. What is in place
+([docs/legal-research.md](docs/legal-research.md#confidentiality) is the summary
+for users):
+
+- **Sentry** (`src/backend/config/sentry.py`): errors only, no request bodies,
+  cookies, query strings, local variables, log arguments or library exception
+  messages; traces sampled at `SENTRY_TRACES_SAMPLE_RATE` (0.1), no profiling.
+  Research/RAG log lines record ids, sizes, statuses and models only.
+- **Access log**: `ResearchAccessLog` (migration `0029`), written by
+  `record_access()` from `api/research.py`, read-only in the Django admin.
+- **Retention**: `RESEARCH_RETENTION_DAYS` (unset = forever) and
+  `RESEARCH_ACCESS_LOG_RETENTION_DAYS` (730), applied by `purge_research`.
+- **Sign-in**: 8-hour sessions (`SESSION_COOKIE_AGE`), optional TOTP 2FA with
+  recovery codes at `/accounts/2fa/` (account menu), admin login through
+  allauth, DRF session auth only.
+
+To deploy: install the new extra (`django-allauth[mfa]`, which pulls `qrcode`
+and `fido2`), `migrate` (our `0029` plus allauth's `mfa` tables), and add a
+daily cron line running `manage.py purge_research` (or
+`makim django.purge-research`) once the firm has chosen its retention periods.
+
 ## Decisions for the owner
 
 1. **HUDOC licence.** Reproduction is free for private, information and
@@ -188,6 +212,22 @@ On the server, after the normal deploy:
     `RESEARCH_MAX_RUNNING_PER_USER=3` (above the global cap, so only the global
     cap triggers by default). Tune both to real usage, or route research to a
     dedicated queue (`docs/services/celery.md`).
+17. **Retention and provider terms need the firm's decision**: how long to keep
+    research (`RESEARCH_RETENTION_DAYS`, unset today) and access logs (two years
+    by default; counsel should confirm against art. 4 para. 5 OPDo), and whether
+    the OpenAI agreement (retention, zero data retention, region) allows client
+    facts. Database backups keep purged research until they rotate out.
+18. **2FA is optional.** Forcing it needs a small middleware that sends
+    signed-in users without an authenticator to `/accounts/2fa/` (allauth has no
+    setting for it), switched on by a new env flag such as `MFA_REQUIRED`.
+19. **The default cache is per-process (`LocMemCache`)**, so allauth's login
+    rate limits and its "TOTP code already used" marker hold per gunicorn
+    worker, not globally. A Redis default cache would make them global.
+20. **Admin staff can read research questions** (`LegalResearch` is registered
+    in the admin). Unregister it or restrict it to superusers if the firm wants
+    questions visible to their author only.
+21. **The project workflow has no access log or retention**: RAG questions on
+    projects are typed by lawyers too, and `ProjectRAG` rows are kept forever.
 
 ## Frontend contract (still applies)
 

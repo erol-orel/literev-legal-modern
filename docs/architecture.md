@@ -208,9 +208,14 @@ Lawyer's question
   -> lr_research resolves statutes and searches case law (statute / case-law ports)
   -> lr_research reads the best decisions, writes the memo, verifies every citation
   -> Django app adapts the ports, runs the Celery task, stores and serves the memo
+  -> every create / view / export / delete is recorded in ResearchAccessLog
+  -> purge_research (cron) deletes research and access logs past retention
 ```
 
 See [legal-research.md](legal-research.md) and `libs/lr-research/README.md`.
+What leaves the server (the LLM provider, an optional reranker) and what never
+does (Sentry, logs) is listed in
+[legal-research.md](legal-research.md#confidentiality).
 
 ## Testing and CI
 

@@ -162,9 +162,50 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_MAX_RUNNING_PER_USER`        | `3`                    | pending or running research jobs per user; `POST /api/project/research/` answers 429 above it                       |
 | `RESEARCH_MAX_RUNNING_GLOBAL`          | `2`                    | pending or running research jobs across all users (429 above it); keep it below `CELERY_WORKER_CONCURRENCY`         |
 | `RESEARCH_TIME_LIMIT_S`                | `1800`                 | wall-clock limit of one job, in seconds, enforced by the job at each progress report (any Celery pool)              |
+| `RESEARCH_RETENTION_DAYS`              | unset (keep forever)   | research older than this many days (follow-ups included) are deleted by `manage.py purge_research`                  |
+| `RESEARCH_ACCESS_LOG_RETENTION_DAYS`   | `730`                  | research access-log entries older than this are deleted by `purge_research`; `0` keeps them forever                 |
 
 The statute index name, `FEDLEX_INDEX` (default `fedlex_articles`), is read by
 the research job too.
+
+The access-log horizon is separate from the research retention on purpose: the
+log shows who opened a research, so it outlives the research it refers to (a
+deletion is itself logged). Two years covers the one-year minimum that art. 4
+para. 5 OPDo sets where logging is required; have counsel confirm the period
+for the firm. Nothing is deleted until `purge_research` runs (see
+[django.md](django.md#research-retention)).
+
+### Sign-in, Sessions and Error Reporting
+
+| Variable                      | Default             | Description                                                                                                         |
+| ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | session lifetime in seconds after sign-in; without "Remember me" the session also ends when the browser closes      |
+| `SENTRY_DSN`                  | empty (Sentry off)  | Sentry project DSN, read by `config.settings.prod` only                                                             |
+| `SENTRY_TRACES_SAMPLE_RATE`   | `0.1`               | share of requests and tasks traced (0 to 1; empty or invalid uses the default)                                      |
+| `SENTRY_PROFILES_SAMPLE_RATE` | `0`                 | share of traced transactions profiled (0 to 1)                                                                      |
+
+Production sets `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE`; every settings
+module sets `SESSION_COOKIE_HTTPONLY`.
+
+Two-factor authentication is django-allauth's MFA app (`allauth.mfa`, TOTP plus
+recovery codes) at `/accounts/2fa/`, linked from the account menu. It is
+optional per user. Nothing forces it yet: allauth has no setting for that, so
+enforcing it would take a small middleware that sends signed-in users without
+an authenticator to `/accounts/2fa/` (see HANDOFF.md). The Django admin signs
+in through the allauth login (`secure_admin_login`), so it asks for the second
+factor too, and the REST API accepts session authentication only (HTTP Basic,
+DRF's other default, would skip the second factor).
+
+Sentry gets errors only (unhandled exceptions and log records at ERROR); INFO
+and WARNING records become breadcrumbs. `config/sentry.py` sends no request
+bodies, cookies, query strings, local variables or log arguments: log events
+and breadcrumbs keep the format string, not the values. Keep log format strings
+free of client data for the same reason.
+
+Vendor usage telemetry is off: the settings set `RAGAS_DO_NOT_TRACK=true` and
+`ANONYMIZED_TELEMETRY=False` (Chroma) unless the environment sets them. Do not
+set `LANGSMITH_TRACING` / `LANGCHAIN_TRACING_V2`: they send prompts to
+LangSmith.
 
 ### Performance and Clustering
 
