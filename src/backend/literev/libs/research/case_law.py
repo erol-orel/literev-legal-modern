@@ -37,6 +37,7 @@ Four properties matter for the engine:
 from __future__ import annotations
 
 import dataclasses
+import functools
 import html
 import logging
 import re
@@ -526,12 +527,17 @@ def _document_text(document: dict[str, Any]) -> str:
     return html.unescape(strip_tags(markup)).strip() if markup else ""
 
 
-def decision_sections(text: str) -> dict[str, list[int]] | None:
+# split_decision takes up to ~0.3 s on the longest decisions (1.7M
+# characters); a decision viewed again is not split again.
+_split_cached = functools.lru_cache(maxsize=16)(split_decision)
+
+
+def decision_sections(text: str | None) -> dict[str, list[int]] | None:
     """Return the ``sections`` of the decision object.
 
     Parameters
     ----------
-    text : str
+    text : str or None
         The decision's full text, as served in ``text``.
 
     Returns
@@ -539,21 +545,15 @@ def decision_sections(text: str) -> dict[str, list[int]] | None:
     dict[str, list[int]] or None
         ``{"facts": [start, end], "reasoning": [...], "operative": [...]}``
         with only the parts :func:`lr_legal.split_decision` found, or
-        ``None`` when it finds none. The offsets are JavaScript string
-        indexes (UTF-16 code units), which differ from Python's after a
-        character outside the Basic Multilingual Plane (an emoji quoted
-        from a message).
+        ``None`` when there is no text or no part is found. The offsets
+        count Unicode code points (Python string indexes); a JavaScript
+        client converts them where the text holds characters outside the
+        Basic Multilingual Plane, which take two UTF-16 code units.
     """
-    parts = split_decision(text)
-    if parts is None:
+    if not text:
         return None
-    sections = parts.as_dict()
-    if max(text) <= "￿":
-        return sections
-    return {
-        name: [len(text[:offset].encode("utf-16-le")) // 2 for offset in span]
-        for name, span in sections.items()
-    }
+    parts = _split_cached(text)
+    return parts.as_dict() if parts is not None else None
 
 
 def fetch_decision(

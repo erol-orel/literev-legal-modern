@@ -683,20 +683,20 @@ class TestDocumentLookup:
             "La Greffière"
         )
 
-    def test_sections_are_utf16_offsets(self) -> None:
-        # An emoji is one Python character but two JavaScript code units.
+    def test_sections_are_code_point_offsets(self) -> None:
+        # An emoji is one code point (two UTF-16 code units in JavaScript).
         text = SECTIONED_TEXT.replace("« écrit »", "« \U0001f600 »")
-        python = case_law.split_decision(text)
-        assert python is not None and python.reasoning is not None
+        assert "\U0001f600" in text
 
         sections = case_law.decision_sections(text)
 
         assert sections is not None
-        assert sections["facts"][0] == python.as_dict()["facts"][0]
-        assert sections["reasoning"][0] == python.reasoning[0] + 1
-        assert sections["operative"][1] == python.as_dict()["operative"][1] + 1
+        assert text[sections["reasoning"][0] :].startswith("EN DROIT")
+        assert text[sections["operative"][0] :].startswith("PAR CES MOTIFS")
+        assert text[sections["operative"][1] :].startswith("La Greffière")
 
     def test_text_without_headings_has_no_sections(self) -> None:
+        assert case_law.decision_sections(None) is None
         assert case_law.decision_sections("") is None
         assert case_law.decision_sections("Le recours est rejeté.") is None
 
