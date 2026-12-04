@@ -200,12 +200,14 @@ On the server, after the normal deploy:
     cap triggers by default). Tune both to real usage, or route research to a
     dedicated queue (`docs/services/celery.md`).
 17. **Research feedback into the gold set**: `export_research_feedback` writes
-    the lawyers' ratings, comments and "not relevant" flags as JSON lines (no
-    user data); turning them into `scripts/research_gold_set.json` entries is a
-    manual review step. Decide whether the UI or the privacy notice should say
-    how feedback is used. The decision `stance` shown on cards is the model's
-    reading ("Appréciation de l'assistant"); check on real memos that lawyers
-    read it as such.
+    the lawyers' ratings, comments and "not relevant" flags as JSON lines; they
+    name no account but copy the question and the comment verbatim (client
+    facts), so the export is confidential. Turning them into
+    `scripts/research_gold_set.json` entries is a manual review step. The
+    feedback panel says that comments are read by the LiteRev team to improve
+    the assistant; decide whether the privacy notice should say so too. The
+    decision `stance` shown on cards is the model's reading ("Appréciation de
+    l'assistant"); check on real memos that lawyers read it as such.
 
 ## Frontend contract (still applies)
 

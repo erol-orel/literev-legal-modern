@@ -79,7 +79,7 @@ into Django by:
 | Method | Path                                                 | Behaviour                                                                                                                       |
 | ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | POST   | `/api/project/research/`                             | `201` with the research object (`pending`) and queues the job; `400` on validation errors; `429` above the per-user limit       |
-| GET    | `/api/project/research/`                             | a page (`?page=`, `?page_size=` ≤ 100, `?q=`) of the user's research summaries, newest first, with `active` for polling        |
+| GET    | `/api/project/research/`                             | a page (`?before=<id>`, `?page_size=` ≤ 100, `?q=`) of the user's research summaries, newest first, with `next` and `active`; `400` on bad parameters |
 | GET    | `/api/project/research/<id>/`                        | the research object (`preview` only while running)                                                                              |
 | DELETE | `/api/project/research/<id>/`                        | `204`; a running job stops at its next progress update                                                                          |
 | POST   | `/api/project/research/<id>/rerun/`                  | `201` with a new research (same question, options and parent); `409` while the original is active; `429` like creation         |
@@ -159,9 +159,10 @@ serves one article from that index. See [statutes.md](../statutes.md).
 
 `export_research_feedback` writes the lawyers' feedback on research memos as
 JSON lines (question, memo provisions and decisions with the ones flagged as
-not relevant, rating, comment; no user data) to standard output or
-`--output`, optionally `--since YYYY-MM-DD`, for reviewers growing
-`scripts/research_gold_set.json`.
+not relevant, rating, comment) to standard output or `--output`, optionally
+`--since YYYY-MM-DD`, for reviewers growing `scripts/research_gold_set.json`.
+No account is named, but the question and the comment are copied verbatim and
+may hold client facts: treat the export as confidential.
 
 `import_echr` (`makim echr.import`) imports European Court of Human Rights
 judgments, decisions and Commission reports from HUDOC into the `echr` index;

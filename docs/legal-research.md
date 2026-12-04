@@ -145,21 +145,30 @@ citation chaining adds decisions, and as each decision's reading completes. No
 LLM call is added and the memo's text is never streamed: the writer's output is
 only shown once the verifier has checked it.
 
-Only checked material appears: a decision's `quote`, `points`, `amounts` and
-`cited` are the ones the reading stage verified against the decision's text,
-exactly as they will appear in the memo; a decision the reader judged
-irrelevant disappears from the preview, as it will from the memo. The preview
-is provisional: statutes found by keyword search may be dropped from the memo
-if it never cites them, and decision ids (`S1`…) are only assigned when the
-memo is written.
+What the preview shows of a decision has gone through the memo's checks:
+its `quote`, `points[].quote`, `pinpoint`, `amounts` and `cited` are the ones
+the reading stage verified against the decision's text, and what the reader
+wrote about it (`holding`, `relevance`, `points[].rule`) goes through the
+verifier's own checks before it is published
+(`verifying.check_reader_fields`): citation markers and links removed;
+sentences citing a decision or an article that is neither in the decision's
+own text nor among the provisions found removed; sentences with a quotation
+not found in the decision removed; sums of money and day counts grounded
+neither in the question, the provisions nor the decision marked "(montant non
+vérifié)" like in the memo. These checks see only that decision and the
+provisions, so the preview can remove or mark more than the memo, never less.
+A judgment read under two citations (its ATF reference and its docket) is
+shown once, as in the memo, and a decision the reader judged irrelevant
+disappears. Of the planner's analysis, which no source checks, only the
+research plan is shown: the `issues` (id and question) and the
+`missing_facts`. The preview is provisional: statutes found by keyword search
+may be dropped from the memo if it never cites them, and decision ids (`S1`…)
+are only assigned when the memo is written.
 
 ```json
 {
   "language": "fr",
-  "title": "Indemnisation pour 4,5 mois de détention provisoire",
-  "facts": "Facts as understood from the question.",
   "missing_facts": ["Fact the lawyer must establish"],
-  "scenarios": [{ "id": "A", "condition": "Acquittement ou classement" }],
   "issues": [{ "id": "I1", "question": "Droit à une indemnité" }],
   "statutes": [
     {
@@ -208,7 +217,7 @@ its creator can read or delete it.
 | Method | Path                                                 | Body / query                                                                | Response                                         |
 | ------ | ---------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ |
 | POST   | `/api/project/research/`                             | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int}` | `201` research object (status `pending`)         |
-| GET    | `/api/project/research/`                             | `?page=1&page_size=20&q=text`                                               | page of research summaries, newest first         |
+| GET    | `/api/project/research/`                             | `?before=<id>&page_size=20&q=text`                                          | page of research summaries, newest first         |
 | GET    | `/api/project/research/<id>/`                        | —                                                                           | research object                                  |
 | DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                            |
 | POST   | `/api/project/research/<id>/rerun/`                  | —                                                                           | `201` new research object (status `pending`)     |
@@ -225,17 +234,22 @@ question and memo summary as context.
 parent as a completed or failed one (to update a memo with the latest case
 law, or to retry a failure); the original stays as it is.
 
-The list is paginated: `page` (from 1) and `page_size` (default 20, at most
-100); `q` keeps the research whose title or question contains the text,
-ignoring case and accents. `active` counts the user's pending and running
-research across all pages, so a client polls the list only while it is not
-zero:
+The list comes in pages, newest first (by id, which grows with creation):
+`page_size` (default 20, at most 100) summaries with an id below `before`
+(none for the first page). `next` is the `before` of the next page, `null` on
+the last, so research created or deleted meanwhile never repeats or skips a
+row. `count` counts the research the filter keeps. `q` keeps the research
+whose title or question contains the text, ignoring case, diacritics (any
+letter that decomposes to the same base letter: `dvorak` finds « Dvořák ») and
+the apostrophe used (`'`, `’`); control characters in it are ignored. `active`
+counts the user's pending and running research whatever the filter, so a
+client polls only while it is not zero (the first page is enough: a research
+that runs is among the newest):
 
 ```json
 {
   "count": 42,
-  "next": "https://…/api/project/research/?page=2",
-  "previous": null,
+  "next": 1187,
   "active": 1,
   "results": [
     /* research summaries */
@@ -247,11 +261,13 @@ Validation and status codes:
 
 - `400` for invalid input: the question must be 10–2,000 characters; `sources`
   must be registered source keys; `languages` must be among `fr`, `de`, `it`;
-  `parent` must be one of the user's own completed research.
+  `parent` must be one of the user's own completed research. For the list,
+  `before` and `page_size` must be positive integers (`page_size` at most 100)
+  and `q` must not contain a NUL character.
 - `400` for invalid feedback: `rating` must be `1`, `-1` or `null`, `comment`
   at most 2,000 characters, `not_relevant` ids of the memo's `case_law`.
 - `404` for another user's research, an unknown source or a missing decision or
-  article, and for a page past the last one.
+  article.
 - `409` for `report.docx` and `feedback` before the research is completed, and
   for `rerun` while it is still pending or running.
 - `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
@@ -577,16 +593,18 @@ are cited as they are; quotes stay in their original language.
   only while one is pending or running).
 - `/research/:id` — while running: the stages above with the elapsed time and
   the percentage in the browser tab title, and under them the preview as it
-  grows (issues, facts to establish, scenarios, provisions with their Fedlex
-  links, decisions with their verified holding and quote). Then the memo in the
+  grows: the research plan (issues and facts to establish, marked as not
+  checked against the sources), the provisions with their Fedlex links and the
+  decisions as each is read (holding checked like the memo's, verified quote).
+  Then the memo in the
   order a lawyer reads it on a Monday morning: bottom line (short answer,
   chances, next action and its deadline), scenarios, missing facts, the
   calculation (amounts and comparables), the analysis by issue, arguments for
   and against, procedure, court preparation (pleading outline, evidence, client
   questions, checklist), draft outline, legal bases and case law (an overview
   table of the decisions — citation, court, date, assessment, issues — then the
-  decisions grouped by level, with badges for the assessment, leading decisions
-  and former law), risks and gaps, then verification and the search trace
+  decisions grouped by level, with badges for the assessment — stance,
+  relevance, leading decision, former law), risks and gaps, then verification and the search trace
   collapsed. Each `[L…]`/`[S…]` marker links to its item and, on hover or
   keyboard focus, previews the holding and verified quote (or the article
   text) with a link to the passage; decisions open in the decision viewer at

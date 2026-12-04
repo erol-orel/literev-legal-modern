@@ -122,7 +122,7 @@ redirect land on it. It follows the same three states.
 | Route                       | Page                             | Shows                                                                                                                                                                                                        |
 | --------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `/research/`                | `pages/research-page.tsx`        | The composer (question box, Ctrl/⌘ + Enter, example questions, language and source filters grouped by court level) and the previous research with status, relative date and delete, paginated and filtered on the server, polled only while one is running. |
-| `/research/<id>/`           | `pages/research-detail-page.tsx` | While running, a six-step stepper (planning → verifying) with the elapsed time and the percentage in the tab title, then what the engine has checked so far (issues, provisions, decisions with their verified holding and passage), polled every ~2 s; when done, the memo with "Update" (a new run of the same question) and feedback; when failed, the error with retry and "edit the question". |
+| `/research/<id>/`           | `pages/research-detail-page.tsx` | While running, a six-step stepper (planning → verifying) with the elapsed time and the percentage in the tab title, then what it has found so far, polled every ~2 s: the research plan (issues and facts to establish, labelled as not checked against the sources), the provisions found and each decision once read, its holding checked like the memo's (citations, quotes, amounts) with the relevance badge and verified passage; when done, the memo with "Update" (a new run of the same question) and feedback; when failed, the error with retry and "edit the question". |
 | `/decision/<source>/<key>/` | `pages/decision-page.tsx`        | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, and an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it). |
 
 The memo (`components/research/memo-view.tsx`) reads in the order a lawyer works
@@ -138,7 +138,8 @@ evidence, client questions, a checklist to tick), the draft outline (numbered,
 one-click copy), legal bases (article text collapsible, Fedlex link), case law
 grouped federal / cantonal / international after an overview table (holding,
 relevance, pinpoint, the assistant's assessment as badges — favourable or
-adverse, leading case, former law, the issues it addresses —, the rules each
+adverse, high/medium/low relevance, leading case, former law, the issues it
+addresses —, the rules each
 decision states, quotes marked verified or not with each verified point quote
 opening the viewer at its passage, the leading decisions it cites as plain
 text, amounts, open in the decision viewer, "not relevant" feedback), risks and
