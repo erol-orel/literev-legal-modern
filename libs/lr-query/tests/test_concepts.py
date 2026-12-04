@@ -54,7 +54,8 @@ TRILINGUAL_REPLY = json.dumps(
 
 
 def _query(reply: str, languages: tuple[str, ...]) -> str:
-    return build_boolean_query(parse_concepts(reply, languages), languages)
+    concepts = parse_concepts(reply, languages)
+    return build_boolean_query(concepts, languages).query
 
 
 class TestLanguages:
@@ -140,6 +141,15 @@ class TestParseConcepts:
         reply = json.dumps(json.loads(TRILINGUAL_REPLY)["concepts"])
         assert len(parse_concepts(reply, ("de",))) == 3
 
+    def test_accepts_a_bare_list_of_one_concept_in_prose(self) -> None:
+        reply = 'Voici : [{"concept": "divorce", "fr": ["divorce"]}] Voilà.'
+        (concept,) = parse_concepts(reply, ("fr",))
+        assert concept.terms == {"fr": ("divorce",)}
+
+    def test_deeply_nested_reply_is_not_json(self) -> None:
+        with pytest.raises(ConceptQueryError, match="not valid JSON"):
+            parse_concepts("[" * 100_000 + "]" * 100_000, ("fr",))
+
     def test_cleans_and_deduplicates_terms(self) -> None:
         reply = json.dumps(
             {
@@ -149,7 +159,6 @@ class TestParseConcepts:
                         "fr": [
                             '"détention provisoire"',
                             "Détention  provisoire",
-                            "détent*",
                             "(prison OR geôle)",
                             "l\u2019autorité",
                             "x",
@@ -166,11 +175,48 @@ class TestParseConcepts:
         assert concept.label == "détention"
         assert concept.terms["fr"] == (
             "détention provisoire",
-            "détent",
-            "prison OR geôle",
+            "prison",
+            "geôle",
             "l'autorité",
         )
         assert concept.terms["de"] == ("Untersuchungshaft",)
+
+    def test_wildcard_terms_are_dropped(self) -> None:
+        # The search has no wildcards: « licenc* » would find nothing.
+        reply = json.dumps(
+            {"concepts": [{"concept": "a", "fr": ["licenc*", "licenciement"]}]}
+        )
+        (concept,) = parse_concepts(reply, ("fr",))
+        assert concept.terms["fr"] == ("licenciement",)
+
+    def test_concept_of_wildcards_only_is_dropped(self) -> None:
+        reply = json.dumps(
+            {
+                "concepts": [
+                    {"concept": "a", "fr": ["détent*", "arr?t"]},
+                    {"concept": "b", "fr": ["divorce"]},
+                ]
+            }
+        )
+        assert [c.label for c in parse_concepts(reply, ("fr",))] == ["b"]
+
+    @pytest.mark.parametrize(
+        ("term", "expected"),
+        [
+            ("divorce, séparation", ("divorce", "séparation")),
+            ("divorce; séparation", ("divorce", "séparation")),
+            ("prison or geôle", ("prison", "geôle")),
+            ("vol AND brigandage", ("vol", "brigandage")),
+            ("indemnité de 1,5 mois", ("indemnité de 1,5 mois",)),
+            ("art. 8 al. 1 CEDH", ("art. 8 al. 1 CEDH",)),
+        ],
+    )
+    def test_several_terms_in_one_are_split(
+        self, term: str, expected: tuple[str, ...]
+    ) -> None:
+        reply = json.dumps({"concepts": [{"concept": "a", "fr": [term]}]})
+        (concept,) = parse_concepts(reply, ("fr",))
+        assert concept.terms["fr"] == expected
 
     def test_drops_concepts_without_requested_terms(self) -> None:
         reply = json.dumps(
@@ -272,7 +318,7 @@ class TestBuildBooleanQuery:
             Concept("divorce", {"fr": ("divorce",)}),
             Concept("art. 337 CO", {"fr": ("337 CO",), "it": ("337 CO",)}),
         ]
-        assert build_boolean_query(concepts, ("fr", "it")) == (
+        assert build_boolean_query(concepts, ("fr", "it")).query == (
             'divorce AND "337 CO"'
         )
 
@@ -282,9 +328,11 @@ class TestBuildBooleanQuery:
             Concept("b", {"fr": ("dolo",), "it": ("dol",)}),
             Concept("c", {"fr": ("faute",)}),
         ]
-        assert build_boolean_query(concepts, ("fr", "it")) == (
-            "(dol OR dolo) AND faute"
-        )
+        result = build_boolean_query(concepts, ("fr", "it"))
+        assert result.query == "(dol OR dolo) AND faute"
+        # The duplicate group is not listed among the concepts used.
+        assert [c.label for c in result.concepts] == ["a", "c"]
+        assert result.languages == ("fr", "it")
 
     def test_caps_concepts_and_terms(self) -> None:
         concepts = [
@@ -294,7 +342,9 @@ class TestBuildBooleanQuery:
             )
             for i in range(MAX_CONCEPTS + 2)
         ]
-        query = build_boolean_query(concepts, ("fr",))
+        result = build_boolean_query(concepts, ("fr",))
+        query = result.query
+        assert len(result.concepts) == MAX_CONCEPTS
         assert query.count(" AND ") == MAX_CONCEPTS - 1
         assert query.split(" AND ")[0].count(" OR ") == (
             MAX_TERMS_PER_LANGUAGE - 1

@@ -99,9 +99,4 @@ def convert_nl_to_boolean(
             "Failed to convert natural language to boolean query."
         ) from error
 
-    concepts = parse_concepts(reply, codes)
-    return BooleanQuery(
-        query=build_boolean_query(concepts, codes),
-        concepts=tuple(concepts),
-        languages=codes,
-    )
+    return build_boolean_query(parse_concepts(reply, codes), codes)

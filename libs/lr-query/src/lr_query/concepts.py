@@ -58,9 +58,17 @@ _LANGUAGE_NAMES: dict[str, tuple[str, str]] = {
     "it": ("en italien", "l'italien"),
 }
 _OPERATORS = frozenset({"AND", "OR", "NOT"})
-# Characters that are query syntax (quotes, grouping, wildcards, boosts) or
-# that the search silently drops ("+"); they never belong in a term.
-_SYNTAX = re.compile(r"[\"«»“”„‟()\[\]{}*?~^\\+!<>=|&]")
+# Characters that are query syntax (quotes, grouping, boosts) or that the
+# search silently drops ("+"); they never belong in a term.
+_SYNTAX = re.compile(r"[\"«»“”„‟()\[\]{}~^\\+!<>=|&]")
+# The search has no wildcards: « détent* » would look for the word
+# « détent », which no decision contains, so such a term is dropped.
+_WILDCARD = re.compile(r"[*?]")
+# What separates several terms written as one: « divorce, séparation »,
+# « prison OR geôle ». A comma inside a number (« 1,5 ») is kept.
+_TERM_SEPARATOR = re.compile(
+    r"[,;](?=\s|$)|\s(?:AND|OR|NOT)\s", flags=re.IGNORECASE
+)
 _SPACES = re.compile(r"\s+")
 # A single word of letters and digits needs no quotes.
 _PLAIN_WORD = re.compile(r"[^\W_]+")
@@ -98,7 +106,8 @@ class BooleanQuery:
     query
         The boolean query, valid for :func:`lr_query.process_search_query`.
     concepts
-        The concepts it was built from.
+        The concepts it was built from (those left out by
+        :func:`build_boolean_query` are not listed).
     languages
         The languages its terms are in.
     """
@@ -367,7 +376,12 @@ def concept_prompt(languages: Iterable[str]) -> str:
 
 
 def _clean_term(value: str) -> str:
-    """A term without query syntax, typographic apostrophes or extra spaces."""
+    """A term without query syntax, typographic apostrophes or extra spaces.
+
+    ``""`` when nothing usable is left, or when the term has a wildcard.
+    """
+    if _WILDCARD.search(value):
+        return ""
     term = _SYNTAX.sub(" ", value.replace("\u2019", "'"))
     term = _SPACES.sub(" ", term).strip(" ,;:-'")
     if len(term) > MAX_TERM_CHARS or len(term) < 2:
@@ -384,26 +398,39 @@ def _terms(value: Any) -> list[str]:
     for item in values:
         if not isinstance(item, str):
             continue
-        term = _clean_term(item)
-        if term and term.casefold() not in seen:
-            seen.add(term.casefold())
-            terms.append(term)
+        for part in _TERM_SEPARATOR.split(item):
+            term = _clean_term(part)
+            if term and term.casefold() not in seen:
+                seen.add(term.casefold())
+                terms.append(term)
     return terms
 
 
-def _load_json(reply: str) -> Any:
+def _concept_items(reply: str) -> list[Any]:
+    """The list of concepts in a reply: ``{"concepts": [...]}`` or ``[...]``.
+
+    The reply may be fenced or surrounded by text; the whole text, then
+    its outermost ``{...}`` and ``[...]`` are tried in turn.
+    """
     text = _FENCE.sub("", reply.strip())
     candidates = [text]
     for opening, closing in (("{", "}"), ("[", "]")):
         start, end = text.find(opening), text.rfind(closing)
         if 0 <= start < end:
             candidates.append(text[start : end + 1])
+    is_json = False
     for candidate in candidates:
         try:
-            return json.loads(candidate)
-        except json.JSONDecodeError:
+            data = json.loads(candidate)
+        except (json.JSONDecodeError, RecursionError):
             continue
-    raise ConceptQueryError("The model's reply is not valid JSON.")
+        is_json = True
+        items = data.get("concepts") if isinstance(data, dict) else data
+        if isinstance(items, list):
+            return items
+    if not is_json:
+        raise ConceptQueryError("The model's reply is not valid JSON.")
+    raise ConceptQueryError("The model's reply has no list of concepts.")
 
 
 def parse_concepts(reply: str, languages: Iterable[str]) -> list[Concept]:
@@ -434,12 +461,8 @@ def parse_concepts(reply: str, languages: Iterable[str]) -> list[Concept]:
         has a term in ``languages``.
     """
     codes = normalize_languages(languages)
-    data = _load_json(reply)
-    items = data.get("concepts") if isinstance(data, dict) else data
-    if not isinstance(items, list):
-        raise ConceptQueryError("The model's reply has no list of concepts.")
     concepts: list[Concept] = []
-    for item in items:
+    for item in _concept_items(reply):
         if not isinstance(item, dict):
             continue
         terms = {
@@ -488,7 +511,7 @@ def format_term(term: str) -> str:
 
 def build_boolean_query(
     concepts: Sequence[Concept], languages: Iterable[str]
-) -> str:
+) -> BooleanQuery:
     """Build the boolean query of ``concepts``.
 
     Concepts are joined by ``AND`` (at most :data:`MAX_CONCEPTS`, in their
@@ -506,8 +529,9 @@ def build_boolean_query(
 
     Returns
     -------
-    str
-        The query, e.g. ``(a OR "b c") AND d``.
+    BooleanQuery
+        The query, e.g. ``(a OR "b c") AND d``, with the concepts it kept
+        and its languages.
 
     Raises
     ------
@@ -517,6 +541,7 @@ def build_boolean_query(
     """
     codes = normalize_languages(languages)
     groups: list[str] = []
+    kept: list[Concept] = []
     seen_groups: set[frozenset[str]] = set()
     for concept in concepts:
         if len(groups) == MAX_CONCEPTS:
@@ -531,6 +556,7 @@ def build_boolean_query(
         if not subjects or frozenset(seen) in seen_groups:
             continue
         seen_groups.add(frozenset(seen))
+        kept.append(concept)
         groups.append(
             subjects[0]
             if len(subjects) == 1
@@ -544,4 +570,4 @@ def build_boolean_query(
     valid, error = validate_expression(tokenize_expression(query))
     if not valid:
         raise ConceptQueryError(f"The generated query is invalid: {error}")
-    return query
+    return BooleanQuery(query=query, concepts=tuple(kept), languages=codes)
