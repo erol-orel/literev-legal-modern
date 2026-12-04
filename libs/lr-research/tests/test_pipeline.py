@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import pickle
 import re
 
@@ -11,6 +12,7 @@ import pytest
 
 from research_fixtures import (
     QUESTION,
+    READINGS,
     FakeCaseLaw,
     FakeLLM,
     FakeStatutes,
@@ -342,7 +344,10 @@ def test_snapshots_grow_with_the_run_and_hold_only_checked_material(
     first = snapshots[0]
     assert first["language"] == "fr"
     assert [issue["id"] for issue in first["issues"]] == ["I1", "I2", "I3"]
-    assert first["missing_facts"] and first["scenarios"]
+    assert first["missing_facts"]
+    # The planner's prose is not checked against any source: only the issues
+    # and the facts missing are shown, as the research plan.
+    assert not {"title", "facts", "scenarios"} & set(first)
     assert "statutes" not in first and "decisions" not in first
     with_statutes = next(s for s in snapshots if "statutes" in s)
     assert "decisions" not in with_statutes
@@ -381,6 +386,56 @@ def test_snapshots_grow_with_the_run_and_hold_only_checked_material(
     # The reader's unverified quote is never shown.
     assert last["CREP 2099/9001"]["quote"] == ""
     assert last["CREP 2099/9001"]["quote_verified"] is False
+
+
+def test_the_preview_checks_what_the_reader_wrote_like_the_memo(
+    corpus, statutes
+) -> None:
+    readings = copy.deepcopy(READINGS)
+    docket = readings["6B_9002/2099"]
+    docket["holding"] = (
+        "Genugtuung de Fr. 200.-- par jour. "
+        "Selon l'ATF 199 IV 999, l'indemnité est due d'office. "
+        "Le tribunal a dit « une phrase entièrement inventée par le modèle "
+        "de langue » sans réserve. "
+        "Le montant total alloué était de CHF 77'777."
+    )
+    docket["relevance"] = "Voir [S9] et [lien](http://evil.example) (I1)."
+    atf = readings["ATF 143 IV 339"]
+    atf["points"][0]["rule"] = (
+        "Le taux journalier n'est qu'un ordre de grandeur. "
+        "L'ATF 199 IV 999 l'a confirmé pour toute détention."
+    )
+
+    def reader(system: str, user: str) -> dict[str, Any]:
+        for citation, reply in readings.items():
+            if f"Citation: {citation}" in user:
+                return reply
+        raise AssertionError("unexpected decision")
+
+    llm = FakeLLM(
+        planning=lambda s, u: plan_response(),
+        reading=reader,
+        writing=writing_response,
+    )
+    memo, snapshots = _snapshots(llm, corpus, statutes)
+
+    for snapshot in snapshots:
+        shown = str(snapshot)
+        assert "199 IV 999" not in shown
+        assert "entièrement inventée" not in shown
+        assert "[S9]" not in shown
+        assert "evil.example" not in shown
+    last = {d["citation"]: d for d in snapshots[-1]["decisions"]}
+    assert last["6B_9002/2099"]["holding"] == (
+        "Genugtuung de Fr. 200.-- par jour. Le montant total alloué était "
+        "de CHF 77'777 (montant non vérifié)."
+    )
+    assert last["6B_9002/2099"]["relevance"] == "Voir et lien (I1)."
+    final = _by_citation(memo)
+    for citation in ("6B_9002/2099", "ATF 143 IV 339"):
+        for field in ("holding", "relevance", "points"):
+            assert last[citation][field] == final[citation][field]
 
 
 def test_snapshots_are_independent_copies(llm, corpus, statutes) -> None:

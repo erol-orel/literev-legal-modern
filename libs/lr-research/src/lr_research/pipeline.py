@@ -9,7 +9,6 @@ from typing import Any, TypeVar
 
 from .case_law import SearchUnavailable, search_case_law
 from .chaining import cited_targets, dedupe_reads, find_cited, read_keys
-from .citations import name_words
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR
 from .memo import assemble_memo, drop_uncited_search_statutes
@@ -21,15 +20,13 @@ from .prompts import fit_writing_messages
 from .quantum import build_comparables
 from .reading import read_decisions
 from .statutes import resolve_statutes
-from .text import clear_caches, day_values, durations_in_days
+from .text import clear_caches
 from .verifying import (
-    DecisionSource,
-    Grounds,
     SourceIndex,
     StatuteSource,
     VerificationInput,
-    money_grounds,
-    question_numbers,
+    decision_source,
+    figure_grounds,
     verify_memo,
 )
 from .writing import WRITE_MAX_TOKENS, write_memo
@@ -205,7 +202,7 @@ def run_research(
             ports,
             options,
             _Progress(on_progress),
-            Preview(_guarded(on_snapshot)),
+            Preview(_guarded(on_snapshot), (question or "").strip()),
         )
     except _ProgressError as exc:
         raise exc.original from None
@@ -442,71 +439,21 @@ def _run(
             warnings=warnings,
             issue_status=issue_status,
         )
-        statute_texts = [entry.article.text for entry in statutes.entries]
-        decision_texts = [decision.source_text for decision in decisions]
+        articles = [entry.article for entry in statutes.entries]
         index = SourceIndex(
-            [
-                DecisionSource(
-                    id=decision.id,
-                    keys=frozenset(read_keys(decision)),
-                    text=decision.source_text,
-                    haystack=name_words(
-                        f"{decision.candidate.hit.citation} "
-                        f"{decision.candidate.hit.title}"
-                    ),
-                    level=decision.candidate.hit.level,
-                    days=frozenset(day_values(decision.source_text)),
-                )
-                for decision in decisions
-            ],
+            [decision_source(decision.id, decision) for decision in decisions],
             [
                 StatuteSource(id=entry.id, article=entry.article)
                 for entry in statutes.entries
             ],
         )
-        asked = question_numbers(text)
-        money = money_grounds(statute_texts + decision_texts) | asked
-        for decision in decisions:
-            money |= {
-                round(a.amount, 2)
-                for a in decision.amounts
-                if a.unit != "percent"
-            }
-        # The implied daily rates of the comparables are the engine's own
-        # computation from those amounts.
-        money |= {
-            round(float(row["daily_rate"]), 2)
-            for row in comparables
-            if row["daily_rate"] is not None
-        }
-        asked_days = durations_in_days(text)
-        days = set(asked_days)
-        for statute_text in statute_texts:
-            days |= day_values(statute_text)
-        # An estimate of the client's claim: a duration of the question times
-        # a daily rate the decisions awarded ("135 jours x 200 fr.").
-        rates = {
-            float(row["daily_rate"])
-            for row in comparables
-            if row["daily_rate"] is not None
-        }
-        estimates = {
-            round(duration * rate, 2)
-            for duration in asked_days
-            for rate in rates
-        }
         verify_memo(
             memo,
             VerificationInput(
                 language=lang,
                 index=index,
                 issue_status=issue_status,
-                grounds=Grounds(
-                    money=frozenset(money),
-                    days=frozenset(days),
-                    question=frozenset(asked),
-                    estimates=frozenset(estimates),
-                ),
+                grounds=figure_grounds(text, articles, decisions, comparables),
                 warnings=warnings,
                 statements=[t("statement.issue_not_analysed", lang)],
             ),

@@ -54,10 +54,13 @@ memo = run_research(
   which lets the caller cancel a run: reads not yet started are dropped and the
   engine does not wait for the ones in flight.
 - `on_snapshot(preview)` receives the partial results of the contract ("Partial
-  results"): the plan, the statutes found, the decisions selected and each
-  reading as it completes, only with the quotes, points and amounts the reading
-  stage verified. Each call gets a fresh copy of the whole preview, from the
-  calling thread, under the same exception rule as `on_progress`.
+  results"): the plan's issues and missing facts, the statutes found, the
+  decisions selected and each reading as it completes, only with the quotes,
+  points and amounts the reading stage verified, and its holding, relevance and
+  rules after the verifier's own checks (`check_reader_fields`) against that
+  decision and the statutes found. Each call gets a fresh copy of the whole
+  preview, from the calling thread, under the same exception rule as
+  `on_progress`.
 - Every failure is raised as `ResearchError` with `stage` set and a fixed
   message in the question's language; technical details go to the log, never to
   the lawyer. It pickles, so it can cross a Celery boundary.
