@@ -23,6 +23,7 @@ from lr_research.model import Plan, PlannedIssue
 from lr_research.reading import (
     LEADING_READ_CHARS,
     MAX_READ_CHARS,
+    OPERATIVE_SHARE,
     build_excerpts,
     read_budget,
     read_one,
@@ -325,11 +326,56 @@ def test_long_operative_part_is_capped_and_passages_not_repeated() -> None:
     candidate = _geneva_candidate((item, "court extrait"))
     excerpts = build_excerpts(candidate, full_text, ["tort", "moral"])
 
-    assert excerpts[0][0] == "Operative part"
-    assert 2500 <= len(excerpts[0][1]) <= 3000
+    operative = [text for label, text in excerpts if label == "Operative part"]
+    assert operative[0].startswith("PAR CES MOTIFS,")
+    assert 4000 <= sum(map(len, operative)) <= OPERATIVE_SHARE * MAX_READ_CHARS
     assert [text for label, text in excerpts if label.isdigit()] == [
         "court extrait"
     ]
+    assert sum(len(text) for _, text in excerpts) <= MAX_READ_CHARS + 200
+
+
+def test_long_operative_part_reads_the_lines_matching_the_query() -> None:
+    items = "".join(
+        f"{n}. Ordonne la confiscation et la destruction de l'objet n° {n}.\n\n"
+        for n in range(1, 120)
+    )
+    full_text = _structured_text().replace(
+        "1. Condamne l'Etat", items + "120. Condamne l'Etat", 1
+    )
+    candidate = _geneva_candidate(("court extrait",))
+    excerpts = build_excerpts(candidate, full_text, ["tort", "moral"])
+
+    operative = [text for label, text in excerpts if label == "Operative part"]
+    assert len(operative) >= 2 and operative[0].startswith("PAR CES MOTIFS,")
+    assert "objet n° 119" not in operative[0]
+    assert any(
+        "120. Condamne l'Etat de Genève à verser" in text for text in operative
+    )
+    assert sum(map(len, operative)) <= OPERATIVE_SHARE * MAX_READ_CHARS + 200
+
+
+def test_decision_without_operative_heading_keeps_its_ending() -> None:
+    full_text = (
+        "Sachverhalt:\n\nA. Der Beschwerdeführer wurde verhaftet. "
+        + "Ein Satz ohne Bezug zur Frage. " * 120
+        + "\n\nErwägungen:\n\n1. "
+        + "Ein Satz ohne Bezug zur Frage. " * 200
+        + "Die Genugtuung für die Haft beträgt 200 Franken pro Tag. "
+        + "Ein Satz ohne Bezug zur Frage. " * 200
+        + "Die Beschwerde wird abgewiesen. Die Kosten von 2'000 Franken "
+        "trägt der Beschwerdeführer."
+    )
+    candidate = _geneva_candidate(("kurzer Auszug",))
+    excerpts = build_excerpts(candidate, full_text, ["genugtuung", "haft"])
+    labels = [label for label, _ in excerpts]
+
+    assert "Operative part" not in labels
+    assert any(label == "Reasoning" for label in labels)
+    assert excerpts[labels.index("End of the decision")][1].endswith(
+        "Die Kosten von 2'000 Franken trägt der Beschwerdeführer."
+    )
+    assert labels[-1] == "Facts (beginning)"
     assert sum(len(text) for _, text in excerpts) <= MAX_READ_CHARS + 200
 
 

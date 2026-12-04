@@ -67,7 +67,9 @@ MAX_READ_CHARS = 12000
 LEADING_READ_CHARS = 24000
 WINDOW_CHARS = 1600
 TAIL_CHARS = 1500
-OPERATIVE_CHARS = 3000
+# Share of the budget for the operative part; a longer one is read from its
+# beginning and the lines where the query terms are densest.
+OPERATIVE_SHARE = 0.4
 FACTS_CHARS = 1500
 READ_MAX_TOKENS = 2500
 MAX_POINTS = 3
@@ -130,9 +132,11 @@ def build_excerpts(
     list[tuple[str, str]]
         ``(label, text)`` pairs within :func:`read_budget`. The whole text
         when it fits. Otherwise, when :func:`lr_legal.split_decision` finds
-        the operative part or the reasoning: the operative part (its first
-        ``OPERATIVE_CHARS``), the search passages, windows of the reasoning
-        where the terms are densest, and the beginning of the facts. When it
+        the operative part or the reasoning: the operative part (up to
+        ``OPERATIVE_SHARE`` of the budget: its beginning and the lines where
+        the terms are densest), the search passages, windows of the reasoning
+        where the terms are densest, the end of the decision when no
+        operative part was found, and the beginning of the facts. When it
         finds neither: the search passages, then (when they fill less than
         half the budget) windows of the whole text, then its end.
     """
@@ -186,13 +190,16 @@ def _structured_excerpts(
     budget: int,
     parts: DecisionParts,
 ) -> list[tuple[str, str]]:
-    """Operative part, passages, reasoning windows, beginning of the facts."""
+    """Operative part, passages, reasoning windows, end, facts."""
     excerpts: list[tuple[str, str]] = []
     operative = ""
     if parts.operative:
-        start, end = parts.operative
-        operative = _clip(full_text, start, min(end, start + OPERATIVE_CHARS))
-        excerpts.append(("Operative part", operative))
+        for start, end in _operative_spans(
+            full_text, parts.operative, terms, int(budget * OPERATIVE_SHARE)
+        ):
+            piece = _clip(full_text, start, end)
+            excerpts.append(("Operative part", piece))
+            operative += piece + " "
     used = len(operative)
     facts_room = (
         min(FACTS_CHARS, parts.facts[1] - parts.facts[0]) if parts.facts else 0
@@ -207,13 +214,17 @@ def _structured_excerpts(
         piece = passage[:room]
         excerpts.append((str(len(excerpts) + 1), piece))
         used += len(piece)
-    room = budget - facts_room - used
     # The reasoning, or everything before the operative part.
     region_start, region_end = parts.reasoning or (
         0,
         parts.operative[0] if parts.operative else len(full_text),
     )
+    # Without an operative part, the decision's last characters may hold
+    # the ruling (an inline « DECLARES THE APPLICATION INADMISSIBLE »).
+    tail = 0 if parts.operative else min(TAIL_CHARS, region_end - region_start)
+    room = budget - facts_room - used - tail
     region = full_text[region_start:region_end]
+    covered = region_start
     if room >= 300 and region.strip():
         spans = window_spans(
             region, terms, window=WINDOW_CHARS, budget=room
@@ -227,6 +238,13 @@ def _structured_excerpts(
                 )
             )
             used += end - start
+        covered = region_start + spans[-1][1]
+    if tail >= 300 and covered < region_end:
+        start = max(covered, region_end - tail)
+        ending = _clip(full_text, start, region_end)
+        if ending:
+            excerpts.append(("End of the decision", ending))
+            used += len(ending)
     if parts.facts:
         room = min(facts_room, budget - used)
         if room >= 300:
@@ -235,6 +253,29 @@ def _structured_excerpts(
                 ("Facts (beginning)", _clip(full_text, start, start + room))
             )
     return excerpts
+
+
+def _operative_spans(
+    full_text: str, span: tuple[int, int], terms: list[str], cap: int
+) -> list[tuple[int, int]]:
+    """The operative part, or its beginning and its densest lines.
+
+    A long operative part (convictions, sentences, costs, compensation,
+    notifications) is cut to ``cap`` characters: its first half, then
+    windows where the query terms are densest, else its last characters.
+    """
+    start, end = span
+    if end - start <= cap:
+        return [(start, end)]
+    # The beginning, up to the end of a line.
+    head = full_text.rfind("\n", start + cap // 4, start + cap // 2)
+    head = head if head > 0 else start + cap // 2
+    rest = full_text[head:end]
+    room = cap - (head - start)
+    windows = window_spans(rest, terms, window=WINDOW_CHARS // 2, budget=room)
+    if not windows:
+        windows = [(len(rest) - room, len(rest))]
+    return [(start, head), *((head + a, head + b) for a, b in windows)]
 
 
 def _clip(text: str, start: int, end: int) -> str:
