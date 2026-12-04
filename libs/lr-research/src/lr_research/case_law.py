@@ -763,11 +763,12 @@ def search_case_law(
         include_international=include_international,
     )
     if dropped:
+        # Counts only: the queries carry the client's facts (they are in the
+        # memo's search_trace).
         logger.info(
-            "Case-law search capped: %d searches run, %d dropped: %s",
+            "Case-law search capped: %d searches run, %d dropped",
             len(searches),
             len(dropped),
-            [(s.language, s.query) for s in dropped],
         )
     results: list[list[CaseLawHit]] = [[] for _ in searches]
     failed: dict[int, Exception] = {}
@@ -804,15 +805,15 @@ def search_case_law(
                 total=len(searches) + len(dropped),
             )
         )
-    warnings += [
-        t(
-            "warn.search_failed",
-            language,
-            query=searches[index].query,
-            language=searches[index].language,
+    if failed:
+        warnings.append(
+            t(
+                "warn.search_failed",
+                language,
+                failed=len(failed),
+                total=len(searches),
+            )
         )
-        for index in sorted(failed)
-    ]
     ranked = apply_regime_changes(
         merge_hits(searches, results, language=plan.language), plan
     )

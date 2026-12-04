@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 
 import pytest
 
@@ -125,6 +126,29 @@ def test_hyde_and_forum_searches_come_first_and_escape_the_cap(
         "429 CPP montant journalier",
     ]
     assert {search_kind(s) for s in dropped} == {"rule", "adverse"}
+
+
+def test_dropped_searches_are_logged_as_counts_only(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The planner's queries carry the client's facts: they stay in the
+    # memo's search_trace, never in the logs.
+    monkeypatch.setattr(case_law, "MAX_SEARCHES", 1)
+    with caplog.at_level(logging.INFO, logger="lr_research.case_law"):
+        result = search_case_law(
+            _plan(""),
+            FakeCaseLaw([]),
+            languages=["fr"],
+            sources=None,
+            include_international=False,
+            max_decisions=3,
+            per_level_min=1,
+            max_workers=1,
+            on_step=lambda done, total: None,
+        )
+    assert result.dropped
+    assert "dropped" in caplog.text
+    assert not any(search.query in caplog.text for search in result.dropped)
 
 
 def test_the_forum_search_uses_a_language_of_the_forum_courts() -> None:

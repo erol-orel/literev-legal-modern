@@ -757,7 +757,10 @@ def test_a_failed_search_is_a_warning(llm, corpus, statutes) -> None:
         statutes,
         case_law=FakeCaseLaw(corpus, failing_queries=[failing]),
     )
-    assert any(failing in w for w in memo["verification"]["warnings"])
+    warnings = memo["verification"]["warnings"]
+    # Counted, never quoted: the queries carry the client's facts.
+    assert any("1 des " in w and "ont échoué" in w for w in warnings)
+    assert not any("prostitution" in w for w in warnings)
 
 
 def test_case_law_outage_raises_research_error(llm, corpus, statutes) -> None:
