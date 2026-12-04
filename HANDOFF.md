@@ -140,6 +140,38 @@ On the server, after the normal deploy:
 3. **Is `RERANK_ENABLED` on, and with which provider?** The research assistant
    uses it too when enabled.
 
+## Decision viewer, corpus freshness, importer cleanup
+
+- **« Cited by »**: `GET /api/project/decisions/<source>/<record_key>/cited-by/`
+  finds the decisions citing one by phrase search of its citation forms over
+  every case-law index (one `msearch`, ~100 ms locally), with the citing
+  passages, a treatment per passage (`lr_legal.classify_treatment`, made
+  stricter: negations, word starts, narrowed cues) and negative-wording signals.
+  The viewer shows it as a « Cited by (N) » tab; negative treatments are shown
+  as things to check, never as verdicts.
+- **Clickable references**: the decision object carries `links` (ATF and Federal
+  Court dockets that resolve to an indexed decision, federal statute articles of
+  the Fedlex catalogue); statute articles open in a popover. Cantonal case
+  numbers are not resolved yet.
+- **Sections**: the viewer renders « Faits / Considérants / Dispositif » jump
+  links from an optional `sections` field of the decision object; detecting the
+  sections is another piece of work (nothing shows until the API sends them).
+- **"Research from this decision"** prefills the composer with the decision's
+  reference and title.
+- **Corpus freshness**: `GET /api/project/search/sources/` gives each source's
+  decision count and latest decision date (cached an hour), shown in the source
+  picker.
+- **Importer**: the Zurich digest and the Neuchâtel statute appendix are cut,
+  `standards` lists the federal articles the text cites, `scraped_at` keeps the
+  scrape date. **These apply on (re-)import only**: re-import the cantonal
+  courts of Zurich and Neuchâtel to clean their texts, and every entscheidsuche
+  court to fill `standards` and `scraped_at`
+  ([federal-court-integration.md](docs/federal-court-integration.md)).
+- Open: measure the treatment labels on a larger sample of citing passages (a
+  probe of real passages gave no false negative treatment after the fixes); a
+  decision cited only under another form (a cantonal number written differently,
+  a generic number such as `2020/12`) shows no citing decision.
+
 ## Open items
 
 1. **Concept search over statutes** is lexical: « droit d'être entendu » does

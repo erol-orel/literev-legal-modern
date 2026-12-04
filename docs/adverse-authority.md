@@ -40,6 +40,14 @@ labels each citing passage — the window around the citation — as **followed*
 is a deterministic, multilingual (fr/de/it) keyword classifier, chosen over an
 LLM on purpose: a treatment label drives a professional-stakes warning, so it
 must be reproducible and its evidence (the matched cue + passage) inspectable.
+It never guesses: cues match at word starts only (« incontestable » is not
+« contestable »), a cue negated earlier in its clause (« ne sauraient conduire à
+un revirement de jurisprudence », « weder eine Praxisänderung ») does not count,
+and cues that read as treatment but usually are not (« on peut se demander », a
+bare « aufgegeben », « contrairement à ce que » a party argues, a confirmed
+conviction) were removed or narrowed after checking them against real citing
+passages; an unclear passage stays **cited**. `treatment_cues(treatment)` exposes the cue
+list so a search can look for the negative cues near a citation.
 `build_citation_edges(records, with_treatment=True)` attaches the label to each
 edge, and `build_citation_graph` aggregates the **`treated_negatively`** set —
 decisions with incoming *overruled*/*criticized* edges, the "verify: still good
@@ -55,8 +63,16 @@ is the dependable floor.)
   field is populated — the **remaining wiring** is: build the graph on the VM,
   store it, and have the answer serializer set `document.treatment` from the
   `treated_negatively` / edge data by the decision's `record_key`.
-- **In the document view** *(next)*: a "cited by / cites" panel with treatment
-  icons.
+- **In the document view** *(shipped)*: the decision viewer's « Cited by (N) »
+  tab (`GET /api/project/decisions/<source>/<record_key>/cited-by/`, see
+  [legal-research.md](legal-research.md)) searches the decision's citation
+  forms as phrases across every case-law index at query time — no precomputed
+  graph needed — and lists the citing decisions, newest first, with the
+  passages around the citation and their treatment. Negative treatments are
+  shown as things to check ("Criticized?", "Overruled?"), and a second search
+  in the same `msearch` (an `intervals` query: a negative cue within 25 words
+  of a citation form) surfaces them whatever the page. The "cites" direction
+  is the clickable references in the text (the decision object's `links`).
 - **In search** *(next)*: rank by authority (in-degree) or filter out
   negatively-treated decisions.
 

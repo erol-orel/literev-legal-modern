@@ -100,6 +100,7 @@ src/
         rag_workspace.py   DRF endpoints for RAG context, RAG deletion, and the .docx report export
         document_content.py DRF endpoints for raw and RAG-highlighted document text
         research.py        DRF endpoints for the legal research assistant and the case-law decision viewer
+        decisions.py       DRF endpoint for « Cited by »: the decisions citing a decision
         statutes.py        DRF endpoint serving one statute article from the Fedlex index
         serializers.py     DRF serializers
         permissions.py     Custom permission classes
@@ -157,7 +158,8 @@ src/
     src/
       app/                 App root, router, and providers
       api/                 Typed API modules, one per backend domain
-      components/          ui/, layout/, auth/, common/, project/, rag/
+      components/          ui/, layout/, auth/, common/, project/, rag/, research/, search/,
+                           decision/ (decision viewer: text links, « Cited by », sections)
       hooks/               Theme, toast, and app-context hooks
       lib/                 api-client, context, csrf, query client, markdown renderer, utils
       pages/               Route pages (research-page, research-detail-page and decision-page
@@ -311,7 +313,8 @@ All models live in
   [src/backend/literev/api/permissions.py](src/backend/literev/api/permissions.py)
 - Endpoints namespaced under `/api/project/`
 - Search workflow endpoints live under `/api/project/search/` for validation,
-  preview, NL→boolean conversion, and project creation
+  preview, NL→boolean conversion, project creation, and `sources/` (each
+  source's decision count and latest decision date, cached an hour)
 - Running/historical workflow endpoints live under `/api/project/running/`,
   `/api/project/historical/`, and `/api/project/projects/<id>/`
 - Project overview/refinement endpoints live under
@@ -332,7 +335,10 @@ All models live in
   lists
 - Research assistant endpoints live under `/api/project/research/` (list/create,
   `<id>/` detail/delete, `<id>/report.docx/`), plus
-  `/api/project/decisions/<source>/<record_key>/` (any case-law document) and
+  `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
+  the links of its text),
+  `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
+  decisions citing it, paginated) and
   `/api/project/statutes/<act>/<article>/?lang=` (one Fedlex article). Research
   is owner-only (another user's id answers 404) and capped per user (429); see
   [docs/legal-research.md](docs/legal-research.md) for shapes and status codes

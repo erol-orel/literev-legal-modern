@@ -123,7 +123,7 @@ redirect land on it. It follows the same three states.
 | --------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `/research/`                | `pages/research-page.tsx`        | The composer (question box, Ctrl/⌘ + Enter, example questions, language and source filters grouped by court level) and the previous research with status, relative date and delete.                          |
 | `/research/<id>/`           | `pages/research-detail-page.tsx` | While running, a six-step stepper (planning → verifying) over memo-shaped skeletons, polled every ~2 s; when done, the memo; when failed, the error with retry and "edit the question".                      |
-| `/decision/<source>/<key>/` | `pages/decision-page.tsx`        | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, and an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it). |
+| `/decision/<source>/<key>/` | `pages/decision-page.tsx`        | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it), clickable cited decisions and statute articles, section jump links when known, a « Cited by (N) » tab (`?view=cited-by`) and "Research from this decision". |
 
 The memo (`components/research/memo-view.tsx`) reads in the order a lawyer works
 on a Monday morning: the bottom line (short answer, the chances — a neutral

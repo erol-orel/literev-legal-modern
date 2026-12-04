@@ -136,15 +136,16 @@ the model's memory.
 All endpoints require authentication; a research belongs to its creator and only
 its creator can read or delete it.
 
-| Method | Path                                                 | Body / query                                                                | Response                                 |
-| ------ | ---------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------- |
-| POST   | `/api/project/research/`                             | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int}` | `201` research object (status `pending`) |
-| GET    | `/api/project/research/`                             | —                                                                           | list of research summaries, newest first |
-| GET    | `/api/project/research/<id>/`                        | —                                                                           | research object                          |
-| DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                    |
-| GET    | `/api/project/research/<id>/report.docx/`            | —                                                                           | Word memo                                |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                          |
-| GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                 |
+| Method | Path                                                          | Body / query                                                                | Response                                 |
+| ------ | ------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------- |
+| POST   | `/api/project/research/`                                      | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int}` | `201` research object (status `pending`) |
+| GET    | `/api/project/research/`                                      | —                                                                           | list of research summaries, newest first |
+| GET    | `/api/project/research/<id>/`                                 | —                                                                           | research object                          |
+| DELETE | `/api/project/research/<id>/`                                 | —                                                                           | `204`                                    |
+| GET    | `/api/project/research/<id>/report.docx/`                     | —                                                                           | Word memo                                |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/`          | —                                                                           | decision object                          |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/` | `?page=1` (1–50)                                                            | cited-by object                          |
+| GET    | `/api/project/statutes/<act>/<article>/`                      | `?lang=fr`                                                                  | `StatuteArticle` as JSON                 |
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
@@ -153,13 +154,15 @@ Validation and status codes:
 
 - `400` for invalid input: the question must be 10–2,000 characters; `sources`
   must be registered source keys; `languages` must be among `fr`, `de`, `it`;
-  `parent` must be one of the user's own completed research.
+  `parent` must be one of the user's own completed research; the cited-by
+  `page` must be an integer from 1 to 50.
 - `404` for another user's research, an unknown source or a missing decision or
   article.
 - `409` for `report.docx` before the research is completed.
 - `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
   pending or running.
-- `503` from the decisions endpoint when Elasticsearch is unreachable.
+- `503` from the decisions and cited-by endpoints when Elasticsearch is
+  unreachable.
 
 While a research is pending, `stage` is `planning`; `title` is derived from the
 question until the memo provides one.
@@ -214,7 +217,24 @@ Decision object:
   "credit": "",
   "ocr": false,
   "unofficial_translation": false,
-  "text": "full text"
+  "text": "full text",
+  "links": [
+    {
+      "start": 812,
+      "end": 826,
+      "kind": "decision",
+      "source": "atf",
+      "record_key": "CH_BGE_006_BGE-143-IV-339_2017"
+    },
+    {
+      "start": 1040,
+      "end": 1065,
+      "kind": "statute",
+      "act": "CPP",
+      "sr": "312.0",
+      "article": "429"
+    }
+  ]
 }
 ```
 
@@ -223,6 +243,80 @@ Decision object:
 translation), empty when the source requires none; `ocr` is true when the text
 comes from OCR of a scanned document; `unofficial_translation` is true for ECHR
 texts translated outside the Court.
+
+`links` are the references in `text` the viewer makes clickable, sorted and
+never overlapping; `start` and `end` are offsets in Unicode code points (the
+frontend converts them to UTF-16). A `decision` link is a citation of an ATF
+(`ATF 143 IV 339`, `BGE`, `DTF`, with or without the collection prefix) or of a
+Federal Court docket (`6B_1234/2020`) that resolves, in one search over `atf`,
+`atf_avant_1954` and `bundesgericht`, to an indexed decision other than this
+one; a citation that does not resolve stays plain text. A `statute` link is a
+federal article of the Fedlex catalogue (`art. 429 al. 1 let. c CPP`); `sr` is
+what the statute endpoint is asked for. At most 300 citations are resolved per
+decision.
+
+Cited-by object (`GET .../cited-by/?page=`), the decisions citing this one, the
+most recent first, 20 per page:
+
+```json
+{
+  "source": "atf",
+  "record_key": "CH_BGE_006_BGE-143-IV-339_2017",
+  "citation": "ATF 143 IV 339",
+  "phrases": ["143 IV 339", "6B_478/2016"],
+  "page": 1,
+  "page_size": 20,
+  "total": 254,
+  "has_more": true,
+  "results": [
+    {
+      "source": "vd_tc",
+      "record_key": "...",
+      "court": "...",
+      "level": "cantonal",
+      "canton": "VD",
+      "citation": "CAPE 30 juillet 2019/315",
+      "decision_date": "2019-07-30",
+      "language": "fr",
+      "title": "...",
+      "url": "...",
+      "treatment": "followed",
+      "passages": [
+        {
+          "text": "Selon la jurisprudence, ... (ATF 143 IV 339 consid. 3.2).",
+          "highlights": [[62, 72]],
+          "treatment": "followed"
+        }
+      ]
+    }
+  ],
+  "signals": [],
+  "published_as": null
+}
+```
+
+- `phrases` are the forms searched for, as phrases, in the text of every
+  case-law index: an ATF's number without its collection prefix (it matches
+  `ATF`, `BGE`, `DTF` and lists of references) and the docket of the judgment
+  it publishes (read from its head); a Federal Court judgment's docket; a
+  distinctive cantonal case number; an ECHR application number (`29553/08`). A
+  number too generic to search (`2020/12`) gives no phrase and no result.
+- The decision's own versions are never listed: itself, the other language
+  versions of an ATF, and for a Federal Court judgment the ATF that publishes it
+  (same docket and date), which is returned as `published_as`
+  (`{source, record_key, citation, decision_date}`).
+- `passages` are up to three highlighted fragments around the citation;
+  `highlights` are `[start, end)` code-point offsets in `text`. `treatment` is
+  classified by `lr_legal.classify_treatment` from cue words near the citation
+  (`followed`, `cited`, `distinguished`, `criticized`, `overruled`); a negated
+  cue does not count and an unclear passage stays `cited` (never guessed). A
+  decision's `treatment` is the most severe of its passages.
+- `signals` (at most 10) are citing decisions where a negative cue (criticism,
+  change of case law, distinguishing) occurs within 25 words of a phrase,
+  whatever the page. They are hints for the lawyer to read, not verdicts.
+- `total` counts every citing decision; pages stop after the first 1,000
+  (`has_more` is false on page 50). The page, the signals and the published
+  version come from one `msearch`.
 
 ## Memo (`result`)
 
@@ -443,4 +537,13 @@ are cited as they are; quotes stay in their original language.
   `[L…]`/`[S…]` marker links to its item; decisions open in the decision viewer.
   Actions: copy, Word export, follow-up question, open the searches as a
   project.
-- `/decision/:source/*` — full-text viewer for any case-law index document.
+- `/decision/:source/*` — full-text viewer for any case-law index document:
+  find in text (`?q=`), cited decisions and federal statute articles clickable
+  (`links`; an article opens its text in a popover), jump links to the facts,
+  reasoning and operative part when the decision carries its sections, a « Cited
+  by (N) » tab (`?view=cited-by&page=`) with the citing passages, treatment
+  badges and the negative signals as things to check, and "Research from this
+  decision" (the composer prefilled with its reference and title).
+- The source picker (search page and research composer) shows each source's
+  number of decisions and latest decision date from
+  `GET /api/project/search/sources/`.

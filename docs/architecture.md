@@ -212,6 +212,13 @@ Lawyer's question
 
 See [legal-research.md](legal-research.md) and `libs/lr-research/README.md`.
 
+The decision viewer reads one document and, at request time, the links of its
+text (`lr_legal` citation spans resolved in one search, `lr_fedlex` statute
+references) and the decisions citing it (« Cited by »: the query bodies of
+`lr_search.citing` in one `msearch` over every case-law index, passages
+classified by `lr_legal.classify_treatment`). Nothing is precomputed: a
+re-import is immediately visible.
+
 ## Testing and CI
 
 The test split now mirrors the architecture:

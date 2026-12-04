@@ -36,7 +36,11 @@ through `literev.templatetags.frontend`, `views_public.py` only provides minimal
 bootstrap context for the React app, and Django still enforces the primary login
 boundary through `AuthenticatedFrontendView` while the React router mirrors that
 boundary for in-app navigation. The search workflow exposes dedicated DRF
-endpoints under `/api/project/search/`, the running/historical workflow exposes
+endpoints under `/api/project/search/` (including `search/sources/`: the source
+options with each source's `documents` and `latest_decision_date`, from one
+`msearch` cached an hour, `null` when Elasticsearch is down; the source picker
+loads it lazily so no page render waits on it), the running/historical workflow
+exposes
 dedicated DRF endpoints under `/api/project/running/`,
 `/api/project/historical/`, and `/api/project/projects/<id>/`, the project
 overview/refinement workflow exposes dedicated DRF endpoints under
@@ -62,22 +66,28 @@ into Django by:
   `stage`, `progress`, `message`, `error`, `options` with the requested
   `sources` and `languages`, `result` with the memo JSON, `created_at`,
   `updated_at`), newest first, indexed on `(user, created_at)`.
-- `api/research.py`: the REST endpoints (thin views).
+- `api/research.py`: the REST endpoints (thin views); `api/decisions.py`: the
+  « Cited by » endpoint of the decision viewer.
 - `libs/research/`: everything else. `case_law.py` implements
   `CaseLawSearchPort` over the per-source indexes and the decision lookup,
+  `decision_links.py` finds the decisions and statute articles a decision's
+  text cites (the `links` of the decision object), `cited_by.py` finds the
+  decisions citing one (citation forms, passages, treatment, signals) with the
+  query bodies of `lr_search.citing`,
   `llm.py` implements `LLMPort` (OpenAI JSON mode or Hactar), `statutes.py`
   builds the `StatutePort` over `FEDLEX_INDEX`, `runner.py` is the body of the
   `run_legal_research` Celery task, `service.py` validates, creates, lists and
   deletes research, and `report.py` renders the Word memo.
 
-| Method | Path                                                 | Behaviour                                                                                                                       |
-| ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/api/project/research/`                             | `201` with the research object (`pending`) and queues the job; `400` on validation errors; `429` above the per-user limit       |
-| GET    | `/api/project/research/`                             | the user's research summaries, newest first                                                                                     |
-| GET    | `/api/project/research/<id>/`                        | the research object                                                                                                             |
-| DELETE | `/api/project/research/<id>/`                        | `204`; a running job stops at its next progress update                                                                          |
-| GET    | `/api/project/research/<id>/report.docx/`            | the memo as a Word file; `409` until the research is completed                                                                  |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata and full text); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+| Method | Path                                                                | Behaviour                                                                                                                                     |
+| ------ | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/project/research/`                                            | `201` with the research object (`pending`) and queues the job; `400` on validation errors; `429` above the per-user limit                     |
+| GET    | `/api/project/research/`                                            | the user's research summaries, newest first                                                                                                   |
+| GET    | `/api/project/research/<id>/`                                       | the research object                                                                                                                           |
+| DELETE | `/api/project/research/<id>/`                                       | `204`; a running job stops at its next progress update                                                                                        |
+| GET    | `/api/project/research/<id>/report.docx/`                           | the memo as a Word file; `409` until the research is completed                                                                                |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable             |
 
 Rules the endpoints enforce:
 
