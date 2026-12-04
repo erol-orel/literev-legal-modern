@@ -207,7 +207,9 @@ Lawyer's question
   -> lr_research plans issues, legal bases and searches (LLM port)
   -> lr_research resolves statutes and searches case law (statute / case-law ports)
   -> lr_research reads the best decisions, writes the memo, verifies every citation
-  -> Django app adapts the ports, runs the Celery task, stores and serves the memo
+     (partial results of checked material published along the way: on_snapshot)
+  -> Django app adapts the ports, runs the Celery task, stores the preview and
+     the memo (LegalResearch), serves them and the owner's feedback (ResearchFeedback)
 ```
 
 See [legal-research.md](legal-research.md) and `libs/lr-research/README.md`.

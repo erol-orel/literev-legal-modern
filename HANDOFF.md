@@ -58,6 +58,16 @@ fixed before integration:
 - `scripts/eval_research.py` + `scripts/research_gold_set.json`: 8 practitioner
   questions (fr/de/it, 8 fields of law) with verified citations, to measure
   prompt and model changes where an LLM key exists.
+- The memo while it runs and once done (migration 0029): the engine publishes
+  checked partial results (`on_snapshot` → `LegalResearch.preview`, shown under
+  the progress stepper with the elapsed time); each decision carries the
+  reader's assessment (stance, leading case, former law, issues) as badges, an
+  overview table and a line in the Word export; `[L#]`/`[S#]` markers preview
+  their source on hover and keyboard focus; feedback (`ResearchFeedback`: useful
+  / not useful, comment, "not relevant" per decision) with
+  `manage.py export_research_feedback`; "Update" reruns a memo
+  (`POST /research/<id>/rerun/`); the history is paginated and filtered on the
+  server.
 
 **Not yet run against a real LLM** (no key in the build environment): every
 LLM-facing piece is tested with fake ports and scripted replies, and the whole
@@ -80,8 +90,9 @@ build from after 2026-08-11, its React pages are likely blank today.
 
 On the server, after the normal deploy:
 
-1. `manage.py migrate` (adds `LegalResearch`). The Celery worker must be
-   running: research jobs use the default queue.
+1. `manage.py migrate` (adds `LegalResearch`, then its `preview` and
+   `ResearchFeedback` in 0029). The Celery worker must be running: research jobs
+   use the default queue.
 2. Set `OPENAI_API_KEY` (or the Hactar settings) and review the `RESEARCH_*`
    settings (see AGENTS.md section 5). `LOGIN_REDIRECT_URL` and `/` now land
    signed-in users on `/research/`.
@@ -188,6 +199,13 @@ On the server, after the normal deploy:
     `RESEARCH_MAX_RUNNING_PER_USER=3` (above the global cap, so only the global
     cap triggers by default). Tune both to real usage, or route research to a
     dedicated queue (`docs/services/celery.md`).
+17. **Research feedback into the gold set**: `export_research_feedback` writes
+    the lawyers' ratings, comments and "not relevant" flags as JSON lines (no
+    user data); turning them into `scripts/research_gold_set.json` entries is a
+    manual review step. Decide whether the UI or the privacy notice should say
+    how feedback is used. The decision `stance` shown on cards is the model's
+    reading ("Appréciation de l'assistant"); check on real memos that lawyers
+    read it as such.
 
 ## Frontend contract (still applies)
 
