@@ -4,17 +4,20 @@ The text fields of the case-law indexes need the case-law analyzer
 (``lr_search.case_law_mapping``: elision of French and Italian articles, so
 ``autorité`` finds « l'autorité »). Indexes built before it, by dynamic
 mapping, keep the ``standard`` analyzer until they are rebuilt. This
-command copies each source's documents inside Elasticsearch (``_reindex``,
-no re-download) into a new version ``<source>-<timestamp>`` created with
-:func:`lr_search.case_law_index_body` (the other fields keep the old
-index's types), checks that every document arrived, and points the alias
-named after the source at it in one atomic ``_aliases`` call that also
-deletes the previous index (:func:`lr_search.swap_alias`). On any failure
-the new index is deleted and the source is left as it was.
+command copies the indexes behind each source inside Elasticsearch
+(``_reindex``, no re-download) into a new version ``<source>-<timestamp>``
+created with :func:`lr_search.case_law_index_body` (the other fields keep
+the old index's types), checks that every document arrived and that the
+source still names the indexes it copied, and points the alias named after
+the source at the copy in one atomic ``_aliases`` call that also deletes
+the previous index (:func:`lr_search.swap_alias`). On any failure,
+including Ctrl-C, the copy task is cancelled, the new index deleted and the
+source left as it was.
 
 Examples
 --------
-Show what would be rebuilt::
+Show what would be rebuilt, and which sources need
+``--migrate-concrete-index``::
 
     python manage.py reindex_case_law --all --dry-run
 
@@ -26,10 +29,13 @@ indexes (loaded or restored before aliases were used)::
         --migrate-concrete-index
 
 Indexes already on the current mapping are skipped (``--force`` rebuilds
-them anyway). Do not run an import into a source while it is rebuilt: the
-documents it writes during the copy would be lost by the swap. The command
-needs free disk for a second copy of each index while it runs and exits
-with an error when a source failed.
+them anyway). Run it in a maintenance window for each source: writes into
+a source during its copy (an import, an update of an existing decision)
+are not carried over, and a project scrolling the old index fails when the
+swap deletes it. A copy that ends with more or fewer documents than the
+source, or a source swapped by an import meanwhile, makes the command
+leave that source unchanged. It needs free disk for a second copy of each
+index while it runs and exits with an error when a source failed.
 """
 
 from __future__ import annotations
@@ -59,6 +65,10 @@ from lr_search import (
 )
 
 POLL_INTERVAL_S = 5.0
+# Consecutive transient errors tolerated while polling the copy task.
+POLL_RETRIES = 6
+# How long a cancelled copy may take to stop before giving up on it.
+CANCEL_TIMEOUT_S = 300.0
 _REQUEST_TIMEOUT_S = 120
 
 
@@ -68,15 +78,31 @@ class RebuildFailed(RuntimeError):
 
 @dataclass(frozen=True)
 class Plan:
-    """What to do with one source."""
+    """What to do with one source.
+
+    ``refusal`` is why the swap would be refused (e.g. a concrete index
+    without ``--migrate-concrete-index``), or ``""``.
+    """
 
     source: str
     state: AliasState
     current: bool
+    refusal: str = ""
 
 
 def _body(response: Any) -> Any:
     return getattr(response, "body", response)
+
+
+def _transient(error: Exception) -> bool:
+    """Whether a failed request is worth retrying (no answer, 429, 5xx)."""
+    from elasticsearch import ApiError, TransportError
+
+    if isinstance(error, TransportError):
+        return True
+    return isinstance(error, ApiError) and (
+        error.status_code == 429 or error.status_code >= 500
+    )
 
 
 class Command(BaseCommand):
@@ -142,32 +168,57 @@ class Command(BaseCommand):
             raise CommandError(f"Unknown source(s): {', '.join(unknown)}.")
         return wanted or [source.key for source in SOURCES]
 
-    def _plan(self, client: Any, source: str) -> Plan:
+    def _plan(self, client: Any, source: str, replace_concrete: bool) -> Plan:
         state = alias_state(client, source)
-        current = state.exists and all(
+        if not state.exists:
+            return Plan(source=source, state=state, current=False)
+        current = all(
             case_law_mapping_version(entry.get("mappings", {}))
             >= CASE_LAW_MAPPING_VERSION
             for entry in _body(
                 client.indices.get_mapping(index=source)
             ).values()
         )
-        return Plan(source=source, state=state, current=current)
+        refusal = swap_refusal(state, replace_concrete=replace_concrete)
+        if refusal and state.concrete:
+            refusal += (
+                " If it holds this source's decisions, add "
+                "--migrate-concrete-index."
+            )
+        return Plan(
+            source=source, state=state, current=current, refusal=refusal
+        )
 
     # -- one source ------------------------------------------------------
 
-    def _properties(self, client: Any, source: str) -> dict[str, Any]:
-        """The mapped fields of the index(es) behind ``source``."""
+    def _properties(self, client: Any, indices: list[str]) -> dict[str, Any]:
+        """The mapped fields of ``indices``."""
         properties: dict[str, Any] = {}
-        for entry in _body(client.indices.get_mapping(index=source)).values():
+        for entry in _body(client.indices.get_mapping(index=indices)).values():
             for name, spec in (
                 entry.get("mappings", {}).get("properties", {}).items()
             ):
                 properties.setdefault(name, spec)
         return properties
 
+    def _task(self, client: Any, task_id: str) -> dict[str, Any]:
+        """The copy task's state, retrying transient errors."""
+        errors = 0
+        while True:
+            try:
+                return dict(_body(client.tasks.get(task_id=task_id)))
+            except Exception as error:
+                errors += 1
+                if errors > POLL_RETRIES or not _transient(error):
+                    raise
+                self.stderr.write(
+                    f"  checking the copy failed ({error}), retrying…"
+                )
+                time.sleep(POLL_INTERVAL_S)
+
     def _wait(self, client: Any, task_id: str) -> dict[str, Any]:
         while True:
-            task = _body(client.tasks.get(task_id=task_id))
+            task = self._task(client, task_id)
             if task.get("completed"):
                 return task
             status = task.get("task", {}).get("status", {})
@@ -177,22 +228,55 @@ class Command(BaseCommand):
             )
             time.sleep(POLL_INTERVAL_S)
 
+    def _stop(self, client: Any, task_id: str, new_index: str) -> bool:
+        """Cancel the copy and wait until it stopped writing.
+
+        Deleting the new index while the copy still runs would let it
+        create the index again with a dynamic mapping, unnamed by any
+        alias. Returns whether the copy stopped; when it did not, the
+        operator is told what to clean up.
+        """
+        from elasticsearch import NotFoundError
+
+        try:
+            try:
+                client.tasks.cancel(task_id=task_id)
+            except NotFoundError:
+                pass  # already finished
+            deadline = time.monotonic() + CANCEL_TIMEOUT_S
+            while not self._task(client, task_id).get("completed"):
+                if time.monotonic() > deadline:
+                    raise RebuildFailed("it is still running")
+                time.sleep(POLL_INTERVAL_S)
+        except Exception as error:
+            self.stderr.write(
+                f"Could not stop the copy task {task_id} ({error}). Cancel "
+                f"it (POST _tasks/{task_id}/_cancel), then delete the index "
+                f"{new_index} once the task has finished."
+            )
+            return False
+        return True
+
     def _rebuild(self, client: Any, plan: Plan, replace_concrete: bool) -> str:
         source = plan.source
+        indices = list(plan.state.indices)
         new_index = versioned_index_name(source)
         client.indices.create(
             index=new_index,
-            **case_law_index_body(self._properties(client, source)),
+            **case_law_index_body(self._properties(client, indices)),
         )
+        task_id = ""
         try:
             started = _body(
                 client.reindex(
-                    source={"index": source},
+                    source={"index": indices},
                     dest={"index": new_index},
                     wait_for_completion=False,
                 )
             )
-            task = self._wait(client, started["task"])
+            task_id = started["task"]
+            task = self._wait(client, task_id)
+            task_id = ""  # finished: nothing left to cancel
             response = task.get("response", {})
             failures = response.get("failures") or []
             if task.get("error") or failures:
@@ -200,7 +284,16 @@ class Command(BaseCommand):
                     f"the copy failed: {task.get('error') or failures[0]}"
                 )
             client.indices.refresh(index=new_index)
-            expected = _body(client.count(index=source))["count"]
+            # An import that swapped the source meanwhile wins: swapping now
+            # would replace its fresh version with this older copy.
+            now = alias_state(client, source)
+            if now != plan.state:
+                raise RebuildFailed(
+                    f"{source} changed during the copy (it now names "
+                    f"{', '.join(now.indices) or 'nothing'}, not "
+                    f"{', '.join(indices)}); run the command again"
+                )
+            expected = _body(client.count(index=indices))["count"]
             copied = _body(client.count(index=new_index))["count"]
             if copied != expected:
                 raise RebuildFailed(
@@ -210,7 +303,8 @@ class Command(BaseCommand):
                 client, source, new_index, replace_concrete=replace_concrete
             )
         except BaseException:
-            client.indices.delete(index=new_index, ignore_unavailable=True)
+            if not task_id or self._stop(client, task_id, new_index):
+                client.indices.delete(index=new_index, ignore_unavailable=True)
             raise
         return (
             f"{source}: {copied} documents, alias now points to {new_index}"
@@ -229,9 +323,8 @@ class Command(BaseCommand):
             )
         replace_concrete: bool = options["migrate_concrete_index"]
         plans: list[Plan] = []
-        problems: list[str] = []
         for source in sources:
-            plan = self._plan(client, source)
+            plan = self._plan(client, source, replace_concrete)
             if not plan.state.exists:
                 if not options["all"]:
                     self.stdout.write(f"{source}: no index, skipped.")
@@ -239,29 +332,27 @@ class Command(BaseCommand):
             if plan.current and not options["force"]:
                 self.stdout.write(f"{source}: already up to date, skipped.")
                 continue
-            refusal = swap_refusal(
-                plan.state, replace_concrete=replace_concrete
-            )
-            if refusal:
-                if plan.state.concrete:
-                    refusal += (
-                        " If it holds this source's decisions, add "
-                        "--migrate-concrete-index."
-                    )
-                problems.append(refusal)
             plans.append(plan)
+        if not plans:
+            self.stdout.write("Nothing to rebuild.")
+            return
+
+        if options["dry_run"]:
+            for plan in plans:
+                indices = ", ".join(plan.state.indices)
+                self.stdout.write(
+                    f"{plan.source}: would be refused: {plan.refusal}"
+                    if plan.refusal
+                    else f"{plan.source}: would rebuild {indices}."
+                )
+            return
         # Refuse before copying anything rather than after the first source.
-        if problems:
-            raise CommandError(" ".join(problems))
+        refusals = [plan.refusal for plan in plans if plan.refusal]
+        if refusals:
+            raise CommandError(" ".join(refusals))
 
         failures: list[str] = []
         for plan in plans:
-            if options["dry_run"]:
-                self.stdout.write(
-                    f"{plan.source}: would rebuild "
-                    f"{', '.join(plan.state.indices)}."
-                )
-                continue
             self.stdout.write(f"{plan.source}: rebuilding…")
             try:
                 self.stdout.write(
@@ -272,8 +363,6 @@ class Command(BaseCommand):
                 self.stderr.write(
                     f"{plan.source}: rebuild failed, left unchanged: {error}"
                 )
-        if not plans:
-            self.stdout.write("Nothing to rebuild.")
         if failures:
             raise CommandError(
                 f"{len(failures)} source(s) failed: " + "; ".join(failures)
