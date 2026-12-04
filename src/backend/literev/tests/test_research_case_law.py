@@ -102,6 +102,8 @@ class TestBuildSearchBody:
         assert reference_match["query"] == "détention provisoire"
         assert reference_match["fields"] == ["citation^4", "decision_type^3"]
         assert reference_match["minimum_should_match"] == "-1"
+        # A keyword query must match most of its terms.
+        assert text_match["minimum_should_match"] == "75%"
         highlight = body["highlight"]
         assert highlight["pre_tags"] == [""]
         assert highlight["post_tags"] == [""]
@@ -110,6 +112,13 @@ class TestBuildSearchBody:
         # No "opening of the decision" stand-in when the text did not match.
         assert "no_match_size" not in fragments
         assert "document_text" not in body["_source"]
+
+    def test_a_long_query_matches_on_any_term(self) -> None:
+        # A HyDE passage, written as a court states the rule.
+        passage = " ".join(["Selon la jurisprudence, une indemnité"] * 4)
+        body = case_law.build_search_body(passage)
+        text_match = body["query"]["bool"]["must"][0]["bool"]["should"][0]
+        assert "minimum_should_match" not in text_match["multi_match"]
 
     def test_citation_lookup_ranks_the_cited_decision_first(self) -> None:
         """The engine's citation chaining searches by reference string.

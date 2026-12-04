@@ -157,7 +157,9 @@ The first two kinds are never cut. Keyword searches stop at `MAX_SEARCHES` (60);
 the ones left out are logged, reported in `verification.warnings` and listed in
 `search_trace.dropped`. Every search passes the issue's question as
 `rerank_query`, so the cross-encoder (`RERANK_ENABLED`) scores the hits against
-the question rather than the keywords.
+the question rather than the keywords. The Elasticsearch adapter requires a
+query of at most 12 words (a keyword query) to match three quarters of its
+terms; a longer one (a HyDE passage) matches on any term.
 
 Results are fused by rank within each court level. An ATF and the decision it
 was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The

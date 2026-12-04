@@ -113,3 +113,56 @@ The table lists each case and the macro averages, then what each memo missed
 (provisions, decisions, key point numbers). Keyword coverage is a proxy: read
 the uncovered points before concluding that the memo is wrong. Add a case
 whenever a real memo misses something a specialist would have found.
+
+### Replaying the retrieval (`scripts/replay_retrieval.py`)
+
+Decisions recall mixes the planner, the search and citation chaining. To measure
+a retrieval change alone (query building, rank fusion, the reading-set quotas,
+the Elasticsearch body, the reranker), replay the case-law stage without the
+model: the script validates a plan as a planner reply, runs
+`lr_research.case_law.search_case_law` against the Django adapter on
+`ES_HOST_URL` (read-only) and, for each of the case's `must_cite_decisions`,
+prints its rank among all decisions, its rank within its court level and
+whether it is in the reading set (an ATF also matches through the docket it was
+published from). `MRR` is the mean of 1 / rank within the level, 0 for a gold
+decision not retrieved. A gold decision missing from the indexes cannot be
+found: compare runs on the same indexes.
+
+```bash
+# A hand-written plan (scripts/retrieval_plans/<case id>.json):
+python scripts/replay_retrieval.py scripts/retrieval_plans/G1-crim-detention-compensation.json
+
+# The plan a real research used (its search_trace.plan), scored as G1:
+python scripts/replay_retrieval.py research-42.json --case G1-crim-detention-compensation
+
+# What HyDE and the forum canton bring; the reranker on or off:
+python scripts/replay_retrieval.py plan.json --without hyde,forum
+python scripts/replay_retrieval.py plan.json --rerank --json replay.json
+
+# Try a constant before changing it:
+python scripts/replay_retrieval.py plan.json --set lr_research.case_law:MAX_SEARCHES=80
+python scripts/replay_retrieval.py plan.json \
+    --set 'literev.libs.research.case_law:KEYWORD_MINIMUM_SHOULD_MATCH="60%"'
+```
+
+The G1 plan in `scripts/retrieval_plans/` was written by hand during the
+retrieval audit; its HyDE passages were written after reading some gold
+decisions, so compare variants of it with each other, not with a planner's
+plan. On the local sample (7 of G1's 11 gold decisions indexed):
+
+| Variant (G1)                                      | Gold read | Federal rank of ATF 143 IV 339 |
+| ------------------------------------------------- | --------- | ------------------------------ |
+| Keyword queries only                              | 2/11      | 67                             |
+| + HyDE first                                      | 3/11      | 20                             |
+| + forum canton GE                                 | 3/11      | 20 (2 Geneva decisions read)   |
+| + keyword `minimum_should_match` 75 % (shipped)   | 3/11      | 14                             |
+| Keyword only, `minimum_should_match` 75 %         | 4/11      | 89                             |
+| HyDE + forum + a phrase signal (no 75 %)          | 2–3/11    | 17–20                          |
+
+With the 75 % keyword match every gold decision ranks higher than without it,
+and on the audit's G2 / G6 silver sets every silver decision does too; 60 % and
+85 % did less well. With it, HyDE still lifts ATF 143 IV 339 (89th → 14th) but
+ATF 137 IV 352 drops from 5th to 7th and out of the reading set. A phrase
+signal (the leading article pair, or word bigrams, as a boosted `should`
+clause) never helped. All 66 keyword searches instead of the 60 kept by the cap
+changed nothing.
