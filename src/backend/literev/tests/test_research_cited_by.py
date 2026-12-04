@@ -1,7 +1,7 @@
-"""Unit tests for « Cité par » (``libs.research.cited_by``).
+"""Unit tests for « Cité par » and the subsequent history.
 
-The Elasticsearch client is a mock; the texts and passages are trimmed from
-decisions of the corpus.
+``libs.research.cited_by``. The Elasticsearch client is a mock; the texts
+and passages are trimmed from decisions of the corpus.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from literev.libs.research.cited_by import (
     PAGE_SIZE,
     citation_forms,
     cited_by,
+    decision_history,
 )
 from lr_search import HIGHLIGHT_POST, HIGHLIGHT_PRE
 
@@ -37,6 +38,23 @@ ATF_DOCUMENT = {
     "language": "fr",
     "document_text": ATF_HEAD,
 }
+CANTONAL_DOCUMENT = {
+    "record_key": "NE_TC_008_ARMP-2023-167_2024-01-22",
+    "citation": "ARMP.2023.167",
+    "decision_date": "2024-01-22",
+    "language": "fr",
+}
+# Trimmed from 7B_229/2024.
+APPEAL_RULING = (
+    "Arrêt du 24 juin 2025 IIe Cour de droit pénal. Objet Ordonnance de "
+    "classement (indemnisation), recours contre l'arrêt rendu le 22 janvier "
+    "2024 par l'Autorité de recours en matière pénale du Tribunal cantonal "
+    "de la République et canton de Neuchâtel (ARMP.2023.167/sk). Faits : "
+    "A. Le ministère public a classé la procédure. Par ces motifs, le "
+    "Tribunal fédéral prononce : 1. Le recours est rejeté dans la mesure où "
+    "il est recevable. 2. Les frais judiciaires sont mis à la charge du "
+    "recourant. Lausanne, le 24 juin 2025"
+)
 
 
 def _mark(text: str, phrase: str) -> str:
@@ -49,6 +67,15 @@ def _hit(index: str, record_key: str, *fragments: str, **source) -> dict:
         "_id": record_key,
         "_source": {"record_key": record_key, **source},
         "highlight": {"document_text": list(fragments)},
+    }
+
+
+def _text_hit(index: str, record_key: str, text: str, **source) -> dict:
+    """A hit returned with its full text (signal and appeal searches)."""
+    return {
+        "_index": index,
+        "_id": record_key,
+        "_source": {"record_key": record_key, "document_text": text, **source},
     }
 
 
@@ -68,13 +95,37 @@ class TestCitationForms:
     def test_leading_decision_and_the_judgment_it_publishes(self) -> None:
         forms = citation_forms("atf", ATF_DOCUMENT)
         assert forms.phrases == ("143 IV 339", "6B_478/2016")
-        assert forms.docket == "6B_478/2016"
+        assert forms.docket is None
         assert set(forms.own_references) == {
             "ATF 143 IV 339",
             "BGE 143 IV 339",
             "DTF 143 IV 339",
             "6B_478/2016",
         }
+
+    def test_every_docket_of_a_joined_or_old_judgment(self) -> None:
+        head = (
+            "Urteilskopf\n\n144 IV 52\n\n7. Extrait de l'arrêt de la Cour de "
+            "droit pénal dans la cause X. contre Y. (recours en matière "
+            "pénale)\n6B_1265/2017, 6B_1271/2017 du 5 avril 2018\n\nRegeste"
+            "\n\nVoir l'arrêt 6B_1/2015."
+        )
+        forms = citation_forms(
+            "atf", {"citation": "ATF 144 IV 52", "document_text": head}
+        )
+        assert forms.phrases == ("144 IV 52", "6B_1265/2017", "6B_1271/2017")
+        old = "Urteilskopf\n\n133 IV 1\n\n6S.317/2006 vom 21. Dezember 2006\nRegeste"
+        forms = citation_forms(
+            "atf", {"citation": "ATF 133 IV 1", "document_text": old}
+        )
+        assert forms.phrases == ("133 IV 1", "6S.317/2006")
+
+    def test_the_dockets_field_comes_first(self) -> None:
+        forms = citation_forms(
+            "atf",
+            {**ATF_DOCUMENT, "dockets": ["6B_478/2016", "6B_479/2016"]},
+        )
+        assert forms.phrases == ("143 IV 339", "6B_478/2016", "6B_479/2016")
 
     def test_federal_court_judgment(self) -> None:
         forms = citation_forms(
@@ -121,10 +172,9 @@ class TestCitedBy:
             "L'indemnité allouée doit toutefois être équitable (ATF 143 IV "
             "339, consid. 3.1 ; 141 III 97, consid. 11.2)."
         )
-        followed = (
-            "Selon la jurisprudence, l'arrestation au sens de l'art. 217 CPP "
-            "constitue une mesure privative de liberté (ATF 143 IV 339 "
-            "consid. 3.2)."
+        distinguished = (
+            "Le cas d'espèce se distingue ainsi de l'arrêt publié aux ATF "
+            "143 IV 339, dans lequel la détention avait duré un jour."
         )
         client = _client(
             ATF_DOCUMENT,
@@ -140,7 +190,7 @@ class TestCitedBy:
                 _hit(
                     "vd_tc",
                     "VD_TC_1",
-                    _mark(followed, "143 IV 339"),
+                    _mark(distinguished, "143 IV 339"),
                     citation="CAPE 30 juillet 2019/315",
                     decision_date="2019-07-30",
                 ),
@@ -183,13 +233,15 @@ class TestCitedBy:
         assert first["citation"] == "TPI 2026 66"
         assert first["decision_date"] == "2026-09-23"
         assert first["treatment"] == "cited"
+        assert first["appeal"] is None
         [quoted] = first["passages"]
         assert quoted["text"] == passage
         start, end = quoted["highlights"][0]
         assert passage[start:end] == "143 IV 339"
-        assert second["treatment"] == "followed"
+        assert second["treatment"] == "distinguished"
 
-        # One msearch: the page, then the negative-cue search.
+        # One msearch: the page, then the negative-cue search; no appeal
+        # lies from a leading decision.
         searches = client.msearch.call_args.kwargs["searches"]
         assert len(searches) == 4
         header, body = searches[0], searches[1]
@@ -200,28 +252,37 @@ class TestCitedBy:
             must_not
         )
         assert "intervals" in str(searches[3])
+        assert "document_text" in searches[3]["_source"]
 
-    def test_negative_signals_need_the_citation_in_the_passage(self) -> None:
+    def test_signals_are_classified_in_the_full_text(self) -> None:
+        # The citation is the reference of "la jurisprudence antérieure";
+        # a highlighted fragment would start at it and lose those words.
         negative = (
-            "Il y a lieu d'opérer un revirement de jurisprudence : "
-            "l'ATF 143 IV 339 ne saurait être maintenu."
+            "Alors que la jurisprudence antérieure (ATF 143 IV 339 consid. "
+            "2.1) considérait que l'indemnité était exclue, le Tribunal "
+            "fédéral est revenu sur cette jurisprudence. En l'espèce, le "
+            "recours est admis."
         )
-        elsewhere = "Un revirement de jurisprudence est intervenu."
+        # The cue is about another decision.
+        elsewhere = (
+            "Voir l'ATF 143 IV 339. Plus loin, l'ATF 120 IV 1 est critiqué "
+            "par la doctrine. Cette jurisprudence est critiquée."
+        )
+        citing = _hit(
+            "bundesgericht",
+            "BGER_1",
+            _mark("Voir ATF 143 IV 339 consid. 2.1.", "143 IV 339"),
+            citation="6B_1/2026",
+        )
         client = _client(
             ATF_DOCUMENT,
-            _page(),
+            _page(citing),
             _page(
-                _hit(
-                    "bundesgericht",
-                    "BGER_1",
-                    _mark(negative, "143 IV 339"),
-                    citation="6B_1/2026",
+                _text_hit(
+                    "bundesgericht", "BGER_1", negative, citation="6B_1/2026"
                 ),
-                _hit(
-                    "bundesgericht",
-                    "BGER_2",
-                    _mark(elsewhere, "revirement"),
-                    citation="6B_2/2026",
+                _text_hit(
+                    "bundesgericht", "BGER_2", elsewhere, citation="6B_2/2026"
                 ),
             ),
         )
@@ -232,7 +293,16 @@ class TestCitedBy:
         [signal] = result["signals"]
         assert signal["citation"] == "6B_1/2026"
         assert signal["treatment"] == "overruled"
-        assert [p["text"] for p in signal["passages"]] == [negative]
+        [passage] = signal["passages"]
+        # The citation's sentence and the next one, with the citation.
+        assert passage["text"].startswith("Alors que la jurisprudence")
+        assert passage["text"].endswith("le recours est admis.")
+        start, end = passage["highlights"][0]
+        assert passage["text"][start:end] == "ATF 143 IV 339"
+        # The page shows the decision with the signal's treatment.
+        [decision] = result["results"]
+        assert decision["treatment"] == "overruled"
+        assert decision["passages"][0] == passage
 
     def test_published_version_of_a_federal_court_judgment(self) -> None:
         client = _client(
@@ -242,6 +312,7 @@ class TestCitedBy:
                 "decision_type": "6B_1160/2022",
                 "decision_date": "2023-05-01",
             },
+            _page(),
             _page(),
             _page(),
             _page(
@@ -268,9 +339,50 @@ class TestCitedBy:
             "decision_date": "2023-05-01",
         }
         searches = client.msearch.call_args.kwargs["searches"]
-        assert len(searches) == 6
-        # The ATF of the same day is the same decision, not a citing one.
-        assert "2023-05-01" in str(searches[1]["query"]["bool"]["must_not"])
+        # The page, the signals, the appeals, the published version.
+        assert len(searches) == 8
+        # Only the ATF publishing this judgment is left out, not every ATF
+        # of the same day.
+        must_not = str(searches[1]["query"]["bool"]["must_not"])
+        assert "'dockets': '6B_1160/2022'" in must_not
+        assert "2023-05-01" in must_not
+
+    def test_appeal_rulings_are_marked(self) -> None:
+        ruling = _hit(
+            "bundesgericht",
+            "CH_BGer_007_7B-229-2024_2025-06-24",
+            _mark("(ARMP.2023.167/sk)", "ARMP.2023.167"),
+            citation="7B_229/2024",
+            decision_date="2025-06-24",
+        )
+        client = _client(
+            CANTONAL_DOCUMENT,
+            _page(ruling),
+            _page(),
+            _page(
+                _text_hit(
+                    "bundesgericht",
+                    "CH_BGer_007_7B-229-2024_2025-06-24",
+                    APPEAL_RULING,
+                    citation="7B_229/2024",
+                    decision_date="2025-06-24",
+                )
+            ),
+        )
+
+        result = cited_by("ne_tc", "x", client=client)
+
+        assert result is not None
+        [decision] = result["results"]
+        assert decision["appeal"] == {
+            "outcome": "dismissed",
+            "passage": "1. Le recours est rejeté dans la mesure où il est "
+            "recevable.",
+        }
+        appeal_body = client.msearch.call_args.kwargs["searches"][5]
+        assert appeal_body["query"]["bool"]["filter"][1] == {
+            "range": {"decision_date": {"gte": "2024-01-22"}}
+        }
 
     def test_pages(self) -> None:
         client = _client(ATF_DOCUMENT, _page(total=45), _page())
@@ -315,3 +427,65 @@ class TestCitedBy:
         )
         assert result is not None
         assert result["signals"] == []
+
+
+class TestDecisionHistory:
+    def test_appeal_ruling_and_count(self) -> None:
+        client = _client(
+            CANTONAL_DOCUMENT,
+            _page(total=3),
+            _page(
+                _text_hit(
+                    "bundesgericht",
+                    "CH_BGer_007_7B-229-2024_2025-06-24",
+                    APPEAL_RULING,
+                    citation="7B_229/2024",
+                    decision_date="2025-06-24",
+                ),
+                # Names the case number, but in the facts: not an appeal.
+                _text_hit(
+                    "bundesgericht",
+                    "CH_BGer_007_7B-1-2025_2025-07-01",
+                    APPEAL_RULING.replace("(ARMP.2023.167/sk)", "(X)")
+                    + " Voir ARMP.2023.167.",
+                    citation="7B_1/2025",
+                ),
+            ),
+        )
+
+        result = decision_history("ne_tc", "x", client=client)
+
+        assert result is not None
+        assert result["cited_by_total"] == 3
+        [ruling] = result["subsequent_history"]
+        assert ruling["citation"] == "7B_229/2024"
+        assert ruling["source"] == "bundesgericht"
+        assert ruling["outcome"] == "dismissed"
+        assert ruling["passage"].startswith("1. Le recours est rejeté")
+        searches = client.msearch.call_args.kwargs["searches"]
+        assert len(searches) == 4
+        assert searches[1]["size"] == 0
+        assert searches[1]["track_total_hits"] is True
+
+    def test_no_appeal_lies_from_a_leading_decision(self) -> None:
+        client = _client(ATF_DOCUMENT, _page(total=12))
+        result = decision_history("atf", "x", client=client)
+        assert result is not None
+        assert result["cited_by_total"] == 12
+        assert result["subsequent_history"] == []
+        assert len(client.msearch.call_args.kwargs["searches"]) == 2
+
+    def test_failed_appeal_search_still_counts(self) -> None:
+        error = {"error": {"type": "search_phase_execution_exception"}}
+        client = _client(CANTONAL_DOCUMENT, _page(total=2), error)
+        result = decision_history("ne_tc", "x", client=client)
+        assert result is not None
+        assert result["cited_by_total"] == 2
+        assert result["subsequent_history"] == []
+        with pytest.raises(CaseLawUnavailable):
+            decision_history(
+                "ne_tc", "x", client=_client(CANTONAL_DOCUMENT, error)
+            )
+
+    def test_unknown_is_none(self) -> None:
+        assert decision_history(".security", "x", client=MagicMock()) is None

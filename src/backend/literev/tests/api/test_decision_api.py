@@ -1,4 +1,6 @@
-"""API tests for « Cité par » (``GET /api/project/decisions/<source>/<key>/cited-by/``).
+"""API tests for « Cité par » and the subsequent history.
+
+``GET /api/project/decisions/<source>/<key>/cited-by/`` and ``…/history/``.
 
 Elasticsearch is a mock client; the shapes are those of docs/legal-research.md.
 """
@@ -28,7 +30,7 @@ def _client() -> MagicMock:
         },
     }
     empty = {"hits": {"total": {"value": 0}, "hits": []}}
-    client.msearch.return_value = {"responses": [empty, empty, empty]}
+    client.msearch.return_value = {"responses": [empty] * 4}
     return client
 
 
@@ -95,6 +97,63 @@ class DecisionCitedByAPITests(APITestCase):
         with patch(ES_CLIENT) as es_client:
             response = self.client.get(
                 reverse("api-decision-cited-by", args=[".security", "x"])
+            )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        es_client.assert_not_called()
+
+    def test_outage_is_503(self) -> None:
+        client = _client()
+        client.msearch.side_effect = ESConnectionError("down")
+        with patch(ES_CLIENT, return_value=client):
+            response = self.client.get(self.url)
+        self.assertEqual(
+            response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+
+
+class DecisionHistoryAPITests(APITestCase):
+    def setUp(self) -> None:
+        self.user = get_user_model().objects.create_user(
+            username="reader",
+            password="x",
+        )
+        self.client.force_authenticate(user=self.user)
+        self.url = reverse("api-decision-history", args=["bundesgericht", KEY])
+
+    def test_unauthenticated_is_rejected(self) -> None:
+        self.client.force_authenticate(user=None)
+        with patch(ES_CLIENT) as es_client:
+            response = self.client.get(self.url)
+        self.assertIn(
+            response.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+        es_client.assert_not_called()
+
+    def test_returns_the_history_object(self) -> None:
+        client = _client()
+        count = {"hits": {"total": {"value": 7}, "hits": []}}
+        empty = {"hits": {"total": {"value": 0}, "hits": []}}
+        client.msearch.return_value = {"responses": [count, empty]}
+        with patch(ES_CLIENT, return_value=client):
+            response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.json(),
+            {
+                "source": "bundesgericht",
+                "record_key": KEY,
+                "citation": "6B_1160/2022",
+                "subsequent_history": [],
+                "cited_by_total": 7,
+            },
+        )
+        self.assertTrue(self.url.endswith("/history/"))
+
+    def test_unknown_source_is_404(self) -> None:
+        with patch(ES_CLIENT) as es_client:
+            response = self.client.get(
+                reverse("api-decision-history", args=[".security", "x"])
             )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         es_client.assert_not_called()

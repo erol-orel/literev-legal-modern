@@ -1,15 +1,15 @@
-"""« Cité par »: the decisions citing a decision, with their passages.
+"""« Cité par » and the subsequent history of a decision.
 
-``GET /api/project/decisions/<source>/<record_key>/cited-by/`` (see
-docs/legal-research.md). A decision is cited by the phrases that name it,
-so no citation graph is needed: a phrase query over every case-law index
-finds the citing decisions, and the highlighted fragment around the phrase
-is the citing passage. The phrases are
+``GET /api/project/decisions/<source>/<record_key>/cited-by/`` and
+``…/history/`` (see docs/legal-research.md). A decision is cited by the
+phrases that name it, so no citation graph is needed: a phrase query over
+every case-law index finds the citing decisions, and the highlighted
+fragment around the phrase is the citing passage. The phrases are
 
 - a leading decision's number without its collection (``143 IV 339``
   matches ``ATF``, ``BGE``, ``DTF`` and the later items of a list) and the
-  docket of the judgment it publishes (``6B_478/2016``, read from the head
-  of its text);
+  dockets of the judgments it publishes (``6B_478/2016``, from its
+  ``dockets`` field or the head of its text);
 - a Federal Court judgment's docket;
 - a cantonal case number when it is distinctive (``ARMP.2023.167``,
   ``UH110338``; ``lr_legal.docket_phrase``);
@@ -17,15 +17,24 @@ is the citing passage. The phrases are
 
 The decision's own other versions are left out: documents whose citation
 or case number is one of its own (the Federal Court judgment of an ATF)
-and, for a Federal Court judgment, the ATF of the same day that publishes
-it, returned as ``published_as`` instead.
+and, for a Federal Court judgment, the ATF that publishes it, returned as
+``published_as`` instead.
 
-Each passage gets a treatment from ``lr_legal.classify_treatment``; a
-decision's treatment is the most severe of its passages', and ``cited``
-when no cue is recognised. Negative treatments are rare and may be on any
-page, so a second search finds the citing decisions with a negative cue
-near the citation; those whose passage is confirmed negative are the
-``signals``. All the searches run in one ``msearch``.
+Each citation in a passage gets a treatment from
+``lr_legal.classify_treatment``; a passage's and a decision's treatment is
+the most severe one, ``cited`` when no rule holds. Negative treatments are
+rare and may be on any page, so a second search finds the citing decisions
+with a negative cue near the citation; those whose text is classified
+negative around one of its citations are the ``signals``, with the
+citation's sentence and the next one as their passage. A decision of the
+page that is also a signal takes the signal's treatment and passage.
+
+A later decision ruling on an appeal against this one is its subsequent
+history: its header names the decision (case number and date) after
+"recours contre" / "Beschwerde gegen" / "ricorso contro", and its
+operative part says whether the appeal was allowed
+(``lr_legal.appeal_ruling``). A third search finds the candidates. The
+searches of one request run in one ``msearch``.
 """
 
 from __future__ import annotations
@@ -51,17 +60,25 @@ from literev.libs.research.decision_links import (
 from literev.libs.research.es_client import elasticsearch_client
 from literev.libs.sources import SOURCES, source_info
 from lr_legal import (
+    APPEAL_NOUNS,
+    APPEAL_PREPOSITIONS,
     Treatment,
+    appeal_ruling,
     classify_treatment,
     docket_phrase,
     extract_citations,
     find_citation_spans,
+    is_negative_treatment,
+    most_severe,
     search_phrase,
     treatment_cues,
+    treatment_passage,
 )
 from lr_search import (
     MAX_CITING_WINDOW,
+    appeal_candidates_body,
     cited_by_body,
+    cited_by_count_body,
     citing_query,
     negative_treatment_body,
     published_version_body,
@@ -74,21 +91,23 @@ logger = logging.getLogger(__name__)
 PAGE_SIZE = 20
 MAX_PAGE = MAX_CITING_WINDOW // PAGE_SIZE
 MAX_SIGNALS = 10
-# The head of an ATF (number, title, docket and date of the judgment)
-# ends with its "Regeste"; the docket is in the first few hundred chars.
+# Candidates of the negative-cue search; most are only "cited" once their
+# text is classified, so several times MAX_SIGNALS are read.
+SIGNAL_CANDIDATES = 30
+# How far before a phrase a citation's collection may start ("BGE ").
+_CITATION_LEAD = 30
+# Appeal rulings naming a decision: rarely more than one or two.
+MAX_APPEALS = 5
+# The head of an ATF (number, title, dockets and date of the judgments)
+# ends with its "Regeste"; the dockets are in the first few hundred chars.
 ATF_HEAD_CHARS = 600
 _ATF_HEAD_END = re.compile(r"\bReg(?:este|esto)\b")
 _APPLICATION_NUMBER = re.compile(r"^\d{3,6}/\d{2}$")
-# Most severe first: a decision's treatment is its most severe passage's.
-SEVERITY: tuple[Treatment, ...] = (
-    Treatment.OVERRULED,
-    Treatment.CRITICIZED,
-    Treatment.DISTINGUISHED,
-    Treatment.FOLLOWED,
-    Treatment.CITED,
+NEGATIVE_TREATMENTS: tuple[Treatment, ...] = tuple(
+    treatment for treatment in Treatment if is_negative_treatment(treatment)
 )
-NEGATIVE: tuple[Treatment, ...] = (Treatment.OVERRULED, Treatment.CRITICIZED)
-_WHITESPACE = re.compile(r"\s+")
+# No appeal lies from these: the ECtHR and the published leading decisions.
+NO_APPEAL_SOURCES: tuple[str, ...] = ("echr", *LEADING_SOURCES)
 
 
 def _text(value: Any) -> str:
@@ -111,7 +130,7 @@ class CitationForms:
 
     ``phrases`` are searched in the text of the other decisions;
     ``own_references`` are the ``citation`` / ``decision_type`` values of
-    its own versions; ``docket`` is the Federal Court docket, if any.
+    its own versions; ``docket`` is a Federal Court judgment's own docket.
     """
 
     phrases: tuple[str, ...]
@@ -119,16 +138,31 @@ class CitationForms:
     docket: str | None
 
 
-def _atf_head_docket(text: str) -> str | None:
-    """The docket of the judgment an ATF publishes, from its head."""
-    head = text[:ATF_HEAD_CHARS]
+def _atf_dockets(document: dict[str, Any]) -> tuple[str, ...]:
+    """The dockets of the judgments an ATF publishes (joined cases too).
+
+    The importer's ``dockets`` field when present, otherwise every Federal
+    Court docket in the head of the text ("6B_1265/2017, 6B_1271/2017",
+    "6S.317/2006"), before its "Regeste".
+    """
+    stored = document.get("dockets")
+    if isinstance(stored, str):
+        stored = [stored]
+    if isinstance(stored, list):
+        dockets = [_text(value) for value in stored if _text(value)]
+        if dockets:
+            return tuple(dict.fromkeys(dockets))
+    head = _text(document.get("document_text"))[:ATF_HEAD_CHARS]
     end = _ATF_HEAD_END.search(head)
     if end is not None:
         head = head[: end.start()]
-    for span in find_citation_spans(head):
-        if span.citation.kind == "TF":
-            return search_phrase(span.citation)
-    return None
+    return tuple(
+        dict.fromkeys(
+            search_phrase(span.citation)
+            for span in find_citation_spans(head)
+            if span.citation.kind == "TF"
+        )
+    )
 
 
 def citation_forms(source: str, document: dict[str, Any]) -> CitationForms:
@@ -140,7 +174,7 @@ def citation_forms(source: str, document: dict[str, Any]) -> CitationForms:
         The decision's source key.
     document
         Its ``_source``: ``citation``, ``decision_type``, plus
-        ``document_text`` for a leading decision and
+        ``dockets`` / ``document_text`` for a leading decision and
         ``application_numbers`` for an ECtHR one.
     """
     values = list(
@@ -181,10 +215,10 @@ def citation_forms(source: str, document: dict[str, Any]) -> CitationForms:
                 if phrase:
                     phrases.append(phrase)
     if source in LEADING_SOURCES:
-        docket = _atf_head_docket(_text(document.get("document_text")))
-        if docket:
-            phrases.append(docket)
-            own.append(docket)
+        docket = None
+        dockets = _atf_dockets(document)
+        phrases.extend(dockets)
+        own.extend(dockets)
     return CitationForms(
         phrases=tuple(dict.fromkeys(phrases)),
         own_references=tuple(dict.fromkeys(own)),
@@ -192,11 +226,12 @@ def citation_forms(source: str, document: dict[str, Any]) -> CitationForms:
     )
 
 
-def _severity(treatment: Treatment) -> int:
-    return SEVERITY.index(treatment)
-
-
 def _passages(hit: dict[str, Any]) -> list[dict[str, Any]]:
+    """The highlighted passages of a hit, each with its treatment.
+
+    The highlights are the citations; each is classified in its passage,
+    and the passage takes the most severe treatment.
+    """
     fragments = (hit.get("highlight") or {}).get("document_text") or []
     passages = []
     for fragment in fragments:
@@ -205,11 +240,14 @@ def _passages(hit: dict[str, Any]) -> list[dict[str, Any]]:
         text, spans = split_highlight(fragment)
         if not text.strip():
             continue
+        treatment = most_severe(
+            classify_treatment(text, start, end) for start, end in spans
+        )
         passages.append(
             {
                 "text": text,
                 "highlights": [list(span) for span in spans],
-                "treatment": classify_treatment(text).value,
+                "treatment": treatment.value,
             }
         )
     return passages
@@ -220,41 +258,101 @@ def _citing_decision(hit: dict[str, Any]) -> dict[str, Any] | None:
     if meta is None:
         return None
     passages = _passages(hit)
-    treatment = min(
-        (Treatment(passage["treatment"]) for passage in passages),
-        key=_severity,
-        default=Treatment.CITED,
+    treatment = most_severe(
+        Treatment(passage["treatment"]) for passage in passages
     )
-    return {**meta, "treatment": treatment.value, "passages": passages}
+    return {
+        **meta,
+        "treatment": treatment.value,
+        "passages": passages,
+        "appeal": None,
+    }
 
 
-def _mentions(passage: str, phrases: tuple[str, ...]) -> bool:
-    text = _WHITESPACE.sub(" ", passage).lower()
-    return any(
-        _WHITESPACE.sub(" ", phrase).lower() in text for phrase in phrases
+def _phrase_pattern(phrases: tuple[str, ...]) -> re.Pattern[str]:
+    """The phrases in a text, whatever the spaces between their words."""
+    alternatives = [
+        r"\s+".join(re.escape(word) for word in phrase.split())
+        for phrase in phrases
+        if phrase.split()
+    ]
+    return re.compile(
+        rf"(?<![\w.])(?:{'|'.join(alternatives)})(?!\.?\w)", re.IGNORECASE
     )
+
+
+def _citation_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+    """A phrase's bounds widened to the citation holding it ("BGE 1…")."""
+    low = max(0, start - _CITATION_LEAD)
+    for span in find_citation_spans(text[low:end]):
+        if low + span.start <= start < low + span.end:
+            return low + span.start, max(end, low + span.end)
+    return start, end
 
 
 def _signal(
-    hit: dict[str, Any], phrases: tuple[str, ...]
+    hit: dict[str, Any], pattern: re.Pattern[str]
 ) -> dict[str, Any] | None:
-    """A citing decision whose passage naming the decision is negative."""
-    decision = _citing_decision(hit)
-    if decision is None:
+    """A citing decision whose text is negative around one citation.
+
+    Each citation of the decision in the hit's full text is classified;
+    the negative ones become the passages (the citation's sentence and the
+    next one).
+    """
+    meta = _hit_metadata(hit)
+    text = _text((hit.get("_source") or {}).get("document_text"))
+    if meta is None or not text:
         return None
-    passages = [
-        passage
-        for passage in decision["passages"]
-        if Treatment(passage["treatment"]) in NEGATIVE
-        and _mentions(passage["text"], phrases)
-    ]
+    passages = []
+    for match in pattern.finditer(text):
+        start, end = _citation_bounds(text, match.start(), match.end())
+        treatment = classify_treatment(text, start, end)
+        if not is_negative_treatment(treatment):
+            continue
+        low, high = treatment_passage(text, start, end)
+        passages.append(
+            {
+                "text": text[low:high],
+                "highlights": [[start - low, end - low]],
+                "treatment": treatment.value,
+            }
+        )
     if not passages:
         return None
-    treatment = min(
-        (Treatment(passage["treatment"]) for passage in passages),
-        key=_severity,
+    treatment = most_severe(
+        Treatment(passage["treatment"]) for passage in passages
     )
-    return {**decision, "treatment": treatment.value, "passages": passages}
+    return {
+        **meta,
+        "treatment": treatment.value,
+        "passages": passages,
+        "appeal": None,
+    }
+
+
+def _appeals(
+    item: dict[str, Any], forms: CitationForms, decision_date: str
+) -> list[dict[str, Any]]:
+    """The appeal rulings among the candidates of one search response."""
+    if item.get("error"):
+        logger.warning("Subsequent-history search failed: %s", item)
+        return []
+    rulings = []
+    for hit in (item.get("hits") or {}).get("hits") or []:
+        meta = _hit_metadata(hit)
+        text = _text((hit.get("_source") or {}).get("document_text"))
+        if meta is None or not text:
+            continue
+        ruling = appeal_ruling(text, forms.phrases, decision_date)
+        if ruling is not None:
+            rulings.append(
+                {
+                    **meta,
+                    "outcome": ruling.outcome.value,
+                    "passage": ruling.passage,
+                }
+            )
+    return rulings
 
 
 def _published(hit: dict[str, Any]) -> dict[str, Any] | None:
@@ -285,6 +383,90 @@ def _msearch(
     return items[:expected]
 
 
+@dataclass(frozen=True)
+class _Citing:
+    """A decision, how it is cited, and the query for its citing ones."""
+
+    meta: dict[str, Any]
+    forms: CitationForms
+    query: dict[str, Any]
+    published_body: dict[str, Any] | None
+
+    def appeal_body(self) -> dict[str, Any] | None:
+        date = self.meta["decision_date"]
+        if self.meta["source"] in NO_APPEAL_SOURCES or not date:
+            return None
+        return appeal_candidates_body(
+            self.forms.phrases,
+            nouns=APPEAL_NOUNS,
+            prepositions=APPEAL_PREPOSITIONS,
+            query=self.query,
+            decision_date=date,
+            source_fields=HIT_SOURCE_FIELDS,
+            size=MAX_APPEALS,
+        )
+
+
+def _citing(
+    client: Any | None, source: str, record_key: str
+) -> tuple[Any, dict[str, Any], _Citing] | None:
+    """The client, the cited decision and its citing query.
+
+    ``None`` when the source or the decision is unknown; an unknown source
+    is refused before any client is made.
+    """
+    if source_info(source) is None:
+        return None
+    es = client if client is not None else elasticsearch_client()
+    fields = [*HIT_SOURCE_FIELDS, "application_numbers"]
+    if source in LEADING_SOURCES:
+        fields.extend(("dockets", "document_text"))
+    document = find_document(es, source, record_key, fields)
+    if document is None:
+        return None
+    key = _text(document.get("record_key")) or record_key
+    meta = decision_metadata(source, document, key)
+    forms = citation_forms(source, document)
+    published_filter = None
+    published_body = None
+    decision_date = meta["decision_date"]
+    if source in FEDERAL_COURT_SOURCES and forms.docket and decision_date:
+        published_filter = published_version_filter(
+            forms.docket, LEADING_SOURCES, decision_date
+        )
+        published_body = published_version_body(
+            forms.docket,
+            indices=LEADING_SOURCES,
+            decision_date=decision_date,
+            source_fields=HIT_SOURCE_FIELDS,
+        )
+    query = citing_query(
+        forms.phrases,
+        exclude_ids=[key],
+        own_references=forms.own_references,
+        published_version=published_filter,
+    )
+    result = {
+        "source": source,
+        "record_key": key,
+        "citation": meta["citation"],
+    }
+    return es, result, _Citing(meta, forms, query, published_body)
+
+
+def _header() -> dict[str, Any]:
+    return {
+        "index": ",".join(info.key for info in SOURCES),
+        "ignore_unavailable": True,
+        "allow_no_indices": True,
+    }
+
+
+def _total(item: dict[str, Any]) -> int:
+    total = (item.get("hits") or {}).get("total") or {}
+    return int(total.get("value", 0) if isinstance(total, dict) else total)
+
+
 def cited_by(
     source: str, record_key: str, *, page: int = 1, client: Any | None = None
 ) -> dict[str, Any] | None:
@@ -311,109 +493,169 @@ def cited_by(
     CaseLawUnavailable
         When Elasticsearch cannot be reached or the main search fails.
     """
-    if source_info(source) is None:
+    found = _citing(client, source, record_key)
+    if found is None:
         return None
-    es = client if client is not None else elasticsearch_client()
-    fields = [*HIT_SOURCE_FIELDS, "application_numbers"]
-    if source in LEADING_SOURCES:
-        fields.append("document_text")
-    document = find_document(es, source, record_key, fields)
-    if document is None:
-        return None
-    key = _text(document.get("record_key")) or record_key
-    meta = decision_metadata(source, document, key)
-    forms = citation_forms(source, document)
+    es, result, citing = found
     page = max(1, min(int(page), MAX_PAGE))
     offset = (page - 1) * PAGE_SIZE
-    result: dict[str, Any] = {
-        "source": source,
-        "record_key": key,
-        "citation": meta["citation"],
-        "phrases": list(forms.phrases),
-        "page": page,
-        "page_size": PAGE_SIZE,
-        "total": 0,
-        "has_more": False,
-        "results": [],
-        "signals": [],
-        "published_as": None,
-    }
-    if not forms.phrases:
+    result.update(
+        {
+            "phrases": list(citing.forms.phrases),
+            "page": page,
+            "page_size": PAGE_SIZE,
+            "total": 0,
+            "has_more": False,
+            "results": [],
+            "signals": [],
+            "published_as": None,
+        }
+    )
+    if not citing.forms.phrases:
         return result
 
-    published_filter = None
-    published_body = None
-    decision_date = meta["decision_date"]
-    if source in FEDERAL_COURT_SOURCES and forms.docket and decision_date:
-        published_filter = published_version_filter(
-            LEADING_SOURCES, decision_date
-        )
-        published_body = published_version_body(
-            forms.docket,
-            indices=LEADING_SOURCES,
-            decision_date=decision_date,
-            source_fields=HIT_SOURCE_FIELDS,
-        )
-    query = citing_query(
-        forms.phrases,
-        exclude_ids=[key],
-        own_references=forms.own_references,
-        published_version=published_filter,
-    )
-    cues = [cue for treatment in NEGATIVE for cue in treatment_cues(treatment)]
-    header = {
-        "index": ",".join(info.key for info in SOURCES),
-        "ignore_unavailable": True,
-        "allow_no_indices": True,
-    }
-    bodies = [
-        cited_by_body(
-            query,
+    cues = [
+        cue
+        for treatment in NEGATIVE_TREATMENTS
+        for cue in treatment_cues(treatment)
+    ]
+    bodies: dict[str, dict[str, Any]] = {
+        "main": cited_by_body(
+            citing.query,
             source_fields=HIT_SOURCE_FIELDS,
             offset=offset,
             size=PAGE_SIZE,
         ),
-        negative_treatment_body(
-            forms.phrases,
+        "signals": negative_treatment_body(
+            citing.forms.phrases,
             cues,
-            query=query,
+            query=citing.query,
             source_fields=HIT_SOURCE_FIELDS,
-            size=MAX_SIGNALS,
+            size=SIGNAL_CANDIDATES,
         ),
-    ]
-    if published_body is not None:
-        bodies.append(published_body)
-    items = _msearch(es, [part for body in bodies for part in (header, body)])
+    }
+    appeal_body = citing.appeal_body()
+    if appeal_body is not None:
+        bodies["appeals"] = appeal_body
+    if citing.published_body is not None:
+        bodies["published"] = citing.published_body
+    header = _header()
+    items = dict(
+        zip(
+            bodies,
+            _msearch(
+                es,
+                [part for body in bodies.values() for part in (header, body)],
+            ),
+        )
+    )
 
-    main, negative, *rest = items
+    main = items["main"]
     if main.get("error"):
         raise CaseLawUnavailable(f"Cited-by search failed: {main['error']}")
-    hits = (main.get("hits") or {}).get("hits") or []
-    total = (main.get("hits") or {}).get("total") or {}
-    result["total"] = int(
-        total.get("value", 0) if isinstance(total, dict) else total
-    )
-    result["results"] = [
-        decision
-        for decision in (_citing_decision(hit) for hit in hits)
-        if decision is not None
-    ]
-    result["has_more"] = offset + PAGE_SIZE < min(
-        result["total"], MAX_CITING_WINDOW
-    )
+    result["total"] = _total(main)
+    negative = items["signals"]
     if negative.get("error"):
         logger.warning("Negative-treatment search failed: %s", negative)
     else:
-        result["signals"] = [
-            signal
-            for signal in (
-                _signal(hit, forms.phrases)
-                for hit in (negative.get("hits") or {}).get("hits") or []
-            )
-            if signal is not None
+        pattern = _phrase_pattern(citing.forms.phrases)
+        signals = (
+            _signal(hit, pattern)
+            for hit in (negative.get("hits") or {}).get("hits") or []
+        )
+        result["signals"] = [signal for signal in signals if signal][
+            :MAX_SIGNALS
         ]
-    if rest and not rest[0].get("error"):
-        published = (rest[0].get("hits") or {}).get("hits") or []
-        if published:
-            result["published_as"] = _published(published[0])
+    flagged = {
+        (signal["source"], signal["record_key"]): signal
+        for signal in result["signals"]
+    }
+    appeals = {
+        (ruling["source"], ruling["record_key"]): ruling
+        for ruling in _appeals(
+            items.get("appeals") or {},
+            citing.forms,
+            citing.meta["decision_date"],
+        )
+    }
+    results = []
+    for hit in (main.get("hits") or {}).get("hits") or []:
+        decision = _citing_decision(hit)
+        if decision is None:
+            continue
+        key = (decision["source"], decision["record_key"])
+        signal = flagged.get(key)
+        if signal is not None:
+            decision["treatment"] = signal["treatment"]
+            decision["passages"] = [
+                *signal["passages"],
+                *decision["passages"],
+            ]
+        ruling = appeals.get(key)
+        if ruling is not None:
+            decision["appeal"] = {
+                "outcome": ruling["outcome"],
+                "passage": ruling["passage"],
+            }
+        results.append(decision)
+    result["results"] = results
+    result["has_more"] = offset + PAGE_SIZE < min(
+        result["total"], MAX_CITING_WINDOW
+    )
+    published = items.get("published") or {}
+    if not published.get("error"):
+        hits = (published.get("hits") or {}).get("hits") or []
+        if hits:
+            result["published_as"] = _published(hits[0])
+    return result
+
+
+def decision_history(
+    source: str, record_key: str, *, client: Any | None = None
+) -> dict[str, Any] | None:
+    """A decision's subsequent history and the number of decisions citing it.
+
+    Cheap enough for every opening of the decision viewer: a count and one
+    search for appeal rulings, in one ``msearch``.
+
+    Parameters
+    ----------
+    source, record_key
+        The decision.
+    client
+        Elasticsearch client; the shared one by default.
+
+    Returns
+    -------
+    dict | None
+        The "History object" of docs/legal-research.md, or ``None`` when the
+        source is unknown or the decision does not exist.
+
+    Raises
+    ------
+    CaseLawUnavailable
+        When Elasticsearch cannot be reached or the count fails.
+    """
+    found = _citing(client, source, record_key)
+    if found is None:
+        return None
+    es, result, citing = found
+    result.update({"subsequent_history": [], "cited_by_total": 0})
+    if not citing.forms.phrases:
+        return result
+    bodies = [cited_by_count_body(citing.query)]
+    appeal_body = citing.appeal_body()
+    if appeal_body is not None:
+        bodies.append(appeal_body)
+    header = _header()
+    count, *appeals = _msearch(
+        es, [part for body in bodies for part in (header, body)]
+    )
+    if count.get("error"):
+        raise CaseLawUnavailable(f"Cited-by count failed: {count['error']}")
+    result["cited_by_total"] = _total(count)
+    if appeals:
+        result["subsequent_history"] = _appeals(
+            appeals[0], citing.forms, citing.meta["decision_date"]
+        )
     return result

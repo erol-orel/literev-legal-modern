@@ -203,11 +203,17 @@ api_urlpatterns: list[URL] = [
         research_api.ResearchReportDocxAPIView.as_view(),
         name="api-research-report-docx",
     ),
-    # Before api-decision, whose <path:record_key> would take "/cited-by".
+    # Before api-decision, whose <path:record_key> would take "/cited-by"
+    # and "/history".
     path(
         "decisions/<str:source>/<path:record_key>/cited-by/",
         decisions_api.DecisionCitedByAPIView.as_view(),
         name="api-decision-cited-by",
+    ),
+    path(
+        "decisions/<str:source>/<path:record_key>/history/",
+        decisions_api.DecisionHistoryAPIView.as_view(),
+        name="api-decision-history",
     ),
     path(
         "decisions/<str:source>/<path:record_key>/",
