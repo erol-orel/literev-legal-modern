@@ -189,7 +189,8 @@ On the server, after the normal deploy:
     cap triggers by default). Tune both to real usage, or route research to a
     dedicated queue (`docs/services/celery.md`).
 17. **Project RAG still splits decisions the old way.**
-    `lr_legal.split_decision` (used by the research reading stage) finds the reasoning of most federal, cantonal and
+    `lr_legal.split_decision` (used by the research reading stage and the
+    decision API's `sections`) finds the reasoning of most federal, cantonal and
     ECtHR decisions in fr/de/it/en; project RAG still uses
     `lr_query.parsing.extract_after_endroit` (French « en droit » only) and the
     Geneva-only headings of `management/commands/utils/split_document.py`, which

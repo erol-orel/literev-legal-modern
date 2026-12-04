@@ -30,6 +30,15 @@ REGISTRY = (
         "echr", "Cour européenne des droits de l'homme", "international", ""
     ),
 )
+SECTIONED_TEXT = (
+    "ARRÊT\n\nEN FAIT\n\nA. Le prévenu a « écrit » à la plaignante. "
+    + "Il conteste les faits. " * 8
+    + "\n\nEN DROIT\n\n1. Le recours est recevable. "
+    + "Le grief est infondé. " * 25
+    + "\n\nPAR CES MOTIFS,\nLA CHAMBRE PÉNALE D'APPEL ET DE RÉVISION\n\n"
+    "statuant contradictoirement :\n\n1. Rejette l'appel.\n\n"
+    "La Greffière\n\nCarole DUPONT\n"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -644,10 +653,52 @@ class TestDocumentLookup:
             "ocr": False,
             "unofficial_translation": False,
             "text": "Full text",
+            "sections": None,
         }
         assert set(case_law.ATTRIBUTION_FIELDS) <= set(
             client.get.call_args.kwargs["source_includes"]
         )
+
+    def test_fetch_decision_locates_the_parts(self) -> None:
+        client = MagicMock()
+        client.get.return_value = {
+            "_source": {"record_key": "P/1", "document_text": SECTIONED_TEXT}
+        }
+
+        decision = case_law.fetch_decision(
+            "chambre_penale", "P/1", client=client
+        )
+
+        assert decision is not None
+        sections = decision["sections"]
+        assert set(sections) == {"facts", "reasoning", "operative"}
+        starts = {
+            name: SECTIONED_TEXT[start:]
+            for name, (start, _) in sections.items()
+        }
+        assert starts["facts"].startswith("EN FAIT")
+        assert starts["reasoning"].startswith("EN DROIT")
+        assert starts["operative"].startswith("PAR CES MOTIFS")
+        assert SECTIONED_TEXT[sections["operative"][1] :].startswith(
+            "La Greffière"
+        )
+
+    def test_sections_are_utf16_offsets(self) -> None:
+        # An emoji is one Python character but two JavaScript code units.
+        text = SECTIONED_TEXT.replace("« écrit »", "« \U0001f600 »")
+        python = case_law.split_decision(text)
+        assert python is not None and python.reasoning is not None
+
+        sections = case_law.decision_sections(text)
+
+        assert sections is not None
+        assert sections["facts"][0] == python.as_dict()["facts"][0]
+        assert sections["reasoning"][0] == python.reasoning[0] + 1
+        assert sections["operative"][1] == python.as_dict()["operative"][1] + 1
+
+    def test_text_without_headings_has_no_sections(self) -> None:
+        assert case_law.decision_sections("") is None
+        assert case_law.decision_sections("Le recours est rejeté.") is None
 
     def test_fetch_decision_passes_the_echr_attribution_through(self) -> None:
         client = MagicMock()

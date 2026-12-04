@@ -77,7 +77,7 @@ into Django by:
 | GET    | `/api/project/research/<id>/`                        | the research object                                                                                                             |
 | DELETE | `/api/project/research/<id>/`                        | `204`; a running job stops at its next progress update                                                                          |
 | GET    | `/api/project/research/<id>/report.docx/`            | the memo as a Word file; `409` until the research is completed                                                                  |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata and full text); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata, full text and the `sections` offsets of its parts); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
 
 Rules the endpoints enforce:
 

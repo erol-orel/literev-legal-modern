@@ -52,6 +52,7 @@ from literev.libs.reranking import rerank_scores
 from literev.libs.research.es_client import elasticsearch_client
 from literev.libs.sources import SOURCES, SourceInfo, source_info
 from lr_contracts.research import CaseLawHit, CourtLevel
+from lr_legal.structure import split_decision
 
 logger = logging.getLogger(__name__)
 
@@ -525,6 +526,36 @@ def _document_text(document: dict[str, Any]) -> str:
     return html.unescape(strip_tags(markup)).strip() if markup else ""
 
 
+def decision_sections(text: str) -> dict[str, list[int]] | None:
+    """Return the ``sections`` of the decision object.
+
+    Parameters
+    ----------
+    text : str
+        The decision's full text, as served in ``text``.
+
+    Returns
+    -------
+    dict[str, list[int]] or None
+        ``{"facts": [start, end], "reasoning": [...], "operative": [...]}``
+        with only the parts :func:`lr_legal.split_decision` found, or
+        ``None`` when it finds none. The offsets are JavaScript string
+        indexes (UTF-16 code units), which differ from Python's after a
+        character outside the Basic Multilingual Plane (an emoji quoted
+        from a message).
+    """
+    parts = split_decision(text)
+    if parts is None:
+        return None
+    sections = parts.as_dict()
+    if max(text) <= "￿":
+        return sections
+    return {
+        name: [len(text[:offset].encode("utf-16-le")) // 2 for offset in span]
+        for name, span in sections.items()
+    }
+
+
 def fetch_decision(
     source: str, record_key: str, client: Any | None = None
 ) -> dict[str, Any] | None:
@@ -532,7 +563,8 @@ def fetch_decision(
 
     Only registered sources are looked up. The shape is the "Decision
     object" of docs/legal-research.md: display metadata, the attribution
-    (``credit``, ``ocr``, ``unofficial_translation``) and the full ``text``.
+    (``credit``, ``ocr``, ``unofficial_translation``), the full ``text``
+    and its ``sections`` (:func:`decision_sections`).
 
     Raises
     ------
@@ -546,10 +578,12 @@ def fetch_decision(
     if document is None:
         return None
     key = _text(document.get("record_key")) or record_key
+    text = _document_text(document)
     return {
         **decision_metadata(source, document, key),
         **decision_attribution(document),
-        "text": _document_text(document),
+        "text": text,
+        "sections": decision_sections(text),
     }
 
 

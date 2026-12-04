@@ -270,9 +270,25 @@ Decision object:
   "credit": "",
   "ocr": false,
   "unofficial_translation": false,
-  "text": "full text"
+  "text": "full text",
+  "sections": {
+    "facts": [812, 3790],
+    "reasoning": [3790, 13267],
+    "operative": [13267, 13749]
+  }
 }
 ```
+
+`sections` gives the offsets `[start, end)` of the decision's parts in `text`,
+as found by `lr_legal.split_decision`: `facts`, `reasoning` and `operative`
+(the operative part, up to the signature or the appeal instructions). The
+offsets are JavaScript string indexes (UTF-16 code units, so
+`text.slice(start, end)` in the browser), which differ from Python character
+offsets after an emoji. Any key is missing when that part was not found, and
+`sections` is `null` when no part was found (headings missing, a published
+extract, an OCR text without them). Each part starts at its heading; the text
+before the first part (court, parties) and after the operative part
+(signatures, appeal instructions, appendices) belongs to none.
 
 `credit` is the attribution the viewer must display with the text
 (`© ECHR-CEDH` for ECHR documents, or the translator's credit of an unofficial
