@@ -777,8 +777,8 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/reranking.py](src/backend/literev/libs/reranking.py)                                                     | Cross-encoder reranking                                           |
 | [src/backend/literev/libs/response_cache.py](src/backend/literev/libs/response_cache.py)                                           | Opt-in per-user document response cache                           |
 | [src/backend/literev/libs/report_docx.py](src/backend/literev/libs/report_docx.py)                                                 | Word memo export                                                  |
-| [libs/lr-query/src/lr_query/](libs/lr-query/src/lr_query/)                                                                         | Boolean query parser and ES query construction                    |
-| [libs/lr-search/src/lr_search/](libs/lr-search/src/lr_search/)                                                                     | ES collection, section index mapping, bulk indexing, hybrid body  |
+| [libs/lr-query/src/lr_query/](libs/lr-query/src/lr_query/)                                                                         | Boolean parser, ES query construction, NL concept-group builder   |
+| [libs/lr-search/src/lr_search/](libs/lr-search/src/lr_search/)                                                                     | ES collection, case-law mapping, alias swap, bulk index, hybrid   |
 | [src/backend/literev/libs/pipeline.py](src/backend/literev/libs/pipeline.py)                                                       | End-to-end pipeline orchestration                                 |
 | [src/backend/literev/libs/table_choice.py](src/backend/literev/libs/table_choice.py)                                               | Interactive selection/refinement logic                            |
 | [src/backend/literev/libs/scoring.py](src/backend/literev/libs/scoring.py)                                                         | Document ranking and scoring                                      |

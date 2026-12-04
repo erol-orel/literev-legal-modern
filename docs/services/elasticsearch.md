@@ -145,7 +145,7 @@ Makim wrapper: `makim federal.import` (same options, runs in the app container w
 
 Every case-law index (the Geneva chambers, the entscheidsuche courts, `echr`) is created by its importer (`import_entscheidsuche`, `import_echr`, `DataLoader.load_into_es`) with `case_law_index_body()`. Its four searched text fields, `title`, `descriptors`, `summary` and `document_text`, use the `case_law_text` analyzer: standard tokenizer, an `elision` filter with Lucene's French and Italian articles (`l`, `d`, `qu`, `jusqu`, `dell`, `all`, `un`, … with a straight or typographic apostrophe, any case), then lowercase. No stemming, stop words or ASCII folding. Field names, the `.keyword` sub-fields and every other field are unchanged, and the index's `_meta.lr_case_law_mapping` records the body version.
 
-Indexes built before by dynamic mapping use the `standard` analyzer, which indexes « l'autorité » as the single token `l'autorité`: a search for `autorité` misses every decision that writes the word only after an article. Measured on copies of the local indexes (Geneva chambers and the federal and Romandie courts):
+Indexes built before by dynamic mapping use the `standard` analyzer, which indexes « l'autorité » as the single token `l'autorité`: a search for `autorité` misses every decision that writes the word only after an article. Measured on reindexed copies of the local development sample (about 3,800 decisions; it holds no Geneva chamber index, so the French figures come from `ge_tp`, the federal courts and the Romandie courts; the Italian row is over every local index):
 
 | Query | Dynamic mapping | `case_law_text` |
 | --- | --- | --- |
@@ -157,22 +157,24 @@ Indexes built before by dynamic mapping use the `standard` analyzer, which index
 
 German queries, English (`echr`) queries and phrases without an article (`"tort moral"`, `"détention provisoire"`) return the same hits. Numbers such as `10'000` and words such as `aujourd'hui` stay whole. Highlighting still wraps the original form (`<em>l'autorité</em>`), phrase queries keep their positions, and the index size is unchanged. Hit counts and BM25 scores of French and Italian queries rise, so project result sets get larger.
 
-**Rebuilding an existing index.** The analyzer of an existing index cannot change in place. `reindex_case_law` copies each source inside Elasticsearch (`_reindex`, nothing is downloaded again) into a new `<source>-<timestamp>` created with the body (other fields keep the old index's types), checks that every document arrived, and swaps the alias named after the source onto it in one atomic `_aliases` call that also deletes the previous index (`lr_search.swap_alias`). On any failure the new index is deleted and the source is left as it was. Sources already on the current version are skipped (`--force` rebuilds them anyway).
+**Rebuilding an existing index.** The analyzer of an existing index cannot change in place. `reindex_case_law` copies the indexes behind each source inside Elasticsearch (`_reindex`, nothing is downloaded again) into a new `<source>-<timestamp>` created with the body (other fields keep the old index's types), checks that the source still names the indexes it copied and that every document arrived, and swaps the alias named after the source onto the copy in one atomic `_aliases` call that also deletes the previous index (`lr_search.swap_alias`). Transient errors while it follows the copy are retried. On any failure, Ctrl-C included, it cancels the copy task, waits for it to stop, then deletes the new index, so no orphan index is left; if the task cannot be stopped it keeps the new index and prints the `_tasks/<id>/_cancel` call and the index to delete. Sources already on the current version are skipped (`--force` rebuilds them anyway).
 
 ```bash
 cd src/backend
-python manage.py reindex_case_law --all --dry-run          # what would be rebuilt
+python manage.py reindex_case_law --all --dry-run          # plan, and which sources need the flag
 python manage.py reindex_case_law \
     --source chambre_penale,chambre_civile,chambre_administrative,echr \
     --migrate-concrete-index                               # concrete indexes
 python manage.py reindex_case_law --all --migrate-concrete-index
 ```
 
-- `--migrate-concrete-index` is required for a concrete index named like the source (the Geneva chambers restored from a snapshot or loaded by `DataLoader`, `echr`, and courts imported before aliases were used); without it the command refuses before copying anything.
-- It needs free disk for a second copy of each index while it runs. Do not import into a source while it is being rebuilt: documents written during the copy are lost by the swap.
+- `--migrate-concrete-index` is required for a concrete index named like the source (the Geneva chambers restored from a snapshot or loaded by `DataLoader`, `echr`, and courts imported before aliases were used); without it the command refuses before copying anything. `--dry-run` lists those sources as "would be refused" instead of failing.
+- Run it in a maintenance window per source. Writes made into a source during its copy are not carried over: new documents make the count check fail (the source is left unchanged), but updates to existing documents are lost silently. Pause imports into the source, and expect a project that is scrolling the old index at the swap to fail. An import that swaps the alias during the copy wins: the command then leaves the source alone.
+- It needs free disk for a second copy of the index being rebuilt.
 - A court re-imported with `import_entscheidsuche --recreate-index` already gets the new mapping and needs no rebuild.
+- After the migration the Geneva chambers and `echr` are aliases over `<source>-<timestamp>`. Hits report the versioned index name; the research assistant maps it back to the source (`libs/research/case_law.py`). The write block `es-legal-setup` puts on the Geneva chambers goes through the alias to the version it names, so rerun it after the rebuild. Take a new snapshot afterwards: a restore from an older snapshot brings back the dynamic mapping (see [Snapshot & Restore](#snapshot--restore)).
 
-Makim wrapper: `makim django.reindex-case-law --all true --migrate-concrete-index true` (`--source`, `--dry-run true`).
+Makim wrapper: `makim django.reindex-case-law --all --migrate-concrete-index` (also `--source`, `--force`, `--dry-run`).
 
 ---
 
@@ -230,9 +232,9 @@ Boolean queries are translated to ES DSL by `process_search_query_elasticsearch(
 **File:** [`containers/elasticsearch_restore/restore_if_missing.py`](../../containers/elasticsearch_restore/restore_if_missing.py)
 
 On container startup:
-1. Checks which configured indices are missing
+1. Checks which configured indices are missing (a name is missing when neither an index nor an alias has it)
 2. Registers the snapshot repository from the mounted snapshots volume
-3. Restores missing indices from the latest available snapshot
+3. Restores missing indices from the latest available snapshot. A name is restored from the index of that name or, once the source is an alias (after `reindex_case_law` or `import_entscheidsuche --recreate-index`), from its versions `<name>-<digits>` in the snapshot, together with the alias. A name the snapshot holds nothing for makes the script exit with an error instead of reporting success
 4. Optionally notifies via Discord webhook (`DISCORD_WEBHOOK_URL`)
 
 ---
