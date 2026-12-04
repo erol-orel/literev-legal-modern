@@ -76,11 +76,13 @@ export function foldText(text: string): FoldedText {
       }
     } else {
       const parts = foldChar(char);
-      for (const part of parts) {
-        folded += part;
+      // One entry per UTF-16 unit of the folded string, which `indexOf`
+      // counts in: a character outside the BMP takes two.
+      for (let unit = 0; unit < parts.length; unit += 1) {
         starts.push(offset);
         ends.push(offset + length);
       }
+      folded += parts;
       // Dropped characters (soft hyphens…) leave the spacing state alone.
       if (parts) previousSpace = false;
     }
@@ -139,29 +141,4 @@ export function bestQuoteQuery(
     return prefix;
   }
   return trimmed;
-}
-
-export type TextSegment =
-  | { type: "text"; value: string }
-  | { type: "match"; value: string; index: number };
-
-/** Split `text` into plain and matched segments for rendering. */
-export function segmentText(text: string, matches: TextMatch[]): TextSegment[] {
-  const segments: TextSegment[] = [];
-  let cursor = 0;
-  matches.forEach((match, index) => {
-    if (match.start > cursor) {
-      segments.push({ type: "text", value: text.slice(cursor, match.start) });
-    }
-    segments.push({
-      type: "match",
-      value: text.slice(match.start, match.end),
-      index,
-    });
-    cursor = match.end;
-  });
-  if (cursor < text.length) {
-    segments.push({ type: "text", value: text.slice(cursor) });
-  }
-  return segments;
 }

@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  bestQuoteQuery,
-  findMatches,
-  foldText,
-  segmentText,
-} from "@/lib/text-search";
+import { bestQuoteQuery, findMatches, foldText } from "@/lib/text-search";
 
 describe("text search", () => {
   const text =
@@ -51,14 +46,10 @@ describe("text search", () => {
     ).toBe("retient un montant de 200 francs");
   });
 
-  it("segments text around matches", () => {
-    const source = "abc def abc";
-    const segments = segmentText(source, findMatches(foldText(source), "abc"));
-    expect(segments).toEqual([
-      { type: "match", value: "abc", index: 0 },
-      { type: "text", value: " def " },
-      { type: "match", value: "abc", index: 1 },
-    ]);
+  it("keeps matches in place after characters outside the BMP", () => {
+    const source = "Le recourant (\u{1D417}.) invoque l'ATF 143 IV 339.";
+    const [match] = findMatches(foldText(source), "143 iv");
+    expect(source.slice(match.start, match.end)).toBe("143 IV");
   });
 });
 
