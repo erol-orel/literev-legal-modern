@@ -45,6 +45,12 @@ os.environ["NUMBA_CACHE_DIR"] = (
 NUMBA_CACHE_DIR = Path(os.environ["NUMBA_CACHE_DIR"])
 NUMBA_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
+# Vendor usage telemetry is off: ragas and Chroma would otherwise report usage
+# metadata (metric and model names, counts; no text) to their vendors. Set
+# before either library is imported.
+os.environ.setdefault("RAGAS_DO_NOT_TRACK", "true")
+os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
+
 # HTTP redirect is issued to the same URL
 APPEND_SLASH = True
 
@@ -229,6 +235,15 @@ RESEARCH_MAX_RUNNING_GLOBAL = _env_int("RESEARCH_MAX_RUNNING_GLOBAL", 2)
 # died is marked failed on the next read once it has not progressed for this
 # long plus a grace period.
 RESEARCH_TIME_LIMIT_S = _env_int("RESEARCH_TIME_LIMIT_S", 1800)
+# Retention (docs/legal-research.md, "Confidentiality"): ``manage.py
+# purge_research`` deletes research created more than RESEARCH_RETENTION_DAYS
+# days ago (unset, empty or 0 keeps them forever) and research access-log
+# entries older than RESEARCH_ACCESS_LOG_RETENTION_DAYS (default two years;
+# 0 keeps them forever).
+RESEARCH_RETENTION_DAYS = _env_int("RESEARCH_RETENTION_DAYS", 0)
+RESEARCH_ACCESS_LOG_RETENTION_DAYS = _env_int(
+    "RESEARCH_ACCESS_LOG_RETENTION_DAYS", 730
+)
 # The statute index is FEDLEX_INDEX (Federal statutes block below).
 
 # --- Federal statutes (Fedlex) ----------------------------------------------
@@ -262,6 +277,7 @@ DJANGO_APPS = [
 THIRD_PARTY_APPS: list[str] = [
     "allauth",
     "allauth.account",
+    "allauth.mfa",
     "allauth.socialaccount",
 ]
 
@@ -287,6 +303,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Attributes research deleted during a request (admin, user deletion) to
+    # the signed-in user in the research access log.
+    "literev.libs.research.access_log.AccessLogActorMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
@@ -499,6 +518,12 @@ NUMBER_ARTICLE_BY_PAGE = env.int("NUMBER_ARTICLE_BY_PAGE", default=30)
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#session-cookie-httponly
 SESSION_COOKIE_HTTPONLY = True
+# Sessions expire SESSION_COOKIE_AGE seconds (default 8 hours; Django's own
+# default is two weeks) after the session was last saved: at sign-in, then
+# again whenever a request changes the session (SESSION_SAVE_EVERY_REQUEST is
+# off, so requests that only read it do not extend it). Without "Remember
+# me", the cookie also ends when the browser closes.
+SESSION_COOKIE_AGE = _env_int("SESSION_COOKIE_AGE", 8 * 60 * 60)
 # https://docs.djangoproject.com/en/dev/ref/settings/#csrf-cookie-httponly
 CSRF_COOKIE_HTTPONLY = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-browser-xss-filter
@@ -529,6 +554,21 @@ ACCOUNT_EMAIL_VERIFICATION = env(
     "ACCOUNT_EMAIL_VERIFICATION", default="optional"
 )
 ACCOUNT_SIGNUP_FORM_CLASS = "literev.signup_forms.LegalSignupForm"
+
+# Two-factor authentication (allauth.mfa), optional per user: an
+# authenticator app (TOTP) plus single-use recovery codes, managed at
+# /accounts/2fa/. The Django admin signs in through allauth too (see
+# config/urls.py), so it asks for the second factor as well.
+MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
+MFA_TOTP_ISSUER = "LiteRev Legal"
+
+# The API authenticates with the session only: HTTP Basic (a DRF default)
+# would let a password alone bypass the second factor.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+}
 
 DOWNLOAD_PDF_ARTICLE = False
 

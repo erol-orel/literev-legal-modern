@@ -153,7 +153,7 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_LLM_MODEL`                   | `CHAT_MODEL`           | OpenAI chat model of the research engine (called in JSON mode)                                                      |
 | `RESEARCH_HACTAR_MODEL`                | `mistral-small3.1:24b` | model used instead when `USE_HACTAR_LLM` routes generation to Hactar                                                |
 | `RESEARCH_HACTAR_MAX_CONTEXT`          | `131072`               | context window of that Hactar model, in tokens; each request asks for prompt plus output and fails clearly above it |
-| `RESEARCH_LLM_TIMEOUT_S`               | `240`                  | longest single LLM request, in seconds (shorter requests get a timeout sized to their output)                       |
+| `RESEARCH_LLM_TIMEOUT_S`               | `240`                  | longest single LLM request, in seconds (shorter requests get a timeout sized to their output); also the timeout of each Hactar cluster-description call |
 | `RESEARCH_LLM_DEADLINE_S`              | `420`                  | budget of one LLM call including retries and backoff, kept to at most a third of `RESEARCH_TIME_LIMIT_S`            |
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`       | `16384`                | cap on the output tokens the engine may request per call (the model's limit)                                        |
 | `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES` | `o1,o3,o4,gpt-5`       | model-name prefixes of models that reject `temperature` (reasoning models); the parameter is omitted for them       |
@@ -162,9 +162,54 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_MAX_RUNNING_PER_USER`        | `3`                    | pending or running research jobs per user; `POST /api/project/research/` answers 429 above it                       |
 | `RESEARCH_MAX_RUNNING_GLOBAL`          | `2`                    | pending or running research jobs across all users (429 above it); keep it below `CELERY_WORKER_CONCURRENCY`         |
 | `RESEARCH_TIME_LIMIT_S`                | `1800`                 | wall-clock limit of one job, in seconds, enforced by the job at each progress report (any Celery pool)              |
+| `RESEARCH_RETENTION_DAYS`              | unset (keep forever)   | research created over this many days ago are deleted by `manage.py purge_research`; follow-ups by their own age     |
+| `RESEARCH_ACCESS_LOG_RETENTION_DAYS`   | `730`                  | research access-log entries older than this are deleted by `purge_research`; `0` keeps them forever                 |
 
 The statute index name, `FEDLEX_INDEX` (default `fedlex_articles`), is read by
 the research job too.
+
+The access-log horizon is separate from the research retention on purpose: the
+log shows who opened a research, so it outlives the research it refers to (a
+deletion is itself logged). Two years covers the one-year minimum that art. 4
+para. 5 OPDo sets where logging is required; have counsel confirm the period
+for the firm, and whether that article also requires keeping the log
+separately from the system that processes the data (today it sits in the same
+PostgreSQL database). Nothing is deleted until `purge_research` runs (see
+[django.md](django.md#research-retention)). A follow-up is not deleted with its
+parent: each research is deleted on its own age, and a newer follow-up of a
+deleted research keeps its memo and loses its `parent` link.
+
+### Sign-in, Sessions and Error Reporting
+
+| Variable                      | Default             | Description                                                                                                         |
+| ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); without "Remember me" also ends at browser close |
+| `SENTRY_DSN`                  | empty (Sentry off)  | Sentry project DSN, read by `config.settings.prod` only                                                             |
+| `SENTRY_TRACES_SAMPLE_RATE`   | `0.1`               | share of requests and tasks traced (0 to 1; empty or invalid uses the default)                                      |
+| `SENTRY_PROFILES_SAMPLE_RATE` | `0`                 | share of traced transactions profiled (0 to 1)                                                                      |
+
+Production sets `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE`; every settings
+module sets `SESSION_COOKIE_HTTPONLY`.
+
+Two-factor authentication is django-allauth's MFA app (`allauth.mfa`, TOTP plus
+recovery codes) at `/accounts/2fa/`, linked from the account menu. It is
+optional per user. Nothing forces it yet: allauth has no setting for that, so
+enforcing it would take a small middleware that sends signed-in users without
+an authenticator to `/accounts/2fa/` (see HANDOFF.md). The Django admin signs
+in through the allauth login (`secure_admin_login`), so it asks for the second
+factor too, and the REST API accepts session authentication only (HTTP Basic,
+DRF's other default, would skip the second factor).
+
+Sentry gets errors only (unhandled exceptions and log records at ERROR); INFO
+and WARNING records become breadcrumbs. `config/sentry.py` sends no request
+bodies, cookies, query strings, local variables or log arguments: log events
+and breadcrumbs keep the format string, not the values. Keep log format strings
+free of client data for the same reason.
+
+Vendor usage telemetry is off: the settings set `RAGAS_DO_NOT_TRACK=true` and
+`ANONYMIZED_TELEMETRY=False` (Chroma) unless the environment sets them. Do not
+set `LANGSMITH_TRACING` / `LANGCHAIN_TRACING_V2`: they send prompts to
+LangSmith.
 
 ### Performance and Clustering
 

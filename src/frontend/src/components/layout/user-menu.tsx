@@ -1,4 +1,4 @@
-import { LogOut, User } from "lucide-react";
+import { LogOut, ShieldCheck, User } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +10,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAppContext } from "@/hooks/use-app-context";
+
+/** UI copy of the account menu. */
+const COPY = {
+  trigger: "Account menu",
+  fallbackName: "Account",
+  signedIn: "Signed in",
+  security: "Two-factor authentication",
+  signOut: "Sign out",
+};
 
 function initials(email: string): string {
   const name = email.split("@")[0] ?? "";
@@ -27,25 +36,31 @@ export function UserMenu() {
         <Button
           variant="ghost"
           className="h-9 gap-2 px-2"
-          aria-label="Account menu"
+          aria-label={COPY.trigger}
         >
           <span className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
             {user.email ? initials(user.email) : <User className="size-4" />}
           </span>
           <span className="hidden max-w-[12rem] truncate text-sm text-muted-foreground sm:block">
-            {user.email || "Account"}
+            {user.email || COPY.fallbackName}
           </span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
-          {user.email || "Signed in"}
+          {user.email || COPY.signedIn}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
+          <a href={urls.accountSecurity} className="cursor-pointer">
+            <ShieldCheck className="size-4" />
+            {COPY.security}
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
           <a href={urls.logout} className="cursor-pointer text-destructive">
             <LogOut className="size-4" />
-            Sign out
+            {COPY.signOut}
           </a>
         </DropdownMenuItem>
       </DropdownMenuContent>

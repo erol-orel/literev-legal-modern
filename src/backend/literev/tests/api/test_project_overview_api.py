@@ -15,6 +15,16 @@ from literev.models import (
     Project,
     ProjectRefinement,
 )
+from lr_clustering import ClusterDescription
+
+TOPIC = (
+    "housing, rights, tenancy, contract, eviction, landlord, rent, lease, "
+    "notice, deposit, repairs, court"
+)
+TEN_KEYWORDS = (
+    "housing, rights, tenancy, contract, eviction, landlord, rent, lease, "
+    "notice, deposit"
+)
 
 
 class ProjectOverviewApiTests(APITestCase):
@@ -43,7 +53,7 @@ class ProjectOverviewApiTests(APITestCase):
         self.cluster = Cluster.objects.create(
             project=self.project,
             order=1,
-            topic="housing, rights, tenancy, contract, eviction",
+            topic=TOPIC,
             summary="",
         )
         self.document = Document.objects.create(
@@ -142,12 +152,65 @@ class ProjectOverviewApiTests(APITestCase):
             ProjectRefinement.objects.filter(id=self.refinement.id).exists()
         )
 
+    def test_cluster_without_label_shows_its_keywords(self) -> None:
+        response = self.client.get(
+            reverse("api-project-overview", args=[self.project.id])
+        )
+
+        cluster = response.json()["cluster_summaries"][0]
+        self.assertEqual(cluster["label"], "")
+        self.assertEqual(cluster["keywords"], TEN_KEYWORDS)
+        self.assertEqual(cluster["topic_label"], TEN_KEYWORDS)
+        self.assertEqual(cluster["topic"], TOPIC)
+
+    def test_cluster_label_leads_with_keywords_kept(self) -> None:
+        self.cluster.label = "Résiliation du bail"
+        self.cluster.save(update_fields=["label"])
+
+        response = self.client.get(
+            reverse("api-project-overview", args=[self.project.id])
+        )
+
+        payload = response.json()
+        cluster = payload["cluster_summaries"][0]
+        self.assertEqual(cluster["label"], "Résiliation du bail")
+        self.assertEqual(cluster["topic_label"], "Résiliation du bail")
+        self.assertEqual(cluster["keywords"], TEN_KEYWORDS)
+
+        # The topic filter shows the label; its value keeps the keywords the
+        # filter matches on (and saved refinements store).
+        topic_filter = next(
+            item
+            for item in payload["filters"]["types"]
+            if item["value"] == "Topic"
+        )
+        self.assertEqual(
+            topic_filter["options"],
+            [
+                {
+                    "label": "1: Résiliation du bail",
+                    "tooltip": TOPIC,
+                    "value": f"1: {TEN_KEYWORDS}",
+                }
+            ],
+        )
+
+        preview = self.client.post(
+            reverse("api-project-filter-preview", args=[self.project.id]),
+            {"filters": {"filter-union-0": {"Topic": [f"1: {TEN_KEYWORDS}"]}}},
+            format="json",
+        )
+        self.assertEqual(preview.json()["number_documents"], 1)
+
     @patch("literev.libs.nlp.nlp_topic_description")
     def test_project_cluster_summary_endpoint_generates_summary(
         self,
         mocked_nlp_topic_description,
     ) -> None:
-        mocked_nlp_topic_description.return_value = "Generated project summary"
+        mocked_nlp_topic_description.return_value = ClusterDescription(
+            label="Droit au logement",
+            summary="Generated project summary",
+        )
 
         response = self.client.post(
             reverse(
@@ -159,10 +222,58 @@ class ProjectOverviewApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.cluster.refresh_from_db()
         self.assertEqual(self.cluster.summary, "Generated project summary")
-        self.assertEqual(
-            response.json()["cluster"]["summary_text"],
-            "Generated project summary",
+        self.assertEqual(self.cluster.label, "Droit au logement")
+        cluster = response.json()["cluster"]
+        self.assertEqual(cluster["summary_text"], "Generated project summary")
+        self.assertEqual(cluster["topic_label"], "Droit au logement")
+        self.assertEqual(cluster["keywords"], TEN_KEYWORDS)
+
+    @patch("literev.libs.nlp.nlp_topic_description")
+    def test_summary_without_label_keeps_the_existing_label(
+        self,
+        mocked_nlp_topic_description,
+    ) -> None:
+        self.cluster.label = "Droit au logement"
+        self.cluster.save(update_fields=["label"])
+        mocked_nlp_topic_description.return_value = ClusterDescription(
+            summary="Plain summary"
         )
+
+        response = self.client.post(
+            reverse(
+                "api-project-cluster-summary",
+                args=[self.project.id, self.cluster.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.cluster.refresh_from_db()
+        self.assertEqual(self.cluster.label, "Droit au logement")
+        self.assertEqual(self.cluster.summary, "Plain summary")
+
+    @patch("literev.libs.nlp.nlp_topic_description")
+    def test_cluster_summary_endpoint_reports_a_failed_call(
+        self,
+        mocked_nlp_topic_description,
+    ) -> None:
+        for outcome in (ClusterDescription(), RuntimeError("embeddings down")):
+            mocked_nlp_topic_description.side_effect = (
+                outcome if isinstance(outcome, Exception) else None
+            )
+            mocked_nlp_topic_description.return_value = outcome
+
+            response = self.client.post(
+                reverse(
+                    "api-project-cluster-summary",
+                    args=[self.project.id, self.cluster.id],
+                )
+            )
+
+            self.assertEqual(
+                response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+        self.cluster.refresh_from_db()
+        self.assertEqual(self.cluster.summary, "")
 
     @patch("literev.libs.project_overview.create_tablechoice_rag_iteration")
     def test_project_ask_top_documents_endpoint_redirects_to_rag(

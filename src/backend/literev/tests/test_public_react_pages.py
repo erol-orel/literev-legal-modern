@@ -80,6 +80,7 @@ class PublicReactPageRouteTests(SimpleTestCase):
                 "account/password_reset_from_key.html",
                 "account/password_reset_from_key_done.html",
                 "account/signup.html",
+                "allauth/layouts/base.html",
                 "generic.html",
                 "registration/base.html",
                 "registration/login.html",

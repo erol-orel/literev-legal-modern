@@ -29,6 +29,8 @@ export interface UrlMap {
   blog: string;
   login: string;
   logout: string;
+  /** Two-factor authentication settings (server-rendered allauth page). */
+  accountSecurity: string;
 }
 
 /** DRF endpoint bases. `*Base` values are prefixes callers append ids/paths to. */
@@ -68,6 +70,8 @@ export interface Source {
   level: SourceLevel;
   /** Two-letter canton code; `CH` for federal courts, empty when international. */
   canton: string;
+  /** Languages of its decisions (`fr`, `de`, `it`): a Boolean query must cover them. */
+  languages: string[];
   /** Whether the source's index exists in this deployment. */
   available: boolean;
 }
@@ -113,6 +117,7 @@ const DEFAULT_CONTEXT: AppContext = {
     blog: "/blog/",
     login: "/accounts/login/",
     logout: "/accounts/logout/",
+    accountSecurity: "/accounts/2fa/",
   },
   api: {
     searchConvertQuery: "/api/project/search/convert-query/",

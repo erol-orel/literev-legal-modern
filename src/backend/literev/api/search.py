@@ -19,10 +19,12 @@ from literev.libs.search import (
     SearchPayload,
     build_search_payload,
     build_search_preview,
+    convert_natural_language_query,
     create_and_launch_search_project,
     get_source_status,
+    validate_selected_indices,
 )
-from literev_core.boolean_query import convert_nl_to_boolean
+from literev_core.boolean_query import ConceptQueryError
 
 logger = logging.getLogger(__name__)
 
@@ -73,50 +75,70 @@ class SearchRequestSerializer(serializers.Serializer):
 
 
 class NaturalLanguageQuerySerializer(serializers.Serializer):
-    """Validate natural-language boolean-query conversion requests."""
+    """Validate natural-language boolean-query conversion requests.
+
+    The selected sources decide the languages of the query's terms.
+    """
 
     natural_language_query = serializers.CharField(
         max_length=4096,
         allow_blank=False,
         trim_whitespace=True,
     )
+    selected_indices = serializers.ListField(
+        child=serializers.CharField(max_length=128),
+        allow_empty=False,
+    )
+
+    def validate_selected_indices(self, value: list[str]) -> list[str]:
+        try:
+            return validate_selected_indices(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
 
 class ConvertToBooleanQueryAPIView(APIView):
-    """Convert natural language queries to boolean queries."""
+    """Convert a natural-language question into a boolean query."""
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
         serializer = NaturalLanguageQuerySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        natural_language_query = cast(
-            str, serializer.validated_data["natural_language_query"]
-        )
+        data = serializer.validated_data
 
         try:
-            if getattr(settings, "USE_HACTAR_LLM_FOR_BOOLEAN_QUERY", False):
-                boolean_query = convert_nl_to_boolean(
-                    natural_language_query,
-                    model_name=f"openai/{settings.HACTAR_BOOLEAN_QUERY_MODEL}",
-                    base_url=f"{settings.HACTAR_BASE_URL}/api",
-                    api_key=settings.HACTAR_API_KEY,
-                )
-            else:
-                boolean_query = convert_nl_to_boolean(
-                    natural_language_query,
-                    model_name=f"openai/{getattr(settings, 'CHAT_MODEL', 'gpt-4.1-mini')}",
-                    api_key=settings.OPENAI_API_KEY,
-                )
-
-        except Exception as exc:  # pragma: no cover - defensive logging path
-            logger.error("Error generating boolean query: %s", exc)
+            result = convert_natural_language_query(
+                cast(str, data["natural_language_query"]),
+                cast(list[str], data["selected_indices"]),
+            )
+        except ConceptQueryError as exc:
+            logger.warning(
+                "Unusable boolean-query reply (%s).", type(exc).__name__
+            )
             return Response(
-                {"detail": "An error occurred while processing the request."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                {
+                    "detail": "Could not generate a Boolean query. "
+                    f"{exc} Try again, or write the query yourself."
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except RuntimeError as exc:
+            logger.error(
+                "Error generating boolean query (%s).", type(exc).__name__
+            )
+            return Response(
+                {
+                    "detail": "The language model could not be reached. "
+                    "Try again, or write the Boolean query yourself."
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
             )
 
-        return Response({"query": boolean_query}, status=status.HTTP_200_OK)
+        return Response(
+            {"query": result.query, "languages": list(result.languages)},
+            status=status.HTTP_200_OK,
+        )
 
 
 class SearchValidationAPIView(APIView):

@@ -120,6 +120,19 @@ class TestCitationForms:
         )
         assert forms.phrases == ("133 IV 1", "6S.317/2006")
 
+    def test_a_judgment_the_header_only_mentions_still_cites_it(self) -> None:
+        # The revised judgment is another judgment: its citers are listed.
+        head = (
+            "Urteilskopf\n\n145 III 1\n\n1. Extrait de l'arrêt dans la cause "
+            "A. contre B. (demande de révision de l'arrêt 4A_123/2018 du 1er "
+            "mai 2018)\n\n4F_1/2019 du 5 mars 2019\n\nRegeste"
+        )
+        forms = citation_forms(
+            "atf", {"citation": "ATF 145 III 1", "document_text": head}
+        )
+        assert forms.phrases == ("145 III 1", "4F_1/2019")
+        assert "4A_123/2018" not in forms.own_references
+
     def test_the_dockets_field_comes_first(self) -> None:
         forms = citation_forms(
             "atf",
@@ -179,13 +192,15 @@ class TestCitedBy:
         client = _client(
             ATF_DOCUMENT,
             _page(
+                # A versioned index behind its alias, whose collector name
+                # is not a source key (the Geneva chambers').
                 _hit(
                     "ju_tpi-20261201161006",
                     "JU_TPI_1",
                     _mark(passage, "143 IV 339"),
                     citation="TPI 2026 66",
                     decision_date="2026-09-23",
-                    collector_name="ju_tpi",
+                    collector_name="tpi",
                 ),
                 _hit(
                     "vd_tc",

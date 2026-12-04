@@ -414,6 +414,7 @@ fields of the research contract ([legal-research.md](legal-research.md)):
 | `decision_year` | The year of the decision, also when only the year is known (`decision_date` then stays empty).                                                                                                                                                                                                                                                                                                                          |
 | `truncated`     | `true` when the text is entscheidsuche's cut text because the full text could not be downloaded.                                                                                                                                                                                                                                                                                                                        |
 | `scraped_at`    | The day entscheidsuche scraped the record (`YYYY-MM-DD`, from its `scrapedate`), or `null`; tells how fresh a document's text is.                                                                                                                                                                                                                                                                                       |
+| `dockets`       | Leading decisions (`atf`) only: the case number(s) the ATF was published from, read from the header line that names them, before the abstract (`6B_478/2016 du 8 juin 2017`, `1P.573/1999`, `U 123/04` for the former Federal Insurance Court); another docket of the header is not one; `[]` otherwise. Research treats the ATF and that decision as one judgment. |
 
 `procedure_type` is the registry label, `decision_type` the first case number,
 `summary` the cleaned abstract, `standards` the provisions an abstract lists
@@ -604,12 +605,18 @@ them, plus the optional fields of §4:
 | `decision_type`, `decision_date`, `procedure_type`, `descriptors`, `standards`, `result` | same names           | `decision_date` drives the date-range filter (with `decision_year`, §1)            |
 | `language`                                                                               | `language`           | `de` / `fr` / `it`, or empty                                                       |
 
-The indexes use Elasticsearch's dynamic mapping: `decision_date` and
-`scraped_at` are `date`s, `decision_year` a number, `truncated` a boolean, every
-other field `text` with a
+The importer creates each new index with `lr_search.case_law_index_body()`: the
+searched text fields (`title`, `descriptors`, `summary`, `document_text`) use the
+`case_law_text` analyzer, which strips elided French and Italian articles
+(`l'autorité` → `autorité`, `dell'autorità` → `autorità`), and keep a `.keyword`
+sub-field. Every other field stays dynamic: `decision_date` and `scraped_at` are
+`date`s,
+`decision_year` a number, `truncated` a boolean, the rest `text` with a
 `.keyword` sub-field, so exact filters use `canton.keyword`, `language.keyword`,
 `citation.keyword`. After `--recreate-index` the source key is an alias of a
-timestamped index; searches and document lookups by key work the same.
+timestamped index; searches and document lookups by key work the same. Indexes
+built before the analyzer existed are rebuilt with `manage.py reindex_case_law`
+(see [Elasticsearch](services/elasticsearch.md#case-law-text-analyzer)).
 
 ---
 

@@ -2,16 +2,36 @@
 
 Each source is one Elasticsearch index whose name is the source ``key``. The
 registry is the single place that says what a source is called, which level of
-the court system it belongs to and which canton it covers, so the search form,
-the research assistant and the importers agree on one list.
+the court system it belongs to, which canton it covers and in which languages
+its decisions are written, so the search form, the research assistant and the
+importers agree on one list.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
 SourceLevel = Literal["federal", "cantonal", "international"]
+
+# Languages of Swiss decisions, in the order query terms are written.
+DECISION_LANGUAGES: tuple[str, ...] = ("fr", "de", "it")
+# Official languages of the cantons whose courts do not decide in German
+# only (Romansh, in Graubünden, is not a language of the indexed decisions).
+# Every other canton decides in German.
+CANTON_LANGUAGES: dict[str, tuple[str, ...]] = {
+    "GE": ("fr",),
+    "VD": ("fr",),
+    "NE": ("fr",),
+    "JU": ("fr",),
+    "FR": ("fr", "de"),
+    "VS": ("fr", "de"),
+    "BE": ("fr", "de"),
+    "TI": ("it",),
+    "GR": ("de", "it"),
+}
+GERMAN_ONLY: tuple[str, ...] = ("de",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +61,21 @@ class SourceInfo:
     level: SourceLevel
     canton: str
     section_rag: bool = True
+
+    @property
+    def languages(self) -> tuple[str, ...]:
+        """Languages of the decisions the project pipeline reads, in
+        :data:`DECISION_LANGUAGES` order.
+
+        Federal courts decide in French, German and Italian; a cantonal
+        court in its canton's official languages; the ECtHR source in French
+        (its English documents are not processed by projects).
+        """
+        if self.level == "federal":
+            return DECISION_LANGUAGES
+        if self.level == "international":
+            return ("fr",)
+        return CANTON_LANGUAGES.get(self.canton, GERMAN_ONLY)
 
 
 SOURCES: tuple[SourceInfo, ...] = (
@@ -357,3 +392,26 @@ SOURCES_BY_KEY: dict[str, SourceInfo] = {
 def source_info(key: str) -> SourceInfo | None:
     """Return the registry entry for ``key``, or ``None`` if unknown."""
     return SOURCES_BY_KEY.get(key)
+
+
+def sources_languages(keys: Iterable[str]) -> tuple[str, ...]:
+    """Languages of the decisions of the sources ``keys``.
+
+    Parameters
+    ----------
+    keys
+        Source keys; unknown keys are ignored.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The union of the sources' :attr:`SourceInfo.languages`, in
+        :data:`DECISION_LANGUAGES` order; empty when no key is known.
+    """
+    found = {
+        language
+        for info in (source_info(key) for key in keys)
+        if info is not None
+        for language in info.languages
+    }
+    return tuple(code for code in DECISION_LANGUAGES if code in found)

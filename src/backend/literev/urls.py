@@ -199,6 +199,16 @@ api_urlpatterns: list[URL] = [
         name="api-research-detail",
     ),
     path(
+        "research/<int:research_id>/rerun/",
+        research_api.ResearchRerunAPIView.as_view(),
+        name="api-research-rerun",
+    ),
+    path(
+        "research/<int:research_id>/feedback/",
+        research_api.ResearchFeedbackAPIView.as_view(),
+        name="api-research-feedback",
+    ),
+    path(
         "research/<int:research_id>/report.docx/",
         research_api.ResearchReportDocxAPIView.as_view(),
         name="api-research-report-docx",

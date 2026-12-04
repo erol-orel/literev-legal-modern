@@ -7,6 +7,14 @@ from .aliases import (
     swap_refusal,
     versioned_index_name,
 )
+from .case_law_mapping import (
+    CASE_LAW_ANALYZER,
+    CASE_LAW_MAPPING_VERSION,
+    CASE_LAW_TEXT_FIELDS,
+    ELISION_ARTICLES,
+    case_law_index_body,
+    case_law_mapping_version,
+)
 from .citing import (
     HIGHLIGHT_POST,
     HIGHLIGHT_PRE,
@@ -22,13 +30,7 @@ from .citing import (
     split_highlight,
 )
 from .collectors import ElasticSearchCollector, MetaData
-from .hybrid import (
-    build_hybrid_search_body,
-    dense_vector_field,
-    knn_retriever,
-    section_index_mapping,
-    standard_retriever,
-)
+from .hybrid import dense_vector_field, section_index_mapping
 from .indexing import (
     batched,
     bulk_index_action,
@@ -41,6 +43,10 @@ from .indexing import (
 )
 
 __all__ = [
+    "CASE_LAW_ANALYZER",
+    "CASE_LAW_MAPPING_VERSION",
+    "CASE_LAW_TEXT_FIELDS",
+    "ELISION_ARTICLES",
     "HIGHLIGHT_POST",
     "HIGHLIGHT_PRE",
     "MAX_CITING_WINDOW",
@@ -51,8 +57,9 @@ __all__ = [
     "alias_state",
     "appeal_candidates_body",
     "batched",
-    "build_hybrid_search_body",
     "bulk_index_action",
+    "case_law_index_body",
+    "case_law_mapping_version",
     "cited_by_body",
     "cited_by_count_body",
     "citing_query",
@@ -61,7 +68,6 @@ __all__ = [
     "is_version_of",
     "iter_batches",
     "iter_section_bulk_actions",
-    "knn_retriever",
     "negative_treatment_body",
     "published_version_body",
     "published_version_filter",
@@ -71,7 +77,6 @@ __all__ = [
     "section_index_mapping",
     "section_index_name",
     "split_highlight",
-    "standard_retriever",
     "swap_alias",
     "swap_refusal",
     "versioned_index_name",

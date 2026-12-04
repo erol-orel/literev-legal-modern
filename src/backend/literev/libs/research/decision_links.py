@@ -26,7 +26,7 @@ from elasticsearch import ApiError, TransportError
 from literev.libs.sources import source_info
 from lr_fedlex.references import extract_references
 from lr_legal import Citation, extract_citations, find_citation_spans
-from lr_search import references_body
+from lr_search import is_version_of, references_body
 
 logger = logging.getLogger(__name__)
 
@@ -117,10 +117,24 @@ def resolve_citations(
 
 
 def hit_source(hit: dict[str, Any], document: dict[str, Any]) -> str:
-    """A hit's source key: its index, or the collector name for aliases."""
-    for candidate in (hit.get("_index"), document.get("collector_name")):
-        if isinstance(candidate, str) and source_info(candidate) is not None:
-            return candidate
+    """The source key of a hit, ``""`` when it names no registered source.
+
+    A search through an alias reports the versioned index behind it
+    (``chambre_penale-20261204…``, see ``lr_search.versioned_index_name``),
+    which maps back to the source named by the alias. The collector name is
+    the last resort: for the Geneva chambers it holds the collection code
+    (``ata``, ``acjc``), not the source key.
+    """
+    index = hit.get("_index")
+    index = index.strip() if isinstance(index, str) else ""
+    if source_info(index) is not None:
+        return index
+    alias = index.rpartition("-")[0]
+    if source_info(alias) is not None and is_version_of(index, alias):
+        return alias
+    collector = document.get("collector_name")
+    if isinstance(collector, str) and source_info(collector) is not None:
+        return collector
     return ""
 
 

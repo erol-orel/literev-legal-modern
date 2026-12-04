@@ -9,7 +9,7 @@ fragment around the phrase is the citing passage. The phrases are
 - a leading decision's number without its collection (``143 IV 339``
   matches ``ATF``, ``BGE``, ``DTF`` and the later items of a list) and the
   dockets of the judgments it publishes (``6B_478/2016``, from its
-  ``dockets`` field or the head of its text);
+  ``dockets`` field or the header line naming them);
 - a Federal Court judgment's docket;
 - a cantonal case number when it is distinctive (``ARMP.2023.167``,
   ``UH110338``; ``lr_legal.docket_phrase``);
@@ -49,6 +49,7 @@ from literev.libs.research.case_law import (
     HIT_SOURCE_FIELDS,
     CaseLawUnavailable,
     decision_metadata,
+    describe_error,
     find_document,
 )
 from literev.libs.research.decision_links import (
@@ -74,6 +75,7 @@ from lr_legal import (
     treatment_cues,
     treatment_passage,
 )
+from lr_research.citations import published_from
 from lr_search import (
     MAX_CITING_WINDOW,
     appeal_candidates_body,
@@ -98,10 +100,6 @@ SIGNAL_CANDIDATES = 30
 _CITATION_LEAD = 30
 # Appeal rulings naming a decision: rarely more than one or two.
 MAX_APPEALS = 5
-# The head of an ATF (number, title, dockets and date of the judgments)
-# ends with its "Regeste"; the dockets are in the first few hundred chars.
-ATF_HEAD_CHARS = 600
-_ATF_HEAD_END = re.compile(r"\bReg(?:este|esto)\b")
 _APPLICATION_NUMBER = re.compile(r"^\d{3,6}/\d{2}$")
 NEGATIVE_TREATMENTS: tuple[Treatment, ...] = tuple(
     treatment for treatment in Treatment if is_negative_treatment(treatment)
@@ -141,9 +139,11 @@ class CitationForms:
 def _atf_dockets(document: dict[str, Any]) -> tuple[str, ...]:
     """The dockets of the judgments an ATF publishes (joined cases too).
 
-    The importer's ``dockets`` field when present, otherwise every Federal
-    Court docket in the head of the text ("6B_1265/2017, 6B_1271/2017",
-    "6S.317/2006"), before its "Regeste".
+    The importer's ``dockets`` field when present, otherwise the header
+    line naming them ("6B_611/2012 / 6B_693/2012 vom 19. April 2013"),
+    read by the importer's own parser (``lr_research.citations
+    .published_from``): a docket the header only mentions (a revised
+    judgment) is another judgment.
     """
     stored = document.get("dockets")
     if isinstance(stored, str):
@@ -152,15 +152,12 @@ def _atf_dockets(document: dict[str, Any]) -> tuple[str, ...]:
         dockets = [_text(value) for value in stored if _text(value)]
         if dockets:
             return tuple(dict.fromkeys(dockets))
-    head = _text(document.get("document_text"))[:ATF_HEAD_CHARS]
-    end = _ATF_HEAD_END.search(head)
-    if end is not None:
-        head = head[: end.start()]
     return tuple(
         dict.fromkeys(
-            search_phrase(span.citation)
-            for span in find_citation_spans(head)
-            if span.citation.kind == "TF"
+            citation.label
+            for citation in published_from(
+                _text(document.get("document_text"))
+            )
         )
     )
 
@@ -335,7 +332,10 @@ def _appeals(
 ) -> list[dict[str, Any]]:
     """The appeal rulings among the candidates of one search response."""
     if item.get("error"):
-        logger.warning("Subsequent-history search failed: %s", item)
+        logger.warning(
+            "Subsequent-history search failed: %s",
+            describe_error(item["error"]),
+        )
         return []
     rulings = []
     for hit in (item.get("hits") or {}).get("hits") or []:
@@ -374,7 +374,7 @@ def _msearch(
     try:
         response = client.msearch(searches=searches)
     except (ApiError, TransportError) as exc:
-        raise CaseLawUnavailable(str(exc)) from exc
+        raise CaseLawUnavailable(describe_error(exc)) from exc
     items = list((response or {}).get("responses") or [])
     expected = len(searches) // 2
     items += [{"error": {"type": "missing_response"}}] * (
@@ -552,11 +552,16 @@ def cited_by(
 
     main = items["main"]
     if main.get("error"):
-        raise CaseLawUnavailable(f"Cited-by search failed: {main['error']}")
+        raise CaseLawUnavailable(
+            "Cited-by search failed: " + describe_error(main["error"])
+        )
     result["total"] = _total(main)
     negative = items["signals"]
     if negative.get("error"):
-        logger.warning("Negative-treatment search failed: %s", negative)
+        logger.warning(
+            "Negative-treatment search failed: %s",
+            describe_error(negative["error"]),
+        )
     else:
         pattern = _phrase_pattern(citing.forms.phrases)
         signals = (
@@ -652,7 +657,9 @@ def decision_history(
         es, [part for body in bodies for part in (header, body)]
     )
     if count.get("error"):
-        raise CaseLawUnavailable(f"Cited-by count failed: {count['error']}")
+        raise CaseLawUnavailable(
+            "Cited-by count failed: " + describe_error(count["error"])
+        )
     result["cited_by_total"] = _total(count)
     if appeals:
         result["subsequent_history"] = _appeals(

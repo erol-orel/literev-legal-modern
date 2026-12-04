@@ -1,8 +1,8 @@
 """Build section documents and bulk actions for the Elasticsearch section index.
 
-The companion to :mod:`lr_search.hybrid`: where ``hybrid`` builds the *query*
-over the consolidated section index, this builds the *documents* that go into
-it and the Elasticsearch bulk actions that write them. Framework-free and
+The companion to :mod:`lr_search.hybrid`: where ``hybrid`` builds the
+*mapping* of the consolidated section index, this builds the *documents* that
+go into it and the Elasticsearch bulk actions that write them. Framework-free and
 side-effect-free — the application layer supplies the section text/vectors
 (embedded via Hactar) and the ``Elasticsearch`` client; these helpers decide
 the index name, the stable document id, and the exact ``_source`` shape, all

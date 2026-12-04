@@ -49,7 +49,7 @@ from django.conf import settings
 from django.utils.html import strip_tags
 
 from literev.libs.reranking import rerank_scores
-from literev.libs.research.decision_links import decision_links
+from literev.libs.research.decision_links import decision_links, hit_source
 from literev.libs.research.es_client import elasticsearch_client
 from literev.libs.sources import SOURCES, SourceInfo, source_info
 from lr_contracts.research import CaseLawHit, CourtLevel
@@ -71,6 +71,14 @@ SEARCH_FIELDS: tuple[str, ...] = (
 # and docket numbers are full of such numbers ("CAPE … 2019/429").
 CITATION_FIELDS: tuple[str, ...] = ("citation^4", "decision_type^3")
 CITATION_MINIMUM_SHOULD_MATCH = "-1"
+# A search asking for most terms (the planner's Swiss keyword queries: an
+# article and a few terms of art) must match three quarters of them, so a
+# decision matching only "429" and a common word no longer ranks with one
+# matching the point at issue. Measured with scripts/replay_retrieval.py on
+# four plans (docs/rag-evaluation.md): more relevant decisions read on all
+# four, though not every one ranks higher; 60 % did no better. The ECHR
+# queries were not measured and match on any term.
+KEYWORD_MINIMUM_SHOULD_MATCH = "75%"
 # Languages the importers tag reliably. A document tagged with one of these
 # that the caller did not ask for is excluded; any other tag (or none) is
 # treated as unknown and kept.
@@ -99,6 +107,9 @@ LEVEL_NAMES: dict[str, str] = {
 }
 MAX_RERANK_POOL = 100
 TITLE_FALLBACK_CHARS = 200
+# An Elasticsearch error type such as ``parsing_exception``; anything else in
+# an error's message (a reason, a raw response body) is not reported.
+_ERROR_TYPE = re.compile(r"[a-z][a-z0-9_.]{0,79}")
 
 # Metadata returned with each hit; the full text is fetched separately.
 HIT_SOURCE_FIELDS: list[str] = [
@@ -115,6 +126,7 @@ HIT_SOURCE_FIELDS: list[str] = [
     "summary",
     "descriptors",
     "collector_name",
+    "dockets",
 ]
 # Attribution and provenance the decision viewer must display: the ECHR
 # documents carry the Court's credit ("© ECHR-CEDH", or a translator's credit
@@ -144,6 +156,37 @@ def _status_of(error: Any) -> int:
         return int(status) if status is not None else 0
     except (TypeError, ValueError):
         return 0
+
+
+def describe_error(error: Any) -> str:
+    """Type and HTTP status of an Elasticsearch error, without its reason.
+
+    The reason ES gives can quote the query, which is built from the user's
+    question (docs/legal-research.md, "Confidentiality"), so it is never
+    logged or put in an exception message.
+
+    Parameters
+    ----------
+    error
+        A client exception, or the ``error`` object of an msearch item.
+
+    Returns
+    -------
+    str
+        For example ``"BadRequestError (HTTP 400, parsing_exception)"``.
+    """
+    if isinstance(error, dict):
+        kind = error.get("type")
+        if isinstance(kind, str) and _ERROR_TYPE.fullmatch(kind):
+            return kind
+        return "unknown_error"
+    status = _status_of(error)
+    details = [f"HTTP {status}"] if status else []
+    kind = getattr(error, "error", None)
+    if isinstance(kind, str) and _ERROR_TYPE.fullmatch(kind):
+        details.append(kind)
+    name = type(error).__name__
+    return f"{name} ({', '.join(details)})" if details else name
 
 
 def _is_rejection(item: dict[str, Any]) -> bool:
@@ -213,33 +256,39 @@ def language_clauses(
 
 
 def build_search_body(
-    query: str, *, languages: Sequence[str] = (), size: int = 20
+    query: str,
+    *,
+    languages: Sequence[str] = (),
+    size: int = 20,
+    require_most_terms: bool = False,
 ) -> dict[str, Any]:
     """Build the Elasticsearch body for one case-law sub-search.
 
-    A ``multi_match`` over title / descriptors / summary / full text, or a
-    match of the whole query on the citation or docket number (a lookup by
-    reference), the language preference from :func:`language_clauses`, and
-    plain-text
+    A ``multi_match`` over title / descriptors / summary / full text (that
+    must match ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms when
+    ``require_most_terms``), or a match of the whole query on the citation
+    or docket number (a lookup by reference), the
+    language preference from :func:`language_clauses`, and plain-text
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
     highlighting limit, has no passages: the engine then reads the text
     itself rather than being handed the opening of the decision.
     """
     filters, should = language_clauses(languages)
+    text_match: dict[str, Any] = {
+        "query": query,
+        "fields": list(SEARCH_FIELDS),
+        "type": "best_fields",
+        "tie_breaker": 0.3,
+    }
+    if require_most_terms:
+        text_match["minimum_should_match"] = KEYWORD_MINIMUM_SHOULD_MATCH
     bool_query: dict[str, Any] = {
         "must": [
             {
                 "bool": {
                     "should": [
-                        {
-                            "multi_match": {
-                                "query": query,
-                                "fields": list(SEARCH_FIELDS),
-                                "type": "best_fields",
-                                "tie_breaker": 0.3,
-                            }
-                        },
+                        {"multi_match": text_match},
                         {
                             "multi_match": {
                                 "query": query,
@@ -326,17 +375,6 @@ def decision_attribution(document: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _resolve_source_key(hit: dict[str, Any], document: dict[str, Any]) -> str:
-    """The source key of a hit: its index, or the collector name for aliases."""
-    index = _text(hit.get("_index"))
-    if source_info(index) is not None:
-        return index
-    collector = _text(document.get("collector_name"))
-    if source_info(collector) is not None:
-        return collector
-    return index
-
-
 def decision_metadata(
     source_key: str, document: dict[str, Any], record_key: str
 ) -> dict[str, Any]:
@@ -381,11 +419,20 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
     record_key = _text(document.get("record_key")) or _text(hit.get("_id"))
     if not record_key:
         return None
-    source_key = _resolve_source_key(hit, document)
+    source_key = hit_source(hit, document) or _text(hit.get("_index"))
     meta = decision_metadata(source_key, document, record_key)
     fragments = (hit.get("highlight") or {}).get("document_text") or []
     passages = tuple(
         passage for passage in (_clean(_text(f)) for f in fragments) if passage
+    )
+    dockets = document.get("dockets") or []
+    aliases = tuple(
+        alias
+        for alias in (
+            _text(d)
+            for d in (dockets if isinstance(dockets, list) else [dockets])
+        )
+        if alias and alias != meta["citation"]
     )
     return CaseLawHit(
         source=meta["source"],
@@ -401,6 +448,7 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         score=float(hit.get("_score") or 0.0),
         passages=passages,
         canton=meta["canton"],
+        aliases=aliases,
     )
 
 
@@ -486,7 +534,7 @@ def find_document(
     except NotFoundError:
         pass
     except (ApiError, TransportError) as exc:
-        raise CaseLawUnavailable(str(exc)) from exc
+        raise CaseLawUnavailable(describe_error(exc)) from exc
 
     body = {
         "size": 1,
@@ -511,7 +559,7 @@ def find_document(
     except NotFoundError:
         return None
     except (ApiError, TransportError) as exc:
-        raise CaseLawUnavailable(str(exc)) from exc
+        raise CaseLawUnavailable(describe_error(exc)) from exc
     hits = (response.get("hits") or {}).get("hits") or []
     if not hits:
         return None
@@ -614,12 +662,18 @@ class ElasticsearchCaseLawSearch:
         languages: Sequence[str] = (),
         sources: Sequence[str] | None = None,
         size: int = 20,
+        cantons: Sequence[str] | None = None,
+        require_most_terms: bool = False,
     ) -> list[CaseLawHit]:
         """Return up to ``size`` decisions matching ``query``.
 
-        Runs one sub-search per court level over the requested sources,
-        optionally reranks each level with the cross-encoder
-        (``RERANK_ENABLED``) and interleaves the levels by rank.
+        Runs one sub-search per court level over the requested sources (only
+        the cantonal courts of ``cantons`` when given; with
+        ``require_most_terms``, a decision must contain
+        ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), optionally
+        reranks
+        each level with the cross-encoder (``RERANK_ENABLED``) and
+        interleaves the levels by rank.
 
         Raises
         ------
@@ -631,6 +685,13 @@ class ElasticsearchCaseLawSearch:
         selected = resolve_sources(
             sources if sources is not None else self._default_sources
         )
+        if cantons is not None:
+            wanted = {str(code).strip().upper() for code in cantons}
+            selected = [
+                source
+                for source in selected
+                if source.level == "cantonal" and source.canton in wanted
+            ]
         if not text or not selected:
             return []
 
@@ -640,7 +701,12 @@ class ElasticsearchCaseLawSearch:
             top_k = int(getattr(settings, "RERANK_TOP_K", 50))
             pool = max(size, min(top_k, MAX_RERANK_POOL))
 
-        body = build_search_body(text, languages=languages, size=pool)
+        body = build_search_body(
+            text,
+            languages=languages,
+            size=pool,
+            require_most_terms=require_most_terms,
+        )
         plan: list[tuple[str, dict[str, Any]]] = [
             (
                 level,
@@ -667,15 +733,19 @@ class ElasticsearchCaseLawSearch:
         }
         if failed and len(failed) == len(results):
             raise CaseLawUnavailable(
-                f"Every case-law sub-search failed: {failed}"
+                "Every case-law sub-search failed: "
+                + ", ".join(
+                    f"{level} {describe_error(error)}"
+                    for level, error in failed.items()
+                )
             )
         groups: dict[str, list[CaseLawHit]] = {}
         for level, result in results.items():
             if level in failed:
                 logger.warning(
-                    "Case-law search failed for the %s courts: %s",
+                    "Case-law search failed for the %s courts (%s).",
                     level,
-                    failed[level],
+                    describe_error(failed[level]),
                 )
                 self._warn(
                     f"The {LEVEL_NAMES[level]} could not be searched for "
@@ -685,9 +755,11 @@ class ElasticsearchCaseLawSearch:
             shards = result.get("_shards") or {}
             if int(shards.get("failed") or 0) > 0:
                 logger.warning(
-                    "Case-law search of the %s courts was partial: %s",
+                    "Case-law search of the %s courts was partial "
+                    "(%s of %s shards failed).",
                     level,
-                    shards,
+                    shards.get("failed"),
+                    shards.get("total"),
                 )
                 self._warn(
                     f"Some searches of the {LEVEL_NAMES[level]} returned "
@@ -728,9 +800,9 @@ class ElasticsearchCaseLawSearch:
                 if _status_of(exc) == 429 and not last_attempt:
                     self._sleep(MSEARCH_BACKOFF_S * 2**attempt)
                     continue
-                raise CaseLawUnavailable(str(exc)) from exc
+                raise CaseLawUnavailable(describe_error(exc)) from exc
             except TransportError as exc:
-                raise CaseLawUnavailable(str(exc)) from exc
+                raise CaseLawUnavailable(describe_error(exc)) from exc
             items = list(response.get("responses") or [])
             retry: list[tuple[str, dict[str, Any]]] = []
             for index, (level, header) in enumerate(pending):

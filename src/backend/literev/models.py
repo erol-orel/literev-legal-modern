@@ -71,7 +71,12 @@ class Document(models.Model):
 class Cluster(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE)
     order = models.IntegerField(default=-1)
+    # TF-IDF keywords, comma-separated; also the key the topic filter and the
+    # colour map use.
     topic = models.CharField(max_length=8196)
+    # Short LLM-written title (3-6 words), written with the summary; empty
+    # for clusters described before labels existed or when the call failed.
+    label = models.CharField(max_length=128, default="", blank=True)
     summary = models.TextField(default="")
 
 
@@ -228,8 +233,10 @@ class LegalResearch(models.Model):
     A lawyer's question goes in; the Celery task ``run_legal_research`` plans
     the searches, reads the retrieved statutes and decisions and stores the
     resulting memo JSON in ``result``. ``stage`` / ``progress`` / ``message``
-    mirror the engine's progress callback so the frontend can poll them.
-    ``parent`` links a follow-up question to the research it builds on.
+    mirror the engine's progress callback so the frontend can poll them;
+    ``preview`` holds the engine's latest partial results while it runs and
+    is cleared once it ends. ``parent`` links a follow-up question to the
+    research it builds on.
     """
 
     STATUS_PENDING = "pending"
@@ -264,6 +271,7 @@ class LegalResearch(models.Model):
     message = models.CharField(max_length=500, blank=True, default="")
     error = models.TextField(blank=True, default="")
     options = models.JSONField(default=dict, blank=True)
+    preview = models.JSONField(null=True, blank=True)
     result = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -278,4 +286,114 @@ class LegalResearch(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"LegalResearch {self.pk} ({self.status}): {self.question[:60]}"
+        # No question text: this string lands in the admin's history
+        # (django_admin_log), which outlives the research.
+        return f"LegalResearch {self.pk} ({self.status})"
+
+
+class ResearchAccessLog(models.Model):
+    """Who did what with a research, and when (never the question).
+
+    Written by the research API and the admin (``record_access`` in
+    ``libs/research/access_log.py``) and, for every deletion whatever its
+    path (API, admin, user deletion, retention purge), by a ``pre_delete``
+    signal. Readable in the Django admin only. ``user`` is who acted (empty
+    for the system); ``owner_*`` is whose research it was. ``research_id``
+    is not a foreign key, so the log of a research outlives it; it is empty
+    for a ``list``.
+    """
+
+    ACTION_CREATE = "create"
+    ACTION_LIST = "list"
+    ACTION_VIEW = "view"
+    ACTION_EXPORT = "export"
+    ACTION_FEEDBACK = "feedback"
+    ACTION_RERUN = "rerun"
+    ACTION_DELETE = "delete"
+    ACTION_PURGE = "purge"
+    ACTION_CHOICES = [
+        (ACTION_CREATE, "Created"),
+        (ACTION_LIST, "Listed their research"),
+        (ACTION_VIEW, "Viewed"),
+        (ACTION_EXPORT, "Exported (Word)"),
+        (ACTION_FEEDBACK, "Gave feedback"),
+        (ACTION_RERUN, "Re-ran"),
+        (ACTION_DELETE, "Deleted"),
+        (ACTION_PURGE, "Deleted by the retention purge"),
+    ]
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="research_access_logs",
+    )
+    # The username at the time, kept when the account is deleted.
+    username = models.CharField(max_length=150, blank=True, default="")
+    research_id = models.PositiveBigIntegerField(
+        null=True, blank=True, db_index=True
+    )
+    action = models.CharField(max_length=16, choices=ACTION_CHOICES)
+    # The research owner's id and username, kept when the account is deleted.
+    owner_user_id = models.PositiveBigIntegerField(null=True, blank=True)
+    owner_username = models.CharField(max_length=150, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        target = (
+            f"research {self.research_id}"
+            if self.research_id is not None
+            else "research list"
+        )
+        return (
+            f"{self.username or 'system'} {self.action} {target} "
+            f"at {self.created_at:%Y-%m-%d %H:%M:%S}"
+        )
+
+
+class ResearchFeedback(models.Model):
+    """A lawyer's feedback on a research memo (docs/legal-research.md).
+
+    One row per research and user. ``rating`` is ``1`` (useful), ``-1`` (not
+    useful) or ``None``; ``not_relevant`` lists the ids (``S3``) of the
+    memo's decisions the lawyer flagged as not relevant to the question.
+    Exported by ``manage.py export_research_feedback`` to grow the research
+    gold set.
+    """
+
+    RATING_USEFUL = 1
+    RATING_NOT_USEFUL = -1
+    RATING_CHOICES = [
+        (RATING_USEFUL, "Useful"),
+        (RATING_NOT_USEFUL, "Not useful"),
+    ]
+
+    research = models.ForeignKey(
+        LegalResearch, on_delete=models.CASCADE, related_name="feedback"
+    )
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="research_feedback"
+    )
+    rating = models.SmallIntegerField(
+        choices=RATING_CHOICES, null=True, blank=True
+    )
+    comment = models.TextField(blank=True, default="")
+    not_relevant = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["research", "user"],
+                name="literev_research_feedback_unique",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"ResearchFeedback {self.pk} on research {self.research_id}"

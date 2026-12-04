@@ -22,6 +22,7 @@ from literev.libs.entscheidsuche import (
     court_for_record,
     decision_date,
     detect_language,
+    leading_decision_dockets,
     map_hit,
     needs_full_text,
 )
@@ -777,3 +778,61 @@ def test_the_zurich_digest_is_cut_on_import() -> None:
     doc = map_hit(source, collector_name="vs_bzg")
     assert doc is not None
     assert doc["document_text"].rstrip().endswith("in Art....")
+
+
+def test_leading_decision_stores_the_docket_it_was_published_from() -> None:
+    # "6B_478/2016 du 8 juin 2017" in the header of ATF 143 IV 339: the same
+    # judgment is in `bundesgericht` under that docket.
+    assert mapped(ATF)["dockets"] == ["6B_478/2016"]
+    assert mapped(BGER)["dockets"] == []
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        (
+            "Urteilskopf\n\n139 IV 199\n\n27. Auszug aus dem Urteil\n\n"
+            "6B_611/2012 / 6B_693/2012 vom 19. April 2013\n\nRegeste\n\n"
+            "Hinweis auf 6B_1/2010.",
+            ["6B_611/2012", "6B_693/2012"],
+        ),
+        (
+            "Urteilskopf\n\n126 I 1\n\n1. Auszug\n\n1P.573/1999 vom "
+            "8. Februar 2000\n\nRegeste",
+            ["1P.573/1999"],
+        ),
+        ("Urteilskopf\n\n80 II 1\n\nRegeste\n\nVgl. 5C.1/1953.", []),
+        # The former Federal Insurance Court.
+        (
+            "Urteilskopf\n\n130 V 121\n\n19. Auszug aus dem Urteil i.S. X. "
+            "gegen Y.\n\nU 123/04 vom 25. März 2004\n\nRegeste",
+            ["U 123/04"],
+        ),
+        (
+            "Urteilskopf\n\n152 IV 14\n\n2. Auszug\n\n6B_924/2023 und "
+            "andere vom 26. August 2025\n\nRegeste",
+            ["6B_924/2023"],
+        ),
+        (
+            "Urteilskopf\n\n146 IV 1\n\n1. Estratto della sentenza\n\n"
+            "6B_12/2019 dell'11 marzo 2020\n\nRegesto",
+            ["6B_12/2019"],
+        ),
+        # A revision request: the revised judgment is another judgment.
+        (
+            "Urteilskopf\n\n145 III 1\n\n1. Extrait de l'arrêt dans la "
+            "cause A. contre B. (demande de révision de l'arrêt 4A_123/2018 "
+            "du 1er mai 2018)\n\n4F_1/2019 du 5 mars 2019\n\nRegeste",
+            ["4F_1/2019"],
+        ),
+        # A docket the header only mentions.
+        (
+            "Urteilskopf\n\n126 I 1\n\n1. Auszug (vgl. 1P.1/1998)\n\nRegeste",
+            [],
+        ),
+    ],
+)
+def test_leading_decision_dockets_are_read_from_the_header(
+    header: str, expected: list[str]
+) -> None:
+    assert leading_decision_dockets(header) == expected

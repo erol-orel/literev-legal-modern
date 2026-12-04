@@ -13,6 +13,7 @@ const SOURCES: Source[] = [
     label: "Tribunal fédéral (Bundesgericht)",
     level: "federal",
     canton: "CH",
+    languages: ["fr", "de", "it"],
     available: true,
   },
   {
@@ -20,6 +21,7 @@ const SOURCES: Source[] = [
     label: "Tribunal fédéral — arrêts principaux (ATF)",
     level: "federal",
     canton: "CH",
+    languages: ["fr", "de", "it"],
     available: true,
   },
   {
@@ -27,6 +29,7 @@ const SOURCES: Source[] = [
     label: "Chambre Penale",
     level: "cantonal",
     canton: "GE",
+    languages: ["fr"],
     available: true,
   },
   {
@@ -34,6 +37,7 @@ const SOURCES: Source[] = [
     label: "Vaud — Tribunal cantonal",
     level: "cantonal",
     canton: "VD",
+    languages: ["fr"],
     available: true,
   },
   {
@@ -41,6 +45,7 @@ const SOURCES: Source[] = [
     label: "Cour européenne des droits de l'homme",
     level: "international",
     canton: "",
+    languages: ["fr"],
     available: true,
   },
 ];

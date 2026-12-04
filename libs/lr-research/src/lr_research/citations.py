@@ -40,6 +40,27 @@ _RECORD_DOCKET_RE = re.compile(
     r"(?<![A-Za-z0-9])(?P<chamber>\d{1,2}[A-Z]{1,2})[-_.](?P<num>\d{1,5})"
     r"[-_/](?P<year>\d{4})(?!\d)"
 )
+# Dockets of the former Federal Insurance Court (until 2006), whose letter
+# names the branch of insurance: "U 123/04", "I 106/95".
+_EVG_DOCKET_RE = re.compile(
+    r"(?<![\w.])(?P<chamber>[BCHIKMPU]) (?P<num>\d{1,5})/(?P<year>\d{2})"
+    r"(?![\w/])"
+)
+# The line of a leading decision's header naming the judgment it was
+# published from: "6B_478/2016 du 8 juin 2017", "6B_611/2012 / 6B_693/2012
+# vom 19. April 2013", "6B_924/2023 und andere vom …", "U 123/04 vom …".
+_SOURCE_DOCKET = (
+    r"(?:\d{1,2}[A-Z]{1,2}[_.]\d{1,5}/\d{4}|[BCHIKMPU] \d{1,5}/\d{2})"
+)
+_SOURCE_LINE_RE = re.compile(
+    rf"^[ \t]*({_SOURCE_DOCKET}(?:[ \t]*(?:/|,|et|und|e)[ \t]*"
+    rf"{_SOURCE_DOCKET})*)"
+    r"(?:[ \t]+(?:et autres|und andere|e altri))?"
+    r"[ \t]+(?:du|vom|del|dal|dell['\N{RIGHT SINGLE QUOTATION MARK}])[ \t]*\d",
+    re.MULTILINE,
+)
+_HEADER_END_RE = re.compile(r"\b(?:Regeste|Regesto|Résumé)\b")
+HEADER_CHARS = 800
 _CANTONAL_RES = (
     re.compile(r"\b(?P<pre>[A-Z]{2,6})/(?P<a>\d{1,5})/(?P<b>\d{4})\b"),
     re.compile(r"\b(?P<pre>[A-Z]{2,6})\s(?P<b>\d{4})/(?P<a>\d{1,5})\b"),
@@ -316,12 +337,13 @@ def find_decision_citations(text: str) -> list[DecisionCitation]:
             )
             found.append(citation)
             position = citation.stop
-    for match in _DOCKET_RE.finditer(text):
-        key = (
-            f"docket:{match['chamber'].upper()}:{int(match['num'])}:"
-            f"{_year(match['year'])}"
-        )
-        found.append(_with_pinpoint(text, key, match.start(), match.end()))
+    for pattern in (_DOCKET_RE, _EVG_DOCKET_RE):
+        for match in pattern.finditer(text):
+            key = (
+                f"docket:{match['chamber'].upper()}:{int(match['num'])}:"
+                f"{_year(match['year'])}"
+            )
+            found.append(_with_pinpoint(text, key, match.start(), match.end()))
     for pattern in _CANTONAL_RES:
         for match in pattern.finditer(text):
             if match["pre"] in _NOT_CANTONAL:
@@ -356,14 +378,59 @@ def find_decision_citations(text: str) -> list[DecisionCitation]:
     return deduped
 
 
+def published_from(text: str) -> list[DecisionCitation]:
+    """The dockets a leading decision's header names as its source judgment.
+
+    An ATF is an extract of a Federal Court judgment, named on its own line
+    of the header, above the abstract: ``6B_478/2016 du 8 juin 2017``. Any
+    other docket of the header (a judgment a revision request concerns, a
+    reference) is another judgment and is not returned.
+
+    Parameters
+    ----------
+    text
+        The leading decision's text; only its first ``HEADER_CHARS``
+        characters before the abstract (``Regeste``) are read.
+
+    Returns
+    -------
+    list[DecisionCitation]
+        The dockets of that line, in order; empty when there is none.
+    """
+    head = text[:HEADER_CHARS]
+    end = _HEADER_END_RE.search(head)
+    if end is not None:
+        head = head[: end.start()]
+    line = _SOURCE_LINE_RE.search(head)
+    if line is None:
+        return []
+    return [
+        citation
+        for citation in find_decision_citations(line.group(1))
+        if citation.key.startswith("docket:")
+    ]
+
+
+def alias_keys(hit: CaseLawHit) -> set[str]:
+    """The keys of the other citations of the same judgment (its docket)."""
+    return {
+        citation.key
+        for citation in find_decision_citations("\n".join(hit.aliases))
+    }
+
+
 def decision_keys(hit: CaseLawHit) -> set[str]:
-    """The keys under which a retrieved decision may be cited."""
+    """The keys under which a retrieved decision may be cited.
+
+    They include the keys of its ``aliases``: an ATF can be cited by the
+    docket it was published from.
+    """
     keys = {
         citation.key
         for citation in find_decision_citations(
             f"{hit.citation}\n{hit.title if hit.level == 'international' else ''}"
         )
-    }
+    } | alias_keys(hit)
     for match in _RECORD_DOCKET_RE.finditer(hit.record_key):
         keys.add(
             f"docket:{match['chamber'].upper()}:{int(match['num'])}:"

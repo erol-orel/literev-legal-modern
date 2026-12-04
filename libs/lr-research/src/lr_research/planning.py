@@ -10,7 +10,14 @@ from lr_contracts.research import LLMPort
 
 from .i18n import normalize_language, t
 from .llm import SchemaError, as_text, as_text_list, call_json
-from .model import Plan, PlannedBasis, PlannedIssue, RegimeChange, Scenario
+from .model import (
+    CANTON_LANGUAGES,
+    Plan,
+    PlannedBasis,
+    PlannedIssue,
+    RegimeChange,
+    Scenario,
+)
 from .prompts import planning_messages
 
 MAX_ISSUES = 8
@@ -147,6 +154,12 @@ def _queries(
                 continue
             collected[lang].append(query)
     return collected
+
+
+def _forum(value: object) -> str:
+    """The forum canton's two-letter code, or ``""`` when not a canton."""
+    code = as_text(value, 10).upper()
+    return code if code in CANTON_LANGUAGES else ""
 
 
 def _bases(value: object, caps: _Caps) -> list[PlannedBasis]:
@@ -372,4 +385,5 @@ def validate_plan(
         scenarios=scenarios,
         regime_changes=_regime_changes(raw.get("regime_changes")),
         warnings=warnings,
+        forum_canton=_forum(raw.get("forum_canton")),
     )

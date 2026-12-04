@@ -65,6 +65,10 @@ def create_final_file(project: Project) -> str:
     metadata["standards"] = []
     metadata["result"] = []
     metadata["summary"] = []
+    if exist_clusters:
+        # Last, so readers of the older columns by position find them in
+        # place.
+        metadata["topic_label"] = []
     # metadata["raw_document"] = []
 
     for tablechoice in list_tablechoice:
@@ -79,16 +83,24 @@ def create_final_file(project: Project) -> str:
         # metadata["raw_document"].append(document.raw_document_text)
 
         if exist_clusters:
-            try:
-                cluster_element = ClusterElement.objects.get(
+            cluster_element = (
+                ClusterElement.objects.filter(
                     cluster__project=project, document=document
                 )
-            except ClusterElement.DoesNotExist:
+                .select_related("cluster")
+                .first()
+            )
+            if cluster_element is None:
+                # Not clustered (e.g. an English ECtHR text): empty cells keep
+                # every column the same length.
+                metadata["number_cluster"].append("")
+                metadata["topic_label"].append("")
+                metadata["topic"].append("")
                 continue
 
-            # metadata["number_cluster"].append(cluster_element.cluster.topic)
             topic = cluster_element.cluster.topic
             metadata["number_cluster"].append(cluster_element.cluster.order)
+            metadata["topic_label"].append(cluster_element.cluster.label)
             metadata["topic"].append(", ".join(topic.split(", ")[:10]))
 
     path_to_file = f"{settings.ARTICLE_DATA}/export_project_{project.id}_"
@@ -281,7 +293,10 @@ def get_filters(post_data: dict[str, str]) -> dict[str, dict[str, Any]]:
                 if value and value != "{}":
                     filters[key] = json.loads(value)
             except json.JSONDecodeError:
-                logging.error(f"Invalid JSON data for key {key}: {value}")
+                logging.error(
+                    "Invalid JSON data in a filter (%d characters).",
+                    len(value),
+                )
 
     return filters
 

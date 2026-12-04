@@ -61,7 +61,8 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Report export    | python-docx (Word memo, imported lazily)                                                                                         |
 | Deep learning    | PyTorch ≥2.5.1                                                                                                                   |
 | Visualization    | matplotlib ≥3.9, bokeh ≥3.4 (cluster map)                                                                                        |
-| Error tracking   | Sentry SDK (production)                                                                                                          |
+| Authentication   | django-allauth with MFA (TOTP + recovery codes; qrcode, fido2), session login only                                               |
+| Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                 |
 | Task automation  | makim 1.20.0 (replaces Make); sugar for Docker Compose profiles                                                                  |
 | Linter/formatter | ruff (Python), ESLint with zero warnings + prettier (frontend)                                                                   |
 | Type checker     | mypy + django-stubs; `tsc` for the frontend                                                                                      |
@@ -88,7 +89,7 @@ src/
       urls.py              Root URL routing
       wsgi.py / asgi.py
     literev/               Main Django application
-      models.py            All 11 Django models
+      models.py            All 13 Django models
       views_public.py      Generic frontend entry views for public and React-owned authenticated pages
       templates/generic.html Minimal Django template that mounts the shared React shell; migrated workflow templates have been retired
       api/
@@ -112,7 +113,7 @@ src/
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
         research/          Legal research assistant: ES case-law port, LLM port (OpenAI/Hactar),
-                           statute port, Celery runner, service layer, Word memo
+                           statute port, Celery runner, service layer, feedback, Word memo
         etl.py             Loading documents into Elasticsearch
         extract_minor_major.py  Legal section classification
                                (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion)
@@ -122,7 +123,7 @@ src/
         project_overview.py Project overview, refinements, filters, and cluster summary helpers
         project_workflows.py Shared project helpers: access checks, plot data, cluster grouping, RAG history removal
         table_selection.py Table-selection state shaping, iteration actions, pagination, and rendered filter metadata
-        nlp.py             NLP processing, topic descriptions
+        nlp.py             Cluster label + summary (one LLM call, in the decisions' language)
         rag_pdf.py         RAG answer generation (~1,960 lines)
         rag_classes.py     RAG wrapper classes and the Hactar (Ollama) client
         rag_workspace.py   RAG workspace context shaping
@@ -168,11 +169,12 @@ src/
 
 libs/                      Framework-free packages (no Django imports), installed as a uv workspace
   lr-contracts/            Shared dataclasses and protocols
-  lr-query/                Boolean query parsing and ES query construction
-  lr-search/               ES collection, metadata extraction, section index mapping, hybrid query builder,
-                           versioned-index + atomic alias-swap helpers
+  lr-query/                Boolean query parsing and ES query construction; NL → Boolean concept groups
+                           (one term list per language of the selected sources)
+  lr-search/               ES collection, metadata extraction, case-law index mapping (elision analyzer),
+                           section index mapping, hybrid query builder, versioned-index + atomic alias-swap helpers
   lr-preprocessing/        Language-aware preprocessing and n-grams
-  lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna
+  lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna, cluster label/summary prompts
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
   lr-legal/                Legal text splitting, minor/major extraction, legal references and Fedlex links
@@ -209,7 +211,8 @@ docs/
   notebooks/               Proof-of-concept Jupyter notebooks
 
 scripts/                   Install, deploy, benchmark, evaluation, import, and CI helper scripts
-                           (eval_research.py + research_gold_set.json score research memos)
+                           (eval_research.py + research_gold_set.json score research memos;
+                           replay_retrieval.py + retrieval_plans/ score the case-law search)
 .github/workflows/         GitHub Actions: main (CI), release, secret-scan
 pyproject.toml             Package config + all tool settings
 .makim.yaml                Task automation
@@ -267,7 +270,7 @@ source's collection).
 Question (fr/de/it/en) ── POST /api/project/research/ ──► LegalResearch row + Celery task run_legal_research
     │
     ▼
-lr_research.run_research(question, ports, options, on_progress)
+lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     ├── planning   LLM: facts, missing facts, scenarios, issues, legal bases, queries per language
     ├── statutes   StatutePort.get/search  → fedlex_articles (lr_fedlex store)
     ├── case_law   CaseLawSearchPort.search → every case-law index, per court level (+ echr in fr/en)
@@ -275,9 +278,10 @@ lr_research.run_research(question, ports, options, on_progress)
     │              citation chaining to leading decisions the read decisions cite
     ├── writing    LLM writes the memo citing only [L#]/[S#] it was given
     └── verifying  deterministic: drops invented citations, quotes, figures; flags deadlines
-    │
+    │              (on_snapshot: checked partial results → LegalResearch.preview while running)
     ▼
-Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow-ups
+Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow-ups,
+                                     update (rerun), feedback (ResearchFeedback)
 ```
 
 ### Django Models
@@ -286,7 +290,7 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `Project`             | User's analysis session — query, date range, status, progress                                                         |
 | `Document`            | One decision: source/chamber, record key, decision type and date, procedure type, language, raw and preprocessed text |
-| `Cluster`             | Document grouping with topic label and summary                                                                        |
+| `Cluster`             | Document grouping: TF-IDF keywords (`topic`), LLM-written short `label` and `summary`                                 |
 | `ClusterElement`      | 2D PaCMAP coordinates per document, per cluster                                                                       |
 | `TableChoice`         | User selection/exclusion flags per document                                                                           |
 | `ProjectRefinement`   | Iterative filter chain on a Project                                                                                   |
@@ -294,7 +298,9 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | `ProjectRAG`          | A RAG query execution with status (`in_progress` / `completed` / `failed`)                                            |
 | `ProjectDocumentRAG`  | LLM answer for one document — includes citations and confidence score                                                 |
 | `ProjectRAGStats`     | Classification statistics for closed-ended questions                                                                  |
-| `LegalResearch`       | One research-assistant question: owner, status/stage/progress, options, memo JSON, optional parent (follow-up)        |
+| `LegalResearch`       | One research-assistant question: owner, status/stage/progress, options, preview, memo JSON, parent (follow-up)        |
+| `ResearchAccessLog`   | Who listed, viewed, exported, rated, re-ran or deleted whose research, and when (no question text); admin only        |
+| `ResearchFeedback`    | Feedback on a memo: rating, comment, decisions marked not relevant (one per research and user)                        |
 
 All models live in
 [src/backend/literev/models.py](src/backend/literev/models.py).
@@ -333,8 +339,9 @@ All models live in
   (Word memo export), plus `/api/project-rags-by-project/<project_id>/`
   (create/status) and `/api/project-documents-rag/?project_rag=<id>` for answer
   lists
-- Research assistant endpoints live under `/api/project/research/` (list/create,
-  `<id>/` detail/delete, `<id>/report.docx/`), plus
+- Research assistant endpoints live under `/api/project/research/` (paginated
+  list with `?q=` / create, `<id>/` detail/delete, `<id>/rerun/`,
+  `<id>/feedback/`, `<id>/report.docx/`), plus
   `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
   the links of its text),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
@@ -343,14 +350,23 @@ All models live in
   and cited-by count) and `/api/project/statutes/<act>/<article>/?lang=` (one
   Fedlex article). Research is owner-only (another user's id answers 404) and
   capped per user (429); see [docs/legal-research.md](docs/legal-research.md)
-  for shapes and status codes
+  for shapes and status codes. Each create, list, view and export is written to
+  `ResearchAccessLog` by one `record_access(user, research_id, action)` call,
+  and every deletion (API, admin, account deletion, purge) by a `pre_delete`
+  signal
+  ([libs/research/access_log.py](src/backend/literev/libs/research/access_log.py))
 - Serializers: `ProjectRAGSerializer`, `ProjectDocumentRAGSerializer` — see
   [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)
 
 ### Authentication
 
 - Django built-in `User` + `django-allauth` (social auth ready)
-- Session-based authentication with CSRF protection
+- Optional two-factor authentication per user (`allauth.mfa`: TOTP + recovery
+  codes) at `/accounts/2fa/`, linked from the React account menu; the Django
+  admin signs in through the allauth login (`secure_admin_login`)
+- Session-based authentication with CSRF protection; DRF accepts sessions only
+  (no HTTP Basic, which would skip the second factor); sessions expire
+  `SESSION_COOKIE_AGE` (8 hours by default) after their last save
 - Django/allauth pages remain server-rendered; the React router mirrors login
   redirects for migrated authenticated routes, but Django remains the source of
   truth for access control
@@ -447,6 +463,9 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                          |
 | `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                  |
 | `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)           |
+| `RESEARCH_RETENTION_DAYS`                                                     | Days `manage.py purge_research` keeps research (unset = forever)                          |
+| `RESEARCH_ACCESS_LOG_RETENTION_DAYS`                                          | Days `purge_research` keeps research access-log entries (default 730; 0 = forever)        |
+| `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                  |
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                |
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                   |
 | `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                  |
@@ -456,6 +475,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `NUMBER_TRIALS` / `NUMBER_OPTUNA_JOBS`                                        | Hyperparameter optimization                                                               |
 | `NUMBA_CACHE_DIR`                                                             | Writable Numba/PacMAP cache dir                                                           |
 | `SENTRY_DSN`                                                                  | Sentry error tracking (prod only)                                                         |
+| `SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_PROFILES_SAMPLE_RATE`                   | Sentry trace / profile sampling (defaults 0.1 / 0)                                        |
 | `CERTBOT_DOMAIN` / `CERTBOT_EMAIL`                                            | SSL certificate (prod only)                                                               |
 | `HOST_UID` / `HOST_GID`                                                       | Docker user mapping                                                                       |
 
@@ -491,9 +511,12 @@ makim django.embed-sections     # build the ES <source>_sections indexes
 makim federal.import            # import court decisions (federal and cantonal) from entscheidsuche
 makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX
 makim django.fedlex-status      # list statute versions that expired or expire soon
+makim django.purge-research    # delete research and access logs past retention (cron-safe)
 makim echr.import               # import ECtHR judgments and decisions (HUDOC)
+makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
+python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search
 ```
 
 Task groups: `clean`, `tests`, `reactjs`, `django`, `federal`, `echr`,
@@ -775,7 +798,7 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/search.py](src/backend/literev/libs/search.py)                                                           | Search sources, validation, preview, and project-launch helpers   |
 | [src/backend/literev/libs/project_listing.py](src/backend/literev/libs/project_listing.py)                                         | Running/historical project list and lifecycle helpers             |
 | [src/backend/literev/libs/project_overview.py](src/backend/literev/libs/project_overview.py)                                       | Project overview, refinements, filters, and cluster summaries     |
-| [src/backend/literev/libs/nlp.py](src/backend/literev/libs/nlp.py)                                                                 | NLP processing, topic label generation                            |
+| [src/backend/literev/libs/nlp.py](src/backend/literev/libs/nlp.py)                                                                 | Cluster label and summary generation                              |
 | [src/backend/literev/libs/rag_pdf.py](src/backend/literev/libs/rag_pdf.py)                                                         | RAG answer generation (core, ~1,960 lines)                        |
 | [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py)                                                 | RAG wrapper and config classes, Hactar (Ollama) client            |
 | [src/backend/literev/libs/chroma_utils.py](src/backend/literev/libs/chroma_utils.py)                                               | ChromaDB section collections and embedding engines                |
@@ -783,8 +806,8 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/reranking.py](src/backend/literev/libs/reranking.py)                                                     | Cross-encoder reranking                                           |
 | [src/backend/literev/libs/response_cache.py](src/backend/literev/libs/response_cache.py)                                           | Opt-in per-user document response cache                           |
 | [src/backend/literev/libs/report_docx.py](src/backend/literev/libs/report_docx.py)                                                 | Word memo export                                                  |
-| [libs/lr-query/src/lr_query/](libs/lr-query/src/lr_query/)                                                                         | Boolean query parser and ES query construction                    |
-| [libs/lr-search/src/lr_search/](libs/lr-search/src/lr_search/)                                                                     | ES collection, section index mapping, bulk indexing, hybrid body  |
+| [libs/lr-query/src/lr_query/](libs/lr-query/src/lr_query/)                                                                         | Boolean parser, ES query construction, NL concept-group builder   |
+| [libs/lr-search/src/lr_search/](libs/lr-search/src/lr_search/)                                                                     | ES collection, case-law mapping, alias swap, bulk index, hybrid   |
 | [src/backend/literev/libs/pipeline.py](src/backend/literev/libs/pipeline.py)                                                       | End-to-end pipeline orchestration                                 |
 | [src/backend/literev/libs/table_choice.py](src/backend/literev/libs/table_choice.py)                                               | Interactive selection/refinement logic                            |
 | [src/backend/literev/libs/scoring.py](src/backend/literev/libs/scoring.py)                                                         | Document ranking and scoring                                      |

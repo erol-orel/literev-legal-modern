@@ -12,12 +12,13 @@ from django.utils import timezone
 
 from literev.libs.collectors import search_client
 from literev.libs.parsing import process_search_query
-from literev.libs.sources import SOURCES
+from literev.libs.sources import SOURCES, sources_languages
 from literev.libs.utils import (
     get_number_documents,
     get_number_unsupported_language_documents,
 )
 from literev.models import Project
+from literev_core.boolean_query import BooleanQuery, convert_nl_to_boolean
 
 SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = tuple(
     (source.key, source.label) for source in SOURCES
@@ -67,6 +68,7 @@ class SourceOption(TypedDict):
     label: str
     level: str
     canton: str
+    languages: list[str]
     available: bool
 
 
@@ -168,10 +170,11 @@ def get_search_source_options(
     """Return the supported jurisprudence source options.
 
     Each option carries the court ``level`` and ``canton`` so the UI can group
-    the list, and ``available``: whether the source's index (or alias)
-    exists in this deployment's Elasticsearch. When Elasticsearch cannot be
-    asked, or ``check_availability`` is off (pages that do not search), every
-    source is reported available without asking.
+    the list, the ``languages`` of its decisions (the languages a generated
+    boolean query must cover), and ``available``: whether the source's index
+    (or alias) exists in this deployment's Elasticsearch. When Elasticsearch
+    cannot be asked, or ``check_availability`` is off (pages that do not
+    search), every source is reported available without asking.
     """
     existing = available_index_names() if check_availability else None
     return [
@@ -180,6 +183,7 @@ def get_search_source_options(
             "label": source.label,
             "level": source.level,
             "canton": source.canton,
+            "languages": list(source.languages),
             "available": existing is None or source.key in existing,
         }
         for source in SOURCES
@@ -214,7 +218,7 @@ def source_freshness() -> dict[str, SourceFreshness] | None:
         )
         items = list(response["responses"])
     except Exception as error:
-        logging.warning("Source freshness unknown: %s", error)
+        logging.warning("Source freshness unknown: %s", type(error).__name__)
         cache.set(
             FRESHNESS_CACHE_KEY, {"sources": None}, FRESHNESS_FAILURE_TTL
         )
@@ -260,6 +264,55 @@ def get_source_status() -> list[SourceStatus]:
             }
         )
     return statuses
+
+
+def convert_natural_language_query(
+    question: str, selected_indices: Sequence[str]
+) -> BooleanQuery:
+    """Draft the boolean query of ``question`` for the selected sources.
+
+    The model names the question's legal concepts with their terms in every
+    language the selected sources decide in (a Geneva-only search stays
+    French; a federal one is French, German and Italian), and
+    :func:`lr_query.build_boolean_query` writes the query. Generation runs
+    on Hactar when ``USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`` is set, else on
+    OpenAI (``CHAT_MODEL``).
+
+    Parameters
+    ----------
+    question
+        The natural-language question.
+    selected_indices
+        Validated source keys (see :func:`validate_selected_indices`).
+
+    Returns
+    -------
+    BooleanQuery
+        The query and the languages of its terms.
+
+    Raises
+    ------
+    RuntimeError
+        When the model cannot be reached.
+    lr_query.ConceptQueryError
+        When the model's reply cannot be turned into a query.
+    """
+    languages = sources_languages(selected_indices)
+    if getattr(settings, "USE_HACTAR_LLM_FOR_BOOLEAN_QUERY", False):
+        return convert_nl_to_boolean(
+            question,
+            languages=languages,
+            model_name=f"openai/{settings.HACTAR_BOOLEAN_QUERY_MODEL}",
+            base_url=f"{settings.HACTAR_BASE_URL}/api",
+            api_key=settings.HACTAR_API_KEY,
+        )
+    return convert_nl_to_boolean(
+        question,
+        languages=languages,
+        model_name=f"openai/{getattr(settings, 'CHAT_MODEL', 'gpt-4.1-mini')}",
+        api_key=settings.OPENAI_API_KEY,
+        json_mode=True,
+    )
 
 
 def validate_selected_indices(selected_indices: Sequence[str]) -> list[str]:
