@@ -333,6 +333,11 @@ def build_searches(
 
 
 def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
+    """Run one search; Swiss keyword searches must match most terms.
+
+    Requiring most terms was measured on the Swiss searches only
+    (``docs/rag-evaluation.md``); the ECHR queries match on any term.
+    """
     return list(
         port.search(
             search.query,
@@ -340,6 +345,7 @@ def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
             sources=search.sources,
             size=SEARCH_SIZE,
             cantons=search.cantons or None,
+            require_most_terms=search_kind(search) != "echr",
         )
     )
 

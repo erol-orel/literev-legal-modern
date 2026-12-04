@@ -155,8 +155,12 @@ at `MAX_SEARCHES` (60); the ones left out are counted in the log and in
 nor the warnings ever carry a query: the queries restate the client's facts, so
 they appear only in `search_trace`; a failed search is reported as a count too.
 The cross-encoder (`RERANK_ENABLED`) scores each search's hits against its
-keyword query. The Elasticsearch adapter requires a query of at most 12 words
-to match three quarters of its terms; a longer one matches on any term.
+keyword query. The Swiss keyword searches (rule, adverse and forum) ask for
+decisions containing most of their terms
+(`CaseLawSearchPort.search(..., require_most_terms=True)`; the Elasticsearch
+adapter sets `minimum_should_match` 75 %), which read more relevant decisions
+on every plan measured (`docs/rag-evaluation.md`); the ECHR queries, not
+measured, match on any term.
 
 Results are fused by rank within each court level. An ATF and the decision it
 was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The

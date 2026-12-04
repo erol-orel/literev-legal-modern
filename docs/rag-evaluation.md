@@ -162,9 +162,11 @@ with the forum searches:
 | R2 it/TI (57 silver)       | 5, MRR 0.12     | 8, MRR 0.13                   | 5, MRR 0.11               |
 | R3 fr/VD (123 silver)      | 3, MRR 0.02     | 6, MRR 0.05                   | 4, MRR 0.04               |
 
-`minimum_should_match` 75 % on the keyword searches reads more relevant
-decisions on all four plans; 60 % was equal or worse, and no search returned
-nothing. It does not lift every relevant decision: in G1, ATF 143 IV 339 falls
+`minimum_should_match` 75 % on the Swiss keyword searches (rule, adverse,
+forum) reads more relevant decisions on all four plans; 60 % was equal or
+worse, and no search returned nothing. The ECHR queries were not measured and
+match on any term. None of the four plans has a query over 12 words, so there
+is no length cut-off. It does not lift every relevant decision: in G1, ATF 143 IV 339 falls
 from 67th to 89th among the federal decisions while ATF 137 IV 352 and ATF 146
 IV 332 rise into the reading set. A phrase signal (the leading article pair, or
 word bigrams, as a boosted `should` clause) never helped. All 66 keyword

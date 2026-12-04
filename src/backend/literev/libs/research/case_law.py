@@ -70,14 +70,14 @@ SEARCH_FIELDS: tuple[str, ...] = (
 # and docket numbers are full of such numbers ("CAPE … 2019/429").
 CITATION_FIELDS: tuple[str, ...] = ("citation^4", "decision_type^3")
 CITATION_MINIMUM_SHOULD_MATCH = "-1"
-# A keyword query (an article and a few terms of art) must match three
-# quarters of its terms, so a decision matching only "429" and a common word
-# no longer ranks with one matching the point at issue. Measured with
-# scripts/replay_retrieval.py: every gold decision of G1 and every silver
-# decision of G2 / G6 ranks higher, the reading sets are unchanged (60 % and
-# 85 % did less well). A longer query (a HyDE passage) matches on any term.
+# A search asking for most terms (the planner's Swiss keyword queries: an
+# article and a few terms of art) must match three quarters of them, so a
+# decision matching only "429" and a common word no longer ranks with one
+# matching the point at issue. Measured with scripts/replay_retrieval.py on
+# four plans (docs/rag-evaluation.md): more relevant decisions read on all
+# four, though not every one ranks higher; 60 % did no better. The ECHR
+# queries were not measured and match on any term.
 KEYWORD_MINIMUM_SHOULD_MATCH = "75%"
-KEYWORD_MAX_WORDS = 12
 # Languages the importers tag reliably. A document tagged with one of these
 # that the caller did not ask for is excluded; any other tag (or none) is
 # treated as unknown and kept.
@@ -221,14 +221,18 @@ def language_clauses(
 
 
 def build_search_body(
-    query: str, *, languages: Sequence[str] = (), size: int = 20
+    query: str,
+    *,
+    languages: Sequence[str] = (),
+    size: int = 20,
+    require_most_terms: bool = False,
 ) -> dict[str, Any]:
     """Build the Elasticsearch body for one case-law sub-search.
 
-    A ``multi_match`` over title / descriptors / summary / full text (a
-    query of at most ``KEYWORD_MAX_WORDS`` words must match
-    ``KEYWORD_MINIMUM_SHOULD_MATCH`` of its terms), or a match of the whole
-    query on the citation or docket number (a lookup by reference), the
+    A ``multi_match`` over title / descriptors / summary / full text (that
+    must match ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms when
+    ``require_most_terms``), or a match of the whole query on the citation
+    or docket number (a lookup by reference), the
     language preference from :func:`language_clauses`, and plain-text
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
@@ -242,7 +246,7 @@ def build_search_body(
         "type": "best_fields",
         "tie_breaker": 0.3,
     }
-    if len(query.split()) <= KEYWORD_MAX_WORDS:
+    if require_most_terms:
         text_match["minimum_should_match"] = KEYWORD_MINIMUM_SHOULD_MATCH
     bool_query: dict[str, Any] = {
         "must": [
@@ -630,11 +634,15 @@ class ElasticsearchCaseLawSearch:
         sources: Sequence[str] | None = None,
         size: int = 20,
         cantons: Sequence[str] | None = None,
+        require_most_terms: bool = False,
     ) -> list[CaseLawHit]:
         """Return up to ``size`` decisions matching ``query``.
 
         Runs one sub-search per court level over the requested sources (only
-        the cantonal courts of ``cantons`` when given), optionally reranks
+        the cantonal courts of ``cantons`` when given; with
+        ``require_most_terms``, a decision must contain
+        ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), optionally
+        reranks
         each level with the cross-encoder (``RERANK_ENABLED``) and
         interleaves the levels by rank.
 
@@ -664,7 +672,12 @@ class ElasticsearchCaseLawSearch:
             top_k = int(getattr(settings, "RERANK_TOP_K", 50))
             pool = max(size, min(top_k, MAX_RERANK_POOL))
 
-        body = build_search_body(text, languages=languages, size=pool)
+        body = build_search_body(
+            text,
+            languages=languages,
+            size=pool,
+            require_most_terms=require_most_terms,
+        )
         plan: list[tuple[str, dict[str, Any]]] = [
             (
                 level,

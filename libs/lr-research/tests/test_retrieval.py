@@ -139,6 +139,33 @@ def test_dropped_searches_are_logged_as_counts_only(
     assert not any(search.query in caplog.text for search in result.dropped)
 
 
+def test_only_the_swiss_keyword_searches_require_most_terms() -> None:
+    # Measured on the Swiss searches (rule, adverse, forum) only; the ECHR
+    # queries still match on any term.
+    plan = _plan()
+    plan.issues[0].echr_queries = {"en": ["Article 5 § 5 compensation"]}
+    port = FakeCaseLaw([])
+    search_case_law(
+        plan,
+        port,
+        languages=["fr", "de"],
+        sources=None,
+        include_international=True,
+        max_decisions=3,
+        per_level_min=1,
+        max_workers=1,
+        on_step=lambda done, total: None,
+    )
+    assert port.most_terms == {
+        "429 CPP tort moral": True,
+        "429 StPO Genugtuung": True,
+        "429 CPP perte de gain": True,
+        "429 CPP tort moral réduit": True,
+        "429 CPP montant journalier": True,
+        "Article 5 § 5 compensation": False,
+    }
+
+
 def test_the_forum_search_uses_a_language_of_the_forum_courts() -> None:
     def forum_searches(plan: Plan) -> list[Search]:
         searches, _ = build_searches(

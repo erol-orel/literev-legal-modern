@@ -348,6 +348,7 @@ class FakeCaseLaw:
             tuple[str, tuple[str, ...], tuple[str, ...] | None]
         ] = []
         self.scoped: list[tuple[str, tuple[str, ...]]] = []
+        self.most_terms: dict[str, bool] = {}
         self.fetched: list[str] = []
         self._lock = threading.Lock()
 
@@ -359,6 +360,7 @@ class FakeCaseLaw:
         sources: Sequence[str] | None = None,
         size: int = 20,
         cantons: Sequence[str] | None = None,
+        require_most_terms: bool = False,
     ) -> list[CaseLawHit]:
         with self._lock:
             self.calls.append(
@@ -369,6 +371,7 @@ class FakeCaseLaw:
                 )
             )
             self.scoped.append((query, tuple(cantons or ())))
+            self.most_terms[query] = require_most_terms
         if self.fail_all or query in self.failing_queries:
             raise ConnectionError("elasticsearch unavailable")
         folded_query = _fold(query)
