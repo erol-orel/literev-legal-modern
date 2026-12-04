@@ -32,10 +32,14 @@ from typing import Iterable
 
 __all__ = [
     "Citation",
+    "CitationSpan",
     "build_citation_edges",
     "canonical_key",
+    "docket_phrase",
     "extract_citations",
+    "find_citation_spans",
     "format_citation",
+    "search_phrase",
 ]
 
 # ATF / BGE / DTF <volume> <part> <page>. Part is a Roman numeral (I-V) with an
@@ -53,6 +57,31 @@ _ATF_RE = re.compile(
 _TF_RE = re.compile(
     r"\b(?P<chamber>\d{1,2}[A-F])_(?P<seq>\d{1,4})/(?P<year>\d{4})\b"
 )
+
+# A leading decision cited after another one without its own collection
+# prefix: "ATF 146 IV 231 consid. 2.3.1; 143 IV 339 consid. 3.1",
+# "BGE 142 IV 237 S. 242; 117 IV 124 E. 4e". The pinpoint of the previous
+# citation (considérant, Erwägung, page) is skipped first.
+_PINPOINT_RE = re.compile(
+    r"\s*,?\s*(?:consid(?:érants?)?\.?|cons\.|c\.|E\.|Erw\.|S\.|p\.|pag\.)"
+    r"\s*\d+(?:\.\d+)*[a-z]?"
+    r"(?:\s*(?:et|und|e|-|\u2013)\s*\d+(?:\.\d+)*[a-z]?)?"
+)
+_ATF_NEXT_RE = re.compile(
+    r"\s*[;,]\s*(?:(?:ATF|BGE|DTF)\s+)?"
+    r"(?P<volume>\d{1,3})\s+"
+    r"(?P<part>I[ab]?|II|III|IV|V)\s+"
+    r"(?P<page>\d{1,4})\b"
+)
+
+# A docket number searched as a phrase must be distinctive: letters and
+# digits ("ARMP.2023.167", "UH110338", "CREP 30 septembre 2021/924") or at
+# least three groups of digits ("501 2017 35"). "2020/12" alone would match
+# far too many texts.
+_DOCKET_MIN_CHARS = 6
+_DOCKET_MAX_CHARS = 40
+_LETTER_RE = re.compile(r"[A-Za-zÀ-ÿ]")
+_DIGIT_GROUP_RE = re.compile(r"\d+")
 
 
 @dataclass(frozen=True)
@@ -133,6 +162,122 @@ def canonical_key(citation: Citation) -> str:
 def format_citation(citation: Citation) -> str:
     """The canonical human-readable form (``ATF 145 III 72`` / ``TF 4A_123/2020``)."""
     return citation.text
+
+
+@dataclass(frozen=True)
+class CitationSpan:
+    """One occurrence of a citation in a text: ``text[start:end]``."""
+
+    start: int
+    end: int
+    citation: Citation
+
+
+def find_citation_spans(text: str) -> list[CitationSpan]:
+    """Every occurrence of a decision citation in ``text``, in order.
+
+    Unlike :func:`extract_citations`, repeated citations are all returned,
+    and leading decisions listed after another one without their own
+    prefix count too: in ``ATF 146 IV 231 consid. 2.3.1; 143 IV 339`` both
+    are found, the second spanning ``143 IV 339``. Spans never overlap.
+
+    Parameters
+    ----------
+    text
+        A decision's text.
+
+    Returns
+    -------
+    list[CitationSpan]
+        Sorted by position.
+    """
+    if not text:
+        return []
+    spans: list[CitationSpan] = []
+    for match in _ATF_RE.finditer(text):
+        spans.append(
+            CitationSpan(
+                match.start(),
+                match.end(),
+                _atf(match["volume"], match["part"], match["page"]),
+            )
+        )
+        position = match.end()
+        while True:
+            pinpoint = _PINPOINT_RE.match(text, position)
+            if pinpoint:
+                position = pinpoint.end()
+            following = _ATF_NEXT_RE.match(text, position)
+            if following is None:
+                break
+            spans.append(
+                CitationSpan(
+                    following.start("volume"),
+                    following.end(),
+                    _atf(
+                        following["volume"],
+                        following["part"],
+                        following["page"],
+                    ),
+                )
+            )
+            position = following.end()
+    for match in _TF_RE.finditer(text):
+        spans.append(
+            CitationSpan(
+                match.start(),
+                match.end(),
+                _tf(match["chamber"], match["seq"], match["year"]),
+            )
+        )
+    spans.sort(key=lambda span: (span.start, -span.end))
+    kept: list[CitationSpan] = []
+    for span in spans:
+        if kept and span.start < kept[-1].end:
+            continue
+        kept.append(span)
+    return kept
+
+
+def search_phrase(citation: Citation) -> str:
+    """The phrase that finds the decisions citing ``citation``.
+
+    A leading decision is searched without its collection prefix
+    (``143 IV 339``), which matches ``ATF``, ``BGE`` and ``DTF`` alike and
+    the later items of a list (``ATF 146 IV 231; 143 IV 339``); a Federal
+    Court judgment by its docket number (``6B_1374/2021``).
+    """
+    if citation.kind == "ATF":
+        _, volume, part, page = citation.key.split("_")
+        return f"{volume} {part} {page}"
+    return citation.key.removeprefix("TF_")
+
+
+def docket_phrase(reference: str) -> str | None:
+    """A court's own case number, if it is distinctive enough to search.
+
+    Parameters
+    ----------
+    reference
+        The decision's case number as the court writes it
+        (``ARMP.2023.167``, ``SB170195``, ``501 2017 35``).
+
+    Returns
+    -------
+    str | None
+        The reference with its whitespace collapsed, or ``None`` when it
+        is too short or too long, or neither mixes letters with digits nor
+        has three groups of digits: such a phrase would match unrelated
+        numbers in other decisions.
+    """
+    phrase = " ".join((reference or "").split())
+    if not _DOCKET_MIN_CHARS <= len(phrase) <= _DOCKET_MAX_CHARS:
+        return None
+    digit_groups = len(_DIGIT_GROUP_RE.findall(phrase))
+    has_letter = bool(_LETTER_RE.search(phrase))
+    if (has_letter and digit_groups) or digit_groups >= 3:
+        return phrase
+    return None
 
 
 def extract_citations_with_context(

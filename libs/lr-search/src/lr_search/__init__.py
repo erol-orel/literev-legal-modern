@@ -7,6 +7,18 @@ from .aliases import (
     swap_refusal,
     versioned_index_name,
 )
+from .citing import (
+    HIGHLIGHT_POST,
+    HIGHLIGHT_PRE,
+    MAX_CITING_WINDOW,
+    cited_by_body,
+    citing_query,
+    negative_treatment_body,
+    published_version_body,
+    published_version_filter,
+    references_body,
+    split_highlight,
+)
 from .collectors import ElasticSearchCollector, MetaData
 from .hybrid import (
     build_hybrid_search_body,
@@ -27,6 +39,9 @@ from .indexing import (
 )
 
 __all__ = [
+    "HIGHLIGHT_POST",
+    "HIGHLIGHT_PRE",
+    "MAX_CITING_WINDOW",
     "AliasState",
     "AliasSwapRefused",
     "ElasticSearchCollector",
@@ -35,16 +50,23 @@ __all__ = [
     "batched",
     "build_hybrid_search_body",
     "bulk_index_action",
+    "cited_by_body",
+    "citing_query",
     "dense_vector_field",
     "group_hits_by_section",
     "is_version_of",
     "iter_batches",
     "iter_section_bulk_actions",
     "knn_retriever",
+    "negative_treatment_body",
+    "published_version_body",
+    "published_version_filter",
+    "references_body",
     "section_doc_id",
     "section_document",
     "section_index_mapping",
     "section_index_name",
+    "split_highlight",
     "standard_retriever",
     "swap_alias",
     "swap_refusal",

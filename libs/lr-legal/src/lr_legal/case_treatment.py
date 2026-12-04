@@ -25,6 +25,7 @@ __all__ = [
     "Treatment",
     "classify_treatment",
     "is_negative_treatment",
+    "treatment_cues",
 ]
 
 
@@ -38,9 +39,16 @@ class Treatment(str, Enum):
     CITED = "cited"  # neutral mention (default)
 
 
-# Cue phrases per treatment, ordered strongest-first. Multilingual (fr/de/it);
-# lower-cased substring match on a normalised passage. Deliberately narrow —
-# a false "overruled" is worse than a missed one, so only unambiguous cues.
+# Cue phrases per treatment, ordered strongest-first. Multilingual (fr/de/it),
+# lower-case, matched case-insensitively at the start of a word on a
+# whitespace-normalised passage. Deliberately narrow — a false "overruled" is
+# worse than a missed one, so only cues that, measured on citing passages,
+# speak of case law: "confirmée" alone is mostly the lower court's judgment
+# ("la condamnation étant confirmée"), "gemäss" / "conformément à" a statute,
+# "contrairement à" / "a differenza di" a party's argument ("contrairement à
+# ce que soutient le recourant"), "nicht anwendbar" / "ne s'applique pas" a
+# provision ("Art. 430 StPO ist nicht anwendbar"), "aufgegeben" anything
+# given up ("seinen Wohnsitz aufgegeben").
 _CUES: tuple[tuple[Treatment, tuple[str, ...]], ...] = (
     (
         Treatment.OVERRULED,
@@ -52,8 +60,9 @@ _CUES: tuple[tuple[Treatment, tuple[str, ...]], ...] = (
             "n'est plus valable",
             "n'est plus d'actualité",
             "praxisänderung",
-            "aufgegeben",
+            "wird aufgegeben",
             "nicht mehr gefolgt",
+            "nicht mehr festgehalten",
             "cambiamento di giurisprudenza",
             "non più valida",
         ),
@@ -65,7 +74,6 @@ _CUES: tuple[tuple[Treatment, tuple[str, ...]], ...] = (
             "critiquable",
             "contestable",
             "doute sur",
-            "on peut se demander",
             "kritisiert",
             "zweifelhaft",
             "criticata",
@@ -77,56 +85,115 @@ _CUES: tuple[tuple[Treatment, tuple[str, ...]], ...] = (
         (
             "à distinguer",
             "se distingue",
-            "contrairement à",
-            "ne s'applique pas",
-            "n'est pas applicable",
             "cas différent",
+            "contrairement à l'arrêt",
+            "contrairement à l'atf",
+            "contrairement au cas",
+            "contrairement à l'affaire",
             "abzugrenzen",
-            "im unterschied zu",
-            "nicht anwendbar",
-            "a differenza di",
-            "non applicabile",
+            "im unterschied zu bge",
+            "im unterschied zum urteil",
+            "im unterschied zum entscheid",
+            "anders als in bge",
+            "a differenza della dtf",
+            "a differenza della sentenza",
+            "a differenza del caso",
         ),
     ),
     (
         Treatment.FOLLOWED,
         (
-            "confirme",
-            "confirmée",
-            "conformément à",
+            "confirme la jurisprudence",
+            "confirme sa jurisprudence",
+            "conformément à la jurisprudence",
             "dans le même sens",
             "il y a lieu de suivre",
             "selon la jurisprudence",
-            "bestätigt",
-            "gemäss",
+            "jurisprudence constante",
+            "bestätigt die rechtsprechung",
+            "bestätigt seine rechtsprechung",
+            "gemäss der rechtsprechung",
+            "gemäss rechtsprechung",
+            "gemäss ständiger rechtsprechung",
+            "gemäss bundesgerichtlicher rechtsprechung",
+            "nach ständiger rechtsprechung",
+            "nach der rechtsprechung",
             "in gleichem sinne",
-            "conferma",
-            "conformemente",
+            "conferma la giurisprudenza",
+            "conformemente alla giurisprudenza",
             "secondo la giurisprudenza",
+            "giurisprudenza costante",
         ),
     ),
 )
+_CUE_PATTERNS: tuple[tuple[Treatment, re.Pattern[str]], ...] = tuple(
+    (
+        treatment,
+        re.compile(
+            "|".join(rf"(?<!\w){re.escape(cue)}" for cue in cues),
+            re.IGNORECASE,
+        ),
+    )
+    for treatment, cues in _CUES
+)
 
+# A negation in the clause before a cue cancels it: "dont les principes
+# n'ont pas été affectés par le changement de jurisprudence", "weder eine
+# Praxisänderung", "ne sauraient conduire à un revirement de jurisprudence".
+# The clause starts after the last ";", ":", "?", "!" or sentence end
+# (abbreviations such as "art. 42" or "lit. c" do not end it) and is cut to
+# the last _NEGATION_WINDOW characters.
+_NEGATION_RE = re.compile(
+    r"(?<!\w)(?:n'(?=\w)|(?:ne|pas|aucune?|nullement|ni|sans|nicht|"
+    r"kein(?:e[mnrs]?)?|weder|ohne|non|nessun[oa]?|né|senza)(?!\w))",
+    re.IGNORECASE,
+)
+_CLAUSE_END_RE = re.compile(r"[;:!?]|\.\s+(?=[A-ZÀ-ÖØ-Þ])")
+_NEGATION_WINDOW = 120
 _WS_RE = re.compile(r"\s+")
 
 
 def _normalise(passage: str) -> str:
-    return _WS_RE.sub(" ", passage).strip().lower()
+    return _WS_RE.sub(" ", passage.replace("\u2019", "'")).strip()
+
+
+def _negated(text: str, position: int) -> bool:
+    """Whether the clause before ``text[position]`` holds a negation."""
+    start = max(0, position - _NEGATION_WINDOW)
+    # One character past the cue, so a sentence end right before it counts.
+    for end in _CLAUSE_END_RE.finditer(text, start, position + 1):
+        start = min(end.end(), position)
+    return bool(_NEGATION_RE.search(text, start, position))
 
 
 def classify_treatment(passage: str) -> Treatment:
     """Return the treatment expressed in a citing ``passage``.
 
-    Scans strongest-cue-first; falls back to ``CITED`` (a neutral mention) when
-    no cue matches, so an unrecognised passage never over-claims.
+    Scans strongest-cue-first and skips a cue negated in its clause; falls
+    back to ``CITED`` (a neutral mention) when no cue matches, so an
+    unrecognised passage never over-claims.
     """
-    text = _normalise(passage)
+    text = _normalise(passage or "")
     if not text:
         return Treatment.CITED
-    for treatment, cues in _CUES:
-        if any(cue in text for cue in cues):
-            return treatment
+    for treatment, pattern in _CUE_PATTERNS:
+        for match in pattern.finditer(text):
+            if not _negated(text, match.start()):
+                return treatment
     return Treatment.CITED
+
+
+def treatment_cues(treatment: Treatment) -> tuple[str, ...]:
+    """The lower-cased cue phrases that signal ``treatment``.
+
+    Lets a search look for the passages that may carry a treatment (a
+    negative one is rare, and may be anywhere among the citing decisions)
+    before :func:`classify_treatment` confirms each passage.
+    """
+    for candidate, cues in _CUES:
+        if candidate is treatment:
+            return cues
+    return ()
 
 
 def is_negative_treatment(treatment: Treatment) -> bool:

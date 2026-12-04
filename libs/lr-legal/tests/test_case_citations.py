@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import pytest
+
 from lr_legal import (
     build_citation_edges,
+    docket_phrase,
     extract_citations,
+    find_citation_spans,
     format_citation,
+    search_phrase,
 )
 
 
@@ -69,3 +74,80 @@ def test_build_citation_edges_drops_self_and_shapes_rows() -> None:
     # The self-citation ATF_130_III_28 -> ATF_130_III_28 is dropped.
     assert all(not (e["source"] == e["target"]) for e in edges)
     assert len(edges) == 2
+
+
+def _spans(text: str) -> list[tuple[str, str]]:
+    return [
+        (text[span.start : span.end], span.citation.key)
+        for span in find_citation_spans(text)
+    ]
+
+
+def test_spans_cover_every_occurrence_in_order() -> None:
+    text = "Voir ATF 143 IV 339 et 6B_478/2016; à nouveau ATF 143 IV 339."
+    assert _spans(text) == [
+        ("ATF 143 IV 339", "ATF_143_IV_339"),
+        ("6B_478/2016", "TF_6B_478/2016"),
+        ("ATF 143 IV 339", "ATF_143_IV_339"),
+    ]
+
+
+def test_spans_follow_a_list_of_leading_decisions() -> None:
+    # Real citing passages (bundesgericht, bundesstrafgericht, ju_tpi).
+    text = (
+        "(ATF 146 IV 231 consid. 2.3.1; 143 IV 339 consid. 3.1; arrêt "
+        "6B_104/2024 du 5 février 2025 consid. 5.1). (BGE 143 IV 339 E. 3.1; "
+        "117 IV 124 E. 4e; Urteil 6B_660/2016). (ATF 143 IV 339, consid. "
+        "3.1 ; 141 III 97, consid. 11.2 ; 130 III 699)"
+    )
+    assert [key for _, key in _spans(text)] == [
+        "ATF_146_IV_231",
+        "ATF_143_IV_339",
+        "TF_6B_104/2024",
+        "ATF_143_IV_339",
+        "ATF_117_IV_124",
+        "TF_6B_660/2016",
+        "ATF_143_IV_339",
+        "ATF_141_III_97",
+        "ATF_130_III_699",
+    ]
+    assert ("143 IV 339", "ATF_143_IV_339") in _spans(text)
+
+
+def test_spans_skip_page_pinpoints_and_stop_at_other_numbers() -> None:
+    text = "BGE 142 IV 237 S. 242; 145 IV 94. Art. 429 StPO; 10 IV 5 Fr."
+    assert _spans(text) == [
+        ("BGE 142 IV 237", "ATF_142_IV_237"),
+        ("145 IV 94", "ATF_145_IV_94"),
+    ]
+    # A list needs a separator: an amount after a citation is not one.
+    assert _spans("ATF 145 IV 94 1000 V 3") == [
+        ("ATF 145 IV 94", "ATF_145_IV_94")
+    ]
+
+
+def test_search_phrase() -> None:
+    [atf, docket] = extract_citations("BGE 143 IV 339 et 6B_478/2016")
+    assert search_phrase(atf) == "143 IV 339"
+    assert search_phrase(docket) == "6B_478/2016"
+
+
+@pytest.mark.parametrize(
+    ("reference", "expected"),
+    [
+        ("ARMP.2023.167", "ARMP.2023.167"),
+        ("SB170195", "SB170195"),
+        ("CREP 30 septembre  2021/924", "CREP 30 septembre 2021/924"),
+        ("501 2017 35", "501 2017 35"),
+        ("2020/12", None),
+        ("12345", None),
+        ("ABCDEF", None),
+        (
+            "X c. Suisse, n° 12345/19, 12 janvier 2021, et autres requérants",
+            None,
+        ),
+        ("", None),
+    ],
+)
+def test_docket_phrase(reference: str, expected: str | None) -> None:
+    assert docket_phrase(reference) == expected

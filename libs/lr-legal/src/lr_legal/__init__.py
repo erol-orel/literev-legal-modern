@@ -1,15 +1,20 @@
 from .case_citations import (
     Citation,
+    CitationSpan,
     build_citation_edges,
     canonical_key,
+    docket_phrase,
     extract_citations,
     extract_citations_with_context,
+    find_citation_spans,
     format_citation,
+    search_phrase,
 )
 from .case_treatment import (
     Treatment,
     classify_treatment,
     is_negative_treatment,
+    treatment_cues,
 )
 from .extract_minor_major import (
     Classification,
@@ -40,6 +45,7 @@ __all__ = [
     "FEDLEX_CODES",
     "RSGE_CODES",
     "Citation",
+    "CitationSpan",
     "Classification",
     "NormRef",
     "Treatment",
@@ -48,11 +54,13 @@ __all__ = [
     "canonical_key",
     "classify_chunks_llm",
     "classify_treatment",
+    "docket_phrase",
     "expected_ids",
     "extract_citations",
     "extract_citations_with_context",
     "fedlex_anchor",
     "fedlex_url",
+    "find_citation_spans",
     "format_citation",
     "get_sentences",
     "is_negative_treatment",
@@ -64,6 +72,8 @@ __all__ = [
     "resolve_citation",
     "resolve_norm_token",
     "rsge_url",
+    "search_phrase",
     "split_sentences_fr_legal",
+    "treatment_cues",
     "validate_classification",
 ]
