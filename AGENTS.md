@@ -294,7 +294,7 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | `ProjectDocumentRAG`  | LLM answer for one document — includes citations and confidence score                                                 |
 | `ProjectRAGStats`     | Classification statistics for closed-ended questions                                                                  |
 | `LegalResearch`       | One research-assistant question: owner, status/stage/progress, options, memo JSON, optional parent (follow-up)        |
-| `ResearchAccessLog`   | Who created, viewed, exported, deleted or purged which research, and when (no question text); Django admin only       |
+| `ResearchAccessLog`   | Who listed, viewed, exported or deleted whose research, and when (no question text); Django admin only                |
 
 All models live in
 [src/backend/literev/models.py](src/backend/literev/models.py).
@@ -338,8 +338,9 @@ All models live in
   `/api/project/statutes/<act>/<article>/?lang=` (one Fedlex article). Research
   is owner-only (another user's id answers 404) and capped per user (429); see
   [docs/legal-research.md](docs/legal-research.md) for shapes and status codes.
-  Each create, view, export and delete is written to `ResearchAccessLog` by one
-  `record_access(user, research_id, action)` call
+  Each create, list, view and export is written to `ResearchAccessLog` by one
+  `record_access(user, research_id, action)` call, and every deletion (API,
+  admin, account deletion, purge) by a `pre_delete` signal
   ([libs/research/access_log.py](src/backend/literev/libs/research/access_log.py))
 - Serializers: `ProjectRAGSerializer`, `ProjectDocumentRAGSerializer` — see
   [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)
@@ -351,8 +352,8 @@ All models live in
   codes) at `/accounts/2fa/`, linked from the React account menu; the Django
   admin signs in through the allauth login (`secure_admin_login`)
 - Session-based authentication with CSRF protection; DRF accepts sessions only
-  (no HTTP Basic, which would skip the second factor); sessions last
-  `SESSION_COOKIE_AGE` (8 hours by default)
+  (no HTTP Basic, which would skip the second factor); sessions expire
+  `SESSION_COOKIE_AGE` (8 hours by default) after their last save
 - Django/allauth pages remain server-rendered; the React router mirrors login
   redirects for migrated authenticated routes, but Django remains the source of
   truth for access control
@@ -451,7 +452,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)           |
 | `RESEARCH_RETENTION_DAYS`                                                     | Days `manage.py purge_research` keeps research (unset = forever)                          |
 | `RESEARCH_ACCESS_LOG_RETENTION_DAYS`                                          | Days `purge_research` keeps research access-log entries (default 730; 0 = forever)        |
-| `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds (default 28800, 8 hours)                                      |
+| `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                  |
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                |
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                   |
 | `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                  |

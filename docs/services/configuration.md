@@ -162,7 +162,7 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_MAX_RUNNING_PER_USER`        | `3`                    | pending or running research jobs per user; `POST /api/project/research/` answers 429 above it                       |
 | `RESEARCH_MAX_RUNNING_GLOBAL`          | `2`                    | pending or running research jobs across all users (429 above it); keep it below `CELERY_WORKER_CONCURRENCY`         |
 | `RESEARCH_TIME_LIMIT_S`                | `1800`                 | wall-clock limit of one job, in seconds, enforced by the job at each progress report (any Celery pool)              |
-| `RESEARCH_RETENTION_DAYS`              | unset (keep forever)   | research older than this many days (follow-ups included) are deleted by `manage.py purge_research`                  |
+| `RESEARCH_RETENTION_DAYS`              | unset (keep forever)   | research created over this many days ago are deleted by `manage.py purge_research`; follow-ups by their own age     |
 | `RESEARCH_ACCESS_LOG_RETENTION_DAYS`   | `730`                  | research access-log entries older than this are deleted by `purge_research`; `0` keeps them forever                 |
 
 The statute index name, `FEDLEX_INDEX` (default `fedlex_articles`), is read by
@@ -172,14 +172,18 @@ The access-log horizon is separate from the research retention on purpose: the
 log shows who opened a research, so it outlives the research it refers to (a
 deletion is itself logged). Two years covers the one-year minimum that art. 4
 para. 5 OPDo sets where logging is required; have counsel confirm the period
-for the firm. Nothing is deleted until `purge_research` runs (see
-[django.md](django.md#research-retention)).
+for the firm, and whether that article also requires keeping the log
+separately from the system that processes the data (today it sits in the same
+PostgreSQL database). Nothing is deleted until `purge_research` runs (see
+[django.md](django.md#research-retention)). A follow-up is not deleted with its
+parent: each research is deleted on its own age, and a newer follow-up of a
+deleted research keeps its memo and loses its `parent` link.
 
 ### Sign-in, Sessions and Error Reporting
 
 | Variable                      | Default             | Description                                                                                                         |
 | ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | session lifetime in seconds after sign-in; without "Remember me" the session also ends when the browser closes      |
+| `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); without "Remember me" also ends at browser close |
 | `SENTRY_DSN`                  | empty (Sentry off)  | Sentry project DSN, read by `config.settings.prod` only                                                             |
 | `SENTRY_TRACES_SAMPLE_RATE`   | `0.1`               | share of requests and tasks traced (0 to 1; empty or invalid uses the default)                                      |
 | `SENTRY_PROFILES_SAMPLE_RATE` | `0`                 | share of traced transactions profiled (0 to 1)                                                                      |
