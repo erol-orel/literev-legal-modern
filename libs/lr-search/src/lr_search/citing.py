@@ -8,8 +8,9 @@ the citing decisions in tens of milliseconds. The highlighted fragment
 around the phrase is the citing passage.
 
 Pure dict builders and a highlight parser, unit-tested without a cluster.
-The application layer supplies the client, the index names, the phrases and
-the treatment cues (``lr_legal``), and runs the bodies in one ``msearch``.
+The application layer supplies the client, the index names, the phrases,
+the treatment cues and the appeal-clause words (``lr_legal``), and runs the
+bodies in one ``msearch``.
 """
 
 from __future__ import annotations
@@ -20,7 +21,9 @@ __all__ = [
     "HIGHLIGHT_POST",
     "HIGHLIGHT_PRE",
     "MAX_CITING_WINDOW",
+    "appeal_candidates_body",
     "cited_by_body",
+    "cited_by_count_body",
     "citing_query",
     "negative_treatment_body",
     "published_version_body",
@@ -30,6 +33,9 @@ __all__ = [
 ]
 
 TEXT_FIELD = "document_text"
+# The docket numbers a leading decision publishes, when the importer
+# stored them ("6B_478/2016"); text or keyword, so matched as a phrase.
+DOCKETS_FIELD = "dockets"
 # Private-use characters mark the highlighted phrase; they never occur in a
 # decision and are removed by :func:`split_highlight`.
 HIGHLIGHT_PRE = "\ue000"
@@ -122,6 +128,23 @@ def _highlight(fragment_chars: int, fragments: int) -> dict[str, Any]:
     }
 
 
+def _any_of(values: Sequence[str]) -> dict[str, Any]:
+    """Intervals matching one of ``values``, each as a phrase."""
+    return {
+        "any_of": {
+            "intervals": [
+                {"match": {"query": value, "ordered": True, "max_gaps": 0}}
+                for value in values
+            ]
+        }
+    }
+
+
+def _exclusions(query: dict[str, Any]) -> dict[str, Any]:
+    must_not = (query.get("bool") or {}).get("must_not")
+    return {"must_not": must_not} if must_not else {}
+
+
 def cited_by_body(
     query: dict[str, Any],
     *,
@@ -158,100 +181,177 @@ def cited_by_body(
     }
 
 
+def cited_by_count_body(query: dict[str, Any]) -> dict[str, Any]:
+    """The number of citing decisions only, for a tab's badge."""
+    return {"size": 0, "track_total_hits": True, "query": query}
+
+
 def negative_treatment_body(
     phrases: Sequence[str],
     cues: Sequence[str],
     *,
     query: dict[str, Any],
     source_fields: Sequence[str],
-    size: int = 10,
-    max_gaps: int = 25,
-    fragment_chars: int = 300,
+    size: int = 30,
+    max_gaps: int = 60,
 ) -> dict[str, Any]:
-    """Citing decisions with a negative cue close to the citation.
+    """Citing decisions with a negative cue near the citation.
 
-    The decisions that call the cited one into question (``revirement de
-    jurisprudence``, ``Praxisänderung``, ``critiquable``…) may be anywhere in
-    a long list sorted by date; this finds them across all citing
-    decisions: one of ``phrases`` and one of ``cues`` at most ``max_gaps``
-    words apart, in either order. The caller confirms each hit by
-    classifying its passages.
+    The decisions that overrule or criticise the cited one may be anywhere
+    in a long list sorted by date; this finds the candidates across all
+    citing decisions: one of ``phrases`` and one of ``cues`` at most
+    ``max_gaps`` words apart, in either order. The window is wide (the cue
+    may be in the next sentence: "… ATF 128 IV 3. Cette jurisprudence est
+    critiquée par …") and the caller keeps only the hits whose text it
+    classifies as negative around the citation, so ``size`` is several
+    times the number of signals shown. The full text is returned: a
+    highlighted fragment may start at the citation and lose the words
+    before it ("die frühere Rechtsprechung (vgl. BGE …)").
 
     Parameters
     ----------
     phrases
         Phrases naming the cited decision.
     cues
-        Phrases of the negative treatments.
+        Words of the negative treatments, analysed like the text
+        (``lr_legal.treatment_cues``).
     query
         From :func:`citing_query`; its exclusions apply.
-    source_fields, size, fragment_chars
-        As in :func:`cited_by_body`.
+    source_fields
+        Metadata fields returned with each hit, besides the text.
+    size
+        Candidates returned.
     max_gaps
         Largest number of words between the citation and the cue.
     """
-
-    def any_of(values: Sequence[str]) -> dict[str, Any]:
-        return {
-            "any_of": {
-                "intervals": [
-                    {
-                        "match": {
-                            "query": value,
-                            "ordered": True,
-                            "max_gaps": 0,
-                        }
-                    }
-                    for value in values
-                ]
-            }
-        }
-
     near = {
         "intervals": {
             TEXT_FIELD: {
                 "all_of": {
                     "ordered": False,
                     "max_gaps": max_gaps,
-                    "intervals": [any_of(phrases), any_of(cues)],
+                    "intervals": [_any_of(phrases), _any_of(cues)],
                 }
             }
         }
     }
-    bool_query = dict(query.get("bool") or {})
+    return {
+        "size": size,
+        "query": {"bool": {"filter": [near], **_exclusions(query)}},
+        "sort": CITING_SORT,
+        "_source": list(dict.fromkeys([*source_fields, TEXT_FIELD])),
+    }
+
+
+def appeal_candidates_body(
+    phrases: Sequence[str],
+    *,
+    nouns: Sequence[str],
+    prepositions: Sequence[str],
+    query: dict[str, Any],
+    decision_date: str,
+    source_fields: Sequence[str],
+    size: int = 5,
+    max_gaps: int = 60,
+) -> dict[str, Any]:
+    """Later decisions whose appeal clause may name the cited decision.
+
+    "recours contre l'arrêt … du 22 janvier 2024 (ARMP.2023.167/sk)",
+    "Beschwerde gegen das Urteil … vom 29. September 2021 (GPR 2021 8)": an
+    appeal noun, a preposition within four words, then one of ``phrases``
+    within ``max_gaps`` words, in a decision taken on or after
+    ``decision_date``, oldest first. The caller reads each hit's header
+    and operative part (``lr_legal.appeal_ruling``), so the full text is
+    returned.
+
+    Parameters
+    ----------
+    phrases
+        Phrases naming the cited decision.
+    nouns, prepositions
+        Words of the appeal clause (``lr_legal.APPEAL_NOUNS``,
+        ``lr_legal.APPEAL_PREPOSITIONS``).
+    query
+        From :func:`citing_query`; its exclusions apply.
+    decision_date
+        The cited decision's date (``YYYY-MM-DD``).
+    source_fields
+        Metadata fields returned with each hit, besides the text.
+    size
+        Candidates returned.
+    max_gaps
+        Largest number of words between the clause and the phrase.
+    """
+    clause = {
+        "all_of": {
+            "ordered": True,
+            "max_gaps": 4,
+            "intervals": [_any_of(nouns), _any_of(prepositions)],
+        }
+    }
+    named = {
+        "intervals": {
+            TEXT_FIELD: {
+                "all_of": {
+                    "ordered": True,
+                    "max_gaps": max_gaps,
+                    "intervals": [clause, _any_of(phrases)],
+                }
+            }
+        }
+    }
     return {
         "size": size,
         "query": {
             "bool": {
-                "filter": [near],
-                **(
-                    {"must_not": bool_query["must_not"]}
-                    if bool_query.get("must_not")
-                    else {}
-                ),
+                "filter": [
+                    named,
+                    {"range": {"decision_date": {"gte": decision_date}}},
+                ],
+                **_exclusions(query),
             }
         },
-        "sort": CITING_SORT,
-        "_source": list(source_fields),
-        "highlight": _highlight(fragment_chars, 3),
+        "sort": [
+            {
+                "decision_date": {
+                    "order": "asc",
+                    "missing": "_last",
+                    "unmapped_type": "date",
+                }
+            },
+            CITING_SORT[1],
+        ],
+        "_source": list(dict.fromkeys([*source_fields, TEXT_FIELD])),
     }
 
 
 def published_version_filter(
-    indices: Sequence[str], decision_date: str
+    docket: str, indices: Sequence[str], decision_date: str
 ) -> dict[str, Any]:
-    """Documents of ``indices`` decided on ``decision_date``.
+    """The leading decisions (ATF) of ``indices`` publishing ``docket``.
 
-    A leading decision (ATF) is the Federal Court judgment of the same day,
-    published: its header carries the judgment's docket number, so it
-    matches the docket phrase without citing the judgment.
+    A leading decision is a Federal Court judgment, published: its head
+    carries the judgment's docket number, so it matches the docket phrase
+    without citing the judgment. It is recognised by its ``dockets`` field
+    when the importer stored one, otherwise by its date (the judgment's)
+    and the docket in its text.
     """
     return {
         "bool": {
-            "filter": [
-                {"terms": {"_index": list(indices)}},
-                {"term": {"decision_date": decision_date}},
-            ]
+            "filter": [{"terms": {"_index": list(indices)}}],
+            "should": [
+                {"match_phrase": {DOCKETS_FIELD: docket}},
+                {
+                    "bool": {
+                        "filter": [
+                            {"term": {"decision_date": decision_date}},
+                            {"match_phrase": {TEXT_FIELD: docket}},
+                        ],
+                        "must_not": [{"exists": {"field": DOCKETS_FIELD}}],
+                    }
+                },
+            ],
+            "minimum_should_match": 1,
         }
     }
 
@@ -278,12 +378,7 @@ def published_version_body(
     """
     return {
         "size": 1,
-        "query": {
-            "bool": {
-                "must": [{"match_phrase": {TEXT_FIELD: docket}}],
-                "filter": [published_version_filter(indices, decision_date)],
-            }
-        },
+        "query": published_version_filter(docket, indices, decision_date),
         "_source": list(source_fields),
     }
 

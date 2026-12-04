@@ -11,7 +11,9 @@ from lr_search import (
     HIGHLIGHT_POST,
     HIGHLIGHT_PRE,
     MAX_CITING_WINDOW,
+    appeal_candidates_body,
     cited_by_body,
+    cited_by_count_body,
     citing_query,
     negative_treatment_body,
     published_version_body,
@@ -37,7 +39,9 @@ class TestCitingQuery:
         }
 
     def test_leaves_the_decision_and_its_twins_out(self) -> None:
-        published = published_version_filter(["atf"], "2017-06-08")
+        published = published_version_filter(
+            "6B_478/2016", ["atf"], "2017-06-08"
+        )
         query = citing_query(
             ["6B_478/2016"],
             exclude_ids=["CH_BGer_006_6B-478-2016_2017-06-08"],
@@ -48,14 +52,7 @@ class TestCitingQuery:
             {"ids": {"values": ["CH_BGer_006_6B-478-2016_2017-06-08"]}},
             {"terms": {"citation.keyword": ["6B_478/2016"]}},
             {"terms": {"decision_type.keyword": ["6B_478/2016"]}},
-            {
-                "bool": {
-                    "filter": [
-                        {"terms": {"_index": ["atf"]}},
-                        {"term": {"decision_date": "2017-06-08"}},
-                    ]
-                }
-            },
+            published,
         ]
 
 
@@ -87,20 +84,29 @@ class TestCitedByBody:
         assert body["from"] + body["size"] == MAX_CITING_WINDOW
 
 
+def test_count_body() -> None:
+    query = citing_query(["143 IV 339"])
+    assert cited_by_count_body(query) == {
+        "size": 0,
+        "track_total_hits": True,
+        "query": query,
+    }
+
+
 class TestNegativeTreatmentBody:
     def test_cue_near_a_phrase_with_the_same_exclusions(self) -> None:
         query = citing_query(["143 IV 339"], own_references=["ATF 143 IV 339"])
         body = negative_treatment_body(
             ["143 IV 339"],
-            ["praxisänderung", "revirement de jurisprudence"],
+            ["überholt", "jurisprudence antérieure"],
             query=query,
             source_fields=FIELDS,
-            size=5,
-            max_gaps=20,
         )
         near = body["query"]["bool"]["filter"][0]["intervals"]["document_text"]
         assert near["all_of"]["ordered"] is False
-        assert near["all_of"]["max_gaps"] == 20
+        # Wide enough for a cue in the next sentence; filtered in Python.
+        assert near["all_of"]["max_gaps"] == 60
+        assert body["size"] == 30
         phrases, cues = near["all_of"]["intervals"]
         assert phrases["any_of"]["intervals"] == [
             {
@@ -112,36 +118,90 @@ class TestNegativeTreatmentBody:
             }
         ]
         assert [i["match"]["query"] for i in cues["any_of"]["intervals"]] == [
-            "praxisänderung",
-            "revirement de jurisprudence",
+            "überholt",
+            "jurisprudence antérieure",
         ]
         assert body["query"]["bool"]["must_not"] == query["bool"]["must_not"]
-        assert body["size"] == 5
+        # The full text, to classify the citation in its sentence.
+        assert body["_source"] == [*FIELDS, "document_text"]
+        assert "highlight" not in body
 
     def test_no_exclusions(self) -> None:
         body = negative_treatment_body(
             ["143 IV 339"],
-            ["critiquable"],
+            ["kritisiert"],
             query=citing_query(["143 IV 339"]),
             source_fields=FIELDS,
         )
         assert "must_not" not in body["query"]["bool"]
 
 
-def test_published_version_body() -> None:
-    body = published_version_body(
-        "6B_478/2016",
-        indices=["atf", "atf_avant_1954"],
-        decision_date="2017-06-08",
+def test_appeal_candidates_body() -> None:
+    query = citing_query(["ARMP.2023.167"], exclude_ids=["NE_1"])
+    body = appeal_candidates_body(
+        ["ARMP.2023.167"],
+        nouns=["recours", "Beschwerde"],
+        prepositions=["contre", "gegen"],
+        query=query,
+        decision_date="2024-01-22",
         source_fields=FIELDS,
     )
-    assert body["size"] == 1
-    assert body["query"]["bool"]["must"] == [
-        {"match_phrase": {"document_text": "6B_478/2016"}}
+    named, later = body["query"]["bool"]["filter"]
+    outer = named["intervals"]["document_text"]["all_of"]
+    assert outer["ordered"] is True
+    clause, phrase = outer["intervals"]
+    assert clause["all_of"]["ordered"] is True
+    assert clause["all_of"]["max_gaps"] == 4
+    nouns, prepositions = clause["all_of"]["intervals"]
+    assert [i["match"]["query"] for i in nouns["any_of"]["intervals"]] == [
+        "recours",
+        "Beschwerde",
     ]
-    assert body["query"]["bool"]["filter"] == [
-        published_version_filter(["atf", "atf_avant_1954"], "2017-06-08")
-    ]
+    assert [
+        i["match"]["query"] for i in prepositions["any_of"]["intervals"]
+    ] == ["contre", "gegen"]
+    assert phrase["any_of"]["intervals"][0]["match"]["query"] == (
+        "ARMP.2023.167"
+    )
+    assert later == {"range": {"decision_date": {"gte": "2024-01-22"}}}
+    assert body["query"]["bool"]["must_not"] == query["bool"]["must_not"]
+    assert body["sort"][0]["decision_date"]["order"] == "asc"
+    assert body["_source"] == [*FIELDS, "document_text"]
+    assert body["size"] == 5
+
+
+class TestPublishedVersion:
+    def test_by_dockets_field_or_by_date_and_text(self) -> None:
+        published = published_version_filter(
+            "6B_478/2016", ["atf", "atf_avant_1954"], "2017-06-08"
+        )
+        assert published["bool"]["filter"] == [
+            {"terms": {"_index": ["atf", "atf_avant_1954"]}}
+        ]
+        by_field, by_text = published["bool"]["should"]
+        assert by_field == {"match_phrase": {"dockets": "6B_478/2016"}}
+        # Without a dockets field: the same day and the docket in the text,
+        # not every leading decision of that day.
+        assert by_text["bool"]["filter"] == [
+            {"term": {"decision_date": "2017-06-08"}},
+            {"match_phrase": {"document_text": "6B_478/2016"}},
+        ]
+        assert by_text["bool"]["must_not"] == [
+            {"exists": {"field": "dockets"}}
+        ]
+        assert published["bool"]["minimum_should_match"] == 1
+
+    def test_body(self) -> None:
+        body = published_version_body(
+            "6B_478/2016",
+            indices=["atf"],
+            decision_date="2017-06-08",
+            source_fields=FIELDS,
+        )
+        assert body["size"] == 1
+        assert body["query"] == published_version_filter(
+            "6B_478/2016", ["atf"], "2017-06-08"
+        )
 
 
 def test_references_body() -> None:
