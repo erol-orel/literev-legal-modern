@@ -518,9 +518,11 @@ NUMBER_ARTICLE_BY_PAGE = env.int("NUMBER_ARTICLE_BY_PAGE", default=30)
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#session-cookie-httponly
 SESSION_COOKIE_HTTPONLY = True
-# Sessions end SESSION_COOKIE_AGE seconds after sign-in (default 8 hours, a
-# working day; Django's own default is two weeks), or when the browser closes
-# if the user did not tick "Remember me".
+# Sessions expire SESSION_COOKIE_AGE seconds (default 8 hours; Django's own
+# default is two weeks) after the session was last saved: at sign-in, then
+# again whenever a request changes the session (SESSION_SAVE_EVERY_REQUEST is
+# off, so requests that only read it do not extend it). Without "Remember
+# me", the cookie also ends when the browser closes.
 SESSION_COOKIE_AGE = _env_int("SESSION_COOKIE_AGE", 8 * 60 * 60)
 # https://docs.djangoproject.com/en/dev/ref/settings/#csrf-cookie-httponly
 CSRF_COOKIE_HTTPONLY = True

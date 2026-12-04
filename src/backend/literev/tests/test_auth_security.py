@@ -144,6 +144,32 @@ class AdminLoginTests(TestCase):
         )
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def test_signed_in_non_staff_are_sent_home(self) -> None:
+        user = User.objects.create_user(
+            username="lawyer", email="lawyer@example.com", password=PASSWORD
+        )
+        self.client.force_login(user)
+
+        for url in (reverse("admin:login"), reverse("admin:index")):
+            response = self.client.get(url, follow=True)
+            self.assertEqual(
+                response.redirect_chain[-1],
+                (settings.LOGIN_REDIRECT_URL, 302),
+            )
+
+    def test_signed_in_staff_reach_the_admin(self) -> None:
+        admin = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password=PASSWORD
+        )
+        self.client.force_login(admin)
+
+        self.assertEqual(
+            self.client.get(reverse("admin:index")).status_code, 200
+        )
+        response = self.client.get(reverse("admin:login"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("admin:index"))
+
 
 class ApiAuthenticationTests(APITestCase):
     def test_http_basic_credentials_are_not_accepted(self) -> None:
