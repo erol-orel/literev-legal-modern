@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import tempfile
 
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -141,3 +143,39 @@ class ResearchFrontendRouteTests(TestCase):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response["Location"], reverse("research"))
+
+    def test_question_in_a_page_url_is_not_logged(self) -> None:
+        """Page URLs can carry the question; no app log line records them.
+
+        The composer is prefilled from ``/research/?q=…`` (edit, follow-up)
+        and, when the session ran out, the login page brings the lawyer back
+        there through ``next=``.
+        """
+        question = urlencode(
+            {"q": "Ma cliente QX7 a fait 4,5 mois de détention"}
+        )
+        records: list[logging.LogRecord] = []
+        handler = logging.Handler(level=logging.DEBUG)
+        handler.emit = records.append  # type: ignore[method-assign]
+        root = logging.getLogger()
+        level = root.level
+        root.addHandler(handler)
+        root.setLevel(logging.DEBUG)
+        try:
+            login = self.client.get(
+                "/accounts/login/?"
+                + urlencode({"next": f"{reverse('research')}?{question}"})
+            )
+            self.client.force_login(self.user)
+            with override_settings(
+                FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+            ):
+                page = self.client.get(f"{reverse('research')}?{question}")
+        finally:
+            root.removeHandler(handler)
+            root.setLevel(level)
+
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(page.status_code, 200)
+        logged = "\n".join(record.getMessage() for record in records)
+        self.assertNotIn("QX7", logged)
