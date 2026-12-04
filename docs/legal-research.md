@@ -165,9 +165,12 @@ measured, match on any term.
 Results are fused by rank within each court level. An ATF and the decision it
 was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The
 forum-scoped search does not raise a decision's rank among all decisions: it
-only counts in a separate `forum_score`, by which up to `FORUM_MIN` (2) of the
-forum's decisions are added to the reading set after the leading decisions, as
-long as they score at least `SCORE_FLOOR` of the best decision.
+only counts in a separate `forum_score`, the decision's best contribution in any
+search (the first hit of a forum search scores 1, as the first hit of a keyword
+search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
+`forum_score` first, are added to the reading set after the leading decisions,
+as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
+score (without the leading and issue bonuses).
 
 `scripts/replay_retrieval.py` replays this stage without the model, from a
 research's `search_trace.plan` or a hand-written plan

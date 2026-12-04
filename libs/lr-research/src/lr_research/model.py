@@ -114,9 +114,10 @@ class Candidate:
     its court level. ``contributions`` holds what each search gave it,
     ``best_rank`` its best rank within its level in any search, and
     ``language_factor`` the weight of a decision in another language than
-    the question's. ``forum_score`` is its score counting the searches
-    scoped to the forum canton's courts as well: it only decides the forum's
-    reserved reading slots, never the decision's rank among all decisions.
+    the question's. ``forum_score`` is its best contribution in any
+    search, the ones scoped to the forum canton's courts included: it only
+    decides the forum's reserved reading slots, never the decision's rank
+    among all decisions.
     """
 
     hit: CaseLawHit

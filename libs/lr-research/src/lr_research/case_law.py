@@ -88,8 +88,8 @@ ADVERSE_MIN = 2
 # decision's score.
 SCORE_FLOOR = 0.25
 FORMER_LAW_FACTOR = 0.5
-# Reading slots kept for decisions of the forum canton's courts that clear
-# the score floor.
+# Reading slots kept for decisions of the forum canton's courts whose best
+# hit clears the score floor (of the best raw score, without bonuses).
 FORUM_MIN = 2
 
 _LEADING_RE = re.compile(
@@ -502,7 +502,9 @@ def merge_hits(
         An ATF and the docket it was published from (one of its
         ``aliases``) are one candidate under the ATF, with the better rank
         of the two in each search and the ATF's passages. A forum search's
-        contribution counts in ``forum_score`` only.
+        contribution counts in ``forum_score`` only: the decision's best
+        contribution in any search, so a decision found by one forum search
+        scores what it would have as the first hit of a keyword search.
     """
     identity = _twin_identity(results)
     candidates: dict[tuple[str, str], Candidate] = {}
@@ -551,7 +553,7 @@ def merge_hits(
     preferred = language if language in TAGGED_LANGUAGES else ""
     for key, candidate in candidates.items():
         candidate.score = _fused(candidate.contributions)
-        candidate.forum_score = _fused(
+        candidate.forum_score = max(
             candidate.contributions + forum_found.get(key, [])
         )
         tagged = (candidate.hit.language or "").lower()
@@ -601,14 +603,15 @@ def select_decisions(
         issue that has one (so no issue is left unread while decisions
         exist), then the level minimum, then the leading decisions ranking
         among the first ``LEADING_TOP_RANK + 1`` of some search, then up to
-        ``FORUM_MIN`` decisions of the forum's courts by ``forum_score``,
-        then up to ``ADVERSE_MIN`` decisions found mainly by adverse
+        ``FORUM_MIN`` decisions of the forum's courts by ``forum_score``
+        (their best hit, which must reach ``SCORE_FLOOR`` of the best
+        decision's raw score), then up to ``ADVERSE_MIN`` decisions found mainly by adverse
         queries, then the best remaining ones. Leading decisions take at most
         ``LEADING_SHARE`` of the budget, and decisions in another language
         than the question's (leading ones and the forum's excepted) at most
         ``OTHER_LANGUAGE_SHARE``, unless nothing else is left or an issue
-        has no other decision. Every quota only takes decisions scoring at
-        least ``SCORE_FLOOR`` of the best one.
+        has no other decision. Every other quota only takes decisions
+        scoring at least ``SCORE_FLOOR`` of the best one.
     """
     chosen: list[Candidate] = []
     keys: set[tuple[str, str]] = set()
@@ -678,8 +681,11 @@ def select_decisions(
             if c.hit.level == "cantonal" and canton_of(c.hit) == forum
         ]
         have = sum(1 for c in local if c.key in keys)
+        # Raw scores on both sides: bonuses (leading, several issues) would
+        # put the floor out of a forum decision's reach.
+        forum_floor = SCORE_FLOOR * max((c.score for c in ranked), default=0.0)
         for candidate in sorted(local, key=lambda c: -c.forum_score):
-            if have >= FORUM_MIN or candidate.forum_score < floor:
+            if have >= FORUM_MIN or candidate.forum_score < forum_floor:
                 break
             if take(candidate, shares=False):
                 have += 1

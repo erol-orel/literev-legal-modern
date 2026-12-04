@@ -299,6 +299,52 @@ def test_the_forum_reserve_respects_the_score_floor() -> None:
     assert aarp not in chosen
 
 
+def test_each_forum_search_gets_its_best_decision_read() -> None:
+    # Two issues whose forum searches find different Geneva decisions, none
+    # found by the keyword searches, which rank a leading decision first.
+    atf = _hit("atf", "atf", citation="ATF 149 IV 289")
+    federal = [_hit("bundesgericht", f"F{n}") for n in range(8)]
+    vaud = [
+        _hit("vd_tc", f"V{n}", level="cantonal", canton="VD") for n in range(8)
+    ]
+    geneva = [
+        _hit("ge_tp", f"G{n}", level="cantonal", canton="GE") for n in range(6)
+    ]
+    searches: list[Search] = []
+    results: list[list[CaseLawHit]] = []
+    for n, issue in enumerate(("I1", "I2")):
+        for q in range(3):
+            searches.append(
+                Search("fr", f"{issue} {q}", None, (issue,), False)
+            )
+            results.append([atf, *federal[q : q + 4], *vaud[q : q + 4]])
+        searches.append(
+            Search(
+                "fr",
+                f"{issue} forum",
+                None,
+                (issue,),
+                False,
+                kind="forum",
+                cantons=("GE",),
+            )
+        )
+        results.append(geneva[3 * n : 3 * n + 3])
+    ranked = merge_hits(searches, results, language="fr")
+    chosen = select_decisions(
+        ranked,
+        max_decisions=12,
+        per_level_min=2,
+        issue_ids=["I1", "I2"],
+        forum="GE",
+    )
+    # Each forum search's first decision, scored by its best hit.
+    assert [c.hit.record_key for c in chosen if c.hit.canton == "GE"] == [
+        "G0",
+        "G3",
+    ]
+
+
 def test_the_case_law_stage_searches_and_reads_the_forum_courts() -> None:
     text = "429 CPP tort moral détention injustifiée indemnité "
     corpus = [
