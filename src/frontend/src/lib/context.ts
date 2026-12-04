@@ -66,6 +66,8 @@ export interface Source {
   level: SourceLevel;
   /** Two-letter canton code; `CH` for federal courts, empty when international. */
   canton: string;
+  /** Languages of its decisions (`fr`, `de`, `it`): a Boolean query must cover them. */
+  languages: string[];
   /** Whether the source's index exists in this deployment. */
   available: boolean;
 }

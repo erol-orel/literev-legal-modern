@@ -29,7 +29,10 @@ class TestBooleanQueryGeneration(APITestCase):
         url = reverse("api-search-convert-query")
         response = self.client.post(
             url,
-            {"natural_language_query": nlq},
+            {
+                "natural_language_query": nlq,
+                "selected_indices": ["chambre_civile"],
+            },
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
