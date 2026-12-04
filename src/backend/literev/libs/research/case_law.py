@@ -49,6 +49,7 @@ from django.conf import settings
 from django.utils.html import strip_tags
 
 from literev.libs.reranking import rerank_scores
+from literev.libs.research.decision_links import decision_links
 from literev.libs.research.es_client import elasticsearch_client
 from literev.libs.sources import SOURCES, SourceInfo, source_info
 from lr_contracts.research import CaseLawHit, CourtLevel
@@ -532,7 +533,8 @@ def fetch_decision(
 
     Only registered sources are looked up. The shape is the "Decision
     object" of docs/legal-research.md: display metadata, the attribution
-    (``credit``, ``ocr``, ``unofficial_translation``) and the full ``text``.
+    (``credit``, ``ocr``, ``unofficial_translation``), the full ``text`` and
+    the ``links`` of its citations (``decision_links``).
 
     Raises
     ------
@@ -546,10 +548,14 @@ def fetch_decision(
     if document is None:
         return None
     key = _text(document.get("record_key")) or record_key
+    text = _document_text(document)
     return {
         **decision_metadata(source, document, key),
         **decision_attribution(document),
-        "text": _document_text(document),
+        "text": text,
+        "links": decision_links(
+            text, source=source, record_key=key, client=es
+        ),
     }
 
 

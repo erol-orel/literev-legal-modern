@@ -1,0 +1,109 @@
+"""API tests for « Cité par » (``GET /api/project/decisions/<source>/<key>/cited-by/``).
+
+Elasticsearch is a mock client; the shapes are those of docs/legal-research.md.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock, patch
+
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+from elasticsearch import ConnectionError as ESConnectionError
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+ES_CLIENT = "literev.libs.research.cited_by.elasticsearch_client"
+KEY = "CH_BGer_006_6B-1160-2022_2023-05-01"
+
+
+def _client() -> MagicMock:
+    client = MagicMock()
+    client.get.return_value = {
+        "found": True,
+        "_source": {
+            "record_key": KEY,
+            "citation": "6B_1160/2022",
+            "decision_date": "2023-05-01",
+        },
+    }
+    empty = {"hits": {"total": {"value": 0}, "hits": []}}
+    client.msearch.return_value = {"responses": [empty, empty, empty]}
+    return client
+
+
+class DecisionCitedByAPITests(APITestCase):
+    def setUp(self) -> None:
+        self.user = get_user_model().objects.create_user(
+            username="reader",
+            password="x",
+        )
+        self.client.force_authenticate(user=self.user)
+        self.url = reverse(
+            "api-decision-cited-by", args=["bundesgericht", KEY]
+        )
+
+    def test_unauthenticated_is_rejected(self) -> None:
+        self.client.force_authenticate(user=None)
+        with patch(ES_CLIENT) as es_client:
+            response = self.client.get(self.url)
+        self.assertIn(
+            response.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+        es_client.assert_not_called()
+
+    def test_returns_the_cited_by_object(self) -> None:
+        with patch(ES_CLIENT, return_value=_client()):
+            response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.json(),
+            {
+                "source": "bundesgericht",
+                "record_key": KEY,
+                "citation": "6B_1160/2022",
+                "phrases": ["6B_1160/2022"],
+                "page": 1,
+                "page_size": 20,
+                "total": 0,
+                "has_more": False,
+                "results": [],
+                "signals": [],
+                "published_as": None,
+            },
+        )
+
+    def test_is_not_the_decision_route(self) -> None:
+        self.assertTrue(self.url.endswith("/cited-by/"))
+        with patch(ES_CLIENT, return_value=_client()) as es_client:
+            self.client.get(self.url)
+        self.assertEqual(
+            es_client.return_value.get.call_args.kwargs["id"], KEY
+        )
+
+    def test_page_outside_the_window_is_400(self) -> None:
+        with patch(ES_CLIENT) as es_client:
+            for page in ("0", "51", "x"):
+                response = self.client.get(self.url, {"page": page})
+                self.assertEqual(
+                    response.status_code, status.HTTP_400_BAD_REQUEST, page
+                )
+        es_client.assert_not_called()
+
+    def test_unknown_source_is_404(self) -> None:
+        with patch(ES_CLIENT) as es_client:
+            response = self.client.get(
+                reverse("api-decision-cited-by", args=[".security", "x"])
+            )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        es_client.assert_not_called()
+
+    def test_outage_is_503(self) -> None:
+        client = _client()
+        client.msearch.side_effect = ESConnectionError("down")
+        with patch(ES_CLIENT, return_value=client):
+            response = self.client.get(self.url)
+        self.assertEqual(
+            response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
