@@ -68,6 +68,9 @@ fixed before integration:
   `manage.py export_research_feedback`; "Update" reruns a memo
   (`POST /research/<id>/rerun/`); the history is paginated and filtered on the
   server.
+- `scripts/replay_retrieval.py`: replays the case-law stage alone (no LLM) from
+  a stored research's plan or a hand-written one and scores the gold set's
+  decisions (rank per court level, read or not), to measure retrieval changes.
 
 **Not yet run against a real LLM** (no key in the build environment): every
 LLM-facing piece is tested with fake ports and scripted replies, and the whole
@@ -214,9 +217,9 @@ add a daily cron line running `manage.py purge_research` (or
    citations (e.g. the LPD before 2023-09-01) are flagged, not resolved.
 3. **English ECtHR documents in projects**: the project pipeline cannot process
    English, so such projects warn and cluster only the French documents.
-4. **RRF is not usable on the current ES license.** `lr_search.hybrid`
-   `build_hybrid_search_body` still builds an RRF retriever; candidate
-   generation would need client-side fusion or a licence decision.
+4. **RRF is not usable on the current ES license.** The unused RRF builder
+   (`build_hybrid_search_body`) was removed from `lr_search.hybrid`; hybrid
+   candidate generation would need client-side fusion or a licence decision.
 5. **Retire ChromaDB** once the ES path has parity.
 6. **Native cluster map** instead of the Bokeh embed on `/project/:id`.
 7. **`MIN_CONFIDENCE` has no effect** (`rag_pdf.py` reads `RAG_MIN_CONFIDENCE`,
@@ -225,9 +228,9 @@ add a daily cron line running `manage.py purge_research` (or
    never used.)
 8. **Dependabot backlog** (about 26 PRs, several major bumps). Do **not** merge
    the rago bump (#32): `rago < 0.14.5` is pinned on purpose.
-9. **Comments still describing RRF on Hactar embeddings** in
-   `embed_sections_to_es.py`, `rag_pdf.py`, the `HYBRID_*` settings block and
-   `lr_search.hybrid` (comment-only fix).
+9. **Comments still describing RRF on Hactar embeddings** in `rag_pdf.py` and
+   the `HYBRID_*` settings block (comment-only fix; `lr_search.hybrid` and
+   `embed_sections_to_es.py` are done).
 10. **Doc gaps**: `docs/services/celery.md` and `docs/contributing.md` still use
     `makim containers.start(-celery)`, which do not exist.
 11. **Accessibility**: in dark mode the destructive text colour is about 3.5:1
@@ -327,6 +330,27 @@ add a daily cron line running `manage.py purge_research` (or
     the assistant; decide whether the privacy notice should say so too. The
     decision `stance` shown on cards is the model's reading ("Appréciation de
     l'assistant"); check on real memos that lawyers read it as such.
+29. **Research retrieval is measured on one gold case only.**
+    `scripts/replay_retrieval.py` replays the case-law stage (the searches a
+    research's `search_trace` records, or a plan in
+    `scripts/retrieval_plans/*.json`) and scores the gold set. Locally only G1
+    has gold decisions in the index (7 of 11; AARP/318/2021 is in
+    `chambre_penale`, which the local sample lacks, so the forum reserve reading
+    it is shown on a fake port); three more plans were scored on lexical silver
+    sets (`docs/rag-evaluation.md`). Keyword `minimum_should_match` 75 % read
+    more relevant decisions on all four (shipped); phrase signals did worse (not
+    shipped) and HyDE read fewer on all four (removed). Re-measure on the server
+    with plans the real planner writes for every gold case, and measure the
+    reranker (`--rerank`) there.
+30. **`dockets` of ATF documents** (the Federal Court decision an ATF was
+    published from) is only filled by a re-import (`makim federal.import`);
+    until then ATF/docket twins are still merged after reading, from the ATF
+    header, but may both take a reading slot.
+31. **Hactar `mxbai-embed-large` is queried without its query prompt**
+    ("Represent this sentence for searching relevant passages: "). Adding it
+    needs query and document embedding told apart in `chroma_utils` /
+    `es_section_retrieval`; not done since no deployed source uses Hactar
+    embeddings (`FEDERAL_EMBED_ENGINE` defaults to OpenAI).
 
 ## Frontend contract (still applies)
 

@@ -107,6 +107,8 @@ class TestBuildSearchBody:
         assert reference_match["query"] == "détention provisoire"
         assert reference_match["fields"] == ["citation^4", "decision_type^3"]
         assert reference_match["minimum_should_match"] == "-1"
+        # Any term matches unless the caller requires most of them.
+        assert "minimum_should_match" not in text_match
         highlight = body["highlight"]
         assert highlight["pre_tags"] == [""]
         assert highlight["post_tags"] == [""]
@@ -115,6 +117,17 @@ class TestBuildSearchBody:
         # No "opening of the decision" stand-in when the text did not match.
         assert "no_match_size" not in fragments
         assert "document_text" not in body["_source"]
+
+    def test_a_keyword_search_matches_most_of_its_terms(self) -> None:
+        body = case_law.build_search_body(
+            "429 CPP tort moral détention", require_most_terms=True
+        )
+        either = body["query"]["bool"]["must"][0]["bool"]["should"]
+        text_match, reference_match = (
+            clause["multi_match"] for clause in either
+        )
+        assert text_match["minimum_should_match"] == "75%"
+        assert reference_match["minimum_should_match"] == "-1"
 
     def test_citation_lookup_ranks_the_cited_decision_first(self) -> None:
         """The engine's citation chaining searches by reference string.
@@ -269,6 +282,46 @@ class TestSearch:
             # index of leading decisions is not scored on its own scale.
             assert header["search_type"] == "dfs_query_then_fetch"
         assert all(body["size"] == 5 for body in bodies)
+
+    def test_most_terms_reach_every_sub_search(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([], [])
+
+        case_law.ElasticsearchCaseLawSearch(client).search(
+            "429 CPP tort moral",
+            sources=["atf", "vd_tc"],
+            require_most_terms=True,
+        )
+
+        bodies = client.msearch.call_args.kwargs["searches"][1::2]
+        assert len(bodies) == 2
+        for body in bodies:
+            text_match = body["query"]["bool"]["must"][0]["bool"]["should"][0]
+            assert text_match["multi_match"]["minimum_should_match"] == "75%"
+
+    def test_cantons_restrict_the_search_to_the_forum_courts(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([])
+
+        case_law.ElasticsearchCaseLawSearch(client).search(
+            "indemnité détention", cantons=["ge"]
+        )
+
+        searches = client.msearch.call_args.kwargs["searches"]
+        assert len(searches) == 2
+        assert searches[0]["index"] == "chambre_penale"
+
+    def test_cantons_outside_the_requested_sources_search_nothing(
+        self,
+    ) -> None:
+        client = MagicMock()
+
+        hits = case_law.ElasticsearchCaseLawSearch(client).search(
+            "bail", sources=["vd_tc", "atf"], cantons=["GE"]
+        )
+
+        assert hits == []
+        client.msearch.assert_not_called()
 
     def test_requested_sources_only_and_unknown_ones_ignored(self) -> None:
         client = MagicMock()
@@ -580,6 +633,22 @@ class TestHitMapping:
         )
         assert hit is not None
         assert hit.source == "vd_tc"
+
+    def test_dockets_of_a_leading_decision_become_its_aliases(self) -> None:
+        hit = case_law.hit_to_case_law(
+            _hit(
+                "atf",
+                "CH_BGE_006_BGE-143-IV-339_2017",
+                citation="ATF 143 IV 339",
+                dockets=["6B_478/2016", "", "ATF 143 IV 339"],
+            )
+        )
+        assert hit is not None
+        assert hit.aliases == ("6B_478/2016",)
+        # Decisions imported before the field existed have no aliases.
+        older = case_law.hit_to_case_law(_hit("atf", "K1"))
+        assert older is not None
+        assert older.aliases == ()
 
     def test_hit_without_identifier_is_dropped(self) -> None:
         assert (

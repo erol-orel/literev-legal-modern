@@ -256,9 +256,23 @@ export interface MemoVerification {
   warnings: string[];
 }
 
+/** What a case-law search looked for (see docs/legal-research.md). */
+export const SEARCH_KINDS = ["forum", "rule", "adverse", "echr"] as const;
+export type SearchKind = (typeof SEARCH_KINDS)[number];
+
 export interface SearchTraceQuery {
   language: string;
   query: string;
+  /** Null in memos stored before searches recorded their kind. */
+  kind: SearchKind | null;
+  /** Ids of the issues the search serves. */
+  issues: string[];
+}
+
+/** The date from which the law governing the issues applies. */
+export interface RegimeChange {
+  act: string;
+  since: string;
 }
 
 /** Decisions per court level: found by the searches, read, kept in the memo. */
@@ -270,6 +284,11 @@ export interface LevelCoverage {
 
 export interface MemoSearchTrace {
   queries: SearchTraceQuery[];
+  /** Searches the cap on the number of searches left out. */
+  dropped: SearchTraceQuery[];
+  /** Canton whose courts the forum searches covered; "" for none. */
+  forum_canton: string;
+  regime_changes: RegimeChange[];
   sources_searched: string[];
   /** Searched sources that returned nothing (coverage gaps). */
   sources_without_results: string[];
@@ -712,6 +731,17 @@ function normalizeCaseLaw(decision: Loose): MemoCaseLaw {
   };
 }
 
+function searchQueries(value: unknown): SearchTraceQuery[] {
+  return list(value, (query) => ({
+    language: str(query.language),
+    query: str(query.query),
+    kind: (SEARCH_KINDS as readonly unknown[]).includes(query.kind)
+      ? (query.kind as SearchKind)
+      : null,
+    issues: strList(query.issues),
+  })).filter((query) => query.query.trim().length > 0);
+}
+
 /** Fill every missing memo field with an empty default of the right shape. */
 export function normalizeMemo(raw: unknown): ResearchMemo {
   const memo = asRecord(raw);
@@ -794,10 +824,13 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
     follow_up_questions: strList(memo.follow_up_questions),
     verification: normalizeVerification(memo.verification),
     search_trace: {
-      queries: list(trace.queries, (query) => ({
-        language: str(query.language),
-        query: str(query.query),
-      })).filter((query) => query.query.trim().length > 0),
+      queries: searchQueries(trace.queries),
+      dropped: searchQueries(trace.dropped),
+      forum_canton: str(trace.forum_canton),
+      regime_changes: list(trace.regime_changes, (change) => ({
+        act: str(change.act),
+        since: str(change.since),
+      })).filter((change) => change.since.length > 0),
       sources_searched: strList(trace.sources_searched),
       sources_without_results: strList(trace.sources_without_results),
       levels: normalizeLevels(trace.levels),

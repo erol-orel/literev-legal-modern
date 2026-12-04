@@ -209,7 +209,8 @@ docs/
   notebooks/               Proof-of-concept Jupyter notebooks
 
 scripts/                   Install, deploy, benchmark, evaluation, import, and CI helper scripts
-                           (eval_research.py + research_gold_set.json score research memos)
+                           (eval_research.py + research_gold_set.json score research memos;
+                           replay_retrieval.py + retrieval_plans/ score the case-law search)
 .github/workflows/         GitHub Actions: main (CI), release, secret-scan
 pyproject.toml             Package config + all tool settings
 .makim.yaml                Task automation
@@ -507,6 +508,7 @@ makim echr.import               # import ECtHR judgments and decisions (HUDOC)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
+python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search
 ```
 
 Task groups: `clean`, `tests`, `reactjs`, `django`, `federal`, `echr`,

@@ -10,6 +10,12 @@ days they compensate and their legal basis. The engine then checks every
 quote, amount, day count, basis and cited decision against the decision's own
 text, takes the pinpoint from the considérant under which the verified quote
 stands, and drops what it cannot find. A failing read never stops the run.
+
+An ATF is the published extract of a Federal Court judgment. When a search
+also returned that judgment (``Candidate.twin``), the model reads its
+passages, facts and operative part too, within the same budget: they hold the
+amounts the extract leaves out. Text from either version is accepted; a quote
+found only in the judgment is pinpointed in it (``6B_478/2016 consid. 4``).
 """
 
 from __future__ import annotations
@@ -23,7 +29,7 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from typing import Any
 
-from lr_contracts.research import CaseLawSearchPort, LLMPort
+from lr_contracts.research import CaseLawHit, CaseLawSearchPort, LLMPort
 
 from .citations import find_decision_citations
 from .i18n import t
@@ -66,6 +72,9 @@ TAIL_CHARS = 1500
 READ_MAX_TOKENS = 2500
 MAX_POINTS = 3
 MAX_CITED = 8
+# Characters of an ATF's budget read from the judgment it was published from.
+TWIN_READ_CHARS = 8000
+_FACTS_RE = re.compile(r"^\s*(?:Faits|Sachverhalt|Fatti)\s*:", re.MULTILINE)
 _CURRENCIES = {
     "CHF": "CHF",
     "FR": "CHF",
@@ -101,8 +110,12 @@ _PINPOINT_PREFIX = {"de": "E.", "en": "§", "fr": "consid.", "it": "consid."}
 
 
 def read_budget(candidate: Candidate) -> int:
-    """Characters the model reads from a decision (more for leading ones)."""
-    return LEADING_READ_CHARS if candidate.leading else MAX_READ_CHARS
+    """Characters the model reads from a decision (more for leading ones).
+
+    An ATF read with its docket judgment leaves ``TWIN_READ_CHARS`` to it.
+    """
+    budget = LEADING_READ_CHARS if candidate.leading else MAX_READ_CHARS
+    return budget - TWIN_READ_CHARS if candidate.twin else budget
 
 
 def build_excerpts(
@@ -160,6 +173,61 @@ def build_excerpts(
         if ending:
             excerpts.append(("End of the decision (operative part)", ending))
     return excerpts
+
+
+def twin_excerpts(
+    candidate: Candidate, text: str, published: str
+) -> list[tuple[str, str]]:
+    """Choose what the model reads from the judgment an ATF was published from.
+
+    Parameters
+    ----------
+    candidate
+        The ATF, with its ``twin`` and ``twin_passages``.
+    text
+        The judgment's full text, or ``""`` when unavailable.
+    published
+        The ATF's text, whose passages are not repeated.
+
+    Returns
+    -------
+    list[tuple[str, str]]
+        ``(label, text)`` pairs within ``TWIN_READ_CHARS``, labelled with the
+        docket: the judgment's search passages not in the ATF (at most half
+        the budget), then its facts and its end (the operative part).
+    """
+    if candidate.twin is None:
+        return []
+    docket = candidate.twin.citation or candidate.twin.record_key
+    folded = " ".join(published.split())
+    excerpts: list[tuple[str, str]] = []
+    used = 0
+    for passage in candidate.twin_passages:
+        if used >= TWIN_READ_CHARS // 2:
+            break
+        if " ".join(passage.split()) in folded:
+            continue
+        piece = passage[: TWIN_READ_CHARS // 2 - used]
+        excerpts.append((f"{docket}, {len(excerpts) + 1}", piece))
+        used += len(piece)
+    room = TWIN_READ_CHARS - used
+    if not text.strip():
+        return excerpts
+    if len(text) <= room:
+        return [*excerpts, (f"{docket}, full text", text.strip())]
+    facts = _FACTS_RE.search(text)
+    start = facts.start() if facts else 0
+    ending = min(TAIL_CHARS, room // 2)
+    stop = start + room - ending
+    tail = max(stop, len(text) - ending)
+    pieces = [
+        (f"{docket}, facts", text[start:stop].strip()),
+        (
+            f"{docket}, end of the judgment (operative part)",
+            text[tail:].strip(),
+        ),
+    ]
+    return [*excerpts, *((label, piece) for label, piece in pieces if piece)]
 
 
 def _parse_amount(value: object) -> float | None:
@@ -312,33 +380,52 @@ def read_one(
 
 
 class _Evidence:
-    """The decision's own text, for checking what the model extracted."""
+    """The decision's own text, for checking what the model extracted.
 
-    def __init__(self, text: str, candidate: Candidate) -> None:
-        self.text = unicodedata.normalize("NFC", text)
+    ``twin_text`` is the judgment an ATF was published from: what the model
+    extracted may come from either version.
+    """
+
+    def __init__(
+        self, text: str, candidate: Candidate, twin_text: str = ""
+    ) -> None:
+        self.own = unicodedata.normalize("NFC", text)
+        self.twin = unicodedata.normalize("NFC", twin_text)
+        self.text = f"{self.own}\n\n{self.twin}" if self.twin else self.own
         self.candidate = candidate
         self.money = money_values(self.text)
         self.percents = percent_values(self.text)
         self.days = day_values(self.text)
 
     def quote(self, quote: str) -> tuple[str, str]:
-        """The verified source wording of ``quote`` and its pinpoint."""
+        """The verified source wording of ``quote`` and its pinpoint.
+
+        A quote found in the ATF is pinpointed in it; one found only in the
+        judgment it was published from, in that judgment, under its docket.
+        """
         if not quote:
             return "", ""
-        match = best_quote_match(quote, [self.text])
+        hit, text, docket = self.candidate.hit, self.own, ""
+        match = best_quote_match(quote, [text])
+        twin = self.candidate.twin
+        missed = match.score < QUOTE_MIN_SCORE or not match.text
+        if missed and twin is not None and self.twin:
+            hit, text = twin, self.twin
+            docket = twin.citation or twin.record_key
+            match = best_quote_match(quote, [text])
         if match.score < QUOTE_MIN_SCORE or not match.text:
             return "", ""
-        hit = self.candidate.hit
         paragraphs = hit.level == "international"
-        number = heading_before(self.text, match.start, paragraphs=paragraphs)
-        if not number:
-            return match.text, ""
+        number = heading_before(text, match.start, paragraphs=paragraphs)
         prefix = (
             "§"
             if paragraphs
             else _PINPOINT_PREFIX.get(hit.language, "consid.")
         )
-        return match.text, f"{prefix} {number}"
+        pinpoint = f"{prefix} {number}" if number else ""
+        return match.text, " ".join(
+            part for part in (docket, pinpoint) if part
+        )
 
     def basis(self, basis: str) -> str:
         """``basis`` when it names an article the decision itself cites."""
@@ -369,6 +456,15 @@ class _Evidence:
         return found
 
 
+def _fetch(case_law: CaseLawSearchPort, hit: CaseLawHit) -> str:
+    """The decision's full text, or ``""`` when it cannot be fetched."""
+    try:
+        return case_law.fetch_text(hit.source, hit.record_key) or ""
+    except Exception:
+        logger.exception("Could not fetch %s/%s", hit.source, hit.record_key)
+        return ""
+
+
 def _read(
     candidate: Candidate,
     *,
@@ -379,17 +475,20 @@ def _read(
 ) -> ReadDecision:
     language = plan.language
     hit = candidate.hit
-    try:
-        full_text = case_law.fetch_text(hit.source, hit.record_key) or ""
-    except Exception:
-        logger.exception("Could not fetch %s/%s", hit.source, hit.record_key)
-        full_text = ""
+    full_text = _fetch(case_law, hit)
     excerpts = build_excerpts(
         candidate, full_text, query_terms(candidate.queries)
     )
     # What the decision itself says: its full text, or the excerpts read when
     # the full text is unavailable. The database summary is never evidence.
-    source_text = full_text or "\n\n".join(text for _, text in excerpts)
+    own_text = full_text or "\n\n".join(text for _, text in excerpts)
+    twin_text = ""
+    if candidate.twin is not None:
+        judgment = _fetch(case_law, candidate.twin)
+        more = twin_excerpts(candidate, judgment, own_text)
+        excerpts += more
+        twin_text = judgment or "\n\n".join(text for _, text in more)
+    source_text = f"{own_text}\n\n{twin_text}" if twin_text else own_text
     if not source_text.strip() and not hit.summary:
         return _unread(candidate, language, "")
     issues = [
@@ -416,7 +515,7 @@ def _read(
         logger.exception("Reading %s failed", candidate.display)
         return _unread(candidate, language, source_text)
 
-    evidence = _Evidence(source_text, candidate)
+    evidence = _Evidence(own_text, candidate, twin_text)
     warnings: list[str] = []
     quote, pinpoint = evidence.quote(data["quote"])
     if data["quote"] and not quote:

@@ -678,15 +678,24 @@ def test_search_trace_reports_queries_and_coverage(
     assert {
         "language": "fr",
         "query": "429 CPP perte de gain prostitution revenus",
+        "kind": "rule",
+        "issues": ["I2"],
     } in trace["queries"]
     assert {
         "language": "en",
         "query": "Switzerland Article 5 § 5 compensation detention",
+        "kind": "echr",
+        "issues": ["I1"],
     } in (trace["queries"])
     assert {
         "language": "fr",
         "query": "Suisse article 5 § 5 réparation détention",
+        "kind": "echr",
+        "issues": ["I1"],
     } in (trace["queries"])
+    assert trace["dropped"] == []
+    assert trace["forum_canton"] == ""
+    assert trace["regime_changes"] == [{"act": "CPP", "since": "2011-01-01"}]
     assert trace["decisions_considered"] == 7
     assert trace["levels"]["federal"] == {"found": 4, "read": 4, "retained": 3}
     assert trace["levels"]["international"]["retained"] == 1
@@ -948,7 +957,10 @@ def test_a_failed_search_is_a_warning(llm, corpus, statutes) -> None:
         statutes,
         case_law=FakeCaseLaw(corpus, failing_queries=[failing]),
     )
-    assert any(failing in w for w in memo["verification"]["warnings"])
+    warnings = memo["verification"]["warnings"]
+    # Counted, never quoted: the queries carry the client's facts.
+    assert any("1 des " in w and "ont échoué" in w for w in warnings)
+    assert not any("prostitution" in w for w in warnings)
 
 
 def test_case_law_outage_raises_research_error(llm, corpus, statutes) -> None:

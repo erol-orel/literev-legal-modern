@@ -1,6 +1,6 @@
 import { ListTree } from "lucide-react";
 
-import type { MemoSearchTrace } from "@/api/research";
+import type { MemoSearchTrace, SearchTraceQuery } from "@/api/research";
 import {
   Disclosure,
   FieldLabel,
@@ -12,9 +12,45 @@ import type { MemoLabels } from "@/lib/research-labels";
 import { COURT_LEVELS } from "@/lib/research-memo";
 import { formatNumber } from "@/lib/utils";
 
+function QueryList({
+  queries,
+  labels,
+}: {
+  queries: SearchTraceQuery[];
+  labels: MemoLabels;
+}) {
+  return (
+    <ul className="space-y-1">
+      {queries.map((query, index) => (
+        <li key={index} className="flex items-start gap-2 text-sm">
+          {query.language && (
+            <Badge variant="outline" className="mt-0.5 shrink-0 uppercase">
+              {query.language}
+            </Badge>
+          )}
+          {query.kind && (
+            <Badge variant="secondary" className="mt-0.5 shrink-0 font-normal">
+              {labels.searchKinds[query.kind]}
+            </Badge>
+          )}
+          <code className="break-words font-mono text-xs leading-6 text-foreground/90">
+            {query.query}
+          </code>
+          {query.issues.length > 0 && (
+            <span className="shrink-0 text-xs leading-6 text-muted-foreground">
+              {query.issues.join(", ")}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
- * How the memo was researched — the queries, the sources and how many
- * documents were weighed — collapsed by default at the end of the memo.
+ * How the memo was researched — the queries (with what each looked for and
+ * the issues it served), the sources and how many documents were weighed —
+ * collapsed by default at the end of the memo.
  */
 export function SearchTraceSection({
   trace,
@@ -28,6 +64,7 @@ export function SearchTraceSection({
   const levels = COURT_LEVELS.filter((level) => trace.levels[level]);
   const empty =
     trace.queries.length === 0 &&
+    trace.dropped.length === 0 &&
     trace.sources_searched.length === 0 &&
     levels.length === 0 &&
     trace.decisions_considered === null &&
@@ -55,6 +92,16 @@ export function SearchTraceSection({
         <span className="font-semibold tabular-nums text-foreground">
           {show(trace.statutes_considered)}
         </span>
+        {trace.forum_canton && (
+          <>
+            {" · "}
+            {labels.forumCanton}
+            {labels.colon}
+            <span className="font-semibold text-foreground">
+              {trace.forum_canton}
+            </span>
+          </>
+        )}
       </p>
       {levels.length > 0 && (
         <div className="mt-3 overflow-x-auto rounded-md border">
@@ -110,23 +157,15 @@ export function SearchTraceSection({
               <FieldLabel>
                 {labels.queries} ({trace.queries.length})
               </FieldLabel>
-              <ul className="space-y-1">
-                {trace.queries.map((query, index) => (
-                  <li key={index} className="flex items-start gap-2 text-sm">
-                    {query.language && (
-                      <Badge
-                        variant="outline"
-                        className="mt-0.5 shrink-0 uppercase"
-                      >
-                        {query.language}
-                      </Badge>
-                    )}
-                    <code className="break-words font-mono text-xs leading-6 text-foreground/90">
-                      {query.query}
-                    </code>
-                  </li>
-                ))}
-              </ul>
+              <QueryList queries={trace.queries} labels={labels} />
+            </div>
+          )}
+          {trace.dropped.length > 0 && (
+            <div className="space-y-1.5">
+              <FieldLabel>
+                {labels.droppedQueries} ({trace.dropped.length})
+              </FieldLabel>
+              <QueryList queries={trace.dropped} labels={labels} />
             </div>
           )}
           {trace.sources_searched.length > 0 && (

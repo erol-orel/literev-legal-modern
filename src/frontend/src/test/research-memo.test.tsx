@@ -354,7 +354,8 @@ describe("MemoView", () => {
       name: "Traçabilité de la recherche",
     });
     expect(within(trace).getByText("87")).toBeInTheDocument();
-    const query = within(trace).getByText(
+    // The forum search reuses the issue's first query.
+    const [query] = within(trace).getAllByText(
       /indemnité détention provisoire injustifiée/,
     );
     expect(query).not.toBeVisible();
@@ -363,6 +364,18 @@ describe("MemoView", () => {
     );
     expect(query).toBeVisible();
     expect(within(trace).getByText("Chambre Penale")).toBeVisible();
+    // What each search looked for, the issues it served, the forum, and the
+    // searches the cap left out.
+    expect(within(trace).getByText("For")).toBeVisible();
+    expect(within(trace).getAllByText("Règle")).toHaveLength(2);
+    expect(within(trace).getByText("I1, I2")).toBeVisible();
+    expect(within(trace).getByText("GE")).toBeInTheDocument();
+    expect(
+      within(trace).getByText("Requêtes non lancées (plafond) (1)"),
+    ).toBeVisible();
+    expect(
+      within(trace).getByText("riparazione torto morale carcerazione"),
+    ).toBeVisible();
   });
 
   it("lets the lawyer tick the preparation checklist", async () => {

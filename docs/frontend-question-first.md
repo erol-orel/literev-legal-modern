@@ -145,7 +145,9 @@ opening the viewer at its passage, the leading decisions it cites as plain
 text, amounts, open in the decision viewer, "not relevant" feedback), risks and
 gaps,
 the verification panel (which says when no report exists and never shows 0/0 as
-verified) and the collapsed search trace with coverage per court level. Every
+verified) and the collapsed search trace with coverage per court level, the
+forum canton and each query with what it looked for (forum, rule, adverse,
+ECHR) and the issues it served, then the queries the search cap left out. Every
 section after the bottom line is optional. Section headings follow the memo
 language (fr/de/it, English otherwise); the app chrome stays English. `[L1]` /
 `[S1]` markers become chips that scroll to and highlight the cited item, and

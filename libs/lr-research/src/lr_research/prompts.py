@@ -73,7 +73,11 @@ dismissal: notice given in time or not. Keep every scenario the facts leave \
 open. Do not assume anything about the client as a person — nationality, \
 residence status, criminal record, health, family, tax situation —: list \
 these as missing facts and say how each would change the answer. Describe \
-the client and the client's activity in neutral terms.
+the client and the client's activity in neutral terms. Under \
+"forum_canton", give the two-letter code of the canton whose courts would \
+hear the matter (GE, VD, ZH, TI…) when the question names or clearly \
+implies it (« à Genève », a Lausanne employer, the Zurich courts); leave it \
+empty otherwise. The practice of that canton's courts is searched as well.
 
 3. Issues. Break the matter into the distinct legal questions a court would \
 have to decide, in the order it would decide them. When the answer branches, \
@@ -185,6 +189,7 @@ def _planning_schema(languages: list[str], international: bool) -> str:
         "language": "fr | de | it | en",
         "title": "Short title of the matter, at most 12 words",
         "facts": "The facts exactly as stated",
+        "forum_canton": "GE | VD | ZH | … or empty",
         "terminology": ["Lay term → statutory term (article)"],
         "assumptions": ["An assumption the analysis relies on"],
         "missing_facts": ["A fact the lawyer must establish, and why"],
@@ -401,6 +406,12 @@ def reading_messages(
     ]
     if hit.title:
         parts.append(f"Title: {hit.title}")
+    if candidate.twin is not None:
+        docket = candidate.twin.citation or candidate.twin.record_key
+        parts.append(
+            f"Published from the judgment {docket}: the excerpts labelled "
+            f"{docket} come from that full judgment."
+        )
     if hit.summary:
         parts.append(
             "Summary in the database (not the decision's text): "

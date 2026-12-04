@@ -58,12 +58,25 @@ Importers should also set these optional fields when the source provides them
 | `credit`                 | `© ECHR-CEDH`                                                               | Attribution the UI must display       |
 | `ocr`                    | `true`                                                                       | Text comes from OCR of a scan         |
 | `unofficial_translation` | `true`                                                                       | ECHR text not translated by the Court |
+| `dockets`                | `["6B_478/2016"]`                                                            | Docket(s) a leading decision (ATF) was published from |
 
 ECHR documents also carry `ecli`, `importance` (1 = key case), `articles`
 (Convention articles, e.g. `5-5`; filter with `articles.keyword`),
 `application_numbers` and `respondents`. They exist in French and English
 (separate documents, many cases in only one language), so research queries the
 `echr` source in both.
+
+`dockets` is read at import from the line of an ATF's header that names the
+judgment it was published from (`6B_478/2016 du 8 juin 2017`,
+`6B_611/2012 / 6B_693/2012 vom …`, `1P.573/1999`, `U 123/04` for the former
+Federal Insurance Court; `lr_research.citations.published_from`); a docket
+printed elsewhere in the header, such as the judgment a revision request
+concerns, is another judgment. It is empty for every other decision. The
+case-law adapter returns it as `CaseLawHit.aliases`, and research then treats
+the ATF and the Federal Court decision it was published from as one judgment,
+cited as the ATF. Documents imported before the field existed carry no
+`dockets`: their twins are still merged after reading, from the same header
+line, and a re-import fills the field.
 
 The ECHR source key is `echr` (level `international`, canton empty). It is the
 only ECHR source: entscheidsuche's ECHR collection (`CH_BGE_012`) is kept out of
@@ -123,12 +136,67 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues; for each issue the candidate legal bases (article references) and keyword search queries in French, German and Italian.  |
+| `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian. |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate.                                                                                             |
-| `case_law`  | 30–55   | Run each query through `CaseLawSearchPort.search` in each language; merge by `(source, record_key)`; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court. |
+| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court, and up to 2 of the forum's courts. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the matched passages and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                  |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
+
+### Case-law searches
+
+The planner may name a `forum_canton`: the two-letter code of the canton whose
+courts would hear the matter (`GE` for « … à Genève »), empty when the question
+does not say; an unknown canton becomes empty.
+
+The case-law stage builds its searches in this order:
+
+1. per issue, its first keyword query in a language of the forum's courts,
+   restricted to the forum canton's cantonal courts
+   (`CaseLawSearchPort.search(..., cantons=["GE"])`);
+2. the keyword queries: each issue's first query in every language before any
+   second query, rule queries before adverse ones, then the ECHR queries.
+
+The forum searches (at most one per issue) are never cut. Keyword searches stop
+at `MAX_SEARCHES` (60); the ones left out are counted in the log and in
+`verification.warnings` and listed in `search_trace.dropped`. Neither the log
+nor the warnings ever carry a query: the queries restate the client's facts, so
+they appear only in `search_trace`; a failed search is reported as a count too.
+The cross-encoder (`RERANK_ENABLED`) scores each search's hits against its
+keyword query. The Swiss keyword searches (rule, adverse and forum) ask for
+decisions containing most of their terms
+(`CaseLawSearchPort.search(..., require_most_terms=True)`; the Elasticsearch
+adapter sets `minimum_should_match` 75 %), which read more relevant decisions
+on every plan measured (`docs/rag-evaluation.md`); the ECHR queries, not
+measured, match on any term.
+
+Results are fused by rank within each court level. An ATF and the decision it
+was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The
+ATF is only the published extract: the full judgment also holds the facts, the
+considérants not published and the operative part, with amounts the extract
+leaves out. When a search returned the judgment too (`Candidate.twin`), the
+reader reads it with the ATF, within the ATF's budget (`TWIN_READ_CHARS` of
+it): the judgment's search passages not in the ATF, its facts and its end.
+Quotes, amounts and bases are accepted from either version, and the verifier
+checks the memo against both texts. A quote found in the ATF is pinpointed in
+it (`consid. 3.1`); one found only in the judgment carries its docket
+(`6B_478/2016 consid. 4.1`).
+
+The forum-scoped search does not raise a decision's rank among all decisions:
+it only counts in a separate `forum_score`, the decision's best contribution in
+any search (the first hit of a forum search scores 1, as the first hit of a
+keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
+`forum_score` first, are added to the reading set after the leading decisions,
+as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
+score (without the leading and issue bonuses).
+
+`scripts/replay_retrieval.py` replays this stage without the model and scores
+the gold set's expected decisions: rank per level and whether each is read. A
+stored research runs again the searches its `search_trace` records, exactly as
+they ran (`lr_research.case_law.run_searches`); a hand-written plan
+(`scripts/retrieval_plans/`) is searched as a planner's would be, so changes to
+how the searches are built are measured on such plans. Measure retrieval
+changes with it.
 
 The engine must never invent a source: anything the LLM cites that was not
 retrieved is dropped and reported in `verification.warnings`. When the corpus
@@ -530,12 +598,17 @@ for decisions; the frontend turns them into links to the corresponding item.
     "warnings": ["Dropped citation S9: not among the retrieved decisions"]
   },
   "search_trace": {
+    "forum_canton": "GE",
+    "regime_changes": [{ "act": "CPP", "since": "2011-01-01" }],
     "queries": [
       {
         "language": "fr",
-        "query": "indemnité détention provisoire injustifiée tort moral"
+        "query": "indemnité détention provisoire injustifiée tort moral",
+        "kind": "rule",
+        "issues": ["I1"]
       }
     ],
+    "dropped": [],
     "sources_searched": ["bundesgericht", "echr", "..."],
     "sources_without_results": ["echr"],
     "levels": {
@@ -561,7 +634,13 @@ In `case_law`, `decision_date` is an empty string when the decision is undated,
 and `canton` follows `CaseLawHit.canton`. In `search_trace`, `levels` counts the
 decisions per court level that the searches found, that were read in depth and
 that the memo retained; `sources_without_results` lists the searched sources
-that returned nothing, so the UI can show coverage gaps honestly.
+that returned nothing, so the UI can show coverage gaps honestly. `queries`
+lists the searches run and `dropped` those the cap left out, each with its
+`kind` (`forum`, `rule`, `adverse` or `echr`) and the `issues` it serves; with
+`forum_canton` (the canton a `forum` search is scoped to, `""` for none) and
+`regime_changes` they let `scripts/replay_retrieval.py` run the same searches
+again without the model. The planner's queries are recorded there only, not a
+second time as a plan. Memos stored before these fields existed lack them.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
 of amounts, `amounts.comparables`, `draft`, `gaps` and the per-decision

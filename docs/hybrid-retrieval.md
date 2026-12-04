@@ -37,7 +37,9 @@ returned.** It fixes _ordering_, not _recall_. If the query and a relevant
 decision share no surface tokens — synonymy ("congé" vs "résiliation"),
 paraphrase, or cross-lingual (a French query over a German BGE) — BM25 drops it
 before the reranker ever sees it. That gap is exactly what a dense retriever
-closes.
+closes. A model-written passage searched with BM25 (HyDE without the dense leg)
+does not: the research assistant tried it, read fewer relevant decisions with
+it and dropped it ([rag-evaluation.md](rag-evaluation.md)).
 
 ## The four pipelines, on speed and recall
 
@@ -126,11 +128,11 @@ flag, because step 2 rewrites the index:
    decision via Hactar at load time and write the vector alongside the document.
    This is a full re-index of the corpus — the costly, one-time step.
 3. **Query.** Run the BM25 leg and a `knn` leg on the query embedding and fuse
-   them with RRF. `lr_search.hybrid.build_hybrid_search_body` builds the
-   single-request version (an `rrf` retriever over a `standard` BM25 retriever
-   and a `knn` retriever), but that needs a paid Elasticsearch license; on the
-   VM's basic license, send the two searches separately and fuse the ranked
-   lists client-side. Route the results table + RAG candidate selection through
+   them with RRF. Elasticsearch's single-request version (an `rrf` retriever)
+   needs a paid license; on the VM's basic license, send the two searches
+   separately and fuse the ranked lists client-side (the unused `rrf` body
+   builder was removed from `lr_search.hybrid`). Route the results table + RAG
+   candidate selection through
    it behind a flag of its own (`HYBRID_RETRIEVAL_ENABLED` already gates the
    section RAG path below), falling back to today's BM25 path when off or on any
    error (same safety contract as reranking).
@@ -144,19 +146,12 @@ merge before the re-index has run on a given environment.
 
 ### Builders (`lr_search.hybrid`, `lr_search.indexing`)
 
-`lr_search.hybrid` holds framework-free builders: pure dict transforms,
-unit-tested without a cluster.
-
-- `section_index_mapping(dims)` — one document carries the BM25 `text` _and_ the
-  quantized (`int8_hnsw`) `section_vector`, so lexical and dense retrieval can
-  hit one store.
-- `build_hybrid_search_body(lexical_query, query_vector, …)` — fuses a BM25 leg
-  (the `lr_query` body) and a dense `knn` leg with the native `rrf` retriever in
-  a single query; `filters` constrain both legs identically (selected sources, a
-  date range). **Nothing in production calls it**: the `rrf` retriever returns
-  403 on the VM's basic license. It is kept for the planned candidate
-  generation, which on that license needs client-side fusion instead (see the
-  rollout above).
+`lr_search.hybrid` holds the mapping builders: pure dict transforms,
+unit-tested without a cluster. `section_index_mapping(dims)` puts the BM25
+`text` _and_ the quantized (`int8_hnsw`) `section_vector` on one document, so
+lexical and dense retrieval can hit one store. There is no fused query builder:
+the `rrf` retriever returns 403 on the VM's basic license, so the planned
+candidate generation fuses client-side (see the rollout above).
 
 `lr_search.indexing` is the write-side companion: `section_document(…)` builds
 the `_source` (BM25 `text` + the dense `section_vector` on one document),

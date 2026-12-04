@@ -111,8 +111,9 @@ def embed_query(question: str, source: str) -> list[float]:
     """Embed a single query for ``source`` using that source's engine.
 
     Keeps query-time embedding consistent with how the source's Chroma
-    collection was built (OpenAI for the Geneva chambers, Hactar for the
-    federal courts by default).
+    collection was built (``SECTION_EMBED_ENGINE``: OpenAI for the Geneva
+    chambers, and for the federal courts unless ``FEDERAL_EMBED_ENGINE`` is
+    set to Hactar).
     """
     engine = get_section_embed_engine(source)
     return embed_texts([question], engine)[0]

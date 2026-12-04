@@ -70,6 +70,14 @@ SEARCH_FIELDS: tuple[str, ...] = (
 # and docket numbers are full of such numbers ("CAPE … 2019/429").
 CITATION_FIELDS: tuple[str, ...] = ("citation^4", "decision_type^3")
 CITATION_MINIMUM_SHOULD_MATCH = "-1"
+# A search asking for most terms (the planner's Swiss keyword queries: an
+# article and a few terms of art) must match three quarters of them, so a
+# decision matching only "429" and a common word no longer ranks with one
+# matching the point at issue. Measured with scripts/replay_retrieval.py on
+# four plans (docs/rag-evaluation.md): more relevant decisions read on all
+# four, though not every one ranks higher; 60 % did no better. The ECHR
+# queries were not measured and match on any term.
+KEYWORD_MINIMUM_SHOULD_MATCH = "75%"
 # Languages the importers tag reliably. A document tagged with one of these
 # that the caller did not ask for is excluded; any other tag (or none) is
 # treated as unknown and kept.
@@ -117,6 +125,7 @@ HIT_SOURCE_FIELDS: list[str] = [
     "summary",
     "descriptors",
     "collector_name",
+    "dockets",
 ]
 # Attribution and provenance the decision viewer must display: the ECHR
 # documents carry the Court's credit ("© ECHR-CEDH", or a translator's credit
@@ -246,33 +255,39 @@ def language_clauses(
 
 
 def build_search_body(
-    query: str, *, languages: Sequence[str] = (), size: int = 20
+    query: str,
+    *,
+    languages: Sequence[str] = (),
+    size: int = 20,
+    require_most_terms: bool = False,
 ) -> dict[str, Any]:
     """Build the Elasticsearch body for one case-law sub-search.
 
-    A ``multi_match`` over title / descriptors / summary / full text, or a
-    match of the whole query on the citation or docket number (a lookup by
-    reference), the language preference from :func:`language_clauses`, and
-    plain-text
+    A ``multi_match`` over title / descriptors / summary / full text (that
+    must match ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms when
+    ``require_most_terms``), or a match of the whole query on the citation
+    or docket number (a lookup by reference), the
+    language preference from :func:`language_clauses`, and plain-text
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
     highlighting limit, has no passages: the engine then reads the text
     itself rather than being handed the opening of the decision.
     """
     filters, should = language_clauses(languages)
+    text_match: dict[str, Any] = {
+        "query": query,
+        "fields": list(SEARCH_FIELDS),
+        "type": "best_fields",
+        "tie_breaker": 0.3,
+    }
+    if require_most_terms:
+        text_match["minimum_should_match"] = KEYWORD_MINIMUM_SHOULD_MATCH
     bool_query: dict[str, Any] = {
         "must": [
             {
                 "bool": {
                     "should": [
-                        {
-                            "multi_match": {
-                                "query": query,
-                                "fields": list(SEARCH_FIELDS),
-                                "type": "best_fields",
-                                "tie_breaker": 0.3,
-                            }
-                        },
+                        {"multi_match": text_match},
                         {
                             "multi_match": {
                                 "query": query,
@@ -432,6 +447,15 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
     passages = tuple(
         passage for passage in (_clean(_text(f)) for f in fragments) if passage
     )
+    dockets = document.get("dockets") or []
+    aliases = tuple(
+        alias
+        for alias in (
+            _text(d)
+            for d in (dockets if isinstance(dockets, list) else [dockets])
+        )
+        if alias and alias != meta["citation"]
+    )
     return CaseLawHit(
         source=meta["source"],
         record_key=record_key,
@@ -446,6 +470,7 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         score=float(hit.get("_score") or 0.0),
         passages=passages,
         canton=meta["canton"],
+        aliases=aliases,
     )
 
 
@@ -654,12 +679,18 @@ class ElasticsearchCaseLawSearch:
         languages: Sequence[str] = (),
         sources: Sequence[str] | None = None,
         size: int = 20,
+        cantons: Sequence[str] | None = None,
+        require_most_terms: bool = False,
     ) -> list[CaseLawHit]:
         """Return up to ``size`` decisions matching ``query``.
 
-        Runs one sub-search per court level over the requested sources,
-        optionally reranks each level with the cross-encoder
-        (``RERANK_ENABLED``) and interleaves the levels by rank.
+        Runs one sub-search per court level over the requested sources (only
+        the cantonal courts of ``cantons`` when given; with
+        ``require_most_terms``, a decision must contain
+        ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), optionally
+        reranks
+        each level with the cross-encoder (``RERANK_ENABLED``) and
+        interleaves the levels by rank.
 
         Raises
         ------
@@ -671,6 +702,13 @@ class ElasticsearchCaseLawSearch:
         selected = resolve_sources(
             sources if sources is not None else self._default_sources
         )
+        if cantons is not None:
+            wanted = {str(code).strip().upper() for code in cantons}
+            selected = [
+                source
+                for source in selected
+                if source.level == "cantonal" and source.canton in wanted
+            ]
         if not text or not selected:
             return []
 
@@ -680,7 +718,12 @@ class ElasticsearchCaseLawSearch:
             top_k = int(getattr(settings, "RERANK_TOP_K", 50))
             pool = max(size, min(top_k, MAX_RERANK_POOL))
 
-        body = build_search_body(text, languages=languages, size=pool)
+        body = build_search_body(
+            text,
+            languages=languages,
+            size=pool,
+            require_most_terms=require_most_terms,
+        )
         plan: list[tuple[str, dict[str, Any]]] = [
             (
                 level,

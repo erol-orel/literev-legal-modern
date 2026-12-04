@@ -85,6 +85,7 @@ from literev.libs.entscheidsuche_text import (
     trim_numbered_entry,
 )
 from literev.libs.sources import SOURCES_BY_KEY
+from lr_research.citations import published_from
 
 SUPPORTED_LANGUAGES: tuple[str, ...] = ("de", "fr", "it")
 
@@ -1007,6 +1008,24 @@ def citation(
     return references[0]
 
 
+def leading_decision_dockets(text: str) -> list[str]:
+    """Return the dockets a leading decision (ATF) was published from.
+
+    The Federal Supreme Court publishes an ATF as an extract of a judgment
+    that also exists under its docket in ``bundesgericht``; the docket is
+    stored in the ATF's ``dockets`` field so research treats both as one
+    judgment. Only the header line naming that judgment counts
+    (``6B_478/2016 du 8 juin 2017``, ``6B_611/2012 / 6B_693/2012 vom …``,
+    ``U 123/04 vom …`` for the former Federal Insurance Court), see
+    :func:`lr_research.citations.published_from`.
+    """
+    dockets: list[str] = []
+    for citation in published_from(text):
+        if citation.label not in dockets:
+            dockets.append(citation.label)
+    return dockets
+
+
 def _match_date(match: re.Match[str]) -> datetime.date | None:
     groups = match.groupdict()
     try:
@@ -1245,4 +1264,9 @@ def map_hit(
             summary, text, provisions, _entry_number(case_numbers)
         ),
         "truncated": truncated,
+        "dockets": (
+            leading_decision_dockets(text)
+            if style == "leading_decision"
+            else []
+        ),
     }

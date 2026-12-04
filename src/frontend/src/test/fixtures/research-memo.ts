@@ -525,12 +525,32 @@ export const researchMemoFixture: ResearchMemo = {
       {
         language: "fr",
         query: "indemnité détention provisoire injustifiée tort moral",
+        kind: "forum",
+        issues: ["I1"],
+      },
+      {
+        language: "fr",
+        query: "indemnité détention provisoire injustifiée tort moral",
+        kind: "rule",
+        issues: ["I1"],
       },
       {
         language: "de",
         query: "Genugtuung Untersuchungshaft ungerechtfertigt",
+        kind: "rule",
+        issues: ["I1", "I2"],
       },
     ],
+    dropped: [
+      {
+        language: "it",
+        query: "riparazione torto morale carcerazione",
+        kind: "adverse",
+        issues: ["I1"],
+      },
+    ],
+    forum_canton: "GE",
+    regime_changes: [{ act: "CPP", since: "2011-01-01" }],
     sources_searched: ["bundesgericht", "chambre_penale", "vd_tc", "echr"],
     sources_without_results: ["vd_tc"],
     levels: {
