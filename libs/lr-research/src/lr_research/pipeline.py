@@ -45,6 +45,28 @@ _TOKEN_MARGIN = 500
 _RELEVANCE_ORDER = {"high": 0, "medium": 1, "low": 2}
 
 
+def writing_budget(context_tokens: int) -> tuple[int, int]:
+    """Split the model's context between the writing brief and the memo.
+
+    Parameters
+    ----------
+    context_tokens
+        Context window of the chat model (``ResearchOptions.context_tokens``).
+
+    Returns
+    -------
+    tuple[int, int]
+        ``(output_tokens, brief_chars)``: a third of the context for the memo
+        (at least 2,000 tokens, at most ``WRITE_MAX_TOKENS``) and the rest,
+        less a margin, for the brief, in characters.
+    """
+    output_tokens = min(WRITE_MAX_TOKENS, max(2000, context_tokens // 3))
+    brief_chars = int(
+        (context_tokens - output_tokens - _TOKEN_MARGIN) * CHARS_PER_TOKEN
+    )
+    return output_tokens, brief_chars
+
+
 class _ProgressError(Exception):
     """Carries an exception raised by the caller's progress callback."""
 
@@ -351,13 +373,7 @@ def _run(
     }
 
     progress("writing", 80, t("progress.writing.start", lang))
-    output_tokens = min(
-        WRITE_MAX_TOKENS, max(2000, options.context_tokens // 3)
-    )
-    budget_chars = int(
-        (options.context_tokens - output_tokens - _TOKEN_MARGIN)
-        * CHARS_PER_TOKEN
-    )
+    output_tokens, budget_chars = writing_budget(options.context_tokens)
     system, user = fit_writing_messages(
         text,
         budget_chars=budget_chars,

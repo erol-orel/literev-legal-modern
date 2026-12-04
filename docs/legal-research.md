@@ -173,6 +173,20 @@ characters instead was tried and was not better (86% of the sample's
 indemnity lines against 88%): costs and indemnities often come just before
 the notification list that ends the operative part.
 
+### Model context
+
+The writing brief (`ResearchOptions.context_tokens`) is sized from the model
+that writes the memo: `RESEARCH_HACTAR_MAX_CONTEXT` (default 131,072) when
+`USE_HACTAR_LLM` is on, else `RESEARCH_LLM_MAX_CONTEXT` (default 128,000 for
+`gpt-4.1-mini`). The writing stage keeps a third of the context (at most
+10,000 tokens) for the answer and fits the brief in the rest, dropping detail
+level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
+128,000 tokens a brief of 28 statutes and 14 decisions keeps every detail
+(level 0). A reading call needs at most about 14,000 tokens (24,000
+characters of excerpts and up to about 9,000 of instructions, question,
+issues and database summary, at three characters a token, plus 2,500 tokens
+of answer), so its budget is fixed and fits any supported model.
+
 ## REST API
 
 All endpoints require authentication; a research belongs to its creator and only

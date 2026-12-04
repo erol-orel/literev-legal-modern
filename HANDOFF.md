@@ -195,6 +195,9 @@ On the server, after the normal deploy:
     Geneva-only headings of `management/commands/utils/split_document.py`, which
     feed the stored section collections (`lr_rag` `prepare_chunks`, via
     `rag_pdf.py` and `nlp.py`). Switching means rebuilding those collections.
+18. **`RESEARCH_LLM_MAX_CONTEXT` must match the model**: the 128,000 default
+    suits `gpt-4.1-mini`; a smaller `RESEARCH_LLM_MODEL` needs a smaller value,
+    or writing calls fail on context length.
 
 ## Frontend contract (still applies)
 

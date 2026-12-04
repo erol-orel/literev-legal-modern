@@ -66,9 +66,9 @@ class ResearchOptions:
         Previous question and memo summary when this run is a follow-up.
         It is context only: never treated as a source.
     context_tokens
-        Context window of the chat model. The writing brief is trimmed so
-        that it and the memo fit (32k suits the UNIGE Ollama models; raise
-        it for models with larger windows).
+        Context window of the chat model (or the part of it the deployment
+        is willing to pay for). The writing brief is trimmed so that it and
+        the memo fit; the Django runner sets it from the configured model.
     """
 
     sources: tuple[str, ...] | None = None

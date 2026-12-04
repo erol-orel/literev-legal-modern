@@ -300,7 +300,20 @@ def engine_options(research: LegalResearch) -> dict[str, Any]:
         "max_decisions": int(settings.RESEARCH_MAX_DECISIONS),
         "max_workers": int(settings.RESEARCH_MAX_WORKERS),
         "parent_context": parent_context(research.parent),
+        "context_tokens": context_tokens(),
     }
+
+
+def context_tokens() -> int:
+    """Context window the engine sizes the writing brief to, in tokens.
+
+    ``RESEARCH_HACTAR_MAX_CONTEXT`` when ``USE_HACTAR_LLM`` routes the
+    research to Hactar, ``RESEARCH_LLM_MAX_CONTEXT`` on the OpenAI route
+    (the same choice as :func:`build_research_llm`).
+    """
+    if getattr(settings, "USE_HACTAR_LLM", False):
+        return int(settings.RESEARCH_HACTAR_MAX_CONTEXT)
+    return int(settings.RESEARCH_LLM_MAX_CONTEXT)
 
 
 def add_search_warnings(memo: Any, warnings: list[str]) -> Any:

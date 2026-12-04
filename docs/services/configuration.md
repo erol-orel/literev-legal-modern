@@ -153,6 +153,7 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_LLM_MODEL`                   | `CHAT_MODEL`           | OpenAI chat model of the research engine (called in JSON mode)                                                      |
 | `RESEARCH_HACTAR_MODEL`                | `mistral-small3.1:24b` | model used instead when `USE_HACTAR_LLM` routes generation to Hactar                                                |
 | `RESEARCH_HACTAR_MAX_CONTEXT`          | `131072`               | context window of that Hactar model, in tokens; each request asks for prompt plus output and fails clearly above it |
+| `RESEARCH_LLM_MAX_CONTEXT`             | `128000`               | context the engine may fill on the OpenAI route, in tokens; the writing brief is trimmed to fit it with the memo    |
 | `RESEARCH_LLM_TIMEOUT_S`               | `240`                  | longest single LLM request, in seconds (shorter requests get a timeout sized to their output)                       |
 | `RESEARCH_LLM_DEADLINE_S`              | `420`                  | budget of one LLM call including retries and backoff, kept to at most a third of `RESEARCH_TIME_LIMIT_S`            |
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`       | `16384`                | cap on the output tokens the engine may request per call (the model's limit)                                        |
@@ -162,6 +163,13 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_MAX_RUNNING_PER_USER`        | `3`                    | pending or running research jobs per user; `POST /api/project/research/` answers 429 above it                       |
 | `RESEARCH_MAX_RUNNING_GLOBAL`          | `2`                    | pending or running research jobs across all users (429 above it); keep it below `CELERY_WORKER_CONCURRENCY`         |
 | `RESEARCH_TIME_LIMIT_S`                | `1800`                 | wall-clock limit of one job, in seconds, enforced by the job at each progress report (any Celery pool)              |
+
+The writing stage sizes the memo brief to `RESEARCH_HACTAR_MAX_CONTEXT` on
+Hactar and to `RESEARCH_LLM_MAX_CONTEXT` on OpenAI. `gpt-4.1-mini` accepts
+about 1M tokens; the 128,000 default already keeps every detail of a full
+brief (28 statutes and 14 decisions take 25,000 to 40,000 tokens) and caps one
+writing call at about 118,000 input tokens (about $0.05 at gpt-4.1-mini
+prices). Lower it for a model with a smaller window.
 
 The statute index name, `FEDLEX_INDEX` (default `fedlex_articles`), is read by
 the research job too.
