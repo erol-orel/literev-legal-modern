@@ -124,16 +124,22 @@ into Django by:
 - `models.LegalResearch`: one research job per row (`user`, `question`,
   `title`, `parent` for follow-ups, `status` pending/running/completed/failed,
   `stage`, `progress`, `message`, `error`, `options` with the requested
-  `sources` and `languages`, `result` with the memo JSON, `created_at`,
+  `sources` and `languages`, `preview` with the engine's latest partial
+  results while it runs, `result` with the memo JSON, `created_at`,
   `updated_at`), newest first, indexed on `(user, created_at)`.
+- `models.ResearchFeedback`: the owner's feedback on a memo (`rating` 1/-1 or
+  null, `comment`, `not_relevant` memo decision ids), one per research and
+  user.
 - `api/research.py`: the REST endpoints (thin views).
 - `libs/research/`: everything else. `case_law.py` implements
   `CaseLawSearchPort` over the per-source indexes and the decision lookup,
   `llm.py` implements `LLMPort` (OpenAI JSON mode or Hactar), `statutes.py`
   builds the `StatutePort` over `FEDLEX_INDEX`, `runner.py` is the body of the
-  `run_legal_research` Celery task, `service.py` validates, creates, lists and
-  deletes research, `report.py` renders the Word memo, and `access_log.py`
-  records who accessed which research and purges what is past retention.
+  `run_legal_research` Celery task (progress and preview writes),
+  `service.py` validates, creates, lists (filtered, accent-insensitive),
+  reruns and deletes research, `feedback.py` reads, saves and exports
+  feedback, `report.py` renders the Word memo, and `access_log.py` records
+  who accessed which research and purges what is past retention.
 - `models.ResearchAccessLog`: one row per access, never the question: who
   acted (`user`, empty for the system, and `username`, kept when the account
   is deleted), whose research it was (`owner_user_id`, `owner_username`,
@@ -151,9 +157,12 @@ into Django by:
 | Method | Path                                                 | Behaviour                                                                                                                       |
 | ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | POST   | `/api/project/research/`                             | `201` with the research object (`pending`) and queues the job; `400` on validation errors; `429` above the per-user limit       |
-| GET    | `/api/project/research/`                             | the user's research summaries, newest first                                                                                     |
-| GET    | `/api/project/research/<id>/`                        | the research object                                                                                                             |
+| GET    | `/api/project/research/`                             | a page (`?before=<id>`, `?page_size=` ≤ 100, `?q=`) of the user's research summaries, newest first, with `next` and `active`; `400` on bad parameters |
+| GET    | `/api/project/research/<id>/`                        | the research object (`preview` only while running)                                                                              |
 | DELETE | `/api/project/research/<id>/`                        | `204`; a running job stops at its next progress update                                                                          |
+| POST   | `/api/project/research/<id>/rerun/`                  | `201` with a new research (same question, options and parent); `409` while the original is active; `429` like creation         |
+| GET    | `/api/project/research/<id>/feedback/`               | the user's feedback object (empty when none); `409` until the research is completed                                             |
+| PUT    | `/api/project/research/<id>/feedback/`               | replaces the feedback; `400` for an unknown rating, a comment over 2,000 characters or ids not in the memo's case law            |
 | GET    | `/api/project/research/<id>/report.docx/`            | the memo as a Word file; `409` until the research is completed                                                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata and full text); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
 
@@ -246,20 +255,12 @@ expired or an act is missing (`makim django.fedlex-status`), for a scheduled
 re-import. The statute API `GET /api/project/statutes/<act>/<article>/?lang=fr`
 serves one article from that index. See [statutes.md](../statutes.md).
 
-### Research retention
-
-`purge_research` (`makim django.purge-research`) deletes the research created
-more than `RESEARCH_RETENTION_DAYS` days ago (follow-ups are deleted on their
-own age; a newer follow-up of a deleted research keeps its memo and loses its
-`parent`) and the access-log entries older than
-`RESEARCH_ACCESS_LOG_RETENTION_DAYS` (default 730). Unset or `0` keeps
-everything. Each purged research leaves a `purge` entry (user empty, owner
-kept) in the access log, written by the deletion signal. Research are deleted
-in batches of 500, loading only their id and owner, each batch in its own
-transaction that skips rows another process has locked, and expired log entries
-in one statement; the command is idempotent, so it is safe to run daily from
-cron or to interrupt. `--dry-run` only counts. A running job
-whose row is purged stops at its next progress update, as after a delete.
+`export_research_feedback` writes the lawyers' feedback on research memos as
+JSON lines (question, memo provisions and decisions with the ones flagged as
+not relevant, rating, comment) to standard output or `--output`, optionally
+`--since YYYY-MM-DD`, for reviewers growing `scripts/research_gold_set.json`.
+No account is named, but the question and the comment are copied verbatim and
+may hold client facts: treat the export as confidential.
 
 `import_echr` (`makim echr.import`) imports European Court of Human Rights
 judgments, decisions and Commission reports from HUDOC into the `echr` index;
@@ -277,6 +278,21 @@ index inside Elasticsearch into a new version with
 document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
 task before deleting the new index. See
 [elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
+
+### Research retention
+
+`purge_research` (`makim django.purge-research`) deletes the research created
+more than `RESEARCH_RETENTION_DAYS` days ago (follow-ups are deleted on their
+own age; a newer follow-up of a deleted research keeps its memo and loses its
+`parent`) and the access-log entries older than
+`RESEARCH_ACCESS_LOG_RETENTION_DAYS` (default 730). Unset or `0` keeps
+everything. Each purged research leaves a `purge` entry (user empty, owner
+kept) in the access log, written by the deletion signal. Research are deleted
+in batches of 500, loading only their id and owner, each batch in its own
+transaction that skips rows another process has locked, and expired log entries
+in one statement; the command is idempotent, so it is safe to run daily from
+cron or to interrupt. `--dry-run` only counts. A running job
+whose row is purged stops at its next progress update, as after a delete.
 
 ## Test Commands
 

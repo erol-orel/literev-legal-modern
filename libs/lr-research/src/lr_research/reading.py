@@ -496,13 +496,15 @@ def read_decisions(
     llm: LLMPort,
     max_workers: int,
     on_step: Callable[[int, int], None],
+    on_read: Callable[[ReadDecision], None] | None = None,
 ) -> list[ReadDecision]:
     """Read the selected decisions concurrently.
 
-    ``on_step(done, total)`` is called from the calling thread as each read
-    completes. Results keep the order of ``candidates``. When ``on_step``
-    raises (the run is cancelled), reads not yet started never call the
-    model and the engine does not wait for the ones in flight.
+    ``on_read(read)`` then ``on_step(done, total)`` are called from the
+    calling thread as each read completes. Results keep the order of
+    ``candidates``. When a callback raises (the run is cancelled), reads not
+    yet started never call the model and the engine does not wait for the
+    ones in flight.
     """
     if not candidates:
         return []
@@ -525,7 +527,10 @@ def read_decisions(
     }
     try:
         for done, future in enumerate(as_completed(futures), start=1):
-            results[futures[future]] = future.result()
+            read = future.result()
+            results[futures[future]] = read
+            if read is not None and on_read is not None:
+                on_read(read)
             on_step(done, len(candidates))
     except BaseException:
         stop.set()

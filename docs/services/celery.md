@@ -105,6 +105,15 @@ row is marked failed right away. The task body lives in
   `verifying`, `done`) are stored; anything else keeps the last valid stage.
   Writes from the engine's worker threads close their database connection
   afterwards.
+- The engine's `on_snapshot(preview)` callback stores its partial results in
+  `preview` through the same recorder: the same throttle (a snapshot that
+  arrives within the second goes out with the next write, or on a timer when
+  the second ends if nothing else is written, so the last reading of a stage
+  is not held back), the same filtered `UPDATE` on a running row (a deleted row
+  stops the job) and the same wall-clock check. `preview` is cleaned like the
+  memo, and cleared when the job starts, completes, fails or is expired. The
+  preview is best effort: a preview the database rejects is logged and the
+  progress written without it; the research goes on.
 - Partial case-law search failures reported by the search port are appended
   to the memo's `verification.warnings`. The memo is cleaned before it is
   stored (no NUL or other control characters, lone surrogates or non-finite

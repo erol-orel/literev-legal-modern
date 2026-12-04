@@ -183,17 +183,79 @@ describe("MemoView", () => {
     expect(target).toHaveAttribute("data-highlighted", "false");
   });
 
-  it("shows the cited article in a tooltip on hover", async () => {
+  it("previews the cited article on hover, with its text and Fedlex", async () => {
     const user = userEvent.setup();
     renderMemo();
     const answer = screen.getByRole("region", { name: "Réponse courte" });
     const [chip] = within(answer).getAllByRole("button", { name: /Art\. 429/ });
     await user.hover(chip);
-    expect(
-      await screen.findByRole("tooltip", {
-        name: "Art. 429 al. 1 CPP — Prétentions",
-      }),
-    ).toBeInTheDocument();
+    const card = await screen.findByRole("dialog", {
+      name: "Art. 429 al. 1 CPP — Prétentions",
+    });
+    expect(card).toHaveTextContent(/il a droit à/);
+    expect(within(card).getByRole("link", { name: /Fedlex/ })).toHaveAttribute(
+      "href",
+      "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_429",
+    );
+    // The preview does not take the focus away from the text.
+    expect(card).not.toContainElement(document.activeElement as HTMLElement);
+    await user.unhover(chip);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("previews a decision on keyboard focus and lets the user tab into it", async () => {
+    const user = userEvent.setup();
+    renderMemo();
+    const answer = screen.getByRole("region", { name: "Réponse courte" });
+    const [chip] = within(answer).getAllByRole("button", { name: /\(S1\)$/ });
+    act(() => chip.focus());
+    const card = await screen.findByRole("dialog", {
+      name: "6B_1234/2020 — Tribunal fédéral, 1 mars 2021",
+    });
+    expect(card).toHaveTextContent(/CHF 200 par jour constituent la base/);
+    expect(card).toHaveTextContent(
+      "« un montant de 200 francs par jour en cas de détention injustifiée de courte durée »",
+    );
+    expect(card).toHaveTextContent("Extrait vérifié");
+    expect(card).toHaveTextContent("Favorable");
+
+    await user.tab();
+    const open = within(card).getByRole("link", { name: /Open at passage/ });
+    expect(open).toHaveFocus();
+    expect(open).toHaveAttribute(
+      "href",
+      expect.stringMatching(
+        /^\/decision\/bundesgericht\/FIXTURE_CH_BGer_6B-1234-2020\/\?q=un%20montant/,
+      ),
+    );
+
+    // Escape closes the card and puts the focus back on the marker.
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(chip).toHaveFocus();
+  });
+
+  it("moves on in the text when tabbing past the preview's last link", async () => {
+    const user = userEvent.setup();
+    renderMemo();
+    const answer = screen.getByRole("region", { name: "Réponse courte" });
+    const chips = within(answer).getAllByRole("button", { name: /\(S1\)$/ });
+    act(() => chips[0].focus());
+    const card = await screen.findByRole("dialog");
+    await user.tab();
+    await user.tab();
+    const show = within(card).getByRole("button", { name: /Show in memo/ });
+    expect(show).toHaveFocus();
+    await user.tab();
+    await waitFor(() => expect(card).not.toBeInTheDocument());
+    // The next marker of the short answer has the focus (and its own card).
+    expect(document.activeElement).toHaveAttribute("data-citation");
+    expect(document.activeElement).not.toBe(chips[0]);
+    expect(await screen.findByRole("dialog")).not.toBe(card);
   });
 
   it("renders a citation the memo does not contain as an inert marker", () => {
@@ -403,6 +465,9 @@ describe("memoToText", () => {
     expect(text).toContain("[6B_1234/2020; AARP/567/2021]");
     expect(text).toContain("Lacunes\n- Aucune décision vaudoise");
     expect(text).toContain("Décisions citées : ATF 143 IV 339");
+    expect(text).toContain(
+      "Tribunal fédéral, 6B_1234/2020, 1 mars 2021, consid. 2.3\nAppréciation de l'assistant : Favorable · Pertinence élevée · Questions 1, 2 · Arrêt de principe",
+    );
   });
 });
 
@@ -525,6 +590,12 @@ describe("MemoView verification and links", () => {
     expect(
       screen.queryByRole("button", { name: "Back to the text" }),
     ).not.toBeInTheDocument();
+    // Getting the focus back does not reopen the citation's card.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // Focusing the marker again later still opens it.
+    act(() => chip.blur());
+    act(() => chip.focus());
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
   it("keeps checklist labels plain and puts citations next to them", () => {
@@ -674,6 +745,72 @@ describe("MemoView bottom line and new sections", () => {
     );
     expect(writeText.mock.calls[0][0]).toContain(
       "2. Tort moral : CHF 200 par jour, subsidiairement CHF 100 par jour [6B_1234/2020] [AARP/567/2021]",
+    );
+  });
+
+  it("shows the reader's assessment as badges and an overview table", () => {
+    renderMemo();
+    const s1 = document.getElementById("memo-ref-S1") as HTMLElement;
+    expect(within(s1).getByText("Appréciation de l'assistant")).toBeVisible();
+    expect(within(s1).getByText("Favorable")).toBeInTheDocument();
+    expect(within(s1).getByText("Pertinence élevée")).toBeInTheDocument();
+    expect(within(s1).getByText("Arrêt de principe")).toBeInTheDocument();
+    expect(within(s1).getByText("Questions 1, 2")).toBeInTheDocument();
+    const s2 = document.getElementById("memo-ref-S2") as HTMLElement;
+    expect(within(s2).getByText("Défavorable")).toBeInTheDocument();
+    expect(within(s2).getByText("Ancien droit")).toBeInTheDocument();
+    expect(within(s2).getByText("Question 2")).toBeInTheDocument();
+    // Decisions without an assessment (older memos) show none.
+    const s3 = document.getElementById("memo-ref-S3") as HTMLElement;
+    expect(within(s3).queryByText("Appréciation de l'assistant")).toBeNull();
+
+    const caseLaw = screen.getByRole("region", { name: "Jurisprudence" });
+    const table = within(caseLaw).getByRole("table");
+    const rows = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole("cell")
+          .slice(1)
+          .map((cell) => cell.textContent),
+      );
+    expect(rows).toEqual([
+      [
+        "6B_1234/2020",
+        "Tribunal fédéral",
+        "1 mars 2021",
+        "Favorable · Pertinence élevée · Arrêt de principe",
+        "1, 2",
+      ],
+      ["6B_5678/2021", "Tribunal fédéral", "", "", ""],
+      [
+        "AARP/567/2021",
+        "Chambre pénale d'appel et de révision (GE) · GE",
+        "17 août 2021",
+        "Défavorable · Pertinence moyenne · Ancien droit",
+        "2",
+      ],
+      [
+        "CEDH, X c. Suisse, n° 12345/19, 12.1.2021",
+        "Cour européenne des droits de l'homme",
+        "12 janvier 2021",
+        "",
+        "",
+      ],
+    ]);
+  });
+
+  it("gives each verified point quote its own link to the passage", () => {
+    renderMemo();
+    const s1 = document.getElementById("memo-ref-S1") as HTMLElement;
+    const links = within(s1).getAllByRole("link", {
+      name: /^Open at passage: 6B_1234\/2020/,
+    });
+    expect(links).toHaveLength(2);
+    expect(links[1]).toHaveAttribute(
+      "href",
+      expect.stringContaining("?q=Pour%20une%20d%C3%A9tention%20plus%20longue"),
     );
   });
 

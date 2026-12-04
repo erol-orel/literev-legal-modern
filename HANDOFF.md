@@ -58,6 +58,16 @@ fixed before integration:
 - `scripts/eval_research.py` + `scripts/research_gold_set.json`: 8 practitioner
   questions (fr/de/it, 8 fields of law) with verified citations, to measure
   prompt and model changes where an LLM key exists.
+- The memo while it runs and once done (migration 0031): the engine publishes
+  checked partial results (`on_snapshot` → `LegalResearch.preview`, shown under
+  the progress stepper with the elapsed time); each decision carries the
+  reader's assessment (stance, leading case, former law, issues) as badges, an
+  overview table and a line in the Word export; `[L#]`/`[S#]` markers preview
+  their source on hover and keyboard focus; feedback (`ResearchFeedback`: useful
+  / not useful, comment, "not relevant" per decision) with
+  `manage.py export_research_feedback`; "Update" reruns a memo
+  (`POST /research/<id>/rerun/`); the history is paginated and filtered on the
+  server.
 
 **Not yet run against a real LLM** (no key in the build environment): every
 LLM-facing piece is tested with fake ports and scripted replies, and the whole
@@ -80,8 +90,9 @@ build from after 2026-08-11, its React pages are likely blank today.
 
 On the server, after the normal deploy:
 
-1. `manage.py migrate` (adds `LegalResearch`). The Celery worker must be
-   running: research jobs use the default queue.
+1. `manage.py migrate` (adds `LegalResearch`, then its `preview` and
+   `ResearchFeedback` in 0031). The Celery worker must be running: research jobs
+   use the default queue.
 2. Set `OPENAI_API_KEY` (or the Hactar settings) and review the `RESEARCH_*`
    settings (see AGENTS.md section 5). `LOGIN_REDIRECT_URL` and `/` now land
    signed-in users on `/research/`.
@@ -155,7 +166,7 @@ for users):
   non-staff are sent to `/research/`), DRF session auth only.
 
 To deploy: install the new extra (`django-allauth[mfa]`, which pulls `qrcode`
-and `fido2`), `migrate` (our `0029` and `0030` plus allauth's `mfa` tables), and
+and `fido2`), `migrate` (our `0029` to `0031` plus allauth's `mfa` tables), and
 add a daily cron line running `manage.py purge_research` (or
 `makim django.purge-research`) once the firm has chosen its retention periods.
 
@@ -307,6 +318,15 @@ add a daily cron line running `manage.py purge_research` (or
     arguments. Until then the Sentry hook replaces a message logged without
     arguments by `[Filtered log message]` and its code location, so those calls
     lose their text in Sentry; the local logs still get it in full.
+28. **Research feedback into the gold set**: `export_research_feedback` writes
+    the lawyers' ratings, comments and "not relevant" flags as JSON lines; they
+    name no account but copy the question and the comment verbatim (client
+    facts), so the export is confidential. Turning them into
+    `scripts/research_gold_set.json` entries is a manual review step. The
+    feedback panel says that comments are read by the LiteRev team to improve
+    the assistant; decide whether the privacy notice should say so too. The
+    decision `stance` shown on cards is the model's reading ("Appréciation de
+    l'assistant"); check on real memos that lawyers read it as such.
 
 ## Frontend contract (still applies)
 

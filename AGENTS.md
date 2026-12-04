@@ -89,7 +89,7 @@ src/
       urls.py              Root URL routing
       wsgi.py / asgi.py
     literev/               Main Django application
-      models.py            All Django models (12)
+      models.py            All 13 Django models
       views_public.py      Generic frontend entry views for public and React-owned authenticated pages
       templates/generic.html Minimal Django template that mounts the shared React shell; migrated workflow templates have been retired
       api/
@@ -112,7 +112,7 @@ src/
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
         research/          Legal research assistant: ES case-law port, LLM port (OpenAI/Hactar),
-                           statute port, Celery runner, service layer, Word memo
+                           statute port, Celery runner, service layer, feedback, Word memo
         etl.py             Loading documents into Elasticsearch
         extract_minor_major.py  Legal section classification
                                (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion)
@@ -267,7 +267,7 @@ source's collection).
 Question (fr/de/it/en) ── POST /api/project/research/ ──► LegalResearch row + Celery task run_legal_research
     │
     ▼
-lr_research.run_research(question, ports, options, on_progress)
+lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     ├── planning   LLM: facts, missing facts, scenarios, issues, legal bases, queries per language
     ├── statutes   StatutePort.get/search  → fedlex_articles (lr_fedlex store)
     ├── case_law   CaseLawSearchPort.search → every case-law index, per court level (+ echr in fr/en)
@@ -275,9 +275,10 @@ lr_research.run_research(question, ports, options, on_progress)
     │              citation chaining to leading decisions the read decisions cite
     ├── writing    LLM writes the memo citing only [L#]/[S#] it was given
     └── verifying  deterministic: drops invented citations, quotes, figures; flags deadlines
-    │
+    │              (on_snapshot: checked partial results → LegalResearch.preview while running)
     ▼
-Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow-ups
+Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow-ups,
+                                     update (rerun), feedback (ResearchFeedback)
 ```
 
 ### Django Models
@@ -294,8 +295,9 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | `ProjectRAG`          | A RAG query execution with status (`in_progress` / `completed` / `failed`)                                            |
 | `ProjectDocumentRAG`  | LLM answer for one document — includes citations and confidence score                                                 |
 | `ProjectRAGStats`     | Classification statistics for closed-ended questions                                                                  |
-| `LegalResearch`       | One research-assistant question: owner, status/stage/progress, options, memo JSON, optional parent (follow-up)        |
-| `ResearchAccessLog`   | Who listed, viewed, exported or deleted whose research, and when (no question text); Django admin only                |
+| `LegalResearch`       | One research-assistant question: owner, status/stage/progress, options, preview, memo JSON, parent (follow-up)        |
+| `ResearchAccessLog`   | Who listed, viewed, exported, rated, re-ran or deleted whose research, and when (no question text); admin only        |
+| `ResearchFeedback`    | Feedback on a memo: rating, comment, decisions marked not relevant (one per research and user)                        |
 
 All models live in
 [src/backend/literev/models.py](src/backend/literev/models.py).
@@ -333,8 +335,9 @@ All models live in
   (Word memo export), plus `/api/project-rags-by-project/<project_id>/`
   (create/status) and `/api/project-documents-rag/?project_rag=<id>` for answer
   lists
-- Research assistant endpoints live under `/api/project/research/` (list/create,
-  `<id>/` detail/delete, `<id>/report.docx/`), plus
+- Research assistant endpoints live under `/api/project/research/` (paginated
+  list with `?q=` / create, `<id>/` detail/delete, `<id>/rerun/`,
+  `<id>/feedback/`, `<id>/report.docx/`), plus
   `/api/project/decisions/<source>/<record_key>/` (any case-law document) and
   `/api/project/statutes/<act>/<article>/?lang=` (one Fedlex article). Research
   is owner-only (another user's id answers 404) and capped per user (429); see

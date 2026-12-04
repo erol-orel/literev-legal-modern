@@ -2,7 +2,9 @@ import type {
   AmountUnit,
   ChancesRating,
   CourtLevel,
+  DecisionStance,
   IssueConfidence,
+  RelevanceLevel,
   ResearchPipelineStage,
 } from "@/api/research";
 
@@ -95,6 +97,17 @@ export interface MemoLabels {
   statutesConsidered: string;
   followUpQuestions: string;
   sources: string;
+  /** The reading stage's view of a decision: say it is the model's. */
+  assessment: string;
+  stances: Record<DecisionStance, string>;
+  relevanceLevels: Record<RelevanceLevel, string>;
+  leading: string;
+  formerLaw: string;
+  /** "Question 1" / "Questions 1, 3" next to a decision. */
+  issueRef: { one: string; other: string };
+  caseLawOverview: string;
+  columnCourt: string;
+  columnDate: string;
 }
 
 const LABELS: Record<MemoLanguage, MemoLabels> = {
@@ -187,6 +200,24 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     statutesConsidered: "Dispositions examinées",
     followUpQuestions: "Questions de suivi",
     sources: "Sources",
+    assessment: "Appréciation de l'assistant",
+    stances: {
+      favourable: "Favorable",
+      adverse: "Défavorable",
+      mixed: "Mitigée",
+      neutral: "Neutre",
+    },
+    relevanceLevels: {
+      high: "Pertinence élevée",
+      medium: "Pertinence moyenne",
+      low: "Pertinence faible",
+    },
+    leading: "Arrêt de principe",
+    formerLaw: "Ancien droit",
+    issueRef: { one: "Question", other: "Questions" },
+    caseLawOverview: "Vue d'ensemble",
+    columnCourt: "Tribunal",
+    columnDate: "Date",
   },
   de: {
     locale: "de-CH",
@@ -274,6 +305,24 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     statutesConsidered: "Geprüfte Bestimmungen",
     followUpQuestions: "Weiterführende Fragen",
     sources: "Quellen",
+    assessment: "Einschätzung des Assistenten",
+    stances: {
+      favourable: "Günstig",
+      adverse: "Ungünstig",
+      mixed: "Gemischt",
+      neutral: "Neutral",
+    },
+    relevanceLevels: {
+      high: "Hohe Bedeutung",
+      medium: "Mittlere Bedeutung",
+      low: "Geringe Bedeutung",
+    },
+    leading: "Leitentscheid",
+    formerLaw: "Altes Recht",
+    issueRef: { one: "Rechtsfrage", other: "Rechtsfragen" },
+    caseLawOverview: "Übersicht",
+    columnCourt: "Gericht",
+    columnDate: "Datum",
   },
   it: {
     locale: "it-CH",
@@ -360,6 +409,24 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     statutesConsidered: "Disposizioni esaminate",
     followUpQuestions: "Domande successive",
     sources: "Fonti",
+    assessment: "Valutazione dell'assistente",
+    stances: {
+      favourable: "Favorevole",
+      adverse: "Sfavorevole",
+      mixed: "Mista",
+      neutral: "Neutra",
+    },
+    relevanceLevels: {
+      high: "Pertinenza elevata",
+      medium: "Pertinenza media",
+      low: "Pertinenza bassa",
+    },
+    leading: "Decisione di principio",
+    formerLaw: "Diritto previgente",
+    issueRef: { one: "Questione", other: "Questioni" },
+    caseLawOverview: "Panoramica",
+    columnCourt: "Tribunale",
+    columnDate: "Data",
   },
   en: {
     locale: "en-GB",
@@ -445,6 +512,24 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     statutesConsidered: "Statutes considered",
     followUpQuestions: "Follow-up questions",
     sources: "Sources",
+    assessment: "Assistant's assessment",
+    stances: {
+      favourable: "Favourable",
+      adverse: "Adverse",
+      mixed: "Mixed",
+      neutral: "Neutral",
+    },
+    relevanceLevels: {
+      high: "High relevance",
+      medium: "Medium relevance",
+      low: "Low relevance",
+    },
+    leading: "Leading case",
+    formerLaw: "Former law",
+    issueRef: { one: "Issue", other: "Issues" },
+    caseLawOverview: "Overview",
+    columnCourt: "Court",
+    columnDate: "Date",
   },
 };
 
@@ -487,6 +572,28 @@ export function formatAmount(
   if (amount.unit === "percent") return `${value} %`;
   const money = amount.currency ? `${amount.currency} ${value}` : value;
   return `${money} ${labels.amountUnits[amount.unit]}`;
+}
+
+/**
+ * `Question 1` / `Questions 1, 3`: the memo issues a decision addresses, by
+ * their number in the memo; ids the memo does not list are left out.
+ */
+export function issueNumbersLabel(
+  issueIds: string[],
+  issueNumbers: ReadonlyMap<string, number>,
+  labels: MemoLabels,
+): string {
+  const numbers = [
+    ...new Set(
+      issueIds
+        .map((id) => issueNumbers.get(id))
+        .filter((n): n is number => n !== undefined),
+    ),
+  ].sort((a, b) => a - b);
+  if (numbers.length === 0) return "";
+  const word =
+    numbers.length === 1 ? labels.issueRef.one : labels.issueRef.other;
+  return `${word} ${numbers.join(", ")}`;
 }
 
 /** The six pipeline stages as shown in the progress stepper (app chrome). */

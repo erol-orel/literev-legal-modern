@@ -154,6 +154,56 @@ class ApiAccessLogTests(AccessLogTestCase):
             ],
         )
 
+    def test_rerun_is_logged_on_both_research(self) -> None:
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED, result=MEMO
+        )
+        with patch(DELAY):
+            response = self.client.post(
+                reverse("api-research-rerun", args=[research.pk])
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            self._entries(),
+            [
+                ("lawyer", research.pk, "rerun"),
+                ("lawyer", response.data["id"], "create"),
+            ],
+        )
+
+    def test_feedback_save_and_read_are_logged(self) -> None:
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED, result=MEMO
+        )
+        url = reverse("api-research-feedback", args=[research.pk])
+
+        saved = self.client.put(
+            url, {"rating": 1, "comment": "Utile."}, format="json"
+        )
+        read = self.client.get(url)
+
+        self.assertEqual(saved.status_code, status.HTTP_200_OK)
+        self.assertEqual(read.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            self._entries(),
+            [
+                ("lawyer", research.pk, "feedback"),
+                ("lawyer", research.pk, "view"),
+            ],
+        )
+
+    def test_rejected_feedback_is_not_logged(self) -> None:
+        research = self._research(status=LegalResearch.STATUS_RUNNING)
+        response = self.client.put(
+            reverse("api-research-feedback", args=[research.pk]),
+            {"rating": 1},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(self._entries(), [])
+
     def test_export_before_completion_is_not_logged(self) -> None:
         research = self._research(status=LegalResearch.STATUS_RUNNING)
         response = self.client.get(

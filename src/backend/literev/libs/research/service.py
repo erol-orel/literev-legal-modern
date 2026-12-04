@@ -1,4 +1,5 @@
-"""Research jobs as the REST API sees them: validate, create, read, delete.
+"""Research jobs as the REST API sees them: validate, create, list, read,
+delete and run again.
 
 A research belongs to its creator; every lookup here is scoped to the user,
 so another user's research is indistinguishable from a missing one.
@@ -16,15 +17,17 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 
+from dataclasses import dataclass
 from datetime import timedelta
-from functools import partial
+from functools import cache, partial
 from typing import Any, Iterable
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import connection, transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from literev.libs.sources import source_info
@@ -43,6 +46,11 @@ TITLE_FROM_QUESTION_CHARS = 120
 # Extra time, beyond the task's time limit, before an active job without
 # progress is considered dead.
 STALE_GRACE_S = 600
+# Longest list filter (``?q=``) applied; longer text is cut.
+LIST_FILTER_MAX_CHARS = 200
+# Research summaries per page of the list, by default and at most.
+LIST_PAGE_SIZE = 20
+LIST_MAX_PAGE_SIZE = 100
 
 NEVER_STARTED_ERROR = (
     "The research never started: no worker picked it up in time. Please run "
@@ -231,6 +239,7 @@ def expire_stale_research(queryset: QuerySet[LegalResearch]) -> int:
             status=LegalResearch.STATUS_FAILED,
             message="",
             error=error,
+            preview=None,
             updated_at=now,
         )
     if expired:
@@ -238,11 +247,137 @@ def expire_stale_research(queryset: QuerySet[LegalResearch]) -> int:
     return expired
 
 
-def user_research(user: User) -> QuerySet[LegalResearch]:
-    """The user's research, newest first, after expiring dead jobs."""
+# Letters a lawyer may type without their accent, with the accented forms
+# they stand for (French, German and Italian).
+# Apostrophes typed or pasted interchangeably: ASCII, right single quotation
+# mark (as in word processors) and modifier letter apostrophe.
+_APOSTROPHES = "'\u2019\u02bc"
+# Latin letters with diacritics: Latin-1 Supplement, Latin Extended-A and -B,
+# Latin Extended Additional.
+_LATIN_LETTERS = (range(0x00C0, 0x0250), range(0x1E00, 0x1F00))
+
+
+def _fold(char: str) -> str:
+    """``char`` in lower case without its diacritics (``Ř`` → ``r``)."""
+    return "".join(
+        part
+        for part in unicodedata.normalize("NFD", char.lower())
+        if not unicodedata.combining(part)
+    )
+
+
+@cache
+def _letter_forms() -> dict[str, str]:
+    """Each letter and the letters that fold to it (``r``: ``ŔŕŖŗŘř…``)."""
+    forms: dict[str, str] = {}
+    for block in _LATIN_LETTERS:
+        for code in block:
+            char = chr(code)
+            base = _fold(char)
+            if len(base) == 1 and base != char:
+                forms[base] = forms.get(base, "") + char
+    return forms
+
+
+def _char_pattern(char: str) -> str:
+    if char in _APOSTROPHES:
+        return f"[{_APOSTROPHES}]"
+    base = _fold(char)
+    if len(base) != 1 or not base.isalpha():
+        return re.escape(char)
+    # Upper-case forms too: case folding of accented letters depends on the
+    # database's locale.
+    variants = (base, base.upper(), char, char.lower(), char.upper())
+    letters = dict.fromkeys(
+        [v for v in variants if len(v) == 1]
+        + list(_letter_forms().get(base, ""))
+    )
+    return f"[{''.join(letters)}]"
+
+
+def accent_insensitive_pattern(text: str) -> str:
+    """A PostgreSQL regular expression matching ``text`` without accents.
+
+    ``detention`` matches « Détention », ``dvorak`` « Dvořák » and
+    ``l'indemnite`` « l\u2019indemnité »: every letter matches the letters that
+    share its base letter once diacritics are removed (Unicode
+    decomposition), and the apostrophes match each other. Meant for a
+    case-insensitive match (``__iregex``); whitespace runs match any
+    whitespace and other characters match themselves. Control characters
+    are ignored. Empty for a blank ``text``.
+    """
+    return r"\s+".join(
+        "".join(_char_pattern(char) for char in word)
+        for word in clean_text(text).split()
+    )
+
+
+def user_research(user: User, search: str = "") -> QuerySet[LegalResearch]:
+    """The user's research, newest first, after expiring dead jobs.
+
+    ``search`` keeps the research whose title or question contains it,
+    ignoring case and accents.
+    """
     queryset = LegalResearch.objects.filter(user=user)
     expire_stale_research(queryset)
+    pattern = accent_insensitive_pattern(search[:LIST_FILTER_MAX_CHARS])
+    if pattern:
+        queryset = queryset.filter(
+            Q(title__iregex=pattern) | Q(question__iregex=pattern)
+        )
     return queryset.order_by("-created_at", "-id")
+
+
+@dataclass(frozen=True)
+class ResearchPage:
+    """One page of the user's research list.
+
+    ``next_before`` is the ``before`` of the next page (``None`` on the
+    last); ``count`` counts every research the filter keeps; ``active`` the
+    user's pending and running research, whatever the filter.
+    """
+
+    rows: list[LegalResearch]
+    count: int
+    next_before: int | None
+    active: int
+
+
+def research_page(
+    user: User,
+    *,
+    search: str = "",
+    before: int | None = None,
+    size: int = LIST_PAGE_SIZE,
+) -> ResearchPage:
+    """A page of the user's research summaries, newest first.
+
+    Pages are cut by id (ids grow with creation): ``before`` keeps the
+    research older than that id, so a page never repeats or skips a row
+    when research is created or deleted meanwhile.
+    """
+    queryset = user_research(user, search).only(
+        "id", "question", "title", "status", "created_at", "parent_id"
+    )
+    window = queryset.order_by("-id")
+    if before is not None:
+        window = window.filter(id__lt=before)
+    rows = list(window[: size + 1])
+    more = len(rows) > size
+    rows = rows[:size]
+    return ResearchPage(
+        rows=rows,
+        count=queryset.count(),
+        next_before=rows[-1].pk if more else None,
+        active=active_research_count(user),
+    )
+
+
+def active_research_count(user: User) -> int:
+    """How many of the user's research are pending or running."""
+    return LegalResearch.objects.filter(
+        user=user, status__in=LegalResearch.ACTIVE_STATUSES
+    ).count()
 
 
 def get_user_research(user: User, research_id: int) -> LegalResearch | None:
@@ -351,6 +486,42 @@ def create_research(
     # row so a queueing failure is reported in the response.
     research.refresh_from_db()
     return research
+
+
+class ResearchStillRunning(Exception):
+    """A research cannot be run again while it is pending or running."""
+
+
+def rerun_research(user: User, research: LegalResearch) -> LegalResearch:
+    """Start a new research with the question and options of ``research``.
+
+    The new research keeps the original's sources, languages and parent (a
+    parent that was deleted, or is no longer completed, is dropped); the
+    original is left as it is.
+
+    Raises
+    ------
+    ResearchStillRunning
+        When ``research`` is still pending or running.
+    ResearchBusy
+        When a concurrency limit is reached (see :func:`create_research`).
+    """
+    if research.status in LegalResearch.ACTIVE_STATUSES:
+        raise ResearchStillRunning("This research is still running.")
+    options = research_options_payload(research)
+    parent = research.parent
+    if parent is not None and (
+        parent.user_id != user.pk
+        or parent.status != LegalResearch.STATUS_COMPLETED
+    ):
+        parent = None
+    return create_research(
+        user,
+        question=research.question,
+        sources=options["sources"],
+        languages=options["languages"],
+        parent=parent,
+    )
 
 
 def research_options_payload(research: LegalResearch) -> dict[str, Any]:

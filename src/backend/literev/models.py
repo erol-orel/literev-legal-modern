@@ -233,8 +233,10 @@ class LegalResearch(models.Model):
     A lawyer's question goes in; the Celery task ``run_legal_research`` plans
     the searches, reads the retrieved statutes and decisions and stores the
     resulting memo JSON in ``result``. ``stage`` / ``progress`` / ``message``
-    mirror the engine's progress callback so the frontend can poll them.
-    ``parent`` links a follow-up question to the research it builds on.
+    mirror the engine's progress callback so the frontend can poll them;
+    ``preview`` holds the engine's latest partial results while it runs and
+    is cleared once it ends. ``parent`` links a follow-up question to the
+    research it builds on.
     """
 
     STATUS_PENDING = "pending"
@@ -269,6 +271,7 @@ class LegalResearch(models.Model):
     message = models.CharField(max_length=500, blank=True, default="")
     error = models.TextField(blank=True, default="")
     options = models.JSONField(default=dict, blank=True)
+    preview = models.JSONField(null=True, blank=True)
     result = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -350,3 +353,47 @@ class ResearchAccessLog(models.Model):
             f"{self.username or 'system'} {self.action} {target} "
             f"at {self.created_at:%Y-%m-%d %H:%M:%S}"
         )
+
+
+class ResearchFeedback(models.Model):
+    """A lawyer's feedback on a research memo (docs/legal-research.md).
+
+    One row per research and user. ``rating`` is ``1`` (useful), ``-1`` (not
+    useful) or ``None``; ``not_relevant`` lists the ids (``S3``) of the
+    memo's decisions the lawyer flagged as not relevant to the question.
+    Exported by ``manage.py export_research_feedback`` to grow the research
+    gold set.
+    """
+
+    RATING_USEFUL = 1
+    RATING_NOT_USEFUL = -1
+    RATING_CHOICES = [
+        (RATING_USEFUL, "Useful"),
+        (RATING_NOT_USEFUL, "Not useful"),
+    ]
+
+    research = models.ForeignKey(
+        LegalResearch, on_delete=models.CASCADE, related_name="feedback"
+    )
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="research_feedback"
+    )
+    rating = models.SmallIntegerField(
+        choices=RATING_CHOICES, null=True, blank=True
+    )
+    comment = models.TextField(blank=True, default="")
+    not_relevant = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["research", "user"],
+                name="literev_research_feedback_unique",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"ResearchFeedback {self.pk} on research {self.research_id}"

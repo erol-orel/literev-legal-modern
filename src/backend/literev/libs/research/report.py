@@ -109,6 +109,17 @@ LABELS: dict[str, dict[str, str]] = {
         "quotes_verified": "Citations retrouvées dans les décisions",
         "unsupported": "Affirmations sans source",
         "warnings": "Avertissements",
+        "assessment": "Appréciation de l'assistant",
+        "stance_favourable": "favorable",
+        "stance_adverse": "défavorable",
+        "stance_mixed": "mitigée",
+        "stance_neutral": "neutre",
+        "relevance_high": "pertinence élevée",
+        "relevance_medium": "pertinence moyenne",
+        "relevance_low": "pertinence faible",
+        "issue_numbers": "questions",
+        "leading": "arrêt de principe",
+        "former_law": "ancien droit",
         "disclaimer": (
             "Document de travail généré automatiquement à partir des sources "
             "citées ; à vérifier avant tout usage professionnel."
@@ -180,6 +191,17 @@ LABELS: dict[str, dict[str, str]] = {
         "quotes_verified": "In den Entscheiden gefundene Zitate",
         "unsupported": "Aussagen ohne Quelle",
         "warnings": "Hinweise",
+        "assessment": "Einschätzung des Assistenten",
+        "stance_favourable": "günstig",
+        "stance_adverse": "ungünstig",
+        "stance_mixed": "gemischt",
+        "stance_neutral": "neutral",
+        "relevance_high": "hohe Bedeutung",
+        "relevance_medium": "mittlere Bedeutung",
+        "relevance_low": "geringe Bedeutung",
+        "issue_numbers": "Rechtsfragen",
+        "leading": "Leitentscheid",
+        "former_law": "altes Recht",
         "disclaimer": (
             "Automatisch aus den zitierten Quellen erstelltes "
             "Arbeitsdokument; vor jeder beruflichen Verwendung zu prüfen."
@@ -251,6 +273,17 @@ LABELS: dict[str, dict[str, str]] = {
         "quotes_verified": "Citazioni ritrovate nelle decisioni",
         "unsupported": "Affermazioni senza fonte",
         "warnings": "Avvertenze",
+        "assessment": "Valutazione dell'assistente",
+        "stance_favourable": "favorevole",
+        "stance_adverse": "sfavorevole",
+        "stance_mixed": "mista",
+        "stance_neutral": "neutra",
+        "relevance_high": "pertinenza elevata",
+        "relevance_medium": "pertinenza media",
+        "relevance_low": "pertinenza bassa",
+        "issue_numbers": "questioni",
+        "leading": "decisione di principio",
+        "former_law": "diritto previgente",
         "disclaimer": (
             "Documento di lavoro generato automaticamente dalle fonti "
             "citate; da verificare prima di ogni uso professionale."
@@ -618,8 +651,9 @@ def _render_issues(
         return
     _add_heading(document, labels["issues"], 1, ctx.color)
     for index, issue in enumerate(issues, start=1):
-        question = as_text(issue.get("question")) or f"{index}."
-        _add_heading(document, question, 2, ctx.color)
+        # Numbered like on screen: decisions refer to the issues by number.
+        question = as_text(issue.get("question"))
+        _add_heading(document, f"{index}. {question}".strip(), 2, ctx.color)
         _add_markdown(document, issue.get("analysis"), ctx.cite)
         _add_labelled(
             document,
@@ -674,6 +708,41 @@ def _render_legal_bases(
             document.add_paragraph(url)
 
 
+def assessment_line(
+    decision: dict[str, Any],
+    labels: dict[str, str],
+    issue_numbers: dict[str, int],
+) -> str:
+    """The reader's assessment of a decision in one line, or ``""``.
+
+    ``défavorable · pertinence élevée · questions 1, 3 · arrêt de principe ·
+    ancien droit``: only the parts the memo records (older memos have none).
+    """
+    parts: list[str] = []
+    for field, prefix in (
+        ("stance", "stance"),
+        ("relevance_level", "relevance"),
+    ):
+        label = labels.get(f"{prefix}_{as_text(decision.get(field)).lower()}")
+        if label:
+            parts.append(label)
+    numbers = sorted(
+        {
+            issue_numbers[issue]
+            for issue in _strings(decision.get("issues"))
+            if issue in issue_numbers
+        }
+    )
+    if numbers:
+        parts.append(
+            f"{labels['issue_numbers']} {', '.join(map(str, numbers))}"
+        )
+    for flag in ("leading", "former_law"):
+        if decision.get(flag) is True:
+            parts.append(labels[flag])
+    return " · ".join(parts)
+
+
 def _render_decision(
     document: Any,
     decision: dict[str, Any],
@@ -696,6 +765,13 @@ def _render_decision(
         " — ".join(part for part in (citation, where) if part) or "—",
         3,
         ctx.color,
+    )
+    _add_labelled(
+        document,
+        labels["assessment"],
+        assessment_line(decision, labels, ctx.issue_numbers),
+        labels,
+        ctx.cite,
     )
     _add_labelled(
         document,
@@ -966,6 +1042,12 @@ class _Context:
         self.ids = citation_labels(memo)
         self.cite = _citation_resolver(memo)
         self.color = color
+        # Issue id (``I2``) → its number in the memo, as headed above.
+        self.issue_numbers = {
+            as_text(issue.get("id")): index
+            for index, issue in enumerate(_dicts(memo.get("issues")), start=1)
+            if as_text(issue.get("id"))
+        }
 
 
 def build_research_docx(

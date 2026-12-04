@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import type { ResearchMemo } from "@/api/research";
+import { memoLabels, type MemoLabels } from "@/lib/research-labels";
 import { buildCitationIndex, type CitationTarget } from "@/lib/research-memo";
 import { scrollToElement } from "@/lib/scroll";
 
@@ -25,8 +26,31 @@ export function citationElementId(id: string): string {
   return `memo-ref-${id}`;
 }
 
+const quietlyFocused = new WeakSet<HTMLElement>();
+
+/**
+ * Give `element` focus back without what its focus handler does on arrival
+ * (a citation marker opening its preview card): returning to the text is
+ * not a request to read the preview again.
+ */
+export function focusQuietly(element: HTMLElement): void {
+  quietlyFocused.add(element);
+  try {
+    element.focus({ preventScroll: true });
+  } finally {
+    quietlyFocused.delete(element);
+  }
+}
+
+/** Whether `element` is receiving focus from {@link focusQuietly}. */
+export function isQuietFocus(element: HTMLElement): boolean {
+  return quietlyFocused.has(element);
+}
+
 interface MemoCitations {
   index: Map<string, CitationTarget>;
+  /** Labels in the memo's language (for the citation previews). */
+  labels: MemoLabels;
   highlightedId: string | null;
   /** Jump to the cited item; `origin` is where to come back to. */
   focusCitation: (id: string, origin?: HTMLElement | null) => void;
@@ -34,6 +58,7 @@ interface MemoCitations {
 
 const EMPTY: MemoCitations = {
   index: new Map(),
+  labels: memoLabels(null),
   highlightedId: null,
   focusCitation: () => undefined,
 };
@@ -95,15 +120,20 @@ export function MemoCitationsProvider({
   const goBack = () => {
     if (returnTo?.isConnected) {
       scrollToElement(returnTo, "center");
-      returnTo.focus({ preventScroll: true });
+      focusQuietly(returnTo);
     }
     setReturnTo(null);
     window.clearTimeout(returnTimer.current);
   };
 
   const value = useMemo(
-    () => ({ index, highlightedId, focusCitation }),
-    [index, highlightedId, focusCitation],
+    () => ({
+      index,
+      labels: memoLabels(memo.language),
+      highlightedId,
+      focusCitation,
+    }),
+    [index, memo.language, highlightedId, focusCitation],
   );
 
   return (
