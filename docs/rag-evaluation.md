@@ -158,22 +158,25 @@ phrases (a lexical definition, which favours a stricter lexical match). On the
 local sample (7 of G1's 11 gold decisions indexed), decisions read out of 12,
 with the forum searches:
 
-| Plan (relevant decisions)  | Keyword queries | + `minimum_should_match` 75 % | + 75 % and HyDE (removed) |
-| -------------------------- | --------------- | ----------------------------- | ------------------------- |
-| G1 fr/GE (11 gold)         | 2, MRR 0.13     | 4, MRR 0.19                   | 3, MRR 0.17               |
-| R1 de/BE (59 silver)       | 6, MRR 0.06     | 8, MRR 0.10                   | 7, MRR 0.10               |
-| R2 it/TI (57 silver)       | 5, MRR 0.12     | 8, MRR 0.13                   | 5, MRR 0.11               |
-| R3 fr/VD (123 silver)      | 3, MRR 0.02     | 6, MRR 0.05                   | 4, MRR 0.04               |
+| Plan (relevant decisions) | Keyword queries | + `minimum_should_match` 75 % (shipped) | + 75 % and HyDE (removed) |
+| ------------------------- | --------------- | --------------------------------------- | ------------------------- |
+| G1 fr/GE (11 gold)        | 2, MRR 0.13     | 4, MRR 0.19                             | 3, MRR 0.17               |
+| R1 de/BE (59 silver)      | 6, MRR 0.06     | 8, MRR 0.10                             | 7, MRR 0.10               |
+| R2 it/TI (57 silver)      | 5, MRR 0.12     | 8, MRR 0.13                             | 5, MRR 0.11               |
+| R3 fr/VD (123 silver)     | 3, MRR 0.02     | 6, MRR 0.05                             | 4, MRR 0.04               |
 
 `minimum_should_match` 75 % on the Swiss keyword searches (rule, adverse,
 forum) reads more relevant decisions on all four plans; 60 % was equal or
 worse, and no search returned nothing. The ECHR queries were not measured and
 match on any term. None of the four plans has a query over 12 words, so there
-is no length cut-off. It does not lift every relevant decision: in G1, ATF 143 IV 339 falls
-from 67th to 89th among the federal decisions while ATF 137 IV 352 and ATF 146
-IV 332 rise into the reading set. A phrase signal (the leading article pair, or
+is no length cut-off. It does not lift every relevant decision: in G1, ATF 143
+IV 339 falls from 67th to 89th among the federal decisions while ATF 137 IV 352
+and ATF 146 IV 332 rise into the reading set. A phrase signal (the leading article pair, or
 word bigrams, as a boosted `should` clause) never helped. All 66 keyword
-searches instead of the 60 kept by the cap changed nothing.
+searches instead of the 60 kept by the cap changed nothing. Scoring the forum
+reserve on a decision's best hit, and reading the judgment an ATF was published
+from, left these reading sets as they were: the forum's decisions were already
+read, and no local ATF carries `dockets` yet (a re-import fills them).
 
 **HyDE was tried and removed.** The planner wrote, per issue, two or three
 sentences in the style of a considérant, in two languages, searched as plain
