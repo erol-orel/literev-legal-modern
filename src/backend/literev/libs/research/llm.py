@@ -13,7 +13,8 @@ Both share one retry policy (:func:`call_with_retries`): HTTP 408, 409, 429
 and 5xx replies, timeouts and connection errors are retried with exponential
 backoff (honouring ``retry-after-ms`` and ``Retry-After``), within an overall
 deadline per call (``RESEARCH_LLM_DEADLINE_S``); each request gets a timeout
-sized to the requested output length (at most ``RESEARCH_LLM_TIMEOUT_S``).
+sized to the requested output length (at most ``RESEARCH_LLM_TIMEOUT_S``)
+plus the time to read its prompt.
 Failures raise :class:`LLMServiceError` with a fixed, readable message; error
 details go to the log only, and only as status codes, error codes, request ids
 and sizes: never prompts, replies or the provider's error messages, which may
@@ -50,9 +51,13 @@ MAX_RETRIES = 4
 BACKOFF_BASE_S = 2.0
 MAX_BACKOFF_S = 30.0
 # Request timeout = MIN_REQUEST_TIMEOUT_S + requested tokens / the slowest
-# generation speed we budget for, capped by RESEARCH_LLM_TIMEOUT_S.
+# generation speed we budget for, capped by RESEARCH_LLM_TIMEOUT_S, plus the
+# prompt's tokens / the slowest prompt reading speed (a full Hactar context
+# of 128k tokens takes minutes to read), all within the call's deadline.
 MIN_REQUEST_TIMEOUT_S = 30.0
 SLOWEST_TOKENS_PER_S = 40.0
+SLOWEST_PROMPT_TOKENS_PER_S = 500.0
+PROMPT_CHARS_PER_TOKEN = 3.0
 EXPECTED_TOKENS = 4000
 RETRYABLE_STATUSES = frozenset({408, 409, 429})
 # Ollama's default context window (2k to 4k tokens) is far too small for
@@ -244,14 +249,25 @@ def backoff_delay(attempt: int, retry_after: float | None) -> float:
 
 
 def request_timeout(
-    limits: LLMLimits, max_tokens: int | None, remaining: float
+    limits: LLMLimits,
+    max_tokens: int | None,
+    remaining: float,
+    prompt_chars: int = 0,
 ) -> float:
-    """Timeout of one request: sized to the output, within the deadline."""
-    budget = (
+    """Timeout of one request: sized to the prompt and the output.
+
+    The output's share is capped by ``limits.request_timeout_s``; reading
+    the prompt adds its own time; the call's remaining deadline caps both.
+    """
+    output = min(
+        limits.request_timeout_s,
         MIN_REQUEST_TIMEOUT_S
-        + (max_tokens or EXPECTED_TOKENS) / SLOWEST_TOKENS_PER_S
+        + (max_tokens or EXPECTED_TOKENS) / SLOWEST_TOKENS_PER_S,
     )
-    return max(1.0, min(limits.request_timeout_s, budget, remaining))
+    prompt = (
+        prompt_chars / PROMPT_CHARS_PER_TOKEN / SLOWEST_PROMPT_TOKENS_PER_S
+    )
+    return max(1.0, min(output + prompt, remaining))
 
 
 def call_with_retries(
@@ -260,10 +276,14 @@ def call_with_retries(
     limits: LLMLimits,
     max_tokens: int | None,
     backend: str,
+    prompt_chars: int = 0,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> T:
     """Call ``send(timeout)`` until it succeeds, retrying transient errors.
+
+    Each timeout is sized by :func:`request_timeout` to the prompt's
+    ``prompt_chars`` and ``max_tokens``.
 
     Raises
     ------
@@ -277,7 +297,9 @@ def call_with_retries(
         if remaining <= 0:
             raise LLMServiceError(TIMEOUT_ERROR)
         try:
-            return send(request_timeout(limits, max_tokens, remaining))
+            return send(
+                request_timeout(limits, max_tokens, remaining, prompt_chars)
+            )
         except TransientLLMError as exc:
             logger.warning(
                 "%s call failed (attempt %d/%d): %s",
@@ -409,6 +431,7 @@ class OpenAIResearchLLM:
             limits=self.limits,
             max_tokens=tokens,
             backend="OpenAI",
+            prompt_chars=len(system) + len(user),
             sleep=self._sleep,
             clock=self._clock,
         )
@@ -634,6 +657,7 @@ class HactarResearchLLM:
             limits=self.limits,
             max_tokens=tokens,
             backend="Hactar",
+            prompt_chars=len(system) + len(user),
             sleep=self._sleep,
             clock=self._clock,
         )

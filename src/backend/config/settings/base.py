@@ -201,6 +201,12 @@ RESEARCH_HACTAR_MODEL = (
 # Context window of that Hactar model, in tokens; each request asks for just
 # enough of it (prompt + output) and fails clearly when even this is too small.
 RESEARCH_HACTAR_MAX_CONTEXT = _env_int("RESEARCH_HACTAR_MAX_CONTEXT", 131072)
+# Context the research engine may fill on the OpenAI route, in tokens: the
+# writing brief is trimmed to fit it with the memo. gpt-4.1-mini reads about
+# 1M tokens, but 128,000 keeps every detail of a full brief (28 statutes, 14
+# decisions: 25,000-40,000 tokens) while capping one writing call at about
+# $0.05 of input. Raise it only for a model that needs and allows more.
+RESEARCH_LLM_MAX_CONTEXT = _env_int("RESEARCH_LLM_MAX_CONTEXT", 128000)
 # One LLM call: the longest single request, and the overall budget of the
 # call including retries and backoff (both in seconds).
 RESEARCH_LLM_TIMEOUT_S = _env_int("RESEARCH_LLM_TIMEOUT_S", 240)

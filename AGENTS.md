@@ -177,7 +177,8 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna, cluster label/summary prompts
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
-  lr-legal/                Legal text splitting, minor/major extraction, legal references and Fedlex links
+  lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), minor/major
+                           extraction, legal references and Fedlex links
   lr-research/             Legal research engine (framework-free, testable with fake ports)
   lr-fedlex/               Fedlex act catalogue, SPARQL client, parser, citation parser, statute store
   lr-echr/                 HUDOC (ECtHR) client, text extraction, citations, mapping
@@ -343,7 +344,7 @@ All models live in
   list with `?q=` / create, `<id>/` detail/delete, `<id>/rerun/`,
   `<id>/feedback/`, `<id>/report.docx/`), plus
   `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
-  the links of its text),
+  the sections and links of its text),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
   decisions citing it, paginated),
   `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings
@@ -455,8 +456,8 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `HYBRID_TOP_K_PER_SECTION` / `HYBRID_SEARCH_SIZE`                             | ES section retrieval tuning (defaults 8 / 40)                                             |
 | `RESPONSE_CACHE_ENABLED` / `RESPONSE_CACHE_TTL`                               | Opt-in per-user document response cache (TTL default 300 s)                               |
 | `RESEARCH_LLM_MODEL` / `RESEARCH_HACTAR_MODEL`                                | Research-assistant chat model (default `CHAT_MODEL`) / Hactar model when `USE_HACTAR_LLM` |
-| `RESEARCH_HACTAR_MAX_CONTEXT`                                                 | Hactar model context window in tokens (default 131072)                                    |
-| `RESEARCH_LLM_TIMEOUT_S` / `RESEARCH_LLM_DEADLINE_S`                          | Longest single LLM request / budget of one call incl. retries (defaults 240 / 420)        |
+| `RESEARCH_HACTAR_MAX_CONTEXT` / `RESEARCH_LLM_MAX_CONTEXT`                    | Context in tokens the writing brief fits, Hactar / OpenAI (defaults 131072 / 128000)      |
+| `RESEARCH_LLM_TIMEOUT_S` / `RESEARCH_LLM_DEADLINE_S`                          | Wait for one output, plus prompt reading / budget of one call incl. retries (240 / 420)   |
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on output tokens per call (default 16384)                                             |
 | `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES`                                        | Model-name prefixes that reject `temperature` (default `o1,o3,o4,gpt-5`)                  |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 4)                   |

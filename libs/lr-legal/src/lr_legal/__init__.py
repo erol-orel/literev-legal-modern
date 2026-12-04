@@ -48,6 +48,7 @@ from .legal_refs import (
     resolve_norm_token,
     rsge_url,
 )
+from .structure import DecisionParts, split_decision
 
 __all__ = [
     "APPEAL_NOUNS",
@@ -59,6 +60,7 @@ __all__ = [
     "Citation",
     "CitationSpan",
     "Classification",
+    "DecisionParts",
     "NormRef",
     "Treatment",
     "appeal_ruling",
@@ -86,6 +88,7 @@ __all__ = [
     "resolve_norm_token",
     "rsge_url",
     "search_phrase",
+    "split_decision",
     "split_sentences_fr_legal",
     "treatment_cues",
     "treatment_passage",

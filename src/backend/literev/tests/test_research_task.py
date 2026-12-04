@@ -61,6 +61,7 @@ class FakeResearchOptions:
     per_level_min: int = 2
     max_workers: int = 4
     parent_context: str = ""
+    context_tokens: int = 32768
 
 
 @dataclass
@@ -145,6 +146,7 @@ class ResearchTaskTests(TestCase):
         self.research.refresh_from_db()
         return engine
 
+    @override_settings(USE_HACTAR_LLM=False, RESEARCH_LLM_MAX_CONTEXT=128000)
     def test_success_stores_the_memo_and_title(self) -> None:
         def behaviour(on_progress: Callable[[str, int, str], None]) -> dict:
             on_progress("planning", 5, "Analyse de la question…")
@@ -173,6 +175,7 @@ class ResearchTaskTests(TestCase):
         self.assertEqual(options.languages, ("fr", "de", "it"))
         self.assertEqual(options.include_international, HAS_INTERNATIONAL)
         self.assertEqual(options.parent_context, "")
+        self.assertEqual(options.context_tokens, 128000)
 
     def test_progress_is_persisted_while_running(self) -> None:
         seen: list[tuple[str, str, int, str]] = []
@@ -501,7 +504,12 @@ class EngineOptionsTests(TestCase):
         defaults.update(fields)
         return LegalResearch.objects.create(**defaults)
 
-    @override_settings(RESEARCH_MAX_DECISIONS=9, RESEARCH_MAX_WORKERS=3)
+    @override_settings(
+        RESEARCH_MAX_DECISIONS=9,
+        RESEARCH_MAX_WORKERS=3,
+        USE_HACTAR_LLM=False,
+        RESEARCH_LLM_MAX_CONTEXT=128000,
+    )
     def test_defaults(self) -> None:
         options = runner.engine_options(self._research())
         self.assertEqual(
@@ -513,8 +521,23 @@ class EngineOptionsTests(TestCase):
                 "max_decisions": 9,
                 "max_workers": 3,
                 "parent_context": "",
+                "context_tokens": 128000,
             },
         )
+
+    @override_settings(
+        USE_HACTAR_LLM=True,
+        RESEARCH_HACTAR_MAX_CONTEXT=65536,
+        RESEARCH_LLM_MAX_CONTEXT=128000,
+    )
+    def test_hactar_route_uses_the_hactar_context(self) -> None:
+        options = runner.engine_options(self._research())
+        self.assertEqual(options["context_tokens"], 65536)
+
+    @override_settings(USE_HACTAR_LLM=False, RESEARCH_LLM_MAX_CONTEXT=1000000)
+    def test_openai_route_uses_the_configured_context(self) -> None:
+        options = runner.engine_options(self._research())
+        self.assertEqual(options["context_tokens"], 1000000)
 
     def test_selected_sources_and_languages(self) -> None:
         options = runner.engine_options(
@@ -834,6 +857,7 @@ def test_engine_options_match_the_real_research_options() -> None:
         "max_decisions",
         "max_workers",
         "parent_context",
+        "context_tokens",
     ):
         assert name in parameters
     ports = inspect.signature(lr_research.ResearchPorts).parameters

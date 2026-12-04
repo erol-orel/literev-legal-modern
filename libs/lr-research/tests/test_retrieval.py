@@ -410,16 +410,24 @@ def test_the_judgment_is_read_within_the_atfs_budget(
     assert read_budget(candidate) == LEADING_READ_CHARS - TWIN_READ_CHARS
 
     # A judgment too long for its share: the passage, then the facts (from
-    # their heading) and the end of the judgment, where the costs are.
+    # their heading) and the operative part, where the costs are.
     monkeypatch.setattr("lr_research.reading.TWIN_READ_CHARS", 700)
     excerpts = twin_excerpts(candidate, DOCKET_TEXT, ATF_TEXT)
     assert [label for label, _ in excerpts] == [
         "6B_478/2016, 1",
         "6B_478/2016, facts",
-        "6B_478/2016, end of the judgment (operative part)",
+        "6B_478/2016, operative part",
     ]
     assert excerpts[1][1].startswith("Faits :\nA.")
+    assert excerpts[2][1].startswith("Par ces motifs, le Tribunal fédéral")
     assert excerpts[2][1].endswith("devant le Tribunal fédéral.")
+    assert sum(len(text) for _, text in excerpts) <= 700
+
+    # Without an operative heading, the judgment's last characters.
+    inline = DOCKET_TEXT.replace("Par ces motifs, le Tribunal fédéral", "Le")
+    excerpts = twin_excerpts(candidate, inline, ATF_TEXT)
+    assert excerpts[-1][0] == "6B_478/2016, end of the judgment"
+    assert excerpts[-1][1].endswith("devant le Tribunal fédéral.")
     assert sum(len(text) for _, text in excerpts) <= 700
 
 

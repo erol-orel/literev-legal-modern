@@ -66,7 +66,7 @@ libs/
     tests/                package-local unit tests
   lr-legal/
     pyproject.toml        standalone library metadata
-    src/lr_legal/         French legal sentence splitting and extraction
+    src/lr_legal/         legal sentence splitting and extraction, decision structure (facts/reasoning/operative)
     tests/                package-local unit tests
   lr-research/
     pyproject.toml        standalone library metadata

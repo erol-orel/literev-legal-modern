@@ -37,6 +37,7 @@ Four properties matter for the engine:
 from __future__ import annotations
 
 import dataclasses
+import functools
 import html
 import logging
 import re
@@ -53,6 +54,7 @@ from literev.libs.research.decision_links import decision_links, hit_source
 from literev.libs.research.es_client import elasticsearch_client
 from literev.libs.sources import SOURCES, SourceInfo, source_info
 from lr_contracts.research import CaseLawHit, CourtLevel
+from lr_legal.structure import split_decision
 
 logger = logging.getLogger(__name__)
 
@@ -574,6 +576,34 @@ def _document_text(document: dict[str, Any]) -> str:
     return html.unescape(strip_tags(markup)).strip() if markup else ""
 
 
+# split_decision takes up to ~0.3 s on the longest decisions (1.7M
+# characters); a decision viewed again is not split again.
+_split_cached = functools.lru_cache(maxsize=16)(split_decision)
+
+
+def decision_sections(text: str | None) -> dict[str, list[int]] | None:
+    """Return the ``sections`` of the decision object.
+
+    Parameters
+    ----------
+    text : str or None
+        The decision's full text, as served in ``text``.
+
+    Returns
+    -------
+    dict[str, list[int]] or None
+        ``{"facts": [start, end], "reasoning": [...], "operative": [...]}``
+        with only the parts :func:`lr_legal.split_decision` found, or
+        ``None`` when there is no text or no part is found. The offsets
+        are code points, as every offset of the decision object
+        (docs/legal-research.md, "Offsets").
+    """
+    if not text:
+        return None
+    parts = _split_cached(text)
+    return parts.as_dict() if parts is not None else None
+
+
 def fetch_decision(
     source: str, record_key: str, client: Any | None = None
 ) -> dict[str, Any] | None:
@@ -581,8 +611,9 @@ def fetch_decision(
 
     Only registered sources are looked up. The shape is the "Decision
     object" of docs/legal-research.md: display metadata, the attribution
-    (``credit``, ``ocr``, ``unofficial_translation``), the full ``text`` and
-    the ``links`` of its citations (``decision_links``).
+    (``credit``, ``ocr``, ``unofficial_translation``), the full ``text``,
+    its ``sections`` (:func:`decision_sections`) and the ``links`` of its
+    citations (``decision_links``).
 
     Raises
     ------
@@ -601,6 +632,7 @@ def fetch_decision(
         **decision_metadata(source, document, key),
         **decision_attribution(document),
         "text": text,
+        "sections": decision_sections(text),
         "links": decision_links(
             text, source=source, record_key=key, client=es
         ),

@@ -139,7 +139,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian. |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate.                                                                                             |
 | `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court, and up to 2 of the forum's courts. |
-| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the matched passages and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                  |
+| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
 
@@ -176,7 +176,9 @@ ATF is only the published extract: the full judgment also holds the facts, the
 considérants not published and the operative part, with amounts the extract
 leaves out. When a search returned the judgment too (`Candidate.twin`), the
 reader reads it with the ATF, within the ATF's budget (`TWIN_READ_CHARS` of
-it): the judgment's search passages not in the ATF, its facts and its end.
+it): the judgment's search passages not in the ATF, its facts and its
+operative part (up to half of what is left, read as in the excerpts below), or
+its last characters when `split_decision` finds no operative part.
 Quotes, amounts and bases are accepted from either version, and the verifier
 checks the memo against both texts. A quote found in the ATF is pinpointed in
 it (`consid. 3.1`); one found only in the judgment carries its docket
@@ -202,6 +204,90 @@ The engine must never invent a source: anything the LLM cites that was not
 retrieved is dropped and reported in `verification.warnings`. When the corpus
 has nothing relevant for an issue, the memo says so instead of answering from
 the model's memory.
+
+### Reading excerpts
+
+The model reads at most 12,000 characters of a decision (24,000 for a leading
+decision). `lr_legal.split_decision` first locates the decision's facts,
+reasoning and operative part from their headings (« En fait », « Erwägungen »,
+« Par ces motifs », « Demnach erkennt », « Per questi motivi », « THE LAW »,
+and the phrasings of individual courts); it returns `None` rather than guess.
+A heading listed in a table of contents (a title such as « TABLE DES
+MATIÈRES », entries ending with page numbers, or HUDOC's outline of headings
+before a judgment) is skipped for its occurrence in the text; a « Par ces
+motifs » sentence of the reasoning (« Pour ces motifs, on ne saurait… »), a
+lower court's dispositif quoted after « a statué comme suit » and a judge's
+« For these reasons, I voted… » in a separate opinion are not operative
+parts. `lr_research.reading.build_excerpts` then chooses, in this order:
+
+| Structure found                    | Excerpts, in order                                                                                                                                                                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| decision fits the budget           | `Full text`                                                                                                                                                                                                                   |
+| operative part or reasoning found  | `Operative part` (up to 40% of the budget: a longer one is read from its first half of that, to a line end, and the lines where the query terms are densest, else its end), the search passages not already in it, `Reasoning` windows where the query terms are densest (numbered windows of the text before the operative part when the reasoning has no heading), `End of the decision` (its last 1,500 characters, when no operative part was found: the ruling may stand inline at the end of the reasoning), `Facts (beginning)` (its first 1,500 characters) |
+| nothing found (`split_decision` is `None`) | the search passages, windows of the whole text where the query terms are densest, and the last 1,500 characters labelled `End of the decision` (it may hold signatures or appendices rather than the operative part)  |
+
+The excerpts are labelled `[label]` in the reading prompt; passages are
+numbered.
+
+Measured with real ES highlights for three benchmark-style queries per
+language (indemnity for unjustified detention), every excerpt attributed to
+the part of the decision it comes from. "Sample" is the 30 hand-checked
+decisions of the processing audit (federal, ATF, cantonal; fr/de/it), whose
+reference operative part runs to the appeal instructions. "Held-out" is the
+evaluation keys set aside while the splitter was built (53 decisions), keeping
+the 47 in French, German or Italian where the splitter finds the reasoning; 41
+of them have an operative part, which is what the operative columns score. Its
+reference spans are the splitter's own spans, checked by eye (its first pass
+got 5 of their 159 parts wrong; those were then fixed, so the set is no longer
+strictly held out). Indemnity lines are the operative part's mentions of art.
+429, indemnité, Entschädigung, Genugtuung, indennità, riparazione, tort moral.
+
+| Set      | Excerpts                               | Header | Facts | Reasoning | Operative | Trailer | Operative part ≥80% read | Indemnity lines of the operative part read | End excerpt without operative text |
+| -------- | -------------------------------------- | ------ | ----- | --------- | --------- | ------- | ------------------------ | ------------------------------------------ | ---------------------------------- |
+| sample   | before (passages, windows, blind tail) | 6%     | 20%   | 59%       | 10%       | 5%      | 13/26                    | 58% (all of them in 7/17)                  | 6                                  |
+| sample   | structured                             | 2%     | 17%   | 67%       | 13%       | 1%      | 19/26                    | 96% (15/17)                                | 0                                  |
+| held-out | before                                 | 4%     | 23%   | 57%       | 10%       | 7%      | 22/41                    | 70% (15/29)                                | 11                                 |
+| held-out | structured                             | 1%     | 16%   | 66%       | 16%       | 1%      | 35/41                    | 99% (27/29)                                | 0                                  |
+
+Long operative parts (Geneva police court, Zurich, Ticino criminal court)
+were first cut at 3,000 characters (88% and 91% of the indemnity lines).
+Reading 40% of the budget from their beginning only reads 92% and 95%;
+its first half and the lines where the query terms are densest read 96% and
+99%. The lines still missed in the sample (two Geneva police court
+judgments) follow the signature: the appeal instructions and the fee table of
+the defence counsel, which `split_decision` leaves out of the operative part.
+When no operative part is found, the decision's last characters are read
+again. Of the 98 such decisions of the import (more than 12,000 characters,
+not ATF) under the splitter's first version, whose ending only 21 then read,
+74 now have their last characters read; 23 of the other 24 now have an
+operative part, read as such (inline Commission rulings, « FOR THOSE
+REASONS »), and the last one ends with PDF metadata. Of the 74 decisions
+without an operative part under the current splitter, 73 have the end of
+their reasoning read.
+
+### Model context
+
+The writing brief (`ResearchOptions.context_tokens`) is sized from the model
+that writes the memo: `RESEARCH_HACTAR_MAX_CONTEXT` (default 131,072) when
+`USE_HACTAR_LLM` is on, else `RESEARCH_LLM_MAX_CONTEXT` (default 128,000 for
+`gpt-4.1-mini`). The writing stage keeps a third of the context (at most
+10,000 tokens) for the answer and fits the brief in the rest, dropping detail
+level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
+128,000 tokens a brief of 28 statutes and 14 decisions keeps every detail
+(level 0). A reading call needs at most about 14,000 tokens (24,000
+characters of excerpts and up to about 9,000 of instructions, question,
+issues and database summary, at three characters a token, plus 2,500 tokens
+of answer), so its budget is fixed and fits any supported model.
+
+Each request's timeout is sized to its prompt and its output: 30 s plus the
+requested output tokens at 40 tokens a second, capped by
+`RESEARCH_LLM_TIMEOUT_S`, plus the prompt's tokens at 500 a second, all within
+the call's `RESEARCH_LLM_DEADLINE_S`. A writing brief that fills Hactar's
+131,072-token context gets about four minutes to be read on top of the time to
+write. Hactar's latency and memory use at that context size are unmeasured:
+the 500 tokens a second is an assumption, and a smaller
+`RESEARCH_HACTAR_MAX_CONTEXT` keeps the brief (and the GPU memory Ollama
+reserves for `num_ctx`) smaller until they are measured.
 
 ### Partial results (`on_snapshot`)
 
@@ -429,6 +515,11 @@ Decision object:
   "ocr": false,
   "unofficial_translation": false,
   "text": "full text",
+  "sections": {
+    "facts": [640, 3790],
+    "reasoning": [3790, 13267],
+    "operative": [13267, 13749]
+  },
   "links": [
     {
       "start": 812,
@@ -466,7 +557,11 @@ outside the Basic Multilingual Plane. A decision with an empty `text` has no
 `sections`, when the decision's structure is known, gives the `[start, end)`
 range of its parts in `text`: `{"facts": [s, e], "reasoning": [s, e],
 "operative": [s, e]}`, each part optional; `null` when none is known. The viewer
-turns them into jump links.
+turns them into jump links. The parts are those `lr_legal.split_decision`
+finds from their headings (none in a published extract or an OCR text without
+them); each starts at its heading, and the text before the first part (court,
+parties) and after the operative part (signatures, appeal instructions,
+appendices) belongs to none.
 
 `links` are the references in `text` the viewer makes clickable, sorted and
 never overlapping, with `start` and `end` offsets as above. A `decision` link is

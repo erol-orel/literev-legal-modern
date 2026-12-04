@@ -401,6 +401,33 @@ add a daily cron line running `manage.py purge_research` (or
     needs query and document embedding told apart in `chroma_utils` /
     `es_section_retrieval`; not done since no deployed source uses Hactar
     embeddings (`FEDERAL_EMBED_ENGINE` defaults to OpenAI).
+32. **Project RAG still splits decisions the old way.**
+    `lr_legal.split_decision` (used by the research reading stage and the
+    decision API's `sections`) finds the reasoning of most federal, cantonal and
+    ECtHR decisions in fr/de/it/en; project RAG still uses
+    `lr_query.parsing.extract_after_endroit` (French « en droit » only) and the
+    Geneva-only headings of `management/commands/utils/split_document.py`, which
+    feed the stored section collections (`lr_rag` `prepare_chunks`, via
+    `rag_pdf.py` and `nlp.py`). Switching means rebuilding those collections.
+33. **`RESEARCH_LLM_MAX_CONTEXT` must match the model**: the 128,000 default
+    suits `gpt-4.1-mini`; a smaller `RESEARCH_LLM_MODEL` needs a smaller value,
+    or writing calls fail on context length.
+34. **What `split_decision` still gets wrong.** A cantonal judgment quoted in an
+    ECtHR judgment's facts starts the reasoning at its own « En droit » or "The
+    law" (Perinçek, 001-158216 and 001-158235). The appeal instructions and the
+    defence counsel's fee table that follow the signature of Geneva police court
+    judgments are not in the operative part, so their indemnity lines are not
+    read (2 of the sample's 17). A cantonal text hard-wrapped at a fixed width
+    can still look like an untitled table of contents; no such case changed a
+    split in the 3,831 documents measured, but the rule (`_toc_spans`: 8
+    entries, 80 % of the lines, later occurrences spread ten times wider) was
+    tuned on those documents only.
+35. **Hactar's prompt reading speed is unmeasured.** Each request's timeout
+    gives the prompt 500 tokens a second (`SLOWEST_PROMPT_TOKENS_PER_S` in
+    `research/llm.py`), about four minutes for a brief that fills
+    `RESEARCH_HACTAR_MAX_CONTEXT` (131,072). Measure a full-context writing call
+    on the gateway, its latency and the GPU memory Ollama reserves for
+    `num_ctx`, then set the speed and the context from it.
 
 <!-- Decision viewer items, numbered from 40 until the list is renumbered. -->
 

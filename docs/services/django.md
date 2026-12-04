@@ -175,7 +175,7 @@ into Django by:
 | GET    | `/api/project/research/<id>/feedback/`               | the user's feedback object (empty when none); `409` until the research is completed                                             |
 | PUT    | `/api/project/research/<id>/feedback/`               | replaces the feedback; `400` for an unknown rating, a comment over 2,000 characters or ids not in the memo's case law            |
 | GET    | `/api/project/research/<id>/report.docx/`            | the memo as a Word file; `409` until the research is completed                                                                  |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata, full text and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/` | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable             |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable          |
 

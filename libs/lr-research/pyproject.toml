@@ -16,6 +16,7 @@ authors = [
 dependencies = [
   "lr-contracts == 0.12.0",
   "lr-fedlex == 0.12.0",
+  "lr-legal == 0.12.0",
   "rapidfuzz >=3.14.3",
 ]
 
