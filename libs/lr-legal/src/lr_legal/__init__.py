@@ -35,12 +35,14 @@ from .legal_refs import (
     resolve_norm_token,
     rsge_url,
 )
+from .structure import DecisionParts, split_decision
 
 __all__ = [
     "FEDLEX_CODES",
     "RSGE_CODES",
     "Citation",
     "Classification",
+    "DecisionParts",
     "NormRef",
     "Treatment",
     "build_citation_edges",
@@ -64,6 +66,7 @@ __all__ = [
     "resolve_citation",
     "resolve_norm_token",
     "rsge_url",
+    "split_decision",
     "split_sentences_fr_legal",
     "validate_classification",
 ]
