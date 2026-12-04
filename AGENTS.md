@@ -121,7 +121,7 @@ src/
         project_overview.py Project overview, refinements, filters, and cluster summary helpers
         project_workflows.py Shared project helpers: access checks, plot data, cluster grouping, RAG history removal
         table_selection.py Table-selection state shaping, iteration actions, pagination, and rendered filter metadata
-        nlp.py             NLP processing, topic descriptions
+        nlp.py             Cluster label + summary (one LLM call, in the decisions' language)
         rag_pdf.py         RAG answer generation (~1,960 lines)
         rag_classes.py     RAG wrapper classes and the Hactar (Ollama) client
         rag_workspace.py   RAG workspace context shaping
@@ -170,7 +170,7 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-search/               ES collection, metadata extraction, section index mapping, hybrid query builder,
                            versioned-index + atomic alias-swap helpers
   lr-preprocessing/        Language-aware preprocessing and n-grams
-  lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna
+  lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna, cluster label/summary prompts
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
   lr-legal/                Legal text splitting, minor/major extraction, legal references and Fedlex links
@@ -284,7 +284,7 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `Project`             | User's analysis session — query, date range, status, progress                                                         |
 | `Document`            | One decision: source/chamber, record key, decision type and date, procedure type, language, raw and preprocessed text |
-| `Cluster`             | Document grouping with topic label and summary                                                                        |
+| `Cluster`             | Document grouping: TF-IDF keywords (`topic`), LLM-written short `label` and `summary`                                 |
 | `ClusterElement`      | 2D PaCMAP coordinates per document, per cluster                                                                       |
 | `TableChoice`         | User selection/exclusion flags per document                                                                           |
 | `ProjectRefinement`   | Iterative filter chain on a Project                                                                                   |
@@ -767,7 +767,7 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/search.py](src/backend/literev/libs/search.py)                                                           | Search sources, validation, preview, and project-launch helpers   |
 | [src/backend/literev/libs/project_listing.py](src/backend/literev/libs/project_listing.py)                                         | Running/historical project list and lifecycle helpers             |
 | [src/backend/literev/libs/project_overview.py](src/backend/literev/libs/project_overview.py)                                       | Project overview, refinements, filters, and cluster summaries     |
-| [src/backend/literev/libs/nlp.py](src/backend/literev/libs/nlp.py)                                                                 | NLP processing, topic label generation                            |
+| [src/backend/literev/libs/nlp.py](src/backend/literev/libs/nlp.py)                                                                 | Cluster label and summary generation                              |
 | [src/backend/literev/libs/rag_pdf.py](src/backend/literev/libs/rag_pdf.py)                                                         | RAG answer generation (core, ~1,960 lines)                        |
 | [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py)                                                 | RAG wrapper and config classes, Hactar (Ollama) client            |
 | [src/backend/literev/libs/chroma_utils.py](src/backend/literev/libs/chroma_utils.py)                                               | ChromaDB section collections and embedding engines                |

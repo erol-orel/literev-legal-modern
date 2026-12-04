@@ -29,6 +29,7 @@ class _Ann(TypedDict):
 
 class TopicCountRow(TypedDict):
     topic: str
+    label: str
     total_documents: int
 
 
@@ -70,10 +71,10 @@ def extract_refined_list(
 def get_grouped_clusters(
     project: Project,
 ) -> QuerySet[WithAnnotations[Cluster, _Ann], TopicCountRow]:
-    """Return project clusters grouped by topic with document counts."""
+    """Return project clusters grouped by topic with labels and counts."""
     queryset = (
         Cluster.objects.filter(project=project)
-        .values("topic")
+        .values("topic", "label")
         .annotate(total_documents=Count("clusterelement__document"))
         .order_by("order")
     )

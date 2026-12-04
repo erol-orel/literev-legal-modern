@@ -53,7 +53,8 @@ libs/
     tests/                package-local unit tests
   lr-clustering/
     pyproject.toml        standalone library metadata
-    src/lr_clustering/    TF-IDF, PaCMAP, HDBSCAN, and Optuna helpers
+    src/lr_clustering/    TF-IDF, PaCMAP, HDBSCAN, and Optuna helpers; cluster
+                          label/summary prompts and reply parsing
     tests/                package-local unit tests
   lr-refinement/
     pyproject.toml        standalone library metadata
@@ -180,7 +181,9 @@ Document.raw_document_text
 Preprocessed corpus
   -> lr_clustering TF-IDF
   -> lr_clustering PaCMAP + HDBSCAN + Optuna
-  -> Django app stores Cluster and ClusterElement rows
+  -> Django app stores Cluster (TF-IDF keywords) and ClusterElement rows
+  -> one LLM call per cluster writes its label and summary, in the language of
+     its decisions (lr_clustering.description prompts, libs/nlp.py calls)
 ```
 
 ### 4. Refinement
