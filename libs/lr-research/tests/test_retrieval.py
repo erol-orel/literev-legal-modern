@@ -28,7 +28,11 @@ from lr_research.case_law import (
     select_decisions,
 )
 from lr_research.chaining import cited_targets, find_cited, read_keys
-from lr_research.citations import decision_keys
+from lr_research.citations import (
+    decision_keys,
+    find_decision_citations,
+    published_from,
+)
 from lr_research.model import Candidate, Plan, PlannedIssue, ReadDecision
 from lr_research.planning import plan_record, validate_plan
 from lr_research.reading import (
@@ -415,6 +419,54 @@ def test_the_judgment_is_read_within_the_atfs_budget(
     assert excerpts[1][1].startswith("Faits :\nA.")
     assert excerpts[2][1].endswith("devant le Tribunal fédéral.")
     assert sum(len(text) for _, text in excerpts) <= 700
+
+
+def test_an_atf_and_its_insurance_court_docket_are_one_decision() -> None:
+    # Before 2007 the Federal Insurance Court numbered its judgments
+    # "U 123/04": the ATF V published from one is its twin too.
+    docket = _hit("bundesgericht", "U_123_2004", citation="U 123/04")
+    atf = _hit(
+        "atf", "ATF_130_V_121", citation="ATF 130 V 121", aliases=("U 123/04",)
+    )
+    assert "docket:U:123:2004" in decision_keys(docket) & decision_keys(atf)
+    [merged] = merge_hits(
+        [Search("de", "a", None, ("I1",), False)], [[docket, atf]]
+    )
+    assert merged.key == ("atf", "ATF_130_V_121")
+    assert merged.twin == docket
+
+
+@pytest.mark.parametrize(
+    ("text", "keys"),
+    [
+        ("arrêt U 49/98 consid. 2", ["docket:U:49:1998"]),
+        ("Urteil I 106/95 vom 3. Juli 1995", ["docket:I:106:1995"]),
+        ("arrêt 6B_478/2016", ["docket:6B:478:2016"]),
+        # Not an insurance-court docket.
+        ("art. 80 LP 12/03", []),
+        ("Annexe U 12/2003", []),
+    ],
+)
+def test_insurance_court_dockets_are_citations(
+    text: str, keys: list[str]
+) -> None:
+    assert [c.key for c in find_decision_citations(text)] == keys
+
+
+def test_only_the_header_line_naming_the_judgment_gives_its_docket() -> None:
+    header = (
+        "Urteilskopf\n\n145 III 1\n\n1. Extrait de l'arrêt dans la cause A. "
+        "contre B. (demande de révision de l'arrêt 4A_123/2018 du 1er mai "
+        "2018)\n\n4F_1/2019 du 5 mars 2019\n\nRegeste\n\n6B_1/2010"
+    )
+    assert [c.label for c in published_from(header)] == ["4F_1/2019"]
+    assert [c.label for c in published_from(ATF_TEXT)] == ["6B_478/2016"]
+    # The fallback for documents imported without `dockets` reads the same
+    # line: the revised judgment is not an alias of the ATF.
+    atf = _hit("atf", "ATF_145_III_1", citation="ATF 145 III 1")
+    keys = read_keys(_read(atf, text=header))
+    assert "docket:4F:1:2019" in keys
+    assert "docket:4A:123:2018" not in keys
 
 
 def test_decisions_without_aliases_are_never_merged() -> None:

@@ -724,6 +724,34 @@ def test_leading_decision_stores_the_docket_it_was_published_from() -> None:
             ["1P.573/1999"],
         ),
         ("Urteilskopf\n\n80 II 1\n\nRegeste\n\nVgl. 5C.1/1953.", []),
+        # The former Federal Insurance Court.
+        (
+            "Urteilskopf\n\n130 V 121\n\n19. Auszug aus dem Urteil i.S. X. "
+            "gegen Y.\n\nU 123/04 vom 25. März 2004\n\nRegeste",
+            ["U 123/04"],
+        ),
+        (
+            "Urteilskopf\n\n152 IV 14\n\n2. Auszug\n\n6B_924/2023 und "
+            "andere vom 26. August 2025\n\nRegeste",
+            ["6B_924/2023"],
+        ),
+        (
+            "Urteilskopf\n\n146 IV 1\n\n1. Estratto della sentenza\n\n"
+            "6B_12/2019 dell'11 marzo 2020\n\nRegesto",
+            ["6B_12/2019"],
+        ),
+        # A revision request: the revised judgment is another judgment.
+        (
+            "Urteilskopf\n\n145 III 1\n\n1. Extrait de l'arrêt dans la "
+            "cause A. contre B. (demande de révision de l'arrêt 4A_123/2018 "
+            "du 1er mai 2018)\n\n4F_1/2019 du 5 mars 2019\n\nRegeste",
+            ["4F_1/2019"],
+        ),
+        # A docket the header only mentions.
+        (
+            "Urteilskopf\n\n126 I 1\n\n1. Auszug (vgl. 1P.1/1998)\n\nRegeste",
+            [],
+        ),
     ],
 )
 def test_leading_decision_dockets_are_read_from_the_header(

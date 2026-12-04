@@ -85,6 +85,7 @@ from literev.libs.entscheidsuche_text import (
     trim_numbered_entry,
 )
 from literev.libs.sources import SOURCES_BY_KEY
+from lr_research.citations import published_from
 
 SUPPORTED_LANGUAGES: tuple[str, ...] = ("de", "fr", "it")
 
@@ -1007,33 +1008,21 @@ def citation(
     return references[0]
 
 
-# The docket an ATF was published from, printed in its header above the
-# abstract: "6B_478/2016 du 8 juin 2017", "1P.573/1999 vom …", or several
-# for joined cases ("6B_611/2012 / 6B_693/2012").
-_HEADER_DOCKET_RE = re.compile(
-    r"(?<![\w/])(\d{1,2}[A-Z])([_.])(\d{1,5})/(\d{4})(?![\w/])"
-)
-_HEADER_END_RE = re.compile(r"\b(?:Regeste|Regesto|Résumé)\b")
-_HEADER_DOCKET_CHARS = 800
-
-
 def leading_decision_dockets(text: str) -> list[str]:
     """Return the dockets a leading decision (ATF) was published from.
 
     The Federal Supreme Court publishes an ATF as an extract of a judgment
     that also exists under its docket in ``bundesgericht``; the docket is
-    stored in the ATF's ``dockets`` field so research reads the judgment
-    once. Only the header above the abstract is read.
+    stored in the ATF's ``dockets`` field so research treats both as one
+    judgment. Only the header line naming that judgment counts
+    (``6B_478/2016 du 8 juin 2017``, ``6B_611/2012 / 6B_693/2012 vom …``,
+    ``U 123/04 vom …`` for the former Federal Insurance Court), see
+    :func:`lr_research.citations.published_from`.
     """
-    head = text[:_HEADER_DOCKET_CHARS]
-    end = _HEADER_END_RE.search(head)
-    if end is not None:
-        head = head[: end.start()]
     dockets: list[str] = []
-    for match in _HEADER_DOCKET_RE.finditer(head):
-        docket = f"{match[1]}{match[2]}{match[3]}/{match[4]}"
-        if docket not in dockets:
-            dockets.append(docket)
+    for citation in published_from(text):
+        if citation.label not in dockets:
+            dockets.append(citation.label)
     return dockets
 
 

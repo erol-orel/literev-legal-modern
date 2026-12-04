@@ -66,13 +66,17 @@ ECHR documents also carry `ecli`, `importance` (1 = key case), `articles`
 (separate documents, many cases in only one language), so research queries the
 `echr` source in both.
 
-`dockets` is read at import from the header of an ATF (`6B_478/2016 du 8 juin
-2017`, `1P.573/1999`) and is empty for every other decision. The case-law
-adapter returns it as `CaseLawHit.aliases`, and research then treats the ATF and
-the Federal Court decision it was published from as one judgment, cited as the
-ATF. Documents imported before the field existed carry no `dockets`: their twins
-are still merged after reading, from the docket in the ATF's header, and a
-re-import fills the field.
+`dockets` is read at import from the line of an ATF's header that names the
+judgment it was published from (`6B_478/2016 du 8 juin 2017`,
+`6B_611/2012 / 6B_693/2012 vom …`, `1P.573/1999`, `U 123/04` for the former
+Federal Insurance Court; `lr_research.citations.published_from`); a docket
+printed elsewhere in the header, such as the judgment a revision request
+concerns, is another judgment. It is empty for every other decision. The
+case-law adapter returns it as `CaseLawHit.aliases`, and research then treats
+the ATF and the Federal Court decision it was published from as one judgment,
+cited as the ATF. Documents imported before the field existed carry no
+`dockets`: their twins are still merged after reading, from the same header
+line, and a re-import fills the field.
 
 The ECHR source key is `echr` (level `international`, canton empty). It is the
 only ECHR source: entscheidsuche's ECHR collection (`CH_BGE_012`) is kept out of
