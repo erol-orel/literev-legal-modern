@@ -8,13 +8,7 @@ from .aliases import (
     versioned_index_name,
 )
 from .collectors import ElasticSearchCollector, MetaData
-from .hybrid import (
-    build_hybrid_search_body,
-    dense_vector_field,
-    knn_retriever,
-    section_index_mapping,
-    standard_retriever,
-)
+from .hybrid import dense_vector_field, section_index_mapping
 from .indexing import (
     batched,
     bulk_index_action,
@@ -33,19 +27,16 @@ __all__ = [
     "MetaData",
     "alias_state",
     "batched",
-    "build_hybrid_search_body",
     "bulk_index_action",
     "dense_vector_field",
     "group_hits_by_section",
     "is_version_of",
     "iter_batches",
     "iter_section_bulk_actions",
-    "knn_retriever",
     "section_doc_id",
     "section_document",
     "section_index_mapping",
     "section_index_name",
-    "standard_retriever",
     "swap_alias",
     "swap_refusal",
     "versioned_index_name",
