@@ -472,6 +472,24 @@ add a daily cron line running `manage.py purge_research` (or
     headers), Vaud « CAPE » references are not matched by Federal Court headers,
     and a reasoned judgment dated after its operative ruling is missed. Each
     needs its own probe before it ships.
+38. **A failed question stops the project.** If the optional NL question step
+    (`get_nl_rag_ans`) fails, the project's task chain stops and the project
+    stays in "Question Answering" for good; **Restart** answers "Restart
+    requested" but does nothing (`back_process` in `libs/pipeline.py` is
+    `pass`). Make that step's failure non-fatal (mark the question failed,
+    finish the project) and either implement restart or hide the button. Found
+    by the December 2026 end-to-end run; it predates this branch.
+39. **Faithfulness scoring ignores the configured model**: `scoring.py`
+    hardcodes `https://api.openai.com/v1` and `gpt-4o-mini` instead of
+    `OPENAI_BASE_URL` / `CHAT_MODEL`, so with Hactar only it still calls OpenAI.
+40. **`NUMBER_TRIALS` below `NUMBER_OPTUNA_JOBS` gives no clustering**: zero
+    Optuna trials, and the project finishes silently without clusters. Clamp one
+    to the other or refuse the setting at start-up.
+41. **Small UI defects**: a few statute links point to articles that do not
+    exist (« Art. 429 Abs. 1 StGB » in `SG_KG_001_AK-2012-372`, 404 in the
+    console); the vendored BokehJS (3.8.0) does not match Python bokeh (3.9.2);
+    a finished project shows an empty status badge in its header; a sentence
+    whose citation the verifier removed can end in « … Voir. ».
 
 ## Frontend contract (still applies)
 

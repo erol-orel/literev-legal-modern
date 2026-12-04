@@ -837,7 +837,7 @@ for decisions; the frontend turns them into links to the corresponding item.
   "risks": ["Markdown"],
   "draft": {
     "title": "Requête en indemnisation (art. 429 CPP)",
-    "outline": ["Markdown: one numbered part of the filing per item"]
+    "outline": ["Markdown: one part of the filing per item, in order; any leading list number is removed (the page and the Word export number the items)"]
   },
   "gaps": [
     "What could not be found or checked, e.g. no cantonal decision on …"

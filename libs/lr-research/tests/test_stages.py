@@ -422,7 +422,18 @@ def test_written_memo_optional_parts_are_normalized() -> None:
                 "chances": {"rating": "Excellent"},
                 "next_action": "Déposer la requête",
             },
-            "draft": {"title": "Requête", "outline": "1. Conclusions"},
+            "draft": {
+                "title": "Requête",
+                "outline": [
+                    "1. Conclusions",
+                    "II) Faits",
+                    "4.5 mois de détention",
+                    "Art. 429 CPP",
+                    "3. ",
+                ],
+            },
+            "court_preparation": {"pleading_outline": ["1. Recevabilité"]},
+            "procedure": [{"step": "2) Déposer la requête"}],
             "gaps": "Droit cantonal",
         }
     )
@@ -448,10 +459,20 @@ def test_written_memo_optional_parts_are_normalized() -> None:
         "deadline": "",
         "citations": [],
     }
+    # The page and the Word export number these lists: the model's own
+    # numbers go, the text that merely starts with a figure stays.
     assert written["draft"] == {
         "title": "Requête",
-        "outline": ["1. Conclusions"],
+        "outline": [
+            "Conclusions",
+            "Faits",
+            "4.5 mois de détention",
+            "Art. 429 CPP",
+            "3.",
+        ],
     }
+    assert written["court_preparation"]["pleading_outline"] == ["Recevabilité"]
+    assert written["procedure"][0]["step"] == "Déposer la requête"
     assert written["gaps"] == ["Droit cantonal"]
 
     bare = validate_written({"short_answer": "Réponse.", "issues": []})

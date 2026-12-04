@@ -538,9 +538,9 @@ code, or says that it must be verified.
 "client_questions": [questions to put to the client], "pleading_outline": \
 [the headings of the oral argument, in order]}.
 - "draft": {"title": the filing to make (for example « Requête en \
-indemnisation (art. 429 ss CPP) »), "outline": [one numbered part of the \
-filing per entry — conclusions in figures, facts, law, evidence offered — \
-with markers]}.
+indemnisation (art. 429 ss CPP) »), "outline": [one part of the filing per \
+entry, in order and without numbers (the app numbers them) — conclusions in \
+figures, facts, law, evidence offered — with markers]}.
 - "risks": [strategic and procedural risks, and how to mitigate them; do not \
 repeat the arguments against].
 - "gaps": [what the sources did not cover or could not be checked — for \
