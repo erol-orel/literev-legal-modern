@@ -1,3 +1,10 @@
+from .appeal_history import (
+    APPEAL_NOUNS,
+    APPEAL_PREPOSITIONS,
+    AppealOutcome,
+    AppealRuling,
+    appeal_ruling,
+)
 from .case_citations import (
     Citation,
     CitationSpan,
@@ -5,7 +12,6 @@ from .case_citations import (
     canonical_key,
     docket_phrase,
     extract_citations,
-    extract_citations_with_context,
     find_citation_spans,
     format_citation,
     search_phrase,
@@ -14,7 +20,9 @@ from .case_treatment import (
     Treatment,
     classify_treatment,
     is_negative_treatment,
+    most_severe,
     treatment_cues,
+    treatment_passage,
 )
 from .extract_minor_major import (
     Classification,
@@ -42,13 +50,18 @@ from .legal_refs import (
 )
 
 __all__ = [
+    "APPEAL_NOUNS",
+    "APPEAL_PREPOSITIONS",
     "FEDLEX_CODES",
     "RSGE_CODES",
+    "AppealOutcome",
+    "AppealRuling",
     "Citation",
     "CitationSpan",
     "Classification",
     "NormRef",
     "Treatment",
+    "appeal_ruling",
     "build_citation_edges",
     "build_user_prompt",
     "canonical_key",
@@ -57,7 +70,6 @@ __all__ = [
     "docket_phrase",
     "expected_ids",
     "extract_citations",
-    "extract_citations_with_context",
     "fedlex_anchor",
     "fedlex_url",
     "find_citation_spans",
@@ -65,6 +77,7 @@ __all__ = [
     "get_sentences",
     "is_negative_treatment",
     "materialize_classification",
+    "most_severe",
     "normalize_text",
     "openai_llm_call",
     "pack_chunks",
@@ -75,5 +88,6 @@ __all__ = [
     "search_phrase",
     "split_sentences_fr_legal",
     "treatment_cues",
+    "treatment_passage",
     "validate_classification",
 ]

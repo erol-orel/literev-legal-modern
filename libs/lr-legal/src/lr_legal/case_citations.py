@@ -14,8 +14,10 @@ Two Swiss federal citation forms are recognised, in all three languages:
   ``BGE 145 III 72``. All three collections denote the same series, so they
   normalise to a single ``ATF`` canonical key.
 * **Unpublished Federal Court judgments** — the docket number
-  ``<chamber>_<seq>/<year>`` e.g. ``4A_123/2020``, ``6B_1234/2019``, optionally
-  prefixed by ``arrêt``/``Urteil``/``sentenza`` or ``TF``/``BGer``/``TF``.
+  ``<chamber>_<seq>/<year>`` e.g. ``4A_123/2020``, ``6B_1234/2019``, or the
+  dotted form of the dockets before 2007, ``6S.317/2006``, ``1P.123/2004``,
+  optionally prefixed by ``arrêt``/``Urteil``/``sentenza`` or
+  ``TF``/``BGer``.
 
 Pure Python (no Django, no network) so it is unit-testable in isolation and
 safe to import from the backend, a management command, or the RAG pipeline.
@@ -51,25 +53,32 @@ _ATF_RE = re.compile(
     r"(?P<page>\d{1,4})\b"
 )
 
-# Federal Court docket: <1-2 digits><1-2 uppercase letters>_<seq>/<year>.
-# An optional court prefix (arrêt/Urteil/sentenza/TF/TF/BGer/Tribunal fédéral)
-# is allowed but not required.
+# Federal Court docket: <1-2 digits><letter>_<seq>/<year> ("6B_478/2016"),
+# or <1-2 digits><letter>.<seq>/<year> for the dockets before 2007
+# ("6S.317/2006", "1P.123/2004"). An optional court prefix (arrêt, Urteil,
+# sentenza, TF, BGer) is allowed but not required.
 _TF_RE = re.compile(
-    r"\b(?P<chamber>\d{1,2}[A-F])_(?P<seq>\d{1,4})/(?P<year>\d{4})\b"
+    r"(?<![\w.])(?P<chamber>\d{1,2}[A-Z])(?P<separator>[_.])"
+    r"(?P<seq>\d{1,5})/(?P<year>(?:18|19|20)\d{2})(?!\w)"
 )
 
 # A leading decision cited after another one without its own collection
 # prefix: "ATF 146 IV 231 consid. 2.3.1; 143 IV 339 consid. 3.1",
 # "BGE 142 IV 237 S. 242; 117 IV 124 E. 4e". The pinpoint of the previous
 # citation (considérant, Erwägung, page) is skipped first.
+# Pinpoints chain ("consid. 1 p. 206", "E. 3.1 S. 344 f."), so all of them
+# are skipped before the next item.
 _PINPOINT_RE = re.compile(
-    r"\s*,?\s*(?:consid(?:érants?)?\.?|cons\.|c\.|E\.|Erw\.|S\.|p\.|pag\.)"
-    r"\s*\d+(?:\.\d+)*[a-z]?"
+    r"\s*,?\s*(?:consid(?:érants?)?\.?|cons\.|c\.|E\.|Erw\.|S\.|p\.|pp\.|"
+    r"pag\.)\s*\d+(?:\.\d+)*[a-z]?(?:/[a-z]{1,3})?"
     r"(?:\s*(?:et|und|e|-|\u2013)\s*\d+(?:\.\d+)*[a-z]?)?"
+    r"(?:\s+(?:ss?|ff?)\.?(?!\w))?"
 )
+# A later item has a volume of two or three digits: "; 2 III 5" after a
+# pinpoint is a list of provisions or numbers, not a leading decision.
 _ATF_NEXT_RE = re.compile(
     r"\s*[;,]\s*(?:(?:ATF|BGE|DTF)\s+)?"
-    r"(?P<volume>\d{1,3})\s+"
+    r"(?P<volume>[1-9]\d{1,2})\s+"
     r"(?P<part>I[ab]?|II|III|IV|V)\s+"
     r"(?P<page>\d{1,4})\b"
 )
@@ -103,8 +112,10 @@ def _atf(volume: str, part: str, page: str) -> Citation:
     return Citation(kind="ATF", key=key, text=f"ATF {volume} {part} {page}")
 
 
-def _tf(chamber: str, seq: str, year: str) -> Citation:
-    docket = f"{chamber}_{seq}/{year}"
+def _tf(match: re.Match[str]) -> Citation:
+    docket = (
+        f"{match['chamber']}{match['separator']}{match['seq']}/{match['year']}"
+    )
     return Citation(kind="TF", key=f"TF_{docket}", text=f"TF {docket}")
 
 
@@ -138,16 +149,7 @@ def extract_citations(text: str) -> list[Citation]:
             )
         )
     for match in _TF_RE.finditer(text):
-        matches.append(
-            (
-                match.start(),
-                _tf(
-                    match.group("chamber"),
-                    match.group("seq"),
-                    match.group("year"),
-                ),
-            )
-        )
+        matches.append((match.start(), _tf(match)))
 
     for _, citation in sorted(matches, key=lambda item: item[0]):
         _add(citation)
@@ -204,8 +206,7 @@ def find_citation_spans(text: str) -> list[CitationSpan]:
         )
         position = match.end()
         while True:
-            pinpoint = _PINPOINT_RE.match(text, position)
-            if pinpoint:
+            while pinpoint := _PINPOINT_RE.match(text, position):
                 position = pinpoint.end()
             following = _ATF_NEXT_RE.match(text, position)
             if following is None:
@@ -223,13 +224,7 @@ def find_citation_spans(text: str) -> list[CitationSpan]:
             )
             position = following.end()
     for match in _TF_RE.finditer(text):
-        spans.append(
-            CitationSpan(
-                match.start(),
-                match.end(),
-                _tf(match["chamber"], match["seq"], match["year"]),
-            )
-        )
+        spans.append(CitationSpan(match.start(), match.end(), _tf(match)))
     spans.sort(key=lambda span: (span.start, -span.end))
     kept: list[CitationSpan] = []
     for span in spans:
@@ -280,56 +275,6 @@ def docket_phrase(reference: str) -> str | None:
     return None
 
 
-def extract_citations_with_context(
-    text: str, window: int = 220
-) -> list[tuple[Citation, str]]:
-    """Like :func:`extract_citations`, but pair each citation with its passage.
-
-    The passage is a ``±window``-character window around the first occurrence of
-    each distinct citation — enough context for treatment classification (does
-    the citing decision confirm, distinguish or overrule the cited one?).
-    Deduplicated by key, first occurrence wins, ordered by position.
-    """
-    if not text:
-        return []
-
-    spans: list[tuple[int, int, Citation]] = []
-    for match in _ATF_RE.finditer(text):
-        spans.append(
-            (
-                match.start(),
-                match.end(),
-                _atf(
-                    match.group("volume"),
-                    match.group("part"),
-                    match.group("page"),
-                ),
-            )
-        )
-    for match in _TF_RE.finditer(text):
-        spans.append(
-            (
-                match.start(),
-                match.end(),
-                _tf(
-                    match.group("chamber"),
-                    match.group("seq"),
-                    match.group("year"),
-                ),
-            )
-        )
-
-    out: list[tuple[Citation, str]] = []
-    seen: set[str] = set()
-    for start, end, citation in sorted(spans, key=lambda item: item[0]):
-        if citation.key in seen:
-            continue
-        seen.add(citation.key)
-        context = text[max(0, start - window) : end + window]
-        out.append((citation, context))
-    return out
-
-
 def build_citation_edges(
     records: Iterable[tuple[str, str]],
     *,
@@ -338,32 +283,42 @@ def build_citation_edges(
     """Build a citation edge list from ``(record_key, text)`` decision records.
 
     Each edge is ``{"source": <citing record_key>, "target": <cited key>,
-    "kind": "ATF"|"TF"}``. Self-citations (a decision that cites its own
-    normalised key) are dropped.
+    "kind": "ATF"|"TF"}``, one per cited decision in first-cited order.
+    Self-citations (a decision that cites its own normalised key) are
+    dropped.
 
-    With ``with_treatment=True`` each edge also carries a ``"treatment"`` label
-    (overruled / criticized / distinguished / followed / cited) classified from
-    the citing passage, so a later stage can flag decisions treated negatively.
-    Default off keeps the original 3-key shape.
+    With ``with_treatment=True`` each edge also carries a ``"treatment"``
+    label (overruled / criticized / distinguished / cited): the most severe
+    treatment of the decision's citations of the target, each classified
+    from its sentence (``lr_legal.classify_treatment``).
     """
     edges: list[dict[str, str]] = []
     for record_key, text in records:
-        if with_treatment:
-            occurrences = extract_citations_with_context(text)
-        else:
-            occurrences = [(c, "") for c in extract_citations(text)]
-        for citation, context in occurrences:
-            if citation.key == record_key:
-                continue
-            edge = {
-                "source": record_key,
-                "target": citation.key,
-                "kind": citation.kind,
-            }
-            if with_treatment:
-                # Imported lazily so the base extractor stays dependency-free.
-                from .case_treatment import classify_treatment
+        if not with_treatment:
+            edges.extend(
+                {"source": record_key, "target": c.key, "kind": c.kind}
+                for c in extract_citations(text)
+                if c.key != record_key
+            )
+            continue
+        # Imported lazily: the treatment rules use this module's spans.
+        from .case_treatment import classify_treatment, most_severe
 
-                edge["treatment"] = classify_treatment(context).value
-            edges.append(edge)
+        by_key: dict[str, list[CitationSpan]] = {}
+        for span in find_citation_spans(text):
+            if span.citation.key != record_key:
+                by_key.setdefault(span.citation.key, []).append(span)
+        for key, spans in by_key.items():
+            treatment = most_severe(
+                classify_treatment(text, span.start, span.end)
+                for span in spans
+            )
+            edges.append(
+                {
+                    "source": record_key,
+                    "target": key,
+                    "kind": spans[0].citation.kind,
+                    "treatment": treatment.value,
+                }
+            )
     return edges

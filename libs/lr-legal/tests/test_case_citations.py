@@ -126,6 +126,33 @@ def test_spans_skip_page_pinpoints_and_stop_at_other_numbers() -> None:
     ]
 
 
+def test_spans_follow_a_list_after_double_pinpoints() -> None:
+    text = "(ATF 136 IV 55 consid. 1 p. 206; 137 IV 352 consid. 2.6.4 p. 361)"
+    assert [key for _, key in _spans(text)] == [
+        "ATF_136_IV_55",
+        "ATF_137_IV_352",
+    ]
+
+
+def test_a_one_figure_volume_is_not_a_list_item() -> None:
+    # Paragraph and page numbers ("; 2 III 5") are not leading decisions.
+    assert _spans("ATF 143 IV 339; 2 III 5.") == [
+        ("ATF 143 IV 339", "ATF_143_IV_339")
+    ]
+
+
+def test_dotted_and_joined_dockets() -> None:
+    assert _spans("arrêt 6S.317/2006 du 21 décembre 2006") == [
+        ("6S.317/2006", "TF_6S.317/2006")
+    ]
+    assert [key for _, key in _spans("(1B_516/2020/1B_520/2020)")] == [
+        "TF_1B_516/2020",
+        "TF_1B_520/2020",
+    ]
+    # Not a docket: part of a cantonal case number.
+    assert _spans("ARMP.6S.317/2006") == []
+
+
 def test_search_phrase() -> None:
     [atf, docket] = extract_citations("BGE 143 IV 339 et 6B_478/2016")
     assert search_phrase(atf) == "143 IV 339"
