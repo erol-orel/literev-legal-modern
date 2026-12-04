@@ -571,11 +571,17 @@ them, plus the optional fields of §4:
 | `decision_type`, `decision_date`, `procedure_type`, `descriptors`, `standards`, `result` | same names           | `decision_date` drives the date-range filter (with `decision_year`, §1)            |
 | `language`                                                                               | `language`           | `de` / `fr` / `it`, or empty                                                       |
 
-The indexes use Elasticsearch's dynamic mapping: `decision_date` is a `date`,
-`decision_year` a number, `truncated` a boolean, every other field `text` with a
+The importer creates each new index with `lr_search.case_law_index_body()`: the
+searched text fields (`title`, `descriptors`, `summary`, `document_text`) use the
+`case_law_text` analyzer, which strips elided French and Italian articles
+(`l'autorité` → `autorité`, `dell'autorità` → `autorità`), and keep a `.keyword`
+sub-field. Every other field stays dynamic: `decision_date` is a `date`,
+`decision_year` a number, `truncated` a boolean, the rest `text` with a
 `.keyword` sub-field, so exact filters use `canton.keyword`, `language.keyword`,
 `citation.keyword`. After `--recreate-index` the source key is an alias of a
-timestamped index; searches and document lookups by key work the same.
+timestamped index; searches and document lookups by key work the same. Indexes
+built before the analyzer existed are rebuilt with `manage.py reindex_case_law`
+(see [Elasticsearch](services/elasticsearch.md#case-law-text-analyzer)).
 
 ---
 

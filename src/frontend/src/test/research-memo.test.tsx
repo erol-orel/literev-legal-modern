@@ -40,6 +40,7 @@ beforeEach(() => {
           label: "Tribunal fédéral",
           level: "federal",
           canton: "CH",
+          languages: ["fr", "de", "it"],
           available: true,
         },
         {
@@ -47,6 +48,7 @@ beforeEach(() => {
           label: "Chambre Penale",
           level: "cantonal",
           canton: "GE",
+          languages: ["fr"],
           available: true,
         },
         {
@@ -54,6 +56,7 @@ beforeEach(() => {
           label: "Vaud — Tribunal cantonal",
           level: "cantonal",
           canton: "VD",
+          languages: ["fr"],
           available: true,
         },
         {
@@ -61,6 +64,7 @@ beforeEach(() => {
           label: "Cour européenne des droits de l'homme",
           level: "international",
           canton: "",
+          languages: ["fr"],
           available: true,
         },
       ],

@@ -159,3 +159,19 @@ export function describeSources(
   }
   return `${labels.slice(0, max).join(", ")} +${labels.length - max} more`;
 }
+
+/** Languages of Swiss decisions, in the order a Boolean query lists them. */
+const DECISION_LANGUAGES = ["fr", "de", "it"] as const;
+
+/** The languages the decisions of the selected sources are written in. */
+export function selectionLanguages(
+  values: string[],
+  sources: Source[],
+): string[] {
+  const found = new Set(
+    sources
+      .filter((source) => values.includes(source.value))
+      .flatMap((source) => source.languages),
+  );
+  return DECISION_LANGUAGES.filter((language) => found.has(language));
+}

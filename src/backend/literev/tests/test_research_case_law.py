@@ -514,6 +514,28 @@ class TestHitMapping:
         assert hit.source == "vd_tc"
         assert hit.court == "Vaud — Tribunal cantonal"
 
+    def test_versioned_index_resolves_to_its_alias(self) -> None:
+        # After reindex_case_law the Geneva chambers are aliases; their
+        # collector_name holds the collection code, not the source key.
+        hit = case_law.hit_to_case_law(
+            _hit(
+                "chambre_penale-20261204043324689438",
+                "ACPR/1/2024",
+                collector_name="acpr",
+            )
+        )
+        assert hit is not None
+        assert hit.source == "chambre_penale"
+        assert hit.court == "Chambre Penale"
+        assert hit.canton == "GE"
+
+    def test_index_not_named_like_a_version_is_not_an_alias(self) -> None:
+        hit = case_law.hit_to_case_law(
+            _hit("chambre_penale-old", "K1", collector_name="vd_tc")
+        )
+        assert hit is not None
+        assert hit.source == "vd_tc"
+
     def test_hit_without_identifier_is_dropped(self) -> None:
         assert (
             case_law.hit_to_case_law({"_index": "atf", "_source": {}}) is None

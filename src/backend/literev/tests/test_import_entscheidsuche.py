@@ -43,6 +43,7 @@ from literev.management.commands.import_entscheidsuche import (
     select_courts,
     source_session,
 )
+from lr_search import case_law_index_body
 
 DATA = Path(__file__).parent / "data" / "entscheidsuche"
 ZH_OG = "ZH_OG_002_UH110338_2013-01-08"
@@ -480,9 +481,15 @@ class FakeIndices:
         self.aliases = aliases or {}
         self.actions: list[list[dict[str, Any]]] = []
         self.deleted: list[str] = []
+        self.created: dict[str, dict[str, Any]] = {}
 
     def exists(self, *, index: str) -> bool:
         return index in self.indexes or index in self.aliases
+
+    def create(self, *, index: str, **body: Any) -> None:
+        assert not self.exists(index=index)
+        self.created[index] = body
+        self.indexes.add(index)
 
     def exists_alias(self, *, name: str) -> bool:
         return name in self.aliases
@@ -736,6 +743,8 @@ def test_first_import_creates_a_version_behind_the_alias() -> None:
     assert indices.aliases == {"zh_og": {new_index}}
     assert indices.indexes == {new_index}
     assert f"zh_og: alias now points to {new_index}." in output
+    # The version is created with the case-law text analyzer (elision).
+    assert indices.created == {new_index: case_law_index_body()}
 
 
 def test_first_import_without_documents_leaves_no_index() -> None:

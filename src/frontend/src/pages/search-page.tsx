@@ -45,11 +45,36 @@ import {
 } from "@/api/search";
 import { ApiError } from "@/lib/api-client";
 import type { Source } from "@/lib/context";
-import { describeSources } from "@/lib/sources";
+import { describeSources, selectionLanguages } from "@/lib/sources";
 import { cn, formatNumber } from "@/lib/utils";
 
 /** Above this many decisions a project takes long to collect and cluster. */
 export const LARGE_SELECTION = 5000;
+
+const LANGUAGE_NAMES: Readonly<Record<string, string>> = {
+  fr: "French",
+  de: "German",
+  it: "Italian",
+};
+
+function languageList(codes: string[]): string {
+  const names = codes.map((code) => LANGUAGE_NAMES[code] ?? code);
+  return names.length > 1
+    ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+    : (names[0] ?? "");
+}
+
+/** Text about the languages of a generated Boolean query. */
+const QUERY_LANGUAGE_COPY = {
+  chooseSourcesFirst:
+    "Choose the sources first: the Boolean query is written in the languages of their decisions.",
+  draftHint:
+    "Describe your question in plain language and let the assistant draft the Boolean query — or write one directly below.",
+  covered: (languages: string[]) =>
+    `Terms in ${languageList(languages)}, the languages of the selected sources.`,
+  missing: (languages: string[]) =>
+    `The selected sources also decide in ${languageList(languages)}. Generate the query again to add ${languageList(languages)} terms.`,
+};
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -87,6 +112,8 @@ export function SearchPage() {
   }));
   const [preview, setPreview] = useState<SearchPreview | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Languages of the last generated query, to flag sources added since.
+  const [queryLanguages, setQueryLanguages] = useState<string[] | null>(null);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -111,13 +138,25 @@ export function SearchPage() {
   };
 
   const translate = useMutation({
-    mutationFn: () => convertToBooleanQuery(apiUrls, form.naturalLanguageQuery),
+    mutationFn: () =>
+      convertToBooleanQuery(
+        apiUrls,
+        form.naturalLanguageQuery,
+        form.selectedIndices,
+      ),
     onSuccess: (data) => {
       set("query", data.query);
+      setQueryLanguages(data.languages);
       toast({ variant: "success", title: "Boolean query generated" });
     },
     onError: notifyError,
   });
+
+  const missingLanguages = queryLanguages
+    ? selectionLanguages(form.selectedIndices, sources).filter(
+        (language) => !queryLanguages.includes(language),
+      )
+    : [];
 
   const evaluate = useMutation({
     mutationFn: () => previewSearch(apiUrls, payload()),
@@ -208,7 +247,9 @@ export function SearchPage() {
                     size="sm"
                     onClick={() => translate.mutate()}
                     disabled={
-                      translate.isPending || !form.naturalLanguageQuery.trim()
+                      translate.isPending ||
+                      !form.naturalLanguageQuery.trim() ||
+                      form.selectedIndices.length === 0
                     }
                   >
                     {translate.isPending ? (
@@ -227,8 +268,9 @@ export function SearchPage() {
                   onChange={(e) => set("naturalLanguageQuery", e.target.value)}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Describe your question in plain language and let the assistant
-                  draft the Boolean query — or write one directly below.
+                  {form.selectedIndices.length === 0
+                    ? QUERY_LANGUAGE_COPY.chooseSourcesFirst
+                    : QUERY_LANGUAGE_COPY.draftHint}
                 </p>
               </div>
 
@@ -240,8 +282,29 @@ export function SearchPage() {
                   className="font-mono text-[0.8rem]"
                   placeholder={'"contrat" AND "résiliation" NOT "litige"'}
                   value={form.query}
-                  onChange={(e) => set("query", e.target.value)}
+                  onChange={(e) => {
+                    set("query", e.target.value);
+                    // The note describes the generated query, not an edit.
+                    setQueryLanguages(null);
+                  }}
                 />
+                {/* Always mounted so screen readers announce changes. */}
+                <div role="status">
+                  {queryLanguages &&
+                  form.query.trim() &&
+                  form.selectedIndices.length > 0 ? (
+                    missingLanguages.length > 0 ? (
+                      <p className="flex items-start gap-1.5 text-xs text-foreground">
+                        <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
+                        {QUERY_LANGUAGE_COPY.missing(missingLanguages)}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {QUERY_LANGUAGE_COPY.covered(queryLanguages)}
+                      </p>
+                    )
+                  ) : null}
+                </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">

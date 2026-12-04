@@ -69,9 +69,12 @@ The ECHR source key is `echr` (level `international`, canton empty). It is the
 only ECHR source: entscheidsuche's ECHR collection (`CH_BGE_012`) is kept out of
 `atf`.
 
-Indexes use Elasticsearch's dynamic mapping: `decision_date` is a date and every
-other field is text with a `.keyword` sub-field, so exact filters use
-`canton.keyword`, `language.keyword`, `citation.keyword`. `decision_date` is
+The text fields `title`, `descriptors`, `summary` and `document_text` use the
+`case_law_text` analyzer (`lr_search.case_law_index_body`: standard tokenizer,
+elision of French and Italian articles, lowercase, no stemming), so `autorité`
+matches « l'autorité ». Other fields are mapped dynamically: `decision_date` is
+a date and every other field is text with a `.keyword` sub-field, so exact
+filters use `canton.keyword`, `language.keyword`, `citation.keyword`. `decision_date` is
 missing for undated decisions, and upstream language tags are unreliable, so
 search treats the requested languages as a preference rather than a filter.
 

@@ -25,7 +25,7 @@ from literev.libs.search import (
     get_search_source_options,
     validate_selected_indices,
 )
-from literev.libs.sources import SOURCES, SOURCES_BY_KEY
+from literev.libs.sources import SOURCES, SOURCES_BY_KEY, sources_languages
 
 # entscheidsuche court (hierarchy code) -> registered source key.
 COURT_TO_SOURCE = {
@@ -111,6 +111,8 @@ def test_ui_options_carry_level_canton_and_availability() -> None:
     assert options["ti_trap"]["level"] == "cantonal"
     assert options["ti_trap"]["canton"] == "TI"
     assert options["chambre_penale"]["canton"] == "GE"
+    assert options["chambre_penale"]["languages"] == ["fr"]
+    assert options["bundesgericht"]["languages"] == ["fr", "de", "it"]
     # An alias (after --recreate-index) or a plain index makes a source
     # available; a registered source without either is not.
     assert options["bundesgericht"]["available"] is True
@@ -119,6 +121,38 @@ def test_ui_options_carry_level_canton_and_availability() -> None:
     assert [opt["value"] for opt in get_search_source_options()] == [
         source.key for source in SOURCES
     ]
+
+
+@pytest.mark.parametrize(
+    ("key", "languages"),
+    [
+        ("chambre_penale", ("fr",)),
+        ("vd_tc", ("fr",)),
+        ("bundesgericht", ("fr", "de", "it")),
+        ("atf", ("fr", "de", "it")),
+        ("zh_og", ("de",)),
+        ("ag_og", ("de",)),
+        ("ti_trap", ("it",)),
+        ("vs_tc", ("fr", "de")),
+        ("fr_tc", ("fr", "de")),
+        ("be_og", ("fr", "de")),
+        ("gr_kg", ("de", "it")),
+        ("echr", ("fr",)),
+    ],
+)
+def test_source_languages_follow_level_and_canton(
+    key: str, languages: tuple[str, ...]
+) -> None:
+    assert SOURCES_BY_KEY[key].languages == languages
+
+
+def test_sources_languages_is_the_ordered_union() -> None:
+    assert sources_languages(["ti_trap", "chambre_penale", "unknown"]) == (
+        "fr",
+        "it",
+    )
+    assert sources_languages(["zh_og", "ag_og"]) == ("de",)
+    assert sources_languages(["unknown"]) == ()
 
 
 def test_availability_is_cached() -> None:

@@ -52,6 +52,26 @@ document content pages now consume `/api/project/documents/<id>/` and
 `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
 document text.
 
+`POST /api/project/search/convert-query/` turns a question in plain language
+into a Boolean query for the search page. It takes `natural_language_query` and
+`selected_indices` (the selected source keys, required and validated like the
+search itself) and answers `{"query": ..., "languages": [...]}`. The languages
+are those of the selected sources (`SourceInfo.languages` in
+`libs/sources.py`: French for the Geneva chambers and the Romandie cantons,
+German and/or Italian per canton, all three for federal courts, French for
+`echr`); the search page lists them under the query and warns when sources added
+later need another one. The model (`CHAT_MODEL` in OpenAI JSON mode, or
+`HACTAR_BOOLEAN_QUERY_MODEL` with `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`) returns
+2 to 4 concept groups with terms per language (`lr_query.concepts`), and
+`lr_query.build_boolean_query` writes the query deterministically: AND between
+concepts, OR within one, multi-word terms and references quoted, several
+terms written as one (« divorce, séparation », « prison OR geôle ») split,
+wildcard terms (which the search cannot run) and duplicates dropped, a concept
+left without a term dropped, the result checked by the parser. A reply that
+yields no usable query
+answers `502` with the reason; an unreachable model answers `502` too. The
+user can still edit the query before searching.
+
 ## Project Clusters
 
 The clustering task (`task_clustering.back_clustering_documents`) stores each
@@ -198,6 +218,16 @@ it exits with an error when a document fails, when documents HUDOC lists were
 not read, or when HUDOC keeps refusing requests. The search preview reports
 `unsupported_language_documents` (English matches the project pipeline
 discards); see [../echr-integration.md](../echr-integration.md).
+
+`reindex_case_law` (`makim django.reindex-case-law`) rebuilds case-law indexes
+created before the case-law text analyzer (`--source a,b` or `--all`,
+`--migrate-concrete-index` for the Geneva chambers and `echr`, `--force`,
+`--dry-run`, which also lists the sources that need the flag): it copies each
+index inside Elasticsearch into a new version with
+`lr_search.case_law_index_body`, checks that the alias is unchanged and the
+document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
+task before deleting the new index. See
+[elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
 
 ## Test Commands
 

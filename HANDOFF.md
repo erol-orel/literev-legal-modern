@@ -99,11 +99,33 @@ On the server, after the normal deploy:
    earlier imports put Valais decisions in the wrong source. The first
    `--recreate-index` on a source still stored as a concrete index (every index
    imported before this branch) needs `--migrate-concrete-index`; without it the
-   rebuild is refused before anything is fetched.
-6. Behind a reverse proxy, let encoded slashes (`%2F`) through to Django:
+   rebuild is refused before anything is fetched. Each `--recreate-index` also
+   creates the new version with the case-law text analyzer (elision of French
+   and Italian articles, so `autorité` finds « l'autorité »).
+6. Case-law analyzer for the indexes step 5 does not rebuild, in a maintenance
+   window (pause imports and the weekly `import_echr`): run
+   `manage.py reindex_case_law --all --dry-run` (lists the plan and the sources
+   that need `--migrate-concrete-index`), then
+   `manage.py reindex_case_law --all --migrate-concrete-index` (or
+   `makim django.reindex-case-law --all --migrate-concrete-index`). It copies
+   each index inside Elasticsearch, so nothing is downloaded again;
+   `--migrate-concrete-index` is needed for the Geneva chambers and `echr`,
+   which are concrete indexes and become aliases over `<source>-<timestamp>`
+   ([ADR 0002](docs/adr/0002-case-law-elision-analyzer-and-aliases.md)); sources
+   already rebuilt are skipped. It needs disk for a second copy of the index
+   being rebuilt. Writes into a source during its copy are not carried over, and
+   a project scrolling a source at its swap fails. Afterwards rerun
+   `es-legal-setup` (its write block on the Geneva chambers goes through the
+   alias to the new version, which starts without it) and take a new snapshot:
+   `containers/elasticsearch_restore/restore_if_missing.py` now restores an
+   alias from its versions, but a snapshot taken before brings the old mapping
+   back. French and Italian hit counts rise (e.g. `autorité AND expulsion` 95 →
+   347; see
+   [docs/services/elasticsearch.md](docs/services/elasticsearch.md#case-law-text-analyzer)).
+7. Behind a reverse proxy, let encoded slashes (`%2F`) through to Django:
    decision links encode slashes in record keys (nginx `proxy_pass` without a
    URI does; Apache needs `AllowEncodedSlashes`).
-7. Run `scripts/eval_research.py` on the gold set with the production model and
+8. Run `scripts/eval_research.py` on the gold set with the production model and
    keep the scores as the baseline.
 
 ## Decisions for the owner
@@ -220,6 +242,13 @@ On the server, after the normal deploy:
     (`report_docx.py`) are French whatever the decisions' or the question's
     language, and RAG law-article links resolve Fedlex pages with `lang="fr"`
     (`rag_workspace._enrich_law_articles`). Settle with the UI language work.
+21. **Wildcards match nothing in project searches**: `licenc*` or `arr?t` in a
+    Boolean query becomes a `multi_match` on the literal text and returns no
+    decision (`licenciement` alone: 29). The generated queries avoid them (the
+    NL → Boolean prompt forbids them and `lr_query.concepts` drops a term with
+    `*` or `?`), but users may still type them. Either support them in
+    `lr_query.parsing` (a `query_string`/`wildcard` clause) or reject them in
+    `/api/project/search/validate/`.
 
 ## Frontend contract (still applies)
 

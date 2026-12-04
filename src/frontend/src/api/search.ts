@@ -29,12 +29,21 @@ export interface CreatedProject {
   urls: { running: string; project: string };
 }
 
+/** A drafted Boolean query and the languages its terms are in. */
+export interface ConvertedQuery {
+  query: string;
+  /** `fr`, `de`, `it`: the languages of the selected sources' decisions. */
+  languages: string[];
+}
+
 export function convertToBooleanQuery(
   apiUrls: ApiUrls,
   naturalLanguageQuery: string,
-): Promise<{ query: string }> {
+  selectedIndices: string[],
+): Promise<ConvertedQuery> {
   return api.post(apiUrls.searchConvertQuery, {
     natural_language_query: naturalLanguageQuery,
+    selected_indices: selectedIndices,
   });
 }
 

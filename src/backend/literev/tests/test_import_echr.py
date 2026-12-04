@@ -41,6 +41,7 @@ from literev.management.commands import import_echr
 from literev.models import Document
 from lr_echr import HudocClient, HudocRecord, map_record
 from lr_echr.query import HUDOC_PDF_URL, HUDOC_RESULTS_URL, HUDOC_TEXT_URL
+from lr_search import case_law_index_body
 
 IL2_FRE = {
     "itemid": "001-231077",
@@ -396,9 +397,15 @@ class FakeIndices:
     def __init__(self, es: FakeElasticsearch) -> None:
         self.es = es
         self.refreshed: list[str] = []
+        self.created: dict[str, dict[str, Any]] = {}
 
     def exists(self, index: str) -> bool:
         return index in self.es.indexes
+
+    def create(self, index: str, **body: Any) -> None:
+        assert index not in self.es.indexes
+        self.created[index] = body
+        self.es.indexes[index] = {}
 
     def refresh(self, index: str) -> None:
         assert index in self.es.indexes
@@ -580,6 +587,8 @@ def test_import_indexes_documents_and_reports_skips() -> None:
         "Clavien c. Suisse (déc.), n° 16730/15, 12 septembre 2017"
     )
     assert es.indices.refreshed == ["echr"]
+    # A new index gets the case-law text analyzer (elision).
+    assert es.indices.created == {"echr": case_law_index_body()}
     assert (
         "Imported 2 documents into 'echr' (0 of them OCR text of scans, "
         "0 truncated; 5 read from HUDOC, 0 already indexed, 1 untranslated "
@@ -704,8 +713,9 @@ def test_skip_existing_does_not_download_indexed_documents() -> None:
     assert "1 documents already in 'echr'." in output
     assert "Imported 1 documents into 'echr'" in output
     assert "1 already indexed" in output
-    # The existing document is left as it was.
+    # The existing document is left as it was, and so is the index.
     assert es.indexes["echr"]["001-231077"] == {"record_key": "001-231077"}
+    assert es.indices.created == {}
 
 
 def test_itemid_option_refreshes_chosen_documents() -> None:
