@@ -156,7 +156,9 @@ def resolve_statutes(
     references belong to (any act when none was found): a keyword match in
     an unrelated act (road traffic, unemployment insurance for a detention
     claim) is noise. Articles are deduplicated by ``(sr, article)``, ordered
-    planner references first, and numbered ``L1``….
+    planner references first, and numbered ``L1``…. Above ``MAX_STATUTES``
+    the issues take turns (:func:`_within_cap`), so each keeps its first
+    references.
 
     Parameters
     ----------
@@ -178,6 +180,8 @@ def resolve_statutes(
     language = plan.language
     lookup = _Lookup(port, statute_languages(language, languages))
     entries: dict[tuple[str, str], StatuteEntry] = {}
+    # Each issue's provisions in the order the planner gave them.
+    planned: dict[str, list[tuple[str, str]]] = {}
     warnings: list[str] = []
     total = sum(len(issue.bases) for issue in plan.issues) + len(plan.issues)
     done = 0
@@ -229,6 +233,9 @@ def resolve_statutes(
                         )
                     )
                 _add(entries, article, paragraph, letter, basis.why, issue.id)
+                keys = planned.setdefault(issue.id, [])
+                if _key(article) not in keys:
+                    keys.append(_key(article))
             done += 1
             on_step(done, total)
 
@@ -264,7 +271,7 @@ def resolve_statutes(
     if lookup.failures:
         warn(t("warn.statutes_unavailable", language))
     ordered = sorted(entries.values(), key=lambda e: not e.from_plan)
-    kept = ordered[:MAX_STATUTES]
+    kept = _within_cap(ordered, [planned.get(i.id, []) for i in plan.issues])
     if len(ordered) > len(kept):
         warn(
             t(
@@ -279,6 +286,47 @@ def resolve_statutes(
     return StatuteResult(
         entries=kept, considered=len(entries), warnings=warnings
     )
+
+
+def _within_cap(
+    ordered: list[StatuteEntry], planned: list[list[tuple[str, str]]]
+) -> list[StatuteEntry]:
+    """Return the ``MAX_STATUTES`` entries to keep, in their order.
+
+    The issues take turns, in plan order, each adding its next planner
+    reference not yet kept: a plan with more references than the cap keeps
+    the first references of every issue, not every reference of the first
+    issues (the last issue, often the remedies and their deadlines, lost
+    them all). Search hits fill the places left.
+
+    Parameters
+    ----------
+    ordered
+        The entries, planner references first.
+    planned
+        Each issue's ``(sr, article)`` keys, in plan and planner order.
+
+    Returns
+    -------
+    list[StatuteEntry]
+        At most ``MAX_STATUTES`` entries, in the order of ``ordered``.
+    """
+    chosen: set[tuple[str, str]] = set()
+    rank = 0
+    while len(chosen) < MAX_STATUTES and any(
+        rank < len(keys) for keys in planned
+    ):
+        for keys in planned:
+            if len(chosen) >= MAX_STATUTES:
+                break
+            if rank < len(keys):
+                chosen.add(keys[rank])
+        rank += 1
+    for entry in ordered:
+        if len(chosen) >= MAX_STATUTES:
+            break
+        chosen.add(_key(entry.article))
+    return [entry for entry in ordered if _key(entry.article) in chosen]
 
 
 def _add(

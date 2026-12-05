@@ -8,8 +8,12 @@ import pytest
 
 from research_fixtures import (
     ART_5_CEDH,
+    ART_51,
+    ART_100_LTF,
+    ART_396,
     ART_429,
     ART_430,
+    ART_431,
     FakeStatutes,
     french_corpus,
 )
@@ -387,6 +391,54 @@ def test_statutes_are_capped_with_a_warning(monkeypatch: Any) -> None:
     assert [e.id for e in result.entries] == ["L1", "L2"]
     assert result.considered == 3
     assert any("2" in w and "3" in w for w in result.warnings)
+
+
+def test_the_statute_cap_keeps_the_first_provisions_of_every_issue(
+    monkeypatch: Any,
+) -> None:
+    # Cut in plan order, the last issue (remedies and deadlines) lost all
+    # its provisions; the issues now take turns.
+    monkeypatch.setattr(statutes_stage, "MAX_STATUTES", 4)
+    plan = _plan(
+        PlannedIssue(
+            "I1",
+            "Indemnité",
+            bases=[
+                PlannedBasis("art. 429 CPP", ""),
+                PlannedBasis("art. 430 CPP", ""),
+                PlannedBasis("art. 431 CPP", ""),
+            ],
+        ),
+        PlannedIssue(
+            "I2", "Imputation", bases=[PlannedBasis("art. 51 CP", "")]
+        ),
+        PlannedIssue(
+            "I3",
+            "Délais",
+            bases=[
+                PlannedBasis("art. 396 CPP", ""),
+                PlannedBasis("art. 100 LTF", ""),
+            ],
+        ),
+    )
+    result = resolve_statutes(
+        plan,
+        FakeStatutes(
+            [ART_429, ART_430, ART_431, ART_51, ART_396, ART_100_LTF]
+        ),
+        languages=["fr"],
+        on_step=lambda d, n: None,
+    )
+    assert [
+        (e.article.act_abbr, e.article.article) for e in result.entries
+    ] == [
+        ("CPP", "429"),
+        ("CPP", "430"),
+        ("CP", "51"),
+        ("CPP", "396"),
+    ]
+    assert [e.id for e in result.entries] == ["L1", "L2", "L3", "L4"]
+    assert result.considered == 6
 
 
 def test_written_memo_optional_parts_are_normalized() -> None:
