@@ -90,6 +90,26 @@ DJANGO_SETTINGS_MODULE=config.settings.dev
 | `HACTAR_BASE_URL`   | Hactar service base URL                            |
 | `LITEREV_CACHE_DIR` | cache directory for retrieval/generation artifacts |
 
+### OpenAI Chat Models
+
+Every OpenAI chat call takes its model from these settings and its
+model-dependent options from `literev.libs.openai_chat`; empty values fall back
+to the defaults.
+
+| Variable                            | Default                    | Description                                                                                                                                                                                                                                |
+| ----------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CHAT_MODEL`                        | `gpt-6.1-terra`            | chat model of the project workflow: RAG answers and summaries, cluster labels, natural-language → boolean conversion, minor/major extraction, faithfulness scoring (the research assistant has `RESEARCH_LLM_MODEL`)                       |
+| `CHAT_REASONING_EFFORT`             | `low`                      | reasoning effort of `CHAT_MODEL`: `none`, `low`, `medium`, `high`, `xhigh` or `max`; sent only to reasoning models, `none` only to those that accept it (otherwise the model's default effort); an unknown value stops the app at start-up |
+| `OPENAI_TEMPERATURE_MODEL_PREFIXES` | `gpt-4,gpt-3.5,chatgpt-4o` | comma-separated name prefixes of the models that take `temperature` and no `reasoning_effort`; every other model, a newer one included, is treated as a reasoning model and gets no `temperature`                                          |
+
+Each request caps its output with `max_completion_tokens` (never `max_tokens`,
+which the gpt-5 and later models reject). That cap also counts a reasoning
+model's reasoning tokens, so a reasoning model gets a reasoning headroom on top
+of the visible output the call needs: 8,192 tokens at `low`, 16,384 at `medium`
+or the model's default effort, 32,768 at `high`, 65,536 at `xhigh` and `max`,
+none at `none`, within the 128,000-token output limit. The research port also
+sizes each request's timeout to that headroom.
+
 ### Reranking
 
 Cross-encoder reranking of the BM25 candidates; see
@@ -150,14 +170,14 @@ values fall back to their defaults when unset, empty or not a number.
 
 | Variable                               | Default                | Description                                                                                                         |
 | -------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `RESEARCH_LLM_MODEL`                   | `CHAT_MODEL`           | OpenAI chat model of the research engine (called in JSON mode)                                                      |
+| `RESEARCH_LLM_MODEL`                   | `gpt-6.2-sol`          | OpenAI chat model of the research engine (called in JSON mode); independent of `CHAT_MODEL`                         |
+| `RESEARCH_LLM_REASONING_EFFORT`        | empty (model default)  | reasoning effort of `RESEARCH_LLM_MODEL`, with the values and rules of `CHAT_REASONING_EFFORT`                      |
 | `RESEARCH_HACTAR_MODEL`                | `mistral-small3.1:24b` | model used instead when `USE_HACTAR_LLM` routes generation to Hactar                                                |
 | `RESEARCH_HACTAR_MAX_CONTEXT`          | `131072`               | context window of that Hactar model, in tokens; each request asks for prompt plus output and fails clearly above it |
 | `RESEARCH_LLM_MAX_CONTEXT`             | `128000`               | context the engine may fill on the OpenAI route, in tokens; the writing brief is trimmed to fit it with the memo    |
 | `RESEARCH_LLM_TIMEOUT_S`               | `240`                  | longest wait for one request's output, in seconds; reading the prompt adds its time, within the deadline; also the timeout of each Hactar cluster-description call |
 | `RESEARCH_LLM_DEADLINE_S`              | `420`                  | budget of one LLM call including retries and backoff, kept to at most a third of `RESEARCH_TIME_LIMIT_S`            |
-| `RESEARCH_LLM_MAX_OUTPUT_TOKENS`       | `16384`                | cap on the output tokens the engine may request per call (the model's limit)                                        |
-| `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES` | `o1,o3,o4,gpt-5`       | model-name prefixes of models that reject `temperature` (reasoning models); the parameter is omitted for them       |
+| `RESEARCH_LLM_MAX_OUTPUT_TOKENS`       | `16384`                | cap on the visible output tokens the engine may request per call; a reasoning model gets its reasoning headroom on top |
 | `RESEARCH_MAX_DECISIONS`               | `12`                   | decisions read in depth per research                                                                                |
 | `RESEARCH_MAX_WORKERS`                 | `4`                    | decisions read in parallel                                                                                          |
 | `RESEARCH_MAX_RUNNING_PER_USER`        | `3`                    | pending or running research jobs per user; `POST /api/project/research/` answers 429 above it                       |
@@ -167,11 +187,17 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_ACCESS_LOG_RETENTION_DAYS`   | `730`                  | research access-log entries older than this are deleted by `purge_research`; `0` keeps them forever                 |
 
 The writing stage sizes the memo brief to `RESEARCH_HACTAR_MAX_CONTEXT` on
-Hactar and to `RESEARCH_LLM_MAX_CONTEXT` on OpenAI. `gpt-4.1-mini` accepts
-about 1M tokens; the 128,000 default already keeps every detail of a full
-brief (28 statutes and 14 decisions take 25,000 to 40,000 tokens) and caps one
-writing call at about 118,000 input tokens (about $0.05 at gpt-4.1-mini
-prices). Lower it for a model with a smaller window.
+Hactar and to `RESEARCH_LLM_MAX_CONTEXT` on OpenAI. The OpenAI models accept
+more (`gpt-4.1-mini` about 1M tokens); the 128,000 default already keeps every
+detail of a full brief (28 statutes and 14 decisions take 25,000 to 40,000
+tokens) and caps the input of one writing call at about 118,000 tokens. Lower
+it for a model with a smaller window.
+
+`RESEARCH_LLM_TIMEOUT_S` and `RESEARCH_LLM_DEADLINE_S` were sized for
+`gpt-4.1-mini`, which does not reason. A reasoning model writes its reasoning
+before the reply, so with `RESEARCH_LLM_MODEL` on a reasoning model watch for
+"did not answer in time" failures and raise both (and `RESEARCH_TIME_LIMIT_S`)
+if they appear.
 
 The statute index name, `FEDLEX_INDEX` (default `fedlex_articles`), is read by
 the research job too.

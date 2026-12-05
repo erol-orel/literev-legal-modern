@@ -54,7 +54,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                        |
 | NLP              | spacy 3.8 (FR/DE/IT models), scikit-learn ≥1.5, lingua-language-detector 2                                                       |
 | Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2, Optuna ≥3.6                                                                                      |
-| LLM / RAG        | OpenAI API ≥1.20 (gpt-4.1-mini, text-embedding-3-large), langchain ≥0.3.6,<0.4, rago ≥0.14.3,<0.14.5 (0.14.5 broke `generate()`) |
+| LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4, rago ≥0.14.3,<0.14.5 (0.14.5 broke `generate()`) |
 | Hactar LLM       | UNIGE-hosted Ollama gateway (ollama ≥0.4.7) for generation, boolean-query conversion and embeddings                              |
 | RAG evaluation   | ragas ≥0.2.14, plus the offline harness `scripts/eval_rag.py`                                                                    |
 | Fuzzy matching   | rapidfuzz ≥3.14.3                                                                                                                |
@@ -125,7 +125,8 @@ src/
         table_selection.py Table-selection state shaping, iteration actions, pagination, and rendered filter metadata
         nlp.py             Cluster label + summary (one LLM call, in the decisions' language)
         rag_pdf.py         RAG answer generation (~1,960 lines)
-        rag_classes.py     RAG wrapper classes and the Hactar (Ollama) client
+        rag_classes.py     RAG wrapper classes (OpenAIChatGen, any chat model) and the Hactar (Ollama) client
+        openai_chat.py     Model-dependent options of every OpenAI chat request (tokens, temperature, effort)
         rag_workspace.py   RAG workspace context shaping
         chroma_utils.py    ChromaDB section collections and embedding engines
         es_section_retrieval.py Section-chunk retrieval from ES (dense kNN, behind HYBRID_RETRIEVAL_ENABLED)
@@ -255,7 +256,7 @@ HDBSCAN clustering → Cluster + ClusterElement records
 Optional: section-based RAG pipeline
     ├── Section chunks: ChromaDB, or ES `<source>_sections` dense kNN
     │   when HYBRID_RETRIEVAL_ENABLED (text-embedding-3-large)
-    ├── LLM generation (CHAT_MODEL, default gpt-4.1-mini, or Hactar)
+    ├── LLM generation (CHAT_MODEL, default gpt-6.1-terra, or Hactar)
     ├── Citation extraction (rapidfuzz)
     └── Confidence scoring (ragas faithfulness)
 ```
@@ -396,8 +397,12 @@ All models live in
   with `manage.py embed_sections_to_es` (reads Chroma's SQLite store;
   `--skip-existing` resumes an interrupted run). The Hactar embedding engine is
   optional per source (`FEDERAL_EMBED_ENGINE`, `HYBRID_EMBED_ENGINE`)
-- **Generation**: `CHAT_MODEL` (default `gpt-4.1-mini`) or Hactar, the
-  UNIGE-hosted Ollama gateway (`USE_HACTAR_LLM`)
+- **Generation**: `CHAT_MODEL` (default `gpt-6.1-terra`) or Hactar, the
+  UNIGE-hosted Ollama gateway (`USE_HACTAR_LLM`). Every OpenAI chat call takes
+  its model from the settings and its model-dependent options
+  (`max_completion_tokens` with reasoning headroom, `temperature` or
+  `reasoning_effort`) from
+  [libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)
 - **Language**: answers are written in the decision's language (de/fr/it)
 - **Orchestration**: `rago` framework with pluggable backends
 - **Caching**: `rago.extensions.cache.CacheFile` — separate caches for
@@ -443,7 +448,9 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `ES_STACK_VERSION`                                                            | Elasticsearch server image version for the compose stack                                  |
 | `LITEREV_CHAMBER_NAMES`                                                       | Extra sources (comma-separated) added to the Geneva chambers for corpus commands          |
 | `OPENAI_API_KEY`                                                              | OpenAI API access                                                                         |
-| `CHAT_MODEL`                                                                  | Generation model (default `gpt-4.1-mini`)                                                 |
+| `CHAT_MODEL`                                                                  | Project-workflow chat model (default `gpt-6.1-terra`)                                     |
+| `CHAT_REASONING_EFFORT`                                                       | Its reasoning effort, reasoning models only (default `low`)                               |
+| `OPENAI_TEMPERATURE_MODEL_PREFIXES`                                           | Models that take `temperature` (default `gpt-4,gpt-3.5,chatgpt-4o`)                       |
 | `HACTAR_API_KEY` / `HACTAR_BASE_URL` / `HACTAR_VERIFY_SSL`                    | Hactar (UNIGE Ollama gateway) access                                                      |
 | `USE_HACTAR_LLM` / `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`                         | Route generation / NL→boolean conversion to Hactar                                        |
 | `HACTAR_EMBED_MODEL` / `HACTAR_BOOLEAN_QUERY_MODEL`                           | Hactar model names                                                                        |
@@ -455,11 +462,11 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `HYBRID_EMBED_ENGINE`                                                         | Embedding engine for the ES section index and its queries (default `openai`)              |
 | `HYBRID_TOP_K_PER_SECTION` / `HYBRID_SEARCH_SIZE`                             | ES section retrieval tuning (defaults 8 / 40)                                             |
 | `RESPONSE_CACHE_ENABLED` / `RESPONSE_CACHE_TTL`                               | Opt-in per-user document response cache (TTL default 300 s)                               |
-| `RESEARCH_LLM_MODEL` / `RESEARCH_HACTAR_MODEL`                                | Research-assistant chat model (default `CHAT_MODEL`) / Hactar model when `USE_HACTAR_LLM` |
+| `RESEARCH_LLM_MODEL` / `RESEARCH_HACTAR_MODEL`                                | Research-assistant chat model (default `gpt-6.2-sol`), Hactar model when `USE_HACTAR_LLM` |
+| `RESEARCH_LLM_REASONING_EFFORT`                                               | Research model's reasoning effort (default empty: the model's own)                        |
 | `RESEARCH_HACTAR_MAX_CONTEXT` / `RESEARCH_LLM_MAX_CONTEXT`                    | Context in tokens the writing brief fits, Hactar / OpenAI (defaults 131072 / 128000)      |
 | `RESEARCH_LLM_TIMEOUT_S` / `RESEARCH_LLM_DEADLINE_S`                          | Wait for one output, plus prompt reading / budget of one call incl. retries (240 / 420)   |
-| `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on output tokens per call (default 16384)                                             |
-| `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES`                                        | Model-name prefixes that reject `temperature` (default `o1,o3,o4,gpt-5`)                  |
+| `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on visible output tokens per call, plus reasoning headroom (default 16384)            |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 4)                   |
 | `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                          |
 | `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                  |
@@ -802,6 +809,7 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/nlp.py](src/backend/literev/libs/nlp.py)                                                                 | Cluster label and summary generation                              |
 | [src/backend/literev/libs/rag_pdf.py](src/backend/literev/libs/rag_pdf.py)                                                         | RAG answer generation (core, ~1,960 lines)                        |
 | [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py)                                                 | RAG wrapper and config classes, Hactar (Ollama) client            |
+| [src/backend/literev/libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)                                                 | Model-dependent options of every OpenAI chat request              |
 | [src/backend/literev/libs/chroma_utils.py](src/backend/literev/libs/chroma_utils.py)                                               | ChromaDB section collections and embedding engines                |
 | [src/backend/literev/libs/es_section_retrieval.py](src/backend/literev/libs/es_section_retrieval.py)                               | ES section-chunk retrieval (dense kNN)                            |
 | [src/backend/literev/libs/reranking.py](src/backend/literev/libs/reranking.py)                                                     | Cross-encoder reranking                                           |

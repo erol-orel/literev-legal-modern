@@ -265,13 +265,30 @@ REASONS »), and the last one ends with PDF metadata. Of the 74 decisions
 without an operative part under the current splitter, 73 have the end of
 their reasoning read.
 
+### Model
+
+On the OpenAI route the engine calls `RESEARCH_LLM_MODEL` (default
+`gpt-6.2-sol`, independent of `CHAT_MODEL`) at
+`RESEARCH_LLM_REASONING_EFFORT` (empty by default: the model's own effort).
+Each request gets the options that model accepts from
+`literev.libs.openai_chat.chat_request_options`: the output cap as
+`max_completion_tokens`, `temperature` only for the models named by
+`OPENAI_TEMPERATURE_MODEL_PREFIXES` (gpt-4.1-mini and older), and
+`reasoning_effort` only for the others, which are treated as reasoning
+models. A reasoning model's reasoning tokens count against
+`max_completion_tokens`, so it gets a reasoning headroom on top of the
+visible output a stage asks for (16,384 tokens at its default effort, see
+[configuration.md](services/configuration.md#openai-chat-models)); the
+stages' own output budgets and `RESEARCH_LLM_MAX_OUTPUT_TOKENS` cap the
+visible part only.
+
 ### Model context
 
 The writing brief (`ResearchOptions.context_tokens`) is sized from the model
 that writes the memo: `RESEARCH_HACTAR_MAX_CONTEXT` (default 131,072) when
-`USE_HACTAR_LLM` is on, else `RESEARCH_LLM_MAX_CONTEXT` (default 128,000 for
-`gpt-4.1-mini`). The writing stage keeps a third of the context (at most
-10,000 tokens) for the answer and fits the brief in the rest, dropping detail
+`USE_HACTAR_LLM` is on, else `RESEARCH_LLM_MAX_CONTEXT` (default 128,000).
+The writing stage keeps a third of the context (at most 10,000 tokens) for the
+answer and fits the brief in the rest, dropping detail
 level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
 128,000 tokens a brief of 28 statutes and 14 decisions keeps every detail
 (level 0). A reading call needs at most about 14,000 tokens (24,000
@@ -280,14 +297,16 @@ issues and database summary, at three characters a token, plus 2,500 tokens
 of answer), so its budget is fixed and fits any supported model.
 
 Each request's timeout is sized to its prompt and its output: 30 s plus the
-requested output tokens at 40 tokens a second, capped by
-`RESEARCH_LLM_TIMEOUT_S`, plus the prompt's tokens at 500 a second, all within
-the call's `RESEARCH_LLM_DEADLINE_S`. A writing brief that fills Hactar's
+requested output tokens (with a reasoning model's headroom) at 40 tokens a
+second, capped by `RESEARCH_LLM_TIMEOUT_S`, plus the prompt's tokens at 500 a
+second, all within the call's `RESEARCH_LLM_DEADLINE_S`. A writing brief that fills Hactar's
 131,072-token context gets about four minutes to be read on top of the time to
 write. Hactar's latency and memory use at that context size are unmeasured:
 the 500 tokens a second is an assumption, and a smaller
 `RESEARCH_HACTAR_MAX_CONTEXT` keeps the brief (and the GPU memory Ollama
-reserves for `num_ctx`) smaller until they are measured.
+reserves for `num_ctx`) smaller until they are measured. The 240 s and 420 s
+defaults were set for `gpt-4.1-mini`, which does not reason; the time a
+reasoning model takes is unmeasured here too.
 
 ### Partial results (`on_snapshot`)
 

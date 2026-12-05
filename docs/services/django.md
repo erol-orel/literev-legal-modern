@@ -29,8 +29,17 @@ src/backend/literev/
 ```
 
 The reusable logic lives in standalone folders under repo-root `libs/`, while
-Django-specific helper modules stay under `src/backend/literev/libs/`. Django
-entrypoints rely on the installed environment to resolve those libraries, rather
+Django-specific helper modules stay under `src/backend/literev/libs/`. Every
+OpenAI chat call of the app takes its model from the settings (`CHAT_MODEL`, or
+`RESEARCH_LLM_MODEL` for the research assistant) and the options that model
+accepts from `libs/openai_chat.py` (`max_completion_tokens` with reasoning
+headroom, `temperature` or `reasoning_effort`); the framework-free libraries
+that call a model (`lr_query.convert_nl_to_boolean`,
+`lr_legal.openai_llm_call`) take those options from their caller as
+`request_options`, and `libs/rag_classes.OpenAIChatGen` replaces rago's
+`OpenAIGen`, which sends `max_tokens` and `temperature` to every model. An
+unknown `CHAT_REASONING_EFFORT` or `RESEARCH_LLM_REASONING_EFFORT` stops the app
+at start-up (`LiterevConfig.ready`). Django entrypoints rely on the installed environment to resolve those libraries, rather
 than mutating `sys.path` at startup. Frontend asset resolution now happens
 through `literev.templatetags.frontend`, `views_public.py` only provides minimal
 bootstrap context for the React app, and Django still enforces the primary login
