@@ -509,6 +509,28 @@ add a daily cron line running `manage.py purge_research` (or
     console); the vendored BokehJS (3.8.0) does not match Python bokeh (3.9.2);
     a finished project shows an empty status badge in its header; a sentence
     whose citation the verifier removed can end in « … Voir. ».
+42. **Remedies and their deadlines still miss the memo.** On the benchmark
+    question (gpt-6.2-astra, December 2026) the plan named 53 provisions for 28
+    places; since the cap is shared across issues (each keeps its first
+    references), the remedies issue keeps its first ones, but the planner ranks
+    art. 81, 83 and 84 CPP (content and notification of decisions) before art.
+    396 and 399 CPP and art. 100 LTF, so the memo cannot state an appeal
+    deadline and the verifier marks the right ones (« dix jours », « trente
+    jours ») « à vérifier ». Ask the planner to put first, for a question about
+    deadlines, the provisions that fix them, or reserve places for them.
+43. **Premises the search cannot reach.** A client's activity whose legal status
+    matters (prostitution and the lost earnings it yields) is decided in
+    judgments that never cite the provision at issue: ATF 147 IV 73 consid. 7.2
+    (fraud, art. 146 CP: a sex worker's claim to her fee has economic value) is
+    indexed but found by no query of the plan (« 429 CPP gain manqué
+    prostitution revenu net »). Let the planner add one query per such premise,
+    without the provision's number.
+44. **Run-to-run variance of the memo.** Two runs of the same question on the
+    same corpus and model scored 8 and 6 of the 9 gold key points, each finding
+    leading decisions the other missed (ATF 146 IV 332 and 142 IV 237 against
+    ATF 143 IV 339 and 149 IV 289). Score models and prompt changes on several
+    runs per case, not one, and consider keeping the decisions both of two query
+    sets find.
 
 ## Frontend contract (still applies)
 
