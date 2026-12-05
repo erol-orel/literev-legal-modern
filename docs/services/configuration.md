@@ -170,7 +170,7 @@ values fall back to their defaults when unset, empty or not a number.
 
 | Variable                               | Default                | Description                                                                                                         |
 | -------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `RESEARCH_LLM_MODEL`                   | `gpt-6.2-sol`          | OpenAI chat model of the research engine (called in JSON mode); independent of `CHAT_MODEL`                         |
+| `RESEARCH_LLM_MODEL`                   | `gpt-6.2-astra`        | OpenAI chat model of the research engine (called in JSON mode); independent of `CHAT_MODEL`                         |
 | `RESEARCH_LLM_REASONING_EFFORT`        | empty (model default)  | reasoning effort of `RESEARCH_LLM_MODEL`, with the values and rules of `CHAT_REASONING_EFFORT`                      |
 | `RESEARCH_HACTAR_MODEL`                | `mistral-small3.1:24b` | model used instead when `USE_HACTAR_LLM` routes generation to Hactar                                                |
 | `RESEARCH_HACTAR_MAX_CONTEXT`          | `131072`               | context window of that Hactar model, in tokens; each request asks for prompt plus output and fails clearly above it |

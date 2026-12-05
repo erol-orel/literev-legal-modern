@@ -435,57 +435,57 @@ Select via `DJANGO_SETTINGS_MODULE`:
 
 ### Key Environment Variables
 
-| Variable                                                                      | Purpose                                                                                   |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `DJANGO_SETTINGS_MODULE`                                                      | Settings module selector                                                                  |
-| `DJANGO_SECRET_KEY`                                                           | Django secret key                                                                         |
-| `DEBUG`                                                                       | `True` / `False`                                                                          |
-| `ALLOWED_HOSTS`                                                               | Comma-separated hostnames                                                                 |
-| `SIGNUP_SECRET_CODE`                                                          | Code required to sign up                                                                  |
-| `POSTGRES_HOST` / `PORT` / `DB_LITEREV` / `USER_LITEREV` / `PASSWORD_LITEREV` | App DB credentials (`POSTGRES_DB` / `USER` / `PASSWORD` are the admin account)            |
-| `REDIS_HOST` / `PORT` / `DB` / `USERNAME` / `PASSWORD`                        | Celery broker and result backend                                                          |
-| `ES_HOST_URL` / `ES_USERNAME` / `ES_PASSWORD` / `ES_SSL_CERTS`                | Elasticsearch                                                                             |
-| `ES_STACK_VERSION`                                                            | Elasticsearch server image version for the compose stack                                  |
-| `LITEREV_CHAMBER_NAMES`                                                       | Extra sources (comma-separated) added to the Geneva chambers for corpus commands          |
-| `OPENAI_API_KEY`                                                              | OpenAI API access                                                                         |
-| `CHAT_MODEL`                                                                  | Project-workflow chat model (default `gpt-6.1-terra`)                                     |
-| `CHAT_REASONING_EFFORT`                                                       | Its reasoning effort, reasoning models only (default `low`)                               |
-| `OPENAI_TEMPERATURE_MODEL_PREFIXES`                                           | Models that take `temperature` (default `gpt-4,gpt-3.5,chatgpt-4o`)                       |
-| `HACTAR_API_KEY` / `HACTAR_BASE_URL` / `HACTAR_VERIFY_SSL`                    | Hactar (UNIGE Ollama gateway) access                                                      |
-| `USE_HACTAR_LLM` / `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`                         | Route generation / NL→boolean conversion to Hactar                                        |
-| `HACTAR_EMBED_MODEL` / `HACTAR_BOOLEAN_QUERY_MODEL`                           | Hactar model names                                                                        |
-| `FEDERAL_EMBED_ENGINE`                                                        | Embedding engine for federal section collections (`openai` default, or Hactar)            |
-| `RERANK_ENABLED`                                                              | Turn on cross-encoder reranking (default off)                                             |
-| `RERANKER_PROVIDER` / `RERANKER_URL` / `RERANKER_MODEL` / `COHERE_API_KEY`    | Reranker backend (`local` default, remote URL, or Cohere)                                 |
-| `RERANK_TOP_K` / `RERANK_MAX_CHARS` / `RERANKER_TIMEOUT_S`                    | Reranker tuning (defaults 50 / 2000 / 20)                                                 |
-| `HYBRID_RETRIEVAL_ENABLED`                                                    | Read RAG section chunks from ES `<source>_sections` instead of Chroma (default off)       |
-| `HYBRID_EMBED_ENGINE`                                                         | Embedding engine for the ES section index and its queries (default `openai`)              |
-| `HYBRID_TOP_K_PER_SECTION` / `HYBRID_SEARCH_SIZE`                             | ES section retrieval tuning (defaults 8 / 40)                                             |
-| `RESPONSE_CACHE_ENABLED` / `RESPONSE_CACHE_TTL`                               | Opt-in per-user document response cache (TTL default 300 s)                               |
-| `RESEARCH_LLM_MODEL` / `RESEARCH_HACTAR_MODEL`                                | Research-assistant chat model (default `gpt-6.2-sol`), Hactar model when `USE_HACTAR_LLM` |
-| `RESEARCH_LLM_REASONING_EFFORT`                                               | Research model's reasoning effort (default empty: the model's own)                        |
-| `RESEARCH_HACTAR_MAX_CONTEXT` / `RESEARCH_LLM_MAX_CONTEXT`                    | Context in tokens the writing brief fits, Hactar / OpenAI (defaults 131072 / 128000)      |
-| `RESEARCH_LLM_TIMEOUT_S` / `RESEARCH_LLM_DEADLINE_S`                          | Wait for one output, plus prompt reading / budget of one call incl. retries (240 / 420)   |
-| `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on visible output tokens per call, plus reasoning headroom (default 16384)            |
-| `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 4)                   |
-| `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                          |
-| `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                  |
-| `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)           |
-| `RESEARCH_RETENTION_DAYS`                                                     | Days `manage.py purge_research` keeps research (unset = forever)                          |
-| `RESEARCH_ACCESS_LOG_RETENTION_DAYS`                                          | Days `purge_research` keeps research access-log entries (default 730; 0 = forever)        |
-| `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                  |
-| `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                |
-| `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                   |
-| `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                  |
-| `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)               |
-| `CLUSTERING_MIN_DOCUMENTS`                                                    | Minimum corpus size before clustering runs (default 20)                                   |
-| `NUMBER_THREADS_ALLOWED`                                                      | Parallelism for NLP/clustering                                                            |
-| `NUMBER_TRIALS` / `NUMBER_OPTUNA_JOBS`                                        | Hyperparameter optimization                                                               |
-| `NUMBA_CACHE_DIR`                                                             | Writable Numba/PacMAP cache dir                                                           |
-| `SENTRY_DSN`                                                                  | Sentry error tracking (prod only)                                                         |
-| `SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_PROFILES_SAMPLE_RATE`                   | Sentry trace / profile sampling (defaults 0.1 / 0)                                        |
-| `CERTBOT_DOMAIN` / `CERTBOT_EMAIL`                                            | SSL certificate (prod only)                                                               |
-| `HOST_UID` / `HOST_GID`                                                       | Docker user mapping                                                                       |
+| Variable                                                                      | Purpose                                                                                     |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `DJANGO_SETTINGS_MODULE`                                                      | Settings module selector                                                                    |
+| `DJANGO_SECRET_KEY`                                                           | Django secret key                                                                           |
+| `DEBUG`                                                                       | `True` / `False`                                                                            |
+| `ALLOWED_HOSTS`                                                               | Comma-separated hostnames                                                                   |
+| `SIGNUP_SECRET_CODE`                                                          | Code required to sign up                                                                    |
+| `POSTGRES_HOST` / `PORT` / `DB_LITEREV` / `USER_LITEREV` / `PASSWORD_LITEREV` | App DB credentials (`POSTGRES_DB` / `USER` / `PASSWORD` are the admin account)              |
+| `REDIS_HOST` / `PORT` / `DB` / `USERNAME` / `PASSWORD`                        | Celery broker and result backend                                                            |
+| `ES_HOST_URL` / `ES_USERNAME` / `ES_PASSWORD` / `ES_SSL_CERTS`                | Elasticsearch                                                                               |
+| `ES_STACK_VERSION`                                                            | Elasticsearch server image version for the compose stack                                    |
+| `LITEREV_CHAMBER_NAMES`                                                       | Extra sources (comma-separated) added to the Geneva chambers for corpus commands            |
+| `OPENAI_API_KEY`                                                              | OpenAI API access                                                                           |
+| `CHAT_MODEL`                                                                  | Project-workflow chat model (default `gpt-6.1-terra`)                                       |
+| `CHAT_REASONING_EFFORT`                                                       | Its reasoning effort, reasoning models only (default `low`)                                 |
+| `OPENAI_TEMPERATURE_MODEL_PREFIXES`                                           | Models that take `temperature` (default `gpt-4,gpt-3.5,chatgpt-4o`)                         |
+| `HACTAR_API_KEY` / `HACTAR_BASE_URL` / `HACTAR_VERIFY_SSL`                    | Hactar (UNIGE Ollama gateway) access                                                        |
+| `USE_HACTAR_LLM` / `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`                         | Route generation / NL→boolean conversion to Hactar                                          |
+| `HACTAR_EMBED_MODEL` / `HACTAR_BOOLEAN_QUERY_MODEL`                           | Hactar model names                                                                          |
+| `FEDERAL_EMBED_ENGINE`                                                        | Embedding engine for federal section collections (`openai` default, or Hactar)              |
+| `RERANK_ENABLED`                                                              | Turn on cross-encoder reranking (default off)                                               |
+| `RERANKER_PROVIDER` / `RERANKER_URL` / `RERANKER_MODEL` / `COHERE_API_KEY`    | Reranker backend (`local` default, remote URL, or Cohere)                                   |
+| `RERANK_TOP_K` / `RERANK_MAX_CHARS` / `RERANKER_TIMEOUT_S`                    | Reranker tuning (defaults 50 / 2000 / 20)                                                   |
+| `HYBRID_RETRIEVAL_ENABLED`                                                    | Read RAG section chunks from ES `<source>_sections` instead of Chroma (default off)         |
+| `HYBRID_EMBED_ENGINE`                                                         | Embedding engine for the ES section index and its queries (default `openai`)                |
+| `HYBRID_TOP_K_PER_SECTION` / `HYBRID_SEARCH_SIZE`                             | ES section retrieval tuning (defaults 8 / 40)                                               |
+| `RESPONSE_CACHE_ENABLED` / `RESPONSE_CACHE_TTL`                               | Opt-in per-user document response cache (TTL default 300 s)                                 |
+| `RESEARCH_LLM_MODEL` / `RESEARCH_HACTAR_MODEL`                                | Research-assistant chat model (default `gpt-6.2-astra`), Hactar model when `USE_HACTAR_LLM` |
+| `RESEARCH_LLM_REASONING_EFFORT`                                               | Research model's reasoning effort (default empty: the model's own)                          |
+| `RESEARCH_HACTAR_MAX_CONTEXT` / `RESEARCH_LLM_MAX_CONTEXT`                    | Context in tokens the writing brief fits, Hactar / OpenAI (defaults 131072 / 128000)        |
+| `RESEARCH_LLM_TIMEOUT_S` / `RESEARCH_LLM_DEADLINE_S`                          | Wait for one output, plus prompt reading / budget of one call incl. retries (240 / 420)     |
+| `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on visible output tokens per call, plus reasoning headroom (default 16384)              |
+| `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 4)                     |
+| `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                            |
+| `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                    |
+| `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)             |
+| `RESEARCH_RETENTION_DAYS`                                                     | Days `manage.py purge_research` keeps research (unset = forever)                            |
+| `RESEARCH_ACCESS_LOG_RETENTION_DAYS`                                          | Days `purge_research` keeps research access-log entries (default 730; 0 = forever)          |
+| `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                    |
+| `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                  |
+| `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                     |
+| `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                    |
+| `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)                 |
+| `CLUSTERING_MIN_DOCUMENTS`                                                    | Minimum corpus size before clustering runs (default 20)                                     |
+| `NUMBER_THREADS_ALLOWED`                                                      | Parallelism for NLP/clustering                                                              |
+| `NUMBER_TRIALS` / `NUMBER_OPTUNA_JOBS`                                        | Hyperparameter optimization                                                                 |
+| `NUMBA_CACHE_DIR`                                                             | Writable Numba/PacMAP cache dir                                                             |
+| `SENTRY_DSN`                                                                  | Sentry error tracking (prod only)                                                           |
+| `SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_PROFILES_SAMPLE_RATE`                   | Sentry trace / profile sampling (defaults 0.1 / 0)                                          |
+| `CERTBOT_DOMAIN` / `CERTBOT_EMAIL`                                            | SSL certificate (prod only)                                                                 |
+| `HOST_UID` / `HOST_GID`                                                       | Docker user mapping                                                                         |
 
 The log level is not an environment variable: `LOGGING_LEVEL` is set per
 settings module (`WARNING` in `base.py`, `INFO` in `dev.py`).

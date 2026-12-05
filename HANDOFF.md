@@ -135,7 +135,7 @@ On the server, after the normal deploy:
    settings (see AGENTS.md section 5). `LOGIN_REDIRECT_URL` and `/` now land
    signed-in users on `/research/`. The chat models changed: `CHAT_MODEL` now
    defaults to `gpt-6.1-terra` at `CHAT_REASONING_EFFORT=low` (it was
-   `gpt-4.1-mini`) and `RESEARCH_LLM_MODEL` to `gpt-6.2-sol` (it followed
+   `gpt-4.1-mini`) and `RESEARCH_LLM_MODEL` to `gpt-6.2-astra` (it followed
    `CHAT_MODEL`); `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES` is gone, replaced by
    `OPENAI_TEMPERATURE_MODEL_PREFIXES`. Set `CHAT_MODEL=gpt-4.1-mini` to keep
    the old cost and latency of the project workflow.
@@ -451,8 +451,10 @@ add a daily cron line running `manage.py purge_research` (or
     `rag_pdf.py` and `nlp.py`). Switching means rebuilding those collections.
 33. **`RESEARCH_LLM_MAX_CONTEXT` must match the model**: the 128,000 default was
     set for `gpt-4.1-mini`; a `RESEARCH_LLM_MODEL` with a smaller window needs a
-    smaller value, or writing calls fail on context length. The window of the
-    new default, `gpt-6.2-sol`, was not checked.
+    smaller value, or writing calls fail on context length. The new default,
+    `gpt-6.2-astra`, reads 1,050,000 tokens (OpenAI model page, December 2026),
+    and the benchmark in docs/legal-research.md ran it at 128,000 without a
+    context error.
 34. **What `split_decision` still gets wrong.** A cantonal judgment quoted in an
     ECtHR judgment's facts starts the reasoning at its own « En droit » or "The
     law" (Perinçek, 001-158216 and 001-158235). The appeal instructions and the
@@ -485,20 +487,20 @@ add a daily cron line running `manage.py purge_research` (or
     `pass`). Make that step's failure non-fatal (mark the question failed,
     finish the project) and either implement restart or hide the button. Found
     by the December 2026 end-to-end run; it predates this branch.
-39. **Reasoning models are unmeasured in this app.** Every OpenAI chat call now
-    takes its model from the settings and sends what that model accepts
-    (`libs/openai_chat.py`, checked with fake clients only: no test calls the
-    API). Not measured with a real key: the reasoning headroom per effort (8,192
-    tokens at `low`, 16,384 at the default effort, up to 65,536) and the
-    128,000-token output limit it stays within; the research timeouts
-    (`RESEARCH_LLM_TIMEOUT_S` 240, `RESEARCH_LLM_DEADLINE_S` 420, sized for
-    `gpt-4.1-mini`); memo quality (`scripts/eval_research.py`) and RAG quality
-    (`scripts/eval_rag.py`) with the new defaults; whether `xhigh` and `max`
-    work on the models below gpt-6.2. Structured RAG answers no longer use
-    instructor's tool calls but JSON mode with the schema in the prompt
-    (`rag_classes.OpenAIChatGen`); watch the share of answers that fail to
-    parse. `top_p` and the penalties are no longer sent on the OpenAI route
-    (reasoning models reject them).
+39. **Reasoning models: what is measured and what is not.** Every OpenAI chat
+    call takes its model from the settings and sends what that model accepts
+    (`libs/openai_chat.py`). Measured with a real key in December 2026: the
+    research engine on gpt-4.1-mini, gpt-6-luna, gpt-6.1-terra, gpt-6.2-sol and
+    gpt-6.2-astra over three gold cases (docs/legal-research.md, « Model »): no
+    timeout and no reply cut at its cap with the default headroom; the project
+    calls (structured RAG answers through `rag_classes.OpenAIChatGen`, cluster
+    labels, NL→Boolean conversion) answered and parsed on terra, luna, sol and
+    gpt-4.1-mini on a sample decision. Not measured: RAG quality with the new
+    `CHAT_MODEL` (`scripts/eval_rag.py`) and the share of structured answers
+    that fail to parse over a whole project; the `xhigh`/`max` efforts below
+    gpt-6.2; the RAG answer cache is not keyed by model, so clear
+    `LITEREV_CACHE_DIR` after changing `CHAT_MODEL`. `top_p` and the penalties
+    are no longer sent on the OpenAI route (reasoning models reject them).
 40. **`NUMBER_TRIALS` below `NUMBER_OPTUNA_JOBS` gives no clustering**: zero
     Optuna trials, and the project finishes silently without clusters. Clamp one
     to the other or refuse the setting at start-up.

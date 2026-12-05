@@ -268,7 +268,7 @@ their reasoning read.
 ### Model
 
 On the OpenAI route the engine calls `RESEARCH_LLM_MODEL` (default
-`gpt-6.2-sol`, independent of `CHAT_MODEL`) at
+`gpt-6.2-astra`, independent of `CHAT_MODEL`) at
 `RESEARCH_LLM_REASONING_EFFORT` (empty by default: the model's own effort).
 Each request gets the options that model accepts from
 `literev.libs.openai_chat.chat_request_options`: the output cap as
@@ -281,6 +281,33 @@ visible output a stage asks for (16,384 tokens at its default effort, see
 [configuration.md](services/configuration.md#openai-chat-models)); the
 stages' own output budgets and `RESEARCH_LLM_MAX_OUTPUT_TOKENS` cap the
 visible part only.
+
+The default comes from a benchmark of December 2026: gold cases G1 (fr), G2
+(de) and G4 (it) of `scripts/research_gold_set.json`, one run per model and
+case, on a local corpus of every ATF, the federal and cantonal decisions
+citing art. 429-431 CPP since 2011 and the ECtHR decisions against
+Switzerland, scored by `scripts/eval_research.py` (averages over the three
+cases; cost at OpenAI's list prices, time per memo):
+
+| Model           | Statutes | Decisions | Mentioned | Key points | Cost per memo | Time    |
+| --------------- | -------- | --------- | --------- | ---------- | ------------- | ------- |
+| `gpt-4.1-mini`  | 61 %     | 6 %       | 31 %      | 72 %       | USD 0.07      | 2 min   |
+| `gpt-6-luna`    | 83 %     | 42 %      | 79 %      | 82 %       | USD 0.04      | 3.7 min |
+| `gpt-6.1-terra` | 76 %     | 45 %      | 76 %      | 86 %       | USD 0.31      | 6.4 min |
+| `gpt-6.2-sol`   | 69 %     | 31 %      | 57 %      | 76 %       | USD 0.64      | 6.4 min |
+| `gpt-6.2-astra` | 74 %     | 20 %      | 82 %      | 86 %       | USD 2.16      | 7.0 min |
+
+Every newer model beats `gpt-4.1-mini` clearly; between them the scores are
+within the noise of one run per case. Read side by side, the G1 memos settle
+it: `gpt-4.1-mini` sends the art. 429 CPP claim to the civil court within a
+year (the criminal authority decides it), while `gpt-6.2-astra` branches on
+the outcome, separates art. 429 from art. 431 al. 2 CPP (ATF 149 IV 289) and
+labels the 135 days × CHF 200 estimate as a check, not a forecast. All
+models missed the same leading decisions although they are indexed (ATF 147
+IV 73, ATF 142 IV 237, ATF 144 IV 202): a search gap, not a model one. No
+call timed out or was cut at its cap with the reasoning headroom. Reading
+takes about 70 % of a memo's tokens, so a cheaper reading model is the next
+lever if the cost matters.
 
 ### Model context
 
