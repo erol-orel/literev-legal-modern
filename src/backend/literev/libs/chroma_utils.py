@@ -11,10 +11,11 @@ from chromadb.errors import NotFoundError
 from django.conf import settings
 from openai import OpenAI
 
+from literev.libs.openai_chat import chat_model_request
+
 logger = logging.getLogger(__name__)
 
 EMBEDDING_MODEL = "text-embedding-3-large"
-CHAT_MODEL = "gpt-4.1-mini"
 OPENAI_API_KEY = settings.OPENAI_API_KEY
 
 # Timeout for Hactar embedding requests (large batches can be slow).
@@ -307,22 +308,6 @@ def route_question(question: str) -> list[str]:
     ]
 
 
-def ask_to_openai(question: str, context: str) -> str:
-    if not context.strip():
-        return "No relevant context was found for this document."
-    system = "You are a helpful assistant. Answer using only the provided context. If the context is insufficient, say you don't know. Cite snippets like [1], [2] when relevant."
-    user = f"Question: {question}\n\nContext:\n{context}"
-    chat = openai_client.chat.completions.create(
-        model=CHAT_MODEL,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-    )
-    answer = chat.choices[0].message.content
-    return answer if answer else ""
-
-
 def llm_answer(question: str, blocks: dict[str, list[str]]) -> str:
     # building structured context
     parts = []
@@ -352,12 +337,11 @@ def llm_answer(question: str, blocks: dict[str, list[str]]) -> str:
         "content": user_template.format(question=question, context=ctx),
     }
 
-    # Call the OpenAI ChatCompletion endpoint
+    # Call the OpenAI ChatCompletion endpoint with CHAT_MODEL
     response = openai_client.chat.completions.create(  # type: ignore[call-overload]
-        model=CHAT_MODEL,
         messages=[system_message, user_message],
         response_format={"type": "json_object"},
-        temperature=temperature,
+        **chat_model_request(temperature=temperature),
     )
 
     answer = response.choices[0].message.content

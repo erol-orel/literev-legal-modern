@@ -251,13 +251,16 @@ class ConvertQueryApiTests(APITestCase):
         self.assertEqual(kwargs["api_base"], "http://hactar.local/api")
         self.assertEqual(kwargs["api_key"], "test-key")
         self.assertNotIn("response_format", kwargs)
+        self.assertEqual(kwargs["temperature"], 0)
+        self.assertEqual(kwargs["max_tokens"], 2048)
         self.assertIn(
             "rédigées en français.", kwargs["messages"][0]["content"]
         )
 
     @override_settings(
         USE_HACTAR_LLM_FOR_BOOLEAN_QUERY=False,
-        CHAT_MODEL="gpt-test",
+        CHAT_MODEL="gpt-6.1-terra",
+        CHAT_REASONING_EFFORT="low",
         OPENAI_API_KEY="sk-test",
     )
     @patch("lr_query.boolean_query.litellm")
@@ -278,10 +281,37 @@ class ConvertQueryApiTests(APITestCase):
             ' OR "carcerazione preventiva")',
         )
         kwargs = litellm.completion.call_args.kwargs
-        self.assertEqual(kwargs["model"], "openai/gpt-test")
+        self.assertEqual(kwargs["model"], "openai/gpt-6.1-terra")
         self.assertEqual(kwargs["api_key"], "sk-test")
         self.assertEqual(kwargs["response_format"], {"type": "json_object"})
         self.assertNotIn("api_base", kwargs)
+        # A reasoning model: no temperature, effort and reasoning headroom.
+        self.assertEqual(kwargs["reasoning_effort"], "low")
+        self.assertEqual(kwargs["max_completion_tokens"], 2048 + 8192)
+        self.assertNotIn("temperature", kwargs)
+        self.assertNotIn("max_tokens", kwargs)
+
+    @override_settings(
+        USE_HACTAR_LLM_FOR_BOOLEAN_QUERY=False,
+        CHAT_MODEL="gpt-4.1-mini",
+        CHAT_REASONING_EFFORT="low",
+        OPENAI_API_KEY="sk-test",
+    )
+    @patch("lr_query.boolean_query.litellm")
+    def test_openai_temperature_model_gets_temperature_and_no_effort(
+        self, litellm: Any
+    ) -> None:
+        litellm.completion.return_value = _llm_reply(CONCEPT_REPLY)
+
+        response = self._convert("chambre_penale", "bundesgericht")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        kwargs = litellm.completion.call_args.kwargs
+        self.assertEqual(kwargs["model"], "openai/gpt-4.1-mini")
+        self.assertEqual(kwargs["temperature"], 0)
+        self.assertEqual(kwargs["max_completion_tokens"], 2048)
+        self.assertNotIn("reasoning_effort", kwargs)
+        self.assertNotIn("max_tokens", kwargs)
 
     @patch("lr_query.boolean_query.litellm")
     def test_zurich_and_ticino_get_german_and_italian(

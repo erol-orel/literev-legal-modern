@@ -1,4 +1,4 @@
-"""Classes for augmentation with Hactar embeddings."""
+"""rago components: Hactar embeddings and generation, OpenAI chat generation."""
 
 from __future__ import annotations
 
@@ -6,21 +6,28 @@ import json
 import logging
 
 from hashlib import sha256
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 import requests
 
 from django.conf import settings
-from pydantic import BaseModel
+from openai import OpenAI
+from pydantic import BaseModel, ValidationError
 from rago.augmented.base import AugmentedBase, EmbeddingType
 from rago.generation.base import GenerationBase
 from typeguard import typechecked
+
+from literev.libs.openai_chat import chat_request_options
 
 logger = logging.getLogger(__name__)
 
 HACTAR_VERIFY_SSL = settings.HACTAR_VERIFY_SSL
 REQUEST_TIMEOUT_S: int = 120
+STRUCTURED_OUTPUT_INSTRUCTION = (
+    "Reply with a single JSON object that follows this JSON schema, and "
+    "nothing else:\n{schema}"
+)
 
 
 class HactarConnectionHelper:
@@ -290,3 +297,97 @@ class HactarGen(HactarConnectionHelper, GenerationBase):
         result = response.json()
         self.logs["model_params"] = model_params
         return cast(str, result.get("message", {}).get("content", ""))
+
+
+@typechecked
+class OpenAIChatGen(GenerationBase):
+    """Generation over the OpenAI chat completions API, for any chat model.
+
+    Replaces ``rago.generation.OpenAIGen``, which sends ``max_tokens`` and
+    ``temperature`` to every model: models after gpt-4.1 reject one or both.
+    The model-dependent options of the request come from
+    :func:`literev.libs.openai_chat.chat_request_options`
+    (``CHAT_REASONING_EFFORT``, ``OPENAI_TEMPERATURE_MODEL_PREFIXES``):
+    ``output_max_length`` caps the visible reply and ``temperature`` reaches
+    only the models that take one. ``api_params`` are not sent: reasoning
+    models reject the other sampling parameters (``top_p``, penalties).
+
+    With ``structured_output`` the reply is asked in JSON mode, with the
+    output model's JSON schema in the system message, and returned as an
+    instance of that model; without, the reply's text is returned.
+    """
+
+    def _setup(self) -> None:
+        """Create the OpenAI client."""
+        if not self.model_name:
+            raise ValueError("OpenAIChatGen needs a model name (CHAT_MODEL).")
+        self.model = OpenAI(api_key=self.api_key)
+
+    def generate(self, query: str, context: list[str]) -> str | BaseModel:
+        """Answer ``query`` from ``context`` with the chat model.
+
+        Parameters
+        ----------
+        query
+            The question, put in ``prompt_template``.
+        context
+            The retrieved passages, joined into ``prompt_template``.
+
+        Returns
+        -------
+        str or BaseModel
+            The reply's text, or an instance of ``structured_output``.
+
+        Raises
+        ------
+        ValueError
+            When a structured reply does not fit ``structured_output``.
+        """
+        input_text = self.prompt_template.format(
+            query=query, context=" ".join(context)
+        )
+        system = self.system_message
+        if self.structured_output:
+            instruction = STRUCTURED_OUTPUT_INSTRUCTION.format(
+                schema=json.dumps(
+                    self.structured_output.model_json_schema(),
+                    ensure_ascii=False,
+                )
+            )
+            system = f"{system}\n\n{instruction}" if system else instruction
+        messages = [{"role": "user", "content": input_text}]
+        if system:
+            messages.insert(0, {"role": "system", "content": system})
+        request: dict[str, Any] = {
+            "model": self.model_name,
+            "messages": messages,
+            **chat_request_options(
+                self.model_name,
+                max_tokens=self.output_max_length,
+                temperature=self.temperature,
+            ),
+        }
+        if self.structured_output:
+            request["response_format"] = {"type": "json_object"}
+
+        response = self.model.chat.completions.create(**request)
+        self.logs["model_params"] = {
+            key: value for key, value in request.items() if key != "messages"
+        }
+        choice = response.choices[0]
+        content = (choice.message.content or "").strip()
+        if not self.structured_output:
+            return content
+        try:
+            return self.structured_output.model_validate_json(content)
+        except ValidationError as exc:
+            logger.error(
+                "The chat reply does not fit %s (finish reason %s, "
+                "%d characters).",
+                self.structured_output.__name__,
+                choice.finish_reason,
+                len(content),
+            )
+            raise ValueError(
+                "The chat model's reply does not fit the expected JSON object."
+            ) from exc

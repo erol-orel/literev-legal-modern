@@ -66,22 +66,39 @@ def test_openai_call_asks_for_json(litellm: MagicMock) -> None:
     convert_nl_to_boolean(
         "question",
         languages=["fr"],
-        model_name="openai/gpt-4.1-mini",
+        model_name="openai/gpt-6.2-sol",
         api_key="sk-test",
         json_mode=True,
+        request_options={
+            "max_completion_tokens": 10240,
+            "reasoning_effort": "low",
+        },
     )
 
     litellm.completion.assert_called_once_with(
-        model="openai/gpt-4.1-mini",
+        model="openai/gpt-6.2-sol",
         messages=[
             {"role": "system", "content": concept_prompt(["fr"])},
             {"role": "user", "content": "question"},
         ],
-        temperature=0,
-        max_tokens=2048,
+        max_completion_tokens=10240,
+        reasoning_effort="low",
         response_format={"type": "json_object"},
         api_key="sk-test",
     )
+
+
+@patch("lr_query.boolean_query.litellm")
+def test_no_request_options_sends_only_model_and_messages(
+    litellm: MagicMock,
+) -> None:
+    litellm.completion.return_value = _reply(REPLY)
+
+    convert_nl_to_boolean(
+        "question", languages=["fr"], model_name="openai/gpt-4.1-mini"
+    )
+
+    assert set(litellm.completion.call_args.kwargs) == {"model", "messages"}
 
 
 @patch("lr_query.boolean_query.litellm")

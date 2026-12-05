@@ -265,6 +265,7 @@ class NLPTest(TestCase):
         self.assertIn("dev mode dummy summary", description.summary)
 
 
+@override_settings(CHAT_MODEL="gpt-4.1-mini")
 def test_chatgpt_json_mode_is_requested_only_for_the_description() -> None:
     client = MagicMock()
     client.chat.completions.create.return_value.choices = [
@@ -279,4 +280,25 @@ def test_chatgpt_json_mode_is_requested_only_for_the_description() -> None:
     assert reply == '{"label": "Bail"}'
     assert first.kwargs["response_format"] == {"type": "json_object"}
     assert "response_format" not in second.kwargs
-    assert second.kwargs["max_tokens"] == nlp.MAX_TOKENS_RESPONSE
+    assert second.kwargs["max_completion_tokens"] == nlp.MAX_TOKENS_RESPONSE
+    assert "max_tokens" not in second.kwargs
+    assert second.kwargs["model"] == "gpt-4.1-mini"
+    assert second.kwargs["temperature"] == 0
+
+
+@override_settings(CHAT_MODEL="gpt-6.1-terra", CHAT_REASONING_EFFORT="none")
+def test_chatgpt_sends_a_reasoning_model_what_it_accepts() -> None:
+    client = MagicMock()
+    client.chat.completions.create.return_value.choices = [
+        MagicMock(message=MagicMock(content="bail"))
+    ]
+
+    with patch.object(nlp, "openai_client", new=client):
+        nlp.call_chatgpt("Write a query.")
+
+    kwargs = client.chat.completions.create.call_args.kwargs
+    assert kwargs["model"] == "gpt-6.1-terra"
+    assert kwargs["reasoning_effort"] == "none"
+    assert kwargs["max_completion_tokens"] == nlp.MAX_TOKENS_RESPONSE
+    assert "temperature" not in kwargs
+    assert "max_tokens" not in kwargs

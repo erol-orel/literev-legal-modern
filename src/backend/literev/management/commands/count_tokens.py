@@ -1,10 +1,12 @@
 import logging
 
+from functools import cache
 from typing import List, Tuple
 
 import psycopg2
 import tiktoken
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from psycopg2 import OperationalError
 
@@ -14,8 +16,29 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-GPT_MODEL = "gpt-4o-mini"
-enc = tiktoken.encoding_for_model(GPT_MODEL)
+# Encoding for chat models tiktoken does not know: the gpt-4o family's.
+FALLBACK_ENCODING = "o200k_base"
+
+
+@cache
+def chat_model_encoding(model: str) -> tiktoken.Encoding:
+    """
+    The tokenizer of a chat model.
+
+    Parameters
+    ----------
+    model : str
+        The chat model, ``CHAT_MODEL`` in this command.
+
+    Returns
+    -------
+    tiktoken.Encoding
+        Its encoding, or ``o200k_base`` when tiktoken does not know the model.
+    """
+    try:
+        return tiktoken.encoding_for_model(model)
+    except KeyError:
+        return tiktoken.get_encoding(FALLBACK_ENCODING)
 
 
 def get_data(project_id: int) -> List[Tuple[int, int, str]]:
@@ -39,10 +62,6 @@ def get_data(project_id: int) -> List[Tuple[int, int, str]]:
     Exception
         For other issues that may arise when executing the query.
     """
-    from django.conf import (
-        settings,
-    )  # Import inside the function for Django settings
-
     database_uri = settings.DATABASE_URI
     try:
         conn = psycopg2.connect(database_uri)
@@ -69,7 +88,7 @@ def get_data(project_id: int) -> List[Tuple[int, int, str]]:
 
 def count_tokens(text: str) -> int:
     """
-    Count the number of tokens in a given text using the model's tokenizer.
+    Count the number of tokens in a given text with ``CHAT_MODEL``'s tokenizer.
 
     Parameters
     ----------
@@ -81,7 +100,7 @@ def count_tokens(text: str) -> int:
     int
         The token count of the text.
     """
-    return len(enc.encode(text))
+    return len(chat_model_encoding(str(settings.CHAT_MODEL)).encode(text))
 
 
 class Command(BaseCommand):

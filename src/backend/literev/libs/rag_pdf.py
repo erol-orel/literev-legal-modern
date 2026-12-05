@@ -30,7 +30,6 @@ from pydantic import BaseModel
 from rago import Rago
 from rago.augmented import OpenAIAug
 from rago.extensions.cache import CacheFile
-from rago.generation import OpenAIGen
 from rago.retrieval import StringRet
 
 from literev.libs.chroma_utils import (
@@ -46,7 +45,8 @@ from literev.libs.es_section_retrieval import (
     get_best_section_chunks_es,
 )
 from literev.libs.extract_minor_major import openai_llm_call
-from literev.libs.rag_classes import HactarAug, HactarGen
+from literev.libs.openai_chat import chat_model_request
+from literev.libs.rag_classes import HactarAug, HactarGen, OpenAIChatGen
 from literev.libs.reranking import rerank_documents
 from literev.libs.scoring import (
     get_faithfulness_score,
@@ -106,8 +106,6 @@ from lr_rag import (
 from lr_rag import (
     sanitize_text_replace as lr_sanitize_text_replace,
 )
-
-MODEL_CHAT = "gpt-4.1-mini"
 
 logging.basicConfig(level=settings.LOGGING_LEVEL)
 logger = logging.getLogger(__name__)
@@ -226,37 +224,34 @@ def get_rag_generator(
     prompt_template: str,
     structured_output: type[BaseModel],
     output_max_length: int = 2048,
-    model_name: str | None = None,
-) -> HactarGen | OpenAIGen:
+) -> HactarGen | OpenAIChatGen:
     """
-    Return an LLM generator (OpenAI or Hactar).
+    Return an LLM generator (Hactar, or OpenAI with ``CHAT_MODEL``).
 
     The result is according to the given prompt and output schema.
     """
-    common_params = dict(
-        prompt_template=prompt_template,
-        temperature=0,
-        output_max_length=output_max_length,
-        api_params={
-            "top_p": 0.0,
-            "frequency_penalty": 0.0,
-            "presence_penalty": 0.0,
-        },
-        structured_output=structured_output,
-    )
-
     if settings.USE_HACTAR_LLM:
         return HactarGen(
             api_key=settings.HACTAR_API_KEY,
-            model_name=model_name or "mistral-small3.1:latest",
-            **common_params,  # type: ignore
+            model_name="mistral-small3.1:latest",
+            prompt_template=prompt_template,
+            temperature=0,
+            output_max_length=output_max_length,
+            api_params={
+                "top_p": 0.0,
+                "frequency_penalty": 0.0,
+                "presence_penalty": 0.0,
+            },
+            structured_output=structured_output,
         )
-    else:
-        return OpenAIGen(
-            api_key=settings.OPENAI_API_KEY,
-            model_name=model_name or "gpt-4.1-mini",
-            **common_params,  # type: ignore
-        )
+    return OpenAIChatGen(
+        api_key=settings.OPENAI_API_KEY,
+        model_name=settings.CHAT_MODEL,
+        prompt_template=prompt_template,
+        temperature=0,
+        output_max_length=output_max_length,
+        structured_output=structured_output,
+    )
 
 
 _ANSWER_LANGUAGE_NAMES = {"fr": "French", "de": "German", "it": "Italian"}
@@ -330,7 +325,7 @@ class OpenAIAnswerClient:
     def get_answer(self, query, chunks):
         answer_dict: dict[str, Any] = {}
         augmented: HactarAug | OpenAIAug
-        generation: HactarGen | OpenAIGen
+        generation: HactarGen | OpenAIChatGen
 
         context_sample = (
             " ".join(chunks) if isinstance(chunks, list) else str(chunks or "")
@@ -369,18 +364,13 @@ class OpenAIAnswerClient:
                 model_name="text-embedding-3-large",
                 cache=AUG_CACHE,
             )
-            generation = OpenAIGen(
+            generation = OpenAIChatGen(
                 api_key=self.api_key,
-                model_name="gpt-4.1-mini",
+                model_name=settings.CHAT_MODEL,
                 system_message=system_prompt,
                 prompt_template=self.document_answering_user_prompt,
                 temperature=0.0,
                 output_max_length=16384,
-                api_params={
-                    "top_p": 0.0,
-                    "frequency_penalty": 0.0,
-                    "presence_penalty": 0.0,
-                },
                 structured_output=RAGAnswer,
                 cache=GEN_CACHE,
             )
@@ -1360,11 +1350,6 @@ class RAGClassificationBuilder:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.cache = DocumentCache()
 
-        self.model_config: Dict[str, Dict[str, str]] = {
-            "openai": {"provider": "openai", "chat": "gpt-4.1-mini"},
-            "hactar": {"provider": "hactar", "chat": "mistral-small3.1:24b"},
-        }
-
         self.invalid_answers: set[str] = {
             "",
             "réponse non disponible",
@@ -1803,7 +1788,6 @@ class CustomRagAnswersGenerator:
 
         try:
             resp = openai_client.chat.completions.create(
-                model=MODEL_CHAT,
                 messages=[
                     {
                         "role": "system",
@@ -1812,7 +1796,7 @@ class CustomRagAnswersGenerator:
                     {"role": "user", "content": prompt},
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.1,
+                **chat_model_request(temperature=0.1),
             )
             summary = (resp.choices[0].message.content or "").strip()
             logging.info("[OK] Summary generated")

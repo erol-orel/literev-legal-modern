@@ -4,10 +4,10 @@ import logging
 from django.conf import settings
 from openai import OpenAI
 
+from literev.libs.openai_chat import chat_model_request
+
 logger = logging.getLogger("minuer majeur classify")
 logger.setLevel(logging.DEBUG)
-
-CHAT_MODEL = "gpt-4.1-mini"
 
 # Built lazily: the openai SDK raises when constructed without an API key, so
 # eager construction made importing this module require OPENAI_API_KEY.
@@ -46,9 +46,8 @@ def classify_decision(decision_text: str):
     """
 
     seg_response = _get_openai_client().chat.completions.create(
-        model=CHAT_MODEL,
         messages=[{"role": "user", "content": segmentation_prompt}],
-        temperature=0,
+        **chat_model_request(temperature=0),
     )
 
     if not seg_response.choices[0].message.content:
@@ -75,9 +74,8 @@ def classify_decision(decision_text: str):
     """
 
     classified = _get_openai_client().chat.completions.create(
-        model=CHAT_MODEL,
         messages=[{"role": "user", "content": classification_prompt}],
-        temperature=0,
+        **chat_model_request(temperature=0),
         response_format={
             "type": "json_object"
         },  # <-- ensures valid JSON if supported
@@ -86,10 +84,10 @@ def classify_decision(decision_text: str):
     # Safely parse the result
     try:
         # New SDK (with structured output)
-        result = classified.choices[0].message.parsed  # type: ignore
+        result = classified.choices[0].message.parsed
     except AttributeError:
         # Fallback for older SDKs
         raw_output = classified.choices[0].message.content
-        result = json.loads(raw_output)  # type: ignore
+        result = json.loads(raw_output)
 
     return result

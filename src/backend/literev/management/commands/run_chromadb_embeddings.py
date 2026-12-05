@@ -32,7 +32,6 @@ CHAMBER_NAMES = [
 
 OPENAI_API_KEY = settings.OPENAI_API_KEY
 EMBEDDING_MODEL = "text-embedding-3-large"
-CHAT_MODEL = "gpt-4.1-mini"
 
 CHROMA_DIR = CACHE_DIR / "chroma_db"
 

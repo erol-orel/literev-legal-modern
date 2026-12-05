@@ -1,6 +1,7 @@
 import logging
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 import joblib
 import numpy as np
@@ -16,6 +17,7 @@ from ragas.dataset_schema import SingleTurnSample
 from ragas.metrics import Faithfulness, FaithfulnesswithHHEM
 
 from literev.libs.data_files import get_dataframe_project, get_es_scores
+from literev.libs.openai_chat import chat_request_options
 from literev.models import (
     ClusterElement,
     Document,
@@ -38,22 +40,31 @@ logging.basicConfig(level=logging.INFO)
 NLP = spacy.load("fr_core_news_md")
 
 
-class HactarFaithfulnessLLM:
+# Output cap of one reply of the faithfulness judge.
+FAITHFULNESS_MAX_TOKENS = 1024
+
+
+class FaithfulnessLLM:
     """
     Minimal LLM wrapper for Ragas faithfulness scoring.
-    Can point at any OpenAI-compatible endpoint (Hactar or OpenAI).
+
+    Sends each prompt to an OpenAI-compatible chat endpoint (OpenAI, or
+    Hactar's ``/api``) with the request options its model accepts; built by
+    :func:`faithfulness_llm`.
     """
 
-    def __init__(self, api_key: str, base_url: str, model: str):
-        self.client = OpenAIClient(api_key=api_key, base_url=base_url)
+    def __init__(
+        self, client: Any, model: str, request_options: Mapping[str, Any]
+    ):
+        self.client = client
         self.model = model
+        self.request_options = dict(request_options)
 
     async def _call(self, prompt: str) -> str:
         resp = await sync_to_async(self.client.chat.completions.create)(
             model=self.model,
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=1024,
-            temperature=0.0,
+            **self.request_options,
         )
         return resp.choices[0].message.content or ""
 
@@ -72,6 +83,46 @@ class HactarFaithfulnessLLM:
         )
 
 
+def faithfulness_llm(
+    *, hactar: bool, hactar_model: str | None = None
+) -> FaithfulnessLLM:
+    """The judge model of faithfulness scoring.
+
+    Parameters
+    ----------
+    hactar
+        ``True`` for Hactar's OpenAI-compatible endpoint
+        (``{HACTAR_BASE_URL}/api``, with ``max_tokens`` and ``temperature``
+        0, which its models take); ``False`` for ``CHAT_MODEL`` on the OpenAI API
+        (the SDK's base URL, which ``OPENAI_BASE_URL`` overrides), with the
+        options from :func:`literev.libs.openai_chat.chat_request_options`.
+    hactar_model
+        The Hactar model; ``RESEARCH_HACTAR_MODEL`` by default.
+
+    Returns
+    -------
+    FaithfulnessLLM
+        The judge, for a Ragas metric.
+    """
+    if hactar:
+        return FaithfulnessLLM(
+            OpenAIClient(
+                api_key=settings.HACTAR_API_KEY,
+                base_url=f"{settings.HACTAR_BASE_URL}/api",
+            ),
+            hactar_model or str(settings.RESEARCH_HACTAR_MODEL),
+            {"max_tokens": FAITHFULNESS_MAX_TOKENS, "temperature": 0.0},
+        )
+    model = str(settings.CHAT_MODEL)
+    return FaithfulnessLLM(
+        OpenAIClient(api_key=settings.OPENAI_API_KEY),
+        model,
+        chat_request_options(
+            model, max_tokens=FAITHFULNESS_MAX_TOKENS, temperature=0.0
+        ),
+    )
+
+
 async def get_faithfulness_score(
     query: str,
     response: str,
@@ -80,8 +131,8 @@ async def get_faithfulness_score(
 ) -> float:
     """
     Evaluates a sample and returns faithfulnesswithHHEM score
-    given a simple sample. To generate the score uses a
-    OpenAI as LLM evaluator.
+    given a simple sample. The judge is ``CHAT_MODEL``, or the Hactar
+    model when ``USE_HACTAR_LLM`` is set (:func:`faithfulness_llm`).
 
     Parameters
     ----------
@@ -99,18 +150,7 @@ async def get_faithfulness_score(
         faithfulnesswithHHEM score between string_A and string_B
     """
 
-    if settings.USE_HACTAR_LLM:
-        api_key = settings.HACTAR_API_KEY
-        base_url = f"{settings.HACTAR_BASE_URL}/api"
-        model = "mistral-small3.1:24b"
-    else:
-        api_key = settings.OPENAI_API_KEY
-        base_url = "https://api.openai.com/v1"
-        model = "gpt-4o-mini"
-
-    llm = HactarFaithfulnessLLM(
-        api_key=api_key, base_url=base_url, model=model
-    )
+    llm = faithfulness_llm(hactar=bool(settings.USE_HACTAR_LLM))
 
     sample = SingleTurnSample(
         user_input=query,

@@ -3,6 +3,8 @@ from __future__ import annotations
 from django.conf import settings
 from openai import OpenAI
 
+from literev.libs.openai_chat import chat_request_options
+
 # Private helpers are re-exported so tests can reach them via this shim.
 # They are not referenced directly in this module — the noqa comments keep
 # ruff from stripping them as "unused imports".
@@ -48,20 +50,33 @@ def openai_llm_call(
     system_prompt: str,
     user_prompt: str,
     *,
-    model: str = "gpt-4.1-mini",
-    temperature: float = 0.0,
-    max_tokens: int | None = None,
     json_only: bool = True,
     retries: int = 1,
     base_backoff: float = 0.8,
 ) -> str:
+    """Ask ``CHAT_MODEL`` for the minor/major classification.
+
+    Parameters
+    ----------
+    system_prompt, user_prompt
+        The classification prompt.
+    json_only
+        Request a JSON object (JSON mode).
+    retries, base_backoff
+        Retry attempts on error and their base backoff, in seconds.
+
+    Returns
+    -------
+    str
+        The model's reply.
+    """
+    model = str(settings.CHAT_MODEL)
     return base_openai_llm_call(
         system_prompt,
         user_prompt,
         client=_get_openai_client(),
         model=model,
-        temperature=temperature,
-        max_tokens=max_tokens,
+        request_options=chat_request_options(model, temperature=0.0),
         json_only=json_only,
         retries=retries,
         base_backoff=base_backoff,

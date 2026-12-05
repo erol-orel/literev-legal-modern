@@ -11,6 +11,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from literev.libs.collectors import search_client
+from literev.libs.openai_chat import chat_request_options
 from literev.libs.parsing import process_search_query
 from literev.libs.sources import SOURCES, sources_languages
 from literev.libs.utils import (
@@ -38,6 +39,9 @@ SECTION_SOURCES = {source.key for source in SOURCES if source.section_rag}
 ENGLISH_SOURCES = {
     source.key for source in SOURCES if source.level == "international"
 }
+# Visible output of the natural-language -> boolean conversion: the concepts
+# and their terms in up to three languages, as JSON.
+BOOLEAN_QUERY_MAX_TOKENS = 2048
 
 
 class SearchPayload(TypedDict):
@@ -305,13 +309,21 @@ def convert_natural_language_query(
             model_name=f"openai/{settings.HACTAR_BOOLEAN_QUERY_MODEL}",
             base_url=f"{settings.HACTAR_BASE_URL}/api",
             api_key=settings.HACTAR_API_KEY,
+            request_options={
+                "temperature": 0,
+                "max_tokens": BOOLEAN_QUERY_MAX_TOKENS,
+            },
         )
+    model = str(settings.CHAT_MODEL)
     return convert_nl_to_boolean(
         question,
         languages=languages,
-        model_name=f"openai/{getattr(settings, 'CHAT_MODEL', 'gpt-4.1-mini')}",
+        model_name=f"openai/{model}",
         api_key=settings.OPENAI_API_KEY,
         json_mode=True,
+        request_options=chat_request_options(
+            model, max_tokens=BOOLEAN_QUERY_MAX_TOKENS, temperature=0
+        ),
     )
 
 

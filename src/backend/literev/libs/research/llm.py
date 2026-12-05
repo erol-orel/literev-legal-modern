@@ -4,7 +4,9 @@ Two backends, picked by :func:`build_research_llm` the same way the rest of
 the app picks its generator (``USE_HACTAR_LLM``):
 
 - ``OpenAIResearchLLM``: the OpenAI chat API with ``RESEARCH_LLM_MODEL``
-  (defaults to ``CHAT_MODEL``), JSON mode for ``complete_json``.
+  and ``RESEARCH_LLM_REASONING_EFFORT``, JSON mode for ``complete_json``;
+  the model-dependent options of each request come from
+  :func:`literev.libs.openai_chat.chat_request_options`.
 - ``HactarResearchLLM``: the UNIGE Hactar gateway's Ollama chat endpoint
   (``{HACTAR_BASE_URL}/ollama/api/chat``, as ``rag_classes.HactarGen``), with
   ``format: "json"`` for ``complete_json``.
@@ -13,8 +15,9 @@ Both share one retry policy (:func:`call_with_retries`): HTTP 408, 409, 429
 and 5xx replies, timeouts and connection errors are retried with exponential
 backoff (honouring ``retry-after-ms`` and ``Retry-After``), within an overall
 deadline per call (``RESEARCH_LLM_DEADLINE_S``); each request gets a timeout
-sized to the requested output length (at most ``RESEARCH_LLM_TIMEOUT_S``)
-plus the time to read its prompt.
+sized to the requested output length, with a reasoning model's reasoning
+headroom (at most ``RESEARCH_LLM_TIMEOUT_S``), plus the time to read its
+prompt.
 Failures raise :class:`LLMServiceError` with a fixed, readable message; error
 details go to the log only, and only as status codes, error codes, request ids
 and sizes: never prompts, replies or the provider's error messages, which may
@@ -42,6 +45,11 @@ from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Mapping, Sequence, TypeVar
 
 from django.conf import settings
+
+from literev.libs.openai_chat import (
+    chat_request_options,
+    reasoning_headroom_tokens,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -323,18 +331,6 @@ def _cap_tokens(max_tokens: int | None, limits: LLMLimits) -> int | None:
     return max(1, min(int(max_tokens), limits.max_output_tokens))
 
 
-def sends_temperature(
-    model: str, no_temperature_prefixes: Sequence[str]
-) -> bool:
-    """Whether ``model`` accepts a ``temperature`` (reasoning models do not)."""
-    name = model.rsplit("/", 1)[-1].lower()
-    return not any(
-        name.startswith(prefix.strip().lower())
-        for prefix in no_temperature_prefixes
-        if prefix.strip()
-    )
-
-
 class OpenAIResearchLLM:
     """``LLMPort`` over the OpenAI chat completions API.
 
@@ -347,8 +343,13 @@ class OpenAIResearchLLM:
         Chat model name.
     limits
         Timeouts, deadline and output cap of a call.
-    send_temperature
-        ``False`` for models that reject the ``temperature`` parameter.
+    reasoning_effort
+        Reasoning effort, sent to reasoning models only; ``""`` for the
+        model's default.
+    temperature_prefixes
+        Name prefixes of the models that take ``temperature``
+        (``OPENAI_TEMPERATURE_MODEL_PREFIXES``, read when ``None``); any
+        other model is treated as a reasoning model.
     sleep, clock
         Injectable for tests.
     """
@@ -359,14 +360,20 @@ class OpenAIResearchLLM:
         client: Any,
         model: str,
         limits: LLMLimits | None = None,
-        send_temperature: bool = True,
+        reasoning_effort: str = "",
+        temperature_prefixes: Sequence[str] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._client = client
         self.model = model
         self.limits = limits or LLMLimits()
-        self.send_temperature = send_temperature
+        self.reasoning_effort = reasoning_effort
+        self.temperature_prefixes = (
+            None
+            if temperature_prefixes is None
+            else tuple(temperature_prefixes)
+        )
         self._sleep = sleep
         self._clock = clock
 
@@ -418,18 +425,27 @@ class OpenAIResearchLLM:
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
+            **chat_request_options(
+                self.model,
+                max_tokens=tokens,
+                temperature=temperature,
+                reasoning_effort=self.reasoning_effort,
+                temperature_prefixes=self.temperature_prefixes,
+            ),
         }
-        if self.send_temperature:
-            request["temperature"] = temperature
-        if tokens:
-            request["max_completion_tokens"] = tokens
         if json_mode:
             request["response_format"] = {"type": "json_object"}
+        # The request's timeout also covers the reasoning tokens.
+        budget = (tokens or EXPECTED_TOKENS) + reasoning_headroom_tokens(
+            self.model,
+            reasoning_effort=self.reasoning_effort,
+            temperature_prefixes=self.temperature_prefixes,
+        )
 
         response = call_with_retries(
             lambda timeout: self._send(request, timeout),
             limits=self.limits,
-            max_tokens=tokens,
+            max_tokens=budget,
             backend="OpenAI",
             prompt_chars=len(system) + len(user),
             sleep=self._sleep,
@@ -768,15 +784,13 @@ def build_research_llm() -> OpenAIResearchLLM | HactarResearchLLM:
         raise LLMConfigurationError(NOT_CONFIGURED_OPENAI)
     from openai import OpenAI
 
-    model = str(settings.RESEARCH_LLM_MODEL)
     client = OpenAI(
         api_key=api_key, timeout=limits.request_timeout_s, max_retries=0
     )
     return OpenAIResearchLLM(
         client=client,
-        model=model,
+        model=str(settings.RESEARCH_LLM_MODEL),
         limits=limits,
-        send_temperature=sends_temperature(
-            model, settings.RESEARCH_LLM_NO_TEMPERATURE_PREFIXES
-        ),
+        reasoning_effort=str(settings.RESEARCH_LLM_REASONING_EFFORT),
+        temperature_prefixes=settings.OPENAI_TEMPERATURE_MODEL_PREFIXES,
     )

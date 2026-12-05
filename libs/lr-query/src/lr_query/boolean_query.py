@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import litellm
@@ -34,8 +34,7 @@ def convert_nl_to_boolean(
     base_url: str | None = None,
     api_key: str | None = None,
     json_mode: bool = False,
-    max_tokens: int = 2048,
-    temperature: float = 0,
+    request_options: Mapping[str, Any] | None = None,
 ) -> BooleanQuery:
     """Convert a legal question into a boolean query over ``languages``.
 
@@ -47,7 +46,7 @@ def convert_nl_to_boolean(
         Languages of the decisions to find (``fr``, ``de``, ``it``): each
         concept gets its terms in every one of them.
     model_name
-        litellm model name, e.g. ``openai/gpt-4.1-mini``.
+        litellm model name, e.g. ``openai/gpt-6.1-terra``.
     base_url
         API base of an OpenAI-compatible server (Hactar), if any.
     api_key
@@ -56,10 +55,11 @@ def convert_nl_to_boolean(
         Ask the provider for a JSON object (``response_format``); only for
         providers that support it (OpenAI). The reply is parsed leniently
         either way.
-    max_tokens
-        Cap on the reply's length.
-    temperature
-        Sampling temperature.
+    request_options
+        The options of the request that depend on the model (output cap,
+        ``temperature``, ``reasoning_effort``), chosen by the caller for
+        ``model_name``; added to the litellm call as given. The reply
+        needs about 2,000 tokens.
 
     Returns
     -------
@@ -80,8 +80,7 @@ def convert_nl_to_boolean(
             {"role": "system", "content": concept_prompt(codes)},
             {"role": "user", "content": text},
         ],
-        "temperature": temperature,
-        "max_tokens": max_tokens,
+        **(request_options or {}),
     }
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}

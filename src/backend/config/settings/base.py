@@ -116,7 +116,32 @@ SECTION_EMBED_ENGINE = {
     "bundesstrafgericht": FEDERAL_EMBED_ENGINE,
 }
 
-CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-4.1-mini")
+# --- OpenAI chat models ------------------------------------------------------
+# Every OpenAI chat call builds its model-dependent options with
+# ``literev.libs.openai_chat`` (max_completion_tokens, temperature,
+# reasoning_effort). Empty-string-safe, because the deployment renders
+# ``.env`` from ``.env.tpl`` (unset -> "").
+# Chat model of the project workflow: RAG answers and summaries, cluster
+# labels, natural-language -> boolean conversion, minor/major extraction and
+# faithfulness scoring (the research assistant has RESEARCH_LLM_MODEL).
+CHAT_MODEL = os.environ.get("CHAT_MODEL", "").strip() or "gpt-6.1-terra"
+# Reasoning effort of CHAT_MODEL (none, low, medium, high, xhigh or max),
+# sent only to reasoning models; checked when the app starts.
+CHAT_REASONING_EFFORT = (
+    os.environ.get("CHAT_REASONING_EFFORT", "").strip().lower() or "low"
+)
+# Name prefixes of the chat models that take ``temperature`` and no
+# ``reasoning_effort``; comma-separated. Any other model is treated as a
+# reasoning model (no temperature), so a model newer than this list still
+# gets a request it accepts.
+OPENAI_TEMPERATURE_MODEL_PREFIXES = [
+    prefix.strip()
+    for prefix in (
+        os.environ.get("OPENAI_TEMPERATURE_MODEL_PREFIXES", "").strip()
+        or "gpt-4,gpt-3.5,chatgpt-4o"
+    ).split(",")
+    if prefix.strip()
+]
 
 # --- Retrieval reranking -----------------------------------------------------
 # Optional cross-encoder reranking of the lexical (BM25) candidate set from
@@ -189,9 +214,14 @@ HYBRID_EMBED_ENGINE = os.environ.get("HYBRID_EMBED_ENGINE", "openai")
 # ``run_legal_research`` Celery task. These settings pick its chat model and
 # bound its cost and runtime. Empty-string-safe like RERANK_* above, because
 # the deployment renders ``.env`` from ``.env.tpl`` (unset -> "").
-# Chat model on the OpenAI route (JSON mode); defaults to CHAT_MODEL.
+# Chat model on the OpenAI route (JSON mode).
 RESEARCH_LLM_MODEL = (
-    os.environ.get("RESEARCH_LLM_MODEL", "").strip() or CHAT_MODEL
+    os.environ.get("RESEARCH_LLM_MODEL", "").strip() or "gpt-6.2-sol"
+)
+# Its reasoning effort, like CHAT_REASONING_EFFORT; empty = the model's
+# default.
+RESEARCH_LLM_REASONING_EFFORT = (
+    os.environ.get("RESEARCH_LLM_REASONING_EFFORT", "").strip().lower()
 )
 # Model used instead when USE_HACTAR_LLM routes generation to Hactar.
 RESEARCH_HACTAR_MODEL = (
@@ -202,29 +232,21 @@ RESEARCH_HACTAR_MODEL = (
 # enough of it (prompt + output) and fails clearly when even this is too small.
 RESEARCH_HACTAR_MAX_CONTEXT = _env_int("RESEARCH_HACTAR_MAX_CONTEXT", 131072)
 # Context the research engine may fill on the OpenAI route, in tokens: the
-# writing brief is trimmed to fit it with the memo. gpt-4.1-mini reads about
-# 1M tokens, but 128,000 keeps every detail of a full brief (28 statutes, 14
-# decisions: 25,000-40,000 tokens) while capping one writing call at about
-# $0.05 of input. Raise it only for a model that needs and allows more.
+# writing brief is trimmed to fit it with the memo. The OpenAI models read
+# more (gpt-4.1-mini about 1M tokens), but 128,000 keeps every detail of a full
+# brief (28 statutes, 14 decisions: 25,000-40,000 tokens) while capping the
+# input of one writing call. Raise it only for a model that needs and allows
+# more. A reasoning model's reasoning headroom comes on top of the memo.
 RESEARCH_LLM_MAX_CONTEXT = _env_int("RESEARCH_LLM_MAX_CONTEXT", 128000)
 # One LLM call: the longest single request, and the overall budget of the
 # call including retries and backoff (both in seconds).
 RESEARCH_LLM_TIMEOUT_S = _env_int("RESEARCH_LLM_TIMEOUT_S", 240)
 RESEARCH_LLM_DEADLINE_S = _env_int("RESEARCH_LLM_DEADLINE_S", 420)
-# Cap on the output tokens the engine may request per call (the model limit).
+# Cap on the visible output tokens the engine may request per call; a
+# reasoning model gets its reasoning headroom on top (``openai_chat``).
 RESEARCH_LLM_MAX_OUTPUT_TOKENS = _env_int(
     "RESEARCH_LLM_MAX_OUTPUT_TOKENS", 16384
 )
-# Model-name prefixes of models that reject the ``temperature`` parameter
-# (reasoning models); comma-separated.
-RESEARCH_LLM_NO_TEMPERATURE_PREFIXES = [
-    prefix.strip()
-    for prefix in (
-        os.environ.get("RESEARCH_LLM_NO_TEMPERATURE_PREFIXES", "").strip()
-        or "o1,o3,o4,gpt-5"
-    ).split(",")
-    if prefix.strip()
-]
 # Decisions read in depth per research, and how many are read in parallel.
 RESEARCH_MAX_DECISIONS = _env_int("RESEARCH_MAX_DECISIONS", 12)
 RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 4)

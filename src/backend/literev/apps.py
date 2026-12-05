@@ -6,5 +6,8 @@ class LiterevConfig(AppConfig):
     name = "literev"
 
     def ready(self) -> None:
-        """Connect the signal that logs every research deletion."""
+        """Check the LLM settings; connect the research deletion log."""
+        from literev.libs import openai_chat
         from literev.libs.research import access_log  # noqa: F401
+
+        openai_chat.check_settings()

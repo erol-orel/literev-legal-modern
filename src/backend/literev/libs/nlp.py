@@ -26,6 +26,7 @@ from rago.extensions.cache import CacheFile
 from rago.retrieval import StringRet
 
 from literev.libs.chroma_utils import openai_client
+from literev.libs.openai_chat import chat_model_request
 from literev.libs.rag_classes import HactarAug
 from literev.libs.rag_pdf import prepare_chunks
 from literev.libs.research.llm import LLMServiceError, context_window
@@ -153,8 +154,8 @@ MODEL_SPECS = {
     },
 }
 
-GPT_MODEL = "gpt-4.1-mini"
-GPT_MODEL_MAX_TOKENS = 128000  # Check the limit It seems that for the model gpt 4.1 mini is around 1M
+# Prompt budget of the description on the OpenAI route (CHAT_MODEL).
+GPT_MODEL_MAX_TOKENS = 128000
 LLM_MODEL = "mistral-small3.1:24b"
 # Output budget of the search-query call.
 MAX_TOKENS_RESPONSE = 250
@@ -274,16 +275,19 @@ def call_chatgpt(
     json_reply: bool = False,
 ) -> str:
     """
-    Call ChatGPT via the OpenAI Python package.
+    Call ``CHAT_MODEL`` via the OpenAI Python package.
 
-    The shared ``openai_client`` is configured from ``OPENAI_API_KEY``.
+    The shared ``openai_client`` is configured from ``OPENAI_API_KEY``; the
+    request's model-dependent options come from
+    :func:`literev.libs.openai_chat.chat_model_request`.
 
     Parameters
     ----------
     prompt : str
         Input text prompt for ChatGPT.
     max_tokens : int, optional
-        Cap on the reply length, in tokens.
+        Cap on the visible reply, in tokens (a reasoning model gets its
+        reasoning headroom on top).
     json_reply : bool, optional
         Ask for a JSON object (OpenAI JSON mode); the prompt must mention
         JSON.
@@ -299,10 +303,8 @@ def call_chatgpt(
     """
 
     request: dict[str, Any] = {
-        "model": GPT_MODEL,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": max_tokens,
-        "temperature": 0,
+        **chat_model_request(max_tokens=max_tokens, temperature=0),
     }
     if json_reply:
         request["response_format"] = {"type": "json_object"}

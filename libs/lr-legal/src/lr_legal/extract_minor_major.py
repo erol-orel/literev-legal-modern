@@ -8,7 +8,7 @@ import random
 import re
 import time
 
-from typing import TYPE_CHECKING, Any, Callable, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Tuple
 
 from pydantic import BaseModel
 
@@ -385,9 +385,8 @@ def openai_llm_call(
     user_prompt: str,
     *,
     client: OpenAI,
-    model: str = "gpt-4.1-mini",
-    temperature: float = 0.0,
-    max_tokens: Optional[int] = None,
+    model: str,
+    request_options: Optional[Mapping[str, Any]] = None,
     json_only: bool = True,
     retries: int = 1,
     base_backoff: float = 0.8,
@@ -400,12 +399,12 @@ def openai_llm_call(
         System message content.
     user_prompt : str
         User message content.
-    model : str, default "gpt-4.1-mini"
+    model : str
         Model name.
-    temperature : float, default 0.0
-        Sampling temperature.
-    max_tokens : int or None, optional
-        Max output tokens.
+    request_options : Mapping[str, Any] or None, optional
+        The options of the request that depend on the model (for example
+        ``max_completion_tokens``, ``temperature``, ``reasoning_effort``),
+        chosen by the caller for ``model``; added to the request as given.
     json_only : bool, default True
         If True, request JSON object format.
     retries : int, default 1
@@ -426,10 +425,8 @@ def openai_llm_call(
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
-                "temperature": temperature,
+                **(request_options or {}),
             }
-            if max_tokens is not None:
-                kwargs["max_tokens"] = max_tokens
             if json_only:
                 kwargs["response_format"] = {"type": "json_object"}
             resp = client.chat.completions.create(**kwargs)

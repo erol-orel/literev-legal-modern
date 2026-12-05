@@ -16,6 +16,7 @@ from django.conf import settings
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from pydantic import ValidationError
 
+from literev.libs.rag_classes import OpenAIChatGen
 from literev.libs.rag_pdf import (
     RAGAnswer,
     RagAnswersManager,
@@ -91,19 +92,12 @@ def test_rago_text(doc2_txt) -> None:
     )
     query = "minimum vital en France"
 
-    api_params = {
-        "top_p": 0.0,
-        "frequency_penalty": 0.0,
-        "presence_penalty": 0.0,
-    }
-
-    generation = rago.generation.OpenAIGen(
+    generation = OpenAIChatGen(
         api_key=settings.OPENAI_API_KEY,
-        model_name="gpt-4o-mini",
+        model_name=settings.CHAT_MODEL,
         prompt_template=template_prompt,
         temperature=0,
         output_max_length=16384,
-        api_params=api_params,
         structured_output=RAGAnswer,
     )
     result = generation.generate(query, context=[doc2_txt])
@@ -142,9 +136,9 @@ def test_rago_chunks(doc2_txt_chunks) -> None:
         model_name="text-embedding-ada-002",
     )
 
-    generation = rago.generation.OpenAIGen(
+    generation = OpenAIChatGen(
         api_key=settings.OPENAI_API_KEY,
-        model_name="gpt-4o-mini",
+        model_name=settings.CHAT_MODEL,
         system_message=document_answering_system_prompt,
         prompt_template=document_answering_user_prompt,
         temperature=0,
@@ -209,23 +203,13 @@ def test_rag_aug_variation(doc2_txt_chunks) -> None:
             logs=aug_logs,
         )
 
-        # 'max_tokens is too large: 100000.
-        # This model supports at most 16384 completion tokens,
-        # whereas you provided 100000.',
-        # 'type': 'invalid_request_error',
-        # 'param': 'max_tokens', 'code': None
-        generation = rago.generation.OpenAIGen(
+        generation = OpenAIChatGen(
             api_key=settings.OPENAI_API_KEY,
-            model_name="gpt-4o-mini",
+            model_name=settings.CHAT_MODEL,
             system_message=document_answering_system_prompt,
             prompt_template=document_answering_user_prompt,
             temperature=0,
             output_max_length=16384,
-            api_params={
-                "top_p": 0.0,
-                "frequency_penalty": 0.0,
-                "presence_penalty": 0.0,
-            },
             structured_output=RAGAnswer,
             logs=gen_logs,
         )
