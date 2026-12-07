@@ -213,8 +213,9 @@ class ProjectRAGTests(TestCase):
         )
 
     @skipUnless(
-        os.getenv("OPENAI_API_KEY"),
-        "Live OpenAI integration test; set OPENAI_API_KEY to run.",
+        os.getenv("LITEREV_LIVE_LLM_TESTS") == "1"
+        and os.getenv("OPENAI_API_KEY"),
+        "Live OpenAI test; set LITEREV_LIVE_LLM_TESTS=1 and OPENAI_API_KEY.",
     )
     def test_pdf_rag_run_method(self):
         pdf_rag = RagAnswersManager(

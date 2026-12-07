@@ -31,13 +31,12 @@ from literev.models import (
 
 # These tests exercise the real OpenAI backend (live completions / embeddings)
 # and assert on the model's actual output, so they can't be faithfully mocked.
-# Skip them when no key is configured — mirroring how the ollama tests
-# (tests/api/test_api.py) and Elasticsearch tests (test_collectors.py) are
-# skipped when their backend is unavailable. They still run whenever
-# OPENAI_API_KEY is set (locally or in a keyed CI).
+# No test may call an LLM by default (AGENTS.md): a key in the environment is
+# not enough, they run only when LITEREV_LIVE_LLM_TESTS=1 asks for them.
 requires_openai = pytest.mark.skipif(
-    not os.getenv("OPENAI_API_KEY"),
-    reason="Live OpenAI integration test; set OPENAI_API_KEY to run.",
+    os.getenv("LITEREV_LIVE_LLM_TESTS") != "1"
+    or not os.getenv("OPENAI_API_KEY"),
+    reason="Live OpenAI test; set LITEREV_LIVE_LLM_TESTS=1 and OPENAI_API_KEY.",
 )
 
 

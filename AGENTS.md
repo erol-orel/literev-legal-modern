@@ -666,7 +666,8 @@ src/frontend/src/test/
   statute-ranking tests
 - The research engine, importers and statute parser are tested on trimmed real
   fixtures and fake ports — no test may call an LLM, HUDOC, Fedlex or
-  entscheidsuche
+  entscheidsuche. The few live OpenAI tests of the project RAG (`test_rag.py`,
+  `test_views.py`) run only when `LITEREV_LIVE_LLM_TESTS=1` is set beside a key
 - Coverage minimum: **35%**, enforced by `makim tests.unit`. CI posts app,
   per-lib and frontend coverage as a PR comment
 
