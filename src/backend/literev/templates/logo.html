@@ -1,20 +1,16 @@
 {% comment %}
   The LiteRev Legal wordmark, as drawn by the React app
-  (src/frontend/src/components/layout/logo.tsx). `on_dark` for the navy panel.
+  (src/frontend/src/components/layout/logo.tsx): the gold mark, then the
+  name in the theme's foreground colours.
 {% endcomment %}
 <span class="inline-flex items-center gap-2.5">
-  <span class="flex size-8 items-center justify-center rounded-md
-               {% if on_dark %}
-                 bg-white/10 text-white
-               {% else %}
-                 bg-primary/10 text-primary-text
-               {% endif %}">
-    <svg aria-hidden="true"
-         class="size-[1.15rem]"
+  <span aria-hidden="true"
+        class="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-[hsl(45_96%_70%)] via-primary to-[hsl(36_90%_50%)] text-primary-foreground shadow-soft ring-1 ring-inset ring-black/10">
+    <svg class="size-[1.05rem]"
          viewBox="0 0 24 24"
          fill="none"
          stroke="currentColor"
-         stroke-width="2"
+         stroke-width="2.25"
          stroke-linecap="round"
          stroke-linejoin="round">
       <path d="M12 3v18" />
@@ -24,17 +20,8 @@
       <path d="M7 21h10" />
     </svg>
   </span>
-  <span class="text-lg font-semibold tracking-tight
-               {% if on_dark %}
-                 text-white
-               {% else %}
-                 text-foreground
-               {% endif %}">Lite<span class="font-bold text-sidebar-accent">Rev</span>
-  <span class="font-medium
-               {% if on_dark %}
-                 text-white/70
-               {% else %}
-                 text-muted-foreground
-               {% endif %}">Legal</span>
-</span>
+  <span class="flex items-baseline gap-1.5 whitespace-nowrap">
+    <span class="text-[1.05rem] font-semibold tracking-tight text-foreground">LiteRev</span>
+    <span class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Legal</span>
+  </span>
 </span>
