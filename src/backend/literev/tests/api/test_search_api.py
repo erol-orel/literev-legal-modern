@@ -13,7 +13,11 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from literev.libs.utils import get_number_unsupported_language_documents
+from literev.libs.utils import (
+    get_number_unsupported_language_documents,
+    get_shared_projects_ids,
+    is_corpus_project,
+)
 from literev.models import Project
 from lr_query.parsing import date_range_filter
 
@@ -140,6 +144,51 @@ class SearchApiTests(APITestCase):
         )
         mocked_get_number_documents.assert_called_once()
         mocked_launch_process.assert_called_once_with(project)
+
+    @patch("literev.tasks.launch_process", return_value=True)
+    @patch("literev.libs.search.get_number_documents", return_value=5)
+    def test_corpus_query_is_reserved_for_staff(
+        self,
+        mocked_get_number_documents,
+        mocked_launch_process,
+    ) -> None:
+        payload = {**self.payload, "query": "#PROCESS-ALL-CORPUS-LITEREV-00"}
+
+        for name in (
+            "api-search-validate",
+            "api-search-preview",
+            "api-search-projects",
+        ):
+            response = self.client.post(reverse(name), payload, format="json")
+            self.assertEqual(
+                response.status_code, status.HTTP_400_BAD_REQUEST, name
+            )
+            self.assertIn("This query is reserved.", str(response.json()))
+        self.assertEqual(Project.objects.count(), 0)
+        mocked_launch_process.assert_not_called()
+
+        self.user.is_staff = True
+        self.user.save()
+        response = self.client.post(
+            reverse("api-search-projects"), payload, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        project = Project.objects.get()
+        self.assertTrue(is_corpus_project(project))
+        self.assertEqual(get_shared_projects_ids(), [project.id])
+
+    def test_corpus_query_of_a_non_staff_user_shares_nothing(self) -> None:
+        # A project created with the corpus query before it was reserved.
+        project = Project.objects.create(
+            user=self.user,
+            name="Not shared",
+            query="#PROCESS-ALL-CORPUS-LITEREV-00",
+            selected_indices=["chambre_civile"],
+        )
+
+        self.assertFalse(is_corpus_project(project))
+        self.assertEqual(get_shared_projects_ids(), [])
 
     def test_preview_endpoint_returns_validation_errors(self) -> None:
         response = self.client.post(

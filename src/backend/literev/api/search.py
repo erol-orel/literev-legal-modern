@@ -69,9 +69,20 @@ class SearchRequestSerializer(serializers.Serializer):
 
     def validate(self, attrs: dict[str, object]) -> SearchPayload:
         try:
-            return build_search_payload(attrs)
+            payload = build_search_payload(attrs)
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from exc
+
+        # The corpus query collects whole sources into a project every user
+        # can read: only staff may start one (``is_corpus_project``).
+        request = self.context.get("request")
+        is_staff = bool(request and request.user.is_staff)
+        if (
+            payload["query"] == settings.PROCESS_ALL_CORPUS_QUERY
+            and not is_staff
+        ):
+            raise serializers.ValidationError("This query is reserved.")
+        return payload
 
 
 class NaturalLanguageQuerySerializer(serializers.Serializer):
@@ -147,7 +158,9 @@ class SearchValidationAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
-        serializer = SearchRequestSerializer(data=request.data)
+        serializer = SearchRequestSerializer(
+            data=request.data, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         payload = cast(SearchPayload, serializer.validated_data)
 
@@ -170,7 +183,9 @@ class SearchPreviewAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
-        serializer = SearchRequestSerializer(data=request.data)
+        serializer = SearchRequestSerializer(
+            data=request.data, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         payload = cast(SearchPayload, serializer.validated_data)
 
@@ -187,7 +202,9 @@ class SearchProjectAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
-        serializer = SearchRequestSerializer(data=request.data)
+        serializer = SearchRequestSerializer(
+            data=request.data, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         payload = cast(SearchPayload, serializer.validated_data)
 

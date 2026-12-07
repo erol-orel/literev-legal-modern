@@ -15,13 +15,27 @@ from literev.models import Project
 from lr_query import process_search_query_elasticsearch
 
 
+def is_corpus_project(project: Project) -> bool:
+    """Whether ``project`` processes whole sources, shared with every user.
+
+    Only a staff member can start one: the search API refuses the corpus
+    query from anyone else, and a project another user created with that
+    query (before the check existed) stays private.
+    """
+    return (
+        project.query == settings.PROCESS_ALL_CORPUS_QUERY
+        and project.user is not None
+        and project.user.is_staff
+    )
+
+
 def get_shared_projects_ids() -> list[int]:
-    return [
-        project.id
-        for project in Project.objects.filter(
-            query="#PROCESS-ALL-CORPUS-LITEREV-00"
-        )
-    ]
+    """Ids of the corpus projects, which every user may read."""
+    return list(
+        Project.objects.filter(
+            query=settings.PROCESS_ALL_CORPUS_QUERY, user__is_staff=True
+        ).values_list("id", flat=True)
+    )
 
 
 def update_task_code(project: Project, task_code) -> None:
