@@ -1,0 +1,28 @@
+{% comment %}
+  Errors of a form that belong to no field ("The username and/or password you
+  specified are not correct.").
+{% endcomment %}
+{% if form.non_field_errors %}
+  <div role="alert"
+       class="flex gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm leading-relaxed">
+    <svg aria-hidden="true"
+         class="mt-0.5 size-4 shrink-0 text-destructive"
+         viewBox="0 0 24 24"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="2"
+         stroke-linecap="round"
+         stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 8v4" />
+      <path d="M12 16h.01" />
+    </svg>
+    <div>
+      {% for error in form.non_field_errors %}
+        <p>
+          {{ error }}
+        </p>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}

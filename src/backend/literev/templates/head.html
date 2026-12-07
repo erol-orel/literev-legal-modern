@@ -1,0 +1,29 @@
+{% load static %}
+
+{% comment %}
+  Head shared by the React shell (generic.html) and the account pages
+  (allauth/layouts/base.html). The script picks light or dark before the first
+  paint: the theme saved by the app's toggle (localStorage "literev-theme",
+  see src/frontend/src/hooks/use-theme.tsx), else the system preference.
+{% endcomment %}
+<meta charset="utf-8" />
+<meta name="viewport"
+      content="width=device-width, initial-scale=1" />
+<link rel="icon"
+      type="image/svg+xml"
+      href="{% static 'favicon.svg' %}" />
+<script>
+  (function () {
+    var theme = null;
+    try {
+      theme = window.localStorage.getItem("literev-theme");
+    } catch (error) {}
+    if (theme !== "light" && theme !== "dark") {
+      theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+    }
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.style.colorScheme = theme;
+  })();
+</script>

@@ -32,6 +32,9 @@ The build reproduces the layout the Django template tag
   served at `/static/` by Django and by `npm run dev`. The fonts (Inter and Lora,
   `@fontsource-variable/*`) are imported at the top of `src/index.css` and
   bundled under `build/static/media/`; no font is fetched from a CDN.
+- The server-rendered account pages (allauth templates under
+  `src/backend/literev/templates/`) use `main.css` too: `src/index.css` scans
+  them with `@source`, so their Tailwind classes are part of the build.
 
 Django injects the bootstrap context into `#context-data` and the CSRF token
 into `<meta name="csrf-token">`; `src/lib/context.ts` and `src/lib/api-client.ts`

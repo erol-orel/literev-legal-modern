@@ -1,32 +1,34 @@
-{% extends "account/base.html" %}
+{% load frontend %}
 
 {% comment %}
-  Layout of the allauth pages the app does not override (two-factor
-  authentication, password change, e-mail addresses): the sign-in card, plus
-  links back to the app and between the account pages for signed-in users.
+  Document of every account page (sign-in, sign-up, password reset, two-factor
+  authentication), styled by the React app's Tailwind stylesheet. The pages
+  extend allauth/layouts/entrance.html (signed out) or manage.html (account
+  settings); allauth/elements/ render their headings, forms and buttons.
 {% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
 
-{% block nav %}
-  {% if user.is_authenticated %}
-    <nav class="d-flex flex-wrap gap-3 small mb-3"
-         aria-label="Account">
-      <a href="{% url 'research' %}">Back to LiteRev</a>
-      <a href="{% url 'mfa_index' %}">Two-factor authentication</a>
-      <a href="{% url 'account_change_password' %}">Change password</a>
-      <a href="{% url 'account_logout' %}">Sign out</a>
-    </nav>
-  {% endif %}
-{% endblock nav %}
+    {% include "head.html" %}
 
-{% block js_code %}
-  <script>
-  // allauth renders plain form elements; give them the Bootstrap look of the
-  // sign-in page.
-  document.querySelectorAll('.card-body input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), .card-body textarea').forEach(element => {
-    element.classList.add("form-control");
-  });
-  document.querySelectorAll(".card-body button").forEach(element => {
-    element.classList.add("btn", "btn-primary", "mt-2");
-  });
-  </script>
-{% endblock js_code %}
+    <title>
+
+      {% block head_title %}
+      {% endblock head_title %}
+    · LiteRev Legal</title>
+    <link rel="stylesheet"
+          href="{% frontend_static 'main.css' %}" />
+
+    {% block extra_head %}
+    {% endblock extra_head %}
+  </head>
+  <body class="min-h-dvh bg-background font-sans text-foreground antialiased">
+
+    {% block body %}
+    {% endblock body %}
+
+    {% block extra_body %}
+    {% endblock extra_body %}
+  </body>
+</html>
