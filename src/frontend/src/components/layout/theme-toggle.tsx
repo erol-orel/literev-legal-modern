@@ -8,9 +8,11 @@ import {
 } from "@/components/ui/tooltip";
 import { useTheme } from "@/hooks/use-theme";
 
+/** Light / dark switch; the icon turns as the theme changes. */
 export function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
-  const nextLabel = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+  const nextLabel =
+    theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
 
   return (
     <Tooltip>
@@ -20,11 +22,18 @@ export function ThemeToggle() {
           size="icon"
           onClick={toggleTheme}
           aria-label={nextLabel}
+          className="text-muted-foreground hover:text-foreground"
         >
           {theme === "dark" ? (
-            <Sun className="size-[1.15rem]" />
+            <Sun
+              key="sun"
+              className="size-[1.1rem] motion-safe:animate-in motion-safe:spin-in-45 motion-safe:fade-in-0"
+            />
           ) : (
-            <Moon className="size-[1.15rem]" />
+            <Moon
+              key="moon"
+              className="size-[1.1rem] motion-safe:animate-in motion-safe:spin-in-45 motion-safe:fade-in-0"
+            />
           )}
         </Button>
       </TooltipTrigger>

@@ -1,132 +1,288 @@
-import { History, Loader, Scale, Search, X } from "lucide-react";
-import { NavLink } from "react-router";
+import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { Dialog as DialogPrimitive } from "radix-ui";
+import { useEffect, useId } from "react";
+import { Link, useLocation } from "react-router";
 
 import { Logo } from "@/components/layout/logo";
-import { Button } from "@/components/ui/button";
+import {
+  CORPUS_GROUP_LABEL,
+  CORPUS_NAV,
+  isNavActive,
+  RESEARCH_NAV,
+  type NavItem,
+} from "@/components/layout/nav-items";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useAppContext } from "@/hooks/use-app-context";
+import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: typeof Search;
-  description: string;
+function NavEntry({
+  item,
+  active,
+  collapsed,
+  featured = false,
+  onNavigate,
+}: {
+  item: NavItem;
+  active: boolean;
+  collapsed: boolean;
+  featured?: boolean;
+  onNavigate?: () => void;
+}) {
+  const Icon = item.icon;
+  const link = (
+    <Link
+      to={item.to}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "group relative flex items-center gap-3 rounded-lg text-sm font-medium transition-colors focus-visible:ring-offset-sidebar",
+        collapsed ? "mx-auto size-10 justify-center" : "px-2.5",
+        !collapsed && (featured ? "py-2" : "h-9"),
+        active
+          ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-soft ring-1 ring-sidebar-border"
+          : "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
+      )}
+    >
+      {active && (
+        <span
+          aria-hidden
+          className={cn(
+            "absolute top-1/2 h-5 w-0.75 -translate-y-1/2 rounded-full bg-primary",
+            collapsed ? "-left-3.5" : "-left-3",
+          )}
+        />
+      )}
+      <span
+        aria-hidden
+        className={cn(
+          "flex shrink-0 items-center justify-center transition-colors",
+          featured
+            ? "size-7 rounded-md bg-primary/15 text-primary-text ring-1 ring-inset ring-primary/25"
+            : cn(
+                "size-5",
+                active
+                  ? "text-primary-text"
+                  : "text-sidebar-muted group-hover:text-sidebar-accent-foreground",
+              ),
+        )}
+      >
+        <Icon className="size-[1.05rem]" />
+      </span>
+      <span className={collapsed ? "sr-only" : "min-w-0 flex-1"}>
+        <span className="block truncate">{item.label}</span>
+        {featured && !collapsed && (
+          <span className="block truncate text-xs font-normal text-sidebar-muted">
+            {item.description}
+          </span>
+        )}
+      </span>
+    </Link>
+  );
+
+  if (!collapsed) return link;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={10}>
+        {item.label}
+      </TooltipContent>
+    </Tooltip>
+  );
 }
 
+/**
+ * The main navigation: Research first and prominent, then the corpus-review
+ * workflow as a group. Shared by the desktop rail and the mobile drawer.
+ */
+function SidebarNav({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const { pathname } = useLocation();
+  const groupId = useId();
+  return (
+    <nav
+      aria-label="Main"
+      className={cn(
+        "flex-1 overflow-y-auto py-3",
+        collapsed ? "px-2" : "px-3",
+      )}
+    >
+      <NavEntry
+        item={RESEARCH_NAV}
+        active={isNavActive(RESEARCH_NAV, pathname)}
+        collapsed={collapsed}
+        featured
+        onNavigate={onNavigate}
+      />
+      <div className="mt-6">
+        <p
+          id={groupId}
+          className={
+            collapsed
+              ? "sr-only"
+              : "px-2.5 pb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-sidebar-muted"
+          }
+        >
+          {CORPUS_GROUP_LABEL}
+        </p>
+        {collapsed && (
+          <div aria-hidden className="mx-3 mb-2 h-px bg-sidebar-border" />
+        )}
+        <ul aria-labelledby={groupId} className="space-y-0.5">
+          {CORPUS_NAV.map((item) => (
+            <li key={item.to}>
+              <NavEntry
+                item={item}
+                active={isNavActive(item, pathname)}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+              />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </nav>
+  );
+}
+
+function VersionNote() {
+  const { appVersion } = useAppContext();
+  return (
+    <p className="truncate text-xs text-sidebar-muted">
+      LiteRev Legal{appVersion ? ` · v${appVersion}` : ""}
+    </p>
+  );
+}
+
+/**
+ * The desktop rail: expanded with labels, or collapsed to icons (4.25rem;
+ * the shell pads its content by the same width).
+ */
 export function Sidebar({
+  collapsed,
+  onToggleCollapsed,
+}: {
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+}) {
+  const toggleLabel = collapsed ? "Expand navigation" : "Collapse navigation";
+  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  return (
+    <aside
+      id="app-sidebar"
+      className={cn(
+        "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out lg:flex print:hidden",
+        collapsed ? "w-17" : "w-64",
+      )}
+    >
+      <div
+        className={cn(
+          "flex h-14 shrink-0 items-center",
+          collapsed ? "justify-center" : "px-4",
+        )}
+      >
+        <Link
+          to={routes.research}
+          className="rounded-lg focus-visible:ring-offset-sidebar"
+        >
+          <Logo compact={collapsed} />
+        </Link>
+      </div>
+
+      <SidebarNav collapsed={collapsed} />
+
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-2 border-t border-sidebar-border py-3",
+          collapsed ? "justify-center px-2" : "justify-between px-4",
+        )}
+      >
+        {!collapsed && <VersionNote />}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label={toggleLabel}
+              aria-expanded={!collapsed}
+              aria-controls="app-sidebar"
+              className="flex size-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-offset-sidebar"
+            >
+              <ToggleIcon className="size-4" aria-hidden />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={10}>
+            {toggleLabel}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * The navigation on small screens: a modal drawer (focus kept inside,
+ * Escape and the scrim close it) that closes on navigation, and when the
+ * window grows wide enough for the rail.
+ */
+export function MobileNav({
   open,
   onClose,
 }: {
   open: boolean;
   onClose: () => void;
 }) {
-  const { urls, appVersion } = useAppContext();
-
-  const items: NavItem[] = [
-    {
-      to: urls.research,
-      label: "Research",
-      icon: Scale,
-      description: "Ask a legal question, get a memo",
-    },
-    {
-      to: urls.search,
-      label: "New search",
-      icon: Search,
-      description: "Start a legal-decision analysis",
-    },
-    {
-      to: urls.running,
-      label: "Running",
-      icon: Loader,
-      description: "Projects in progress",
-    },
-    {
-      to: urls.historicalpage,
-      label: "History",
-      icon: History,
-      description: "Completed projects",
-    },
-  ];
+  useEffect(() => {
+    if (!open || typeof window.matchMedia !== "function") return;
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) onClose();
+    };
+    wide.addEventListener?.("change", onChange);
+    return () => wide.removeEventListener?.("change", onChange);
+  }, [open, onClose]);
 
   return (
-    <>
-      {/* Mobile scrim */}
-      <div
-        className={cn(
-          "fixed inset-0 z-40 bg-black/50 backdrop-blur-xs transition-opacity lg:hidden print:hidden",
-          open ? "opacity-100" : "pointer-events-none opacity-0",
-        )}
-        onClick={onClose}
-        aria-hidden="true"
-      />
-
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-sidebar text-sidebar-foreground transition-transform lg:translate-x-0 print:hidden",
-          open ? "translate-x-0" : "-translate-x-full",
-        )}
-      >
-        <div className="flex h-16 items-center justify-between px-5">
-          <NavLink to={urls.research} onClick={onClose}>
-            <Logo />
-          </NavLink>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-sidebar-foreground hover:bg-white/10 hover:text-white lg:hidden"
-            onClick={onClose}
-            aria-label="Close navigation"
-          >
-            <X className="size-5" />
-          </Button>
-        </div>
-
-        <nav className="flex-1 space-y-1 px-3 py-4">
-          {items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
+    <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 lg:hidden" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar shadow-elevated duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left lg:hidden"
+        >
+          <DialogPrimitive.Title className="sr-only">
+            Navigation
+          </DialogPrimitive.Title>
+          <div className="flex h-14 shrink-0 items-center justify-between px-4">
+            <Link
+              to={routes.research}
               onClick={onClose}
-              className={({ isActive }) =>
-                cn(
-                  "group flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
-                  isActive
-                    ? "bg-white/10 text-white"
-                    : "text-sidebar-foreground hover:bg-white/5 hover:text-white",
-                )
-              }
+              className="rounded-lg focus-visible:ring-offset-sidebar"
             >
-              {({ isActive }) => (
-                <>
-                  <item.icon
-                    className={cn(
-                      "mt-0.5 size-[1.15rem] shrink-0",
-                      isActive
-                        ? "text-sidebar-accent"
-                        : "text-sidebar-foreground/70 group-hover:text-white",
-                    )}
-                  />
-                  <span className="flex flex-col">
-                    <span className="font-medium leading-tight">
-                      {item.label}
-                    </span>
-                    <span className="text-xs text-sidebar-foreground/60">
-                      {item.description}
-                    </span>
-                  </span>
-                </>
-              )}
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="border-t border-sidebar-border px-5 py-4">
-          <p className="text-xs text-sidebar-foreground/50">
-            LiteRev Legal{appVersion ? ` · v${appVersion}` : ""}
-          </p>
-        </div>
-      </aside>
-    </>
+              <Logo />
+            </Link>
+            <DialogPrimitive.Close
+              aria-label="Close navigation"
+              className="flex size-9 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-offset-sidebar"
+            >
+              <X className="size-5" aria-hidden />
+            </DialogPrimitive.Close>
+          </div>
+          <SidebarNav collapsed={false} onNavigate={onClose} />
+          <div className="border-t border-sidebar-border px-4 py-3">
+            <VersionNote />
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
