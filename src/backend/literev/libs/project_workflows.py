@@ -14,7 +14,6 @@ from literev.task_plotting import get_color_map
 
 __all__ = [
     "extract_refined_list",
-    "format_grouped_clusters",
     "get_color_map",
     "get_grouped_clusters",
     "load_plot_data",
@@ -81,31 +80,6 @@ def get_grouped_clusters(
         "QuerySet[WithAnnotations[Cluster, _Ann], TopicCountRow]",
         queryset,
     )
-
-
-def format_grouped_clusters(
-    grouped_clusters: QuerySet[WithAnnotations[Cluster, _Ann], TopicCountRow],
-) -> list[str]:
-    """Format grouped clusters as numbered topic labels."""
-    unclassified_papers_topic = "unclassified papers"
-
-    index = 0
-    list_topic_10: list[str] = []
-    exists_unclassified = False
-
-    for cluster in grouped_clusters:
-        if cluster["topic"] == unclassified_papers_topic:
-            exists_unclassified = True
-            continue
-        index += 1
-        list_topic_10.append(
-            f"{index}: {', '.join(cluster['topic'].split(', ')[:10])}"
-        )
-
-    if exists_unclassified:
-        list_topic_10.append(unclassified_papers_topic)
-
-    return list_topic_10
 
 
 def validate_project_access(user, project_id: int) -> Optional[Project]:
