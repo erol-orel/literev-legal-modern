@@ -8,7 +8,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { PageHeader } from "@/components/common/page-header";
 import { SourcePicker } from "@/components/search/source-picker";
@@ -208,7 +208,7 @@ export function SearchPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <FileSearch className="size-4 text-primary" />
+                <FileSearch className="size-4 text-primary-text" />
                 Define your search
               </CardTitle>
               <CardDescription>
@@ -255,7 +255,7 @@ export function SearchPage() {
                     {translate.isPending ? (
                       <Spinner className="size-4" />
                     ) : (
-                      <Sparkles className="size-4 text-primary" />
+                      <Sparkles className="size-4 text-primary-text" />
                     )}
                     Generate Boolean query
                   </Button>
@@ -491,7 +491,7 @@ function Row({
       <dt className="text-xs uppercase tracking-wide text-muted-foreground">
         {label}
       </dt>
-      <dd className={cn("break-words text-foreground", mono && "font-mono text-xs")}>
+      <dd className={cn("wrap-break-word text-foreground", mono && "font-mono text-xs")}>
         {value || "—"}
       </dd>
     </div>

@@ -41,7 +41,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Layer            | Technology                                                                                                                       |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Web framework    | Django ≥5.0.3 + Django REST Framework; WhiteNoise serves `/static`                                                               |
-| Frontend         | Vite 5 + React 18 + TypeScript (strict), react-router-dom 6, Tailwind CSS 3, Radix UI, TanStack Query 5 / Table 8; Node ≥20      |
+| Frontend         | Vite 8 + React 19 + TypeScript 6 (strict), React Router 7, Tailwind CSS 4, Radix UI (`radix-ui`), TanStack Query 5; Node ≥22.22  |
 | Language         | Python 3.11 (strict — do not target 3.10 or 3.12)                                                                                |
 | Async tasks      | Celery ≥5.3.6 + Redis (broker + result backend)                                                                                  |
 | Primary DB       | PostgreSQL (psycopg2-binary)                                                                                                     |
@@ -164,7 +164,7 @@ src/
       components/          ui/, layout/, auth/, common/, project/, rag/, research/, search/,
                            decision/ (decision viewer: text links, « Cited by », sections)
       hooks/               Theme, toast, and app-context hooks
-      lib/                 api-client, context, csrf, query client, markdown renderer, utils
+      lib/                 api-client, context, query client, markdown renderer, utils
       pages/               Route pages (research-page, research-detail-page and decision-page
                            are the research assistant)
       test/                Vitest setup and tests

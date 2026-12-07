@@ -33,7 +33,7 @@ function QueryList({
               {labels.searchKinds[query.kind]}
             </Badge>
           )}
-          <code className="break-words font-mono text-xs leading-6 text-foreground/90">
+          <code className="wrap-break-word font-mono text-xs leading-6 text-foreground/90">
             {query.query}
           </code>
           {query.issues.length > 0 && (

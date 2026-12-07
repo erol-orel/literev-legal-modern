@@ -1,5 +1,5 @@
 import { Fragment, memo } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import type { DecisionLink, SectionKey } from "@/api/decisions";
 import { DECISION_LINK_STATE, decisionPath } from "@/api/research";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 /** How a reference in the text shows that it opens something. */
 const LINK_CLASS =
-  "rounded-sm text-primary underline decoration-primary/40 decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "rounded-sm text-primary-text underline decoration-primary/40 decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
 
 function PieceContent({
   piece,
@@ -34,7 +34,7 @@ function PieceContent({
       aria-current={piece.match === current ? "true" : undefined}
       className={cn(
         "rounded-sm px-0.5",
-        piece.match === current && "!bg-primary/25 ring-2 ring-primary/60",
+        piece.match === current && "bg-primary/25! ring-2 ring-primary/60",
       )}
     >
       {piece.value}
@@ -79,7 +79,7 @@ export const DecisionTextBody = memo(function DecisionTextBody({
             data-section={key}
             // Focus target of the section links.
             tabIndex={-1}
-            className="scroll-mt-40 outline-none"
+            className="scroll-mt-40 outline-hidden"
           />
         ))}
         <PieceContent piece={piece} current={current} />

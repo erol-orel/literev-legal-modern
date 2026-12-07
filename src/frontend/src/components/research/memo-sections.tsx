@@ -77,7 +77,7 @@ function IssueCard({
     <article className="space-y-3 rounded-lg border p-4 print:break-inside-avoid">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="flex items-start gap-2 text-sm font-semibold text-foreground">
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold tabular-nums text-primary">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold tabular-nums text-primary-text">
             {index + 1}
           </span>
           <span className="pt-0.5">{issue.question}</span>

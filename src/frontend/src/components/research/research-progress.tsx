@@ -1,5 +1,5 @@
 import { Check, Hourglass } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { stageIndex, stageStates, type Research } from "@/api/research";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,12 +43,10 @@ function useElapsed(start: string): number | null {
 export function ResearchProgress({ research }: { research: Research }) {
   const percent = clampPercent(research.progress);
   const elapsed = useElapsed(research.created_at);
-  const highest = useRef(-1);
-  const current = Math.max(
-    stageIndex(research.stage, percent),
-    highest.current,
-  );
-  highest.current = current;
+  const reached = stageIndex(research.stage, percent);
+  const [highest, setHighest] = useState(reached);
+  if (reached > highest) setHighest(reached);
+  const current = Math.max(reached, highest);
   const states = stageStates(research.status, current);
   const pending = research.status === "pending";
   const message = pending
@@ -63,11 +61,11 @@ export function ResearchProgress({ research }: { research: Research }) {
             <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
               {pending ? (
                 <Hourglass
-                  className="size-4 shrink-0 text-primary"
+                  className="size-4 shrink-0 text-primary-text"
                   aria-hidden
                 />
               ) : (
-                <Spinner className="size-4 shrink-0 text-primary" />
+                <Spinner className="size-4 shrink-0 text-primary-text" />
               )}
               <span className="truncate" role="status" aria-live="polite">
                 {message}
@@ -99,7 +97,7 @@ export function ResearchProgress({ research }: { research: Research }) {
                 aria-current={state === "current" ? "step" : undefined}
                 data-state={state}
                 className={cn(
-                  "flex h-[4.75rem] items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors",
+                  "flex h-19 items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors",
                   state === "current" && "border-primary/50 bg-primary/5",
                   state === "upcoming" && "opacity-60",
                 )}
@@ -109,7 +107,7 @@ export function ResearchProgress({ research }: { research: Research }) {
                     "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums",
                     state === "done" &&
                       "border-success bg-success text-success-foreground",
-                    state === "current" && "border-primary text-primary",
+                    state === "current" && "border-primary text-primary-text",
                     state === "upcoming" && "text-muted-foreground",
                   )}
                   aria-hidden

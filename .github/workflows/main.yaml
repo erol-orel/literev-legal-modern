@@ -69,7 +69,7 @@ jobs:
 
       - name: Checkout
         if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -97,7 +97,7 @@ jobs:
       group: ci-main-linter-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Dir setup
         run: |
@@ -117,7 +117,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install gettext-base
 
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: mamba-org/setup-micromamba@v3
         with:
           environment-file: conda/base.yaml
           condarc-file: .github/workflows/.condarc
@@ -158,13 +158,13 @@ jobs:
         shell: bash -el {0}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - id: filter
         if: ${{ github.event_name == 'pull_request' }}
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             should_run:
@@ -198,7 +198,7 @@ jobs:
           sudo apt-get install gettext-base
 
       - if: ${{ github.event_name == 'push' || steps.filter.outputs.should_run == 'true' }}
-        uses: mamba-org/setup-micromamba@v2
+        uses: mamba-org/setup-micromamba@v3
         with:
           environment-file: conda/base.yaml
           condarc-file: .github/workflows/.condarc
@@ -258,7 +258,7 @@ jobs:
           - lr-fedlex
           - lr-echr
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Dir setup
         run: |
@@ -278,7 +278,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install gettext-base
 
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: mamba-org/setup-micromamba@v3
         with:
           environment-file: conda/base.yaml
           condarc-file: .github/workflows/.condarc
@@ -330,7 +330,7 @@ jobs:
 
       - name: Upload coverage summary
         if: ${{ always() && !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-lib-${{ matrix.lib }}
           path: coverage-reports/coverage-lib-${{ matrix.lib }}.md
@@ -349,7 +349,7 @@ jobs:
       group: ci-main-app-tests-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Dir setup
         run: |
@@ -369,7 +369,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install gettext-base
 
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: mamba-org/setup-micromamba@v3
         with:
           environment-file: conda/base.yaml
           condarc-file: .github/workflows/.condarc
@@ -399,9 +399,9 @@ jobs:
         run: ./scripts/install-dev.sh
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Install frontend dependencies
         run: makim reactjs.install
@@ -475,7 +475,7 @@ jobs:
 
       - name: Upload coverage summary
         if: ${{ always() && !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-app
           path: coverage-reports/coverage-app.md
@@ -503,7 +503,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Download coverage artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: coverage-*
           path: coverage-reports
@@ -559,7 +559,7 @@ jobs:
           } > "$BODY"
 
       - name: Post sticky comment
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@v3
         with:
           header: coverage-report
           path: /tmp/coverage-comment.md
@@ -570,6 +570,6 @@ jobs:
     needs: check_branch
     runs-on: ubuntu-latest
     steps:
-      - uses: osl-incubator/semantic-release-pr-title-check@v1.4.1
+      - uses: osl-incubator/semantic-release-pr-title-check@v1.4.3
         with:
           convention-name: conventionalcommits

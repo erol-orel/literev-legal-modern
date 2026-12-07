@@ -8,7 +8,7 @@ import {
   Target,
 } from "lucide-react";
 import { useEffect } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { BokehPlot } from "@/components/common/bokeh-plot";
 import { PageHeader } from "@/components/common/page-header";
@@ -152,7 +152,7 @@ export function ProjectPage() {
         <Card className="mb-6">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Layers className="size-4 text-primary" /> Cluster map
+              <Layers className="size-4 text-primary-text" /> Cluster map
             </CardTitle>
             <CardDescription>
               Topical landscape of the retrieved decisions.

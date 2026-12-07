@@ -62,7 +62,7 @@ export function FollowUpBox({
             htmlFor={`${ids}-follow-up`}
             className="flex items-center gap-2 text-base font-semibold"
           >
-            <MessageSquarePlus className="size-4 text-primary" aria-hidden />
+            <MessageSquarePlus className="size-4 text-primary-text" aria-hidden />
             Ask a follow-up question
           </Label>
 

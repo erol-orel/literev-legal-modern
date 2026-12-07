@@ -406,8 +406,15 @@ add a daily cron line running `manage.py purge_research` (or
    which is never defined). Decide which name wins; turning it on hides
    low-confidence answers users see today. (`LITEREV_CACHE_ACTIVE` is read and
    never used.)
-8. **Dependabot backlog** (about 26 PRs, several major bumps). Do **not** merge
-   the rago bump (#32): `rago < 0.14.5` is pinned on purpose.
+8. **Dependencies held back on purpose** (the December 2026 update took every
+   other Dependabot bump, frontend toolchain included):
+   - `rago < 0.14.5`: 0.14.5 renamed `generate(context=)` to `generate(data=)`.
+   - `langchain < 0.4`: rago 0.14 and ragas import its 0.3 modules (our own
+     code imports `langchain_core` and `langchain_text_splitters` only).
+   - `chromadb == 1.3.4`: a newer client may migrate the on-disk store that
+     `embed_sections_to_es` reads; update it with the ChromaDB retirement (5).
+   - `postgres:14` (`containers/postgresql/`): a major version needs a dump and
+     restore of the data directory; plan it with a maintenance window.
 9. **Comments still describing RRF on Hactar embeddings** in `rag_pdf.py` and
    the `HYBRID_*` settings block (comment-only fix; `lr_search.hybrid` and
    `embed_sections_to_es.py` are done).

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, FileText } from "lucide-react";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 
 import { PageHeader } from "@/components/common/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -153,7 +153,7 @@ function DocumentMetadata({ document }: { document: DocumentMeta }) {
                   href={ref.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-0.5 text-primary underline-offset-2 hover:underline"
+                  className="inline-flex items-center gap-0.5 text-primary-text underline-offset-2 hover:underline"
                   title="Ouvrir le texte de loi sur Fedlex"
                 >
                   {ref.label}
@@ -194,7 +194,7 @@ function DocumentBody({
   if (highlighted && content.highlighted_text) {
     return (
       <article
-        className="legal-prose whitespace-pre-wrap break-words"
+        className="legal-prose whitespace-pre-wrap wrap-break-word"
         dangerouslySetInnerHTML={{
           __html: sanitizeHtml(content.highlighted_text),
         }}
@@ -204,7 +204,7 @@ function DocumentBody({
 
   if (content.raw_text) {
     return (
-      <pre className="legal-prose whitespace-pre-wrap break-words font-sans">
+      <pre className="legal-prose whitespace-pre-wrap wrap-break-word font-sans">
         {content.raw_text}
       </pre>
     );

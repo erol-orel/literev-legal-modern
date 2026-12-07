@@ -14,10 +14,10 @@ interface StatProps {
 /** Compact KPI tile for overview headers. */
 export function Stat({ label, value, icon: Icon, hint, className }: StatProps) {
   return (
-    <Card className={cn("shadow-sm", className)}>
+    <Card className={cn("shadow-xs", className)}>
       <CardContent className="flex items-center gap-4 p-4">
         {Icon && (
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary-text">
             <Icon className="size-5" />
           </div>
         )}

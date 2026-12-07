@@ -59,7 +59,7 @@ export function SectionNav({
           )}
           <button
             type="button"
-            className="rounded px-1 py-0.5 font-medium text-primary hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded px-1 py-0.5 font-medium text-primary-text hover:bg-primary/10 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => onJump(key)}
             lang={language || undefined}
           >

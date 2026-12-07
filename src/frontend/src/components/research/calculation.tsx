@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, Calculator } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import {
   DECISION_LINK_STATE,
@@ -177,7 +177,7 @@ function ComparablesTable({
                             decision.record_key,
                           )}
                           state={DECISION_LINK_STATE}
-                          className="font-medium text-primary underline-offset-2 hover:underline"
+                          className="font-medium text-primary-text underline-offset-2 hover:underline"
                         >
                           {decision.citation || row.court}
                         </Link>

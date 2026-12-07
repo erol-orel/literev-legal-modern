@@ -78,7 +78,7 @@ function ArticlePreview({
             href={article.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-primary hover:underline"
+            className="inline-flex items-center gap-1 text-primary-text hover:underline"
           >
             <ExternalLink className="size-3" aria-hidden />
             {STRINGS.fedlex}

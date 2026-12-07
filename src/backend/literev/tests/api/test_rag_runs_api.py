@@ -91,6 +91,10 @@ class RagRunApiTests(APITestCase):
                 )
         response = self._ask([self.documents[0].id], query="   ")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.client.post(
+            self.url, [self.documents[0].id], format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(ProjectRAG.objects.exists())
 
     def test_another_users_project_is_forbidden(self) -> None:

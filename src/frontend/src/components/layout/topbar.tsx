@@ -9,7 +9,7 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
   const { user } = useAppContext();
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur lg:px-8 print:hidden">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-sm lg:px-8 print:hidden">
       <Button
         variant="ghost"
         size="icon"

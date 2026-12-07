@@ -83,7 +83,7 @@ function ArticleText({
         aria-expanded={open}
         aria-controls={regionId}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex items-center gap-1 rounded text-xs font-medium text-primary hover:underline print:hidden"
+        className="inline-flex items-center gap-1 rounded text-xs font-medium text-primary-text hover:underline print:hidden"
       >
         <ChevronDown
           className={cn("size-3.5 transition-transform", open && "rotate-180")}
@@ -136,7 +136,7 @@ function LegalBasisCard({
   return (
     <article
       {...target}
-      className="scroll-mt-24 space-y-2 rounded-lg border p-4 outline-none transition-shadow duration-300 data-[highlighted=true]:border-primary data-[highlighted=true]:bg-primary/5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary/40 print:break-inside-avoid"
+      className="scroll-mt-24 space-y-2 rounded-lg border p-4 outline-hidden transition-shadow duration-300 data-[highlighted=true]:border-primary data-[highlighted=true]:bg-primary/5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary/40 print:break-inside-avoid"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">

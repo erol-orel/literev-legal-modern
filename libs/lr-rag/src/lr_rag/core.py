@@ -5,7 +5,7 @@ import json
 from hashlib import sha256
 from typing import Any, Literal, cast
 
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pydantic import (
     BaseModel,
     ConfigDict,

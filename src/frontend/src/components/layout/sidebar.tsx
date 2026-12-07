@@ -1,5 +1,5 @@
 import { History, Loader, Scale, Search, X } from "lucide-react";
-import { NavLink } from "react-router-dom";
+import { NavLink } from "react-router";
 
 import { Logo } from "@/components/layout/logo";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,7 @@ export function Sidebar({
       {/* Mobile scrim */}
       <div
         className={cn(
-          "fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity lg:hidden print:hidden",
+          "fixed inset-0 z-40 bg-black/50 backdrop-blur-xs transition-opacity lg:hidden print:hidden",
           open ? "opacity-100" : "pointer-events-none opacity-0",
         )}
         onClick={onClose}

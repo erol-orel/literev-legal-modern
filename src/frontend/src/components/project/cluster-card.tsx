@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileText, Sparkles } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -128,7 +128,7 @@ export function ClusterCard({
             {summarize.isPending ? (
               <Spinner className="size-4" />
             ) : (
-              <Sparkles className="size-4 text-primary" />
+              <Sparkles className="size-4 text-primary-text" />
             )}
             {TEXT.generateSummary}
           </Button>

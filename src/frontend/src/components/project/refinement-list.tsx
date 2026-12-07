@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FilterX, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -52,7 +52,7 @@ export function RefinementList({
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <SlidersHorizontal className="size-4 text-primary" /> Refinements
+          <SlidersHorizontal className="size-4 text-primary-text" /> Refinements
         </CardTitle>
       </CardHeader>
       <CardContent>

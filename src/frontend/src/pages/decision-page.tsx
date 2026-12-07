@@ -30,7 +30,7 @@ import {
   useLocation,
   useNavigate,
   useSearchParams,
-} from "react-router-dom";
+} from "react-router";
 
 import {
   CITED_BY_MAX_PAGE,
@@ -310,7 +310,7 @@ function SubsequentHistory({ rulings }: { rulings: SubsequentDecision[] }) {
                 <Link
                   to={decisionPath(ruling.source, ruling.record_key)}
                   state={DECISION_LINK_STATE}
-                  className="font-medium text-primary hover:underline"
+                  className="font-medium text-primary-text hover:underline"
                 >
                   {STRINGS.historyRuling(
                     ruling.court,
@@ -446,7 +446,7 @@ function DecisionText({
 
   return (
     <>
-      <div className="sticky top-16 z-20 -mx-4 mb-4 border-b bg-background/95 px-4 py-3 backdrop-blur lg:-mx-8 lg:px-8 print:hidden">
+      <div className="sticky top-16 z-20 -mx-4 mb-4 border-b bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 print:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={inputId} className="sr-only">
             Find in text
@@ -482,7 +482,7 @@ function DecisionText({
           <span
             id={statusId}
             className={cn(
-              "min-w-[6.5rem] text-xs tabular-nums",
+              "min-w-26 text-xs tabular-nums",
               searching && matches.length === 0
                 ? "text-destructive"
                 : "text-muted-foreground",
@@ -534,7 +534,7 @@ function DecisionText({
           <article
             ref={articleRef}
             lang={decision.language || undefined}
-            className="legal-prose whitespace-pre-wrap break-words"
+            className="legal-prose whitespace-pre-wrap wrap-break-word"
           >
             <DecisionTextBody
               text={decision.text}

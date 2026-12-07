@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { PageHeader } from "@/components/common/page-header";
 import { DocumentTopic } from "@/components/project/document-topic";
@@ -120,6 +120,8 @@ export function TableSelectPage() {
 
   const [verdicts, setVerdicts] = useState<Record<number, Verdict>>({});
   const [sortSelection, setSortSelection] = useState(orderBy);
+  const [seededRows, setSeededRows] = useState<TableSelectionRow[] | null>(null);
+  const [seededSort, setSeededSort] = useState<string | undefined>();
 
   const stateQuery = useQuery({
     queryKey: ["tableselect", projectId, refinementId, iterationId, page, orderBy],
@@ -150,16 +152,19 @@ export function TableSelectPage() {
     }
   }, [data?.canonical_url, location.pathname, navigate]);
 
-  // Seed the tri-state control from each freshly loaded page of rows.
-  useEffect(() => {
+  // Seed the tri-state control from each freshly loaded page of rows, and the
+  // sort control from the order the backend applied.
+  if (rows !== seededRows) {
+    setSeededRows(rows);
     setVerdicts(
       Object.fromEntries(rows.map((row) => [row.id, verdictFromRow(row)])),
     );
-  }, [rows]);
-
-  useEffect(() => {
-    if (data?.table.sort_by) setSortSelection(data.table.sort_by);
-  }, [data?.table.sort_by]);
+  }
+  const appliedSort = data?.table.sort_by;
+  if (appliedSort && appliedSort !== seededSort) {
+    setSeededSort(appliedSort);
+    setSortSelection(appliedSort);
+  }
 
   useEffect(() => {
     if (data?.project.name) {
@@ -422,7 +427,7 @@ export function TableSelectPage() {
       {data.processing_filters ? (
         <Card>
           <CardContent className="flex items-center justify-center gap-3 py-16 text-muted-foreground">
-            <Loader2 className="size-5 animate-spin text-primary" />
+            <Loader2 className="size-5 animate-spin text-primary-text" />
             <span className="text-sm">Processing new results…</span>
           </CardContent>
         </Card>
@@ -546,7 +551,7 @@ function ProjectDetails({
           {rows.map(([label, value]) => (
             <div key={label} className="grid grid-cols-3 gap-2 py-2">
               <dt className="font-medium text-muted-foreground">{label}</dt>
-              <dd className="col-span-2 break-words text-foreground">{value}</dd>
+              <dd className="col-span-2 wrap-break-word text-foreground">{value}</dd>
             </div>
           ))}
         </dl>
@@ -627,7 +632,7 @@ function FilterRow({ label, html }: { label: string; html: string }) {
       <p className="font-medium text-muted-foreground">{label}</p>
       {/* Server-rendered fragment, sanitized before injection. */}
       <div
-        className="[&_*]:!text-foreground"
+        className="**:text-foreground!"
         dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }}
       />
     </div>
@@ -812,7 +817,7 @@ function VerdictSelector({
             aria-checked={active}
             id={`verdict-${option.value}-${documentId}`}
             onClick={() => onChange(option.value)}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${
               active
                 ? option.activeClass
                 : "text-muted-foreground hover:bg-background hover:text-foreground"

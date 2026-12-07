@@ -40,7 +40,7 @@ export function LandingPage() {
 
       <main className="mx-auto max-w-6xl px-6">
         <section className="py-20 text-center sm:py-28">
-          <p className="mb-4 text-sm font-medium uppercase tracking-widest text-primary">
+          <p className="mb-4 text-sm font-medium uppercase tracking-widest text-primary-text">
             Legal research, reimagined
           </p>
           <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
@@ -64,9 +64,9 @@ export function LandingPage() {
           {FEATURES.map((feature) => (
             <div
               key={feature.title}
-              className="rounded-xl border bg-card p-6 shadow-sm"
+              className="rounded-xl border bg-card p-6 shadow-xs"
             >
-              <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary-text">
                 <feature.icon className="size-5" />
               </div>
               <h2 className="text-lg font-semibold text-foreground">

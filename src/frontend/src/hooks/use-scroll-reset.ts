@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from "react";
-import { useNavigationType } from "react-router-dom";
+import { useEffectEvent, useLayoutEffect } from "react";
+import { useNavigationType } from "react-router";
 
 /**
  * Scroll to the top when the page is reached by a link (or `key` changes
@@ -9,14 +9,13 @@ import { useNavigationType } from "react-router-dom";
  */
 export function useScrollReset(key: unknown): void {
   const navigationType = useNavigationType();
-  const latestType = useRef(navigationType);
-  latestType.current = navigationType;
+  const resetUnlessBackOrForward = useEffectEvent(() => {
+    if (navigationType !== "POP") window.scrollTo({ top: 0, left: 0 });
+  });
 
   useLayoutEffect(() => {
     // Only `key` triggers a reset: replacing the URL's query string (e.g. to
     // remember a search term) must not jump to the top.
-    if (latestType.current !== "POP") {
-      window.scrollTo({ top: 0, left: 0 });
-    }
+    resetUnlessBackOrForward();
   }, [key]);
 }

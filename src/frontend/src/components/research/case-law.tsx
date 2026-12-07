@@ -8,7 +8,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import {
   DECISION_LINK_STATE,
@@ -135,7 +135,7 @@ function Quote({
                 ? `${OPEN_AT_PASSAGE}: ${passageName}`
                 : OPEN_AT_PASSAGE
             }
-            className="inline-flex items-center gap-1 font-medium text-primary hover:underline print:hidden"
+            className="inline-flex items-center gap-1 font-medium text-primary-text hover:underline print:hidden"
           >
             <FileText className="size-3.5" aria-hidden />
             {OPEN_AT_PASSAGE}
@@ -296,7 +296,7 @@ function DecisionCard({
   return (
     <article
       {...target}
-      className="scroll-mt-24 space-y-3 rounded-lg border p-4 outline-none transition-shadow duration-300 data-[highlighted=true]:border-primary data-[highlighted=true]:bg-primary/5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary/40 print:break-inside-avoid"
+      className="scroll-mt-24 space-y-3 rounded-lg border p-4 outline-hidden transition-shadow duration-300 data-[highlighted=true]:border-primary data-[highlighted=true]:bg-primary/5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary/40 print:break-inside-avoid"
     >
       <header className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">

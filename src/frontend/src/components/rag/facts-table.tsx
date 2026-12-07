@@ -1,5 +1,5 @@
 import { ExternalLink } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import type { RagKeyElement } from "@/api/rag";
 import { Button } from "@/components/ui/button";
@@ -79,7 +79,7 @@ export function RagFactsTable({
                         href={row.article_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-primary-text underline-offset-2 hover:underline"
                         title="Ouvrir le texte de loi sur Fedlex"
                       >
                         {formatCell(row[col])}
