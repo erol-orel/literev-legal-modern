@@ -147,14 +147,12 @@ judgment dated after its operative part is missed).
 
 ## Phase 3 — surface it in the product
 
-- **In the RAG result** *(component shipped)*: the `TreatmentBadge` renders a
-  "still good law?" badge on each cited decision from `document.treatment`
-  (overruled → destructive, criticized → warning, distinguished → outline),
-  with an explanatory tooltip. Its `followed` entry is dead: the classifier no
-  longer produces that label. It shows nothing until the
-  field is populated — the **remaining wiring** is: build the graph on the VM,
-  store it, and have the answer serializer set `document.treatment` from the
-  `treated_negatively` / edge data by the decision's `record_key`.
+- **In the RAG result** *(not built)*: a "still good law?" badge on each cited
+  decision. The badge component was removed while no API sent the field; it
+  needs the graph built on the VM and stored, the answer serializer to send a
+  `document.treatment` from the `treated_negatively` / edge data by the
+  decision's `record_key`, and then the badge (overruled → destructive,
+  criticized → warning, distinguished → outline) in `SourceCard`.
 - **In the document view** *(shipped)*: the decision viewer's « Cited by (N) »
   tab (`GET /api/project/decisions/<source>/<record_key>/cited-by/`, see
   [legal-research.md](legal-research.md)) searches the decision's citation

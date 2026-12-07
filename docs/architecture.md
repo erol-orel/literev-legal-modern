@@ -6,18 +6,19 @@
 Swiss legal decisions (federal, cantonal and European Court of Human Rights) and
 federal statutes. The repository now has a split application layout:
 `src/backend/` contains the Django application, while `src/frontend/` contains
-the React frontend used for the gradual hybrid migration away from Django
-templates. Public marketing routes plus the authenticated `/research/`,
-`/research/<id>/`, `/decision/<source>/<record_key>/`, `/search/`, `/running/`,
-`/historicalpage/`, `/project/<id>/`, `/tableselect/...`,
-`/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and
-`/rag/<project_id>/` workflows already render through a minimal Django generic
-template and are routed inside React. The migrated routes now share a
-React-owned navbar, shell, and client-side auth guard that mirrors Django login
-boundaries. Application workflow templates have been retired from
-`src/backend/literev/templates/`, Django/allauth pages remain server-rendered,
-and the core reusable algorithms live in standalone libraries under repo-root
-`libs/` so they can be tested without importing Django.
+the React single-page app. Every page except the sign-in and account pages
+is a React route: the public landing page `/`, the research assistant
+(`/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/`) and the
+corpus review workflow (`/search/` new project, `/running/`, `/projects/`,
+`/project/<id>/`, `/project/<id>/selection/<refinement_id>/`,
+`/project/<id>/ask/[<rag_id>/]`, `/document/<id>/`).
+`src/frontend/src/lib/routes.ts` lists these paths and
+`src/backend/literev/urls.py` serves the same ones through a minimal Django
+generic template, so a reload or a shared link opens the page. The pages share
+a React-owned navbar, shell, and client-side auth guard that mirrors Django
+login boundaries. Django/allauth pages remain server-rendered, and the core
+reusable algorithms live in standalone libraries under repo-root `libs/` so
+they can be tested without importing Django.
 
 ## Source Roots
 
@@ -122,7 +123,8 @@ CI.
 ```text
 Browser / API client
         |
-        +--> generic Django template mounting React for `/`, `/team/`, `/product/`, `/company/`, `/blog/`, `/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/`, `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/`
+        +--> generic Django template mounting React for the paths of `routes.ts`: `/`, `/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/`, `/search/`, `/running/`, `/projects/`, `/project/<id>/`, `/project/<id>/selection/<refinement_id>/`, `/project/<id>/ask/[<rag_id>/]` and `/document/<id>/`
+        +--> bootstrap context (`views_public.build_frontend_context`): app version, pending Django messages (shown once as toasts), user, sign-in/sign-out/account-security links, API endpoint map, case-law sources
         +--> React-owned shared shell handles migrated-route navigation collapse, layout chrome, and client-side login redirects for authenticated route groups
         |
         v
@@ -147,13 +149,13 @@ Pure libraries under libs/lr-*
 
 ```text
 User query
-  -> React `/search/` page calls `/api/project/search/validate`, `/preview`, `/projects`, and `/convert-query/`
+  -> React `/search/` (new project) page calls `/api/project/search/preview/`, `/projects/`, `/convert-query/` and `/sources/`
   -> `literev.libs.search` parses/validates Boolean syntax and counts Elasticsearch hits
   -> lr_search builds Elasticsearch requests and extracts metadata
   -> Django app helpers persist Document rows
 
 Project monitoring
-  -> React `/running/` and `/historicalpage/` pages call `/api/project/running/`, `/api/project/historical/`, and project lifecycle action endpoints
+  -> React `/running/` and `/projects/` pages call `/api/project/running/`, `/api/project/historical/`, and project lifecycle action endpoints
   -> `literev.libs.project_listing` shapes progress, filtering, sorting, and lifecycle actions for project lists
 
 Project overview and refinement
@@ -161,10 +163,9 @@ Project overview and refinement
   -> `literev.libs.project_overview` shapes project details, filter configuration, refinement lifecycle actions, and cluster summary generation
 
 Table selection workspace
-  -> React `/tableselect/...` calls `/api/project/tableselect/<project_id>/<refinement_id>/state/`, `/selection/`, `/iterations/<iteration_id>/activate/`, `/iterate/`, `/reset/`, `/check-all/`, `/export/`, and `/ask-selected/`
-  -> React `/contentdocument/<id>` calls `/api/project/documents/<id>/`
-  -> React `/contentdocument_highlighted/<rag_id>/` calls `/api/project/documents/rag/<rag_id>/highlighted/`
-  -> `literev.libs.table_selection` shapes iteration resolution, pagination, sorting, rendered filter metadata, and action URLs while `literev.libs.table_choice` keeps the low-level refinement state transitions
+  -> React `/project/<id>/selection/<refinement_id>/?iteration=&page=&sort=` calls `/api/project/tableselect/<project_id>/<refinement_id>/state/`, `/selection/`, `/iterations/<iteration_id>/activate/`, `/iterate/`, `/reset/`, `/check-all/`, `/export/`, and `/ask-selected/`
+  -> React `/document/<id>/` calls `/api/project/documents/<id>/`; with `?answer=<project_document_rag_id>` it calls `/api/project/documents/rag/<answer_id>/highlighted/` and shows the sentences that answer cited in `<mark>`
+  -> `literev.libs.table_selection` shapes iteration resolution, pagination, sorting, the refinement criteria (as label/value pairs), and the page URLs (`build_selection_url`) while `literev.libs.table_choice` keeps the low-level refinement state transitions
 ```
 
 ### 2. Preprocessing
@@ -198,6 +199,7 @@ Selected documents
 
 ```text
 Question + selected corpus
+  -> React `/project/<id>/ask/[<rag_id>/]` calls `/api/project-rags-by-project/<id>/` (create/status), `/api/project/rag/<id>/context/`, `/api/project/project-documents-rag/?project_rag=<rag_id>` and the Word export `/api/project/rag/<id>/<rag_id>/report.docx/`
   -> lr_rag prepares framework-free chunks, payload shaping, and cache keys
   -> lr_legal handles legal-domain sentence splitting and major/minor logic
   -> Django app coordinates model calls, persistence, and result presentation

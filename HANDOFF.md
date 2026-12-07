@@ -488,7 +488,8 @@ add a daily cron line running `manage.py purge_research` (or
     NL → Boolean prompt forbids them and `lr_query.concepts` drops a term with
     `*` or `?`), but users may still type them. Either support them in
     `lr_query.parsing` (a `query_string`/`wildcard` clause) or reject them in
-    `/api/project/search/validate/`.
+    the search validation (`SearchRequestSerializer` in `api/search.py`, used by
+    the preview and project creation).
 22. **Retention and provider terms need the firm's decision**: how long to keep
     research (`RESEARCH_RETENTION_DAYS`, unset today) and access logs (two years
     by default; counsel should confirm against art. 4 para. 5 OPDo), and whether
@@ -613,9 +614,9 @@ add a daily cron line running `manage.py purge_research` (or
     to the other or refuse the setting at start-up.
 41. **Small UI defects**: a few statute links point to articles that do not
     exist (« Art. 429 Abs. 1 StGB » in `SG_KG_001_AK-2012-372`, 404 in the
-    console); the vendored BokehJS (3.8.0) does not match Python bokeh (3.9.2);
-    a finished project shows an empty status badge in its header; a sentence
-    whose citation the verifier removed can end in « … Voir. ».
+    console); a sentence whose citation the verifier removed can end in « …
+    Voir. ». (Python bokeh is now pinned to 3.8, the vendored BokehJS version:
+    environments that installed 3.9 must reinstall it.)
 42. **Remedies and their deadlines still miss the memo.** On the benchmark
     question (gpt-6.2-astra, December 2026) the plan named 53 provisions for 28
     places; since the cap is shared across issues (each keeps its first
@@ -646,9 +647,12 @@ add a daily cron line running `manage.py purge_research` (or
 plugin that writes a Create-React-App-style `build/asset-manifest.json`, so the
 `literev.templatetags.frontend.frontend_static` tag works unchanged. Keep that
 plugin, the `build/static/` output layout and the slash-terminated client routes
-intact when changing the build. Commands, from `src/frontend/`: `npm run dev`,
-`npm run build`, `npm run typecheck`, `npm run lint` (zero warnings),
-`npm test`.
+intact when changing the build. Every page path is in
+`src/frontend/src/lib/routes.ts`, and `literev/urls.py` serves the same ones:
+change both together. The bootstrap context sends no page paths, only the
+server-rendered `urls.login`, `urls.logout` and `urls.accountSecurity`.
+Commands, from `src/frontend/`: `npm run dev`, `npm run build`,
+`npm run typecheck`, `npm run lint` (zero warnings), `npm test`.
 
 ## Working in a fresh cloud session
 

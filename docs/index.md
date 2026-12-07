@@ -11,15 +11,14 @@ roots:
 - `src/backend/`: Django application code, ORM models, views, DRF endpoints,
   Celery tasks, app-local helpers under `literev/libs/`, static files, and
   configuration.
-- `src/frontend/`: React frontend for the gradual hybrid migration. Public
-  routes (`/`, `/team/`, `/product/`, `/company/`, `/blog/`) plus the
-  authenticated `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`,
-  `/tableselect/...`, `/contentdocument/<id>`,
-  `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/` workflows
-  now render through a minimal Django generic template and are routed inside
-  React. The shared navbar and shell behavior for those migrated routes also
-  live in React, while Django/allauth pages remain server-rendered. Migrated
-  workflow templates under `src/backend/literev/templates/` have been retired.
+- `src/frontend/`: the React single-page app. Its pages
+  (`src/frontend/src/lib/routes.ts`: the landing page `/`, the research
+  assistant under `/research/` and `/decision/`, and the corpus workflow
+  `/search/`, `/running/`, `/projects/`, `/project/<id>/` with its
+  `selection/<refinement_id>/` and `ask/` pages, and `/document/<id>/`) render
+  through a minimal Django generic template that serves the same paths. The
+  shared navbar and shell live in React, while Django/allauth pages (sign-in,
+  sign-up, two-factor) remain server-rendered.
 - `libs/<name>/src/`: framework-free `lr_*` packages for reusable query, search,
   preprocessing, clustering, refinement, RAG, and legal logic.
 
