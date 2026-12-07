@@ -45,6 +45,16 @@ describe("App routing", () => {
 
   // Pages are lazy-loaded (route-level code splitting), so each route resolves
   // its chunk asynchronously — assertions use `findBy*` to await the chunk.
+  it("shows the landing page for anonymous visitors", async () => {
+    __setAppContextForTests({ user: { isAuthenticated: false, email: "" } });
+    renderApp("/");
+    expect(
+      await screen.findByRole("heading", {
+        name: /ask a legal question\. get a verified research memo\./i,
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("renders the new-project page for authenticated users", async () => {
     __setAppContextForTests(SIGNED_IN);
     renderApp(routes.newProject);
