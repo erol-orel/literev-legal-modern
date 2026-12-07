@@ -8,6 +8,7 @@ from typing import Any, TypedDict
 from django.urls import reverse
 
 from literev.libs.project_workflows import validate_project_access
+from literev.libs.rag_jobs import revoke_rag_task
 from literev.models import (
     Document,
     Project,
@@ -286,4 +287,6 @@ def delete_rag_entry(user: User, project_id: int, rag_id: int) -> bool:
         return False
 
     deleted, _ = ProjectRAG.objects.filter(project=project, id=rag_id).delete()
+    if deleted:
+        revoke_rag_task(rag_id)
     return deleted > 0

@@ -15,6 +15,13 @@ from literev.api.serializers import (
     ProjectDocumentRAGSerializer,
     ProjectRAGSerializer,
 )
+from literev.libs.rag_jobs import (
+    InvalidDocumentIds,
+    active_run,
+    rag_task_id,
+    reusable_run,
+    validate_document_ids,
+)
 from literev.libs.utils import get_shared_projects_ids
 from literev.models import Project, ProjectDocumentRAG, ProjectRAG
 
@@ -53,17 +60,18 @@ class ProjectRAGbyProjectIdAPIView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request: Request, project_id: int) -> Response:
-        """Create a new ProjectRAG entry for the provided document list."""
-        query = request.data.get("query", "")
-        document_ids = request.data.get("documents_ids", [])
+        """
+        Start a RAG run over documents of the project, or reuse one.
 
-        if not project_id or not isinstance(document_ids, list) or not query:
+        Answers 200 with an existing completed run asking the same question of
+        the same documents, 409 while another run of the project is in
+        progress, 400 when a document id is not the project's, and 201 with
+        the new run otherwise.
+        """
+        query = request.data.get("query", "")
+        if not isinstance(query, str) or not query.strip():
             return Response(
-                {
-                    "error": (
-                        "project_id, query, and a list of document ids are required."
-                    )
-                },
+                {"error": "A query and a list of document ids are required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -76,6 +84,35 @@ class ProjectRAGbyProjectIdAPIView(APIView):
                 "You do not have permission to access this project."
             )
 
+        try:
+            document_ids = validate_document_ids(
+                project, request.data.get("documents_ids")
+            )
+        except InvalidDocumentIds as exc:
+            return Response(
+                {"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        reused = reusable_run(project, query, document_ids)
+        if reused:
+            return Response(
+                ProjectRAGSerializer(reused).data, status=status.HTTP_200_OK
+            )
+
+        running = active_run(project)
+        if running:
+            return Response(
+                {
+                    "detail": (
+                        "A question is already being answered for this "
+                        "project. Wait for it to finish or delete it first."
+                    ),
+                    "active_rag_id": running.id,
+                    "status": running.status,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
         project_rag = ProjectRAG.objects.create(
             query=query.strip(),
             project=project,
@@ -84,7 +121,9 @@ class ProjectRAGbyProjectIdAPIView(APIView):
 
         from literev.tasks import task_rag_result_table
 
-        task_rag_result_table.s(project_rag.id, document_ids).apply_async()
+        task_rag_result_table.s(project_rag.id, document_ids).apply_async(
+            task_id=rag_task_id(project_rag.id)
+        )
 
         serializer = ProjectRAGSerializer(project_rag)
         return Response(serializer.data, status=status.HTTP_201_CREATED)

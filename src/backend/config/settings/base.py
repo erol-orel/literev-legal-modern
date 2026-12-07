@@ -265,6 +265,13 @@ RESEARCH_MAX_RUNNING_GLOBAL = _env_int("RESEARCH_MAX_RUNNING_GLOBAL", 2)
 # died is marked failed on the next read once it has not progressed for this
 # long plus a grace period.
 RESEARCH_TIME_LIMIT_S = _env_int("RESEARCH_TIME_LIMIT_S", 1800)
+# Project RAG runs ("Ask the documents"): documents answered in parallel inside
+# one run. Each Celery slot running a RAG task multiplies it, so keep
+# CELERY_WORKER_CONCURRENCY x RAG_MAX_WORKERS well below the CPU and API limits.
+RAG_MAX_WORKERS = _env_int("RAG_MAX_WORKERS", 6)
+# A RAG run in progress for longer than this no longer blocks a new run of the
+# same project (its worker most likely died).
+RAG_ACTIVE_RUN_MAX_AGE_S = _env_int("RAG_ACTIVE_RUN_MAX_AGE_S", 6 * 3600)
 # Retention (docs/legal-research.md, "Confidentiality"): ``manage.py
 # purge_research`` deletes research created more than RESEARCH_RETENTION_DAYS
 # days ago (unset, empty or 0 keeps them forever) and research access-log
@@ -476,7 +483,12 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_TASK_SERIALIZER = "pickle"
 CELERY_RESULT_SERIALIZER = "pickle"
 CELERY_ACCEPT_CONTENT = ["pickle"]
-CELERY_WORKER_CONCURRENCY = os.getenv("CELERY_WORKER_CONCURRENCY", "4")
+CELERY_WORKER_CONCURRENCY = _env_int("CELERY_WORKER_CONCURRENCY", 4)
+# Long jobs (RAG, research, clustering): each worker slot reserves one task at
+# a time, so a queued job is not stuck behind a busy slot of the same worker.
+CELERY_WORKER_PREFETCH_MULTIPLIER = _env_int(
+    "CELERY_WORKER_PREFETCH_MULTIPLIER", 1
+)
 CELERY_WORKER_POOL_RESTARTS = True
 
 

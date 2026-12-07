@@ -253,23 +253,46 @@ celery -A config.celery worker --loglevel=info --pool=prefork --concurrency=4
 
 ### Production (Docker)
 
-The `literev-celery` service in `docker-compose.prod.yaml` runs:
+The `literev-celery` service in `containers/compose.base.yaml` runs:
 
 ```
-celery -A config.celery worker \
-  --loglevel=info \
-  --pool=prefork \
-  --concurrency=${NUMBER_THREADS_ALLOWED}
+celery -A config worker -l INFO \
+  --pool=threads \
+  --concurrency=${CELERY_WORKER_CONCURRENCY:-4} \
+  --prefetch-multiplier=${CELERY_WORKER_PREFETCH_MULTIPLIER:-1}
 ```
 
 The worker process shares the same Docker image as the Django app but runs a separate entrypoint.
+
+### Bounding concurrency
+
+Parallelism multiplies: Celery slots × documents answered in parallel inside a
+RAG run × the thread pools of the HTTP, BLAS and tokenizer libraries. On the
+previous app, unbounded nesting reached about 900 threads for about 130 queued
+RAG jobs, and a prefork worker died with `fork() called from a process already
+using GNU OpenMP` during clustering. The limits now are:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `CELERY_WORKER_CONCURRENCY` | 4 | Celery slots per worker |
+| `CELERY_WORKER_PREFETCH_MULTIPLIER` | 1 | tasks a slot reserves; 1 keeps queued long jobs free for the next idle slot |
+| `RAG_MAX_WORKERS` | 6 | documents answered (and faithfulness scores computed) in parallel inside one RAG run |
+| `RAG_ACTIVE_RUN_MAX_AGE_S` | 21600 | a RAG run older than this no longer blocks a new run of its project |
+| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` | 1 | native thread pools; set in the compose file and as defaults in `config/celery.py` |
+| `TOKENIZERS_PARALLELISM` | false | Hugging Face tokenizers thread pool |
+
+The API also admits one RAG run per project at a time (HTTP 409 with
+`active_rag_id` while one is in progress), reuses a completed run with the same
+question over the same documents, and gives each run the Celery task id
+`project-rag-<id>`: deleting a run revokes its task (a queued task never
+starts; a running thread stops at its next write, since its run is gone).
 
 ### Pool selection
 
 | Pool | Use case |
 |---|---|
-| `prefork` | CPU-bound tasks (NLP, clustering) — default |
-| `threads` | I/O-bound tasks (API calls) |
+| `threads` | Default container pool: the RAG, research and LLM tasks wait on I/O |
+| `prefork` | CPU-bound tasks (NLP, clustering); keep the native thread caps above |
 | `gevent` | High-concurrency I/O (not used by default) |
 
 ---

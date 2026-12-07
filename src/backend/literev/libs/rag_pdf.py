@@ -122,7 +122,8 @@ DOCUMENT_CACHE = CacheFile(target_dir=CACHE_DIR / "documents")
 FAITH_CACHE = CacheFile(target_dir=CACHE_DIR / f"faith_{MODULE_NAME}")
 
 EMBEDDING_MODEL = "text-embedding-3-large"
-MAX_WORKERS_RAG = 10
+# Bounded per run; see RAG_MAX_WORKERS in config/settings/base.py.
+MAX_WORKERS_RAG = max(1, int(settings.RAG_MAX_WORKERS))
 
 
 def ret_cache(func: Callable[[str], list[str]]) -> Callable[[str], list[str]]:
