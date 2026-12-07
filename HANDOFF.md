@@ -129,8 +129,11 @@ build from after 2026-08-11, its React pages are likely blank today.
 On the server, after the normal deploy:
 
 1. `manage.py migrate` (adds `LegalResearch`, then its `preview` and
-   `ResearchFeedback` in 0031). The Celery worker must be running: research jobs
-   use the default queue.
+   `ResearchFeedback` in 0031; 0032 turns `Document.standards` into a text
+   column). The Celery worker must be running: research jobs use the default
+   queue. Recreate the worker so it picks up
+   `CELERY_WORKER_PREFETCH_MULTIPLIER = 1`, and the `es-legal-*` nodes one at a
+   time (wait for green between them) so machine learning is turned off.
 2. Set `OPENAI_API_KEY` (or the Hactar settings) and review the `RESEARCH_*`
    settings (see AGENTS.md section 5). `LOGIN_REDIRECT_URL` and `/` now land
    signed-in users on `/research/`. The chat models changed: `CHAT_MODEL` now

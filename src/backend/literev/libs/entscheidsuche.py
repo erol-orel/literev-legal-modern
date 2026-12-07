@@ -1196,8 +1196,9 @@ def _clean_text(
 _BOILERPLATE_PROVISIONS = frozenset(
     {"LTF.42", "LTF.66", "LTF.68", "LTF.78", "LTF.90", "LTF.100"}
 )
+# Keep the provisions list short enough to read at a glance in the decision
+# table (the Document.standards column itself has no length limit).
 _MAX_STANDARDS = 20
-# Document.standards holds 512 characters.
 _MAX_STANDARDS_CHARS = 480
 _ISO_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 

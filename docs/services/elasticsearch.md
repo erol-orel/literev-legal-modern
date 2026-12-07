@@ -11,6 +11,8 @@ Elasticsearch stores Swiss legal court decisions and is the primary document sou
 | Nodes | `es-legal-1`, `es-legal-2`, `es-legal-3` (3-node cluster) |
 | Port | `9200` |
 | Docker Compose | [`containers/compose.elasticsearch.yaml`](../../containers/compose.elasticsearch.yaml) |
+| Roles | `master,data,data_hot,ingest,transform`; machine learning off (`xpack.ml.enabled=false`), since no feature uses it |
+| Disk watermarks | 75 % / 85 % / 95 % (low, high, flood stage): `reindex_case_law` needs room for a second copy of an index |
 
 Three indices are maintained, one per legal chamber:
 

@@ -10,8 +10,11 @@ services:
       - node.name=es-legal-1
       - cluster.name=docker-cluster
       - discovery.seed_hosts=es-legal-1,es-legal-2,es-legal-3
-      # Assign roles explicitly to reduce overhead.
-      - node.roles=master,data,data_hot,ingest,ml,transform
+      # Assign roles explicitly to reduce overhead. The app uses no machine
+      # learning feature (dense kNN needs none), so ML is off: it frees heap
+      # and native memory.
+      - node.roles=master,data,data_hot,ingest,transform
+      - xpack.ml.enabled=false
       - xpack.security.enabled=false
       - action.destructive_requires_name=true
       # Disk watermark protections
@@ -62,8 +65,11 @@ services:
       - node.name=es-legal-2
       - cluster.name=docker-cluster
       - discovery.seed_hosts=es-legal-1,es-legal-2,es-legal-3
-      # Assign roles explicitly to reduce overhead.
-      - node.roles=master,data,data_hot,ingest,ml,transform
+      # Assign roles explicitly to reduce overhead. The app uses no machine
+      # learning feature (dense kNN needs none), so ML is off: it frees heap
+      # and native memory.
+      - node.roles=master,data,data_hot,ingest,transform
+      - xpack.ml.enabled=false
       - xpack.security.enabled=false
       - action.destructive_requires_name=true
       # Disk watermark protections
@@ -109,8 +115,11 @@ services:
       - node.name=es-legal-3
       - cluster.name=docker-cluster
       - discovery.seed_hosts=es-legal-1,es-legal-2,es-legal-3
-      # Assign roles explicitly to reduce overhead.
-      - node.roles=master,data,data_hot,ingest,ml,transform
+      # Assign roles explicitly to reduce overhead. The app uses no machine
+      # learning feature (dense kNN needs none), so ML is off: it frees heap
+      # and native memory.
+      - node.roles=master,data,data_hot,ingest,transform
+      - xpack.ml.enabled=false
       - xpack.security.enabled=false
       - action.destructive_requires_name=true
       # Disk watermark protections

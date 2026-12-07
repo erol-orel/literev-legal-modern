@@ -43,9 +43,9 @@ class Document(models.Model):
     )  # Some docs have it as a None
     procedure_type = models.CharField(max_length=256, default="")
     descriptors = models.TextField(default="", null=True, blank=True)
-    standards = models.CharField(
-        max_length=512, default="", null=True, blank=True
-    )  # normes
+    # normes: the provisions a decision cites, which can run past any fixed
+    # length (a long Geneva ``normes`` list failed with a DataError at 512).
+    standards = models.TextField(default="", null=True, blank=True)
     result = models.CharField(
         max_length=256, default="", null=True, blank=True
     )
