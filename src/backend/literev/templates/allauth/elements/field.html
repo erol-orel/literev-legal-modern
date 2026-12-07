@@ -1,0 +1,166 @@
+{% load allauth auth_forms %}
+
+{% comment %}
+  One field with a visible label, its help text and its errors. Either a bound
+  form field (`bound_field`, from fields.html or a page; a `label` slot
+  replaces the form's label) or allauth's attributes (`id`, `type`, `value`,
+  `label`/`help_text`/`value` slots). The help and error ids are the ones
+  Django puts in the input's `aria-describedby`. A disabled value (an
+  authenticator secret, a current email) is rendered read-only so that it can
+  be selected and copied.
+{% endcomment %}
+{% setvar input_class %}
+  block h-10 w-full rounded-md border border-input bg-background px-3 text-sm
+  shadow-xs transition-colors placeholder:text-muted-foreground
+  focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring
+  focus-visible:ring-offset-2 focus-visible:ring-offset-background
+  aria-invalid:border-destructive read-only:bg-muted read-only:font-mono
+{% endsetvar %}
+{% setvar check_class %}
+  size-4 shrink-0 rounded-sm border-input accent-primary
+{% endsetvar %}
+{% setvar help_class %}
+  text-xs leading-relaxed text-muted-foreground [&_a]:font-medium
+  [&_a]:text-primary-text [&_a]:underline-offset-4 [&_a:hover]:underline
+  [&_ul]:list-disc [&_ul]:space-y-0.5 [&_ul]:pl-4
+{% endsetvar %}
+{% with bf=attrs.bound_field %}
+  {% if bf and bf.widget_type == "checkbox" %}
+    <div class="flex items-center gap-2.5">
+      {{ bf|styled_widget:check_class }}
+      <label for="{{ bf.id_for_label }}"
+             class="text-sm">
+        {% if slots.label %}
+          {% slot label %}
+          {% endslot %}
+        {% else %}
+          {{ bf.label }}
+        {% endif %}
+      </label>
+    </div>
+  {% elif bf %}
+    <div class="flex flex-col gap-2">
+      <label for="{{ bf.id_for_label }}"
+             class="text-sm font-medium leading-none">
+        {% if slots.label %}
+          {% slot label %}
+          {% endslot %}
+        {% else %}
+          {{ bf.label }}
+        {% endif %}
+      </label>
+      {{ bf|styled_widget:input_class }}
+      {% if bf.help_text %}
+        <div id="{{ bf.auto_id }}_helptext"
+             class="{{ help_class }}">
+          {{ bf.help_text|safe }}
+        </div>
+      {% endif %}
+      {% if bf.errors %}
+        <ul id="{{ bf.auto_id }}_error"
+            class="text-sm text-destructive">
+          {% for error in bf.errors %}
+            <li>
+              {{ error }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  {% elif attrs.type == "checkbox" or attrs.type == "radio" %}
+    <div class="flex items-center gap-2.5">
+      <input type="{{ attrs.type }}"
+             class="{{ check_class }}"
+             {% if attrs.id %}
+               id="{{ attrs.id }}"
+             {% endif %}
+             {% if attrs.name %}
+               name="{{ attrs.name }}"
+             {% endif %}
+             {% if attrs.value is not None %}
+               value="{{ attrs.value }}"
+             {% endif %}
+             {% if attrs.checked %}
+               checked
+             {% endif %}
+             {% if attrs.required %}
+               required
+             {% endif %}
+             {% if attrs.disabled %}
+               disabled
+             {% endif %} />
+      <label for="{{ attrs.id }}"
+             class="inline-flex flex-wrap items-center gap-1.5 text-sm">
+        {% slot label %}
+        {% endslot %}
+      </label>
+    </div>
+  {% else %}
+    <div class="flex flex-col gap-2">
+      <label for="{{ attrs.id }}"
+             class="text-sm font-medium leading-none">
+        {% slot label %}
+        {% endslot %}
+      </label>
+      {% if attrs.type == "textarea" %}
+        {# djlint:off #}
+        <textarea id="{{ attrs.id }}"{% if attrs.name %} name="{{ attrs.name }}"{% endif %}{% if attrs.rows %} rows="{{ attrs.rows }}"{% endif %}{% if attrs.readonly %} readonly{% endif %}{% if attrs.disabled %} disabled{% endif %}{% if attrs.required %} required{% endif %}{% if slots.help_text %} aria-describedby="{{ attrs.id }}_helptext"{% endif %} class="block w-full resize-none rounded-md border border-input bg-muted px-3 py-2 font-mono text-sm leading-7 tracking-wider shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">{% slot value %}{% endslot %}</textarea>
+        {# djlint:on #}
+      {% else %}
+        <input type="{{ attrs.type }}"
+               class="{{ input_class }}"
+               {% if attrs.id %}
+                 id="{{ attrs.id }}"
+               {% endif %}
+               {% if attrs.name %}
+                 name="{{ attrs.name }}"
+               {% endif %}
+               {% if attrs.value is not None %}
+                 value="{{ attrs.value }}"
+               {% endif %}
+               {% if attrs.placeholder %}
+                 placeholder="{{ attrs.placeholder }}"
+               {% endif %}
+               {% if attrs.autocomplete %}
+                 autocomplete="{{ attrs.autocomplete }}"
+               {% endif %}
+               {% if attrs.required %}
+                 required
+               {% endif %}
+               {% if attrs.readonly or attrs.disabled %}
+                 readonly
+               {% endif %}
+               {% if attrs.errors %}
+                 aria-invalid="true"
+               {% endif %}
+               {% if slots.help_text or attrs.errors %}
+                 aria-describedby="
+                 {% if slots.help_text %}
+                   {{ attrs.id }}_helptext
+                 {% endif %}
+               {% if attrs.errors %}
+                 {{ attrs.id }}_error
+               {% endif %}
+               "
+               {% endif %} />
+      {% endif %}
+      {% if slots.help_text %}
+        <div id="{{ attrs.id }}_helptext"
+             class="{{ help_class }}">
+          {% slot help_text %}
+          {% endslot %}
+        </div>
+      {% endif %}
+      {% if attrs.errors %}
+        <ul id="{{ attrs.id }}_error"
+            class="text-sm text-destructive">
+          {% for error in attrs.errors %}
+            <li>
+              {{ error }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endwith %}

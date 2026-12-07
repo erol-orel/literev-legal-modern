@@ -1,0 +1,40 @@
+{% comment %}
+  The LiteRev Legal wordmark, as drawn by the React app
+  (src/frontend/src/components/layout/logo.tsx). `on_dark` for the navy panel.
+{% endcomment %}
+<span class="inline-flex items-center gap-2.5">
+  <span class="flex size-8 items-center justify-center rounded-md
+               {% if on_dark %}
+                 bg-white/10 text-white
+               {% else %}
+                 bg-primary/10 text-primary-text
+               {% endif %}">
+    <svg aria-hidden="true"
+         class="size-[1.15rem]"
+         viewBox="0 0 24 24"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="2"
+         stroke-linecap="round"
+         stroke-linejoin="round">
+      <path d="M12 3v18" />
+      <path d="m19 8 3 8a5 5 0 0 1-6 0zV7" />
+      <path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" />
+      <path d="m5 8 3 8a5 5 0 0 1-6 0zV7" />
+      <path d="M7 21h10" />
+    </svg>
+  </span>
+  <span class="text-lg font-semibold tracking-tight
+               {% if on_dark %}
+                 text-white
+               {% else %}
+                 text-foreground
+               {% endif %}">Lite<span class="font-bold text-sidebar-accent">Rev</span>
+  <span class="font-medium
+               {% if on_dark %}
+                 text-white/70
+               {% else %}
+                 text-muted-foreground
+               {% endif %}">Legal</span>
+</span>
+</span>

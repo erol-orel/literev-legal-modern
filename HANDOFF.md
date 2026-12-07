@@ -333,7 +333,10 @@ add a daily cron line running `manage.py purge_research` (or
 5. **Look of the app.** The React shell no longer loads Bootstrap (it overrode
    Tailwind with `!important`); the gold brand now comes from the theme tokens.
    Pages are slightly more compact, gold replaces the leftover navy accents, and
-   the sidebar accent stays blue (a one-token change if you want it gold).
+   the sidebar accent stays blue (a one-token change if you want it gold). The
+   server-rendered account pages (sign-in, sign-up, password reset, two-factor)
+   share that look, with the same light/dark setting; no page loads Bootstrap,
+   Font Awesome or Google Fonts any more (Inter and Lora are self-hosted).
 
 ## Deployment state the repo cannot tell you
 
@@ -436,9 +439,12 @@ add a daily cron line running `manage.py purge_research` (or
     killed a prefork worker ("fork() called from a process already using GNU
     OpenMP"); the thread pool worked. Check the production worker pool if
     clustering jobs die.
-14. **Font Awesome** CSS and webfonts under `static/` are no longer linked by
-    any template (the allauth signup icon was already invisible); remove them or
-    load them where needed.
+14. **Account settings wording**: the sign-in, sign-up, password reset and
+    two-factor code pages use our own sentence-case copy, but the account
+    settings pages (`/accounts/2fa/…`, password confirmation and change) keep
+    allauth's Title Case headings ("Two-Factor Authentication", "Recovery
+    Codes"). Override those `mfa/` and `account/` templates the way
+    `templates/mfa/authenticate.html` does if the wording should match.
 15. **Section RAG for multi-source projects**: a project over several sources
     now uses the generic RAG pipeline for all its decisions (before, decisions
     from all but one source silently got answers without context). Running the

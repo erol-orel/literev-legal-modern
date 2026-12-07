@@ -1,0 +1,9 @@
+{% comment %}
+  The authenticator QR code: dark modules on white in both themes, so that
+  phones can scan it.
+{% endcomment %}
+<img src="{{ attrs.src }}"
+     {% if attrs.alt %}
+       alt="{{ attrs.alt }}"
+     {% endif %}
+     class="size-44 self-start rounded-lg border bg-white p-2.5" />

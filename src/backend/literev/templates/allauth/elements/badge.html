@@ -1,0 +1,16 @@
+{% load allauth %}
+
+<span {% if attrs.title %}
+        title="{{ attrs.title }}"
+      {% endif %}
+      class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium
+             {% if 'success' in attrs.tags %}
+               border-success/30 bg-success/10 text-success
+             {% elif 'warning' in attrs.tags %}
+               border-warning/40 bg-warning/10 text-warning
+             {% else %}
+               border-primary/30 bg-primary/10 text-primary-text
+             {% endif %}">
+  {% slot %}
+  {% endslot %}
+</span>

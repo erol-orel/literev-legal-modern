@@ -152,7 +152,8 @@ src/
       boolean_query.py     Re-export of lr_query's natural-language → boolean query conversion
       preprocessing.py     Text normalization pipeline
       clustering.py        PaCMAP + HDBSCAN implementation
-    static/                Django-served static assets, including shared frontend CSS/images
+    static/                Django-served static assets (images); the Vite build (bundle, fonts, favicon)
+                           is served at /static/ beside them
     manage.py              Django entrypoint
     conftest.py            Shared pytest fixtures (user, project, document, API client, Celery worker)
   frontend/                Vite + React + TypeScript SPA

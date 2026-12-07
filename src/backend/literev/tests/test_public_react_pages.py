@@ -61,27 +61,29 @@ class PublicReactPageRouteTests(SimpleTestCase):
     def test_only_generic_and_auth_templates_remain_for_backend_pages(
         self,
     ) -> None:
-        """Migrated workflow templates should be retired from the Django app."""
+        """Migrated workflow templates should be retired from the Django app.
+
+        What remains is the React shell (with the head and logo it shares
+        with the account pages) and the allauth account and two-factor pages.
+        """
+        templates = Path("src/backend/literev/templates")
         template_names = sorted(
-            str(path.relative_to(Path("src/backend/literev/templates")))
-            for path in Path("src/backend/literev/templates").rglob("*.html")
+            str(path.relative_to(templates))
+            for path in templates.rglob("*.html")
         )
+        shell = ["generic.html", "head.html", "logo.html"]
 
         self.assertEqual(
-            template_names,
             [
-                "account/base.html",
-                "account/login.html",
-                "account/logout.html",
-                "account/password_reset.html",
-                "account/password_reset_done.html",
-                "account/password_reset_from_key.html",
-                "account/password_reset_from_key_done.html",
-                "account/signup.html",
-                "allauth/layouts/base.html",
-                "generic.html",
+                name
+                for name in template_names
+                if name not in shell
+                and not name.startswith(("account/", "allauth/", "mfa/"))
             ],
+            [],
         )
+        for name in shell:
+            self.assertIn(name, template_names)
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -203,15 +205,16 @@ class PublicReactPageRouteTests(SimpleTestCase):
         self.assertTemplateUsed(response, "generic.html")
         self.assertFalse(response.context["frontend_bundle_available"])
         self.assertContains(response, "makim reactjs.build")
-        # The fallback notice is plain Bootstrap markup.
-        self.assertContains(response, "/static/css/bootstrap.min.css")
+        # The notice carries its own style: there is no stylesheet to load.
+        self.assertContains(response, 'role="alert"')
+        self.assertNotContains(response, 'rel="stylesheet"')
 
     def test_react_shell_loads_only_the_frontend_stylesheet(self) -> None:
-        """Legacy sheets must not override the Tailwind classes in the SPA.
+        """Only the Vite stylesheet styles the SPA.
 
-        Bootstrap's `!important` utilities (`.px-3`, `.bg-primary`, …) share
-        their names with Tailwind's and won over them; the server-rendered
-        allauth pages keep Bootstrap through their own base templates.
+        The legacy Bootstrap and Font Awesome sheets are gone; Bootstrap's
+        `!important` utilities (`.px-3`, `.bg-primary`, …) shared their names
+        with Tailwind's and won over them.
         """
         with override_settings(
             FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
@@ -228,3 +231,17 @@ class PublicReactPageRouteTests(SimpleTestCase):
             "/static/css/solid.min.css",
         ]:
             self.assertNotContains(response, legacy_sheet)
+
+    def test_react_shell_head(self) -> None:
+        """Language, favicon and the theme picked before the first paint."""
+        with override_settings(
+            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+        ):
+            response = self.client.get(reverse("team"))
+
+        html = response.content.decode()
+        head = html.split("</head>")[0]
+        self.assertIn('<html lang="en">', html)
+        self.assertIn("/static/favicon.svg", head)
+        self.assertIn('localStorage.getItem("literev-theme")', head)
+        self.assertNotIn("X-UA-Compatible", head)

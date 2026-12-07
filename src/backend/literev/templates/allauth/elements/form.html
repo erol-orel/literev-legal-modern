@@ -1,0 +1,26 @@
+{% load allauth %}
+
+{% comment %}
+  A form of the account settings: errors that belong to no field first, then
+  the fields and the buttons in a row. form__entrance.html stacks the buttons.
+{% endcomment %}
+<form method="{{ attrs.method }}"
+      {% if attrs.action %}
+        action="{{ attrs.action }}"
+      {% endif %}
+      {% if attrs.id %}
+        id="{{ attrs.id }}"
+      {% endif %}
+      class="flex flex-col gap-5">
+
+  {% include "account/snippets/form_errors.html" with form=attrs.form %}
+
+  {% slot body %}
+  {% endslot %}
+  {% if slots.actions %}
+    <div class="flex flex-wrap items-center gap-3 pt-1">
+      {% slot actions %}
+      {% endslot %}
+    </div>
+  {% endif %}
+</form>
