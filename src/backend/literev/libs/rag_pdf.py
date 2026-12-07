@@ -941,7 +941,7 @@ class RagAnswersManager:
 
         self.project_rag = ProjectRAG.objects.get(id=project_rag_id)
         self.project_rag.status = "in-progress"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         self.documents_ids = documents_ids
         self.answer_generator = OpenAIAnswerClient(self.api_key)
@@ -1015,7 +1015,7 @@ class RagAnswersManager:
             self.project_rag.num_documents = max_doc_ans
         else:
             self.project_rag.num_documents = len(self.documents_ids)
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         documents_asked = 0
         ans_counter = 0
@@ -1116,7 +1116,7 @@ class RagAnswersManager:
 
             if max_doc_ans and documents_asked > max_doc_ans:
                 self.project_rag.num_documents = documents_asked
-                self.project_rag.save()
+                self.project_rag.save(force_update=True)
 
             if max_doc_ans and ans_counter >= max_doc_ans:
                 logger.debug("Max document answers reached.")
@@ -1175,13 +1175,13 @@ class RagAnswersManager:
             documents = rerank_documents(self.project_rag.project, documents)
 
         self.project_rag.status = "questioning_documents"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         self.get_and_save_answers_from_documents(documents, max_doc_ans)
 
         # Generating confidence score for answers
         self.project_rag.status = "generating_scores"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         # Retrieve documents_rag
         rag_documents_w_valid_answers = (
@@ -1248,10 +1248,10 @@ class RagAnswersManager:
         )
 
         self.project_rag.summary_answer = json.dumps(summary_dict)
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         self.project_rag.status = "generating_statistics"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         if self.question_type == "closed":
             stats = self.stats_generator.generate_closed_answer_statistics(
@@ -1281,7 +1281,7 @@ class RagAnswersManager:
             )
 
             self.project_rag.status = "tagging_considerations"
-            self.project_rag.save()
+            self.project_rag.save(force_update=True)
 
             tagged_considerations = (
                 self.stats_generator.tag_answers_considerations(
@@ -1294,11 +1294,11 @@ class RagAnswersManager:
             # TODO: Check what happens when tagged_considerations are empty
             summary_dict["considerations"] = tagged_considerations
             self.project_rag.summary_answer = json.dumps(summary_dict)
-            self.project_rag.save()
+            self.project_rag.save(force_update=True)
             logger.debug("Completed tagging considerations.")
 
         self.project_rag.status = "completed"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         logger.debug("RAG pipeline completed for documents.")
 
@@ -1606,7 +1606,7 @@ class CustomRagAnswersGenerator:
 
         self.project_rag = ProjectRAG.objects.get(id=project_rag_id)
         self.project_rag.status = "in-progress"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         self.documents_ids = documents_ids
 
@@ -1816,7 +1816,7 @@ class CustomRagAnswersGenerator:
         and summary tables showing key elements and key articles law.
         """
         self.project_rag.status = "questioning_documents"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
         question = self.project_rag.query
         logging.info("Getting answers from documents")
         documents = list(
@@ -1834,7 +1834,7 @@ class CustomRagAnswersGenerator:
             documents = list(documents)
             self.project_rag.num_documents = len(self.documents_ids)
 
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         payloads = [
             {"id": d.id, "record_key": d.record_key} for d in documents
@@ -1925,7 +1925,7 @@ class CustomRagAnswersGenerator:
         try:
             _ = json.loads(summary_dict_str)
             self.project_rag.summary_answer = summary_dict_str
-            self.project_rag.save()
+            self.project_rag.save(force_update=True)
 
         except Exception as e:
             logging.info(
@@ -1937,7 +1937,7 @@ class CustomRagAnswersGenerator:
                 "law_articles": [],
             }
             self.project_rag.summary_answer = json.dumps(error_summary)
-            self.project_rag.save()
+            self.project_rag.save(force_update=True)
         logging.info("DONE Generating summary table")
         self.project_rag.status = "completed"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)

@@ -128,6 +128,7 @@ src/
         rag_classes.py     RAG wrapper classes (OpenAIChatGen, any chat model) and the Hactar (Ollama) client
         openai_chat.py     Model-dependent options of every OpenAI chat request (tokens, temperature, effort)
         rag_workspace.py   RAG workspace context shaping
+        rag_runs.py        RAG runs: document checks, one run per project, task id, revoke on delete
         chroma_utils.py    ChromaDB section collections and embedding engines
         es_section_retrieval.py Section-chunk retrieval from ES (dense kNN, behind HYBRID_RETRIEVAL_ENABLED)
         reranking.py       Cross-encoder reranking of the BM25 candidates
@@ -339,8 +340,11 @@ All models live in
   (optionally `/context/<rag_id>/`), `/api/project/rag/<project_id>/<rag_id>/`
   (delete a RAG run), and `/api/project/rag/<project_id>/<rag_id>/report.docx/`
   (Word memo export), plus `/api/project-rags-by-project/<project_id>/`
-  (create/status) and `/api/project-documents-rag/?project_rag=<id>` for answer
-  lists
+  (create/status) and `/api/project/project-documents-rag/?project_rag=<id>` for
+  answer lists. A run reads only documents of its project (else 400), a project
+  runs one question at a time (409 with the running `rag_id`), and deleting a
+  run revokes its Celery task (`project-rag-<id>`); see
+  [libs/rag_runs.py](src/backend/literev/libs/rag_runs.py)
 - Research assistant endpoints live under `/api/project/research/` (paginated
   list with `?q=` / create, `<id>/` detail/delete, `<id>/rerun/`,
   `<id>/feedback/`, `<id>/report.docx/`), plus

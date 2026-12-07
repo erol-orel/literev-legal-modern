@@ -1,4 +1,4 @@
-import { api } from "@/lib/api-client";
+import { api, ApiError } from "@/lib/api-client";
 import type { ApiUrls } from "@/lib/context";
 
 /** Exact ProjectRAG status values (see models.ProjectRAG.STATUS_CHOICES). */
@@ -15,6 +15,18 @@ export type RagStatus =
 /** A RAG run is still working until it reaches a terminal state. */
 export function isProcessing(status: RagStatus | undefined | null): boolean {
   return Boolean(status && status !== "completed" && status !== "failed");
+}
+
+/**
+ * The id of the question already running on the project, when creating a
+ * question failed with 409 (one question at a time per project); else null.
+ */
+export function runningRagId(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const data = error.data;
+  if (typeof data !== "object" || data === null) return null;
+  const id = (data as { rag_id?: unknown }).rag_id;
+  return typeof id === "number" && Number.isInteger(id) ? id : null;
 }
 
 export interface RagReference {
@@ -117,7 +129,9 @@ export function fetchRagContext(
   projectId: string | number,
   ragId?: string | number,
 ): Promise<RagContext> {
-  const suffix = ragId ? `${projectId}/context/${ragId}/` : `${projectId}/context/`;
+  const suffix = ragId
+    ? `${projectId}/context/${ragId}/`
+    : `${projectId}/context/`;
   return api.get(`${apiUrls.ragContextBase}${suffix}`);
 }
 

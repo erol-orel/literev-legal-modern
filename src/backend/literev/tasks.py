@@ -551,6 +551,14 @@ def task_rag_result_table(
             rag.run_pipeline()  # type: ignore
 
     except Exception as e:
+        if not ProjectRAG.objects.filter(id=project_rag_id).exists():
+            # The run was deleted while it ran: its next write failed on
+            # purpose (``force_update``), so stop without an error.
+            logging.info(
+                "[task_rag_result_table] (#%s) stopped: the run was deleted.",
+                project_rag_id,
+            )
+            return project_rag_id
         logging.error(
             "[task_rag_result_table] (#%s) failed (%s).",
             project_rag_id,

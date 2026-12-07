@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from typing import cast
+
+from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
@@ -15,8 +18,17 @@ from literev.api.serializers import (
     ProjectDocumentRAGSerializer,
     ProjectRAGSerializer,
 )
+from literev.libs.rag_runs import (
+    RagRunConflict,
+    accessible_rag_answers,
+    accessible_rag_runs,
+    documents_belong_to,
+    fail_stale_rag_runs,
+    parse_document_ids,
+    start_rag_run,
+)
 from literev.libs.utils import get_shared_projects_ids
-from literev.models import Project, ProjectDocumentRAG, ProjectRAG
+from literev.models import Project, ProjectDocumentRAG, ProjectRAG, User
 
 
 class ProjectRAGbyProjectIdAPIView(APIView):
@@ -38,6 +50,7 @@ class ProjectRAGbyProjectIdAPIView(APIView):
                 "You do not have permission to access this project."
             )
 
+        fail_stale_rag_runs(project)
         project_rag: ProjectRAG | None
         if rag_id:
             project_rag = get_object_or_404(
@@ -53,15 +66,21 @@ class ProjectRAGbyProjectIdAPIView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request: Request, project_id: int) -> Response:
-        """Create a new ProjectRAG entry for the provided document list."""
-        query = request.data.get("query", "")
-        document_ids = request.data.get("documents_ids", [])
+        """Start a RAG run on documents of the project.
 
-        if not project_id or not isinstance(document_ids, list) or not query:
+        Answers 400 unless the body has a question and a non-empty list of
+        documents that all belong to the project, and 409 (with the id of
+        the run in progress) while another run of the project is running.
+        """
+        query = request.data.get("query", "")
+        document_ids = parse_document_ids(request.data.get("documents_ids"))
+
+        if not isinstance(query, str) or not query.strip() or not document_ids:
             return Response(
                 {
                     "error": (
-                        "project_id, query, and a list of document ids are required."
+                        "A question and a non-empty list of document ids "
+                        "are required."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
@@ -76,33 +95,53 @@ class ProjectRAGbyProjectIdAPIView(APIView):
                 "You do not have permission to access this project."
             )
 
-        project_rag = ProjectRAG.objects.create(
-            query=query.strip(),
-            project=project,
-            status="in-progress",
-        )
+        if not documents_belong_to(project, document_ids):
+            return Response(
+                {"error": "Some documents do not belong to this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        from literev.tasks import task_rag_result_table
-
-        task_rag_result_table.s(project_rag.id, document_ids).apply_async()
+        try:
+            project_rag = start_rag_run(project, query, document_ids)
+        except RagRunConflict as conflict:
+            return Response(
+                {
+                    "error": (
+                        "A question is already running on this project. "
+                        "Wait for it to finish or delete it."
+                    ),
+                    "rag_id": conflict.run.id,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         serializer = ProjectRAGSerializer(project_rag)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
-class ProjectRAGViewSet(viewsets.ModelViewSet):
-    """ViewSet for managing ProjectRAG entries."""
+class ProjectRAGViewSet(viewsets.ReadOnlyModelViewSet):
+    """Read the RAG runs of the user's own and shared projects."""
 
     permission_classes = [IsAuthenticated]
-    queryset = ProjectRAG.objects.all()
     serializer_class = ProjectRAGSerializer
 
+    def get_queryset(self) -> QuerySet[ProjectRAG]:
+        """Return only the runs the user may read."""
+        return accessible_rag_runs(cast(User, self.request.user)).order_by(
+            "id"
+        )
 
-class ProjectDocumentRAGViewSet(viewsets.ModelViewSet):
-    """ViewSet for managing ProjectDocumentRAG entries."""
+
+class ProjectDocumentRAGViewSet(viewsets.ReadOnlyModelViewSet):
+    """Read the per-document answers of the runs the user may read."""
 
     permission_classes = [IsAuthenticated]
-    queryset = ProjectDocumentRAG.objects.select_related("document").all()
     serializer_class = ProjectDocumentRAGSerializer
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ["project_rag"]
+
+    def get_queryset(self) -> QuerySet[ProjectDocumentRAG]:
+        """Return only the answers of runs the user may read."""
+        return accessible_rag_answers(cast(User, self.request.user)).order_by(
+            "id"
+        )

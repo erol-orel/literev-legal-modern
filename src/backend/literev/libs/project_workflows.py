@@ -9,7 +9,7 @@ from django.db.models.query import QuerySet
 from django_stubs_ext import WithAnnotations
 
 from literev.libs.utils import get_shared_projects_ids
-from literev.models import Cluster, Document, Project, ProjectRAG
+from literev.models import Cluster, Document, Project
 from literev.task_plotting import get_color_map
 
 __all__ = [
@@ -18,7 +18,6 @@ __all__ = [
     "get_color_map",
     "get_grouped_clusters",
     "load_plot_data",
-    "remove_rag_history",
     "validate_project_access",
 ]
 
@@ -118,8 +117,3 @@ def validate_project_access(user, project_id: int) -> Optional[Project]:
     ):
         return Project.objects.filter(id=project_id).first()
     return None
-
-
-def remove_rag_history(project: Project, rag_id: int) -> None:
-    """Remove a RAG entry if it belongs to the specified project."""
-    ProjectRAG.objects.filter(project=project, id=rag_id).delete()

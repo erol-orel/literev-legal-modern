@@ -1,8 +1,4 @@
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Loader2,
@@ -40,6 +36,7 @@ import {
   fetchRagDocuments,
   fetchRagStatus,
   isProcessing,
+  runningRagId,
   type RagHistoryEntry,
 } from "@/api/rag";
 import { ApiError } from "@/lib/api-client";
@@ -54,7 +51,9 @@ export function RagPage() {
 
   const [query, setQuery] = useState("");
   const [composerOpen, setComposerOpen] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<RagHistoryEntry | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<RagHistoryEntry | null>(
+    null,
+  );
 
   const context = useQuery({
     queryKey: ["rag-context", projectId, ragId ?? null],
@@ -88,7 +87,9 @@ export function RagPage() {
       variant: "destructive",
       title: "Request failed",
       description:
-        error instanceof ApiError ? error.messages.join(" ") : "Unexpected error.",
+        error instanceof ApiError
+          ? error.messages.join(" ")
+          : "Unexpected error.",
     });
 
   const ask = useMutation({
@@ -101,7 +102,15 @@ export function RagPage() {
       setComposerOpen(false);
       navigate(`/rag/${projectId}/${rag.id}/`);
     },
-    onError: notifyError,
+    onError: (error) => {
+      // 409: another question is still running on this project; open it.
+      const running = runningRagId(error);
+      if (running !== null) {
+        setComposerOpen(false);
+        navigate(`/rag/${projectId}/${running}/`);
+      }
+      notifyError(error);
+    },
   });
 
   const remove = useMutation({
@@ -308,7 +317,9 @@ export function RagPage() {
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Remove this question?"
-        description={pendingDelete ? `“${pendingDelete.query}” will be removed.` : ""}
+        description={
+          pendingDelete ? `“${pendingDelete.query}” will be removed.` : ""
+        }
         confirmLabel="Remove"
         destructive
         loading={remove.isPending}

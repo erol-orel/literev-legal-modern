@@ -62,10 +62,31 @@ workspace exposes dedicated DRF endpoints under
 iteration changes, selection persistence, bulk actions, export, and RAG
 hand-off, and the RAG workspace uses `/api/project/rag/<project_id>/context/`,
 `/api/project-rags-by-project/<project_id>/`, and
-`/api/project-documents-rag/?project_rag=<id>` for status and answers. The
-document content pages now consume `/api/project/documents/<id>/` and
+`/api/project/project-documents-rag/?project_rag=<id>` for status and answers.
+The document content pages now consume `/api/project/documents/<id>/` and
 `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
 document text.
+
+RAG runs follow three rules, kept in `libs/rag_runs.py`:
+
+- `POST /api/project-rags-by-project/<project_id>/` takes `query` and
+  `documents_ids`. It answers 400 unless the question is non-empty and every id
+  is a document of that project (duplicates are dropped), so a run never reads
+  another project's documents.
+- A project runs one question at a time: while a run is neither `completed` nor
+  `failed`, a new question answers 409 with `{"error", "rag_id"}` and the page
+  opens the running one. A run still in progress 6 hours after it was created
+  (`RAG_RUN_STALE_AFTER`) is taken to have lost its worker and is marked
+  `failed` on the next status read or question.
+- The run's Celery task is queued under the id `project-rag-<id>` once the row
+  is committed. Deleting a run (`DELETE /api/project/rag/<project_id>/<rag_id>/`)
+  revokes that task, so a queued run never starts; a running one stops at its
+  next database write (the pipeline saves the run with `force_update`, so a
+  deleted run is never re-created) and the task ends quietly.
+
+`/api/project/project-rags/` and `/api/project/project-documents-rag/` are
+read-only and list only the runs and answers of the user's own projects and of
+the shared corpus projects.
 
 `POST /api/project/search/convert-query/` turns a question in plain language
 into a Boolean query for the search page. It takes `natural_language_query` and

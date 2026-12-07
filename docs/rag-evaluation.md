@@ -42,7 +42,7 @@ Run the pipeline over each gold question (same document set as the case), then
 for each `ProjectRAG` read its `stats.classification_stats.counts` for the
 verdict and its `ProjectDocumentRAG` rows for the cited decisions and
 `confidence_score`s. A short management command or a loop over the RAG API
-(`/api/project-documents-rag/?project_rag=<id>`) emits the `predictions.json`
+(`/api/project/project-documents-rag/?project_rag=<id>`) emits the `predictions.json`
 shape directly. Keep the gold set in the repo; regenerate predictions per
 change.
 
