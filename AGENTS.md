@@ -528,6 +528,7 @@ makim django.purge-research    # delete research and access logs past retention 
 makim echr.import               # import ECtHR judgments and decisions (HUDOC)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim elasticsearch.index-json  # index documents
+makim elasticsearch.split-geneva-export  # split the Geneva export into the three chamber files
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search
 ```

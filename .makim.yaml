@@ -1208,6 +1208,36 @@ groups:
 
   elasticsearch:
     tasks:
+      split-geneva-export:
+        help: |
+          Split the Geneva court export (decis_internet.json, JSON Lines) into
+          one file per chamber source, by series. Use absolute paths. e.g.
+          makim elasticsearch.split-geneva-export --export
+          /opt/data/json_raw/decis_internet.json --out-dir /opt/data/json_raw/geneva/
+        env-file: .env
+        args:
+          export:
+            help: The export file (JSON Lines)
+            type: string
+            required: true
+          out-dir:
+            help: Directory for the chamber files
+            type: string
+            required: true
+          force:
+            help: Overwrite chamber files already in the directory
+            type: bool
+            action: store_true
+        run: |
+          CMD="python manage.py split_geneva_export ${{ args.export }} ${{ args.out_dir }} ${{ '--force' if args.force else '' }}"
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            $CMD
+          fi
+
       index-json:
         help: Load normalized sample data to Elasticsearch
         env-file: .env

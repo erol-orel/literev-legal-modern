@@ -388,6 +388,22 @@ source, keyed by its lower-cased `hierarchy[1]` code, labelled
   (`_court("GE_CJ_0xx")` in `entscheidsuche.CANTONAL_COURTS` and a `SourceInfo`
   in the registry).
 
+  The previous team's last load of the `chambre_*` indexes (issue 408 of the
+  previous repository, May 2026) lists their series by `coll_nom`:
+  `chambre_civile` acjc, sommaires, cabl, caph, das, dcso; `chambre_administrative`
+  ata, dccr, cst, atas; `chambre_penale` parp, pcpr
+  ([services/elasticsearch.md](services/elasticsearch.md#rebuilding-the-geneva-chambers)).
+  By that list, CAPH (003), the Chambre des baux et loyers (004), DAS (006) and
+  DCSO (007) are in `chambre_civile`, and **ATAS and ACST are in
+  `chambre_administrative`: `ge_cj_014` (26,459 `atas` decisions then) and
+  `ge_cj_015` (268 `cst`) probably duplicate it.** DAAJ/AC (005), ATAX (008),
+  ACJP (010) and OCA (012) are in none of them. Research reads one judgment
+  once even when two sources return it (its case number is the same), but a
+  project over both sources lists it twice. Confirm on production with a terms
+  aggregation on `collector_name.keyword` over `chambre_administrative` before
+  unregistering `ge_cj_014`/`ge_cj_015` (projects that stored them keep the
+  keys).
+
 The registry tests (`test_cantonal_sources.py`) check every code of the live
 hierarchy aggregation (saved in
 `src/backend/literev/tests/data/entscheidsuche/hierarchy_counts.json`, with the

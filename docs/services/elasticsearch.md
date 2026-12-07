@@ -60,7 +60,7 @@ Source documents are JSONL or JSON files exported from the court data provider. 
 | Source field (French) | Indexed as | Description |
 |----------------------|------------|-------------|
 | `cle_fiche` | `record_key` | Unique document ID — used as the ES `_id` |
-| `coll_nom` | `collector_name` | Chamber name (`chambre_penale`, etc.) |
+| `coll_nom` | `collector_name` | Decision series (`acjc`, `ata`, `parp`…); it decides the chamber source, see [Rebuilding the Geneva chambers](#rebuilding-the-geneva-chambers) |
 | `document_text` | `document_text` | Plain text content of the decision |
 | `document` | `document` | HTML version of the decision |
 | `datedecision` / `dt_decision` | `decision_date` | Date of decision (source: `DD.MM.YYYY`) |
@@ -110,6 +110,80 @@ DataLoader.load_into_es(
 5. Tracks and logs created, updated, and failed document counts
 
 An intermediate normalized file `{index_name}_parsed_{TIMESTAMP}.json` is saved alongside the raw file. If it already exists, normalization is skipped (idempotent re-runs).
+
+## Rebuilding the Geneva chambers
+
+`chambre_civile`, `chambre_administrative` and `chambre_penale` are loaded from
+one export of the Geneva court's database, `decis_internet.json`: JSON Lines,
+one decision per line, with the French fields above. This repository does not
+record who produces the export or how often. Its `coll_nom` field names the
+decision series, and each chamber source holds these series. The mapping and
+the counts are the previous team's, from their last recorded load (issue 408
+of the previous repository):
+
+| Source                   | Series (`coll_nom`)                        | Decisions then |
+| ------------------------ | ------------------------------------------ | -------------- |
+| `chambre_civile`         | acjc, sommaires, cabl, caph, das, dcso     | 24,630         |
+| `chambre_administrative` | ata, dccr, cst, atas                       | 52,881         |
+| `chambre_penale`         | parp, pcpr                                 | 9,864          |
+
+`atas` (Chambre des assurances sociales) and `cst` (Chambre
+constitutionnelle) are the series of the entscheidsuche sources `ge_cj_014`
+and `ge_cj_015`, so the same decisions may be in two sources; see
+[federal-court-integration.md](../federal-court-integration.md).
+
+To load a new export:
+
+1. Split it by series (absolute paths; in the container, under the mounted
+   `/opt/data`):
+
+   ```bash
+   makim elasticsearch.split-geneva-export \
+       --export /opt/data/json_raw/decis_internet.json \
+       --out-dir /opt/data/json_raw/geneva/
+   ```
+
+   It writes `chambre_civile.json`, `chambre_administrative.json`,
+   `chambre_penale.json` and `unmapped.json`, and prints the count of each
+   series. A line that is not a JSON object stops it before anything is
+   written. Check `unmapped.json`: a new series needs an entry in
+   `GENEVA_CHAMBER_SERIES` (`management/commands/split_geneva_export.py`).
+
+2. Lift the write block that `es-legal-setup` puts on the three sources:
+
+   ```bash
+   curl -X PUT "$ES_HOST_URL/chambre_civile/_settings" \
+       -H 'Content-Type: application/json' -d '{"index.blocks.write": false}'
+   ```
+
+3. Load each file into its source:
+
+   ```bash
+   makim elasticsearch.index-json --index-name chambre_civile \
+       --raw-json /opt/data/json_raw/geneva/chambre_civile.json \
+       --path-json /opt/data/json_raw/geneva/
+   ```
+
+   The loader upserts by `record_key` (`cle_fiche`): new decisions are added
+   and changed ones replaced, but a decision missing from the export stays in
+   the index.
+
+4. Check the counts against the split's, per series:
+
+   ```bash
+   curl "$ES_HOST_URL/chambre_civile/_search" -H 'Content-Type: application/json' \
+       -d '{"size": 0, "aggs": {"series": {"terms": {"field": "collector_name.keyword", "size": 50}}}}'
+   ```
+
+5. Rerun `es-legal-setup` to put the write block back, then take a snapshot.
+
+To drop the decisions an export no longer has, load the file into a new empty
+index instead, check it, and point the source's alias at it in one `_aliases`
+call that removes the old index (as `reindex_case_law` does,
+[ADR 0002](../adr/0002-case-law-elision-analyzer-and-aliases.md)). The RAG
+section embeddings only cover the decisions they were built from
+([hybrid-retrieval.md](../hybrid-retrieval.md)): a new decision gets no
+section context in a project question until it is embedded.
 
 ---
 
@@ -188,6 +262,11 @@ makim elasticsearch.index-json \
     --index-name chambre_penale \
     --raw-json /opt/data/json_raw/output.json \
     --path-json /opt/data/json_raw/
+
+# Split the Geneva export into one file per chamber source
+makim elasticsearch.split-geneva-export \
+    --export /opt/data/json_raw/decis_internet.json \
+    --out-dir /opt/data/json_raw/geneva/
 
 # Count documents in an index
 makim elasticsearch.count-docs-in-index --index-name chambre_penale

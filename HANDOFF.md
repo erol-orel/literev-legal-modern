@@ -222,7 +222,15 @@ add a daily cron line running `manage.py purge_research` (or
 2. **Geneva Cour de justice chambers 001–013** stay excluded from the
    entscheidsuche import because they may duplicate the `chambre_*` sources;
    [docs/federal-court-integration.md](docs/federal-court-integration.md) gives
-   the query that settles each one against production.
+   the query that settles each one against production. The previous team's last
+   load lists the series of each `chambre_*` index: by that list
+   `chambre_administrative` already holds the social-insurance (ATAS) and
+   constitutional (ACST) decisions, so the registered `ge_cj_014` and
+   `ge_cj_015` probably duplicate it. Confirm with the aggregation given there,
+   then decide whether to unregister them. A new Geneva export is loaded with
+   `split_geneva_export`
+   ([docs/services/elasticsearch.md](docs/services/elasticsearch.md#rebuilding-the-geneva-chambers));
+   who produces `decis_internet.json`, and how often, is not recorded.
 3. **Date filter semantics** changed for project searches: a date-bounded search
    now also returns decisions without a known date (otherwise whole courts, e.g.
    Appenzell Ausserrhoden, were invisible).

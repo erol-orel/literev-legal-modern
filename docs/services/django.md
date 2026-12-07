@@ -328,6 +328,15 @@ document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
 task before deleting the new index. See
 [elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
 
+### Geneva chambers export
+
+`split_geneva_export <export> <out_dir>` (`makim
+elasticsearch.split-geneva-export`) splits the Geneva court export
+(`decis_internet.json`, JSON Lines) into one file per chamber source by its
+`coll_nom` series (`GENEVA_CHAMBER_SERIES`), plus `unmapped.json`, and prints
+the count of each series; `--force` overwrites existing files. See
+[elasticsearch.md](elasticsearch.md#rebuilding-the-geneva-chambers).
+
 ### Research retention
 
 `purge_research` (`makim django.purge-research`) deletes the research created
