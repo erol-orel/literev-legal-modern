@@ -38,7 +38,7 @@ describe("App routing", () => {
     renderApp("/");
     expect(
       await screen.findByRole("heading", {
-        name: /search, cluster and question french legal decisions/i,
+        name: /ask a legal question\. get a verified research memo\./i,
       }),
     ).toBeInTheDocument();
   });
