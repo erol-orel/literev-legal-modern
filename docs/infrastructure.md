@@ -11,6 +11,32 @@ secrets** — only hostnames and public DNS facts. Real credentials live in the
 
 ---
 
+## Hetzner VM: app.literev.com (since December 2026)
+
+The modern app is served from one Hetzner VM (set up with
+[deployment-hetzner.md](deployment-hetzner.md)), as recorded on 2026-12-07:
+
+- **Everything on one machine:** Django (gunicorn), the Celery worker,
+  PostgreSQL, Redis and Elasticsearch (11 indexes, green), as Docker
+  containers.
+- **Code:** a checkout of a branch of this repository; on 2026-12-07,
+  `claude/old-app-ports`. Move it to `main` (see HANDOFF.md, "Production").
+- **TLS:** a Caddy container in front of the app, with a Let's Encrypt
+  certificate it renews itself, and HTTP redirected to HTTPS. The repository's
+  nginx and certbot containers are not used there.
+- **Public ports:** 22, 80 and 443 only. PostgreSQL listens on `127.0.0.1`;
+  Elasticsearch is not reachable from outside.
+- **Managed outside the repository:** `~/deploy/dc.sh` wraps Docker Compose
+  over `~/deploy/compose.vm.yaml` and `~/deploy/Caddyfile` (for example
+  `~/deploy/dc.sh ps`). Never pass `--remove-orphans`: the Elasticsearch
+  container is not in that compose file and would be deleted.
+- **Backups and logs:** `~/backups/` (a database dump taken before the
+  migrations of 2026-12-07) and `~/logs/`.
+
+The UNIGE topology below is the original production setup.
+
+---
+
 ## Topology
 
 | Component                                     | Domain                | Resolves to                                  | Hosting                               |

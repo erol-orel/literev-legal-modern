@@ -175,6 +175,37 @@ since the route code-splitting (#53): `generic.html` loaded the Vite entry as a
 classic script. This branch loads it as a module; if production runs a `main`
 build from after 2026-08-11, its React pages are likely blank today.
 
+## Production
+
+The app runs on a Hetzner VM at https://app.literev.com (see
+[docs/infrastructure.md](docs/infrastructure.md)). On 2026-12-07 the VM runs the
+branch `claude/old-app-ports`, which still has the open RAG viewsets: any
+signed-in user can list, change or delete every user's RAG runs and answers.
+Move the VM to `main` once erol-orel/literev-legal-modern#98 is merged, then
+follow "Deploying this branch" below (migration 0032, image rebuild).
+
+The VM's corpus holds the Geneva chambers and five federal courts: no Fedlex
+statutes, no ECtHR, no cantonal courts, so research memos are incomplete. Next:
+import the statutes (`makim django.import-fedlex`), the ECtHR
+(`makim echr.import`) and the missing federal and cantonal courts
+(`makim federal.import`), run `reindex_case_law`, then score the assistant with
+the real model (`scripts/eval_research.py`).
+
+Left to settle on the VM:
+
+- The Django `Site` is still `example.com`, the name in password-reset e-mails:
+  set its domain to `app.literev.com` in the admin (Sites).
+- No e-mail address receives certificate notices: add Caddy's global `email`
+  option to `~/deploy/Caddyfile`.
+- HSTS is 60 seconds (`SECURE_HSTS_SECONDS` in `config/settings/prod.py`, with
+  `includeSubDomains` and `preload` on): raise it only once every `literev.com`
+  subdomain serves HTTPS.
+- `~/deploy/` exists only on the VM: add it to the repository, without secrets,
+  so the VM can be rebuilt.
+- Each start took 20 to 60 seconds because the entrypoint re-downloaded the
+  spaCy models; `scripts/install-prod.sh` now skips installed models, once the
+  image is rebuilt.
+
 ## Deploying this branch
 
 On the server, after the normal deploy:
