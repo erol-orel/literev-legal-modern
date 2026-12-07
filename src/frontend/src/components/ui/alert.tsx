@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "relative w-full rounded-lg border px-4 py-3 text-sm [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:size-4 [&>svg~*]:pl-7",
+  "relative w-full rounded-xl border px-4 py-3 text-sm [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:size-4 [&>svg~*]:pl-7",
   {
     variants: {
       variant: {
@@ -15,7 +15,7 @@ const alertVariants = cva(
         warning:
           "border-warning/40 bg-warning/5 text-foreground [&>svg]:text-warning",
         destructive:
-          "border-destructive/40 bg-destructive/5 text-foreground [&>svg]:text-destructive",
+          "border-destructive/40 bg-destructive/5 text-foreground [&>svg]:text-destructive-text",
       },
     },
     defaultVariants: { variant: "default" },
