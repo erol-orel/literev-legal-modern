@@ -10,6 +10,8 @@ export interface NormRefEntry {
 
 /** Metadata header shown above every document body. */
 export interface DocumentMeta {
+  /** The project document (`routes.document(id)`). */
+  id: number;
   procedure_type: string;
   decision_type: string;
   decision_date: string | null;
@@ -21,9 +23,9 @@ export interface DocumentMeta {
 }
 
 /**
- * Document body. The backend supplies one of these, in priority order:
- * pre-rendered `html_text`, RAG-cited `highlighted_text` (highlighted view
- * only), or plain `raw_text`. All HTML is trusted, same-origin Django output.
+ * Document body: the decision's `html_text` and `raw_text` (either may be
+ * empty) and, for one RAG answer, `highlighted_text`: the escaped raw text
+ * with the sentences that answer cited in `<mark>`.
  */
 export interface DocumentContent {
   html_text?: string;
@@ -43,6 +45,7 @@ export function fetchDocumentContent(
   return api.get(`${apiUrls.documentContentBase}${documentId}/`);
 }
 
+/** A decision with the passages one RAG answer (its id) cited highlighted. */
 export function fetchHighlightedDocumentContent(
   apiUrls: ApiUrls,
   documentRagId: string | number,

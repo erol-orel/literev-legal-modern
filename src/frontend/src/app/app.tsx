@@ -1,9 +1,11 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
 
+import { ServerMessages } from "@/components/common/server-messages";
 import { AppShell } from "@/components/layout/app-shell";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
+import { routes } from "@/lib/routes";
 
 /**
  * Route-level code splitting: each page is its own async chunk so the initial
@@ -20,27 +22,22 @@ const SearchPage = lazy(() =>
 const RunningPage = lazy(() =>
   import("@/pages/running-page").then((m) => ({ default: m.RunningPage })),
 );
-const HistoryPage = lazy(() =>
-  import("@/pages/history-page").then((m) => ({ default: m.HistoryPage })),
+const ProjectsPage = lazy(() =>
+  import("@/pages/projects-page").then((m) => ({ default: m.ProjectsPage })),
 );
 const ProjectPage = lazy(() =>
   import("@/pages/project-page").then((m) => ({ default: m.ProjectPage })),
 );
-const TableSelectPage = lazy(() =>
-  import("@/pages/tableselect-page").then((m) => ({
-    default: m.TableSelectPage,
+const SelectionPage = lazy(() =>
+  import("@/pages/selection-page").then((m) => ({
+    default: m.SelectionPage,
   })),
 );
 const DocumentPage = lazy(() =>
   import("@/pages/document-page").then((m) => ({ default: m.DocumentPage })),
 );
-const HighlightedDocumentPage = lazy(() =>
-  import("@/pages/document-page").then((m) => ({
-    default: m.HighlightedDocumentPage,
-  })),
-);
-const RagPage = lazy(() =>
-  import("@/pages/rag-page").then((m) => ({ default: m.RagPage })),
+const AskPage = lazy(() =>
+  import("@/pages/ask-page").then((m) => ({ default: m.AskPage })),
 );
 const ResearchPage = lazy(() =>
   import("@/pages/research-page").then((m) => ({ default: m.ResearchPage })),
@@ -52,9 +49,6 @@ const ResearchDetailPage = lazy(() =>
 );
 const DecisionPage = lazy(() =>
   import("@/pages/decision-page").then((m) => ({ default: m.DecisionPage })),
-);
-const TeamPage = lazy(() =>
-  import("@/pages/team-page").then((m) => ({ default: m.TeamPage })),
 );
 
 /** Centered fallback while a route chunk is fetched. */
@@ -72,56 +66,52 @@ function RouteFallback() {
 }
 
 /**
- * Client-side routes. Paths mirror the Django URL structure so the app works
- * whichever server route rendered the shell.
+ * Client-side routes: the paths of `routes.ts`, which Django also serves
+ * (`literev/urls.py`), so the app works whichever page rendered the shell.
  */
 export function App() {
   const { user } = useAppContext();
 
   return (
-    <Suspense fallback={<RouteFallback />}>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            user.isAuthenticated ? (
-              <Navigate to="/research/" replace />
-            ) : (
-              <LandingPage />
-            )
-          }
-        />
-
-        {/* Authenticated application shell */}
-        <Route element={<AppShell />}>
-          <Route path="/research" element={<ResearchPage />} />
-          <Route path="/research/:researchId" element={<ResearchDetailPage />} />
-          <Route path="/decision/:source/*" element={<DecisionPage />} />
-          <Route path="/search" element={<SearchPage />} />
-          <Route path="/running" element={<RunningPage />} />
-          <Route path="/historicalpage" element={<HistoryPage />} />
-          <Route path="/project/:projectId" element={<ProjectPage />} />
-          <Route path="/tableselect/*" element={<TableSelectPage />} />
+    <>
+      <ServerMessages />
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
           <Route
-            path="/contentdocument/:documentId"
-            element={<DocumentPage />}
+            path={routes.home}
+            element={
+              user.isAuthenticated ? (
+                <Navigate to={routes.research} replace />
+              ) : (
+                <LandingPage />
+              )
+            }
           />
-          <Route
-            path="/contentdocument_highlighted/:documentRagId"
-            element={<HighlightedDocumentPage />}
-          />
-          <Route path="/rag/:projectId" element={<RagPage />} />
-          <Route path="/rag/:projectId/:ragId" element={<RagPage />} />
-        </Route>
 
-        {/* Public marketing routes */}
-        <Route path="/team" element={<TeamPage />} />
-        <Route path="/product" element={<LandingPage />} />
-        <Route path="/company" element={<LandingPage />} />
-        <Route path="/blog" element={<LandingPage />} />
+          {/* Authenticated application shell */}
+          <Route element={<AppShell />}>
+            <Route path="/research" element={<ResearchPage />} />
+            <Route
+              path="/research/:researchId"
+              element={<ResearchDetailPage />}
+            />
+            <Route path="/decision/:source/*" element={<DecisionPage />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/running" element={<RunningPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/project/:projectId" element={<ProjectPage />} />
+            <Route
+              path="/project/:projectId/selection/:refinementId"
+              element={<SelectionPage />}
+            />
+            <Route path="/project/:projectId/ask" element={<AskPage />} />
+            <Route path="/project/:projectId/ask/:ragId" element={<AskPage />} />
+            <Route path="/document/:documentId" element={<DocumentPage />} />
+          </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Suspense>
+          <Route path="*" element={<Navigate to={routes.home} replace />} />
+        </Routes>
+      </Suspense>
+    </>
   );
 }

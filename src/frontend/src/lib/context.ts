@@ -9,34 +9,20 @@
  * `undefined`.
  */
 
-/** Client-side navigation targets. Paths mirror Django's slash-terminated URLs. */
+/**
+ * Server-rendered pages (django-allauth). The app's own pages are not here:
+ * `routes.ts` lists them.
+ */
 export interface UrlMap {
-  home: string;
-  research: string;
-  decisionBase: string;
-  search: string;
-  running: string;
-  historicalpage: string;
-  rag: string;
-  projectBase: string;
-  ragBase: string;
-  tableselectBase: string;
-  contentdocumentBase: string;
-  contentdocumentHighlightedBase: string;
-  team: string;
-  product: string;
-  company: string;
-  blog: string;
   login: string;
   logout: string;
-  /** Two-factor authentication settings (server-rendered allauth page). */
+  /** Two-factor authentication settings. */
   accountSecurity: string;
 }
 
 /** DRF endpoint bases. `*Base` values are prefixes callers append ids/paths to. */
 export interface ApiUrls {
   searchConvertQuery: string;
-  searchValidate: string;
   searchPreview: string;
   searchProjects: string;
   /** Sources with their size and latest decision date. */
@@ -45,7 +31,6 @@ export interface ApiUrls {
   historicalProjects: string;
   historicalDeleteAll: string;
   projectApiBase: string;
-  projectDeleteBase: string;
   documentContentBase: string;
   documentHighlightedBase: string;
   tableSelectionBase: string;
@@ -77,7 +62,6 @@ export interface Source {
 }
 
 export interface SearchConfig {
-  clusteringMinDocuments: number;
   sources: Source[];
 }
 
@@ -86,9 +70,17 @@ export interface User {
   isAuthenticated: boolean;
 }
 
+/** A Django message (sign-in, sign-out, …) to show once as a toast. */
+export interface ServerMessage {
+  /** Django's level tag: `debug`, `info`, `success`, `warning` or `error`. */
+  level: string;
+  text: string;
+}
+
 export interface AppContext {
-  appName: string;
   appVersion: string;
+  /** Messages Django queued for this page load; shown once. */
+  messages: ServerMessage[];
   urls: UrlMap;
   api: ApiUrls;
   search: SearchConfig;
@@ -96,32 +88,15 @@ export interface AppContext {
 }
 
 const DEFAULT_CONTEXT: AppContext = {
-  appName: "LiteRev Legal",
   appVersion: "",
+  messages: [],
   urls: {
-    home: "/",
-    research: "/research/",
-    decisionBase: "/decision/",
-    search: "/search/",
-    running: "/running/",
-    historicalpage: "/historicalpage/",
-    rag: "/rag/",
-    projectBase: "/project/",
-    ragBase: "/rag/",
-    tableselectBase: "/tableselect/",
-    contentdocumentBase: "/contentdocument/",
-    contentdocumentHighlightedBase: "/contentdocument_highlighted/",
-    team: "/team/",
-    product: "/product/",
-    company: "/company/",
-    blog: "/blog/",
     login: "/accounts/login/",
     logout: "/accounts/logout/",
     accountSecurity: "/accounts/2fa/",
   },
   api: {
     searchConvertQuery: "/api/project/search/convert-query/",
-    searchValidate: "/api/project/search/validate/",
     searchPreview: "/api/project/search/preview/",
     searchProjects: "/api/project/search/projects/",
     searchSources: "/api/project/search/sources/",
@@ -129,7 +104,6 @@ const DEFAULT_CONTEXT: AppContext = {
     historicalProjects: "/api/project/historical/",
     historicalDeleteAll: "/api/project/historical/delete-all/",
     projectApiBase: "/api/project/projects/",
-    projectDeleteBase: "/api/project/projects/",
     documentContentBase: "/api/project/documents/",
     documentHighlightedBase: "/api/project/documents/rag/",
     tableSelectionBase: "/api/project/tableselect/",
@@ -138,13 +112,12 @@ const DEFAULT_CONTEXT: AppContext = {
     ragStatusBase: "/api/project-rags-by-project/",
     ragCreateBase: "/api/project-rags-by-project/",
     ragReportBase: "/api/project/rag/",
-    ragDocumentsBase: "/api/project-documents-rag/",
+    ragDocumentsBase: "/api/project/project-documents-rag/",
     researchBase: "/api/project/research/",
     decisionsBase: "/api/project/decisions/",
     statutesBase: "/api/project/statutes/",
   },
   search: {
-    clusteringMinDocuments: 0,
     sources: [],
   },
   user: {
@@ -155,7 +128,9 @@ const DEFAULT_CONTEXT: AppContext = {
 
 /** A partial context (e.g. what the server injects, or a test override). */
 type PartialContext = {
-  [K in keyof AppContext]?: Partial<AppContext[K]>;
+  [K in keyof AppContext]?: AppContext[K] extends unknown[]
+    ? AppContext[K]
+    : Partial<AppContext[K]>;
 };
 
 /** Deep-merge a partial over the defaults, one nested level per top-level key. */
@@ -166,6 +141,7 @@ function normalizeContext(
   return {
     ...DEFAULT_CONTEXT,
     ...source,
+    messages: source.messages ?? DEFAULT_CONTEXT.messages,
     urls: { ...DEFAULT_CONTEXT.urls, ...source.urls },
     api: { ...DEFAULT_CONTEXT.api, ...source.api },
     search: { ...DEFAULT_CONTEXT.search, ...source.search },

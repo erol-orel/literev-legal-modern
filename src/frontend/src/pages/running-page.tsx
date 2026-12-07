@@ -13,6 +13,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useToast } from "@/hooks/use-toast";
 import {
   deleteProject,
@@ -21,9 +22,12 @@ import {
   type ProjectListItem,
 } from "@/api/projects";
 import { ApiError } from "@/lib/api-client";
+import { routes } from "@/lib/routes";
 import { formatNumber } from "@/lib/utils";
 
+/** The projects still collecting, clustering or answering. */
 export function RunningPage() {
+  useDocumentTitle("Running projects");
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -97,10 +101,10 @@ export function RunningPage() {
         <EmptyState
           icon={Inbox}
           title="Nothing running"
-          description="Start a new search to launch an analysis. Running jobs will appear here."
+          description="Start a new project to launch an analysis. Running jobs will appear here."
           action={
             <Button asChild>
-              <Link to="/search/">New search</Link>
+              <Link to={routes.newProject}>New project</Link>
             </Button>
           }
         />

@@ -58,11 +58,11 @@ class ProjectDocumentRAGSerializer(serializers.ModelSerializer):
             "standards": instance.document.standards,
             "language": instance.document.language or "",
             "procedure_year": instance.document.procedure_year,
+            # The decision with the passages this answer cited highlighted.
             "url_document": reverse(
-                "contentdocument_highlighted",
-                kwargs={
-                    "document_rag_id": instance.id,
-                },
-            ),
+                "document-page",
+                kwargs={"document_id": instance.document.id},
+            )
+            + f"?answer={instance.id}",
         }
         return representation

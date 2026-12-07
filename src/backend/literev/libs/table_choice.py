@@ -27,7 +27,11 @@ from literev.models import (
     TableChoice,
     User,
 )
-from literev.task_plotting import get_color_map
+from literev.task_plotting import (
+    UNCLASSIFIED_PAPERS_TOPIC,
+    UNCLASSIFIED_TOPIC_LABEL,
+    get_color_map,
+)
 from lr_refinement import (
     divide_in_chunks as divide_in_chunks_contract,
 )
@@ -42,8 +46,6 @@ filter_thread_dict: dict[int, Thread] = {}
 
 TableChoiceRenderValue: TypeAlias = bool | date | float | int | str | None
 TableChoiceRenderRow: TypeAlias = dict[str, TableChoiceRenderValue]
-
-UNCLASSIFIED_PAPERS_TOPIC = "unclassified papers"
 
 
 def _text_value(value: object | None) -> str:
@@ -156,7 +158,7 @@ def render_table_choice(
                         secondary_keywords = shown_keywords
                     topic10 = f"{topic_number} : {label or shown_keywords}"
                 else:
-                    topic10 = topic_value
+                    topic10 = UNCLASSIFIED_TOPIC_LABEL
                 render_e.update(
                     {
                         "topic": topic10,

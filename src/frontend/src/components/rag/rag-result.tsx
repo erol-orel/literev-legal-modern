@@ -22,7 +22,7 @@ export function RagResult({
   return (
     <div className="space-y-6">
       <AnswerVerdict context={context} answers={answers} />
-      <ReportPanel context={context} answers={answers} />
+      <ReportPanel context={context} />
       <SourceList
         answers={answers}
         loading={answersLoading}

@@ -15,7 +15,6 @@ from literev.api import views as views_api
 from literev.views_public import (
     authenticated_frontend_app,
     home_frontend_app,
-    public_frontend_app,
 )
 
 URL = URLPattern | URLResolver
@@ -36,11 +35,6 @@ api_urlpatterns: list[URL] = [
         "search/convert-query/",
         search_api.ConvertToBooleanQueryAPIView.as_view(),
         name="api-search-convert-query",
-    ),
-    path(
-        "search/validate/",
-        search_api.SearchValidationAPIView.as_view(),
-        name="api-search-validate",
     ),
     path(
         "search/preview/",
@@ -239,6 +233,9 @@ api_urlpatterns: list[URL] = [
 ]
 
 
+# The pages of the single-page app (`src/frontend/src/lib/routes.ts` lists
+# the same paths): Django serves the React shell on each, so a reload or a
+# shared link opens the page.
 urlpatterns: list[URL] = [
     path(
         "status/",
@@ -257,46 +254,35 @@ urlpatterns: list[URL] = [
         authenticated_frontend_app,
         name="decision-page",
     ),
-    path("search/", authenticated_frontend_app, name="search"),
-    path("running/", authenticated_frontend_app, name="running"),
-    path("historicalpage/", authenticated_frontend_app, name="historicalpage"),
+    path("search/", authenticated_frontend_app, name="new-project-page"),
+    path("running/", authenticated_frontend_app, name="running-page"),
+    path("projects/", authenticated_frontend_app, name="projects-page"),
     path(
         "project/<int:project_id>/",
         authenticated_frontend_app,
-        name="projectpage",
+        name="project-page",
+    ),
+    # Iteration, page and sort order travel in the query string.
+    path(
+        "project/<int:project_id>/selection/<int:refinement_id>/",
+        authenticated_frontend_app,
+        name="selection-page",
     ),
     path(
-        (
-            "tableselect/<int:project_id>/<int:refinement_id>/"
-            "<int:iteration_id>/page=<int:num>/order_by=<str:order_by>/"
-        ),
+        "project/<int:project_id>/ask/",
         authenticated_frontend_app,
-        name="tableselect",
+        name="ask-page",
     ),
     path(
-        "tableselect/<int:project_id>/<int:refinement_id>/",
+        "project/<int:project_id>/ask/<int:rag_id>/",
         authenticated_frontend_app,
-        name="tableselect-default",
+        name="ask-detail-page",
     ),
+    # ``?answer=<id>`` highlights the passages one answer cited.
     path(
-        "contentdocument/<int:document_id>",
+        "document/<int:document_id>/",
         authenticated_frontend_app,
-        name="contentdocument",
-    ),
-    path(
-        "contentdocument_highlighted/<int:document_rag_id>/",
-        authenticated_frontend_app,
-        name="contentdocument_highlighted",
-    ),
-    path(
-        "rag/<int:project_id>/",
-        authenticated_frontend_app,
-        name="project-rag-page",
-    ),
-    path(
-        "rag/<int:project_id>/<int:rag_id>",
-        authenticated_frontend_app,
-        name="project-rag-id-page",
+        name="document-page",
     ),
     path(
         "api/project-rags-by-project/<int:project_id>/<int:rag_id>/",
@@ -308,8 +294,4 @@ urlpatterns: list[URL] = [
         views_api.ProjectRAGbyProjectIdAPIView.as_view(),
         name="projectrag-by-project",
     ),
-    path("product/", public_frontend_app, name="product"),
-    path("company/", public_frontend_app, name="company"),
-    path("blog/", public_frontend_app, name="blog"),
-    path("team/", public_frontend_app, name="team"),
 ]

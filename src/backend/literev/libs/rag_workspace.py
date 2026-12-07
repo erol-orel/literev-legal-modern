@@ -5,8 +5,6 @@ import re
 
 from typing import Any, TypedDict
 
-from django.urls import reverse
-
 from literev.libs.project_workflows import validate_project_access
 from literev.libs.rag_runs import revoke_rag_task
 from literev.models import (
@@ -44,7 +42,6 @@ class RagContext(TypedDict, total=False):
     documents_ids: list[int]
     number_documents: int
     refinement: dict[str, int | None]
-    urls: dict[str, str]
 
 
 def _parse_summary_answer(summary_answer: Any) -> dict[str, Any]:
@@ -204,25 +201,6 @@ def _build_current_rag(
     }
 
 
-def _build_back_url(
-    project: Project,
-    refinement: ProjectRefinement | None,
-    iteration: RefinementIteration | None,
-) -> str:
-    if refinement and iteration:
-        return reverse(
-            "tableselect",
-            kwargs={
-                "project_id": project.id,
-                "refinement_id": refinement.id,
-                "iteration_id": iteration.id,
-                "num": 1,
-                "order_by": "es_score",
-            },
-        )
-    return reverse("projectpage", args=[project.id])
-
-
 def build_rag_context(
     user: User,
     project_id: int,
@@ -272,10 +250,6 @@ def build_rag_context(
         "refinement": {
             "id": last_refinement.id if last_refinement else None,
             "iteration_id": last_iteration.id if last_iteration else None,
-        },
-        "urls": {
-            "back": _build_back_url(project, last_refinement, last_iteration),
-            "rag_base": reverse("project-rag-page", args=[project.id]),
         },
     }
     return context

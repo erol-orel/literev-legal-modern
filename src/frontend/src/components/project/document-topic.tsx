@@ -1,12 +1,11 @@
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 /** UI copy of the document topic block, in one place for translation. */
 const TEXT = {
   keywords: "Keywords:",
   topicScore: "Topic score",
 } as const;
-
-const FALLBACK_COLOR = "#adb5bd";
 
 /**
  * A document's cluster on the table-selection page: the topic badge (the
@@ -30,8 +29,12 @@ export function DocumentTopic({
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
         <span
-          className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium text-foreground"
-          style={{ backgroundColor: `${color || FALLBACK_COLOR}80` }}
+          className={cn(
+            "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium text-foreground",
+            !color && "bg-muted",
+          )}
+          // The cluster's map colour (a hex value), at half opacity.
+          style={color ? { backgroundColor: `${color}80` } : undefined}
         >
           {topic}
         </span>

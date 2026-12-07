@@ -3,7 +3,6 @@ import { useState } from "react";
 
 import { parseSectionAnswers, type RagDocumentAnswer } from "@/api/rag";
 import { ConfidenceBadge } from "@/components/rag/confidence";
-import { TreatmentBadge } from "@/components/rag/treatment-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { buildAnswerCitation } from "@/lib/citation";
 import { cn, formatDate } from "@/lib/utils";
 
-/** One reasoning section (En fait / Subsomption / Conclusion) of an answer. */
+/** One reasoning section (facts / subsumption / conclusion) of an answer. */
 function Section({ label, text }: { label: string; text: string }) {
   if (!text) return null;
   return (
@@ -98,7 +97,6 @@ export function SourceCard({
                 {formatDate(document.decision_date)}
               </span>
             )}
-            <TreatmentBadge treatment={document.treatment} />
           </div>
           {meta && (
             <p className="mt-0.5 truncate text-xs text-muted-foreground">{meta}</p>
@@ -130,8 +128,8 @@ export function SourceCard({
         <div className="space-y-3 border-t px-4 py-3">
           {section ? (
             <div className="space-y-3">
-              <Section label="En fait" text={section.facts} />
-              <Section label="Subsomption" text={section.subsumption} />
+              <Section label="Facts" text={section.facts} />
+              <Section label="Subsumption" text={section.subsumption} />
               <Section label="Conclusion" text={section.conclusion} />
             </div>
           ) : (

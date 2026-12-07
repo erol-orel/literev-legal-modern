@@ -26,10 +26,13 @@ from literev.libs.select_functions import (
     remove_refinement,
 )
 from literev.libs.table_choice import (
+    UNCLASSIFIED_PAPERS_TOPIC,
+    UNCLASSIFIED_TOPIC_LABEL,
     create_iteration,
     create_tablechoice_rag_iteration,
     update_new_table_choice,
 )
+from literev.libs.table_selection import build_selection_url
 from literev.models import (
     Cluster,
     ClusterElement,
@@ -41,7 +44,6 @@ from literev.task_plotting import get_color_map
 
 logger = logging.getLogger(__name__)
 
-UNCLASSIFIED_PAPERS_TOPIC = "unclassified papers"
 # Keywords of a cluster shown in the UI (``Cluster.topic`` keeps 30).
 SHOWN_KEYWORDS = 10
 RESULT_OPTIONS = [
@@ -73,7 +75,7 @@ class FilterTypeDefinition(TypedDict, total=False):
 
 class RepresentativeDocument(TypedDict):
     decision_type: str
-    document_id: str
+    id: int
     procedure_type: str
     result: str
 
@@ -138,6 +140,9 @@ def get_accessible_project(user: User, project_id: int) -> Project | None:
 
 
 def _step_label(step: str) -> str:
+    # A finished project's step is empty.
+    if not step:
+        return "Finished"
     return step.replace("-", " ").replace("_", " ").title()
 
 
@@ -177,7 +182,7 @@ def _build_topic_options(project: Project) -> list[FilterOption]:
     for cluster in grouped_clusters:
         topic = cluster["topic"]
         if topic == UNCLASSIFIED_PAPERS_TOPIC:
-            value = label = topic
+            value, label = topic, UNCLASSIFIED_TOPIC_LABEL
         else:
             visible_index += 1
             # The value keeps the keywords: the topic filter matches clusters
@@ -231,12 +236,12 @@ def _build_filter_type_definitions(
             },
             {
                 "input_kind": "datalist",
-                "label": "No Decision",
+                "label": "Decision number",
                 "options": [
                     {"label": value, "value": value}
                     for value in extract_refined_list(project, "decision_type")
                 ],
-                "placeholder": "No Decision to search",
+                "placeholder": "Decision number to search",
                 "value": "No_decis",
             },
         ]
@@ -311,7 +316,7 @@ def _serialize_representative_document(
 
     return {
         "decision_type": cluster_element.document.decision_type or "",
-        "document_id": cluster_element.document.raw_document_id or "",
+        "id": cluster_element.document.id,
         "procedure_type": cluster_element.document.procedure_type or "",
         "result": cluster_element.document.result or "",
     }
@@ -360,12 +365,11 @@ def serialize_cluster_summaries(project: Project) -> list[ClusterSummaryItem]:
                 "label": "",
                 "representative_document": None,
                 "summary_text": (
-                    "Unclassified papers are the outliers or noise points that "
-                    "could not fit into any identified group during clustering."
+                    "Decisions the clustering could not place in any group."
                 ),
                 "topic": topic,
                 "topic_color": topic_colors.get(topic, ""),
-                "topic_label": topic,
+                "topic_label": UNCLASSIFIED_TOPIC_LABEL,
                 "total_documents": total_documents,
             }
             continue
@@ -425,13 +429,7 @@ def serialize_refinement(
         "filters": _parse_refinement_filters(refinement.filters),
         "id": refinement.id,
         "name": refinement.name,
-        "open_url": reverse(
-            "tableselect-default",
-            kwargs={
-                "project_id": project.id,
-                "refinement_id": refinement.id,
-            },
-        ),
+        "open_url": build_selection_url(project.id, refinement.id),
         "owner_name": refinement.owner.username,
     }
 
@@ -462,7 +460,6 @@ def build_project_overview(
         "no_clusters": no_clusters,
         "plot": plot_data,
         "project": {
-            "best_dbcv": float(project.best_dbcv),
             "can_ask_top_docs": True,
             "can_delete": not is_shared and project.user == user,
             "creation_date": project.creation_date.isoformat(),
@@ -516,7 +513,7 @@ def create_project_refinement(
     refinement_name: str,
     filters: ProjectFilters,
 ) -> CreatedRefinementPayload:
-    """Create a new refinement and return its tableselect URL."""
+    """Create a new refinement and return its selection page URL."""
     preview = preview_project_filters(user, project, filters)
     document_ids = get_filtered_document(project, filters)
 
@@ -535,20 +532,13 @@ def create_project_refinement(
     create_iteration(user, project, refinement_id)
 
     refinement = ProjectRefinement.objects.get(id=refinement_id)
-    open_url = reverse(
-        "tableselect-default",
-        kwargs={
-            "project_id": project.id,
-            "refinement_id": refinement_id,
-        },
-    )
     return {
         "detail": "Refinement created.",
         "id": refinement_id,
         "name": refinement.name,
         "number_documents": preview["number_documents"],
         "refinement": serialize_refinement(refinement, project),
-        "url": open_url,
+        "url": build_selection_url(project.id, refinement_id),
     }
 
 
@@ -616,9 +606,6 @@ def generate_cluster_summary(
 
 
 def start_top_documents_rag(user: User, project: Project) -> str:
-    """Prepare the top-documents RAG selection and return the destination URL."""
+    """Prepare the top-documents RAG selection and return the ask page URL."""
     create_tablechoice_rag_iteration(user, project)
-    return reverse(
-        "project-rag-page",
-        kwargs={"project_id": project.id},
-    )
+    return reverse("ask-page", kwargs={"project_id": project.id})

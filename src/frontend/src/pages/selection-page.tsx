@@ -14,7 +14,13 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 
 import { PageHeader } from "@/components/common/page-header";
 import { DocumentTopic } from "@/components/project/document-topic";
@@ -37,6 +43,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useToast } from "@/hooks/use-toast";
 import {
   activateTableSelectionIteration,
@@ -52,71 +59,57 @@ import {
   updateTableSelection,
   verdictFromRow,
   type TableSelectionIteration,
+  type SelectionFilter,
   type TableSelectionRow,
   type TableSelectionFilters,
   type Verdict,
 } from "@/api/table-selection";
 import { ApiError } from "@/lib/api-client";
+import { routes } from "@/lib/routes";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { formatDate, formatNumber } from "@/lib/utils";
 
-interface RouteState {
-  projectId: string | null;
-  refinementId: string | null;
-  iterationId: number | null;
-  page: number;
-  orderBy: string;
+const DEFAULT_SORT = "es_score";
+
+/** A positive integer from a route or query parameter, else `null`. */
+function positiveInt(value: string | null | undefined): number | null {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const number = Number(value);
+  return number > 0 ? number : null;
 }
 
-/** Parse the legacy path scheme the backend still emits and links against. */
-function parseRoute(pathname: string): RouteState {
-  const detail = pathname.match(
-    /^\/tableselect\/(\d+)\/(\d+)\/(\d+)\/page=(\d+)\/order_by=([^/]+)\/?$/,
+/** Whether a selection URL names the page the browser shows. */
+function isCurrentSelection(url: string, pathname: string, search: string) {
+  const target = new URL(url, window.location.origin);
+  const current = new URLSearchParams(search);
+  const withSlash = (path: string) => (path.endsWith("/") ? path : `${path}/`);
+  return (
+    withSlash(target.pathname) === withSlash(pathname) &&
+    ["iteration", "page", "sort"].every(
+      (key) => target.searchParams.get(key) === current.get(key),
+    )
   );
-  if (detail) {
-    return {
-      projectId: detail[1],
-      refinementId: detail[2],
-      iterationId: Number(detail[3]),
-      page: Number(detail[4]),
-      orderBy: decodeURIComponent(detail[5]),
-    };
-  }
-
-  const base = pathname.match(/^\/tableselect\/(\d+)\/(\d+)\/?$/);
-  if (base) {
-    return {
-      projectId: base[1],
-      refinementId: base[2],
-      iterationId: null,
-      page: 1,
-      orderBy: "es_score",
-    };
-  }
-
-  return {
-    projectId: null,
-    refinementId: null,
-    iterationId: null,
-    page: 1,
-    orderBy: "es_score",
-  };
 }
 
-function normalizePath(pathname: string): string {
-  if (!pathname) return "/";
-  return pathname.endsWith("/") ? pathname : `${pathname}/`;
-}
-
-export function TableSelectPage() {
-  const { api: apiUrls, urls } = useAppContext();
+/**
+ * The decisions of one refinement, to triage (yes / maybe / no), iterate on
+ * their neighbours, export or question. The iteration, page and sort order
+ * are in the query string (`routes.selection`).
+ */
+export function SelectionPage() {
+  const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const params = useParams();
+  const [searchParams] = useSearchParams();
 
-  const route = useMemo(() => parseRoute(location.pathname), [location.pathname]);
-  const { projectId, refinementId, iterationId, page, orderBy } = route;
+  const projectId = positiveInt(params.projectId)?.toString() ?? null;
+  const refinementId = positiveInt(params.refinementId)?.toString() ?? null;
+  const iterationId = positiveInt(searchParams.get("iteration"));
+  const page = positiveInt(searchParams.get("page")) ?? 1;
+  const orderBy = searchParams.get("sort") || DEFAULT_SORT;
 
   const [verdicts, setVerdicts] = useState<Record<number, Verdict>>({});
   const [sortSelection, setSortSelection] = useState(orderBy);
@@ -146,11 +139,11 @@ export function TableSelectPage() {
   useEffect(() => {
     if (
       data?.canonical_url &&
-      normalizePath(data.canonical_url) !== normalizePath(location.pathname)
+      !isCurrentSelection(data.canonical_url, location.pathname, location.search)
     ) {
       navigate(data.canonical_url, { replace: true });
     }
-  }, [data?.canonical_url, location.pathname, navigate]);
+  }, [data?.canonical_url, location.pathname, location.search, navigate]);
 
   // Seed the tri-state control from each freshly loaded page of rows, and the
   // sort control from the order the backend applied.
@@ -166,11 +159,9 @@ export function TableSelectPage() {
     setSortSelection(appliedSort);
   }
 
-  useEffect(() => {
-    if (data?.project.name) {
-      document.title = `LiteRev Legal | ${data.project.name} Results`;
-    }
-  }, [data?.project.name]);
+  useDocumentTitle(
+    data?.project.name ? `${data.project.name} · Selection` : "Selection",
+  );
 
   const currentSelection = useMemo(
     () => selectionPayloadFrom(verdicts),
@@ -189,9 +180,13 @@ export function TableSelectPage() {
     queryClient.invalidateQueries({ queryKey: ["tableselect"] });
 
   function buildPath(nextPage: number, nextOrderBy: string): string {
-    const base = urls.tableselectBase;
-    if (!data?.current_iteration_id) return `${base}${projectId}/${refinementId}/`;
-    return `${base}${projectId}/${refinementId}/${data.current_iteration_id}/page=${nextPage}/order_by=${nextOrderBy}/`;
+    const selection = routes.selection(projectId as string, refinementId as string);
+    if (!data?.current_iteration_id) return selection;
+    return routes.selection(projectId as string, refinementId as string, {
+      iteration: data.current_iteration_id,
+      page: nextPage,
+      sort: nextOrderBy,
+    });
   }
 
   /** Persist the current page's verdicts before leaving it. */
@@ -329,7 +324,7 @@ export function TableSelectPage() {
         <Alert variant="destructive">
           <AlertTitle>Invalid link</AlertTitle>
           <AlertDescription>
-            This document-selection link is malformed. Open it again from your
+            This selection link is malformed. Open it again from your
             project's refinements.
           </AlertDescription>
         </Alert>
@@ -372,8 +367,8 @@ export function TableSelectPage() {
   const actionBar = (
     <div className="flex flex-wrap items-center gap-2">
       <Button asChild variant="outline" size="sm">
-        <Link to={data.urls.back_to_filter}>
-          <ArrowLeft className="size-4" /> Back to filter
+        <Link to={routes.project(projectId)}>
+          <ArrowLeft className="size-4" /> Back to project
         </Link>
       </Button>
       {project.can_iterate && (
@@ -583,16 +578,36 @@ function SelectionSummary({
           <SummaryStat label="Checked" value={counts.chosen ?? 0} />
         </div>
 
-        {(filters?.union_sets_html || filters?.excluded_set_html) && (
-          <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-xs">
-            {filters.union_sets_html && (
-              <FilterRow label="Refinement criteria" html={filters.union_sets_html} />
-            )}
-            {filters.excluded_set_html && (
-              <FilterRow label="Excluded set" html={filters.excluded_set_html} />
-            )}
-          </div>
-        )}
+        {filters &&
+          (filters.groups.length > 0 || filters.excluded.length > 0) && (
+            <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-xs">
+              {filters.groups.length > 0 && (
+                <div>
+                  <p className="font-medium text-muted-foreground">
+                    Refinement criteria
+                  </p>
+                  <ul className="space-y-1">
+                    {filters.groups.map((group, index) => (
+                      <li key={index}>
+                        {index > 0 && (
+                          <span className="mr-1 font-medium text-muted-foreground">
+                            or
+                          </span>
+                        )}
+                        <CriteriaList criteria={group} joiner="and" />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {filters.excluded.length > 0 && (
+                <div>
+                  <p className="font-medium text-muted-foreground">Excluded</p>
+                  <CriteriaList criteria={filters.excluded} joiner="or" />
+                </div>
+              )}
+            </div>
+          )}
 
         <div className="flex flex-wrap gap-2">
           <Button
@@ -626,16 +641,26 @@ function SummaryStat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function FilterRow({ label, html }: { label: string; html: string }) {
+/** Criteria joined by « and » (one group) or « or » (the excluded ones). */
+function CriteriaList({
+  criteria,
+  joiner,
+}: {
+  criteria: SelectionFilter[];
+  joiner: "and" | "or";
+}) {
   return (
-    <div>
-      <p className="font-medium text-muted-foreground">{label}</p>
-      {/* Server-rendered fragment, sanitized before injection. */}
-      <div
-        className="**:text-foreground!"
-        dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }}
-      />
-    </div>
+    <span className="text-foreground">
+      {criteria.map((criterion, index) => (
+        <span key={`${criterion.label}-${criterion.value}-${index}`}>
+          {index > 0 && (
+            <span className="text-muted-foreground"> {joiner} </span>
+          )}
+          <span className="text-muted-foreground">{criterion.label}:</span>{" "}
+          <span title={criterion.hint || undefined}>{criterion.value}</span>
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -885,12 +910,12 @@ function DocumentRow({
           </div>
 
           <div className="text-sm">
-            <span className="font-semibold text-muted-foreground">Normes:</span>{" "}
+            <span className="font-semibold text-muted-foreground">Norms:</span>{" "}
             {row.standards || "—"}
           </div>
 
           <div className="text-sm">
-            <span className="font-semibold text-muted-foreground">Extraits:</span>{" "}
+            <span className="font-semibold text-muted-foreground">Excerpt:</span>{" "}
             {/* Server-rendered excerpt, sanitized before injection. */}
             <span
               className="text-foreground/90"

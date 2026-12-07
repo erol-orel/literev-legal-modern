@@ -73,7 +73,6 @@ export interface RagContext {
   documents_ids: number[];
   number_documents: number;
   refinement: { id: number | null; iteration_id: number | null };
-  urls: { back: string; rag_base: string };
 }
 
 export interface ProjectRag {
@@ -102,13 +101,8 @@ export interface RagDocumentAnswer {
     standards: string;
     language?: string;
     procedure_year: string | null;
+    /** The decision's page with this answer's passages highlighted. */
     url_document: string;
-    /**
-     * How later decisions treat this one, from the citation graph
-     * (overruled / criticized / distinguished). Absent until the
-     * graph is built (`manage.py build_citation_graph`) and surfaced by the API.
-     */
-    treatment?: string;
   };
 }
 
@@ -238,6 +232,30 @@ export function parseSectionAnswers(answerText: string): SectionAnswer | null {
     subsumption: pickText(record, SECTION_KEYS.subsumption),
     conclusion: pickText(record, SECTION_KEYS.conclusion),
   };
+}
+
+/** A language decisions are written in. */
+export type AnswerLanguage = "fr" | "de" | "it";
+
+/**
+ * The language most of the answered decisions are written in, or `null`
+ * when none of them is in French, German or Italian.
+ */
+export function answersLanguage(
+  answers: RagDocumentAnswer[],
+): AnswerLanguage | null {
+  const counts = new Map<AnswerLanguage, number>();
+  for (const answer of answers) {
+    const language = answer.document.language?.slice(0, 2).toLowerCase();
+    if (language === "fr" || language === "de" || language === "it") {
+      counts.set(language, (counts.get(language) ?? 0) + 1);
+    }
+  }
+  let best: AnswerLanguage | null = null;
+  for (const [language, count] of counts) {
+    if (best === null || count > (counts.get(best) ?? 0)) best = language;
+  }
+  return best;
 }
 
 export function isInvalidAnswer(answer: string): boolean {

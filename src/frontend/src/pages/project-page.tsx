@@ -29,6 +29,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useToast } from "@/hooks/use-toast";
 import {
   askTopDocuments,
@@ -38,12 +39,13 @@ import {
   type ProjectOverview,
 } from "@/api/project-overview";
 import { ApiError } from "@/lib/api-client";
+import { routes } from "@/lib/routes";
 import { formatDate, formatNumber } from "@/lib/utils";
 
+/** A project: its progress, cluster map and clusters, and refinements. */
 export function ProjectPage() {
   const { projectId = "" } = useParams();
   const { api: apiUrls } = useAppContext();
-  const { toast } = useToast();
   const navigate = useNavigate();
 
   const overview = useQuery({
@@ -62,14 +64,18 @@ export function ProjectPage() {
     overview.data && isOverviewRedirect(overview.data) ? overview.data : null;
 
   useEffect(() => {
-    if (redirect) navigate("/running/");
+    if (redirect) navigate(routes.running);
   }, [redirect, navigate]);
+
+  const loaded =
+    overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
+  useDocumentTitle(loaded?.project.name ?? "Project");
 
   if (overview.isLoading) {
     return <ProjectSkeleton />;
   }
 
-  if (overview.isError || !overview.data || redirect) {
+  if (overview.isError || !loaded) {
     return (
       <>
         <PageHeader title="Project" />
@@ -84,7 +90,7 @@ export function ProjectPage() {
     );
   }
 
-  const data = overview.data as ProjectOverview;
+  const data = loaded;
   const { project } = data;
 
   return (
@@ -92,8 +98,8 @@ export function ProjectPage() {
       <PageHeader
         breadcrumb={
           <Button asChild variant="ghost" size="sm" className="-ml-2 h-7">
-            <Link to="/historicalpage/">
-              <ArrowLeft className="size-4" /> Back to history
+            <Link to={routes.projects}>
+              <ArrowLeft className="size-4" /> Back to projects
             </Link>
           </Button>
         }
@@ -104,8 +110,12 @@ export function ProjectPage() {
             <Badge variant={project.is_finish ? "success" : "secondary"}>
               {project.step_label}
             </Badge>
-            <SeeAllDocumentsButton />
-            <AskTopDocsButton projectId={projectId} />
+            {project.is_finish && (
+              <SeeAllDocumentsButton projectId={projectId} overview={data} />
+            )}
+            {project.can_ask_top_docs && (
+              <AskTopDocsButton projectId={projectId} />
+            )}
           </div>
         }
       />
@@ -133,13 +143,6 @@ export function ProjectPage() {
           label="Clusters"
           value={data.no_clusters ? "—" : formatNumber(data.cluster_summaries.length)}
           icon={Layers}
-          hint={
-            !data.no_clusters &&
-            Number.isFinite(project.best_dbcv) &&
-            project.best_dbcv !== 0
-              ? `Best DBCV ${project.best_dbcv.toFixed(3)}`
-              : undefined
-          }
         />
         <Stat
           label="Date range"
@@ -199,86 +202,92 @@ export function ProjectPage() {
       </div>
     </>
   );
+}
 
-  function SeeAllDocumentsButton() {
-    // A refinement with no filters is the full-corpus view. Reuse one if it
-    // already exists so repeated clicks don't spend the refinement budget.
-    const existing = data.refinements.find(
-      (r) => r.filters && Object.keys(r.filters).length === 0,
-    );
-    const atLimit =
-      data.filters.refinement_count >= data.filters.refinement_limit;
+/** Open the refinement without filters (the whole corpus), creating it once. */
+function SeeAllDocumentsButton({
+  projectId,
+  overview,
+}: {
+  projectId: string;
+  overview: ProjectOverview;
+}) {
+  const { api: apiUrls } = useAppContext();
+  const { toast } = useToast();
+  const navigate = useNavigate();
+  // Reuse an existing one so repeated clicks don't spend the refinement budget.
+  const existing = overview.refinements.find(
+    (r) => r.filters && Object.keys(r.filters).length === 0,
+  );
+  const atLimit =
+    overview.filters.refinement_count >= overview.filters.refinement_limit;
 
-    const open = useMutation({
-      mutationFn: () =>
-        createProjectRefinement(apiUrls, projectId, "All documents", {}),
-      onSuccess: (result) => navigate(result.url),
-      onError: (error) =>
-        toast({
-          variant: "destructive",
-          title: "Could not open documents",
-          description:
-            error instanceof ApiError ? error.messages.join(" ") : "Error.",
-        }),
-    });
+  const open = useMutation({
+    mutationFn: () =>
+      createProjectRefinement(apiUrls, projectId, "All documents", {}),
+    onSuccess: (result) => navigate(result.url),
+    onError: (error) =>
+      toast({
+        variant: "destructive",
+        title: "Could not open documents",
+        description:
+          error instanceof ApiError ? error.messages.join(" ") : "Error.",
+      }),
+  });
 
-    if (!project.is_finish) return null;
-
-    if (existing) {
-      return (
-        <Button asChild variant="outline">
-          <Link to={existing.open_url}>
-            <Files className="size-4" /> See all documents
-          </Link>
-        </Button>
-      );
-    }
-
+  if (existing) {
     return (
-      <Button
-        variant="outline"
-        onClick={() => open.mutate()}
-        disabled={open.isPending || atLimit}
-        title={atLimit ? "Refinement limit reached" : undefined}
-      >
-        {open.isPending ? (
-          <Spinner className="size-4" />
-        ) : (
-          <Files className="size-4" />
-        )}
-        See all documents
+      <Button asChild variant="outline">
+        <Link to={existing.open_url}>
+          <Files className="size-4" /> See all documents
+        </Link>
       </Button>
     );
   }
 
-  function AskTopDocsButton({ projectId }: { projectId: string }) {
-    const ask = useMutation({
-      mutationFn: () => askTopDocuments(apiUrls, projectId),
-      onSuccess: (result) => {
-        toast({ variant: "success", title: "Top documents prepared" });
-        navigate(result.urls.rag.replace(/^\/rag/, "/rag"));
-      },
-      onError: (error) =>
-        toast({
-          variant: "destructive",
-          title: "Could not prepare documents",
-          description:
-            error instanceof ApiError ? error.messages.join(" ") : "Error.",
-        }),
-    });
+  return (
+    <Button
+      variant="outline"
+      onClick={() => open.mutate()}
+      disabled={open.isPending || atLimit}
+      title={atLimit ? "Refinement limit reached" : undefined}
+    >
+      {open.isPending ? <Spinner className="size-4" /> : <Files className="size-4" />}
+      See all documents
+    </Button>
+  );
+}
 
-    if (!project.can_ask_top_docs) return null;
-    return (
-      <Button onClick={() => ask.mutate()} disabled={ask.isPending}>
-        {ask.isPending ? (
-          <Spinner className="size-4" />
-        ) : (
-          <MessagesSquare className="size-4" />
-        )}
-        Ask top documents
-      </Button>
-    );
-  }
+/** Select the project's best-ranked decisions and open the questions page. */
+function AskTopDocsButton({ projectId }: { projectId: string }) {
+  const { api: apiUrls } = useAppContext();
+  const { toast } = useToast();
+  const navigate = useNavigate();
+  const ask = useMutation({
+    mutationFn: () => askTopDocuments(apiUrls, projectId),
+    onSuccess: (result) => {
+      toast({ variant: "success", title: "Top documents prepared" });
+      navigate(result.urls.rag);
+    },
+    onError: (error) =>
+      toast({
+        variant: "destructive",
+        title: "Could not prepare documents",
+        description:
+          error instanceof ApiError ? error.messages.join(" ") : "Error.",
+      }),
+  });
+
+  return (
+    <Button onClick={() => ask.mutate()} disabled={ask.isPending}>
+      {ask.isPending ? (
+        <Spinner className="size-4" />
+      ) : (
+        <MessagesSquare className="size-4" />
+      )}
+      Ask top documents
+    </Button>
+  );
 }
 
 function ProjectSkeleton() {

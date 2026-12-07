@@ -25,6 +25,7 @@ import {
   type ProjectOverview,
 } from "@/api/project-overview";
 import { ApiError } from "@/lib/api-client";
+import { routes } from "@/lib/routes";
 import { formatNumber } from "@/lib/utils";
 
 /** UI copy of the cluster card, in one place for translation. */
@@ -138,7 +139,7 @@ export function ClusterCard({
           <Tooltip>
             <TooltipTrigger asChild>
               <Link
-                to={`/contentdocument/${rep.document_id}/`}
+                to={routes.document(rep.id)}
                 className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground transition-colors hover:bg-accent"
               >
                 <FileText className="size-3.5 shrink-0" />
