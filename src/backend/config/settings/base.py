@@ -478,6 +478,14 @@ CELERY_RESULT_SERIALIZER = "pickle"
 CELERY_ACCEPT_CONTENT = ["pickle"]
 CELERY_WORKER_CONCURRENCY = os.getenv("CELERY_WORKER_CONCURRENCY", "4")
 CELERY_WORKER_POOL_RESTARTS = True
+# Each worker slot reserves one task at a time. Pipeline, RAG and research
+# tasks run for minutes; the default (4 per slot) holds queued tasks on a busy
+# worker while another worker, such as a dedicated research worker, is idle.
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Parallel LLM calls inside one project RAG run (document answers, then
+# faithfulness scores). A worker runs up to CELERY_WORKER_CONCURRENCY tasks,
+# so up to CELERY_WORKER_CONCURRENCY x RAG_MAX_WORKERS calls run at once.
+RAG_MAX_WORKERS = max(1, _env_int("RAG_MAX_WORKERS", 10))
 
 
 # STATIC / MEDIA

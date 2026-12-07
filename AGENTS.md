@@ -484,6 +484,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)                 |
 | `CLUSTERING_MIN_DOCUMENTS`                                                    | Minimum corpus size before clustering runs (default 20)                                     |
 | `NUMBER_THREADS_ALLOWED`                                                      | Parallelism for NLP/clustering                                                              |
+| `RAG_MAX_WORKERS`                                                             | Parallel LLM calls inside one project RAG run (default 10)                                  |
 | `NUMBER_TRIALS` / `NUMBER_OPTUNA_JOBS`                                        | Hyperparameter optimization                                                                 |
 | `NUMBA_CACHE_DIR`                                                             | Writable Numba/PacMAP cache dir                                                             |
 | `SENTRY_DSN`                                                                  | Sentry error tracking (prod only)                                                           |

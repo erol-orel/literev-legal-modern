@@ -89,6 +89,7 @@ DJANGO_SETTINGS_MODULE=config.settings.dev
 | `HACTAR_API_KEY`    | Hactar authentication key                          |
 | `HACTAR_BASE_URL`   | Hactar service base URL                            |
 | `LITEREV_CACHE_DIR` | cache directory for retrieval/generation artifacts |
+| `RAG_MAX_WORKERS` | parallel LLM calls inside one project RAG run (default 10); a worker runs up to `CELERY_WORKER_CONCURRENCY` runs, so up to their product at once |
 
 ### OpenAI Chat Models
 

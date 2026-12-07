@@ -151,6 +151,17 @@ running across all users, on top of the per-user limit. Keep it below the
 worker concurrency. A long project backlog still delays research jobs, which
 stay `pending` until a slot frees up.
 
+Each worker slot reserves one task at a time
+(`CELERY_WORKER_PREFETCH_MULTIPLIER = 1` in `config/settings/base.py`): tasks
+run for minutes, and a larger prefetch holds queued tasks on a busy worker
+while another one is idle. Inside a project RAG run, document answers and
+faithfulness scores are computed by `RAG_MAX_WORKERS` threads (default 10), so
+a worker makes up to `CELERY_WORKER_CONCURRENCY` × `RAG_MAX_WORKERS` LLM calls
+at once; lower it if the provider rate-limits. The worker uses the threads
+pool, so the OpenMP-after-fork crash a prefork worker had with numerical
+libraries cannot occur, and BLAS/OpenMP thread counts are left to their
+defaults because clustering runs in the same worker.
+
 Optional dedicated queue (not enabled by default): to give research its own
 workers, route the task to a `research` queue and run a second worker for it.
 Every queue needs a worker, or its jobs stay `pending` until the stale sweep

@@ -122,7 +122,6 @@ DOCUMENT_CACHE = CacheFile(target_dir=CACHE_DIR / "documents")
 FAITH_CACHE = CacheFile(target_dir=CACHE_DIR / f"faith_{MODULE_NAME}")
 
 EMBEDDING_MODEL = "text-embedding-3-large"
-MAX_WORKERS_RAG = 10
 
 
 def ret_cache(func: Callable[[str], list[str]]) -> Callable[[str], list[str]]:
@@ -195,7 +194,9 @@ def compute_faithfulness_scores(
             to_compute.append((rag_document, cache_key))
 
     if to_compute:
-        with joblib.parallel_backend("threading", n_jobs=MAX_WORKERS_RAG):
+        with joblib.parallel_backend(
+            "threading", n_jobs=settings.RAG_MAX_WORKERS
+        ):
             computed = Parallel()(
                 delayed(_faithfulness_score_for)(query, rag_document)
                 for rag_document, _cache_key in to_compute
@@ -1855,7 +1856,9 @@ class CustomRagAnswersGenerator:
                 chroma_client, self.chambre_name
             )
 
-        with joblib.parallel_backend("threading", n_jobs=MAX_WORKERS_RAG):
+        with joblib.parallel_backend(
+            "threading", n_jobs=settings.RAG_MAX_WORKERS
+        ):
             results = Parallel()(
                 delayed(get_answer_document_worker)(
                     pl, question, embedded_query, collection, self.chambre_name
