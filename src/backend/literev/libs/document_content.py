@@ -3,9 +3,9 @@ from __future__ import annotations
 import re
 
 from collections.abc import Iterable
-from typing import Any, TypedDict, cast
+from typing import Any, TypedDict
 
-from django.utils.safestring import SafeString, mark_safe
+from django.utils.html import escape
 from rapidfuzz import fuzz
 
 from literev.libs.project_workflows import validate_project_access
@@ -63,17 +63,17 @@ class DocumentContentPayload(TypedDict):
 
 
 def split_into_sentences(text: str) -> list[str]:
-    """Split a document into coarse sentences for highlighting.
+    """Split a text into coarse sentences.
 
     Parameters
     ----------
     text : str
-        Raw document text.
+        Raw text.
 
     Returns
     -------
     list[str]
-        Sentence-like text chunks.
+        Sentence-like chunks, line breaks read as spaces.
     """
     normalized_text = text.replace("\n", " ")
     return [
@@ -87,43 +87,68 @@ def highlight_sentences_fuzzy(
     document_text: str,
     highlight_sents: Iterable[str],
     threshold: int = 65,
-) -> SafeString:
-    """Highlight document sentences that fuzzily match target sentences.
+) -> str:
+    """Mark the document sentences that fuzzily match target sentences.
 
     Parameters
     ----------
     document_text : str
-        Source document text.
+        Plain document text.
     highlight_sents : Iterable[str]
-        Sentences that should be highlighted when matched.
+        Sentences to find in the document.
     threshold : int, default=65
-        Minimum fuzzy-match score required to highlight a sentence.
+        Minimum ``token_sort_ratio`` for a document sentence to be marked.
 
     Returns
     -------
-    SafeString
-        HTML-safe text with matching sentences wrapped in a highlight span.
+    str
+        HTML: the escaped text, line breaks kept as they are, each matching
+        sentence in a ``<mark>`` (styled by the frontend's ``legal-prose``).
     """
-    doc_sents = split_into_sentences(document_text)
-    target_sentences = list(highlight_sents)
-    matching_indexes: set[int] = set()
+    targets = [sentence for sentence in highlight_sents if sentence.strip()]
+    # The separators are kept (odd indexes), so the text keeps its layout.
+    parts = re.split(r"(?<=[.!?])(\s+)", document_text)
+    marked: list[str] = []
+    for index, part in enumerate(parts):
+        html: str = escape(part)
+        sentence = " ".join(part.split())
+        if (
+            index % 2 == 0
+            and sentence
+            and any(
+                fuzz.token_sort_ratio(sentence, target) >= threshold
+                for target in targets
+            )
+        ):
+            html = f"<mark>{html}</mark>"
+        marked.append(html)
+    return "".join(marked)
 
-    for index, doc_sentence in enumerate(doc_sents):
-        for highlight_sentence in target_sentences:
-            score = fuzz.token_sort_ratio(doc_sentence, highlight_sentence)
-            if score >= threshold:
-                matching_indexes.add(index)
-                break
 
-    highlighted_sentences = [
-        (
-            f'<span style="background-color: #FFFF77">{sentence}</span>'
-            if index in matching_indexes
-            else sentence
-        )
-        for index, sentence in enumerate(doc_sents)
-    ]
-    return mark_safe(" ".join(highlighted_sentences))
+def cited_sentences(document_rag: ProjectDocumentRAG) -> list[str]:
+    """Return the sentences an answer cited from its decision.
+
+    Parameters
+    ----------
+    document_rag : ProjectDocumentRAG
+        One document's answer.
+
+    Returns
+    -------
+    list[str]
+        The section pipeline's minor-premise sentences (``citation_context``
+        is then a dict of sections), then the sentences of the verbatim
+        ``citation`` the generic pipeline stores.
+    """
+    sentences: list[str] = []
+    citation_context = document_rag.citation_context
+    if isinstance(citation_context, dict):
+        for section in ("Mineure-Faits", "Mineure-Subsommation"):
+            sentences += [
+                str(item) for item in citation_context.get(section, [])
+            ]
+    sentences += split_into_sentences(document_rag.citation or "")
+    return sentences
 
 
 def _build_document_summary(document: Document) -> DocumentSummary:
@@ -182,34 +207,18 @@ def build_highlighted_document_content_payload(
     if not validate_project_access(user, document_rag.project_rag.project_id):
         return None
 
-    citation_context = document_rag.citation_context or {}
-    highlight_sents: list[str] = []
-    if isinstance(citation_context, dict):
-        highlight_sents = list(citation_context.get("Mineure-Faits", []))
-        highlight_sents += list(
-            citation_context.get("Mineure-Subsommation", [])
-        )
-
     raw_document_text = document_rag.document.raw_document_text or ""
     html_text = document_rag.document.document_html_text or ""
-
-    if highlight_sents:
-        highlighted_text = cast(
-            str,
-            highlight_sentences_fuzzy(
-                raw_document_text.replace("\n", "<br>"),
-                highlight_sents,
-            ),
-        )
-    else:
-        highlighted_text = raw_document_text
+    highlighted_text = highlight_sentences_fuzzy(
+        raw_document_text, cited_sentences(document_rag)
+    )
 
     return {
         "document": _build_document_summary(document_rag.document),
         "content": {
             "html_text": html_text,
             "raw_text": raw_document_text,
-            "highlighted_text": highlighted_text.replace("\n", "<br>"),
+            "highlighted_text": highlighted_text,
         },
     }
 
@@ -217,6 +226,7 @@ def build_highlighted_document_content_payload(
 __all__ = [
     "build_document_content_payload",
     "build_highlighted_document_content_payload",
+    "cited_sentences",
     "highlight_sentences_fuzzy",
     "split_into_sentences",
 ]

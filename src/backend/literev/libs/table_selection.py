@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 from typing import Any, TypedDict, cast
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -11,11 +12,10 @@ from django.urls import reverse
 from literev.libs.data_files import get_es_scores
 from literev.libs.project_listing import count_processed_documents
 from literev.libs.project_workflows import validate_project_access
-from literev.libs.select_functions import (
-    download_finalcsv,
-    get_rendered_filters,
-)
+from literev.libs.select_functions import download_finalcsv
 from literev.libs.table_choice import (
+    UNCLASSIFIED_PAPERS_TOPIC,
+    UNCLASSIFIED_TOPIC_LABEL,
     check_all2_maybe_tablechoice,
     check_all2_yes_tablechoice,
     get_iteration,
@@ -44,9 +44,20 @@ STEP_NOT_VALID_TO_ITERATE = {
 }
 
 
+class SelectionFilter(TypedDict, total=False):
+    """One criterion of a refinement, as the selection page shows it."""
+
+    label: str
+    value: str
+    hint: str
+
+
 class TableSelectionFilters(TypedDict):
-    union_sets_html: str
-    excluded_set_html: str
+    """A refinement's criteria: ``groups`` are OR-ed, a group's criteria
+    AND-ed; a decision matching any ``excluded`` criterion is left out."""
+
+    groups: list[list[SelectionFilter]]
+    excluded: list[SelectionFilter]
 
 
 class TableSelectionCounts(TypedDict):
@@ -62,6 +73,19 @@ class TableSelectionSortOption(TypedDict):
 
 
 ProjectFilters = dict[str, dict[str, list[str]]]
+
+# The names the refinement filters are stored under (``ProjectRefinement``
+# ``filters``, matched by ``select_functions.apply_filters``), as shown.
+FILTER_LABELS = {
+    "Topic": "Topic",
+    "Norm": "Norm",
+    "No_decis": "Decision number",
+    "Keyword": "Keyword",
+    "year_range": "Decision year",
+    "descriptors": "Descriptor",
+    "Result": "Result",
+    "chamber": "Chamber",
+}
 
 
 def get_accessible_project(user: User, project_id: int) -> Project | None:
@@ -100,35 +124,51 @@ def normalize_order_by(project: Project, order_by: str | None) -> str:
     return normalized_order_by
 
 
-def build_tableselect_detail_url(
+def build_selection_url(
     project_id: int,
     refinement_id: int,
-    iteration_id: int,
-    page: int,
-    order_by: str,
+    iteration_id: int | None = None,
+    page: int | None = None,
+    sort: str | None = None,
 ) -> str:
-    """Build the canonical tableselect detail URL."""
-    return reverse(
-        "tableselect",
-        kwargs={
-            "project_id": project_id,
-            "refinement_id": refinement_id,
-            "iteration_id": iteration_id,
-            "num": page,
-            "order_by": order_by,
-        },
-    )
+    """Build the URL of a refinement's selection page.
 
+    Parameters
+    ----------
+    project_id : int
+        The project.
+    refinement_id : int
+        The refinement whose decisions the page lists.
+    iteration_id : int | None
+        The iteration to show; the page opens the latest one without it.
+    page : int | None
+        The page of the table, from 1.
+    sort : str | None
+        The sort order (``normalize_order_by``).
 
-def build_tableselect_default_url(project_id: int, refinement_id: int) -> str:
-    """Build the default tableselect URL without iteration information."""
-    return reverse(
-        "tableselect-default",
-        kwargs={
-            "project_id": project_id,
-            "refinement_id": refinement_id,
-        },
+    Returns
+    -------
+    str
+        ``/project/<p>/selection/<r>/``, with ``iteration``, ``page`` and
+        ``sort`` in the query string when given (the frontend's
+        ``routes.selection`` builds the same URL).
+    """
+    path = reverse(
+        "selection-page",
+        kwargs={"project_id": project_id, "refinement_id": refinement_id},
     )
+    query = urlencode(
+        {
+            key: value
+            for key, value in (
+                ("iteration", iteration_id),
+                ("page", page),
+                ("sort", sort),
+            )
+            if value not in (None, "")
+        }
+    )
+    return f"{path}?{query}" if query else path
 
 
 def _parse_refinement_filters(raw_filters: Any) -> ProjectFilters:
@@ -147,22 +187,60 @@ def _parse_refinement_filters(raw_filters: Any) -> ProjectFilters:
     return {}
 
 
-def build_rendered_filters(
+def describe_filter(field: str, value: str) -> SelectionFilter:
+    """Describe one stored refinement criterion for the selection page.
+
+    Parameters
+    ----------
+    field : str
+        The stored filter name (``FILTER_LABELS``).
+    value : str
+        The stored value; a topic is ``"<number>: <keywords>"``.
+
+    Returns
+    -------
+    SelectionFilter
+        ``label`` and ``value`` as shown; a topic shows its number, with its
+        keywords as ``hint``.
+    """
+    if field == "Topic":
+        if value == UNCLASSIFIED_PAPERS_TOPIC:
+            return {"label": "Topic", "value": UNCLASSIFIED_TOPIC_LABEL}
+        number, _, keywords = value.partition(": ")
+        return {"label": "Topic", "value": number, "hint": keywords}
+    return {"label": FILTER_LABELS.get(field, field), "value": value}
+
+
+def describe_refinement_filters(
     refinement: ProjectRefinement,
 ) -> TableSelectionFilters:
-    """Build rendered refinement filter metadata for the tableselect page."""
-    raw_filters = _parse_refinement_filters(refinement.filters)
-    if not raw_filters:
-        return {
-            "union_sets_html": "",
-            "excluded_set_html": "",
-        }
+    """Describe a refinement's criteria for the selection page.
 
-    union_sets_html, excluded_set_html = get_rendered_filters(raw_filters)
-    return {
-        "union_sets_html": union_sets_html,
-        "excluded_set_html": excluded_set_html,
-    }
+    Parameters
+    ----------
+    refinement : ProjectRefinement
+        The refinement; its ``filters`` hold ``filter-union-<n>`` groups and
+        one ``filter-exclude`` group, each mapping a filter name to values.
+
+    Returns
+    -------
+    TableSelectionFilters
+        The union groups and the excluded criteria, empty for a refinement
+        without filters.
+    """
+    groups: list[list[SelectionFilter]] = []
+    excluded: list[SelectionFilter] = []
+    for key, content in _parse_refinement_filters(refinement.filters).items():
+        criteria = [
+            describe_filter(field, str(value))
+            for field, values in content.items()
+            for value in values
+        ]
+        if "union" in key:
+            groups.append(criteria)
+        elif "exclude" in key:
+            excluded.extend(criteria)
+    return {"groups": groups, "excluded": excluded}
 
 
 def build_sort_options(has_es_scores: bool) -> list[TableSelectionSortOption]:
@@ -240,7 +318,7 @@ def build_table_selection_state(
                 TableChoice.objects.filter(user=user, project=project)
             ),
             "current_iteration_id": active_iteration_id,
-            "filters": build_rendered_filters(refinement),
+            "filters": describe_refinement_filters(refinement),
             "iterations": get_iterations_render(
                 refinement.id, active_iteration_id or -1
             ),
@@ -269,17 +347,6 @@ def build_table_selection_state(
                 "sort_options": build_sort_options(False),
                 "total_pages": 1,
             },
-            "urls": {
-                "ask_selected": reverse(
-                    "api-tableselect-ask-selected",
-                    args=[project.id, refinement.id],
-                ),
-                "back_to_filter": reverse("projectpage", args=[project.id]),
-                "default": build_tableselect_default_url(
-                    project.id, refinement.id
-                ),
-                "project_rag": reverse("project-rag-page", args=[project.id]),
-            },
             "warnings": [],
         }
 
@@ -289,7 +356,7 @@ def build_table_selection_state(
         if last_iteration is not None:
             get_iteration(user, project, refinement.id, last_iteration.id)
             active_iteration = last_iteration
-            canonical_url = build_tableselect_detail_url(
+            canonical_url = build_selection_url(
                 project.id,
                 refinement.id,
                 last_iteration.id,
@@ -330,12 +397,12 @@ def build_table_selection_state(
 
     for row in rows:
         row["content_url"] = reverse(
-            "contentdocument",
+            "document-page",
             kwargs={"document_id": cast(int, row["document_pk"])},
         )
 
     if active_iteration is not None and not canonical_url:
-        canonical_url = build_tableselect_detail_url(
+        canonical_url = build_selection_url(
             project.id,
             refinement.id,
             active_iteration.id,
@@ -349,7 +416,7 @@ def build_table_selection_state(
         "current_iteration_id": active_iteration.id
         if active_iteration
         else None,
-        "filters": build_rendered_filters(refinement),
+        "filters": describe_refinement_filters(refinement),
         "iterations": get_iterations_render(
             refinement.id,
             active_iteration.id if active_iteration else -1,
@@ -380,13 +447,6 @@ def build_table_selection_state(
             "sort_by": normalized_order_by,
             "sort_options": build_sort_options(has_es_scores),
             "total_pages": total_pages,
-        },
-        "urls": {
-            "back_to_filter": reverse("projectpage", args=[project.id]),
-            "default": build_tableselect_default_url(
-                project.id, refinement.id
-            ),
-            "project_rag": reverse("project-rag-page", args=[project.id]),
         },
         "warnings": [],
     }
@@ -435,7 +495,7 @@ def activate_table_iteration(
     get_iteration(user, project, refinement_id, iteration_id)
     return {
         "detail": "Iteration loaded.",
-        "url": build_tableselect_detail_url(
+        "url": build_selection_url(
             project.id,
             refinement_id,
             iteration_id,
@@ -465,7 +525,7 @@ def delete_table_iteration(
     get_iteration(user, project, refinement_id, parent_id)
     return {
         "detail": "Iteration removed.",
-        "url": build_tableselect_detail_url(
+        "url": build_selection_url(
             project.id,
             refinement_id,
             parent_id,
@@ -510,7 +570,7 @@ def iterate_table_selection(
 
     return {
         "detail": "A new iteration is being prepared.",
-        "url": build_tableselect_default_url(project.id, refinement_id),
+        "url": build_selection_url(project.id, refinement_id),
     }
 
 
@@ -523,7 +583,7 @@ def reset_table_selection_state(
     reset_table_choice(user, project, refinement_id)
     return {
         "detail": "Iterations reset.",
-        "url": build_tableselect_default_url(project.id, refinement_id),
+        "url": build_selection_url(project.id, refinement_id),
     }
 
 
@@ -577,7 +637,7 @@ def ask_selected_documents(
     deselected_documents: list[int],
     maybe_documents: list[int],
 ) -> dict[str, str]:
-    """Persist the current selection and return the RAG page URL."""
+    """Persist the current selection and return the ask page URL."""
     update_table_selection(
         user=user,
         project=project,
@@ -588,5 +648,5 @@ def ask_selected_documents(
     )
     return {
         "detail": "Selection saved.",
-        "url": reverse("project-rag-page", args=[project.id]),
+        "url": reverse("ask-page", args=[project.id]),
     }

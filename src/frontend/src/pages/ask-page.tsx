@@ -28,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useToast } from "@/hooks/use-toast";
 import {
   activeRagId,
@@ -40,9 +41,14 @@ import {
   type RagHistoryEntry,
 } from "@/api/rag";
 import { ApiError } from "@/lib/api-client";
+import { routes } from "@/lib/routes";
 import { cn, formatDate } from "@/lib/utils";
 
-export function RagPage() {
+/**
+ * Questions over a project's selected decisions: the composer, the run's
+ * progress, its summary and per-decision answers, and the earlier questions.
+ */
+export function AskPage() {
   const { projectId = "", ragId } = useParams();
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
@@ -59,6 +65,9 @@ export function RagPage() {
     queryKey: ["rag-context", projectId, ragId ?? null],
     queryFn: () => fetchRagContext(apiUrls, projectId, ragId),
   });
+  useDocumentTitle(
+    context.data ? `Ask · ${context.data.project.name}` : "Ask the corpus",
+  );
 
   // Seed the question box from the project's natural-language query, once
   // per query (a refetch must not overwrite what the user is typing).
@@ -97,12 +106,12 @@ export function RagPage() {
   const ask = useMutation({
     mutationFn: (documentsIds: number[]) =>
       createRagEntry(apiUrls, projectId, {
-        query: query.trim().toLowerCase(),
+        query: query.trim(),
         documents_ids: documentsIds,
       }),
     onSuccess: (rag) => {
       setComposerOpen(false);
-      navigate(`/rag/${projectId}/${rag.id}/`);
+      navigate(routes.ask(projectId, rag.id));
     },
     onError: (error) => {
       const activeId = activeRagId(error);
@@ -116,7 +125,7 @@ export function RagPage() {
         title: "A question is already being answered",
         description: "Its answers will appear here when it finishes.",
       });
-      navigate(`/rag/${projectId}/${activeId}/`);
+      navigate(routes.ask(projectId, activeId));
     },
   });
 
@@ -126,12 +135,12 @@ export function RagPage() {
       toast({ variant: "success", title: "Question removed" });
       setPendingDelete(null);
       queryClient.invalidateQueries({ queryKey: ["rag-context", projectId] });
-      if (String(id) === ragId) navigate(`/rag/${projectId}/`);
+      if (String(id) === ragId) navigate(routes.ask(projectId));
     },
     onError: notifyError,
   });
 
-  if (context.isLoading) return <RagSkeleton />;
+  if (context.isLoading) return <AskSkeleton />;
 
   if (context.isError || !context.data) {
     return (
@@ -166,7 +175,7 @@ export function RagPage() {
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit();
         }}
-        placeholder="e.g. Le bailleur peut-il résilier le bail de manière anticipée ?"
+        placeholder="e.g. Can the landlord terminate the lease early?"
         autoFocus={viewingResult}
       />
       <div className="flex items-center justify-between gap-3">
@@ -192,7 +201,7 @@ export function RagPage() {
       <PageHeader
         breadcrumb={
           <Button asChild variant="ghost" size="sm" className="-ml-2 h-7">
-            <Link to={`/project/${projectId}/`}>
+            <Link to={routes.project(projectId)}>
               <ArrowLeft className="size-4" /> Back to project
             </Link>
           </Button>
@@ -255,6 +264,7 @@ export function RagPage() {
                     {completed && data.current && (
                       <FollowUpSuggestions
                         current={data.current}
+                        answers={answers.data ?? []}
                         onPick={(question) => {
                           setQuery(question);
                           setComposerOpen(true);
@@ -426,7 +436,7 @@ function HistoryList({
                   )}
                 >
                   <Link
-                    to={`/rag/${projectId}/${entry.id}/`}
+                    to={routes.ask(projectId, entry.id)}
                     className="min-w-0 flex-1"
                   >
                     <p className="truncate text-sm font-medium text-foreground">
@@ -454,7 +464,7 @@ function HistoryList({
   );
 }
 
-function RagSkeleton() {
+function AskSkeleton() {
   return (
     <>
       <Skeleton className="mb-6 h-9 w-64" />

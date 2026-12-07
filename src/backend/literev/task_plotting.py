@@ -33,7 +33,10 @@ from literev.models import (
 logger = logging.getLogger(__name__)
 
 UNCLASSIFIED_PAPERS_COLOR = "#9494b8"
+# The stored topic of the HDBSCAN noise cluster (``task_clustering``); filters
+# match on it, so only what the pages and the map show changes.
 UNCLASSIFIED_PAPERS_TOPIC = "unclassified papers"
+UNCLASSIFIED_TOPIC_LABEL = "Unclassified decisions"
 
 
 def get_color_map(topics: list[str]) -> Tuple[Sequence[str], list[str]]:
@@ -232,7 +235,11 @@ def plot_clusters(
         config["topic"].append(point.cluster.topic)
         topic_10 = ", ".join(point.cluster.topic.split(", ")[:10])
         # The LLM label, or the keywords for a cluster without one.
-        config["topic_label"].append(point.cluster.label or topic_10)
+        config["topic_label"].append(
+            UNCLASSIFIED_TOPIC_LABEL
+            if point.cluster.topic == UNCLASSIFIED_PAPERS_TOPIC
+            else point.cluster.label or topic_10
+        )
         config["topic_10"].append(topic_10)
         config["standards"].append(point.document.standards)
         config["result"].append(point.document.result)

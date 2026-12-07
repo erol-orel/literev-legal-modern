@@ -36,6 +36,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import {
   convertToBooleanQuery,
   createSearchProject,
@@ -89,7 +90,9 @@ interface FormState {
   selectedIndices: string[];
 }
 
+/** A new corpus project: Boolean query, sources and dates, then launch. */
 export function SearchPage() {
+  useDocumentTitle("New project");
   const { api: apiUrls, search } = useAppContext();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -176,7 +179,7 @@ export function SearchPage() {
         title: "Project created",
         description: `“${data.name}” is now running.`,
       });
-      navigate("/running/");
+      navigate(data.urls.running);
     },
     onError: notifyError,
   });
@@ -199,7 +202,7 @@ export function SearchPage() {
   return (
     <>
       <PageHeader
-        title="New search"
+        title="New project"
         description="Query Swiss court decisions, then cluster and interrogate the results."
       />
 

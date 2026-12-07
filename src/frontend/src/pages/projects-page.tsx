@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useToast } from "@/hooks/use-toast";
 import {
   deleteAllFinishedProjects,
@@ -30,7 +31,9 @@ import {
 import { ApiError } from "@/lib/api-client";
 import { formatDate, formatNumber } from "@/lib/utils";
 
-export function HistoryPage() {
+/** The finished projects: search, reopen, delete. */
+export function ProjectsPage() {
+  useDocumentTitle("Projects");
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -84,7 +87,7 @@ export function HistoryPage() {
   return (
     <>
       <PageHeader
-        title="Project history"
+        title="Projects"
         description="Revisit completed analyses. Search by name or query and reopen any project."
         actions={
           projects.length > 0 ? (
@@ -157,10 +160,6 @@ export function HistoryPage() {
                   <p className="text-xs text-muted-foreground">
                     {formatNumber(project.total_documents)} documents ·{" "}
                     {formatDate(project.creation_date)}
-                    {Number.isFinite(project.best_dbcv) &&
-                      project.best_dbcv !== 0 && (
-                        <> · Best DBCV {project.best_dbcv.toFixed(3)}</>
-                      )}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
