@@ -33,7 +33,6 @@ beforeEach(() => {
   __setAppContextForTests({
     user: { isAuthenticated: true, email: "avocate@example.ch" },
     search: {
-      clusteringMinDocuments: 20,
       sources: [
         {
           value: "bundesgericht",

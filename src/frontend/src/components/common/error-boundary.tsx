@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<
         className="mx-auto my-10 max-w-lg rounded-lg border border-destructive/40 bg-card p-6 text-center shadow-xs"
       >
         <AlertTriangle
-          className="mx-auto mb-3 size-8 text-destructive"
+          className="mx-auto mb-3 size-8 text-destructive-text"
           aria-hidden
         />
         <h2 className="text-lg font-semibold text-foreground">

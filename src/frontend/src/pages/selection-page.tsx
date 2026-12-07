@@ -701,7 +701,7 @@ function IterationTrail({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                className="size-7 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                 onClick={() => onDelete(iteration.id)}
                 disabled={busy}
                 aria-label={`Delete ${iteration.name}`}

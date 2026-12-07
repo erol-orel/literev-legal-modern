@@ -18,17 +18,14 @@ export function LogoMark({ className }: { className?: string }) {
 }
 
 /**
- * LiteRev Legal wordmark. It follows the theme; `onDark` keeps it light on a
- * dark surface whatever the theme, and `compact` shows the mark only (the
- * name stays available to assistive technology).
+ * LiteRev Legal wordmark, following the theme. `compact` shows the mark only
+ * (the name stays available to assistive technology).
  */
 export function Logo({
   className,
-  onDark = false,
   compact = false,
 }: {
   className?: string;
-  onDark?: boolean;
   compact?: boolean;
 }) {
   return (
@@ -38,20 +35,10 @@ export function Logo({
         <span className="sr-only">LiteRev Legal</span>
       ) : (
         <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-          <span
-            className={cn(
-              "text-[1.05rem] font-semibold tracking-tight",
-              onDark ? "text-white" : "text-foreground",
-            )}
-          >
+          <span className="text-[1.05rem] font-semibold tracking-tight text-foreground">
             LiteRev
           </span>{" "}
-          <span
-            className={cn(
-              "text-[0.68rem] font-semibold uppercase tracking-[0.16em]",
-              onDark ? "text-white/70" : "text-muted-foreground",
-            )}
-          >
+          <span className="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Legal
           </span>
         </span>

@@ -237,7 +237,7 @@ class PublicReactPageRouteTests(SimpleTestCase):
         with override_settings(
             FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
         ):
-            response = self.client.get(reverse("team"))
+            response = self.client.get(reverse("home"))
 
         html = response.content.decode()
         head = html.split("</head>")[0]

@@ -86,7 +86,7 @@ export function RefinementList({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="size-8 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                     onClick={() => setPending(refinement)}
                     aria-label={`Delete ${refinement.name}`}
                   >

@@ -70,7 +70,7 @@ function renderComposer(
 beforeEach(() => {
   __setAppContextForTests({
     user: { isAuthenticated: true, email: "avocate@example.ch" },
-    search: { clusteringMinDocuments: 20, sources: SOURCES },
+    search: { sources: SOURCES },
   });
 });
 
@@ -173,7 +173,6 @@ describe("QuestionComposer", () => {
   it("never selects or sends courts that are not imported", async () => {
     __setAppContextForTests({
       search: {
-        clusteringMinDocuments: 20,
         sources: SOURCES.map((source) =>
           source.value === "chambre_penale"
             ? { ...source, available: false }

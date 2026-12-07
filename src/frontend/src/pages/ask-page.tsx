@@ -389,7 +389,7 @@ function FailedState({ onRetry }: { onRetry: () => void }) {
             <p className="text-sm font-medium text-foreground">
               This run failed
             </p>
-            <p className="text-xs text-destructive">
+            <p className="text-xs text-destructive-text">
               No answers were generated. Try asking again.
             </p>
           </div>
@@ -450,7 +450,7 @@ function HistoryList({
                     type="button"
                     onClick={() => onDelete(entry)}
                     aria-label={`Remove ${entry.query}`}
-                    className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                    className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive-text group-hover:opacity-100"
                   >
                     <Trash2 className="size-3.5" />
                   </button>

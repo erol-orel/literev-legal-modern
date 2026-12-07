@@ -93,7 +93,7 @@ export function ProjectsPage() {
           projects.length > 0 ? (
             <Button
               variant="outline"
-              className="text-destructive hover:bg-destructive/10"
+              className="text-destructive-text hover:bg-destructive/10"
               onClick={() => setDeleteAllOpen(true)}
             >
               <Trash2 className="size-4" /> Delete all
@@ -174,7 +174,7 @@ export function ProjectsPage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className="text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                       onClick={() => setPendingDelete(project)}
                       aria-label={`Delete ${project.name}`}
                     >

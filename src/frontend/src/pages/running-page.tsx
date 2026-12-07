@@ -151,7 +151,7 @@ export function RunningPage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className="text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                       onClick={() => setPendingDelete(project)}
                       aria-label={`Delete ${project.name}`}
                     >
