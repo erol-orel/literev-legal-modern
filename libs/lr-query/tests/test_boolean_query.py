@@ -83,6 +83,7 @@ def test_openai_call_asks_for_json(litellm: MagicMock) -> None:
         ],
         max_completion_tokens=10240,
         reasoning_effort="low",
+        allowed_openai_params=["max_completion_tokens", "reasoning_effort"],
         response_format={"type": "json_object"},
         api_key="sk-test",
     )

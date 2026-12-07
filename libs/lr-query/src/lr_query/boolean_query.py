@@ -58,8 +58,10 @@ def convert_nl_to_boolean(
     request_options
         The options of the request that depend on the model (output cap,
         ``temperature``, ``reasoning_effort``), chosen by the caller for
-        ``model_name``; added to the litellm call as given. The reply
-        needs about 2,000 tokens.
+        ``model_name``; added to the litellm call as given, and named in
+        ``allowed_openai_params`` so that a litellm release older than the
+        model sends them instead of refusing them. The reply needs about
+        2,000 tokens.
 
     Returns
     -------
@@ -82,6 +84,11 @@ def convert_nl_to_boolean(
         ],
         **(request_options or {}),
     }
+    if request_options:
+        # litellm checks each option against its own model table, which
+        # lags new models (litellm 1.97 refuses reasoning_effort for
+        # gpt-6.x); the caller already chose these options for the model.
+        kwargs["allowed_openai_params"] = sorted(request_options)
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
     if base_url:

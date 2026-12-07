@@ -718,3 +718,4 @@ def test_boolean_query_body_sent_through_litellm(
         expected
     )
     assert not unexpected & set(body)
+    assert "allowed_openai_params" not in body
