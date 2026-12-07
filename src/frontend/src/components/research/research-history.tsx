@@ -1,11 +1,14 @@
 import {
+  ChevronRight,
   CornerDownRight,
   History,
+  MessageSquareText,
   RotateCcw,
   Search,
+  SearchX,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link } from "react-router";
 
 import {
@@ -17,12 +20,14 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { useDebounced } from "@/hooks/use-debounced";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/errors";
+import { routes } from "@/lib/routes";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -31,16 +36,6 @@ const FILTER_FROM = 5;
 
 /** Typing pauses this long before the server is asked to filter. */
 const FILTER_DEBOUNCE_MS = 300;
-
-/** `value`, once it has stopped changing for `delayMs`. */
-function useDebounced<T>(value: T, delayMs: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(value), delayMs);
-    return () => window.clearTimeout(timer);
-  }, [value, delayMs]);
-  return settled;
-}
 
 /** Re-render every minute so relative dates ("5 minutes ago") stay true. */
 function useNow(intervalMs = 60_000): number {
@@ -63,20 +58,20 @@ function HistoryRow({
 }) {
   const title = entry.title || entry.question;
   return (
-    <li className="group relative flex items-start gap-3 rounded-lg border p-3 transition-colors hover:border-primary/40 hover:bg-accent/40">
+    <li className="group relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-accent/50 focus-within:bg-accent/50 sm:px-5">
       <div className="min-w-0 flex-1">
         <Link
-          to={`/research/${entry.id}/`}
+          to={routes.researchDetail(entry.id)}
           className="block rounded font-medium text-foreground after:absolute after:inset-0 after:content-[''] focus-visible:outline-hidden"
         >
-          <span className="line-clamp-2 text-sm">{title}</span>
+          <span className="line-clamp-2 text-sm leading-snug">{title}</span>
         </Link>
         {entry.title && entry.title !== entry.question && (
           <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
             {entry.question}
           </p>
         )}
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
           <ResearchStatusBadge status={entry.status} />
           <time
             dateTime={entry.created_at}
@@ -96,15 +91,21 @@ function HistoryRow({
           )}
         </div>
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => onDelete(entry)}
-        aria-label={`Delete “${title}”`}
-        className="relative z-10 size-8 shrink-0 text-muted-foreground opacity-70 hover:text-destructive hover:opacity-100 focus-visible:opacity-100"
-      >
-        <Trash2 className="size-4" />
-      </Button>
+      <div className="flex shrink-0 items-center gap-0.5 self-center">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => onDelete(entry)}
+          aria-label={`Delete “${title}”`}
+          className="relative z-10 size-8 text-muted-foreground opacity-60 hover:bg-destructive/10 hover:text-destructive-text hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <Trash2 className="size-4" />
+        </Button>
+        <ChevronRight
+          className="size-4 text-muted-foreground/60 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-foreground"
+          aria-hidden
+        />
+      </div>
     </li>
   );
 }
@@ -129,6 +130,7 @@ function uniqueEntries(
  */
 export function ResearchHistory() {
   const now = useNow();
+  const headingId = useId();
   const [filter, setFilter] = useState("");
   const query = useDebounced(filter.trim(), FILTER_DEBOUNCE_MS);
   const list = useResearchList(query);
@@ -145,12 +147,20 @@ export function ResearchHistory() {
   const remaining = Math.max(total - entries.length, 0);
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
+    <section aria-labelledby={headingId} className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <h2
+          id={headingId}
+          className="flex items-center gap-2 text-sm font-semibold text-foreground"
+        >
           <History className="size-4 text-muted-foreground" aria-hidden />
           Recent research
-        </CardTitle>
+          {total > 0 && (
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+              {total}
+            </span>
+          )}
+        </h2>
         {(filter !== "" || query !== "" || total > FILTER_FROM) && (
           <div className="relative w-full sm:w-64">
             <Search
@@ -163,85 +173,92 @@ export function ResearchHistory() {
               onChange={(event) => setFilter(event.target.value)}
               placeholder="Filter by question or title"
               aria-label="Filter research history"
-              className="pl-8"
+              className="h-9 pl-8"
             />
           </div>
         )}
-      </CardHeader>
-      <CardContent>
-        {list.isLoading ? (
-          <ul className="space-y-2" aria-label="Loading research history">
-            {[0, 1, 2].map((row) => (
-              <li key={row} className="space-y-2 rounded-lg border p-3">
-                <Skeleton className="h-4 w-3/4" />
-                <Skeleton className="h-3 w-1/3" />
-              </li>
+      </div>
+
+      {list.isLoading ? (
+        <ul
+          className="divide-y overflow-hidden rounded-2xl border bg-card shadow-soft"
+          aria-label="Loading research history"
+        >
+          {[0, 1, 2].map((row) => (
+            <li key={row} className="space-y-2.5 px-4 py-4 sm:px-5">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-3 w-1/3" />
+            </li>
+          ))}
+        </ul>
+      ) : list.isError && !list.data ? (
+        <Alert variant="destructive">
+          <AlertTitle>History unavailable</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {errorMessage(
+                list.error,
+                "Your previous research could not be loaded.",
+              )}
+            </span>
+            <Button variant="outline" size="sm" onClick={() => list.refetch()}>
+              <RotateCcw className="size-3.5" /> Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : entries.length === 0 && query ? (
+        <EmptyState
+          icon={SearchX}
+          title={`No research matches “${query}”.`}
+          description="Try another word from the question or its title."
+          className="py-10"
+        />
+      ) : entries.length === 0 ? (
+        <EmptyState
+          icon={MessageSquareText}
+          title="No research yet"
+          description="Your research will be listed here. Ask your first question above."
+          className="py-10"
+        />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border bg-card shadow-soft">
+          <ul
+            className={cn(
+              "divide-y transition-opacity",
+              filtering && "opacity-60",
+            )}
+            aria-busy={filtering || undefined}
+          >
+            {entries.map((entry) => (
+              <HistoryRow
+                key={entry.id}
+                entry={entry}
+                now={now}
+                onDelete={setPendingDelete}
+              />
             ))}
           </ul>
-        ) : list.isError && !list.data ? (
-          <Alert variant="destructive">
-            <AlertTitle>History unavailable</AlertTitle>
-            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                {errorMessage(
-                  list.error,
-                  "Your previous research could not be loaded.",
-                )}
-              </span>
+          {list.hasNextPage && (
+            <div className="space-y-1 border-t px-4 py-2.5 text-center">
+              {list.isFetchNextPageError && (
+                <p className="text-xs text-destructive-text" role="alert">
+                  Older research could not be loaded.
+                </p>
+              )}
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                onClick={() => list.refetch()}
+                disabled={list.isFetchingNextPage}
+                onClick={() => void list.fetchNextPage()}
               >
-                <RotateCcw className="size-3.5" /> Retry
+                {list.isFetchingNextPage && <Spinner className="size-3.5" />}
+                {list.isFetchNextPageError ? "Try again" : "Show more"}
+                {remaining > 0 ? ` (${remaining} older)` : ""}
               </Button>
-            </AlertDescription>
-          </Alert>
-        ) : entries.length === 0 && query ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No research matches “{query}”.
-          </p>
-        ) : entries.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            Your research will be listed here. Ask your first question above.
-          </p>
-        ) : (
-          <>
-            <ul
-              className={cn("space-y-2", filtering && "opacity-60")}
-              aria-busy={filtering || undefined}
-            >
-              {entries.map((entry) => (
-                <HistoryRow
-                  key={entry.id}
-                  entry={entry}
-                  now={now}
-                  onDelete={setPendingDelete}
-                />
-              ))}
-            </ul>
-            {list.hasNextPage && (
-              <div className="mt-3 space-y-1 text-center">
-                {list.isFetchNextPageError && (
-                  <p className="text-xs text-destructive" role="alert">
-                    Older research could not be loaded.
-                  </p>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={list.isFetchingNextPage}
-                  onClick={() => void list.fetchNextPage()}
-                >
-                  {list.isFetchingNextPage && <Spinner className="size-3.5" />}
-                  {list.isFetchNextPageError ? "Try again" : "Show more"}
-                  {remaining > 0 ? ` (${remaining} older)` : ""}
-                </Button>
-              </div>
-            )}
-          </>
-        )}
-      </CardContent>
+            </div>
+          )}
+        </div>
+      )}
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -273,6 +290,6 @@ export function ResearchHistory() {
           });
         }}
       />
-    </Card>
+    </section>
   );
 }
