@@ -1,5 +1,5 @@
 backend: bash
-env-file: .env
+env-files: .env
 groups:
   clean:
     tasks:
@@ -35,7 +35,7 @@ groups:
 
       coverage-report:
         help: Generate coverage report
-        env-file: ./.env
+        env-files: ./.env
         env:
           POSTGRES_HOST: localhost
           REDIS_HOST: localhost
@@ -58,7 +58,7 @@ groups:
             help: Coverage append flag
             type: bool
             action: store_true
-        env-file: ./.env
+        env-files: ./.env
         env:
           POSTGRES_HOST: localhost
           REDIS_HOST: localhost
@@ -83,7 +83,7 @@ groups:
             help: Specify the lib directory/distribution name (kebab-case)
             type: string
             required: true
-        env-file: ./.env
+        env-files: ./.env
         env:
           POSTGRES_HOST: localhost
           REDIS_HOST: localhost
@@ -102,7 +102,7 @@ groups:
 
       libs-all:
         help: Run all extracted lib suites
-        env-file: ./.env
+        env-files: ./.env
         env:
           POSTGRES_HOST: localhost
           REDIS_HOST: localhost
@@ -121,7 +121,7 @@ groups:
 
       app:
         help: Run Django app tests
-        env-file: ./.env
+        env-files: ./.env
         env:
           POSTGRES_HOST: localhost
           REDIS_HOST: localhost
@@ -237,7 +237,7 @@ groups:
 
       migrate:
         help: Migrate regarding to the current migration files
-        env-file: .env
+        env-files: .env
         run: |
           sugar compose-ext start \
             --services literev-postgres -- -d
@@ -255,7 +255,7 @@ groups:
 
       runserver:
         help: Run the django application directly in the host
-        env-file: .env
+        env-files: .env
         env:
           POSTGRES_HOST: localhost
           REDIS_HOST: localhost
@@ -267,7 +267,7 @@ groups:
 
       fill-order-clusters:
         help: Fill order cluster in Cluster object DB
-        env-file: .env
+        env-files: .env
         run: |
           sugar compose-ext start \
             --services literev-postgres -- -d
@@ -287,7 +287,7 @@ groups:
         help: |
           Count tokens for the specified project ID.
           e.g. makim django.count-tokens --project-id 1
-        env-file: .env
+        env-files: .env
         args:
           project-id:
             help: |
@@ -323,7 +323,7 @@ groups:
           answer parity against the Chroma path, then set
           HYBRID_RETRIEVAL_ENABLED=true in .env and redeploy.
           e.g. makim django.embed-sections --source chambre_civile --recreate true
-        env-file: .env
+        env-files: .env
         args:
           source:
             help: Comma-separated source key(s); empty = all section sources.
@@ -367,7 +367,7 @@ groups:
           whole catalogue into a new index and swaps the alias at the end.
           See docs/statutes.md.
           e.g. makim django.import-fedlex --acts CPP,CEDH --languages fr
-        env-file: .env
+        env-files: .env
         args:
           acts:
             help: Comma-separated abbreviations or SR numbers; empty = whole catalogue.
@@ -413,7 +413,7 @@ groups:
           mapping, alias swap only when every chamber loaded completely.
           See docs/services/elasticsearch.md.
           e.g. makim django.import-geneva-export --export /data/decis_internet.json --dry-run
-        env-file: .env
+        env-files: .env
         args:
           export:
             help: Path of the JSON-lines export (as seen by the command).
@@ -459,7 +459,7 @@ groups:
           --migrate-concrete-index. Pause imports into the rebuilt sources.
           See docs/services/elasticsearch.md.
           e.g. makim django.reindex-case-law --all --dry-run
-        env-file: .env
+        env-files: .env
         args:
           source:
             help: Comma-separated source keys (empty with --all).
@@ -505,7 +505,7 @@ groups:
           --days; fails when one expired or an act is missing, so it can run
           from cron to decide when to re-run django.import-fedlex.
           e.g. makim django.fedlex-status --days 60
-        env-file: .env
+        env-files: .env
         args:
           days:
             help: Warn about versions ending within this many days.
@@ -530,7 +530,7 @@ groups:
           Delete research older than RESEARCH_RETENTION_DAYS and research
           access-log entries older than RESEARCH_ACCESS_LOG_RETENTION_DAYS.
           Safe to run daily from cron. e.g. makim django.purge-research --dry-run
-        env-file: .env
+        env-files: .env
         args:
           dry-run:
             help: Only count what would be deleted.
@@ -548,7 +548,7 @@ groups:
 
       fetch-documents:
         help: Run the optimization of the documents
-        env-file: .env
+        env-files: .env
         run: |
           sugar compose-ext start \
             --services literev-postgres -- -d
@@ -566,14 +566,14 @@ groups:
 
       notebook:
         help: Run the django environment in a jupyter notebook
-        env-file: .env
+        env-files: .env
         run: |
           export POSTGRES_HOST=localhost
           python src/backend/manage.py shell_plus --lab
 
       shell:
         help: Run the Django console interpreter inside the container.
-        env-file: .env
+        env-files: .env
         env:
           POSTGRES_HOST: localhost
           REDIS_HOST: localhost
@@ -583,7 +583,7 @@ groups:
 
       cache-embeddings:
         help: Caches all the embeddings of the legal documents from the three chambers
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: |
@@ -664,7 +664,7 @@ groups:
 
       extract-chunks:
         help: Extract chunks from documents
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: |
@@ -697,7 +697,7 @@ groups:
 
       run-embeddings:
         help: Embedd json document into chromadb.
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: |
@@ -728,7 +728,7 @@ groups:
 
       prepare-input:
         help: Get documents raw content given the index_name.
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: |
@@ -759,7 +759,7 @@ groups:
 
       get-record-keys:
         help: get record keys and insert it into chromadb.
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: |
@@ -784,7 +784,7 @@ groups:
 
       get-count-chambers:
         help: count the document in chambers given index name
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: |
@@ -811,7 +811,7 @@ groups:
 
       classify-documents:
         help: Extract chunks from documents
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: |
@@ -850,7 +850,7 @@ groups:
 
       prepare-structured-documents:
         help: Prepare documents for embeddings.
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: |
@@ -895,7 +895,7 @@ groups:
                makim federal.import --all
           Wraps scripts/import_entscheidsuche.sh; the court list is in
           docs/federal-court-integration.md.
-        env-file: .env
+        env-files: .env
         args:
           source:
             help: Source key(s), comma-separated (e.g. bundesgericht,atf,vd_tc).
@@ -982,7 +982,7 @@ groups:
           classify -> prepare-structured -> run-embeddings). The source must
           already be imported (see federal.import).
           e.g. makim federal.embed --index bundesgericht
-        env-file: .env
+        env-files: .env
         args:
           index:
             help: ES index / source key to embed (must already be imported).
@@ -1040,7 +1040,7 @@ groups:
           fetches documents not indexed yet. See docs/echr-integration.md.
           e.g. makim echr.import --article 5 --limit 20
           e.g. makim echr.import --since 2026-01-01 --skip-existing true
-        env-file: .env
+        env-files: .env
         args:
           respondent:
             help: Respondent state(s), ISO alpha-3 codes separated by commas.
@@ -1123,7 +1123,7 @@ groups:
 
       host-setup:
         help: Prepare the host for running the containers
-        env-file: .env
+        env-files: .env
         run: |
           mkdir -p ${CONTAINER_VOLUME_DATA_DIR}
           sudo chown -R ${HOST_UID}:${HOST_GID} ${CONTAINER_VOLUME_DATA_DIR}
@@ -1140,7 +1140,7 @@ groups:
       redis-setup:
         help: |
           Generate Redis password/config; optionally update iptables
-        env-file: ./.env
+        env-files: ./.env
         args:
           set-iptables:
             help: |
@@ -1238,7 +1238,7 @@ groups:
     tasks:
       proxydomain:
         help: Create SSL proxy configuration with CertBot for a domain
-        env-file: .env
+        env-files: .env
         run: |
           python ./containers/nginx/scripts/generate_proxy_ui.py
       generate-certificate:
@@ -1256,7 +1256,7 @@ groups:
     tasks:
       index-json:
         help: Load normalized sample data to Elasticsearch
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: Specify the index name
@@ -1305,7 +1305,7 @@ groups:
 
       process-documents:
         help: Load processed documents into the database
-        env-file: .env
+        env-files: .env
         args:
           index-name:
             help: Specify the index name
@@ -1360,7 +1360,7 @@ groups:
     tasks:
       essential-containers:
         help: Deploy all containers to production server
-        env-file: .env
+        env-files: .env
         env:
           ENV: prod
         backend: bash
@@ -1370,7 +1370,7 @@ groups:
 
       jupyter-notebook:
         help: Deploy jupyter notebook container to production server
-        env-file: .env
+        env-files: .env
         env:
           ENV: dev
         backend: bash
