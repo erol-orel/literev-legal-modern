@@ -28,6 +28,10 @@ The build reproduces the layout the Django template tag
 - `build/asset-manifest.json`, written by a small Vite plugin (see
   `vite.config.ts`), maps `main.js` / `main.css` to `/static/...` paths.
 - `collectstatic` flattens `build/static/*` into Django's static root.
+- `public/static/` (the favicon) is copied to `build/static/` as is, so it is
+  served at `/static/` by Django and by `npm run dev`. The fonts (Inter and Lora,
+  `@fontsource-variable/*`) are imported at the top of `src/index.css` and
+  bundled under `build/static/media/`; no font is fetched from a CDN.
 
 Django injects the bootstrap context into `#context-data` and the CSRF token
 into `<meta name="csrf-token">`; `src/lib/context.ts` and `src/lib/api-client.ts`

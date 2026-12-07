@@ -1,5 +1,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Self-hosted fonts (no request leaves for a font CDN): the families are
+   "Inter Variable" and "Lora Variable" (roman and italic). */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/lora";
+@import "@fontsource-variable/lora/wght-italic.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

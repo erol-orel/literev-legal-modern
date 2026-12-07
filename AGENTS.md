@@ -42,6 +42,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Web framework    | Django ≥5.0.3 + Django REST Framework; WhiteNoise serves `/static`                                                               |
 | Frontend         | Vite 8 + React 19 + TypeScript 6 (strict), React Router 7, Tailwind CSS 4, Radix UI (`radix-ui`), TanStack Query 5; Node ≥22.22  |
+| Fonts            | Inter and Lora, self-hosted (`@fontsource-variable/inter`, `@fontsource-variable/lora`)                                          |
 | Language         | Python 3.11 (strict — do not target 3.10 or 3.12)                                                                                |
 | Async tasks      | Celery ≥5.3.6 + Redis (broker + result backend)                                                                                  |
 | Primary DB       | PostgreSQL (psycopg2-binary)                                                                                                     |
