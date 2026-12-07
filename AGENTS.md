@@ -63,7 +63,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Visualization    | matplotlib ≥3.9, bokeh ≥3.4 (cluster map)                                                                                        |
 | Authentication   | django-allauth with MFA (TOTP + recovery codes; qrcode, fido2), session login only                                               |
 | Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                 |
-| Task automation  | makim 1.20.0 (replaces Make); sugar for Docker Compose profiles                                                                  |
+| Task automation  | makim 1.29.0 (replaces Make); sugar for Docker Compose profiles                                                                  |
 | Linter/formatter | ruff (Python), ESLint with zero warnings + prettier (frontend)                                                                   |
 | Type checker     | mypy + django-stubs; `tsc` for the frontend                                                                                      |
 | Security scan    | bandit, gitleaks                                                                                                                 |
@@ -319,8 +319,11 @@ All models live in
   route-specific navigation behavior in React components/hooks instead of inline
   template JS
 - All endpoints require `IsAuthenticated`
-- Custom permissions: `is_owner`, `is_in_shared_projects` — see
-  [src/backend/literev/api/permissions.py](src/backend/literev/api/permissions.py)
+- Custom permissions: `IsProjectRAGOwner`, `IsProjectRAGDocumentOwner` — see
+  [src/backend/literev/api/permissions.py](src/backend/literev/api/permissions.py).
+  A project is shared with every user only when it is a corpus project (the
+  `PROCESS_ALL_CORPUS_QUERY` query, started by a staff member; the search API
+  refuses that query from anyone else)
 - Endpoints namespaced under `/api/project/`
 - Search workflow endpoints live under `/api/project/search/` for validation,
   preview, NL→boolean conversion, project creation, and `sources/` (each
@@ -663,7 +666,8 @@ src/frontend/src/test/
   statute-ranking tests
 - The research engine, importers and statute parser are tested on trimmed real
   fixtures and fake ports — no test may call an LLM, HUDOC, Fedlex or
-  entscheidsuche
+  entscheidsuche. The few live OpenAI tests of the project RAG (`test_rag.py`,
+  `test_views.py`) run only when `LITEREV_LIVE_LLM_TESTS=1` is set beside a key
 - Coverage minimum: **35%**, enforced by `makim tests.unit`. CI posts app,
   per-lib and frontend coverage as a PR comment
 

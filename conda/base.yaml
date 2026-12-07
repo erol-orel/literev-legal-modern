@@ -5,11 +5,11 @@ channels:
 dependencies:
   - nodejs >=22.22
   - python 3.11.*
-  - gunicorn 21.*
+  - gunicorn >=23 # 21.x has the request-smuggling advisories fixed in 22.0
   - pip
   - uv
   - pip:
-      - makim==1.20.0
+      - makim==1.29.0
       # fix issues with distlib
       - paginate
       # fix issues with distlib

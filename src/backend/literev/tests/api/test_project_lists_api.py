@@ -17,10 +17,12 @@ class ProjectListsApiTests(APITestCase):
             email="project-list@example.com",
             password="secure-password",
         )
+        # Corpus projects are shared only when a staff member started them.
         self.other_user = get_user_model().objects.create_user(
             username="other-user",
             email="other@example.com",
             password="secure-password",
+            is_staff=True,
         )
         self.client.force_authenticate(user=self.user)
 

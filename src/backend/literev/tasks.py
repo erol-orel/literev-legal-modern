@@ -23,6 +23,7 @@ from literev.libs.pipeline import (
 from literev.libs.research.runner import execute_research
 from literev.libs.utils import (
     get_shared_projects_ids,
+    is_corpus_project,
     save_documents_to_db,
     update_es_scores_file,
     update_task_code,
@@ -168,8 +169,6 @@ def back_get_documents(self, project_id: int) -> bool:
         True if documents were successfully fetched and saved, False otherwise.
     """
 
-    process_all_corpus_query = str(settings.PROCESS_ALL_CORPUS_QUERY)
-
     project = Project.objects.get(id=project_id)
     project.step = "getting_documents"
     project.save()
@@ -194,7 +193,7 @@ def back_get_documents(self, project_id: int) -> bool:
         try:
             collector = ElasticSearchCollector(index_name=index)
 
-            if project.query == process_all_corpus_query:
+            if is_corpus_project(project):
                 documents = collector.collect_all_documents()
             else:
                 documents = collector.collect_documents(

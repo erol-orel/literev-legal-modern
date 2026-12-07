@@ -292,6 +292,14 @@ for users):
   (`SESSION_COOKIE_AGE`), optional TOTP 2FA with recovery codes at
   `/accounts/2fa/` (account menu), admin login through allauth (signed-in
   non-staff are sent to `/research/`), DRF session auth only.
+- **Project access** (December 2026 audit): a project is shared with every user
+  only when it is a corpus project, the `PROCESS_ALL_CORPUS_QUERY` query started
+  by a staff member (`libs/utils.is_corpus_project`); the search API answers 400
+  to that query from anyone else. Before, any user could type it and share a
+  project (and its RAG questions) with everyone, and collect whole sources into
+  Postgres. Table-selection requests only update iterations of the user's own
+  refinement in the project; before, an `iteration_id` from another user's
+  project overwrote that user's checked documents.
 
 To deploy: install the new extra (`django-allauth[mfa]`, which pulls `qrcode`
 and `fido2`), `migrate` (our `0029` to `0031` plus allauth's `mfa` tables), and

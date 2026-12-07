@@ -767,7 +767,18 @@ def back_process_iterate(
         if last_iteration:
             parent_iteration_id = last_iteration.id
 
-    parent_iteration = RefinementIteration.objects.get(id=parent_iteration_id)
+    # The id comes from the request: the parent must be an iteration of the
+    # user's refinement in this project.
+    parent_iteration = RefinementIteration.objects.filter(
+        id=parent_iteration_id,
+        refinement_id=refinement_id,
+        refinement__project=project,
+        refinement__owner=user,
+    ).first()
+    if parent_iteration is None:
+        project.step_number = 0
+        project.save()
+        return
 
     # remove child iterations
     last_iteration = RefinementIteration.objects.filter(
@@ -828,7 +839,16 @@ def update_check_list_iteration(
         It is the iteration id from the current iteration showed in front end.
 
     """
-    iteration = RefinementIteration.objects.get(id=iteration_id)
+    # The id comes from the request: only an iteration of the user's own
+    # refinement of this project may be updated.
+    iteration = RefinementIteration.objects.filter(
+        id=iteration_id,
+        refinement__project=project,
+        refinement__owner=user,
+    ).first()
+    if iteration is None:
+        return
+
     tablechoice = TableChoice.objects.filter(
         user=user,
         project=project,

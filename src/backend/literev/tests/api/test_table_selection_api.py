@@ -7,6 +7,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from literev.libs.table_choice import back_process_iterate
 from literev.models import (
     Document,
     Project,
@@ -213,3 +214,94 @@ class TableSelectionApiTests(APITestCase):
             response.json()["url"],
             reverse("project-rag-page", args=[self.project.id]),
         )
+
+    # Iteration ids come from the request: they only reach an iteration of
+    # the user's own refinement.
+
+    def _foreign_iteration(self) -> RefinementIteration:
+        other_user = get_user_model().objects.create_user(
+            username="other-tableselect-user",
+            email="other-tableselect@example.com",
+            password="secure-password",
+        )
+        other_project = Project.objects.create(
+            user=other_user,
+            name="Someone else's project",
+            query='"bail"',
+            range_begin_date="2020-01-01",
+            range_end_date="2020-12-31",
+            total_documents=3,
+            selected_indices=["chambre_civile"],
+            step="plotting",
+            is_finish=True,
+        )
+        other_refinement = ProjectRefinement.objects.create(
+            project=other_project,
+            owner=other_user,
+            name="Their refinement",
+            filters={},
+        )
+        return RefinementIteration.objects.create(
+            refinement=other_refinement,
+            number_documents=3,
+            checked_documents_ids=[11, 22, 33],
+            excluded_documents_ids=[44],
+            new_neighbors_ids=[],
+            result_documents_ids=[11, 22, 33],
+        )
+
+    def _put_selection(self, iteration_id: int) -> int:
+        response = self.client.put(
+            reverse(
+                "api-tableselect-selection",
+                args=[self.project.id, self.refinement.id],
+            ),
+            {
+                "iteration_id": iteration_id,
+                "selected_documents": [],
+                "deselected_documents": [self.table_choice_1.id],
+                "maybe_documents": [],
+            },
+            format="json",
+        )
+        return response.status_code
+
+    def test_another_users_iteration_is_left_alone(self) -> None:
+        foreign_iteration = self._foreign_iteration()
+
+        self.assertEqual(
+            self._put_selection(foreign_iteration.id),
+            status.HTTP_200_OK,
+        )
+
+        foreign_iteration.refresh_from_db()
+        self.assertEqual(foreign_iteration.checked_documents_ids, [11, 22, 33])
+        # The user's own selection is still saved.
+        self.table_choice_1.refresh_from_db()
+        self.assertFalse(self.table_choice_1.is_check)
+
+    def test_unknown_iteration_is_not_an_error(self) -> None:
+        self.assertEqual(self._put_selection(999_999), status.HTTP_200_OK)
+
+    def test_iterate_does_not_start_from_another_users_iteration(
+        self,
+    ) -> None:
+        back_process_iterate(
+            self.user,
+            self.project,
+            self.refinement.id,
+            self._foreign_iteration().id,
+        )
+
+        # Nothing pruned or added in the user's refinement, nothing read from
+        # the other user's iteration.
+        self.assertEqual(
+            list(
+                RefinementIteration.objects.filter(
+                    refinement=self.refinement
+                ).values_list("id", flat=True)
+            ),
+            [self.iteration_1.id, self.iteration_2.id],
+        )
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.step_number, 0)
