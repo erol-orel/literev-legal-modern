@@ -62,6 +62,21 @@ sugar --profile dev compose ps literev-jupyter
 
 ---
 
+## Standalone Single-Node Elasticsearch
+
+`containers/compose.es-single.yaml` runs one Elasticsearch node
+(`literev-elasticsearch`, 4 GB heap, security off, bound to `127.0.0.1:9200`)
+outside the sugar profiles. It joins the existing `literev-legal_literev`
+network and keeps its data in the `literev_esdata` volume. It allows reindexing
+from `es.literev.com:9201`, so indexes can be copied from the remote cluster
+with `_reindex`. Start the main stack first (it creates the network), then:
+
+```bash
+docker compose -f containers/compose.es-single.yaml up -d
+```
+
+---
+
 ## Redis Credentials Setup
 
 Run this once to generate a strong Redis password, write the ACL config, and
