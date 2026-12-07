@@ -50,6 +50,18 @@ function renderApp(path: string) {
 const location = () => screen.getByTestId("location").textContent;
 
 /**
+ * The memo's feedback card, found by its disclosure text: role queries over
+ * the whole memo page compute every element's accessible name and take
+ * seconds on a slow CI runner, so they are run inside the card.
+ */
+async function feedbackCard(): Promise<HTMLElement> {
+  const disclosure = await screen.findByText(
+    /The LiteRev team reads your rating, comment/,
+  );
+  return disclosure.parentElement as HTMLElement;
+}
+
+/**
  * A backend for the research endpoints: the paginated list (`pageSize` rows
  * per page, `q` matched on title and question), detail sequence, create,
  * rerun and feedback.
@@ -400,7 +412,8 @@ describe("research routes", () => {
     const user = userEvent.setup();
     const fetch = mockFetch(researchBackend({ details: [researchFixture()] }));
     renderApp("/research/12/");
-    await user.click(await screen.findByRole("button", { name: /^Useful/ }));
+    const card = await feedbackCard();
+    await user.click(within(card).getByRole("button", { name: /^Useful/ }));
     await waitFor(() =>
       expect(fetchCalls(fetch)).toContain(
         "PUT /api/project/research/12/feedback/",
@@ -428,17 +441,20 @@ describe("research routes", () => {
       { rating: 1, comment: "", not_relevant: [] },
       { rating: 1, comment: "", not_relevant: ["S2"] },
     ]);
-    expect(screen.getByRole("button", { name: /^Useful/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(
+      within(card).getByRole("button", { name: /^Useful/ }),
+    ).toHaveAttribute("aria-pressed", "true");
 
-    await user.click(screen.getByRole("button", { name: /Add a comment/ }));
+    await user.click(
+      within(card).getByRole("button", { name: /Add a comment/ }),
+    );
     await user.type(
-      screen.getByLabelText("Comment for the LiteRev team"),
+      within(card).getByLabelText("Comment for the LiteRev team"),
       "Il manque l'ATF 146 IV 231.",
     );
-    await user.click(screen.getByRole("button", { name: "Save comment" }));
+    await user.click(
+      within(card).getByRole("button", { name: "Save comment" }),
+    );
     expect(
       await screen.findByText("Il manque l'ATF 146 IV 231."),
     ).toBeInTheDocument();
@@ -458,14 +474,19 @@ describe("research routes", () => {
     );
     renderApp("/research/12/");
     // Who reads the feedback is said before anything is typed.
+    const card = await feedbackCard();
     expect(
-      await screen.findByText(/The LiteRev team reads your rating, comment/),
+      within(card).getByText(/The LiteRev team reads your rating, comment/),
     ).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /Add a comment/ }));
-    const editor = screen.getByLabelText("Comment for the LiteRev team");
+    await user.click(
+      within(card).getByRole("button", { name: /Add a comment/ }),
+    );
+    const editor = within(card).getByLabelText("Comment for the LiteRev team");
     expect(editor).toHaveAccessibleDescription(/The LiteRev team reads/);
     await user.type(editor, "Il manque l'ATF 146 IV 231.");
-    await user.click(screen.getByRole("button", { name: "Save comment" }));
+    await user.click(
+      within(card).getByRole("button", { name: "Save comment" }),
+    );
     await waitFor(() =>
       expect(fetchCalls(fetch)).toContain(
         "PUT /api/project/research/12/feedback/",
@@ -473,7 +494,7 @@ describe("research routes", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Save comment" }),
+        within(card).getByRole("button", { name: "Save comment" }),
       ).toBeEnabled(),
     );
     expect(screen.getByLabelText("Comment for the LiteRev team")).toHaveValue(
@@ -481,7 +502,9 @@ describe("research routes", () => {
     );
 
     failing = false;
-    await user.click(screen.getByRole("button", { name: "Save comment" }));
+    await user.click(
+      within(card).getByRole("button", { name: "Save comment" }),
+    );
     expect(
       await screen.findByText("Il manque l'ATF 146 IV 231."),
     ).toBeInTheDocument();
