@@ -31,7 +31,10 @@ The build reproduces the layout the Django template tag
 
 Django injects the bootstrap context into `#context-data` and the CSRF token
 into `<meta name="csrf-token">`; `src/lib/context.ts` and `src/lib/api-client.ts`
-read them.
+read them. The context holds the API endpoints, the user, the sign-in/sign-out
+and account-security links, the case-law sources and the Django messages to
+show once; the app's own page paths are in `src/lib/routes.ts`, and
+`literev/urls.py` serves the same paths so a reload or a shared link works.
 
 ## Commands
 
@@ -59,7 +62,7 @@ src/
     auth/         Client-side auth guard mirroring Django login
     common/       Shared building blocks (page header, ...)
   hooks/          Theme, toast, and app-context hooks
-  lib/            api-client, context, query client, utils
+  lib/            api-client, context, routes, query client, utils
   pages/          Route pages
   test/           Vitest setup and tests
 ```

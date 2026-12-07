@@ -15,7 +15,7 @@ Keep these concerns in `src/backend/`:
 - App-only adapters that translate between Django models and framework-free
   contracts.
 
-The `src/frontend/` folder now powers the React-owned public routes plus the authenticated `/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/` (research assistant and case-law viewer, see [legal-research](../legal-research.md)), `/search/`, `/running/`, `/historicalpage/`, `/project/<id>/`, `/tableselect/...`, `/contentdocument/<id>`, `/contentdocument_highlighted/<rag_id>/`, and `/rag/<project_id>/` pages through a minimal Django generic template (`generic.html`) and React Router. Signed-in users land on `/research/`: `LOGIN_REDIRECT_URL` points there and the home route redirects authenticated visitors to it. Shared layout chrome and navbar behavior for those migrated routes now live in React, while Django/allauth pages remain server-rendered. `generic.html` loads only the Vite stylesheet: the legacy Bootstrap build (whose `!important` utilities share their names with Tailwind's) and `static/css/main.css` stay with the server-rendered allauth templates (`account/base.html`, `registration/base.html`), and `generic.html` links Bootstrap only for its missing-bundle notice. The LiteRev gold of the old Bootstrap theme lives on as the Tailwind `primary` tokens in `src/frontend/src/index.css`. The old workflow templates have been retired from `src/backend/literev/templates/`.
+The `src/frontend/` folder powers every page but the server-rendered allauth ones, through a minimal Django generic template (`generic.html`) and React Router: the public landing page `/`, the authenticated `/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/` (research assistant and case-law viewer, see [legal-research](../legal-research.md)), and the corpus workflow: `/search/` (new project), `/running/`, `/projects/`, `/project/<id>/`, `/project/<id>/selection/<refinement_id>/` (iteration, page and sort order in the query string: `?iteration=<id>&page=<n>&sort=<order>`), `/project/<id>/ask/` and `/project/<id>/ask/<rag_id>/` (questions over the selection), and `/document/<id>/` (`?answer=<project_document_rag_id>` highlights the passages one answer cited). `src/frontend/src/lib/routes.ts` lists these paths and `literev/urls.py` serves the same ones (URL names `home`, `research`, `research-detail-page`, `decision-page`, `new-project-page`, `running-page`, `projects-page`, `project-page`, `selection-page`, `ask-page`, `ask-detail-page`, `document-page`); the URLs the API returns (`build_selection_url`, `reverse(...)`) use them. Signed-in users land on `/research/`: `LOGIN_REDIRECT_URL` points there and the home route redirects authenticated visitors to it. Shared layout chrome and navbar behavior for those migrated routes now live in React, while Django/allauth pages remain server-rendered. `generic.html` loads only the Vite stylesheet: the legacy Bootstrap build (whose `!important` utilities share their names with Tailwind's) and `static/css/main.css` stay with the server-rendered allauth templates (`account/base.html`), and `generic.html` links Bootstrap only for its missing-bundle notice. The LiteRev gold of the old Bootstrap theme lives on as the Tailwind `primary` tokens in `src/frontend/src/index.css`. The old workflow templates have been retired from `src/backend/literev/templates/`.
 
 ## App-Layer Structure
 
@@ -42,7 +42,11 @@ unknown `CHAT_REASONING_EFFORT` or `RESEARCH_LLM_REASONING_EFFORT` stops the app
 at start-up (`LiterevConfig.ready`). Django entrypoints rely on the installed environment to resolve those libraries, rather
 than mutating `sys.path` at startup. Frontend asset resolution now happens
 through `literev.templatetags.frontend`, `views_public.py` only provides minimal
-bootstrap context for the React app, and Django still enforces the primary login
+bootstrap context for the React app (`build_frontend_context`: `appVersion`,
+`messages` — the pending Django messages as `{level, text}`, shown once as
+toasts —, `user`, `urls` with only the server-rendered `login`, `logout` and
+`accountSecurity` pages, the `api` endpoint map and `search.sources`), and
+Django still enforces the primary login
 boundary through `AuthenticatedFrontendView` while the React router mirrors that
 boundary for in-app navigation. The search workflow exposes dedicated DRF
 endpoints under `/api/project/search/` (including `search/sources/`: the source
@@ -63,9 +67,14 @@ iteration changes, selection persistence, bulk actions, export, and RAG
 hand-off, and the RAG workspace uses `/api/project/rag/<project_id>/context/`,
 `/api/project-rags-by-project/<project_id>/`, and
 `/api/project/project-documents-rag/?project_rag=<id>` for status and answers.
-The document content pages now consume `/api/project/documents/<id>/` and
-`/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
-document text.
+The document page consumes `/api/project/documents/<id>/`, or, for one
+answer, `/api/project/documents/rag/<answer_id>/highlighted/`, whose
+`highlighted_text` is the escaped raw text with the sentences the answer cited
+(the section pipeline's facts and subsumption context, else the generic
+pipeline's verbatim citation) in `<mark>`. The table-selection state describes
+the refinement's criteria as `filters: {groups: [[{label, value, hint?}]],
+excluded: [...]}` (any group matches, all criteria within one; the excluded
+criteria are removed).
 
 RAG runs follow these rules, kept in `libs/rag_runs.py`:
 

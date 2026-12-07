@@ -223,7 +223,7 @@ Tunnel in (`ssh -L 8000:localhost:8000 deploy@<IP>`) and confirm:
 
 - [ ] `curl -fsS http://localhost:8000/status/` → `OK` (the script already waits on this).
 - [ ] Landing page loads; **network tab** shows per-route JS chunks
-      (`rag-page.*.js`, `tableselect-page.*.js`, …) loading on navigation — the
+      (`ask-page.*.js`, `selection-page.*.js`, …) loading on navigation — the
       code-split is live.
 - [ ] Open a document with HTML content — it renders formatted (sanitizer keeps
       headings/lists/`<mark>`), and `<script>`-bearing content is stripped.
