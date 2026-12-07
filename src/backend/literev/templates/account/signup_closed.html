@@ -1,0 +1,21 @@
+{% extends "account/base_entrance.html" %}
+
+{% load allauth %}
+
+{% block head_title %}
+  Sign-up is closed
+{% endblock head_title %}
+
+{% block content %}
+  {% element h1 %}
+    Sign-up is closed
+  {% endelement %}
+  {% element p %}
+    New accounts need a sign-up code from your administrator, and none is
+    available at the moment. Ask your administrator for access.
+  {% endelement %}
+  {% url 'account_login' as login_url %}
+  {% element button href=login_url tags="outline" %}
+    Back to sign in
+  {% endelement %}
+{% endblock content %}

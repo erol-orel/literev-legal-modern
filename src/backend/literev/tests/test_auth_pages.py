@@ -1,4 +1,4 @@
-"""Account pages (allauth): the app's look, sign-in, two-factor.
+"""Account pages (allauth): the app's look, sign-up behind a code, two-factor.
 
 The pages are server-rendered by the allauth templates under
 ``literev/templates/allauth`` and ``literev/templates/account``, styled by
@@ -8,17 +8,20 @@ the Vite stylesheet (Tailwind) of the React app.
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 
 from pathlib import Path
 
 from allauth.mfa.recovery_codes.internal.auth import RecoveryCodes
 from allauth.mfa.totp.internal.auth import TOTP, generate_totp_secret
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
 PASSWORD = "correct-horse-battery-9"
+SIGNUP_CODE = "test-signup-code"
 
 
 class AccountPageTestCase(TestCase):
@@ -108,6 +111,78 @@ class SignInPageTests(AccountPageTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'role="alert"')
         self.assertContains(response, "not correct")
+
+    @override_settings(SIGNUP_SECRET_CODE="")
+    def test_no_sign_up_link_while_sign_up_is_closed(self) -> None:
+        response = self.client.get(reverse("account_login"))
+
+        self.assertNotContains(response, "Create an account")
+
+    @override_settings(SIGNUP_SECRET_CODE=SIGNUP_CODE)
+    def test_links_to_sign_up_while_it_is_open(self) -> None:
+        response = self.client.get(reverse("account_login"))
+
+        self.assertContains(response, "Create an account")
+        self.assertContains(response, reverse("account_signup"))
+
+
+class SignUpTests(AccountPageTestCase):
+    def test_no_sign_up_code_by_default(self) -> None:
+        if "SIGNUP_SECRET_CODE" in os.environ:
+            self.skipTest("SIGNUP_SECRET_CODE is set in the environment.")
+        self.assertEqual(settings.SIGNUP_SECRET_CODE, "")
+
+    def _sign_up(self, code: str) -> object:
+        return self.client.post(
+            reverse("account_signup"),
+            {
+                "email": "new@example.com",
+                "username": "newlawyer",
+                "password1": PASSWORD,
+                "password2": PASSWORD,
+                "secret_code": code,
+            },
+        )
+
+    @override_settings(SIGNUP_SECRET_CODE="")
+    def test_sign_up_is_closed_without_a_code(self) -> None:
+        response = self.client.get(reverse("account_signup"))
+
+        self.assertTemplateUsed(response, "account/signup_closed.html")
+        self.assertContains(response, "Sign-up is closed")
+        self.assertNotContains(response, 'name="secret_code"')
+
+        self._sign_up("")
+        self._sign_up("anything")
+        self.assertFalse(User.objects.filter(username="newlawyer").exists())
+
+    @override_settings(SIGNUP_SECRET_CODE=SIGNUP_CODE)
+    def test_sign_up_page_asks_for_the_code(self) -> None:
+        response = self.client.get(reverse("account_signup"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Create an account")
+        self.assertContains(response, 'name="secret_code"')
+        self.assertContains(response, "Sign-up code")
+        self.assertContains(
+            response, "Enter the sign-up code from your administrator."
+        )
+
+    @override_settings(SIGNUP_SECRET_CODE=SIGNUP_CODE)
+    def test_wrong_code_creates_no_account(self) -> None:
+        response = self._sign_up("wrong-code")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "This sign-up code is not valid.")
+        self.assertContains(response, 'aria-invalid="true"')
+        self.assertFalse(User.objects.filter(username="newlawyer").exists())
+
+    @override_settings(SIGNUP_SECRET_CODE=SIGNUP_CODE)
+    def test_right_code_creates_the_account(self) -> None:
+        response = self._sign_up(SIGNUP_CODE)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(User.objects.filter(username="newlawyer").exists())
 
 
 class PasswordResetPageTests(AccountPageTestCase):

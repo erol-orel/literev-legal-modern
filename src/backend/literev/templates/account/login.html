@@ -36,7 +36,9 @@
       {% endelement %}
     {% endslot %}
   {% endelement %}
-  {% element p %}
-    New to LiteRev Legal? <a href="{{ signup_url }}">Create an account</a>
-  {% endelement %}
+  {% if SIGNUP_OPEN %}
+    {% element p %}
+      New to LiteRev Legal? <a href="{{ signup_url }}">Create an account</a>
+    {% endelement %}
+  {% endif %}
 {% endblock content %}
