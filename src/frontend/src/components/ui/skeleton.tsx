@@ -7,7 +7,7 @@ function Skeleton({
   return (
     <div
       className={cn(
-        "skeleton-shimmer rounded-md bg-muted/70",
+        "skeleton-shimmer rounded-md bg-muted",
         className,
       )}
       {...props}
