@@ -21,7 +21,7 @@ export function ProgressDisplay({ progress }: { progress: ProjectProgress }) {
 
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <Loader2 className="size-3.5 animate-spin text-primary" />
+      <Loader2 className="size-3.5 animate-spin text-primary-text" />
       <span>{progress.message}</span>
     </div>
   );

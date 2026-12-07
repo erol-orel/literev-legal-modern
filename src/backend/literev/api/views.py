@@ -75,8 +75,9 @@ class ProjectRAGbyProjectIdAPIView(APIView):
         id of the run in progress) while another run of the project is
         running; 201 with the new run otherwise.
         """
-        query = request.data.get("query", "")
-        document_ids = parse_document_ids(request.data.get("documents_ids"))
+        data = request.data if isinstance(request.data, dict) else {}
+        query = data.get("query", "")
+        document_ids = parse_document_ids(data.get("documents_ids"))
 
         if not isinstance(query, str) or not query.strip() or not document_ids:
             return Response(

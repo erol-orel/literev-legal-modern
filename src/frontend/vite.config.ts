@@ -1,5 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
 
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
@@ -46,7 +47,7 @@ function craAssetManifest(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), craAssetManifest()],
+  plugins: [react(), tailwindcss(), craAssetManifest()],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
@@ -58,7 +59,7 @@ export default defineConfig({
     outDir: "build",
     emptyOutDir: true,
     assetsDir: "static",
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         entryFileNames: "static/js/main.[hash].js",
         chunkFileNames: "static/js/[name].[hash].js",

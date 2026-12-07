@@ -30,12 +30,12 @@ export function MemoSection({
       id={id}
       aria-labelledby={headingId}
       tabIndex={-1}
-      className={cn("scroll-mt-20 rounded-lg outline-none", className)}
+      className={cn("scroll-mt-20 rounded-lg outline-hidden", className)}
     >
       <Card className="print:border-0 print:shadow-none">
         <div className="flex items-center gap-2 px-5 pb-3 pt-5 sm:px-6 print:break-after-avoid print:px-0">
           {Icon && (
-            <Icon className="size-[1.1rem] shrink-0 text-primary" aria-hidden />
+            <Icon className="size-[1.1rem] shrink-0 text-primary-text" aria-hidden />
           )}
           <h2
             id={headingId}
@@ -104,7 +104,7 @@ export function Disclosure({
         aria-controls={regionId}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "inline-flex items-center gap-1 rounded text-xs font-medium text-primary hover:underline print:hidden",
+          "inline-flex items-center gap-1 rounded text-xs font-medium text-primary-text hover:underline print:hidden",
           buttonClassName,
         )}
       >

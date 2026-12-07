@@ -9,7 +9,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import {
   DECISION_LINK_STATE,
@@ -166,7 +166,7 @@ function DecisionRow({
           aria-label={`${passage ? TEXT.openAtPassage : TEXT.openDecision}: ${
             decision.citation || decision.record_key
           }`}
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
         >
           <FileText className="size-3.5" aria-hidden />
           {passage ? TEXT.openAtPassage : TEXT.openDecision}
@@ -285,7 +285,7 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
                       target="_blank"
                       rel="noopener noreferrer"
                       lang="en"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
                     >
                       <ExternalLink className="size-3" aria-hidden />
                       {TEXT.fedlex}

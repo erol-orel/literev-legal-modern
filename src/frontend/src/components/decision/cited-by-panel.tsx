@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { AlertTriangle, BookMarked, Quote } from "lucide-react";
 import { useId, useMemo, useRef } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import type {
   AppealOutcome,
@@ -172,7 +172,7 @@ function CitingItem({ item }: { item: CitingDecision }) {
         <Link
           to={decisionPath(item.source, item.record_key, citedText(item))}
           state={DECISION_LINK_STATE}
-          className="font-medium text-primary hover:underline"
+          className="font-medium text-primary-text hover:underline"
         >
           {item.citation}
         </Link>
@@ -244,7 +244,7 @@ function Published({ published }: { published: CitedBy["published_as"] }) {
         <Link
           to={`${decisionPath(published.source, published.record_key)}?view=cited-by`}
           state={DECISION_LINK_STATE}
-          className="font-medium text-primary hover:underline"
+          className="font-medium text-primary-text hover:underline"
         >
           {STRINGS.publishedLink(published.citation)}
         </Link>

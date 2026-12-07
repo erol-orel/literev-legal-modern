@@ -89,10 +89,10 @@ export function MemoHero({
       id="memo-answer"
       aria-labelledby="memo-answer-heading"
       tabIndex={-1}
-      className="scroll-mt-20 rounded-lg outline-none"
+      className="scroll-mt-20 rounded-lg outline-hidden"
     >
       <Card className="overflow-hidden print:border-0 print:shadow-none">
-        <div className="h-1 w-full bg-gradient-to-r from-primary/70 to-primary print:hidden" />
+        <div className="h-1 w-full bg-linear-to-r from-primary/70 to-primary print:hidden" />
         <CardContent className="space-y-4 px-5 pb-6 pt-5 sm:px-6 print:px-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <FieldLabel>

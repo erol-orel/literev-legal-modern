@@ -10,7 +10,7 @@ import spacy
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db.models.query import QuerySet
-from langchain.schema import Generation, LLMResult
+from langchain_core.outputs import Generation, LLMResult
 from langchain_core.prompt_values import StringPromptValue
 from openai import OpenAI as OpenAIClient
 from ragas.dataset_schema import SingleTurnSample

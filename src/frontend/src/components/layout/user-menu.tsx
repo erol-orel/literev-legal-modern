@@ -38,10 +38,10 @@ export function UserMenu() {
           className="h-9 gap-2 px-2"
           aria-label={COPY.trigger}
         >
-          <span className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+          <span className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary-text">
             {user.email ? initials(user.email) : <User className="size-4" />}
           </span>
-          <span className="hidden max-w-[12rem] truncate text-sm text-muted-foreground sm:block">
+          <span className="hidden max-w-48 truncate text-sm text-muted-foreground sm:block">
             {user.email || COPY.fallbackName}
           </span>
         </Button>

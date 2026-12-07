@@ -17,7 +17,7 @@ const ICONS: Record<ToastVariant, typeof Info> = {
 };
 
 const ICON_CLASSES: Record<ToastVariant, string> = {
-  default: "text-primary",
+  default: "text-primary-text",
   success: "text-success",
   destructive: "text-destructive",
 };

@@ -6,7 +6,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import {
   useDeleteResearch,
@@ -67,7 +67,7 @@ function HistoryRow({
       <div className="min-w-0 flex-1">
         <Link
           to={`/research/${entry.id}/`}
-          className="block rounded font-medium text-foreground after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+          className="block rounded font-medium text-foreground after:absolute after:inset-0 after:content-[''] focus-visible:outline-hidden"
         >
           <span className="line-clamp-2 text-sm">{title}</span>
         </Link>

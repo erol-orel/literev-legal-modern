@@ -169,7 +169,11 @@ class TableSelectionIterationActivateAPIView(APIView):
             project,
             refinement_id,
             iteration_id,
-            order_by=request.data.get("order_by", "es_score"),
+            order_by=(
+                request.data.get("order_by", "es_score")
+                if isinstance(request.data, dict)
+                else "es_score"
+            ),
         )
         if not payload:
             return Response(status=status.HTTP_404_NOT_FOUND)

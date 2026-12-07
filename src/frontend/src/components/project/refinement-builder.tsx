@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Layers, Plus, Wand2, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -155,7 +155,7 @@ export function RefinementBuilder({
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Wand2 className="size-4 text-primary" /> New refinement
+          <Wand2 className="size-4 text-primary-text" /> New refinement
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">

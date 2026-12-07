@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<
     return (
       <div
         role="alert"
-        className="mx-auto my-10 max-w-lg rounded-lg border border-destructive/40 bg-card p-6 text-center shadow-sm"
+        className="mx-auto my-10 max-w-lg rounded-lg border border-destructive/40 bg-card p-6 text-center shadow-xs"
       >
         <AlertTriangle
           className="mx-auto mb-3 size-8 text-destructive"

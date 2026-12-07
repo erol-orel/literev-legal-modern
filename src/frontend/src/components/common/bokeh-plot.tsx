@@ -41,16 +41,22 @@ function extractScriptBody(scriptHtml: string): string {
  */
 export function BokehPlot({ plot }: { plot: ClusterPlot | null }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  // The outcome of rendering one plot; another plot starts out loading.
+  const [outcome, setOutcome] = useState<{
+    plot: ClusterPlot;
+    state: "ready" | "error";
+  } | null>(null);
+  const complete = Boolean(plot?.div_plot && plot?.script_plot);
+  const state = !complete
+    ? "error"
+    : outcome?.plot === plot
+      ? outcome.state
+      : "loading";
 
   useEffect(() => {
-    if (!plot?.div_plot || !plot?.script_plot) {
-      setState("error");
-      return;
-    }
+    if (!plot?.div_plot || !plot?.script_plot) return;
 
     let cancelled = false;
-    setState("loading");
 
     loadBokeh()
       .then(() => {
@@ -60,10 +66,10 @@ export function BokehPlot({ plot }: { plot: ClusterPlot | null }) {
         script.type = "text/javascript";
         script.text = extractScriptBody(plot.script_plot);
         containerRef.current.appendChild(script);
-        setState("ready");
+        setOutcome({ plot, state: "ready" });
       })
       .catch(() => {
-        if (!cancelled) setState("error");
+        if (!cancelled) setOutcome({ plot, state: "error" });
       });
 
     return () => {
@@ -83,7 +89,7 @@ export function BokehPlot({ plot }: { plot: ClusterPlot | null }) {
   }
 
   return (
-    <div className="relative min-h-[24rem] w-full overflow-x-auto rounded-lg border bg-card p-2">
+    <div className="relative min-h-96 w-full overflow-x-auto rounded-lg border bg-card p-2">
       {state === "loading" && (
         <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">
           <Spinner className="size-4" /> Rendering cluster map…

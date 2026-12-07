@@ -49,7 +49,7 @@ export function AnswerVerdict({
 
   return (
     <Card className="overflow-hidden">
-      <div className="h-1 w-full bg-gradient-to-r from-primary/70 to-primary" />
+      <div className="h-1 w-full bg-linear-to-r from-primary/70 to-primary" />
       <CardContent className="space-y-5 pt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

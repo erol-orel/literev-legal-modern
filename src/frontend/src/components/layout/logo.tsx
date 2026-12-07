@@ -15,7 +15,7 @@ export function Logo({
       <span
         className={cn(
           "flex size-8 items-center justify-center rounded-md",
-          onDark ? "bg-white/10 text-white" : "bg-primary/10 text-primary",
+          onDark ? "bg-white/10 text-white" : "bg-primary/10 text-primary-text",
         )}
       >
         <Scale className="size-[1.15rem]" />

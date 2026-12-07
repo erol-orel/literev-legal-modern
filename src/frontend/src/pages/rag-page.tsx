@@ -8,8 +8,8 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageHeader } from "@/components/common/page-header";
@@ -60,12 +60,14 @@ export function RagPage() {
     queryFn: () => fetchRagContext(apiUrls, projectId, ragId),
   });
 
-  // Seed the question box from the project's natural-language query.
-  useEffect(() => {
-    if (context.data?.project.natural_language_query && !ragId) {
-      setQuery(context.data.project.natural_language_query);
-    }
-  }, [context.data, ragId]);
+  // Seed the question box from the project's natural-language query, once
+  // per query (a refetch must not overwrite what the user is typing).
+  const seed = ragId ? undefined : context.data?.project.natural_language_query;
+  const [seededWith, setSeededWith] = useState<string | undefined>();
+  if (seed && seed !== seededWith) {
+    setSeededWith(seed);
+    setQuery(seed);
+  }
 
   const status = useQuery({
     queryKey: ["rag-status", projectId, ragId],
@@ -346,7 +348,7 @@ function AnalyzingState({
     <div className="space-y-3">
       <Card className="border-primary/30 bg-primary/5">
         <CardContent className="flex items-center gap-3 py-4">
-          <Loader2 className="size-5 shrink-0 animate-spin text-primary" />
+          <Loader2 className="size-5 shrink-0 animate-spin text-primary-text" />
           <div>
             <p className="text-sm font-medium text-foreground">
               Analyzing {numDocuments} document{numDocuments === 1 ? "" : "s"}…

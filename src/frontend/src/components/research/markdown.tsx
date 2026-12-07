@@ -47,7 +47,7 @@ function renderInline(nodes: InlineNode[]): ReactNode[] {
             {...(external
               ? { target: "_blank", rel: "noopener noreferrer" }
               : {})}
-            className="text-primary underline underline-offset-2 hover:no-underline"
+            className="text-primary-text underline underline-offset-2 hover:no-underline"
           >
             {renderInline(node.children)}
           </a>

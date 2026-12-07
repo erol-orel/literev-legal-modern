@@ -1,6 +1,6 @@
 import { Check, Copy, FileText, FolderInput, Printer } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import {
   researchReportUrl,

@@ -1,4 +1,4 @@
-import * as PopoverPrimitive from "@radix-ui/react-popover";
+import { Popover as PopoverPrimitive } from "radix-ui";
 import {
   BadgeCheck,
   BookOpen,
@@ -15,7 +15,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { DECISION_LINK_STATE } from "@/api/research";
 import { Badge } from "@/components/ui/badge";
@@ -133,7 +133,7 @@ function PreviewCard({
           <Link
             to={target.passagePath}
             state={DECISION_LINK_STATE}
-            className="inline-flex items-center gap-1 text-primary hover:underline"
+            className="inline-flex items-center gap-1 text-primary-text hover:underline"
           >
             <FileText className="size-3" aria-hidden />
             {target.quote ? TEXT.openAtPassage : TEXT.openDecision}
@@ -144,7 +144,7 @@ function PreviewCard({
             href={target.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-primary hover:underline"
+            className="inline-flex items-center gap-1 text-primary-text hover:underline"
           >
             <ExternalLink className="size-3" aria-hidden />
             {TEXT.fedlex}
@@ -154,7 +154,7 @@ function PreviewCard({
         <button
           type="button"
           onClick={onShowInMemo}
-          className="inline-flex items-center gap-1 text-primary hover:underline"
+          className="inline-flex items-center gap-1 text-primary-text hover:underline"
         >
           <LocateFixed className="size-3" aria-hidden />
           {TEXT.showInMemo}
@@ -291,7 +291,7 @@ export function CitationChip({
           aria-describedby={open ? contentId : undefined}
           data-citation={id}
           className={cn(
-            "mx-0.5 inline-flex items-center gap-0.5 rounded border border-primary/30 bg-primary/5 px-1 align-baseline font-mono text-[0.7rem] font-medium leading-4 text-primary transition-colors hover:border-primary hover:bg-primary/10 print:border-0 print:bg-transparent print:px-0",
+            "mx-0.5 inline-flex items-center gap-0.5 rounded border border-primary/30 bg-primary/5 px-1 align-baseline font-mono text-[0.7rem] font-medium leading-4 text-primary-text transition-colors hover:border-primary hover:bg-primary/10 print:border-0 print:bg-transparent print:px-0",
             className,
           )}
         >
@@ -332,7 +332,7 @@ export function CitationChip({
           onKeyDown={onCardKeyDown}
           // Portalled out of the memo: restate the memo's language.
           lang={labels.locale}
-          className="z-50 w-80 max-w-[calc(100vw-2rem)] rounded-md border bg-popover p-3 text-xs text-popover-foreground shadow-md outline-none animate-in fade-in-0 zoom-in-95 print:hidden"
+          className="z-50 w-80 max-w-[calc(100vw-2rem)] rounded-md border bg-popover p-3 text-xs text-popover-foreground shadow-md outline-hidden animate-in fade-in-0 zoom-in-95 print:hidden"
         >
           <PreviewCard
             target={target}

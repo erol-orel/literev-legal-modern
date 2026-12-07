@@ -20,7 +20,7 @@ function Section({ label, text }: { label: string; text: string }) {
   if (!text) return null;
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+      <p className="text-xs font-semibold uppercase tracking-wide text-primary-text">
         {label}
       </p>
       <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
@@ -150,7 +150,7 @@ export function SourceCard({
                 title="Open the decision with this passage highlighted"
                 className="group block rounded-r border-l-2 border-primary/40 pl-3 text-sm italic text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
               >
-                <span className="not-italic text-[0.7rem] font-semibold uppercase tracking-wide text-primary opacity-0 transition-opacity group-hover:opacity-100">
+                <span className="not-italic text-[0.7rem] font-semibold uppercase tracking-wide text-primary-text opacity-0 transition-opacity group-hover:opacity-100">
                   Verify passage →
                 </span>
                 <blockquote>{answer.citation}</blockquote>

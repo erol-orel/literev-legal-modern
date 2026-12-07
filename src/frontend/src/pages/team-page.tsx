@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { Logo } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -72,7 +72,7 @@ export function TeamPage() {
 
       <main className="mx-auto max-w-6xl px-6">
         <section className="py-16 text-center sm:py-20">
-          <p className="mb-4 text-sm font-medium uppercase tracking-widest text-primary">
+          <p className="mb-4 text-sm font-medium uppercase tracking-widest text-primary-text">
             Smarter research. Better insights.
           </p>
           <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
@@ -86,7 +86,7 @@ export function TeamPage() {
             src={coFoundersImg}
             alt="LiteRev co-founders"
             loading="lazy"
-            className="w-full max-w-md rounded-3xl border shadow-sm"
+            className="w-full max-w-md rounded-3xl border shadow-xs"
           />
           <h2 className="mt-5 text-lg font-semibold text-foreground">
             Co-Founders
@@ -102,7 +102,7 @@ export function TeamPage() {
                 src={member.photo}
                 alt={member.name}
                 loading="lazy"
-                className="size-40 rounded-3xl border object-cover shadow-sm"
+                className="size-40 rounded-3xl border object-cover shadow-xs"
               />
               <figcaption className="mt-4">
                 <p className="text-base font-semibold text-foreground">
@@ -126,7 +126,7 @@ export function TeamPage() {
                 href={partner.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center rounded-2xl border bg-card p-6 shadow-sm transition-colors hover:bg-accent"
+                className="flex items-center justify-center rounded-2xl border bg-card p-6 shadow-xs transition-colors hover:bg-accent"
                 title={partner.name}
               >
                 <img

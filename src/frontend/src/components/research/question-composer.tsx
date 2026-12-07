@@ -209,7 +209,7 @@ export function QuestionComposer({
               aria-describedby={[hintId, counterId, questionError && errorId]
                 .filter(Boolean)
                 .join(" ")}
-              className="min-h-[8.5rem] resize-y text-base leading-relaxed"
+              className="min-h-34 resize-y text-base leading-relaxed"
               autoFocus
             />
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

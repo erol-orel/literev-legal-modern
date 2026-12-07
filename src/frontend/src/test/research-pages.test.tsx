@@ -801,8 +801,12 @@ describe("research robustness", () => {
     await user.click(
       await screen.findByRole("link", { name: /Open as project/ }),
     );
-    expect(location()).toBe(
-      `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,
+    // React Router 7 navigates inside a transition: the URL changes after
+    // the click returns.
+    await waitFor(() =>
+      expect(location()).toBe(
+        `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,
+      ),
     );
     // The search page is a lazily loaded chunk: give it time to arrive.
     expect(

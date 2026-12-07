@@ -9,7 +9,7 @@ import {
   SearchX,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router";
 
 import {
   cachedResearchSummary,
@@ -166,7 +166,7 @@ function QuestionHeader({ research }: { research: Research }) {
               {research.parent != null && (
                 <Link
                   to={`/research/${research.parent}/`}
-                  className="inline-flex items-center gap-1 text-primary hover:underline print:hidden"
+                  className="inline-flex items-center gap-1 text-primary-text hover:underline print:hidden"
                 >
                   <CornerDownRight className="size-3" aria-hidden />
                   Follow-up to{" "}

@@ -6,6 +6,7 @@ import os
 import sys
 
 from pathlib import Path
+from typing import Any
 
 # Load .env from repo root without extra dependencies
 _env_file = Path(__file__).parent.parent / ".env"
@@ -32,7 +33,7 @@ headers = {
     "Authorization": f"Bearer {API_KEY}",
     "Content-Type": "application/json",
 }
-payload = {
+payload: dict[str, Any] = {
     "model": MODEL,
     "messages": [
         {

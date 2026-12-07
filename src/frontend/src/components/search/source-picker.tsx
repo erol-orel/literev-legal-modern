@@ -98,7 +98,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[12rem] flex-1">
+        <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
@@ -153,7 +153,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
           {chips.slice(0, MAX_CHIPS).map((source) => (
             <li
               key={source.value}
-              className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs font-medium text-primary"
+              className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs font-medium text-primary-text"
             >
               <span className="truncate">{source.label}</span>
               <button
@@ -174,7 +174,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
         </ul>
       )}
 
-      <div className="max-h-[26rem] divide-y overflow-y-auto rounded-lg border">
+      <div className="max-h-104 divide-y overflow-y-auto rounded-lg border">
         {!offered.length && (
           <p className="p-3 text-sm text-muted-foreground">
             No sources are available.
