@@ -166,3 +166,21 @@ def test_appeal_missing_fields_are_translated_and_set_should_succeed(
     del record_sample["recours"][0]["resultat"]
     translated_doc = translator.translate_document_fields(record_sample)
     assert translated_doc["appeals"][0]["result"] is None
+
+
+def test_absent_alias_field_keeps_the_translated_date() -> None:
+    translator = DataTranslator()
+
+    only_first = translator.translate_document_fields(
+        {"cle_fiche": "1", "datedecision": "11.03.2025"}
+    )
+    only_second = translator.translate_document_fields(
+        {"cle_fiche": "2", "dt_decision": "11.03.2025"}
+    )
+    empty_second = translator.translate_document_fields(
+        {"cle_fiche": "3", "datedecision": "11.03.2025", "dt_decision": None}
+    )
+
+    assert only_first["decision_date"] == "11.03.2025"
+    assert only_second["decision_date"] == "11.03.2025"
+    assert empty_second["decision_date"] == "11.03.2025"

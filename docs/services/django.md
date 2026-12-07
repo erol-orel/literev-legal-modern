@@ -67,6 +67,16 @@ document content pages now consume `/api/project/documents/<id>/` and
 `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
 document text.
 
+`POST /api/project-rags-by-project/<project_id>/` starts a RAG run
+(`literev/libs/rag_jobs.py`). Every id in `documents_ids` must be a document of
+that project (400 otherwise, so a run cannot read another project's
+documents). A completed run asking the same question (case, spacing and
+trailing punctuation ignored) of the same documents is returned with 200
+instead of re-running. While another run of the project is in progress the
+answer is 409 with `active_rag_id` (the frontend opens that run); a run older
+than `RAG_ACTIVE_RUN_MAX_AGE_S` no longer blocks. The Celery task id is
+`project-rag-<id>`, and deleting a run revokes it.
+
 `POST /api/project/search/convert-query/` turns a question in plain language
 into a Boolean query for the search page. It takes `natural_language_query` and
 `selected_indices` (the selected source keys, required and validated like the
@@ -306,6 +316,15 @@ index inside Elasticsearch into a new version with
 document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
 task before deleting the new index. See
 [elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
+
+`import_geneva_export <export> [--chamber a,b] [--min-ratio 0.95]
+[--migrate-concrete-index] [--dry-run]` (`makim django.import-geneva-export`)
+rebuilds the Geneva chamber sources from the court's JSON-lines export: it
+routes each record to its chamber by collection, bulk-loads new versions with
+the case-law mapping and swaps the aliases only when every chamber loaded
+completely and kept at least `--min-ratio` of its decisions. See
+[elasticsearch.md](elasticsearch.md#rebuilding-the-geneva-chambers) and
+[../geneva-corpus.md](../geneva-corpus.md).
 
 ### Research retention
 

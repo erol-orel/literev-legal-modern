@@ -405,6 +405,52 @@ groups:
           fi
           echo "[II] Fedlex import done."
 
+      import-geneva-export:
+        help: |
+          Rebuild the Geneva chamber sources (chambre_civile,
+          chambre_administrative, chambre_penale) from the court's JSON-lines
+          export (decis_internet.json): new versions with the case-law
+          mapping, alias swap only when every chamber loaded completely.
+          See docs/services/elasticsearch.md.
+          e.g. makim django.import-geneva-export --export /data/decis_internet.json --dry-run
+        env-file: .env
+        args:
+          export:
+            help: Path of the JSON-lines export (as seen by the command).
+            type: string
+            required: true
+          chamber:
+            help: Comma-separated chambers (empty = all three).
+            type: string
+            default: ""
+            required: false
+          min-ratio:
+            help: Refuse a chamber whose new version keeps less than this share of the current one (0 disables).
+            type: string
+            default: "0.95"
+          migrate-concrete-index:
+            help: Allow replacing a chamber that is a concrete index.
+            type: bool
+            action: store_true
+          dry-run:
+            help: Report the export's counts, change nothing.
+            type: bool
+            action: store_true
+        run: |
+          CMD="python manage.py import_geneva_export ${{ args.export }} --min-ratio ${{ args.min_ratio }}"
+          if [[ -n "${{ args.chamber }}" ]]; then
+            CMD="$CMD --chamber ${{ args.chamber }}"
+          fi
+          CMD="$CMD ${{ '--migrate-concrete-index' if args.migrate_concrete_index else '' }}"
+          CMD="$CMD ${{ '--dry-run' if args.dry_run else '' }}"
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            $CMD
+          fi
+
       reindex-case-law:
         help: |
           Rebuild case-law indexes with the current case-law mapping (elision

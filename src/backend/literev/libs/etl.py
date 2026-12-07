@@ -209,12 +209,14 @@ class DataTranslator:
         # Create a copy of the keys to avoid dictionary size change during iteration
         for field, translation in list(self.ROOT_FIELD_MAP.items()):
             if field in doc:
-                doc[translation] = doc.pop(field)
-            else:
-                if field == APPEAL_KEY:
-                    doc[translation] = []
-                else:
-                    doc[translation] = None
+                value = doc.pop(field)
+                # Two source fields share a target (``datedecision`` and
+                # ``dt_decision`` → ``decision_date``): an empty one must not
+                # erase the other's value.
+                if value is not None or doc.get(translation) is None:
+                    doc[translation] = value
+            elif translation not in doc:
+                doc[translation] = [] if field == APPEAL_KEY else None
 
             # handle appeals
             if field == APPEAL_KEY:
