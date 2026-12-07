@@ -29,6 +29,8 @@ export interface UrlMap {
   blog: string;
   login: string;
   logout: string;
+  /** Two-factor authentication settings (server-rendered allauth page). */
+  accountSecurity: string;
 }
 
 /** DRF endpoint bases. `*Base` values are prefixes callers append ids/paths to. */
@@ -37,6 +39,8 @@ export interface ApiUrls {
   searchValidate: string;
   searchPreview: string;
   searchProjects: string;
+  /** Sources with their size and latest decision date. */
+  searchSources: string;
   runningProjects: string;
   historicalProjects: string;
   historicalDeleteAll: string;
@@ -66,6 +70,8 @@ export interface Source {
   level: SourceLevel;
   /** Two-letter canton code; `CH` for federal courts, empty when international. */
   canton: string;
+  /** Languages of its decisions (`fr`, `de`, `it`): a Boolean query must cover them. */
+  languages: string[];
   /** Whether the source's index exists in this deployment. */
   available: boolean;
 }
@@ -111,12 +117,14 @@ const DEFAULT_CONTEXT: AppContext = {
     blog: "/blog/",
     login: "/accounts/login/",
     logout: "/accounts/logout/",
+    accountSecurity: "/accounts/2fa/",
   },
   api: {
     searchConvertQuery: "/api/project/search/convert-query/",
     searchValidate: "/api/project/search/validate/",
     searchPreview: "/api/project/search/preview/",
     searchProjects: "/api/project/search/projects/",
+    searchSources: "/api/project/search/sources/",
     runningProjects: "/api/project/running/",
     historicalProjects: "/api/project/historical/",
     historicalDeleteAll: "/api/project/historical/delete-all/",
@@ -151,7 +159,9 @@ type PartialContext = {
 };
 
 /** Deep-merge a partial over the defaults, one nested level per top-level key. */
-function normalizeContext(partial: PartialContext | null | undefined): AppContext {
+function normalizeContext(
+  partial: PartialContext | null | undefined,
+): AppContext {
   const source = partial ?? {};
   return {
     ...DEFAULT_CONTEXT,
@@ -196,9 +206,7 @@ export function getAppContext(): AppContext {
  * Test hook: install a partial context (merged over defaults) or pass `null` to
  * clear the override and the DOM cache. Not used by production code.
  */
-export function __setAppContextForTests(
-  partial: PartialContext | null,
-): void {
+export function __setAppContextForTests(partial: PartialContext | null): void {
   cached = null;
   testOverride = partial ? normalizeContext(partial) : null;
 }

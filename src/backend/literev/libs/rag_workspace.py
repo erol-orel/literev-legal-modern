@@ -8,6 +8,7 @@ from typing import Any, TypedDict
 from django.urls import reverse
 
 from literev.libs.project_workflows import validate_project_access
+from literev.libs.rag_runs import revoke_rag_task
 from literev.models import (
     Document,
     Project,
@@ -281,9 +282,27 @@ def build_rag_context(
 
 
 def delete_rag_entry(user: User, project_id: int, rag_id: int) -> bool:
+    """Delete a run of the project and stop its Celery task.
+
+    Parameters
+    ----------
+    user : User
+        The signed-in user.
+    project_id : int
+        The project the run belongs to.
+    rag_id : int
+        The run to delete.
+
+    Returns
+    -------
+    bool
+        ``True`` when a run was deleted.
+    """
     project = validate_project_access(user, project_id)
     if not project:
         return False
 
     deleted, _ = ProjectRAG.objects.filter(project=project, id=rag_id).delete()
+    if deleted:
+        revoke_rag_task(rag_id)
     return deleted > 0

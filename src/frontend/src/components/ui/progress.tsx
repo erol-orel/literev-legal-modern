@@ -11,6 +11,8 @@ const Progress = React.forwardRef<
 >(({ className, value, indicatorClassName, ...props }, ref) => (
   <ProgressPrimitive.Root
     ref={ref}
+    // Without it Radix renders an indeterminate bar: no aria-valuenow.
+    value={value}
     className={cn(
       "relative h-2 w-full overflow-hidden rounded-full bg-secondary",
       className,

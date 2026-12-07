@@ -11,13 +11,15 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from literev.libs.collectors import search_client
+from literev.libs.openai_chat import chat_request_options
 from literev.libs.parsing import process_search_query
-from literev.libs.sources import SOURCES
+from literev.libs.sources import SOURCES, sources_languages
 from literev.libs.utils import (
     get_number_documents,
     get_number_unsupported_language_documents,
 )
 from literev.models import Project
+from literev_core.boolean_query import BooleanQuery, convert_nl_to_boolean
 
 SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = tuple(
     (source.key, source.label) for source in SOURCES
@@ -37,6 +39,9 @@ SECTION_SOURCES = {source.key for source in SOURCES if source.section_rag}
 ENGLISH_SOURCES = {
     source.key for source in SOURCES if source.level == "international"
 }
+# Visible output of the natural-language -> boolean conversion: the concepts
+# and their terms in up to three languages, as JSON.
+BOOLEAN_QUERY_MAX_TOKENS = 2048
 
 
 class SearchPayload(TypedDict):
@@ -67,7 +72,20 @@ class SourceOption(TypedDict):
     label: str
     level: str
     canton: str
+    languages: list[str]
     available: bool
+
+
+class SourceFreshness(TypedDict):
+    documents: int
+    latest_decision_date: str | None
+
+
+class SourceStatus(SourceOption):
+    """A source option with its size and freshness, ``None`` when unknown."""
+
+    documents: int | None
+    latest_decision_date: str | None
 
 
 AVAILABILITY_CACHE_KEY = "literev:search:es-index-names"
@@ -78,6 +96,46 @@ AVAILABILITY_FAILURE_TTL = 30
 # The probe runs while a page renders: give up quickly when Elasticsearch is
 # down (the failure is then cached for AVAILABILITY_FAILURE_TTL).
 AVAILABILITY_TIMEOUT_S = 0.5
+
+FRESHNESS_CACHE_KEY = "literev:search:source-freshness"
+# The counts change when an import runs: an hour old is fresh enough.
+FRESHNESS_TTL = 3600
+FRESHNESS_FAILURE_TTL = 60
+# It runs while the search page loads; a slow cluster leaves the counts out
+# (for FRESHNESS_FAILURE_TTL) rather than holding the page.
+FRESHNESS_TIMEOUT_S = 1.0
+# Size and latest decision of one index: no hit is fetched, the maximum
+# comes from doc values. Dates in the future (typos upstream) are ignored.
+FRESHNESS_BODY: dict[str, Any] = {
+    "size": 0,
+    "track_total_hits": True,
+    "aggs": {
+        "decided": {
+            "filter": {"range": {"decision_date": {"lte": "now/d"}}},
+            "aggs": {
+                "latest": {
+                    "max": {"field": "decision_date", "format": "yyyy-MM-dd"}
+                }
+            },
+        }
+    },
+}
+
+
+def _probe_client(timeout: float) -> Any:
+    """An Elasticsearch client that gives up after ``timeout`` seconds."""
+    from elasticsearch import Elasticsearch
+
+    return Elasticsearch(
+        [str(getattr(settings, "ES_HOST_URL", "") or "")],
+        basic_auth=(
+            str(getattr(settings, "ES_USERNAME", "") or ""),
+            str(getattr(settings, "ES_PASSWORD", "") or ""),
+        ),
+        verify_certs=bool(getattr(settings, "ES_SSL_CERTS", False)),
+        request_timeout=timeout,
+        max_retries=0,
+    )
 
 
 def available_index_names() -> set[str] | None:
@@ -92,18 +150,7 @@ def available_index_names() -> set[str] | None:
         names = cached.get("names")
         return set(names) if names is not None else None
     try:
-        from elasticsearch import Elasticsearch
-
-        client = Elasticsearch(
-            [str(getattr(settings, "ES_HOST_URL", "") or "")],
-            basic_auth=(
-                str(getattr(settings, "ES_USERNAME", "") or ""),
-                str(getattr(settings, "ES_PASSWORD", "") or ""),
-            ),
-            verify_certs=bool(getattr(settings, "ES_SSL_CERTS", False)),
-            request_timeout=AVAILABILITY_TIMEOUT_S,
-            max_retries=0,
-        )
+        client = _probe_client(AVAILABILITY_TIMEOUT_S)
         response = client.indices.get_alias(index="*")
     except Exception as error:
         logging.warning("Source availability unknown: %s", error)
@@ -127,10 +174,11 @@ def get_search_source_options(
     """Return the supported jurisprudence source options.
 
     Each option carries the court ``level`` and ``canton`` so the UI can group
-    the list, and ``available``: whether the source's index (or alias)
-    exists in this deployment's Elasticsearch. When Elasticsearch cannot be
-    asked, or ``check_availability`` is off (pages that do not search), every
-    source is reported available without asking.
+    the list, the ``languages`` of its decisions (the languages a generated
+    boolean query must cover), and ``available``: whether the source's index
+    (or alias) exists in this deployment's Elasticsearch. When Elasticsearch
+    cannot be asked, or ``check_availability`` is off (pages that do not
+    search), every source is reported available without asking.
     """
     existing = available_index_names() if check_availability else None
     return [
@@ -139,10 +187,144 @@ def get_search_source_options(
             "label": source.label,
             "level": source.level,
             "canton": source.canton,
+            "languages": list(source.languages),
             "available": existing is None or source.key in existing,
         }
         for source in SOURCES
     ]
+
+
+def source_freshness() -> dict[str, SourceFreshness] | None:
+    """Number of decisions and latest decision date of each source.
+
+    One ``msearch`` of size-0 searches, one per registered source, cached
+    for :data:`FRESHNESS_TTL` seconds. Sources without an index or without
+    a decision are left out. Returns ``None`` when Elasticsearch cannot be
+    asked (remembered for :data:`FRESHNESS_FAILURE_TTL` seconds).
+    """
+    cached = cache.get(FRESHNESS_CACHE_KEY)
+    if isinstance(cached, dict):
+        sources = cached.get("sources")
+        return dict(sources) if sources is not None else None
+    searches: list[dict[str, Any]] = []
+    for source in SOURCES:
+        searches.append(
+            {
+                "index": source.key,
+                "ignore_unavailable": True,
+                "allow_no_indices": True,
+            }
+        )
+        searches.append(FRESHNESS_BODY)
+    try:
+        response = _probe_client(FRESHNESS_TIMEOUT_S).msearch(
+            searches=searches
+        )
+        items = list(response["responses"])
+    except Exception as error:
+        logging.warning("Source freshness unknown: %s", type(error).__name__)
+        cache.set(
+            FRESHNESS_CACHE_KEY, {"sources": None}, FRESHNESS_FAILURE_TTL
+        )
+        return None
+    freshness: dict[str, SourceFreshness] = {}
+    for source, item in zip(SOURCES, items):
+        hits = item.get("hits") or {}
+        total = hits.get("total") or {}
+        documents = int(total.get("value") or 0)
+        if item.get("error") or not documents:
+            continue
+        latest = (
+            ((item.get("aggregations") or {}).get("decided") or {}).get(
+                "latest"
+            )
+            or {}
+        ).get("value_as_string")
+        freshness[source.key] = {
+            "documents": documents,
+            "latest_decision_date": str(latest)[:10] if latest else None,
+        }
+    cache.set(FRESHNESS_CACHE_KEY, {"sources": freshness}, FRESHNESS_TTL)
+    return freshness
+
+
+def get_source_status() -> list[SourceStatus]:
+    """The source options with each source's size and freshness.
+
+    ``documents`` and ``latest_decision_date`` are ``None`` when unknown
+    (Elasticsearch down, or no decision in the source).
+    """
+    freshness = source_freshness() or {}
+    statuses: list[SourceStatus] = []
+    for option in get_search_source_options():
+        known = freshness.get(option["value"])
+        statuses.append(
+            {
+                **option,
+                "documents": known["documents"] if known else None,
+                "latest_decision_date": (
+                    known["latest_decision_date"] if known else None
+                ),
+            }
+        )
+    return statuses
+
+
+def convert_natural_language_query(
+    question: str, selected_indices: Sequence[str]
+) -> BooleanQuery:
+    """Draft the boolean query of ``question`` for the selected sources.
+
+    The model names the question's legal concepts with their terms in every
+    language the selected sources decide in (a Geneva-only search stays
+    French; a federal one is French, German and Italian), and
+    :func:`lr_query.build_boolean_query` writes the query. Generation runs
+    on Hactar when ``USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`` is set, else on
+    OpenAI (``CHAT_MODEL``).
+
+    Parameters
+    ----------
+    question
+        The natural-language question.
+    selected_indices
+        Validated source keys (see :func:`validate_selected_indices`).
+
+    Returns
+    -------
+    BooleanQuery
+        The query and the languages of its terms.
+
+    Raises
+    ------
+    RuntimeError
+        When the model cannot be reached.
+    lr_query.ConceptQueryError
+        When the model's reply cannot be turned into a query.
+    """
+    languages = sources_languages(selected_indices)
+    if getattr(settings, "USE_HACTAR_LLM_FOR_BOOLEAN_QUERY", False):
+        return convert_nl_to_boolean(
+            question,
+            languages=languages,
+            model_name=f"openai/{settings.HACTAR_BOOLEAN_QUERY_MODEL}",
+            base_url=f"{settings.HACTAR_BASE_URL}/api",
+            api_key=settings.HACTAR_API_KEY,
+            request_options={
+                "temperature": 0,
+                "max_tokens": BOOLEAN_QUERY_MAX_TOKENS,
+            },
+        )
+    model = str(settings.CHAT_MODEL)
+    return convert_nl_to_boolean(
+        question,
+        languages=languages,
+        model_name=f"openai/{model}",
+        api_key=settings.OPENAI_API_KEY,
+        json_mode=True,
+        request_options=chat_request_options(
+            model, max_tokens=BOOLEAN_QUERY_MAX_TOKENS, temperature=0
+        ),
+    )
 
 
 def validate_selected_indices(selected_indices: Sequence[str]) -> list[str]:

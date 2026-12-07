@@ -9,3 +9,4 @@ gets its own ADR that supersedes the earlier one.
 | ADR                                                                            | Status   | Summary                                                                                   |
 | ------------------------------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------- |
 | [0001](0001-consolidate-retrieval-and-inference.md)                            | Proposed | Collapse to a single hybrid store (Elasticsearch) and self-hosted inference; retire Chroma |
+| [0002](0002-case-law-elision-analyzer-and-aliases.md)                          | Proposed | Elision analyzer on case-law text fields; every case-law source behind a versioned alias  |

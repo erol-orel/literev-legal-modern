@@ -23,9 +23,11 @@ from literev.libs.search import (
     SECTION_SOURCES,
     available_index_names,
     get_search_source_options,
+    get_source_status,
+    source_freshness,
     validate_selected_indices,
 )
-from literev.libs.sources import SOURCES, SOURCES_BY_KEY
+from literev.libs.sources import SOURCES, SOURCES_BY_KEY, sources_languages
 
 # entscheidsuche court (hierarchy code) -> registered source key.
 COURT_TO_SOURCE = {
@@ -41,9 +43,13 @@ COURT_TO_SOURCE = {
 
 @pytest.fixture(autouse=True)
 def _clear_cache() -> Iterator[None]:
-    cache.delete(search.AVAILABILITY_CACHE_KEY)
+    cache.delete_many(
+        [search.AVAILABILITY_CACHE_KEY, search.FRESHNESS_CACHE_KEY]
+    )
     yield
-    cache.delete(search.AVAILABILITY_CACHE_KEY)
+    cache.delete_many(
+        [search.AVAILABILITY_CACHE_KEY, search.FRESHNESS_CACHE_KEY]
+    )
 
 
 class FakeIndices:
@@ -111,6 +117,8 @@ def test_ui_options_carry_level_canton_and_availability() -> None:
     assert options["ti_trap"]["level"] == "cantonal"
     assert options["ti_trap"]["canton"] == "TI"
     assert options["chambre_penale"]["canton"] == "GE"
+    assert options["chambre_penale"]["languages"] == ["fr"]
+    assert options["bundesgericht"]["languages"] == ["fr", "de", "it"]
     # An alias (after --recreate-index) or a plain index makes a source
     # available; a registered source without either is not.
     assert options["bundesgericht"]["available"] is True
@@ -119,6 +127,38 @@ def test_ui_options_carry_level_canton_and_availability() -> None:
     assert [opt["value"] for opt in get_search_source_options()] == [
         source.key for source in SOURCES
     ]
+
+
+@pytest.mark.parametrize(
+    ("key", "languages"),
+    [
+        ("chambre_penale", ("fr",)),
+        ("vd_tc", ("fr",)),
+        ("bundesgericht", ("fr", "de", "it")),
+        ("atf", ("fr", "de", "it")),
+        ("zh_og", ("de",)),
+        ("ag_og", ("de",)),
+        ("ti_trap", ("it",)),
+        ("vs_tc", ("fr", "de")),
+        ("fr_tc", ("fr", "de")),
+        ("be_og", ("fr", "de")),
+        ("gr_kg", ("de", "it")),
+        ("echr", ("fr",)),
+    ],
+)
+def test_source_languages_follow_level_and_canton(
+    key: str, languages: tuple[str, ...]
+) -> None:
+    assert SOURCES_BY_KEY[key].languages == languages
+
+
+def test_sources_languages_is_the_ordered_union() -> None:
+    assert sources_languages(["ti_trap", "chambre_penale", "unknown"]) == (
+        "fr",
+        "it",
+    )
+    assert sources_languages(["zh_og", "ag_og"]) == ("de",)
+    assert sources_languages(["unknown"]) == ()
 
 
 def test_availability_is_cached() -> None:
@@ -225,3 +265,103 @@ def test_preview_counts_every_source_with_one_client() -> None:
         call.kwargs["client"] is client
         for call in count_english.call_args_list
     )
+
+
+def _freshness_response(**known: tuple[int, str | None]) -> dict[str, Any]:
+    """An msearch response: ``known`` sources hold decisions, others none."""
+    responses: list[dict[str, Any]] = []
+    for source in SOURCES:
+        documents, latest = known.get(source.key, (0, None))
+        responses.append(
+            {
+                "hits": {"total": {"value": documents}, "hits": []},
+                "aggregations": {
+                    "decided": {
+                        "latest": (
+                            {"value": 1.0, "value_as_string": latest}
+                            if latest
+                            else {"value": None}
+                        )
+                    }
+                },
+            }
+        )
+    return {"responses": responses}
+
+
+def test_freshness_is_one_cached_msearch_over_every_source() -> None:
+    response = _freshness_response(
+        atf=(46, "2025-08-26"), zh_og=(300, "2026-08-21"), vd_tc=(5, None)
+    )
+    with mock.patch("elasticsearch.Elasticsearch") as client_class:
+        client_class.return_value.msearch.return_value = response
+        freshness = source_freshness()
+        assert source_freshness() == freshness
+    client_class.return_value.msearch.assert_called_once()
+    assert freshness == {
+        "atf": {"documents": 46, "latest_decision_date": "2025-08-26"},
+        "zh_og": {"documents": 300, "latest_decision_date": "2026-08-21"},
+        "vd_tc": {"documents": 5, "latest_decision_date": None},
+    }
+    searches = client_class.return_value.msearch.call_args.kwargs["searches"]
+    headers, bodies = searches[::2], searches[1::2]
+    assert [header["index"] for header in headers] == [
+        source.key for source in SOURCES
+    ]
+    # A source without an index is skipped, not an error.
+    assert all(header["ignore_unavailable"] for header in headers)
+    # Counts and a maximum only: no document is fetched.
+    assert all(body["size"] == 0 for body in bodies)
+    kwargs = client_class.call_args.kwargs
+    assert kwargs["request_timeout"] == search.FRESHNESS_TIMEOUT_S
+    assert kwargs["max_retries"] == 0
+
+
+def test_freshness_skips_failed_sources() -> None:
+    response = _freshness_response(atf=(46, "2025-08-26"))
+    response["responses"][1] = {"error": {"type": "index_not_found"}}
+    with mock.patch("elasticsearch.Elasticsearch") as client_class:
+        client_class.return_value.msearch.return_value = response
+        assert source_freshness() == {
+            "atf": {"documents": 46, "latest_decision_date": "2025-08-26"}
+        }
+
+
+def test_freshness_is_unknown_when_elasticsearch_is_down() -> None:
+    with mock.patch("elasticsearch.Elasticsearch") as client_class:
+        client_class.return_value.msearch.side_effect = ConnectionError("no")
+        client_class.return_value.indices.get_alias.side_effect = (
+            ConnectionError("no")
+        )
+        assert source_freshness() is None
+        statuses = get_source_status()
+        # The failure is remembered briefly instead of retried per request.
+        client_class.return_value.msearch.assert_called_once()
+    assert len(statuses) == len(SOURCES)
+    assert all(
+        status["documents"] is None and status["latest_decision_date"] is None
+        for status in statuses
+    )
+
+
+def test_source_status_adds_freshness_to_the_options() -> None:
+    with mock.patch("elasticsearch.Elasticsearch") as client_class:
+        client_class.return_value.indices.get_alias.return_value = {
+            "atf": {"aliases": {}}
+        }
+        client_class.return_value.msearch.return_value = _freshness_response(
+            atf=(46, "2025-08-26")
+        )
+        statuses = {status["value"]: status for status in get_source_status()}
+    assert statuses["atf"] == {
+        "value": "atf",
+        "label": "Tribunal fédéral — arrêts principaux (ATF)",
+        "level": "federal",
+        "canton": "CH",
+        "languages": ["fr", "de", "it"],
+        "available": True,
+        "documents": 46,
+        "latest_decision_date": "2025-08-26",
+    }
+    assert statuses["zh_og"]["available"] is False
+    assert statuses["zh_og"]["documents"] is None

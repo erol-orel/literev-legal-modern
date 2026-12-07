@@ -101,7 +101,7 @@ describe("SearchPage sources", () => {
 
   it("sends every selected source to the preview", async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body));
+      const body = JSON.parse(String(init?.body ?? "{}"));
       return new Response(
         JSON.stringify({
           ...body,
@@ -124,9 +124,11 @@ describe("SearchPage sources", () => {
     );
     await user.click(screen.getByRole("button", { name: "Evaluate" }));
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/project/search/preview/");
+    const previews = fetchMock.mock.calls.filter(
+      ([url]) => url === "/api/project/search/preview/",
+    );
+    expect(previews).toHaveLength(1);
+    const [, init] = previews[0];
     expect(JSON.parse(String(init?.body)).selected_indices).toEqual([
       "bundesgericht",
       "atf",
@@ -166,7 +168,7 @@ describe("SearchPage sources", () => {
       vi.stubGlobal(
         "fetch",
         vi.fn(async (_url: string, init?: RequestInit) => {
-          const body = JSON.parse(String(init?.body));
+          const body = JSON.parse(String(init?.body ?? "{}"));
           return new Response(
             JSON.stringify({
               ...body,
@@ -196,4 +198,127 @@ describe("SearchPage sources", () => {
       );
     },
   );
+});
+
+describe("SearchPage Boolean query generation", () => {
+  beforeEach(() => {
+    __setAppContextForTests({
+      user: { isAuthenticated: true, email: "lawyer@example.com" },
+      search: { clusteringMinDocuments: 20, sources: SOURCES },
+    });
+  });
+
+  afterEach(() => {
+    __setAppContextForTests(null);
+    vi.unstubAllGlobals();
+  });
+
+  function stubConversion(languages: string[]) {
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            query: "(indemnisation OR Entschädigung) AND Untersuchungshaft",
+            languages,
+          }),
+          { status: 200 },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  async function selectGenevaChamber(
+    user: ReturnType<typeof userEvent.setup>,
+  ) {
+    await user.click(screen.getByRole("button", { name: /^Genève \(GE\)/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Chambre Penale" }));
+  }
+
+  it("asks for the sources before generating", async () => {
+    const user = userEvent.setup();
+    renderPage("/search/?q=indemnisation");
+    const generate = screen.getByRole("button", {
+      name: "Generate Boolean query",
+    });
+    expect(generate).toBeDisabled();
+    expect(screen.getByText(/Choose the sources first/)).toBeInTheDocument();
+    await selectGenevaChamber(user);
+    expect(generate).toBeEnabled();
+  });
+
+  it("sends the selected sources and names the query's languages", async () => {
+    const fetchMock = stubConversion(["fr", "de", "it"]);
+    const user = userEvent.setup();
+    renderPage("/search/?q=indemnisation");
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Generate Boolean query" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Terms in French, German and Italian, the languages of the selected sources.",
+      ),
+    ).toBeInTheDocument();
+    // The source picker asks for the sources' freshness on its own.
+    const conversion = fetchMock.mock.calls.find(
+      ([url]) => String(url) === "/api/project/search/convert-query/",
+    );
+    expect(conversion).toBeDefined();
+    const [, init] = conversion ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual({
+      natural_language_query: "indemnisation",
+      selected_indices: ["bundesgericht", "atf"],
+    });
+    expect(screen.getByLabelText("Boolean query")).toHaveValue(
+      "(indemnisation OR Entschädigung) AND Untersuchungshaft",
+    );
+  });
+
+  it("flags languages of sources added after generating", async () => {
+    stubConversion(["fr"]);
+    const user = userEvent.setup();
+    renderPage("/search/?q=indemnisation");
+    await selectGenevaChamber(user);
+    await user.click(
+      screen.getByRole("button", { name: "Generate Boolean query" }),
+    );
+    expect(
+      await screen.findByText(
+        "Terms in French, the languages of the selected sources.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The selected sources also decide in German and Italian. Generate the query again to add German and Italian terms.",
+    );
+  });
+
+  it("drops the language note after a manual edit or without sources", async () => {
+    stubConversion(["fr"]);
+    const user = userEvent.setup();
+    renderPage("/search/?q=indemnisation");
+    await selectGenevaChamber(user);
+    await user.click(
+      screen.getByRole("button", { name: "Generate Boolean query" }),
+    );
+    const note = "Terms in French, the languages of the selected sources.";
+    expect(await screen.findByText(note)).toBeInTheDocument();
+
+    // Deselecting every source hides it.
+    await user.click(screen.getByRole("checkbox", { name: "Chambre Penale" }));
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Chambre Penale" }));
+    expect(screen.getByText(note)).toBeInTheDocument();
+
+    // Editing the query by hand hides it for good.
+    await user.type(screen.getByLabelText("Boolean query"), " AND bail");
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
 });

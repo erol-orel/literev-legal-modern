@@ -713,13 +713,13 @@ def test_queries_are_deduplicated_and_capped() -> None:
         for n in range(1, 9)
     ]
     plan = Plan("fr", "", "", [], [], issues, [], [])
-    searches, planned = build_searches(
+    searches, dropped = build_searches(
         plan,
         languages=["fr", "de", "it"],
         sources=None,
         include_international=True,
     )
-    assert planned == 8 * (3 * (4 + 2) + 4)
+    assert len(searches) + len(dropped) == 8 * (3 * (4 + 2) + 4)
     assert len(searches) == MAX_SEARCHES
     first_round = searches[: 8 * 4]
     assert {s.issues[0] for s in first_round} == {f"I{n}" for n in range(1, 9)}

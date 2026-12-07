@@ -11,10 +11,11 @@ from chromadb.errors import NotFoundError
 from django.conf import settings
 from openai import OpenAI
 
+from literev.libs.openai_chat import chat_model_request
+
 logger = logging.getLogger(__name__)
 
 EMBEDDING_MODEL = "text-embedding-3-large"
-CHAT_MODEL = "gpt-4.1-mini"
 OPENAI_API_KEY = settings.OPENAI_API_KEY
 
 # Timeout for Hactar embedding requests (large batches can be slow).
@@ -111,8 +112,9 @@ def embed_query(question: str, source: str) -> list[float]:
     """Embed a single query for ``source`` using that source's engine.
 
     Keeps query-time embedding consistent with how the source's Chroma
-    collection was built (OpenAI for the Geneva chambers, Hactar for the
-    federal courts by default).
+    collection was built (``SECTION_EMBED_ENGINE``: OpenAI for the Geneva
+    chambers, and for the federal courts unless ``FEDERAL_EMBED_ENGINE`` is
+    set to Hactar).
     """
     engine = get_section_embed_engine(source)
     return embed_texts([question], engine)[0]
@@ -306,22 +308,6 @@ def route_question(question: str) -> list[str]:
     ]
 
 
-def ask_to_openai(question: str, context: str) -> str:
-    if not context.strip():
-        return "No relevant context was found for this document."
-    system = "You are a helpful assistant. Answer using only the provided context. If the context is insufficient, say you don't know. Cite snippets like [1], [2] when relevant."
-    user = f"Question: {question}\n\nContext:\n{context}"
-    chat = openai_client.chat.completions.create(
-        model=CHAT_MODEL,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-    )
-    answer = chat.choices[0].message.content
-    return answer if answer else ""
-
-
 def llm_answer(question: str, blocks: dict[str, list[str]]) -> str:
     # building structured context
     parts = []
@@ -351,12 +337,11 @@ def llm_answer(question: str, blocks: dict[str, list[str]]) -> str:
         "content": user_template.format(question=question, context=ctx),
     }
 
-    # Call the OpenAI ChatCompletion endpoint
+    # Call the OpenAI ChatCompletion endpoint with CHAT_MODEL
     response = openai_client.chat.completions.create(  # type: ignore[call-overload]
-        model=CHAT_MODEL,
         messages=[system_message, user_message],
         response_format={"type": "json_object"},
-        temperature=temperature,
+        **chat_model_request(temperature=temperature),
     )
 
     answer = response.choices[0].message.content
@@ -393,40 +378,3 @@ def get_best_section_chunks(record_key, embedded_question, collection):
         blocks[section] = blocks[section][:N_TOP_CHUNKS]
 
     return blocks
-
-
-def get_majeures_summary(query, majeures):
-    context = "\n\n".join(majeures)
-
-    prompt = (
-        "Based on ALL of the given answers extracted from the documents, "
-        "write a concise and coherent summary as a single sentence, in French. "
-        "Summarize only the legal perspectives that are directly mentioned or clearly supported by the answers. "
-        "Do not invent or infer arguments that are not explicitly stated. "
-        "Avoid vague or emotional expressions. Focus on legal arguments and facts. "
-        "If there is absolutely no relevant information, return exactly: `Résumé non disponible`. "
-        "\n\n"
-        "**Instructions:**\n"
-        "1. Do NOT mention specific names or individual cases.\n"
-        "2. If all answers agree on one idea, return a single-sentence summary.\n"
-        "3. If there are multiple legal arguments or points of view:\n"
-        "   - Provide a short summary sentence.\n"
-        "The original question is: `{query}`\n\n"
-        "Given Answers:\n"
-        "{context}"
-    ).format(query=query, context=context)
-
-    resp = openai_client.chat.completions.create(
-        model=CHAT_MODEL,
-        messages=[
-            {
-                "role": "system",
-                "content": "You are a careful Swiss legal assistant.",
-            },
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0,
-    )
-    answer = resp.choices[0].message.content
-
-    return answer if answer else ""

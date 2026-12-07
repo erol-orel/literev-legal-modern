@@ -7,6 +7,17 @@ import redis
 from celery import Celery
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.prod")
+# Cap native thread pools before numpy, scikit-learn or tokenizers load: each
+# Celery slot would otherwise start one pool per library (thread storms on the
+# threads pool, an OpenMP fork crash on prefork). The environment can override.
+for _variable, _value in (
+    ("OMP_NUM_THREADS", "1"),
+    ("OPENBLAS_NUM_THREADS", "1"),
+    ("MKL_NUM_THREADS", "1"),
+    ("NUMEXPR_NUM_THREADS", "1"),
+    ("TOKENIZERS_PARALLELISM", "false"),
+):
+    os.environ.setdefault(_variable, _value)
 
 app = Celery("literev-celery", include=["literev.tasks"])
 app.config_from_object("django.conf:settings", namespace="CELERY")

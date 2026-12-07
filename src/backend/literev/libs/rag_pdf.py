@@ -30,7 +30,6 @@ from pydantic import BaseModel
 from rago import Rago
 from rago.augmented import OpenAIAug
 from rago.extensions.cache import CacheFile
-from rago.generation import OpenAIGen
 from rago.retrieval import StringRet
 
 from literev.libs.chroma_utils import (
@@ -46,7 +45,8 @@ from literev.libs.es_section_retrieval import (
     get_best_section_chunks_es,
 )
 from literev.libs.extract_minor_major import openai_llm_call
-from literev.libs.rag_classes import HactarAug, HactarGen
+from literev.libs.openai_chat import chat_model_request
+from literev.libs.rag_classes import HactarAug, HactarGen, OpenAIChatGen
 from literev.libs.reranking import rerank_documents
 from literev.libs.scoring import (
     get_faithfulness_score,
@@ -107,8 +107,6 @@ from lr_rag import (
     sanitize_text_replace as lr_sanitize_text_replace,
 )
 
-MODEL_CHAT = "gpt-4.1-mini"
-
 logging.basicConfig(level=settings.LOGGING_LEVEL)
 logger = logging.getLogger(__name__)
 
@@ -124,7 +122,6 @@ DOCUMENT_CACHE = CacheFile(target_dir=CACHE_DIR / "documents")
 FAITH_CACHE = CacheFile(target_dir=CACHE_DIR / f"faith_{MODULE_NAME}")
 
 EMBEDDING_MODEL = "text-embedding-3-large"
-MAX_WORKERS_RAG = 10
 
 
 def ret_cache(func: Callable[[str], list[str]]) -> Callable[[str], list[str]]:
@@ -197,7 +194,9 @@ def compute_faithfulness_scores(
             to_compute.append((rag_document, cache_key))
 
     if to_compute:
-        with joblib.parallel_backend("threading", n_jobs=MAX_WORKERS_RAG):
+        with joblib.parallel_backend(
+            "threading", n_jobs=settings.RAG_MAX_WORKERS
+        ):
             computed = Parallel()(
                 delayed(_faithfulness_score_for)(query, rag_document)
                 for rag_document, _cache_key in to_compute
@@ -226,37 +225,34 @@ def get_rag_generator(
     prompt_template: str,
     structured_output: type[BaseModel],
     output_max_length: int = 2048,
-    model_name: str | None = None,
-) -> HactarGen | OpenAIGen:
+) -> HactarGen | OpenAIChatGen:
     """
-    Return an LLM generator (OpenAI or Hactar).
+    Return an LLM generator (Hactar, or OpenAI with ``CHAT_MODEL``).
 
     The result is according to the given prompt and output schema.
     """
-    common_params = dict(
-        prompt_template=prompt_template,
-        temperature=0,
-        output_max_length=output_max_length,
-        api_params={
-            "top_p": 0.0,
-            "frequency_penalty": 0.0,
-            "presence_penalty": 0.0,
-        },
-        structured_output=structured_output,
-    )
-
     if settings.USE_HACTAR_LLM:
         return HactarGen(
             api_key=settings.HACTAR_API_KEY,
-            model_name=model_name or "mistral-small3.1:latest",
-            **common_params,  # type: ignore
+            model_name="mistral-small3.1:latest",
+            prompt_template=prompt_template,
+            temperature=0,
+            output_max_length=output_max_length,
+            api_params={
+                "top_p": 0.0,
+                "frequency_penalty": 0.0,
+                "presence_penalty": 0.0,
+            },
+            structured_output=structured_output,
         )
-    else:
-        return OpenAIGen(
-            api_key=settings.OPENAI_API_KEY,
-            model_name=model_name or "gpt-4.1-mini",
-            **common_params,  # type: ignore
-        )
+    return OpenAIChatGen(
+        api_key=settings.OPENAI_API_KEY,
+        model_name=settings.CHAT_MODEL,
+        prompt_template=prompt_template,
+        temperature=0,
+        output_max_length=output_max_length,
+        structured_output=structured_output,
+    )
 
 
 _ANSWER_LANGUAGE_NAMES = {"fr": "French", "de": "German", "it": "Italian"}
@@ -313,12 +309,6 @@ def _summary_prompt_template(language: str) -> str:
 class OpenAIAnswerClient:
     def __init__(self, api_key):
         self.api_key = api_key
-        self.document_answering_system_prompt = (
-            "You are a factual legal assistant. "
-            "Always answer in French based solely on the provided context. "
-            "If you are absolutely certain the context has no relevant information, "
-            'return exactly the string "Réponse non disponible".'
-        )
         self.document_answering_user_prompt = (
             'Question: "{query}"\n\n'
             "Context:\n{context}\n\n"
@@ -336,7 +326,7 @@ class OpenAIAnswerClient:
     def get_answer(self, query, chunks):
         answer_dict: dict[str, Any] = {}
         augmented: HactarAug | OpenAIAug
-        generation: HactarGen | OpenAIGen
+        generation: HactarGen | OpenAIChatGen
 
         context_sample = (
             " ".join(chunks) if isinstance(chunks, list) else str(chunks or "")
@@ -375,18 +365,13 @@ class OpenAIAnswerClient:
                 model_name="text-embedding-3-large",
                 cache=AUG_CACHE,
             )
-            generation = OpenAIGen(
+            generation = OpenAIChatGen(
                 api_key=self.api_key,
-                model_name="gpt-4.1-mini",
+                model_name=settings.CHAT_MODEL,
                 system_message=system_prompt,
                 prompt_template=self.document_answering_user_prompt,
                 temperature=0.0,
                 output_max_length=16384,
-                api_params={
-                    "top_p": 0.0,
-                    "frequency_penalty": 0.0,
-                    "presence_penalty": 0.0,
-                },
                 structured_output=RAGAnswer,
                 cache=GEN_CACHE,
             )
@@ -424,29 +409,12 @@ class OpenAIAnswerClient:
 class OpenAISummaryGenerator:
     def __init__(self, api_key: str):
         self.api_key = api_key
-        self.summary_template_prompt = (
-            "Based on ALL of the given answers extracted from the documents, "
-            "write a concise and coherent summary as a single sentence, in French. "
-            "Summarize only the legal perspectives that are directly mentioned or clearly supported by the answers. "
-            "Do not invent or infer arguments that are not explicitly stated. "
-            "Avoid vague or emotional expressions. Focus on legal arguments and facts. "
-            "If there is absolutely no relevant information, return exactly: `Résumé non disponible`. "
-            "\n\n"
-            "**Instructions:**\n"
-            "1. Do NOT mention specific names or individual cases.\n"
-            "2. If all answers agree on one idea, return a single-sentence summary.\n"
-            "3. If there are multiple legal arguments or points of view:\n"
-            "   - Provide a short summary sentence.\n"
-            "The original question is: `{query}`\n\n"
-            "Given Answers:\n"
-            "{context}"
-        )
 
     def get_summary(
         self, query: str, answers: list[str], create_considerations: bool
     ) -> dict[str, Any]:
         if not answers:
-            logger.error(f"Empty valid answers list. for {query}")
+            logger.error("Empty valid answers list; no summary generated.")
             return {
                 "summary": "Résumé non disponible",
                 "considerations": [],
@@ -474,7 +442,7 @@ class OpenAISummaryGenerator:
                 else [],
             }
         except Exception as e:
-            logger.error(f"Failed to generate summary: {e}")
+            logger.error("Failed to generate summary (%s).", type(e).__name__)
             return {
                 "summary": "Résumé non disponible",
                 "considerations": [],
@@ -607,7 +575,8 @@ class StatsGenerator:
                 categories.append(label)
             except Exception as e:
                 logger.error(
-                    f"LLM classification failed for answer: {answer} | {e}"
+                    "LLM classification failed for an answer (%s).",
+                    type(e).__name__,
                 )
                 categories.append("error")  # fallback category
 
@@ -747,7 +716,11 @@ class StatsGenerator:
                         docs_affirmed[cons_text].add(d_id)
 
             except Exception as e:
-                logger.warning(f"Evaluation failed for doc {d_id}: {e}")
+                logger.warning(
+                    "Evaluation failed for doc %s (%s).",
+                    d_id,
+                    type(e).__name__,
+                )
 
         stats = {
             "total_documents": len(subsommation_dict),
@@ -816,7 +789,9 @@ class StatsGenerator:
 
             except Exception as e:
                 logger.warning(
-                    f"Evaluation failed for doc {doc_rag.document.id}: {e}"
+                    "Evaluation failed for doc %s (%s).",
+                    doc_rag.document.id,
+                    type(e).__name__,
                 )
 
         stats = {
@@ -967,7 +942,7 @@ class RagAnswersManager:
 
         self.project_rag = ProjectRAG.objects.get(id=project_rag_id)
         self.project_rag.status = "in-progress"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         self.documents_ids = documents_ids
         self.answer_generator = OpenAIAnswerClient(self.api_key)
@@ -1041,7 +1016,7 @@ class RagAnswersManager:
             self.project_rag.num_documents = max_doc_ans
         else:
             self.project_rag.num_documents = len(self.documents_ids)
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         documents_asked = 0
         ans_counter = 0
@@ -1091,7 +1066,9 @@ class RagAnswersManager:
                 ]
             except Exception as exc:
                 logger.warning(
-                    f"Classification failed for doc {document.id}: {exc}"
+                    "Classification failed for doc %s (%s).",
+                    document.id,
+                    type(exc).__name__,
                 )
                 chunks = []
 
@@ -1130,7 +1107,9 @@ class RagAnswersManager:
                 ans_counter += 1
             else:
                 logger.warning(
-                    f"No valid answer for query: {self.project_rag.query}, document: {document.id}"
+                    "No valid answer for project RAG %s, document %s.",
+                    self.project_rag.id,
+                    document.id,
                 )
                 self._create_and_save_empty_response(
                     cache_key, document, rag_answer_dict
@@ -1138,7 +1117,7 @@ class RagAnswersManager:
 
             if max_doc_ans and documents_asked > max_doc_ans:
                 self.project_rag.num_documents = documents_asked
-                self.project_rag.save()
+                self.project_rag.save(force_update=True)
 
             if max_doc_ans and ans_counter >= max_doc_ans:
                 logger.debug("Max document answers reached.")
@@ -1197,13 +1176,13 @@ class RagAnswersManager:
             documents = rerank_documents(self.project_rag.project, documents)
 
         self.project_rag.status = "questioning_documents"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         self.get_and_save_answers_from_documents(documents, max_doc_ans)
 
         # Generating confidence score for answers
         self.project_rag.status = "generating_scores"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         # Retrieve documents_rag
         rag_documents_w_valid_answers = (
@@ -1270,10 +1249,10 @@ class RagAnswersManager:
         )
 
         self.project_rag.summary_answer = json.dumps(summary_dict)
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         self.project_rag.status = "generating_statistics"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         if self.question_type == "closed":
             stats = self.stats_generator.generate_closed_answer_statistics(
@@ -1297,10 +1276,13 @@ class RagAnswersManager:
                 classification_stats=stats,
                 user=self.project_rag.project.user,
             )
-            logger.debug(f"Open-ended statistics generated: {stats}")
+            logger.debug(
+                "Open-ended statistics generated (%d entries).",
+                len(stats or {}),
+            )
 
             self.project_rag.status = "tagging_considerations"
-            self.project_rag.save()
+            self.project_rag.save(force_update=True)
 
             tagged_considerations = (
                 self.stats_generator.tag_answers_considerations(
@@ -1313,11 +1295,11 @@ class RagAnswersManager:
             # TODO: Check what happens when tagged_considerations are empty
             summary_dict["considerations"] = tagged_considerations
             self.project_rag.summary_answer = json.dumps(summary_dict)
-            self.project_rag.save()
+            self.project_rag.save(force_update=True)
             logger.debug("Completed tagging considerations.")
 
         self.project_rag.status = "completed"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         logger.debug("RAG pipeline completed for documents.")
 
@@ -1368,11 +1350,6 @@ class RAGClassificationBuilder:
         self.cache_dir: Path = CACHE_DIR
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.cache = DocumentCache()
-
-        self.model_config: Dict[str, Dict[str, str]] = {
-            "openai": {"provider": "openai", "chat": "gpt-4.1-mini"},
-            "hactar": {"provider": "hactar", "chat": "mistral-small3.1:24b"},
-        }
 
         self.invalid_answers: set[str] = {
             "",
@@ -1486,7 +1463,11 @@ class RAGClassificationBuilder:
             rows.append({"majeures": majeures, "mineures": mineures})
 
         except Exception as exc:
-            logger.warning(f"[CLASSIFY]: raw_id={raw_key} skipped: {exc}")
+            logger.warning(
+                "[CLASSIFY]: raw_id=%s skipped (%s).",
+                raw_key,
+                type(exc).__name__,
+            )
 
         logger.debug(
             f"[CLASSIFY]: done by slice raw_id={raw_key} results={len(rows)}",
@@ -1590,10 +1571,13 @@ def get_answer_document_worker(
             f"DONE Getting answers from document record key:{record_key}"
         )
     except Exception as e:
-        logging.info(f"Error during generating answer: {e}")
-        logging.info(f"Answer : {answer}")
-        logging.info("block section")
-        logging.info(block_section)
+        logging.info(
+            "Error during generating answer for record key %s (%s, "
+            "%d-character answer).",
+            record_key,
+            type(e).__name__,
+            len(answer or ""),
+        )
 
         answer = """{
             "Examen des faits": [],
@@ -1623,7 +1607,7 @@ class CustomRagAnswersGenerator:
 
         self.project_rag = ProjectRAG.objects.get(id=project_rag_id)
         self.project_rag.status = "in-progress"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         self.documents_ids = documents_ids
 
@@ -1805,7 +1789,6 @@ class CustomRagAnswersGenerator:
 
         try:
             resp = openai_client.chat.completions.create(
-                model=MODEL_CHAT,
                 messages=[
                     {
                         "role": "system",
@@ -1814,13 +1797,13 @@ class CustomRagAnswersGenerator:
                     {"role": "user", "content": prompt},
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.1,
+                **chat_model_request(temperature=0.1),
             )
             summary = (resp.choices[0].message.content or "").strip()
             logging.info("[OK] Summary generated")
 
         except Exception as e:
-            logging.info(f"[ERROR] {e}")
+            logging.info("[ERROR] Summary failed (%s).", type(e).__name__)
             summary = "[ERROR]"
 
         return summary
@@ -1834,7 +1817,7 @@ class CustomRagAnswersGenerator:
         and summary tables showing key elements and key articles law.
         """
         self.project_rag.status = "questioning_documents"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
         question = self.project_rag.query
         logging.info("Getting answers from documents")
         documents = list(
@@ -1852,7 +1835,7 @@ class CustomRagAnswersGenerator:
             documents = list(documents)
             self.project_rag.num_documents = len(self.documents_ids)
 
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)
 
         payloads = [
             {"id": d.id, "record_key": d.record_key} for d in documents
@@ -1873,7 +1856,9 @@ class CustomRagAnswersGenerator:
                 chroma_client, self.chambre_name
             )
 
-        with joblib.parallel_backend("threading", n_jobs=MAX_WORKERS_RAG):
+        with joblib.parallel_backend(
+            "threading", n_jobs=settings.RAG_MAX_WORKERS
+        ):
             results = Parallel()(
                 delayed(get_answer_document_worker)(
                     pl, question, embedded_query, collection, self.chambre_name
@@ -1943,17 +1928,19 @@ class CustomRagAnswersGenerator:
         try:
             _ = json.loads(summary_dict_str)
             self.project_rag.summary_answer = summary_dict_str
-            self.project_rag.save()
+            self.project_rag.save(force_update=True)
 
         except Exception as e:
-            logging.info(f"Error generating summary answer. {e}")
+            logging.info(
+                "Error generating summary answer (%s).", type(e).__name__
+            )
             error_summary = {
                 "summary": "Error getting answer from openai",
                 "key_elements": [],
                 "law_articles": [],
             }
             self.project_rag.summary_answer = json.dumps(error_summary)
-            self.project_rag.save()
+            self.project_rag.save(force_update=True)
         logging.info("DONE Generating summary table")
         self.project_rag.status = "completed"
-        self.project_rag.save()
+        self.project_rag.save(force_update=True)

@@ -77,6 +77,7 @@ from lr_echr import (
     resolve_twins,
 )
 from lr_echr.query import DEFAULT_COLLECTIONS, build_itemid_query
+from lr_search import case_law_index_body
 from lr_search.indexing import bulk_index_action
 
 logger = logging.getLogger(__name__)
@@ -312,13 +313,21 @@ class Command(BaseCommand):
         of indexed documents.
 
         Deleting a document that is not in the index is not a failure; any
-        other failed action is recorded in ``run.failures``.
+        other failed action is recorded in ``run.failures``. A missing index
+        is created, with the case-law text analyzer, before the first
+        document is indexed.
         """
         from elasticsearch.helpers import streaming_bulk
 
         def actions() -> Iterator[dict[str, Any]]:
+            checked = False
             for kind, payload in operations:
                 if kind == "index":
+                    if not checked and not client.indices.exists(index=index):
+                        client.indices.create(
+                            index=index, **case_law_index_body()
+                        )
+                    checked = True
                     yield bulk_index_action(
                         index, payload["record_key"], payload
                     )

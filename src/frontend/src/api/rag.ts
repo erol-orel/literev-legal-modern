@@ -1,4 +1,4 @@
-import { api } from "@/lib/api-client";
+import { api, ApiError } from "@/lib/api-client";
 import type { ApiUrls } from "@/lib/context";
 
 /** Exact ProjectRAG status values (see models.ProjectRAG.STATUS_CHOICES). */
@@ -105,7 +105,7 @@ export interface RagDocumentAnswer {
     url_document: string;
     /**
      * How later decisions treat this one, from the citation graph
-     * (overruled / criticized / distinguished / followed). Absent until the
+     * (overruled / criticized / distinguished). Absent until the
      * graph is built (`manage.py build_citation_graph`) and surfaced by the API.
      */
     treatment?: string;
@@ -117,8 +117,20 @@ export function fetchRagContext(
   projectId: string | number,
   ragId?: string | number,
 ): Promise<RagContext> {
-  const suffix = ragId ? `${projectId}/context/${ragId}/` : `${projectId}/context/`;
+  const suffix = ragId
+    ? `${projectId}/context/${ragId}/`
+    : `${projectId}/context/`;
   return api.get(`${apiUrls.ragContextBase}${suffix}`);
+}
+
+/**
+ * The run blocking a new question, from the API's HTTP 409 answer (one
+ * question at a time per project), or `null` for any other error.
+ */
+export function activeRagId(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const data = error.data as { active_rag_id?: unknown } | null;
+  return typeof data?.active_rag_id === "number" ? data.active_rag_id : null;
 }
 
 export function createRagEntry(

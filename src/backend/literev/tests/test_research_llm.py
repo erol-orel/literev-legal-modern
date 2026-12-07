@@ -49,13 +49,17 @@ def _status_error(
 
 
 def _openai_llm(
-    *replies: object, **kwargs: object
+    *replies: object, model: str = "gpt-4.1-mini", **kwargs: object
 ) -> tuple[llm.OpenAIResearchLLM, MagicMock, MagicMock]:
     client = MagicMock()
     client.chat.completions.create.side_effect = list(replies)
     sleep = MagicMock()
     port = llm.OpenAIResearchLLM(
-        client=client, model="gpt-test", sleep=sleep, **kwargs
+        client=client,
+        model=model,
+        sleep=sleep,
+        temperature_prefixes=("gpt-4",),
+        **kwargs,
     )
     return port, client.chat.completions.create, sleep
 
@@ -114,11 +118,18 @@ class TestRetryHelpers:
         assert llm.request_timeout(limits, 12000, 400) == 240
         assert llm.request_timeout(limits, 12000, 50) == 50
 
-    def test_temperature_support_by_model_name(self) -> None:
-        prefixes = ["o1", "o3", "gpt-5"]
-        assert llm.sends_temperature("gpt-4.1-mini", prefixes)
-        assert not llm.sends_temperature("o3-mini", prefixes)
-        assert not llm.sends_temperature("openai/gpt-5", prefixes)
+    def test_request_timeout_adds_the_time_to_read_a_long_prompt(
+        self,
+    ) -> None:
+        limits = llm.LLMLimits(request_timeout_s=240, deadline_s=420)
+        # A full 128k-token Hactar context: ~256 s to read, on top of the
+        # output's 240 s, within the 400 s left of the deadline.
+        prompt_chars = int(128_000 * llm.PROMPT_CHARS_PER_TOKEN)
+        assert llm.request_timeout(limits, 1500, 400, 30_000) == (
+            30 + 1500 / 40 + 30_000 / 3 / 500
+        )
+        assert llm.request_timeout(limits, 12000, 400, prompt_chars) == 400
+        assert llm.request_timeout(limits, 1500, 400, prompt_chars) > 240
 
 
 class TestOpenAIResearchLLM:
@@ -131,7 +142,7 @@ class TestOpenAIResearchLLM:
 
         assert result == {"issues": []}
         kwargs = create.call_args.kwargs
-        assert kwargs["model"] == "gpt-test"
+        assert kwargs["model"] == "gpt-4.1-mini"
         assert kwargs["response_format"] == {"type": "json_object"}
         assert kwargs["max_completion_tokens"] == 500
         assert kwargs["temperature"] == 0.0
@@ -156,12 +167,71 @@ class TestOpenAIResearchLLM:
         assert "response_format" not in kwargs
         assert "max_completion_tokens" not in kwargs
 
-    def test_temperature_is_omitted_when_the_model_rejects_it(self) -> None:
+    def test_reasoning_models_get_effort_and_headroom_not_temperature(
+        self,
+    ) -> None:
         port, create, _ = _openai_llm(
-            _completion("{}"), send_temperature=False
+            _completion("{}"), model="gpt-6.2-sol", reasoning_effort="high"
         )
-        port.complete_json(system="json", user="u", temperature=0.0)
-        assert "temperature" not in create.call_args.kwargs
+        port.complete_json(
+            system="json", user="u", max_tokens=500, temperature=0.0
+        )
+        kwargs = create.call_args.kwargs
+        assert kwargs["model"] == "gpt-6.2-sol"
+        assert "temperature" not in kwargs
+        assert "max_tokens" not in kwargs
+        assert kwargs["reasoning_effort"] == "high"
+        assert kwargs["max_completion_tokens"] == 500 + 32768
+        assert kwargs["response_format"] == {"type": "json_object"}
+
+    def test_the_model_default_effort_sends_no_effort(self) -> None:
+        port, create, _ = _openai_llm(
+            _completion("Texte"), model="gpt-6.2-sol"
+        )
+        port.complete_text(system="s", user="u", max_tokens=500)
+        kwargs = create.call_args.kwargs
+        assert "reasoning_effort" not in kwargs
+        assert "temperature" not in kwargs
+        assert kwargs["max_completion_tokens"] == 500 + 16384
+
+    def test_none_effort_only_for_models_that_accept_it(self) -> None:
+        port, create, _ = _openai_llm(
+            _completion("a"),
+            model="gpt-6.1-terra",
+            reasoning_effort="none",
+        )
+        port.complete_text(system="s", user="u", max_tokens=500)
+        assert create.call_args.kwargs["reasoning_effort"] == "none"
+        assert create.call_args.kwargs["max_completion_tokens"] == 500
+
+        port, create, _ = _openai_llm(
+            _completion("a"), model="gpt-6.2-sol", reasoning_effort="none"
+        )
+        port.complete_text(system="s", user="u", max_tokens=500)
+        assert "reasoning_effort" not in create.call_args.kwargs
+        assert create.call_args.kwargs["max_completion_tokens"] == 500 + 16384
+
+    def test_reasoning_headroom_lengthens_the_request_timeout(self) -> None:
+        limits = llm.LLMLimits(request_timeout_s=10_000, deadline_s=20_000)
+        plain, plain_create, _ = _openai_llm(_completion("a"), limits=limits)
+        reasoning, reasoning_create, _ = _openai_llm(
+            _completion("a"),
+            model="gpt-6.2-sol",
+            reasoning_effort="low",
+            limits=limits,
+        )
+        plain.complete_text(system="s", user="u", max_tokens=500)
+        reasoning.complete_text(system="s", user="u", max_tokens=500)
+
+        prompt = (
+            2 / llm.PROMPT_CHARS_PER_TOKEN / llm.SLOWEST_PROMPT_TOKENS_PER_S
+        )
+        assert plain_create.call_args.kwargs["timeout"] == pytest.approx(
+            30 + 500 / 40 + prompt
+        )
+        assert reasoning_create.call_args.kwargs["timeout"] == pytest.approx(
+            30 + (500 + 8192) / 40 + prompt
+        )
 
     def test_max_tokens_are_capped_to_the_model_limit(self) -> None:
         port, create, _ = _openai_llm(
@@ -173,6 +243,18 @@ class TestOpenAIResearchLLM:
         assert create.call_args.kwargs["max_completion_tokens"] == 6000
         port.complete_json(system="json", user="u", max_tokens=16000)
         assert create.call_args.kwargs["max_completion_tokens"] == 8000
+
+    def test_the_cap_applies_to_the_visible_output_of_a_reasoning_model(
+        self,
+    ) -> None:
+        port, create, _ = _openai_llm(
+            _completion("{}"),
+            model="gpt-6.2-sol",
+            reasoning_effort="medium",
+            limits=llm.LLMLimits(max_output_tokens=8000),
+        )
+        port.complete_json(system="json", user="u", max_tokens=16000)
+        assert create.call_args.kwargs["max_completion_tokens"] == 8000 + 16384
 
     def test_non_json_reply_raises_value_error(self) -> None:
         port, _, _ = _openai_llm(_completion("Je ne sais pas."))
@@ -249,7 +331,8 @@ class TestOpenAIResearchLLM:
         assert str(raised.value) == llm.TIMEOUT_ERROR
         assert clock.now <= 150
         timeouts = [call.kwargs["timeout"] for call in create.call_args_list]
-        assert timeouts[0] == 100
+        # The output's 100 s plus reading a two-character prompt.
+        assert timeouts[0] == pytest.approx(100, abs=0.01)
         assert timeouts[-1] < 100
 
     def test_requests_timing_out_say_so(self) -> None:
@@ -462,26 +545,119 @@ class TestHactarResearchLLM:
         assert same_thread[0] is same_thread[1]
 
 
+class TestLogsCarryNoContent:
+    """Logs name the model, status and sizes, never prompts or replies."""
+
+    SECRET = "Mme Rochat a frappe son voisin"
+
+    def _logged(self, caplog: pytest.LogCaptureFixture) -> str:
+        return "\n".join(record.getMessage() for record in caplog.records)
+
+    def test_openai_errors_log_class_status_and_code_only(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level("WARNING", logger=llm.logger.name)
+        port, _, _ = _openai_llm(
+            _status_error(
+                openai.InternalServerError, 500, message=f"echo {self.SECRET}"
+            ),
+            _status_error(
+                openai.BadRequestError,
+                400,
+                {"code": "invalid_prompt"},
+                message=f"Your prompt '{self.SECRET}' was flagged",
+            ),
+        )
+        with pytest.raises(llm.LLMServiceError):
+            port.complete_text(system="s", user=self.SECRET)
+
+        logged = self._logged(caplog)
+        assert self.SECRET not in logged
+        assert "InternalServerError, HTTP 500" in logged
+        assert "BadRequestError, HTTP 400, code invalid_prompt" in logged
+
+    def test_hactar_bad_replies_log_sizes_and_keys_only(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level("ERROR", logger=llm.logger.name)
+        not_json = MagicMock(status_code=200, headers={}, text=self.SECRET)
+        not_json.json.side_effect = ValueError(self.SECRET)
+        no_message = MagicMock(status_code=200, headers={}, text="{}")
+        no_message.json.return_value = {"error": self.SECRET}
+        rejected = MagicMock(status_code=400, headers={}, text=self.SECRET)
+
+        for reply in (not_json, no_message, rejected):
+            port, _, _ = _hactar(reply)
+            with pytest.raises(llm.LLMServiceError):
+                port.complete_text(system="s", user=self.SECRET)
+
+        logged = self._logged(caplog)
+        assert self.SECRET not in logged
+        assert f"{len(self.SECRET)} characters" in logged
+        assert "keys ['error']" in logged
+        assert "HTTP 400" in logged
+
+
 class TestBuildResearchLLM:
     @override_settings(
-        USE_HACTAR_LLM=False, OPENAI_API_KEY="sk-test", RESEARCH_LLM_MODEL="m1"
+        USE_HACTAR_LLM=False,
+        OPENAI_API_KEY="sk-test",
+        RESEARCH_LLM_MODEL="m1",
+        RESEARCH_LLM_REASONING_EFFORT="",
     )
     def test_openai_by_default(self) -> None:
         port = llm.build_research_llm()
         assert isinstance(port, llm.OpenAIResearchLLM)
         assert port.model == "m1"
-        assert port.send_temperature
+        assert port.reasoning_effort == ""
 
     @override_settings(
         USE_HACTAR_LLM=False,
         OPENAI_API_KEY="sk-test",
-        RESEARCH_LLM_MODEL="o3-mini",
-        RESEARCH_LLM_NO_TEMPERATURE_PREFIXES=["o3"],
+        CHAT_MODEL="gpt-4.1-mini",
+        CHAT_REASONING_EFFORT="none",
+        RESEARCH_LLM_MODEL="gpt-6.2-sol",
+        RESEARCH_LLM_REASONING_EFFORT="xhigh",
+        OPENAI_TEMPERATURE_MODEL_PREFIXES=["gpt-4"],
     )
-    def test_reasoning_models_get_no_temperature(self) -> None:
+    def test_the_model_and_its_options_come_from_the_research_settings(
+        self,
+    ) -> None:
         port = llm.build_research_llm()
         assert isinstance(port, llm.OpenAIResearchLLM)
-        assert not port.send_temperature
+        assert port.model == "gpt-6.2-sol"
+        assert port.reasoning_effort == "xhigh"
+        assert port.temperature_prefixes == ("gpt-4",)
+
+        create = MagicMock(return_value=_completion("{}"))
+        port._client = MagicMock()
+        port._client.chat.completions.create = create
+        port.complete_json(system="json", user="u", max_tokens=1000)
+        kwargs = create.call_args.kwargs
+        assert kwargs["model"] == "gpt-6.2-sol"
+        assert kwargs["reasoning_effort"] == "xhigh"
+        assert kwargs["max_completion_tokens"] == 1000 + 65536
+        assert "temperature" not in kwargs
+
+    @override_settings(
+        USE_HACTAR_LLM=False,
+        OPENAI_API_KEY="sk-test",
+        RESEARCH_LLM_MODEL="gpt-4.1-mini",
+        RESEARCH_LLM_REASONING_EFFORT="high",
+        OPENAI_TEMPERATURE_MODEL_PREFIXES=["gpt-4"],
+    )
+    def test_a_temperature_model_gets_temperature_and_no_effort(self) -> None:
+        port = llm.build_research_llm()
+        assert isinstance(port, llm.OpenAIResearchLLM)
+        create = MagicMock(return_value=_completion("{}"))
+        port._client = MagicMock()
+        port._client.chat.completions.create = create
+        port.complete_json(system="json", user="u", max_tokens=1000)
+        kwargs = create.call_args.kwargs
+        assert kwargs["model"] == "gpt-4.1-mini"
+        assert kwargs["temperature"] == 0.0
+        assert kwargs["max_completion_tokens"] == 1000
+        assert "reasoning_effort" not in kwargs
 
     @override_settings(
         USE_HACTAR_LLM=False,

@@ -33,7 +33,9 @@ ABBREVIATIONS = [
     "consid",
     "cst",
     "sj",
+    "s",  # « art. 8 s. CC » (et suivant)
     "ss",
+    "av",  # avenue
 ]
 
 # Multi-dot abbreviations (optional but useful)

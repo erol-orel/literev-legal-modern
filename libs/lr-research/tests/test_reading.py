@@ -23,6 +23,7 @@ from lr_research.model import Plan, PlannedIssue
 from lr_research.reading import (
     LEADING_READ_CHARS,
     MAX_READ_CHARS,
+    OPERATIVE_SHARE,
     build_excerpts,
     read_budget,
     read_one,
@@ -258,9 +259,132 @@ def test_build_excerpts_uses_passages_windows_and_the_ending() -> None:
 
     assert labels[0] == "1" and excerpts[0][1] == "court extrait"
     assert any("200 fr. par jour" in text for _, text in excerpts)
-    assert labels[-1] == "End of the decision (operative part)"
+    assert labels[-1] == "End of the decision"
     assert excerpts[-1][1].endswith("alloue 14'000 fr. à la recourante.")
     assert sum(len(text) for _, text in excerpts) <= 12500
+
+
+_FILLER = "Texte sans rapport avec la question posée. "
+
+
+def _structured_text(dispositif_items: int = 3) -> str:
+    """A Geneva-style judgment: facts, reasoning, operative part, signature."""
+    items = "".join(
+        f"{n}. Condamne l'Etat de Genève à verser à A______ {n}'000 fr. "
+        "à titre de réparation du tort moral (art. 429 al. 1 let. c CPP).\n\n"
+        for n in range(1, dispositif_items + 1)
+    )
+    return (
+        "JUGEMENT\n\nDU TRIBUNAL DE POLICE\n\n"
+        "EN FAIT\n\nA. La prévenue exerçait la prostitution à Genève. "
+        + _FILLER * 120
+        + "\n\nEN DROIT\n\n1. "
+        + _FILLER * 150
+        + "La réparation du tort moral pour la détention est fixée à 200 fr. "
+        "par jour. "
+        + _FILLER
+        * 150
+        + "\n\nPAR CES MOTIFS,\nLE TRIBUNAL DE POLICE\n\n"
+        "statuant contradictoirement :\n\n"
+        + items
+        + "La Greffière\n\nCarole DUPONT\n\nLa Présidente\n\n"
+        "Annexe : liste des pièces. " + _FILLER * 40
+    )
+
+
+def test_build_excerpts_reads_the_operative_part_first() -> None:
+    full_text = _structured_text()
+    candidate = _geneva_candidate(("court extrait",))
+    candidate.queries = ["tort moral détention"]
+    excerpts = build_excerpts(
+        candidate, full_text, query_terms(candidate.queries)
+    )
+    labels = [label for label, _ in excerpts]
+
+    assert labels[0] == "Operative part"
+    operative = excerpts[0][1]
+    assert operative.startswith("PAR CES MOTIFS,")
+    assert operative.endswith("(art. 429 al. 1 let. c CPP).")
+    assert labels[1] == "2" and excerpts[1][1] == "court extrait"
+    reasoning = [text for label, text in excerpts if label == "Reasoning"]
+    assert any("200 fr. par jour" in text for text in reasoning)
+    assert labels[-1] == "Facts (beginning)"
+    assert excerpts[-1][1].startswith("EN FAIT")
+    assert len(excerpts[-1][1]) <= 1500
+    assert not any(
+        "Annexe" in text or "Greffière" in text for _, text in excerpts
+    )
+    assert sum(len(text) for _, text in excerpts) <= MAX_READ_CHARS + 200
+
+
+def test_long_operative_part_is_capped_and_passages_not_repeated() -> None:
+    full_text = _structured_text(dispositif_items=40)
+    item = (
+        "2. Condamne l'Etat de Genève à verser à A______ 2'000 fr. à titre de "
+        "réparation du tort moral (art. 429 al. 1 let. c CPP)."
+    )
+    candidate = _geneva_candidate((item, "court extrait"))
+    excerpts = build_excerpts(candidate, full_text, ["tort", "moral"])
+
+    operative = [text for label, text in excerpts if label == "Operative part"]
+    assert operative[0].startswith("PAR CES MOTIFS,")
+    assert 4000 <= sum(map(len, operative)) <= OPERATIVE_SHARE * MAX_READ_CHARS
+    assert [text for label, text in excerpts if label.isdigit()] == [
+        "court extrait"
+    ]
+    assert sum(len(text) for _, text in excerpts) <= MAX_READ_CHARS + 200
+
+
+def test_long_operative_part_reads_the_lines_matching_the_query() -> None:
+    items = "".join(
+        f"{n}. Ordonne la confiscation et la destruction de l'objet n° {n}.\n\n"
+        for n in range(1, 120)
+    )
+    full_text = _structured_text().replace(
+        "1. Condamne l'Etat", items + "120. Condamne l'Etat", 1
+    )
+    candidate = _geneva_candidate(("court extrait",))
+    excerpts = build_excerpts(candidate, full_text, ["tort", "moral"])
+
+    operative = [text for label, text in excerpts if label == "Operative part"]
+    assert len(operative) >= 2 and operative[0].startswith("PAR CES MOTIFS,")
+    assert "objet n° 119" not in operative[0]
+    assert any(
+        "120. Condamne l'Etat de Genève à verser" in text for text in operative
+    )
+    assert sum(map(len, operative)) <= OPERATIVE_SHARE * MAX_READ_CHARS + 200
+
+
+def test_decision_without_operative_heading_keeps_its_ending() -> None:
+    full_text = (
+        "Sachverhalt:\n\nA. Der Beschwerdeführer wurde verhaftet. "
+        + "Ein Satz ohne Bezug zur Frage. " * 120
+        + "\n\nErwägungen:\n\n1. "
+        + "Ein Satz ohne Bezug zur Frage. " * 200
+        + "Die Genugtuung für die Haft beträgt 200 Franken pro Tag. "
+        + "Ein Satz ohne Bezug zur Frage. " * 200
+        + "Die Beschwerde wird abgewiesen. Die Kosten von 2'000 Franken "
+        "trägt der Beschwerdeführer."
+    )
+    candidate = _geneva_candidate(("kurzer Auszug",))
+    excerpts = build_excerpts(candidate, full_text, ["genugtuung", "haft"])
+    labels = [label for label, _ in excerpts]
+
+    assert "Operative part" not in labels
+    assert any(label == "Reasoning" for label in labels)
+    assert excerpts[labels.index("End of the decision")][1].endswith(
+        "Die Kosten von 2'000 Franken trägt der Beschwerdeführer."
+    )
+    assert labels[-1] == "Facts (beginning)"
+    assert sum(len(text) for _, text in excerpts) <= MAX_READ_CHARS + 200
+
+
+def test_structured_decision_that_fits_is_read_in_full() -> None:
+    full_text = _structured_text()[:3000] + "\n\nPAR CES MOTIFS,\n\nRejette."
+    candidate = _geneva_candidate(("court extrait",))
+    assert build_excerpts(candidate, full_text, ["tort"]) == [
+        ("Full text", full_text.strip())
+    ]
 
 
 def test_one_word_slip_is_replaced_by_the_source_wording() -> None:

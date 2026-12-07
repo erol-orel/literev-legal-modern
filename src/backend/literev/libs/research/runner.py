@@ -10,6 +10,12 @@ Robustness rules:
 - Every row write is a filtered ``UPDATE`` (never ``save()``), so a row the
   user deleted mid-run is never re-created; a progress write that finds the
   row gone raises :class:`ResearchCancelled`, which stops the engine.
+- The engine's partial results (``on_snapshot``) go to ``preview`` through
+  the same throttled writes as the progress (a snapshot held back by the
+  throttle is written when the interval ends); ``preview`` is cleared when
+  the memo is stored or the research fails. Storing the preview is best
+  effort: when it fails, the progress is written without it and the job
+  goes on.
 - Everything written to the row is cleaned first (``text_cleaning``): no NUL,
   lone surrogate or non-finite number can make PostgreSQL reject the memo.
 - Any exception, including a failure to store the memo, ends in ``failed``
@@ -28,7 +34,7 @@ import re
 import threading
 import time
 
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, Protocol
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
@@ -113,14 +119,34 @@ class ResearchTimedOut(Exception):
     """
 
 
-class ProgressRecorder:
-    """Thread-safe ``on_progress`` callback that persists engine progress.
+class Cancellable(Protocol):
+    """A scheduled call that can be called off."""
 
-    Writes are throttled to one per ``interval_s`` except on a stage change.
-    Progress never moves backwards; a stage outside :data:`STAGES` keeps the
-    last valid one. Every report first checks the job's wall-clock deadline. Writes made from the engine's worker
-    threads close that thread's database connection afterwards, so a thread
-    pool does not leak connections.
+    def cancel(self) -> None: ...
+
+
+def start_timer(delay_s: float, action: Callable[[], None]) -> Cancellable:
+    """Run ``action`` in a daemon thread after ``delay_s`` seconds."""
+    timer = threading.Timer(delay_s, action)
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
+class ProgressRecorder:
+    """Thread-safe engine callbacks that persist progress and partial results.
+
+    The recorder is the ``on_progress`` callback; :meth:`snapshot` is the
+    ``on_snapshot`` one. Writes are throttled to one per ``interval_s``
+    except on a stage change; a snapshot that arrives within the interval is
+    kept and written when the interval ends (or with an earlier write), so
+    the latest one is never lost nor held back for long. Progress never
+    moves backwards; a stage outside :data:`STAGES` keeps the last valid one.
+    Every report first checks the job's wall-clock deadline. Writes made from
+    another thread than the job's (the engine's workers, the delayed
+    snapshot) close that thread's database connection afterwards, so a
+    thread pool does not leak connections. :meth:`close` calls off a delayed
+    write once the engine has returned.
 
     Parameters
     ----------
@@ -132,6 +158,9 @@ class ProgressRecorder:
         Seconds the job may run, from now; ``None`` for no deadline.
     clock
         Monotonic clock, injectable for tests.
+    schedule
+        ``schedule(delay_s, action)`` runs ``action`` later, from another
+        thread; injectable for tests.
     """
 
     def __init__(
@@ -141,14 +170,22 @@ class ProgressRecorder:
         interval_s: float = PROGRESS_WRITE_INTERVAL_S,
         deadline_s: float | None = None,
         clock: Callable[[], float] = time.monotonic,
+        schedule: Callable[
+            [float, Callable[[], None]], Cancellable
+        ] = start_timer,
     ) -> None:
         self._research_id = research_id
         self._interval = interval_s
         self._clock = clock
+        self._schedule = schedule
         self._deadline = clock() + deadline_s if deadline_s else None
         self._lock = threading.Lock()
         self._owner = threading.get_ident()
         self._last_write: float | None = None
+        self._preview: Any = None
+        self._preview_pending = False
+        self._flush_timer: Cancellable | None = None
+        self._closed = False
         self.stage = "planning"
         self.progress = 0
         self.message = ""
@@ -163,10 +200,7 @@ class ProgressRecorder:
         ResearchTimedOut
             When the job is past its deadline.
         """
-        if self._deadline is not None and self._clock() > self._deadline:
-            raise ResearchTimedOut(
-                f"Legal research {self._research_id} exceeded its time limit."
-            )
+        self._check_deadline()
         with self._lock:
             stage = valid_stage(stage, self.stage)
             stage_changed = stage != self.stage
@@ -177,26 +211,109 @@ class ProgressRecorder:
             self.progress = max(self.progress, min(100, max(0, value)))
             self.stage = stage
             self.message = clean_text(str(message or ""))[:MESSAGE_MAX_CHARS]
-            now = self._clock()
-            if (
-                not stage_changed
-                and self._last_write is not None
-                and now - self._last_write < self._interval
-            ):
+            self._write_unless_throttled(force=stage_changed)
+
+    def snapshot(self, preview: Any) -> None:
+        """Record the engine's latest partial results (``preview``).
+
+        Each snapshot holds the whole preview so far, so only the latest
+        one matters; it is cleaned like the memo before it is stored.
+
+        Raises
+        ------
+        ResearchCancelled
+            When the row was deleted or is no longer running.
+        ResearchTimedOut
+            When the job is past its deadline.
+        """
+        self._check_deadline()
+        with self._lock:
+            self._preview = preview if isinstance(preview, dict) else None
+            self._preview_pending = True
+            if not self._write_unless_throttled(force=False):
+                self._schedule_flush()
+
+    def close(self) -> None:
+        """Call off the delayed write: the engine has returned."""
+        with self._lock:
+            self._closed = True
+            if self._flush_timer is not None:
+                self._flush_timer.cancel()
+                self._flush_timer = None
+
+    def _check_deadline(self) -> None:
+        if self._deadline is not None and self._clock() > self._deadline:
+            raise ResearchTimedOut(
+                f"Legal research {self._research_id} exceeded its time limit."
+            )
+
+    def _write_unless_throttled(self, *, force: bool) -> bool:
+        """Write now unless throttled; whether it wrote."""
+        now = self._clock()
+        if (
+            not force
+            and self._last_write is not None
+            and now - self._last_write < self._interval
+        ):
+            return False
+        self._last_write = now
+        self._write()
+        return True
+
+    def _schedule_flush(self) -> None:
+        if self._flush_timer is not None or self._closed:
+            return
+        elapsed = self._clock() - (self._last_write or 0.0)
+        self._flush_timer = self._schedule(
+            max(0.0, self._interval - elapsed), self._flush
+        )
+
+    def _flush(self) -> None:
+        """The delayed write of a snapshot the throttle held back."""
+        with self._lock:
+            self._flush_timer = None
+            if self._closed or not self._preview_pending:
                 return
-            self._last_write = now
-            self._write()
+            self._last_write = self._clock()
+            try:
+                self._write()
+            except ResearchCancelled:
+                # The engine stops at its next report.
+                return
+            except Exception:
+                logger.exception(
+                    "Legal research %s: the delayed progress write failed.",
+                    self._research_id,
+                )
 
     def _write(self) -> None:
+        fields: dict[str, Any] = {
+            "stage": self.stage,
+            "progress": self.progress,
+            "message": self.message,
+            "updated_at": timezone.now(),
+        }
+        if self._preview_pending:
+            self._preview_pending = False
+            try:
+                self._update({**fields, "preview": clean_json(self._preview)})
+                return
+            except DatabaseError:
+                # The preview is a convenience: the progress and the memo
+                # are what the job must store.
+                logger.warning(
+                    "Legal research %s: the partial results could not be "
+                    "stored; the research goes on without them.",
+                    self._research_id,
+                    exc_info=True,
+                )
+        self._update(fields)
+
+    def _update(self, fields: dict[str, Any]) -> None:
         try:
             updated = LegalResearch.objects.filter(
                 pk=self._research_id, status=LegalResearch.STATUS_RUNNING
-            ).update(
-                stage=self.stage,
-                progress=self.progress,
-                message=self.message,
-                updated_at=timezone.now(),
-            )
+            ).update(**fields)
         finally:
             if threading.get_ident() != self._owner:
                 connection.close()
@@ -300,7 +417,20 @@ def engine_options(research: LegalResearch) -> dict[str, Any]:
         "max_decisions": int(settings.RESEARCH_MAX_DECISIONS),
         "max_workers": int(settings.RESEARCH_MAX_WORKERS),
         "parent_context": parent_context(research.parent),
+        "context_tokens": context_tokens(),
     }
+
+
+def context_tokens() -> int:
+    """Context window the engine sizes the writing brief to, in tokens.
+
+    ``RESEARCH_HACTAR_MAX_CONTEXT`` when ``USE_HACTAR_LLM`` routes the
+    research to Hactar, ``RESEARCH_LLM_MAX_CONTEXT`` on the OpenAI route
+    (the same choice as :func:`build_research_llm`).
+    """
+    if getattr(settings, "USE_HACTAR_LLM", False):
+        return int(settings.RESEARCH_HACTAR_MAX_CONTEXT)
+    return int(settings.RESEARCH_LLM_MAX_CONTEXT)
 
 
 def add_search_warnings(memo: Any, warnings: list[str]) -> Any:
@@ -318,11 +448,10 @@ def add_search_warnings(memo: Any, warnings: list[str]) -> Any:
     return memo
 
 
-def run_engine(
-    research: LegalResearch, on_progress: Callable[[str, int, str], None]
-) -> Any:
+def run_engine(research: LegalResearch, recorder: ProgressRecorder) -> Any:
     """Build the ports and options and run ``lr_research.run_research``.
 
+    ``recorder`` receives the progress reports and the partial results.
     Returns the memo with the case-law search's warnings (partial search
     failures) added to its verification.
     """
@@ -337,7 +466,11 @@ def run_engine(
     )
     options = ResearchOptions(**engine_options(research))
     memo = run_research(
-        research.question, ports, options=options, on_progress=on_progress
+        research.question,
+        ports,
+        options=options,
+        on_progress=recorder,
+        on_snapshot=recorder.snapshot,
     )
     return add_search_warnings(memo, case_law.warnings)
 
@@ -427,6 +560,7 @@ def mark_failed(research_id: int, *, stage: str, error: str) -> None:
         stage=valid_stage(stage, "planning"),
         message="",
         error=clean_text(error)[:ERROR_MAX_CHARS],
+        preview=None,
         updated_at=timezone.now(),
     )
 
@@ -457,6 +591,7 @@ def store_memo(research_id: int, memo: Any, *, fallback_title: str) -> bool:
         progress=100,
         message="",
         error="",
+        preview=None,
         result=payload,
         title=(title or fallback_title)[:TITLE_MAX_CHARS],
         updated_at=timezone.now(),
@@ -484,6 +619,7 @@ def execute_research(research_id: int) -> None:
         progress=0,
         message="",
         error="",
+        preview=None,
         updated_at=timezone.now(),
     )
     if not started:
@@ -504,7 +640,10 @@ def execute_research(research_id: int) -> None:
         research_id, deadline_s=float(settings.RESEARCH_TIME_LIMIT_S)
     )
     try:
-        memo = run_engine(research, recorder)
+        try:
+            memo = run_engine(research, recorder)
+        finally:
+            recorder.close()
         store_memo(research_id, memo, fallback_title=research.title)
     except Exception as exc:
         if any(

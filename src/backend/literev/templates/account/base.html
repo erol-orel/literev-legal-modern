@@ -19,6 +19,9 @@
           rel="stylesheet" />
     <link href="{% static 'css/main.css' %}"
           rel="stylesheet" />
+
+    {% block extra_head %}
+    {% endblock extra_head %}
   </head>
   <body>
     <main class="main-container row justify-content-center">
@@ -39,6 +42,9 @@
               <div class="card bg-white">
                 <div class="card-body p-4">
 
+                  {% block nav %}
+                  {% endblock nav %}
+
                   {% block content %}
                   {% endblock content %}
                 </div>
@@ -52,5 +58,8 @@
 
     {% block js_code %}
     {% endblock js_code %}
+
+    {% block extra_body %}
+    {% endblock extra_body %}
   </body>
 </html>

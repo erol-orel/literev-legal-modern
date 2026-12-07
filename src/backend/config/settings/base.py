@@ -45,6 +45,12 @@ os.environ["NUMBA_CACHE_DIR"] = (
 NUMBA_CACHE_DIR = Path(os.environ["NUMBA_CACHE_DIR"])
 NUMBA_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
+# Vendor usage telemetry is off: ragas and Chroma would otherwise report usage
+# metadata (metric and model names, counts; no text) to their vendors. Set
+# before either library is imported.
+os.environ.setdefault("RAGAS_DO_NOT_TRACK", "true")
+os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
+
 # HTTP redirect is issued to the same URL
 APPEND_SLASH = True
 
@@ -110,7 +116,32 @@ SECTION_EMBED_ENGINE = {
     "bundesstrafgericht": FEDERAL_EMBED_ENGINE,
 }
 
-CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-4.1-mini")
+# --- OpenAI chat models ------------------------------------------------------
+# Every OpenAI chat call builds its model-dependent options with
+# ``literev.libs.openai_chat`` (max_completion_tokens, temperature,
+# reasoning_effort). Empty-string-safe, because the deployment renders
+# ``.env`` from ``.env.tpl`` (unset -> "").
+# Chat model of the project workflow: RAG answers and summaries, cluster
+# labels, natural-language -> boolean conversion, minor/major extraction and
+# faithfulness scoring (the research assistant has RESEARCH_LLM_MODEL).
+CHAT_MODEL = os.environ.get("CHAT_MODEL", "").strip() or "gpt-6.1-terra"
+# Reasoning effort of CHAT_MODEL (none, low, medium, high, xhigh or max),
+# sent only to reasoning models; checked when the app starts.
+CHAT_REASONING_EFFORT = (
+    os.environ.get("CHAT_REASONING_EFFORT", "").strip().lower() or "low"
+)
+# Name prefixes of the chat models that take ``temperature`` and no
+# ``reasoning_effort``; comma-separated. Any other model is treated as a
+# reasoning model (no temperature), so a model newer than this list still
+# gets a request it accepts.
+OPENAI_TEMPERATURE_MODEL_PREFIXES = [
+    prefix.strip()
+    for prefix in (
+        os.environ.get("OPENAI_TEMPERATURE_MODEL_PREFIXES", "").strip()
+        or "gpt-4,gpt-3.5,chatgpt-4o"
+    ).split(",")
+    if prefix.strip()
+]
 
 # --- Retrieval reranking -----------------------------------------------------
 # Optional cross-encoder reranking of the lexical (BM25) candidate set from
@@ -183,9 +214,16 @@ HYBRID_EMBED_ENGINE = os.environ.get("HYBRID_EMBED_ENGINE", "openai")
 # ``run_legal_research`` Celery task. These settings pick its chat model and
 # bound its cost and runtime. Empty-string-safe like RERANK_* above, because
 # the deployment renders ``.env`` from ``.env.tpl`` (unset -> "").
-# Chat model on the OpenAI route (JSON mode); defaults to CHAT_MODEL.
+# Chat model on the OpenAI route (JSON mode). gpt-6.2-astra wrote the most
+# precise memos of the December 2026 benchmark (docs/legal-research.md,
+# « Model »), at about USD 2 a memo; gpt-6.2-sol costs about a third.
 RESEARCH_LLM_MODEL = (
-    os.environ.get("RESEARCH_LLM_MODEL", "").strip() or CHAT_MODEL
+    os.environ.get("RESEARCH_LLM_MODEL", "").strip() or "gpt-6.2-astra"
+)
+# Its reasoning effort, like CHAT_REASONING_EFFORT; empty = the model's
+# default.
+RESEARCH_LLM_REASONING_EFFORT = (
+    os.environ.get("RESEARCH_LLM_REASONING_EFFORT", "").strip().lower()
 )
 # Model used instead when USE_HACTAR_LLM routes generation to Hactar.
 RESEARCH_HACTAR_MODEL = (
@@ -195,24 +233,22 @@ RESEARCH_HACTAR_MODEL = (
 # Context window of that Hactar model, in tokens; each request asks for just
 # enough of it (prompt + output) and fails clearly when even this is too small.
 RESEARCH_HACTAR_MAX_CONTEXT = _env_int("RESEARCH_HACTAR_MAX_CONTEXT", 131072)
+# Context the research engine may fill on the OpenAI route, in tokens: the
+# writing brief is trimmed to fit it with the memo. The OpenAI models read
+# more (gpt-4.1-mini about 1M tokens), but 128,000 keeps every detail of a full
+# brief (28 statutes, 14 decisions: 25,000-40,000 tokens) while capping the
+# input of one writing call. Raise it only for a model that needs and allows
+# more. A reasoning model's reasoning headroom comes on top of the memo.
+RESEARCH_LLM_MAX_CONTEXT = _env_int("RESEARCH_LLM_MAX_CONTEXT", 128000)
 # One LLM call: the longest single request, and the overall budget of the
 # call including retries and backoff (both in seconds).
 RESEARCH_LLM_TIMEOUT_S = _env_int("RESEARCH_LLM_TIMEOUT_S", 240)
 RESEARCH_LLM_DEADLINE_S = _env_int("RESEARCH_LLM_DEADLINE_S", 420)
-# Cap on the output tokens the engine may request per call (the model limit).
+# Cap on the visible output tokens the engine may request per call; a
+# reasoning model gets its reasoning headroom on top (``openai_chat``).
 RESEARCH_LLM_MAX_OUTPUT_TOKENS = _env_int(
     "RESEARCH_LLM_MAX_OUTPUT_TOKENS", 16384
 )
-# Model-name prefixes of models that reject the ``temperature`` parameter
-# (reasoning models); comma-separated.
-RESEARCH_LLM_NO_TEMPERATURE_PREFIXES = [
-    prefix.strip()
-    for prefix in (
-        os.environ.get("RESEARCH_LLM_NO_TEMPERATURE_PREFIXES", "").strip()
-        or "o1,o3,o4,gpt-5"
-    ).split(",")
-    if prefix.strip()
-]
 # Decisions read in depth per research, and how many are read in parallel.
 RESEARCH_MAX_DECISIONS = _env_int("RESEARCH_MAX_DECISIONS", 12)
 RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 4)
@@ -229,6 +265,22 @@ RESEARCH_MAX_RUNNING_GLOBAL = _env_int("RESEARCH_MAX_RUNNING_GLOBAL", 2)
 # died is marked failed on the next read once it has not progressed for this
 # long plus a grace period.
 RESEARCH_TIME_LIMIT_S = _env_int("RESEARCH_TIME_LIMIT_S", 1800)
+# Project RAG runs ("Ask the documents"): documents answered in parallel inside
+# one run. Each Celery slot running a RAG task multiplies it, so keep
+# CELERY_WORKER_CONCURRENCY x RAG_MAX_WORKERS well below the CPU and API limits.
+RAG_MAX_WORKERS = max(1, _env_int("RAG_MAX_WORKERS", 6))
+# A RAG run in progress for longer than this no longer blocks a new run of the
+# same project (its worker most likely died).
+RAG_ACTIVE_RUN_MAX_AGE_S = _env_int("RAG_ACTIVE_RUN_MAX_AGE_S", 6 * 3600)
+# Retention (docs/legal-research.md, "Confidentiality"): ``manage.py
+# purge_research`` deletes research created more than RESEARCH_RETENTION_DAYS
+# days ago (unset, empty or 0 keeps them forever) and research access-log
+# entries older than RESEARCH_ACCESS_LOG_RETENTION_DAYS (default two years;
+# 0 keeps them forever).
+RESEARCH_RETENTION_DAYS = _env_int("RESEARCH_RETENTION_DAYS", 0)
+RESEARCH_ACCESS_LOG_RETENTION_DAYS = _env_int(
+    "RESEARCH_ACCESS_LOG_RETENTION_DAYS", 730
+)
 # The statute index is FEDLEX_INDEX (Federal statutes block below).
 
 # --- Federal statutes (Fedlex) ----------------------------------------------
@@ -262,6 +314,7 @@ DJANGO_APPS = [
 THIRD_PARTY_APPS: list[str] = [
     "allauth",
     "allauth.account",
+    "allauth.mfa",
     "allauth.socialaccount",
 ]
 
@@ -287,6 +340,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Attributes research deleted during a request (admin, user deletion) to
+    # the signed-in user in the research access log.
+    "literev.libs.research.access_log.AccessLogActorMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
@@ -427,7 +483,12 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_TASK_SERIALIZER = "pickle"
 CELERY_RESULT_SERIALIZER = "pickle"
 CELERY_ACCEPT_CONTENT = ["pickle"]
-CELERY_WORKER_CONCURRENCY = os.getenv("CELERY_WORKER_CONCURRENCY", "4")
+CELERY_WORKER_CONCURRENCY = _env_int("CELERY_WORKER_CONCURRENCY", 4)
+# Long jobs (RAG, research, clustering): each worker slot reserves one task at
+# a time, so a queued job is not stuck behind a busy slot of the same worker.
+CELERY_WORKER_PREFETCH_MULTIPLIER = _env_int(
+    "CELERY_WORKER_PREFETCH_MULTIPLIER", 1
+)
 CELERY_WORKER_POOL_RESTARTS = True
 
 
@@ -499,6 +560,12 @@ NUMBER_ARTICLE_BY_PAGE = env.int("NUMBER_ARTICLE_BY_PAGE", default=30)
 # ------------------------------------------------------------------------------
 # https://docs.djangoproject.com/en/dev/ref/settings/#session-cookie-httponly
 SESSION_COOKIE_HTTPONLY = True
+# Sessions expire SESSION_COOKIE_AGE seconds (default 8 hours; Django's own
+# default is two weeks) after the session was last saved: at sign-in, then
+# again whenever a request changes the session (SESSION_SAVE_EVERY_REQUEST is
+# off, so requests that only read it do not extend it). Without "Remember
+# me", the cookie also ends when the browser closes.
+SESSION_COOKIE_AGE = _env_int("SESSION_COOKIE_AGE", 8 * 60 * 60)
 # https://docs.djangoproject.com/en/dev/ref/settings/#csrf-cookie-httponly
 CSRF_COOKIE_HTTPONLY = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-browser-xss-filter
@@ -529,6 +596,21 @@ ACCOUNT_EMAIL_VERIFICATION = env(
     "ACCOUNT_EMAIL_VERIFICATION", default="optional"
 )
 ACCOUNT_SIGNUP_FORM_CLASS = "literev.signup_forms.LegalSignupForm"
+
+# Two-factor authentication (allauth.mfa), optional per user: an
+# authenticator app (TOTP) plus single-use recovery codes, managed at
+# /accounts/2fa/. The Django admin signs in through allauth too (see
+# config/urls.py), so it asks for the second factor as well.
+MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
+MFA_TOTP_ISSUER = "LiteRev Legal"
+
+# The API authenticates with the session only: HTTP Basic (a DRF default)
+# would let a password alone bypass the second factor.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+}
 
 DOWNLOAD_PDF_ARTICLE = False
 

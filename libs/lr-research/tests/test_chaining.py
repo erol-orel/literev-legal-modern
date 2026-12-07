@@ -33,6 +33,7 @@ from lr_research.chaining import (
     read_keys,
 )
 from lr_research.model import Candidate, ReadDecision
+from lr_research.preview import Preview
 
 
 def _read(
@@ -134,6 +135,32 @@ def test_a_judgment_read_as_atf_and_as_docket_is_kept_once() -> None:
     [kept] = dedupe_reads([docket, atf])
     assert kept is atf
     assert kept.issues == ["I1", "I2"]
+
+
+def test_the_preview_shows_a_judgment_read_twice_once() -> None:
+    atf_hit = atf_143_iv_339().hit
+    docket_hit = dataclasses.replace(
+        atf_hit,
+        source="bundesgericht",
+        record_key="CH_BGer_6B_478_2016",
+        citation="6B_478/2016",
+    )
+    atf = _read(atf_hit, text=ATF_TEXT, issues=("I1",))
+    docket = _read(docket_hit, text=ATF_TEXT, issues=("I2",))
+    snapshots: list[dict[str, Any]] = []
+    preview = Preview(snapshots.append, QUESTION)
+    preview.decisions([docket.candidate, atf.candidate], found=2)
+    preview.read(docket)
+    assert [d["status"] for d in snapshots[-1]["decisions"]] == [
+        "read",
+        "pending",
+    ]
+    preview.read(atf)
+    [shown] = snapshots[-1]["decisions"]
+    assert (shown["citation"], shown["status"]) == ("ATF 143 IV 339", "read")
+    assert shown["issues"] == ["I1", "I2"]
+    # The pipeline's own readings are left as they were.
+    assert (atf.issues, docket.issues) == (["I1"], ["I2"])
 
 
 def test_pipeline_reads_a_leading_decision_found_only_by_citation() -> None:

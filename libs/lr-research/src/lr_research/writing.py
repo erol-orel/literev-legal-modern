@@ -7,6 +7,8 @@ report, the search trace and the disclaimer are filled by the engine.
 
 from __future__ import annotations
 
+import re
+
 from typing import Any
 
 from lr_contracts.research import LLMPort
@@ -36,6 +38,18 @@ def citation_ids(value: object) -> list[str]:
 def _confidence(value: object) -> str:
     text = as_text(value, 20).lower()
     return text if text in CONFIDENCE_LEVELS else "low"
+
+
+# A list number the model wrote itself (« 1. », « 2) », « IV. »): the
+# memo's numbered lists are numbered by the page and the Word export, so a
+# kept number would read « 1. 1. ». Digits or a roman numeral, then « . » or
+# « ) » and a space, so « 4.5 mois » and « Art. 429 » stay as written.
+_LIST_NUMBER = re.compile(r"^\s*(?:\d{1,2}|[IVX]{1,5})[.)]\s+")
+
+
+def _unnumbered(items: list[str]) -> list[str]:
+    """Drop the list number each item starts with, if any."""
+    return [_LIST_NUMBER.sub("", item, count=1) or item for item in items]
 
 
 def _cited_items(
@@ -209,22 +223,27 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
             "for": _cited_items(arguments.get("for"), ("text",)),
             "against": _cited_items(arguments.get("against"), ("text",)),
         },
-        "procedure": _cited_items(
-            raw.get("procedure"), ("step", "details", "deadline")
-        ),
+        "procedure": [
+            {**step, "step": _LIST_NUMBER.sub("", step["step"], count=1)}
+            for step in _cited_items(
+                raw.get("procedure"), ("step", "details", "deadline")
+            )
+        ],
         "court_preparation": {
             "checklist": as_text_list(preparation.get("checklist")),
             "evidence": as_text_list(preparation.get("evidence")),
             "client_questions": as_text_list(
                 preparation.get("client_questions")
             ),
-            "pleading_outline": as_text_list(
-                preparation.get("pleading_outline")
+            "pleading_outline": _unnumbered(
+                as_text_list(preparation.get("pleading_outline"))
             ),
         },
         "draft": {
             "title": as_text(draft.get("title"), 300),
-            "outline": as_text_list(draft.get("outline"), limit=30, size=3000),
+            "outline": _unnumbered(
+                as_text_list(draft.get("outline"), limit=30, size=3000)
+            ),
         },
         "risks": as_text_list(raw.get("risks")),
         "gaps": as_text_list(raw.get("gaps")),

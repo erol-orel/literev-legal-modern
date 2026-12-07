@@ -1,8 +1,4 @@
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Loader2,
@@ -34,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useToast } from "@/hooks/use-toast";
 import {
+  activeRagId,
   createRagEntry,
   deleteRagEntry,
   fetchRagContext,
@@ -54,7 +51,9 @@ export function RagPage() {
 
   const [query, setQuery] = useState("");
   const [composerOpen, setComposerOpen] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<RagHistoryEntry | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<RagHistoryEntry | null>(
+    null,
+  );
 
   const context = useQuery({
     queryKey: ["rag-context", projectId, ragId ?? null],
@@ -88,7 +87,9 @@ export function RagPage() {
       variant: "destructive",
       title: "Request failed",
       description:
-        error instanceof ApiError ? error.messages.join(" ") : "Unexpected error.",
+        error instanceof ApiError
+          ? error.messages.join(" ")
+          : "Unexpected error.",
     });
 
   const ask = useMutation({
@@ -101,7 +102,20 @@ export function RagPage() {
       setComposerOpen(false);
       navigate(`/rag/${projectId}/${rag.id}/`);
     },
-    onError: notifyError,
+    onError: (error) => {
+      const activeId = activeRagId(error);
+      if (activeId === null) {
+        notifyError(error);
+        return;
+      }
+      // One question at a time per project: open the one being answered.
+      setComposerOpen(false);
+      toast({
+        title: "A question is already being answered",
+        description: "Its answers will appear here when it finishes.",
+      });
+      navigate(`/rag/${projectId}/${activeId}/`);
+    },
   });
 
   const remove = useMutation({
@@ -308,7 +322,9 @@ export function RagPage() {
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Remove this question?"
-        description={pendingDelete ? `“${pendingDelete.query}” will be removed.` : ""}
+        description={
+          pendingDelete ? `“${pendingDelete.query}” will be removed.` : ""
+        }
         confirmLabel="Remove"
         destructive
         loading={remove.isPending}

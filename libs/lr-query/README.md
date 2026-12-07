@@ -1,7 +1,12 @@
 # lr-query
 
-Standalone boolean-query parsing helpers with an optional
-natural-language-to-boolean adapter powered by litellm.
+Standalone boolean-query parsing helpers. `lr_query.concepts` holds the
+natural-language-to-boolean contract: the prompt asking a model for 2 to 4
+concept groups with terms per language, the parser of its JSON reply and the
+deterministic builder of the boolean query. `convert_nl_to_boolean` calls the
+model through litellm (optional dependency); the options that depend on the
+model (output cap, `temperature`, `reasoning_effort`) come from the caller as
+`request_options`.
 
 ## Layout
 

@@ -1,5 +1,5 @@
 import { Check, Hourglass } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { stageIndex, stageStates, type Research } from "@/api/research";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,16 +9,40 @@ import { Spinner } from "@/components/ui/spinner";
 import { RESEARCH_STAGE_INFO } from "@/lib/research-labels";
 import { clampPercent, cn } from "@/lib/utils";
 
+/** `4:05`, or `1:02:09` past an hour. */
+function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`
+    : `${minutes}:${seconds}`;
+}
+
+/** Time since `start` (an ISO date), refreshed every second; null if unknown. */
+function useElapsed(start: string): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const started = Date.parse(start);
+  return Number.isNaN(started) ? null : now - started;
+}
+
 /**
  * The running state: a six-step stepper driven by `stage`, the overall
- * `progress` and the engine's latest `message`. Every row has a fixed height
- * and the message is a single truncated line, so nothing moves while the
- * research advances. The stepper never moves backwards: an unknown stage
- * falls back to the stage matching the progress, and never below the last
- * stage shown (the component is keyed by research id).
+ * `progress`, the time elapsed since the research was asked and the
+ * engine's latest `message`. Every row has a fixed height and the message
+ * is a single truncated line, so nothing moves while the research advances.
+ * The stepper never moves backwards: an unknown stage falls back to the
+ * stage matching the progress, and never below the last stage shown (the
+ * component is keyed by research id).
  */
 export function ResearchProgress({ research }: { research: Research }) {
   const percent = clampPercent(research.progress);
+  const elapsed = useElapsed(research.created_at);
   const highest = useRef(-1);
   const current = Math.max(
     stageIndex(research.stage, percent),
@@ -49,8 +73,15 @@ export function ResearchProgress({ research }: { research: Research }) {
                 {message}
               </span>
             </p>
-            <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
-              {Math.round(percent)}%
+            <span className="flex shrink-0 items-baseline gap-3 tabular-nums">
+              {elapsed !== null && (
+                <span className="text-xs text-muted-foreground">
+                  Elapsed {formatElapsed(elapsed)}
+                </span>
+              )}
+              <span className="text-sm font-semibold text-foreground">
+                {Math.round(percent)}%
+              </span>
             </span>
           </div>
           <Progress value={percent} aria-label="Research progress" />

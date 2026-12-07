@@ -22,6 +22,7 @@ from literev.libs.entscheidsuche import (
     court_for_record,
     decision_date,
     detect_language,
+    leading_decision_dockets,
     map_hit,
     needs_full_text,
 )
@@ -523,7 +524,8 @@ def test_provision_lists_go_to_standards_deduplicated() -> None:
     source["abstract"] = {"fr": "CP.123; CP.123; CP.126;;CP.126; LMDPu10"}
     doc = map_hit(source, collector_name="vs_tc")
     assert doc is not None
-    assert doc["standards"] == "CP.123;CP.126;LMDPu10"
+    # Then the federal articles the text cites ("art. 336 CO").
+    assert doc["standards"] == "CP.123;CP.126;LMDPu10;CO.336"
     assert doc["summary"] == ""
     # The text states its subject, which wins over the provisions.
     assert (
@@ -699,3 +701,138 @@ def test_argvp_entry_is_cut_to_its_number_and_titled() -> None:
     )
     assert doc["summary"] == ""
     assert (doc["decision_date"], doc["decision_year"]) == ("1913-05-28", 1913)
+
+
+def test_standards_are_the_articles_the_text_cites() -> None:
+    # The most cited first; LTF 42/66/68/78/90/100 (appeal and costs) never.
+    assert mapped(ATF)["standards"] == (
+        "CPP.215;CPP.217;CPP.429;CP.51;CP.110;LTF.105"
+    )
+    source = record(BGER)
+    source["attachment"] = {
+        **source["attachment"],
+        "content": source["attachment"]["content"]
+        + "\nVu les art. 42, 66 al. 1 et 68 al. 1 LTF, art. 78 LTF et "
+        "art. 429 CPP; art. 20 LPAC; art. 1 Tit. fin. CC.",
+    }
+    doc = map_hit(source, collector_name="bundesgericht")
+    assert doc is not None
+    assert doc["standards"] == "CPP.429;LTF.80"
+
+
+def test_standards_fit_the_document_field() -> None:
+    source = record(BGER)
+    source["attachment"] = {
+        **source["attachment"],
+        "content": source["attachment"]["content"]
+        + "".join(f" art. {n} CP" for n in range(100, 160)),
+    }
+    doc = map_hit(source, collector_name="bundesgericht")
+    assert doc is not None
+    tokens = doc["standards"].split(";")
+    assert len(tokens) == 20
+    assert len(doc["standards"]) <= 480
+    assert tokens[0] == "CPP.429"
+
+
+def test_scrape_date_is_kept() -> None:
+    assert mapped(ATF)["scraped_at"] == "2026-05-01"
+    assert mapped(ZH_OG, scrapedate="2026-07-05T03:12:00")["scraped_at"] == (
+        "2026-07-05"
+    )
+    assert mapped(ZH_OG, scrapedate="")["scraped_at"] is None
+
+
+# Trimmed from the Zurich Obergericht record UH110338 (8 January 2013): the
+# signatures, then the digest entscheidsuche appends.
+ZURICH_DIGEST = (
+    "\n\n- 14 - \n\nZürich, 8. Januar 2013 \n \n\nObergericht des Kantons "
+    "Zürich \nIII. Strafkammer \n\n \nPräsident: \n\n \n \n \n\nlic. iur. "
+    "Th. Meyer \n\nGerichtsschreiber: \n \n \n \n\nlic. iur. L. Künzli \n "
+    "\n\n\n\tBeschluss vom 8. Januar 2013\n\t\r\n\tErwägungen:\n\t1. In "
+    "teilweiser Gutheissung der Beschwerde wird Dispositiv-Ziffer 4 der "
+    "Verfügung vom 22. September 2011 (B-2/2009/5548) aufgehoben und wie "
+    "folgt neu gefasst:\n\t6. Schriftliche Mitteilung an:\n\t\uf02d die "
+    "Staatsanwaltschaft Zürich-Limmat (gegen Empfangsbestätigung)\n\n\t7. "
+    "Rechtsmittel:  Gegen diesen Entscheid kann Beschwerde in Strafsachen "
+    "erhoben werden. Die Beschwerde ist innert 30 Tagen, vom Empfang an "
+    "gerechnet, bei der Ersten öffentlich-rechtlichen Abteilung des "
+    "Bundesgerichtes (1000 Lausanne 14) in der in Art...."
+)
+
+
+def test_the_zurich_digest_is_cut_on_import() -> None:
+    source = record(ZH_OG)
+    content = source["attachment"]["content"]
+    source["attachment"] = {
+        **source["attachment"],
+        "content": content + ZURICH_DIGEST,
+    }
+    doc = map_hit(source, collector_name="zh_og")
+    assert doc is not None
+    assert doc["document_text"].endswith("lic. iur. L. Künzli")
+    assert "Beschluss vom 8. Januar 2013\n" not in doc["document_text"]
+    # Another canton's record is never cut by Zurich's rule.
+    source["canton"] = "VS"
+    source["hierarchy"] = ["VS", "VS_BZG", "VS_BZG_999"]
+    doc = map_hit(source, collector_name="vs_bzg")
+    assert doc is not None
+    assert doc["document_text"].rstrip().endswith("in Art....")
+
+
+def test_leading_decision_stores_the_docket_it_was_published_from() -> None:
+    # "6B_478/2016 du 8 juin 2017" in the header of ATF 143 IV 339: the same
+    # judgment is in `bundesgericht` under that docket.
+    assert mapped(ATF)["dockets"] == ["6B_478/2016"]
+    assert mapped(BGER)["dockets"] == []
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        (
+            "Urteilskopf\n\n139 IV 199\n\n27. Auszug aus dem Urteil\n\n"
+            "6B_611/2012 / 6B_693/2012 vom 19. April 2013\n\nRegeste\n\n"
+            "Hinweis auf 6B_1/2010.",
+            ["6B_611/2012", "6B_693/2012"],
+        ),
+        (
+            "Urteilskopf\n\n126 I 1\n\n1. Auszug\n\n1P.573/1999 vom "
+            "8. Februar 2000\n\nRegeste",
+            ["1P.573/1999"],
+        ),
+        ("Urteilskopf\n\n80 II 1\n\nRegeste\n\nVgl. 5C.1/1953.", []),
+        # The former Federal Insurance Court.
+        (
+            "Urteilskopf\n\n130 V 121\n\n19. Auszug aus dem Urteil i.S. X. "
+            "gegen Y.\n\nU 123/04 vom 25. März 2004\n\nRegeste",
+            ["U 123/04"],
+        ),
+        (
+            "Urteilskopf\n\n152 IV 14\n\n2. Auszug\n\n6B_924/2023 und "
+            "andere vom 26. August 2025\n\nRegeste",
+            ["6B_924/2023"],
+        ),
+        (
+            "Urteilskopf\n\n146 IV 1\n\n1. Estratto della sentenza\n\n"
+            "6B_12/2019 dell'11 marzo 2020\n\nRegesto",
+            ["6B_12/2019"],
+        ),
+        # A revision request: the revised judgment is another judgment.
+        (
+            "Urteilskopf\n\n145 III 1\n\n1. Extrait de l'arrêt dans la "
+            "cause A. contre B. (demande de révision de l'arrêt 4A_123/2018 "
+            "du 1er mai 2018)\n\n4F_1/2019 du 5 mars 2019\n\nRegeste",
+            ["4F_1/2019"],
+        ),
+        # A docket the header only mentions.
+        (
+            "Urteilskopf\n\n126 I 1\n\n1. Auszug (vgl. 1P.1/1998)\n\nRegeste",
+            [],
+        ),
+    ],
+)
+def test_leading_decision_dockets_are_read_from_the_header(
+    header: str, expected: list[str]
+) -> None:
+    assert leading_decision_dockets(header) == expected

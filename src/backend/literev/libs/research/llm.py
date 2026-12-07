@@ -4,7 +4,9 @@ Two backends, picked by :func:`build_research_llm` the same way the rest of
 the app picks its generator (``USE_HACTAR_LLM``):
 
 - ``OpenAIResearchLLM``: the OpenAI chat API with ``RESEARCH_LLM_MODEL``
-  (defaults to ``CHAT_MODEL``), JSON mode for ``complete_json``.
+  and ``RESEARCH_LLM_REASONING_EFFORT``, JSON mode for ``complete_json``;
+  the model-dependent options of each request come from
+  :func:`literev.libs.openai_chat.chat_request_options`.
 - ``HactarResearchLLM``: the UNIGE Hactar gateway's Ollama chat endpoint
   (``{HACTAR_BASE_URL}/ollama/api/chat``, as ``rag_classes.HactarGen``), with
   ``format: "json"`` for ``complete_json``.
@@ -13,9 +15,13 @@ Both share one retry policy (:func:`call_with_retries`): HTTP 408, 409, 429
 and 5xx replies, timeouts and connection errors are retried with exponential
 backoff (honouring ``retry-after-ms`` and ``Retry-After``), within an overall
 deadline per call (``RESEARCH_LLM_DEADLINE_S``); each request gets a timeout
-sized to the requested output length (at most ``RESEARCH_LLM_TIMEOUT_S``).
-Failures raise :class:`LLMServiceError` with a fixed, readable message; raw
-error details (hosts, response bodies) go to the log only.
+sized to the requested output length, with a reasoning model's reasoning
+headroom (at most ``RESEARCH_LLM_TIMEOUT_S``), plus the time to read its
+prompt.
+Failures raise :class:`LLMServiceError` with a fixed, readable message; error
+details go to the log only, and only as status codes, error codes, request ids
+and sizes: never prompts, replies or the provider's error messages, which may
+quote the request (client facts, docs/legal-research.md "Confidentiality").
 ``complete_json`` raises ``ValueError`` when the reply is not a JSON object,
 as ``lr_contracts.research.LLMPort`` requires.
 
@@ -40,6 +46,11 @@ from typing import Any, Callable, Mapping, Sequence, TypeVar
 
 from django.conf import settings
 
+from literev.libs.openai_chat import (
+    chat_request_options,
+    reasoning_headroom_tokens,
+)
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
@@ -48,9 +59,13 @@ MAX_RETRIES = 4
 BACKOFF_BASE_S = 2.0
 MAX_BACKOFF_S = 30.0
 # Request timeout = MIN_REQUEST_TIMEOUT_S + requested tokens / the slowest
-# generation speed we budget for, capped by RESEARCH_LLM_TIMEOUT_S.
+# generation speed we budget for, capped by RESEARCH_LLM_TIMEOUT_S, plus the
+# prompt's tokens / the slowest prompt reading speed (a full Hactar context
+# of 128k tokens takes minutes to read), all within the call's deadline.
 MIN_REQUEST_TIMEOUT_S = 30.0
 SLOWEST_TOKENS_PER_S = 40.0
+SLOWEST_PROMPT_TOKENS_PER_S = 500.0
+PROMPT_CHARS_PER_TOKEN = 3.0
 EXPECTED_TOKENS = 4000
 RETRYABLE_STATUSES = frozenset({408, 409, 429})
 # Ollama's default context window (2k to 4k tokens) is far too small for
@@ -135,6 +150,24 @@ class LLMLimits:
     deadline_s: float = 420.0
     max_output_tokens: int = 16384
     max_retries: int = MAX_RETRIES
+
+
+def describe_openai_error(exc: Exception) -> str:
+    """Class, HTTP status, error code and request id of an OpenAI error.
+
+    The provider's message is left out: it may quote the request.
+    """
+    parts = [type(exc).__name__]
+    status = getattr(exc, "status_code", None)
+    if status:
+        parts.append(f"HTTP {status}")
+    code = getattr(exc, "code", None)
+    if code:
+        parts.append(f"code {code}")
+    request_id = getattr(exc, "request_id", None)
+    if request_id:
+        parts.append(f"request {request_id}")
+    return ", ".join(parts)
 
 
 def _reject_constant(name: str) -> Any:
@@ -224,14 +257,25 @@ def backoff_delay(attempt: int, retry_after: float | None) -> float:
 
 
 def request_timeout(
-    limits: LLMLimits, max_tokens: int | None, remaining: float
+    limits: LLMLimits,
+    max_tokens: int | None,
+    remaining: float,
+    prompt_chars: int = 0,
 ) -> float:
-    """Timeout of one request: sized to the output, within the deadline."""
-    budget = (
+    """Timeout of one request: sized to the prompt and the output.
+
+    The output's share is capped by ``limits.request_timeout_s``; reading
+    the prompt adds its own time; the call's remaining deadline caps both.
+    """
+    output = min(
+        limits.request_timeout_s,
         MIN_REQUEST_TIMEOUT_S
-        + (max_tokens or EXPECTED_TOKENS) / SLOWEST_TOKENS_PER_S
+        + (max_tokens or EXPECTED_TOKENS) / SLOWEST_TOKENS_PER_S,
     )
-    return max(1.0, min(limits.request_timeout_s, budget, remaining))
+    prompt = (
+        prompt_chars / PROMPT_CHARS_PER_TOKEN / SLOWEST_PROMPT_TOKENS_PER_S
+    )
+    return max(1.0, min(output + prompt, remaining))
 
 
 def call_with_retries(
@@ -240,10 +284,14 @@ def call_with_retries(
     limits: LLMLimits,
     max_tokens: int | None,
     backend: str,
+    prompt_chars: int = 0,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> T:
     """Call ``send(timeout)`` until it succeeds, retrying transient errors.
+
+    Each timeout is sized by :func:`request_timeout` to the prompt's
+    ``prompt_chars`` and ``max_tokens``.
 
     Raises
     ------
@@ -257,7 +305,9 @@ def call_with_retries(
         if remaining <= 0:
             raise LLMServiceError(TIMEOUT_ERROR)
         try:
-            return send(request_timeout(limits, max_tokens, remaining))
+            return send(
+                request_timeout(limits, max_tokens, remaining, prompt_chars)
+            )
         except TransientLLMError as exc:
             logger.warning(
                 "%s call failed (attempt %d/%d): %s",
@@ -281,18 +331,6 @@ def _cap_tokens(max_tokens: int | None, limits: LLMLimits) -> int | None:
     return max(1, min(int(max_tokens), limits.max_output_tokens))
 
 
-def sends_temperature(
-    model: str, no_temperature_prefixes: Sequence[str]
-) -> bool:
-    """Whether ``model`` accepts a ``temperature`` (reasoning models do not)."""
-    name = model.rsplit("/", 1)[-1].lower()
-    return not any(
-        name.startswith(prefix.strip().lower())
-        for prefix in no_temperature_prefixes
-        if prefix.strip()
-    )
-
-
 class OpenAIResearchLLM:
     """``LLMPort`` over the OpenAI chat completions API.
 
@@ -305,8 +343,13 @@ class OpenAIResearchLLM:
         Chat model name.
     limits
         Timeouts, deadline and output cap of a call.
-    send_temperature
-        ``False`` for models that reject the ``temperature`` parameter.
+    reasoning_effort
+        Reasoning effort, sent to reasoning models only; ``""`` for the
+        model's default.
+    temperature_prefixes
+        Name prefixes of the models that take ``temperature``
+        (``OPENAI_TEMPERATURE_MODEL_PREFIXES``, read when ``None``); any
+        other model is treated as a reasoning model.
     sleep, clock
         Injectable for tests.
     """
@@ -317,14 +360,20 @@ class OpenAIResearchLLM:
         client: Any,
         model: str,
         limits: LLMLimits | None = None,
-        send_temperature: bool = True,
+        reasoning_effort: str = "",
+        temperature_prefixes: Sequence[str] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._client = client
         self.model = model
         self.limits = limits or LLMLimits()
-        self.send_temperature = send_temperature
+        self.reasoning_effort = reasoning_effort
+        self.temperature_prefixes = (
+            None
+            if temperature_prefixes is None
+            else tuple(temperature_prefixes)
+        )
         self._sleep = sleep
         self._clock = clock
 
@@ -376,24 +425,38 @@ class OpenAIResearchLLM:
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
+            **chat_request_options(
+                self.model,
+                max_tokens=tokens,
+                temperature=temperature,
+                reasoning_effort=self.reasoning_effort,
+                temperature_prefixes=self.temperature_prefixes,
+            ),
         }
-        if self.send_temperature:
-            request["temperature"] = temperature
-        if tokens:
-            request["max_completion_tokens"] = tokens
         if json_mode:
             request["response_format"] = {"type": "json_object"}
+        # The request's timeout also covers the reasoning tokens.
+        budget = (tokens or EXPECTED_TOKENS) + reasoning_headroom_tokens(
+            self.model,
+            reasoning_effort=self.reasoning_effort,
+            temperature_prefixes=self.temperature_prefixes,
+        )
 
         response = call_with_retries(
             lambda timeout: self._send(request, timeout),
             limits=self.limits,
-            max_tokens=tokens,
+            max_tokens=budget,
             backend="OpenAI",
+            prompt_chars=len(system) + len(user),
             sleep=self._sleep,
             clock=self._clock,
         )
         if not response.choices:
-            logger.error("OpenAI returned no choices: %r", response)
+            logger.error(
+                "OpenAI returned no choices (model %s, response %s).",
+                self.model,
+                getattr(response, "id", None),
+            )
             raise LLMServiceError(INVALID_REPLY_ERROR)
         choice = response.choices[0]
         return choice.message.content or "", choice.finish_reason or ""
@@ -407,29 +470,37 @@ class OpenAIResearchLLM:
             )
         except openai.RateLimitError as exc:
             if getattr(exc, "code", None) == "insufficient_quota":
-                logger.error("OpenAI quota exhausted: %s", exc)
+                logger.error(
+                    "OpenAI quota exhausted (%s).", describe_openai_error(exc)
+                )
                 raise LLMServiceError(QUOTA_ERROR) from exc
             raise TransientLLMError(
                 RATE_LIMIT_ERROR,
-                str(exc),
+                describe_openai_error(exc),
                 retry_after_seconds(exc.response.headers),
             ) from exc
         except openai.APITimeoutError as exc:
             # A subclass of APIConnectionError: the model was slow, not
             # unreachable.
-            raise TransientLLMError(TIMEOUT_ERROR, repr(exc)) from exc
+            raise TransientLLMError(
+                TIMEOUT_ERROR, describe_openai_error(exc)
+            ) from exc
         except openai.APIConnectionError as exc:
-            raise TransientLLMError(UNREACHABLE_ERROR, repr(exc)) from exc
+            raise TransientLLMError(
+                UNREACHABLE_ERROR, describe_openai_error(exc)
+            ) from exc
         except openai.APIStatusError as exc:
             status = exc.status_code
             if status in RETRYABLE_STATUSES or status >= 500:
                 raise TransientLLMError(
                     UNAVAILABLE_ERROR,
-                    f"HTTP {status}: {exc}",
+                    describe_openai_error(exc),
                     retry_after_seconds(exc.response.headers),
                 ) from exc
             logger.error(
-                "OpenAI rejected the request (HTTP %s): %s", status, exc
+                "OpenAI rejected the request (model %s, %s).",
+                self.model,
+                describe_openai_error(exc),
             )
             if status in (401, 403):
                 raise LLMServiceError(AUTH_ERROR) from exc
@@ -437,7 +508,11 @@ class OpenAIResearchLLM:
                 raise LLMServiceError(PROMPT_TOO_LONG_ERROR) from exc
             raise LLMServiceError(REJECTED_ERROR) from exc
         except openai.APIError as exc:
-            logger.error("OpenAI call failed: %s", exc)
+            logger.error(
+                "OpenAI call failed (model %s, %s).",
+                self.model,
+                describe_openai_error(exc),
+            )
             raise LLMServiceError(UNAVAILABLE_ERROR) from exc
 
 
@@ -598,17 +673,26 @@ class HactarResearchLLM:
             limits=self.limits,
             max_tokens=tokens,
             backend="Hactar",
+            prompt_chars=len(system) + len(user),
             sleep=self._sleep,
             clock=self._clock,
         )
         try:
             data = response.json()
         except ValueError as exc:
-            logger.error("Hactar reply is not JSON: %.500s", response.text)
+            logger.error(
+                "Hactar reply is not JSON (model %s, %d characters).",
+                self.model,
+                len(response.text or ""),
+            )
             raise LLMServiceError(INVALID_REPLY_ERROR) from exc
         message = data.get("message") if isinstance(data, dict) else None
         if not isinstance(message, dict):
-            logger.error("Hactar reply has no message: %.500r", data)
+            logger.error(
+                "Hactar reply has no message (model %s, keys %s).",
+                self.model,
+                sorted(map(str, data)) if isinstance(data, dict) else "-",
+            )
             raise LLMServiceError(INVALID_REPLY_ERROR)
         return str(message.get("content") or ""), str(
             data.get("done_reason") or ""
@@ -638,9 +722,11 @@ class HactarResearchLLM:
             )
         if status >= 400:
             logger.error(
-                "Hactar rejected the request (HTTP %s): %.500s",
+                "Hactar rejected the request (HTTP %s, model %s, "
+                "%d-character body).",
                 status,
-                response.text,
+                self.model,
+                len(response.text or ""),
             )
             if status in (401, 403):
                 raise LLMServiceError(AUTH_ERROR)
@@ -698,15 +784,13 @@ def build_research_llm() -> OpenAIResearchLLM | HactarResearchLLM:
         raise LLMConfigurationError(NOT_CONFIGURED_OPENAI)
     from openai import OpenAI
 
-    model = str(settings.RESEARCH_LLM_MODEL)
     client = OpenAI(
         api_key=api_key, timeout=limits.request_timeout_s, max_retries=0
     )
     return OpenAIResearchLLM(
         client=client,
-        model=model,
+        model=str(settings.RESEARCH_LLM_MODEL),
         limits=limits,
-        send_temperature=sends_temperature(
-            model, settings.RESEARCH_LLM_NO_TEMPERATURE_PREFIXES
-        ),
+        reasoning_effort=str(settings.RESEARCH_LLM_REASONING_EFFORT),
+        temperature_prefixes=settings.OPENAI_TEMPERATURE_MODEL_PREFIXES,
     )

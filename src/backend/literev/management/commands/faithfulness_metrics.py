@@ -25,14 +25,14 @@ from django.db.models import QuerySet
 
 from literev.libs.scoring import (
     Faithfulness,
-    HactarFaithfulnessLLM,
     SingleTurnSample,
+    faithfulness_llm,
 )
 from literev.models import Project, ProjectDocumentRAG, ProjectRAG
 
-# Alias → provider / concrete-model mapping
+# Alias → provider / concrete-model mapping; "openai" is CHAT_MODEL.
 MODEL_MAP: Dict[str, Dict[str, str]] = {
-    "gpt-4o-mini": {"provider": "openai", "model": "gpt-4o-mini"},
+    "openai": {"provider": "openai", "model": ""},
     "phi3": {"provider": "hactar", "model": "phi3:14b"},
     "mistral-24b": {"provider": "hactar", "model": "mistral-small3.1:24b"},
 }
@@ -70,15 +70,7 @@ async def _timed_score(
     """
     Return (score, time_spent_s) for a single document.
     """
-    api_key, base_url = (
-        (settings.HACTAR_API_KEY, f"{settings.HACTAR_BASE_URL}/api")
-        if provider == "hactar"
-        else (settings.OPENAI_API_KEY, "https://api.openai.com/v1")
-    )
-
-    llm = HactarFaithfulnessLLM(
-        api_key=api_key, base_url=base_url, model=model
-    )
+    llm = faithfulness_llm(hactar=provider == "hactar", hactar_model=model)
     scorer = Faithfulness(llm=llm)
 
     sample = SingleTurnSample(
@@ -176,7 +168,7 @@ class Command(BaseCommand):
         # For each requested model alias
         for alias in aliases:
             provider = MODEL_MAP[alias]["provider"]
-            model_name = MODEL_MAP[alias]["model"]
+            model_name = MODEL_MAP[alias]["model"] or str(settings.CHAT_MODEL)
 
             wall_start = time.perf_counter()
             coros = [

@@ -1,5 +1,3 @@
-import logging
-
 from typing import Any, Dict
 
 from django.conf import settings
@@ -10,8 +8,9 @@ from config import __version__
 
 def settings_context(request: HttpRequest) -> Dict[str, Any]:
     """Settings available by default to the templates context."""
-    # note: resolve issues with vulture and ruff
-    logging.info(request)
+    # Unused, and never logged: its URL can carry a client's question
+    # (``/research/?q=…``, login ``next=``), see docs/legal-research.md.
+    del request
     # Note: intentionally do NOT expose the entire settings
     # to prevent accidental leaking of sensitive information
     context = {

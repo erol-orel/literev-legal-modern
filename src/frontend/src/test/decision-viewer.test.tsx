@@ -1,0 +1,387 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  normalizeCitedBy,
+  normalizeHistory,
+  normalizeLinks,
+  normalizeSections,
+} from "@/api/decisions";
+import { normalizeSourceStatus } from "@/api/search";
+import { __setAppContextForTests } from "@/lib/context";
+import { codePointToUtf16, textPieces } from "@/lib/decision-text";
+import { DecisionPage } from "@/pages/decision-page";
+import {
+  appealCitedByFixture,
+  appealedDecisionFixture,
+  appealHistoryFixture,
+  citedByFixture,
+  decisionBackend,
+  linkedDecisionFixture,
+  statuteFixture,
+} from "@/test/fixtures/decision";
+import { decisionFixture } from "@/test/fixtures/research-memo";
+import { fetchCalls, mockFetch } from "@/test/mock-fetch";
+import { TestProviders } from "@/test/research-test-utils";
+
+const PATH = "/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/";
+
+function renderDecision(entry: string = PATH) {
+  return render(
+    <TestProviders initialEntry={entry} path="/decision/:source/*">
+      <DecisionPage />
+    </TestProviders>,
+  );
+}
+
+beforeEach(() => {
+  __setAppContextForTests({
+    user: { isAuthenticated: true, email: "avocate@example.ch" },
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("decision text helpers", () => {
+  it("converts code-point offsets after astral characters", () => {
+    const text = "a\u{1D417}b";
+    const toUtf16 = codePointToUtf16(text);
+    expect([0, 1, 2, 3].map(toUtf16)).toEqual([0, 1, 3, 4]);
+    expect(codePointToUtf16("abc")(2)).toBe(2);
+  });
+
+  it("splits the text at matches, links and anchors that overlap", () => {
+    const pieces = textPieces(
+      "voir ATF 143 IV 339 ici",
+      [{ start: 9, end: 15 }],
+      [{ start: 5, end: 19, target: "atf" }],
+      [{ offset: 0, key: "facts" }],
+    );
+    expect(
+      pieces.map((piece) => [piece.value, piece.match, piece.target]),
+    ).toEqual([
+      ["voir ", null, null],
+      ["ATF ", null, "atf"],
+      ["143 IV", 0, "atf"],
+      [" 339", null, "atf"],
+      [" ici", null, null],
+    ]);
+    expect(pieces[0].anchors).toEqual(["facts"]);
+  });
+
+  it("keeps only usable links, sections and citing decisions", () => {
+    expect(
+      normalizeLinks([
+        { start: 10, end: 20, kind: "statute", sr: "312.0", article: "429" },
+        { start: 0, end: 5, kind: "decision", source: "atf", record_key: "k" },
+        // Overlaps the previous one, or is unusable.
+        { start: 3, end: 8, kind: "decision", source: "atf", record_key: "x" },
+        { start: 30, end: 25, kind: "decision", source: "a", record_key: "b" },
+        { start: 40, end: 45, kind: "unknown" },
+        "garbage",
+      ]).map((link) => link.start),
+    ).toEqual([0, 10]);
+    expect(normalizeSections(null)).toBeNull();
+    expect(normalizeSections({ facts: [5, 2], reasoning: "x" })).toBeNull();
+    expect(normalizeSections({ operative: [10, 20] })).toEqual({
+      operative: [10, 20],
+    });
+    const citedBy = normalizeCitedBy({
+      total: 3,
+      results: [
+        {
+          source: "atf",
+          record_key: "k",
+          // A label the server no longer sends, and an unknown outcome.
+          treatment: "followed",
+          appeal: { outcome: "remanded", passage: "x" },
+        },
+        { source: "a", record_key: "b", appeal: { outcome: "dismissed" } },
+        { citation: "no record key" },
+      ],
+    });
+    expect(citedBy.results).toHaveLength(2);
+    expect(citedBy.results[0].treatment).toBe("cited");
+    expect(citedBy.results[0].appeal).toBeNull();
+    expect(citedBy.results[1].appeal).toEqual({
+      outcome: "dismissed",
+      passage: "",
+    });
+    expect(citedBy.page).toBe(1);
+    expect(citedBy.published_as).toBeNull();
+
+    const history = normalizeHistory({
+      cited_by_total: -1,
+      subsequent_history: [
+        { source: "a", record_key: "b", outcome: "set_aside" },
+        { source: "a", record_key: "c", outcome: "followed" },
+        { outcome: "dismissed" },
+      ],
+    });
+    expect(history.cited_by_total).toBe(0);
+    expect(history.subsequent_history.map((item) => item.record_key)).toEqual(
+      ["b"],
+    );
+    expect(normalizeHistory("garbage").subsequent_history).toEqual([]);
+  });
+
+  it("keeps only usable source statuses", () => {
+    expect(normalizeSourceStatus(null)).toEqual([]);
+    expect(
+      normalizeSourceStatus({
+        sources: [
+          { value: "ge_tp", documents: 12, latest_decision_date: "2026-01-02" },
+          { value: "vd_tc", documents: "12", latest_decision_date: "hier" },
+          { documents: 3 },
+          "garbage",
+        ],
+      }),
+    ).toEqual([
+      { value: "ge_tp", documents: 12, latest_decision_date: "2026-01-02" },
+      { value: "vd_tc", documents: null, latest_decision_date: null },
+    ]);
+  });
+});
+
+describe("DecisionPage links", () => {
+  it("opens cited decisions in the viewer and statutes in a preview", async () => {
+    const user = userEvent.setup();
+    const fetch = mockFetch(
+      decisionBackend(linkedDecisionFixture, {
+        statutes: {
+          "/api/project/statutes/312.0/429/?lang=fr": statuteFixture,
+        },
+      }),
+    );
+    renderDecision();
+    const leading = await screen.findByRole("link", { name: "ATF 143 IV 339" });
+    expect(leading).toHaveAttribute(
+      "href",
+      "/decision/atf/CH_BGE_006_BGE-143-IV-339_2017/",
+    );
+
+    await user.click(screen.getByRole("button", { name: "art. 429 CPP" }));
+    expect(await screen.findByText(/a droit à une indemnité/)).toBeVisible();
+    expect(screen.getByText(/Prétentions/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Fedlex/ })).toHaveAttribute(
+      "href",
+      statuteFixture.url,
+    );
+    expect(fetchCalls(fetch)).toContain(
+      "GET /api/project/statutes/312.0/429/?lang=fr",
+    );
+  });
+
+  it("still finds and highlights text inside a link", async () => {
+    const user = userEvent.setup();
+    mockFetch(decisionBackend(linkedDecisionFixture));
+    renderDecision();
+    const input = await screen.findByLabelText("Find in text");
+    await user.type(input, "143 iv");
+    await waitFor(() =>
+      expect(document.querySelectorAll("article mark")).toHaveLength(1),
+    );
+    const link = screen.getByRole("link", { name: "ATF 143 IV 339" });
+    expect(within(link).getByText("143 IV").tagName).toBe("MARK");
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+  });
+
+  it("jumps to the sections that are known", async () => {
+    const user = userEvent.setup();
+    mockFetch(decisionBackend(linkedDecisionFixture));
+    renderDecision();
+    const nav = await screen.findByRole("navigation", {
+      name: "Sections of the decision",
+    });
+    expect(
+      within(nav)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Faits", "Considérants"]);
+    const anchor = document.querySelector('[data-section="reasoning"]');
+    expect(anchor?.nextSibling?.textContent).toMatch(/^Considérant en droit/);
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    await user.click(within(nav).getByRole("button", { name: "Considérants" }));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(
+      anchor,
+    );
+    // Reading goes on from the section.
+    expect(anchor).toHaveFocus();
+  });
+
+  it("shows no section links when the sections are unknown", async () => {
+    mockFetch(decisionBackend(decisionFixture));
+    renderDecision();
+    await screen.findByLabelText("Find in text");
+    expect(
+      screen.queryByRole("navigation", { name: "Sections of the decision" }),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector("[data-section]")).toBeNull();
+  });
+
+  it("opens the research composer prefilled with the decision", async () => {
+    mockFetch(decisionBackend(decisionFixture));
+    renderDecision();
+    const link = await screen.findByRole("link", {
+      name: /Research from this decision/,
+    });
+    const url = new URL(link.getAttribute("href") ?? "", "http://x");
+    expect(url.pathname).toBe("/research/");
+    expect(url.searchParams.get("q")).toBe(
+      "Tribunal fédéral, 6B_1234/2020, 1 mars 2021 — Indemnisation pour détention injustifiée (fixture)\n\n",
+    );
+  });
+});
+
+describe("DecisionPage « Cited by »", () => {
+  const citedBy = (page: number) => ({
+    ...citedByFixture,
+    page,
+    has_more: page < 3,
+    results:
+      page === 1
+        ? citedByFixture.results
+        : [{ ...citedByFixture.results[0], record_key: `PAGE_${page}` }],
+  });
+
+  it("lists the citing decisions with their passages and treatment", async () => {
+    const user = userEvent.setup();
+    const fetch = mockFetch(decisionBackend(decisionFixture, { citedBy }));
+    renderDecision();
+    // The count comes from the history; the citing decisions are searched
+    // only once the tab is opened.
+    const tab = await screen.findByRole("tab", { name: "Cited by (45)" });
+    expect(fetchCalls(fetch).some((call) => call.includes("/cited-by/"))).toBe(
+      false,
+    );
+    await user.click(tab);
+
+    const list = await screen.findByRole("list", { name: "Cited by" });
+    expect(tab).toHaveAccessibleName(
+      /^Cited by \(45\) ?, with passages to check$/,
+    );
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    const first = within(items[0]).getByRole("link", {
+      name: "CAPE 30 juillet 2021/315",
+    });
+    // Opens on the citation, highlighted by find-in-text.
+    expect(first).toHaveAttribute(
+      "href",
+      "/decision/vd_tc/VD_TC_FIXTURE_1/?q=6B_1234%2F2020",
+    );
+    // "Selon la jurisprudence" is a plain mention: no inferred label.
+    expect(within(items[0]).getByText("Cited")).not.toHaveAttribute(
+      "aria-describedby",
+    );
+    expect(within(items[0]).getByText("6B_1234/2020").tagName).toBe("MARK");
+    expect(within(items[1]).getByText("Cited")).toBeInTheDocument();
+
+    // Negative wording is a signal to check, with its passage; the label's
+    // explanation is visible text tied to the badge.
+    const signals = screen.getByText(/To check:/).closest("[role=alert]");
+    expect(signals).not.toBeNull();
+    const badge = within(signals as HTMLElement).getByText("Criticized?");
+    expect(badge).toHaveAccessibleDescription(
+      "The wording suggests criticism of the cited decision. Read the passage.",
+    );
+    expect(
+      within(signals as HTMLElement).getByText(/est critiquable/),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("link", { name: "Decisions citing ATF 147 IV 1" }),
+    ).toHaveAttribute(
+      "href",
+      "/decision/atf/CH_BGE_006_BGE-147-IV-1_2021/?view=cited-by",
+    );
+    expect(screen.getByText(/45 decisions cite “6B_1234\/2020”/)).toBeVisible();
+  });
+
+  it("pages through the citing decisions and keeps the page in the URL", async () => {
+    const user = userEvent.setup();
+    const fetch = mockFetch(decisionBackend(decisionFixture, { citedBy }));
+    renderDecision(`${PATH}?view=cited-by`);
+    expect(await screen.findByText("1–2 of 45")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("21–21 of 45")).toBeInTheDocument();
+    expect(fetchCalls(fetch)).toContain(
+      `GET /api/project/decisions/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/cited-by/?page=2`,
+    );
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "?view=cited-by&page=2",
+    );
+  });
+
+  it("explains an unavailable search and offers a retry", async () => {
+    mockFetch(decisionBackend(decisionFixture, { citedByStatus: 503 }));
+    renderDecision(`${PATH}?view=cited-by`);
+    expect(
+      await screen.findByText("The case-law search service is unavailable."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    // The text is still there.
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Text" }));
+    expect(screen.getByLabelText("Find in text")).toBeVisible();
+  });
+
+  it("shows the subsequent history at the top and marks the appeal ruling", async () => {
+    const user = userEvent.setup();
+    mockFetch(
+      decisionBackend(appealedDecisionFixture, {
+        history: appealHistoryFixture,
+        citedBy: () => appealCitedByFixture,
+      }),
+    );
+    renderDecision("/decision/vd_tc/VD_TC_FIXTURE_APPEALED/");
+    const history = await screen.findByTestId("subsequent-history");
+    expect(
+      within(history).getByText("Partly set aside on appeal"),
+    ).toBeInTheDocument();
+    expect(
+      within(history).getByRole("link", {
+        name: "Tribunal fédéral, 6B_500/2020, 05 Nov 2020",
+      }),
+    ).toHaveAttribute("href", "/decision/bundesgericht/FIXTURE_CH_BGer_6B-500-2020/");
+    expect(
+      within(history).getByText(/Le recours est partiellement admis/),
+    ).toBeInTheDocument();
+    // Above the tabs: seen before the text.
+    expect(
+      history.compareDocumentPosition(screen.getByRole("tablist")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: "Cited by (1)" }));
+    const list = await screen.findByRole("list", { name: "Cited by" });
+    const item = within(list).getByRole("listitem");
+    expect(within(item).getByText("Appeal partly allowed")).toBeInTheDocument();
+    expect(
+      within(item).getByText(/Ruling on an appeal against this decision/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no history when the decision was not appealed", async () => {
+    mockFetch(decisionBackend(decisionFixture));
+    renderDecision();
+    await screen.findByRole("tab", { name: "Cited by (0)" });
+    expect(screen.queryByTestId("subsequent-history")).not.toBeInTheDocument();
+  });
+
+  it("says when no decision cites it", async () => {
+    mockFetch(decisionBackend(decisionFixture));
+    renderDecision(`${PATH}?view=cited-by`);
+    expect(
+      await screen.findByText("No citing decision found"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "Cited by (0)" }),
+    ).toBeInTheDocument();
+  });
+});

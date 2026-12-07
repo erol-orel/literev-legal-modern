@@ -56,12 +56,17 @@ Tasks are defined in `src/backend/literev/tasks.py` and decorated with `@app.tas
 
 ### Pipeline tasks
 
+Project creation starts one chain (`tasks.py`): `back_get_documents` →
+`get_nl_rag_ans` → `back_preparing_documents` → `back_preprocess_documents` →
+`back_get_early_results` → `back_clustering_documents` →
+`back_plotting_documents`.
+
 | Task | Triggered by | What it does |
 |---|---|---|
-| `fetch_and_process_documents` | Project creation | ES collection → preprocessing → clustering |
-| `preprocess_documents_task` | Pipeline task | Run `literev_core.preprocessing` on all documents |
-| `cluster_documents_task` | Pipeline task | TF-IDF → PaCMAP → HDBSCAN → Optuna |
-| `generate_cluster_labels_task` | Pipeline task | LLM topic + summary generation per cluster |
+| `back_get_documents` | Project creation | ES collection into `Document` rows |
+| `back_preprocess_documents` | Pipeline chain | Run `literev_core.preprocessing` on all documents |
+| `back_clustering_documents` | Pipeline chain | TF-IDF → PaCMAP → HDBSCAN → Optuna, then one LLM call per cluster for its label and summary (in the language of its decisions; a failed call leaves them empty) |
+| `back_plotting_documents` | Pipeline chain | Bokeh cluster map (hover shows the label and keywords) |
 
 ### RAG tasks
 
@@ -100,6 +105,15 @@ row is marked failed right away. The task body lives in
   `verifying`, `done`) are stored; anything else keeps the last valid stage.
   Writes from the engine's worker threads close their database connection
   afterwards.
+- The engine's `on_snapshot(preview)` callback stores its partial results in
+  `preview` through the same recorder: the same throttle (a snapshot that
+  arrives within the second goes out with the next write, or on a timer when
+  the second ends if nothing else is written, so the last reading of a stage
+  is not held back), the same filtered `UPDATE` on a running row (a deleted row
+  stops the job) and the same wall-clock check. `preview` is cleaned like the
+  memo, and cleared when the job starts, completes, fails or is expired. The
+  preview is best effort: a preview the database rejects is logged and the
+  progress written without it; the research goes on.
 - Partial case-law search failures reported by the search port are appended
   to the memo's `verification.warnings`. The memo is cleaned before it is
   stored (no NUL or other control characters, lone surrogates or non-finite
@@ -173,11 +187,12 @@ Complex workflows use Celery canvas (chain, chord):
 ```python
 from celery import chain, chord
 
-# Pipeline chain: preprocessing → clustering → labeling
+# Pipeline chain (excerpt): preprocessing → clustering and labels → map
 pipeline = chain(
-    preprocess_documents_task.s(project_id),
-    cluster_documents_task.s(),
-    generate_cluster_labels_task.s(),
+    back_preprocess_documents.si(project_id),
+    back_get_early_results.si(project_id),
+    back_clustering_documents.si(project_id),
+    back_plotting_documents.si(project_id),
 )
 pipeline.apply_async()
 
@@ -238,23 +253,47 @@ celery -A config.celery worker --loglevel=info --pool=prefork --concurrency=4
 
 ### Production (Docker)
 
-The `literev-celery` service in `docker-compose.prod.yaml` runs:
+The `literev-celery` service in `containers/compose.base.yaml` runs:
 
 ```
-celery -A config.celery worker \
-  --loglevel=info \
-  --pool=prefork \
-  --concurrency=${NUMBER_THREADS_ALLOWED}
+celery -A config worker -l INFO \
+  --pool=threads \
+  --concurrency=${CELERY_WORKER_CONCURRENCY:-4} \
+  --prefetch-multiplier=${CELERY_WORKER_PREFETCH_MULTIPLIER:-1}
 ```
 
 The worker process shares the same Docker image as the Django app but runs a separate entrypoint.
+
+### Bounding concurrency
+
+Parallelism multiplies: Celery slots × documents answered in parallel inside a
+RAG run × the thread pools of the HTTP, BLAS and tokenizer libraries. On the
+previous app, unbounded nesting reached about 900 threads for about 130 queued
+RAG jobs, and a prefork worker died with `fork() called from a process already
+using GNU OpenMP` during clustering. The limits now are:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `CELERY_WORKER_CONCURRENCY` | 4 | Celery slots per worker |
+| `CELERY_WORKER_PREFETCH_MULTIPLIER` | 1 | tasks a slot reserves; 1 keeps queued long jobs free for the next idle slot |
+| `RAG_MAX_WORKERS` | 6 | documents answered (and faithfulness scores computed) in parallel inside one RAG run |
+| `RAG_ACTIVE_RUN_MAX_AGE_S` | 21600 | a RAG run older than this no longer blocks a new run of its project |
+| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` | 1 | native thread pools; set in the compose file and as defaults in `config/celery.py` |
+| `TOKENIZERS_PARALLELISM` | false | Hugging Face tokenizers thread pool |
+
+The API also admits one RAG run per project at a time (HTTP 409 with
+`active_rag_id` while one is in progress), reuses a completed run with the same
+question over the same documents, and gives each run the Celery task id
+`project-rag-<id>`: deleting a run revokes its task (a queued task never
+starts; a running thread stops at its next write, since the pipeline saves its
+run with `force_update`, which fails instead of re-creating a deleted row).
 
 ### Pool selection
 
 | Pool | Use case |
 |---|---|
-| `prefork` | CPU-bound tasks (NLP, clustering) — default |
-| `threads` | I/O-bound tasks (API calls) |
+| `threads` | Default container pool: the RAG, research and LLM tasks wait on I/O |
+| `prefork` | CPU-bound tasks (NLP, clustering); keep the native thread caps above |
 | `gevent` | High-concurrency I/O (not used by default) |
 
 ---

@@ -6,11 +6,12 @@ re-embeds the text with the configured engine (``settings.HYBRID_EMBED_ENGINE``,
 OpenAI ``text-embedding-3-large`` for the Geneva sections) into a single vector
 space, and bulk-indexes ``text`` + ``section_vector`` into one Elasticsearch
 section index per source (``<source>_sections``). After this runs, the same
-store that serves BM25 also serves dense kNN, so retrieval can move onto the ES
-hybrid (RRF) path and the separate Chroma store can be retired.
+store that serves BM25 also serves dense kNN, so section retrieval can read
+Elasticsearch (``HYBRID_RETRIEVAL_ENABLED``) and the separate Chroma store can
+be retired.
 
 It is the read-side counterpart to :mod:`lr_search.hybrid`/:mod:`lr_search.indexing`
-(the query and document builders, which are pure and unit-tested). This command
+(the mapping and document builders, which are pure and unit-tested). This command
 is the thin I/O orchestration that only runs on the VM, where Chroma, Hactar and
 Elasticsearch are reachable. It is **idempotent**: stable per-chunk ids mean a
 re-run overwrites in place, and ``--recreate`` rebuilds an index from scratch.

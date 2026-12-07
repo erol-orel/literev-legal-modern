@@ -85,6 +85,7 @@ from literev.libs.sources import SOURCES_BY_KEY
 from lr_search import (
     AliasSwapRefused,
     alias_state,
+    case_law_index_body,
     swap_alias,
     swap_refusal,
     versioned_index_name,
@@ -957,9 +958,13 @@ class Command(BaseCommand):
             # A rebuild, or the first import: fill a new version of the
             # index and point the alias named after the source at it, so
             # the importer never creates a concrete index under that name.
+            # The version gets the case-law text analyzer (elision).
             write_index = versioned_index_name(target)
             removed: list[str] = []
             try:
+                client.indices.create(
+                    index=write_index, **case_law_index_body()
+                )
                 self._bulk_index(
                     client,
                     write_index,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import pickle
 import re
 
@@ -11,6 +12,7 @@ import pytest
 
 from research_fixtures import (
     QUESTION,
+    READINGS,
     FakeCaseLaw,
     FakeLLM,
     FakeStatutes,
@@ -27,6 +29,7 @@ from lr_research import (
     ResearchPorts,
     run_research,
 )
+from lr_research.case_law import SearchUnavailable
 
 MEMO_KEYS = {
     "language",
@@ -132,6 +135,11 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
             "url",
             "holding",
             "relevance",
+            "relevance_level",
+            "stance",
+            "issues",
+            "leading",
+            "former_law",
             "pinpoint",
             "quote",
             "quote_verified",
@@ -139,6 +147,15 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
             "cited",
             "amounts",
         }
+        assert decision["relevance_level"] in {"high", "medium", "low"}
+        assert decision["stance"] in {
+            "favourable",
+            "adverse",
+            "mixed",
+            "neutral",
+        }
+        assert isinstance(decision["leading"], bool)
+        assert isinstance(decision["former_law"], bool)
         for point in decision["points"]:
             assert set(point) == {
                 "rule",
@@ -284,6 +301,186 @@ def test_case_law_records_come_from_retrieved_data(
     # Highest relevance first, leading decisions first within a level.
     assert memo["case_law"][0]["citation"] == "ATF 143 IV 339"
     assert memo["case_law"][-1]["citation"].startswith("A.B. v. Switzerland")
+
+
+def test_case_law_records_carry_the_reading_assessment(
+    llm, corpus, statutes
+) -> None:
+    memo, _ = _run(llm, corpus, statutes)
+    decisions = _by_citation(memo)
+
+    atf = decisions["ATF 143 IV 339"]
+    assert atf["stance"] == "favourable"
+    assert atf["relevance_level"] == "high"
+    assert atf["issues"] == ["I1"]
+    assert atf["leading"] is True
+    assert atf["former_law"] is False
+    adverse = decisions["6B_9001/2099"]
+    assert adverse["stance"] == "adverse"
+    assert adverse["issues"] == ["I3"]
+    assert adverse["leading"] is False
+    assert decisions["ACPR/9001/2099"]["stance"] == "mixed"
+    assert decisions["ACPR/9001/2099"]["issues"] == ["I1", "I2"]
+
+
+def _snapshots(
+    llm: FakeLLM, corpus: list[StoredDecision], statutes: FakeStatutes
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    snapshots: list[dict[str, Any]] = []
+    memo = run_research(
+        QUESTION,
+        ResearchPorts(
+            case_law=FakeCaseLaw(corpus), statutes=statutes, llm=llm
+        ),
+        on_snapshot=snapshots.append,
+    )
+    return memo, snapshots
+
+
+def test_snapshots_grow_with_the_run_and_hold_only_checked_material(
+    llm, corpus, statutes
+) -> None:
+    memo, snapshots = _snapshots(llm, corpus, statutes)
+
+    first = snapshots[0]
+    assert first["language"] == "fr"
+    assert [issue["id"] for issue in first["issues"]] == ["I1", "I2", "I3"]
+    assert first["missing_facts"]
+    # The planner's prose is not checked against any source: only the issues
+    # and the facts missing are shown, as the research plan.
+    assert not {"title", "facts", "scenarios"} & set(first)
+    assert "statutes" not in first and "decisions" not in first
+    with_statutes = next(s for s in snapshots if "statutes" in s)
+    assert "decisions" not in with_statutes
+    assert set(with_statutes["statutes"][0]) == {
+        "id",
+        "label",
+        "act",
+        "article",
+        "heading",
+        "url",
+        "from_plan",
+    }
+    assert any(entry["from_plan"] for entry in with_statutes["statutes"])
+    selected = next(s for s in snapshots if "decisions" in s)
+    assert selected["decisions_found"] >= len(selected["decisions"])
+    assert {d["status"] for d in selected["decisions"]} == {"pending"}
+
+    # Readings arrive one by one and are never taken back.
+    read_counts = [
+        sum(d["status"] == "read" for d in s.get("decisions", []))
+        for s in snapshots
+    ]
+    assert read_counts == sorted(read_counts)
+    assert read_counts[-1] == len(memo["case_law"])
+
+    last = {d["citation"]: d for d in snapshots[-1]["decisions"]}
+    # The decision the reader found irrelevant left the preview.
+    assert "4A_9003/2099" not in last
+    for record in memo["case_law"]:
+        shown = last[record["citation"]]
+        assert shown["status"] == "read"
+        assert {**shown, "id": record["id"], "status": None} == {
+            **record,
+            "status": None,
+        }
+    # The reader's unverified quote is never shown.
+    assert last["CREP 2099/9001"]["quote"] == ""
+    assert last["CREP 2099/9001"]["quote_verified"] is False
+
+
+def test_the_preview_checks_what_the_reader_wrote_like_the_memo(
+    corpus, statutes
+) -> None:
+    readings = copy.deepcopy(READINGS)
+    docket = readings["6B_9002/2099"]
+    docket["holding"] = (
+        "Genugtuung de Fr. 200.-- par jour. "
+        "Selon l'ATF 199 IV 999, l'indemnité est due d'office. "
+        "Le tribunal a dit « une phrase entièrement inventée par le modèle "
+        "de langue » sans réserve. "
+        "Le montant total alloué était de CHF 77'777."
+    )
+    docket["relevance"] = "Voir [S9] et [lien](http://evil.example) (I1)."
+    atf = readings["ATF 143 IV 339"]
+    atf["points"][0]["rule"] = (
+        "Le taux journalier n'est qu'un ordre de grandeur. "
+        "L'ATF 199 IV 999 l'a confirmé pour toute détention."
+    )
+
+    def reader(system: str, user: str) -> dict[str, Any]:
+        for citation, reply in readings.items():
+            if f"Citation: {citation}" in user:
+                return reply
+        raise AssertionError("unexpected decision")
+
+    llm = FakeLLM(
+        planning=lambda s, u: plan_response(),
+        reading=reader,
+        writing=writing_response,
+    )
+    memo, snapshots = _snapshots(llm, corpus, statutes)
+
+    for snapshot in snapshots:
+        shown = str(snapshot)
+        assert "199 IV 999" not in shown
+        assert "entièrement inventée" not in shown
+        assert "[S9]" not in shown
+        assert "evil.example" not in shown
+    last = {d["citation"]: d for d in snapshots[-1]["decisions"]}
+    assert last["6B_9002/2099"]["holding"] == (
+        "Genugtuung de Fr. 200.-- par jour. Le montant total alloué était "
+        "de CHF 77'777 (montant non vérifié)."
+    )
+    assert last["6B_9002/2099"]["relevance"] == "Voir et lien (I1)."
+    final = _by_citation(memo)
+    for citation in ("6B_9002/2099", "ATF 143 IV 339"):
+        for field in ("holding", "relevance", "points"):
+            assert last[citation][field] == final[citation][field]
+
+
+def test_snapshots_are_independent_copies(llm, corpus, statutes) -> None:
+    _, snapshots = _snapshots(llm, corpus, statutes)
+    snapshots[0]["issues"].clear()
+    assert snapshots[1]["issues"]
+
+
+def test_a_failed_read_is_marked_in_the_preview(corpus, statutes) -> None:
+    def reader(system: str, user: str) -> dict[str, Any]:
+        if "Citation: ACPR/9001/2099" in user:
+            raise TimeoutError("LLM timeout")
+        return reading_response(system, user)
+
+    llm = FakeLLM(
+        planning=lambda s, u: plan_response(),
+        reading=reader,
+        writing=writing_response,
+    )
+    _, snapshots = _snapshots(llm, corpus, statutes)
+    last = {d["citation"]: d for d in snapshots[-1]["decisions"]}
+    assert last["ACPR/9001/2099"]["status"] == "failed"
+    assert "holding" not in last["ACPR/9001/2099"]
+
+
+def test_snapshot_callback_errors_propagate_unchanged(
+    llm, corpus, statutes
+) -> None:
+    class Cancelled(Exception):
+        pass
+
+    def on_snapshot(snapshot: dict[str, Any]) -> None:
+        if any(d["status"] == "read" for d in snapshot.get("decisions", [])):
+            raise Cancelled()
+
+    with pytest.raises(Cancelled):
+        run_research(
+            QUESTION,
+            ResearchPorts(
+                case_law=FakeCaseLaw(corpus), statutes=statutes, llm=llm
+            ),
+            on_snapshot=on_snapshot,
+        )
+    assert llm.stage_calls("writing") == []
 
 
 def test_quotes_amounts_and_pinpoints_are_checked(
@@ -481,15 +678,24 @@ def test_search_trace_reports_queries_and_coverage(
     assert {
         "language": "fr",
         "query": "429 CPP perte de gain prostitution revenus",
+        "kind": "rule",
+        "issues": ["I2"],
     } in trace["queries"]
     assert {
         "language": "en",
         "query": "Switzerland Article 5 § 5 compensation detention",
+        "kind": "echr",
+        "issues": ["I1"],
     } in (trace["queries"])
     assert {
         "language": "fr",
         "query": "Suisse article 5 § 5 réparation détention",
+        "kind": "echr",
+        "issues": ["I1"],
     } in (trace["queries"])
+    assert trace["dropped"] == []
+    assert trace["forum_canton"] == ""
+    assert trace["regime_changes"] == [{"act": "CPP", "since": "2011-01-01"}]
     assert trace["decisions_considered"] == 7
     assert trace["levels"]["federal"] == {"found": 4, "read": 4, "retained": 3}
     assert trace["levels"]["international"]["retained"] == 1
@@ -713,6 +919,12 @@ def test_a_failing_read_is_recorded_and_the_run_continues(
         for w in memo["verification"]["warnings"]
     )
     assert len(memo["case_law"]) == 6
+    # No assessment is reported for a decision nobody read; the issues are
+    # those whose searches found it.
+    assert "stance" not in geneva
+    assert "relevance_level" not in geneva
+    assert "former_law" not in geneva
+    assert geneva["issues"] and geneva["leading"] is False
 
 
 def test_invalid_reading_json_is_repaired_once(corpus, statutes) -> None:
@@ -745,7 +957,10 @@ def test_a_failed_search_is_a_warning(llm, corpus, statutes) -> None:
         statutes,
         case_law=FakeCaseLaw(corpus, failing_queries=[failing]),
     )
-    assert any(failing in w for w in memo["verification"]["warnings"])
+    warnings = memo["verification"]["warnings"]
+    # Counted, never quoted: the queries carry the client's facts.
+    assert any("1 des " in w and "ont échoué" in w for w in warnings)
+    assert not any("prostitution" in w for w in warnings)
 
 
 def test_case_law_outage_raises_research_error(llm, corpus, statutes) -> None:
@@ -758,6 +973,20 @@ def test_case_law_outage_raises_research_error(llm, corpus, statutes) -> None:
         "La recherche de jurisprudence est indisponible : aucune requête "
         "n'a abouti."
     )
+
+
+def test_case_law_outage_keeps_port_errors_out_of_messages(
+    llm, corpus, statutes
+) -> None:
+    """Port errors can quote the query; they are chained, never copied."""
+    with pytest.raises(ResearchError) as info:
+        _run(
+            llm, corpus, statutes, case_law=FakeCaseLaw(corpus, fail_all=True)
+        )
+    cause = info.value.__cause__
+    assert isinstance(cause, SearchUnavailable)
+    assert str(cause) == "Every case-law search failed."
+    assert str(cause.__cause__) == "elasticsearch unavailable"
 
 
 def test_statute_outage_is_a_warning(llm, corpus) -> None:

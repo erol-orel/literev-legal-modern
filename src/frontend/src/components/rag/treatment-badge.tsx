@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, GitBranch, MessageSquareWarning } from "lucide-react";
+import { AlertTriangle, GitBranch, MessageSquareWarning } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import {
@@ -38,12 +38,6 @@ const CONFIG: Record<
     icon: GitBranch,
     tooltip:
       "A later decision distinguished this one on its facts — it may not control your case.",
-  },
-  followed: {
-    label: "Followed",
-    variant: "success",
-    icon: Check,
-    tooltip: "A later decision confirmed and followed this one.",
   },
 };
 

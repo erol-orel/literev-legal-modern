@@ -65,6 +65,7 @@ command.
 
 from __future__ import annotations
 
+import collections
 import datetime
 import html
 import re
@@ -82,9 +83,13 @@ from literev.libs.entscheidsuche_text import (
     strip_pdf_settings,
     strip_site_chrome,
     trim_collection_entry,
+    trim_neuchatel_appendix,
     trim_numbered_entry,
+    trim_zurich_digest,
 )
 from literev.libs.sources import SOURCES_BY_KEY
+from lr_research.citations import published_from
+from lr_research.references import find_references
 
 SUPPORTED_LANGUAGES: tuple[str, ...] = ("de", "fr", "it")
 
@@ -112,6 +117,7 @@ SOURCE_FIELDS: tuple[str, ...] = (
     "attachment.content_url",
     "attachment.content_type",
     "attachment.content_length",
+    "scrapedate",
 )
 
 CitationStyle = Literal["case_number", "federal_court", "leading_decision"]
@@ -1007,6 +1013,24 @@ def citation(
     return references[0]
 
 
+def leading_decision_dockets(text: str) -> list[str]:
+    """Return the dockets a leading decision (ATF) was published from.
+
+    The Federal Supreme Court publishes an ATF as an extract of a judgment
+    that also exists under its docket in ``bundesgericht``; the docket is
+    stored in the ATF's ``dockets`` field so research treats both as one
+    judgment. Only the header line naming that judgment counts
+    (``6B_478/2016 du 8 juin 2017``, ``6B_611/2012 / 6B_693/2012 vom …``,
+    ``U 123/04 vom …`` for the former Federal Insurance Court), see
+    :func:`lr_research.citations.published_from`.
+    """
+    dockets: list[str] = []
+    for citation in published_from(text):
+        if citation.label not in dockets:
+            dockets.append(citation.label)
+    return dockets
+
+
 def _match_date(match: re.Match[str]) -> datetime.date | None:
     groups = match.groupdict()
     try:
@@ -1167,6 +1191,74 @@ def _clean_text(
     return text
 
 
+# Provisions every Federal Court judgment cites for the appeal itself and
+# its costs: they say nothing about what a decision is about.
+_BOILERPLATE_PROVISIONS = frozenset(
+    {"LTF.42", "LTF.66", "LTF.68", "LTF.78", "LTF.90", "LTF.100"}
+)
+# Keep the provisions list short enough to read at a glance in the decision
+# table (the Document.standards column itself has no length limit).
+_MAX_STANDARDS = 20
+_MAX_STANDARDS_CHARS = 480
+_ISO_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
+def _trim_appendix(text: str, canton: str, collector_name: str) -> str:
+    """Cut what some records append after the decision.
+
+    Zurich's digest of the operative part and the statute articles the
+    Neuchâtel Tribunal cantonal appends, not its other courts' (see
+    :mod:`literev.libs.entscheidsuche_text`).
+    """
+    if canton == "ZH":
+        return trim_zurich_digest(text)
+    if collector_name == "ne_tc":
+        return trim_neuchatel_appendix(text)
+    return text
+
+
+def _standards(provisions: list[str], text: str) -> str:
+    """The provisions a decision applies, as ``;``-separated tokens.
+
+    The provisions its abstract lists come first, then the federal articles
+    its text cites (``CPP.429``, ``Cst.29``: the catalogue's French
+    abbreviation, as Geneva's records spell them), the most cited first,
+    without the appeal and costs boilerplate of the Federal Court; at most
+    :data:`_MAX_STANDARDS` tokens and :data:`_MAX_STANDARDS_CHARS`
+    characters.
+    """
+    counts: collections.Counter[str] = collections.Counter()
+    first_seen: dict[str, int] = {}
+    for found in find_references(text):
+        for reference in found.references:
+            if not reference.sr or reference.implied:
+                continue
+            token = f"{reference.act.rstrip('.')}.{reference.article}"
+            if token in _BOILERPLATE_PROVISIONS or any(
+                char.isspace() for char in token
+            ):
+                continue
+            counts[token] += 1
+            first_seen.setdefault(token, found.start)
+    cited = sorted(
+        counts, key=lambda token: (-counts[token], first_seen[token])
+    )
+    kept: list[str] = []
+    length = 0
+    for token in dict.fromkeys([*provisions, *cited]):
+        length += len(token) + (1 if kept else 0)
+        if len(kept) >= _MAX_STANDARDS or length > _MAX_STANDARDS_CHARS:
+            break
+        kept.append(token)
+    return ";".join(kept)
+
+
+def _scraped_at(source: dict[str, Any]) -> str | None:
+    """The day entscheidsuche scraped the record (``YYYY-MM-DD``)."""
+    match = _ISO_DAY_RE.match(_first_str(source.get("scrapedate")))
+    return match.group(0) if match else None
+
+
 def map_hit(
     source: dict[str, Any],
     *,
@@ -1209,7 +1301,9 @@ def map_hit(
         text = _attachment_text(source)
         truncated = needs_full_text(source)
     original = text[:3000]
-    text = _clean_text(text, case_numbers, court)
+    text = _trim_appendix(
+        _clean_text(text, case_numbers, court), _canton(source), collector_name
+    )
     if not has_usable_text(text):
         return None
 
@@ -1233,7 +1327,7 @@ def map_hit(
         "decision_type": case_numbers[0] if case_numbers else "",
         "procedure_type": _procedure_type(source, lang, court),
         "descriptors": _localized(source.get("title"), lang),
-        "standards": ";".join(provisions),
+        "standards": _standards(provisions, text),
         "result": "",
         "summary": " | ".join(summary),
         "language": lang,
@@ -1245,4 +1339,10 @@ def map_hit(
             summary, text, provisions, _entry_number(case_numbers)
         ),
         "truncated": truncated,
+        "scraped_at": _scraped_at(source),
+        "dockets": (
+            leading_decision_dockets(text)
+            if style == "leading_decision"
+            else []
+        ),
     }

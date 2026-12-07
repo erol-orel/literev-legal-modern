@@ -10,9 +10,11 @@ Elasticsearch stores Swiss legal court decisions and is the primary document sou
 |---------|-------|
 | Nodes | `es-legal-1`, `es-legal-2`, `es-legal-3` (3-node cluster) |
 | Port | `9200` |
+| Node roles | `master,data,data_hot,ingest`; `xpack.ml.enabled=false` (no ML or transform jobs: embeddings are computed by the app, kNN needs no ML node) |
 | Docker Compose | [`containers/compose.elasticsearch.yaml`](../../containers/compose.elasticsearch.yaml) |
+| Disk watermarks | 75 % / 85 % / 95 % (low, high, flood stage): `reindex_case_law` needs room for a second copy of an index |
 
-Three indices are maintained, one per legal chamber:
+Three indices are maintained, one per Geneva Cour de justice chamber (built from the court's export, see [Rebuilding the Geneva chambers](#rebuilding-the-geneva-chambers)):
 
 | Index | Description |
 |-------|-------------|
@@ -60,10 +62,10 @@ Source documents are JSONL or JSON files exported from the court data provider. 
 | Source field (French) | Indexed as | Description |
 |----------------------|------------|-------------|
 | `cle_fiche` | `record_key` | Unique document ID — used as the ES `_id` |
-| `coll_nom` | `collector_name` | Chamber name (`chambre_penale`, etc.) |
+| `coll_nom` | `collector_name` | Collection (`acjc`, `ata`, `parp`…); decides the chamber, see [Rebuilding the Geneva chambers](#rebuilding-the-geneva-chambers) |
 | `document_text` | `document_text` | Plain text content of the decision |
 | `document` | `document` | HTML version of the decision |
-| `datedecision` / `dt_decision` | `decision_date` | Date of decision (source: `DD.MM.YYYY`) |
+| `datedecision` / `dt_decision` | `decision_date` | Date of decision (source: `DD.MM.YYYY`); an absent or empty one of the two no longer erases the other |
 | `procedure` | `procedure_type` | Type of legal procedure |
 | `decision` | `decision_type` | Type of decision (e.g., `ACJC/385/2025`) |
 | `resume` | `summary` | Summary text |
@@ -103,12 +105,65 @@ DataLoader.load_into_es(
 ```
 
 **What it does:**
-1. Reads normalized documents via `DataReader`
-2. Validates that `record_key` (`cle_fiche`) is present — skips and logs if missing
-3. Calls `es_client.index(index=index_name, document=doc, id=record_key, op_type="index")`
-4. Tracks and logs created, updated, and failed document counts
+1. Creates the index, when it is missing, with the [case-law text analyzer](#case-law-text-analyzer); an existing index keeps its mapping
+2. Reads normalized documents via `DataReader`
+3. Validates that `record_key` (`cle_fiche`) is present — skips and logs if missing
+4. Calls `es_client.index(index=index_name, document=doc, id=record_key, op_type="index")`
+5. Tracks and logs created, updated, and failed document counts
 
 An intermediate normalized file `{index_name}_parsed_{TIMESTAMP}.json` is saved alongside the raw file. If it already exists, normalization is skipped (idempotent re-runs).
+
+---
+
+## Rebuilding the Geneva chambers
+
+The three Geneva Cour de justice sources come from **one export of the court's
+database** (`decis_internet.json`, one JSON record per line, French field names
+as in the table above). Nothing in this repository downloads it: it is handed
+over by the Pouvoir judiciaire / UNIGE. Each record names its *collection* in
+`coll_nom`, which decides its chamber
+([`lr_search.geneva_export`](../../libs/lr-search/src/lr_search/geneva_export.py)):
+
+| Chamber source           | Collections (`coll_nom`)                       | Decisions in the previous app's export |
+| ------------------------ | ---------------------------------------------- | -------------------------------------- |
+| `chambre_civile`         | `acjc`, `sommaires`, `cabl`, `caph`, `das`, `dcso` | 24,630                             |
+| `chambre_administrative` | `ata`, `dccr`, `cst`, `atas`                   | 52,881                                 |
+| `chambre_penale`         | `parp`, `pcpr`                                 | 9,864                                  |
+
+Other collections in the export are counted and skipped. The counts are the
+ones the previous app reported when it built its indexes (issue #408 of
+`thegraphnetwork-literev/literev-legal`); use them to judge a new export.
+
+`atas` (Chambre des assurances sociales) and `cst` (Chambre constitutionnelle)
+are also the series of the entscheidsuche sources `ge_cj_014` and `ge_cj_015`,
+so the same decisions are probably in two sources; see
+[federal-court-integration.md](../federal-court-integration.md).
+
+```bash
+# What the export holds, per collection and chamber; changes nothing
+python manage.py import_geneva_export /data/decis_internet.json --dry-run
+# Rebuild all three (first time on a chamber restored from a snapshot:
+# add --migrate-concrete-index)
+python manage.py import_geneva_export /data/decis_internet.json
+# or: makim django.import-geneva-export --export /data/decis_internet.json
+```
+
+The command reads the export once, translates and normalises each record like
+the loader below, and bulk-loads every chamber into a new version
+`<chamber>-<timestamp>` with the [case-law text analyzer](#case-law-text-analyzer)
+(other field types are taken from the current version). Only when **every**
+chamber loaded completely does it point each alias at its new version and
+delete the old one. It refuses, leaving every chamber unchanged, when a
+decision is rejected by Elasticsearch, when a chamber holds no decision, or when
+a new version would hold fewer than `--min-ratio` (default 0.95) of the
+decisions it replaces: a truncated export cannot silently shrink the corpus.
+A key seen twice keeps its last record. Dates in an unknown format are dropped
+from that decision (and counted) rather than dropping the decision. An export
+written as one JSON array is refused with the `jq -c '.[]'` command that
+converts it. Afterwards rerun `es-legal-setup` and take a new snapshot.
+
+To recover the indexes themselves from a server image of the previous
+Elasticsearch VM, see [geneva-corpus.md](../geneva-corpus.md).
 
 ---
 
@@ -130,11 +185,50 @@ python manage.py import_entscheidsuche --canton VS --recreate-index  # rebuild
 - **Full text:** entscheidsuche cuts the text at 100,000 characters (about 10,800 decisions); the importer downloads those originals (HTML or PDF) and indexes their full text, else the cut text with `truncated: true`.
 - **Destination:** one alias per court, named after the source key, over a versioned index `<key>-<timestamp>` (`--index` overrides the name for a single court, but never with another registered source key). Documents are bulk-indexed (`--bulk-size`, default 500) under their `record_key`, so re-runs overwrite instead of duplicating. `--recreate-index` imports into a new version and, only if the court imported without errors, swaps the alias onto it in one atomic `_aliases` call that also deletes the previous versions (`lr_search.swap_alias`); on failure the new index is deleted and the old one stays. It refuses `--query`, `--limit`, `--language` and dates unless `--allow-partial-recreate` is given, and refuses to delete anything but versions of the alias: a concrete index called `<key>` (imported before aliases were used) is replaced only with `--migrate-concrete-index`.
 - **Failures:** a failed bulk action is logged and counted, and the run exits non-zero when more actions failed than `--max-failures` (default 0); a court whose import fails is reported and the run continues, then exits non-zero listing the problems.
-- **Fields:** the collector fields of [Raw Document Format](#raw-document-format) (`record_key`, `document_text`, `collector_name`, `decision_date`, `decision_type`, `procedure_type`, `descriptors`, `summary`, `standards`, `language`, …) plus `court`, `canton`, `citation`, `url`, `title` (see [legal-research.md](../legal-research.md)), `decision_year` and `truncated`. `document` is empty: the plain text is rendered. `decision_date` is set only when the day is known; `decision_year` also when only the year is.
-- **Mapping:** dynamic. `decision_date` becomes a `date`, `decision_year` a number, `truncated` a boolean; every other field is `text` with a `.keyword` sub-field, so exact filters use `canton.keyword`, `language.keyword`, `citation.keyword`, `record_key.keyword`.
+- **Fields:** the collector fields of [Raw Document Format](#raw-document-format) (`record_key`, `document_text`, `collector_name`, `decision_date`, `decision_type`, `procedure_type`, `descriptors`, `summary`, `standards`, `language`, …) plus `court`, `canton`, `citation`, `url`, `title` (see [legal-research.md](../legal-research.md)), `decision_year`, `truncated` and `scraped_at` (the day entscheidsuche scraped the record). `document` is empty: the plain text is rendered. `decision_date` is set only when the day is known; `decision_year` also when only the year is.
+- **Mapping:** each new version is created with `lr_search.case_law_index_body()`: `title`, `descriptors`, `summary` and `document_text` use the [case-law text analyzer](#case-law-text-analyzer). The other fields are dynamic: `decision_date` and `scraped_at` become `date`s, `decision_year` a number, `truncated` a boolean; every other field is `text` with a `.keyword` sub-field, so exact filters use `canton.keyword`, `language.keyword`, `citation.keyword`, `record_key.keyword`.
 - **Date filter of searches:** `lr_query.date_range_filter` matches a document whose `decision_date` is in the range or, without `decision_date`, whose `decision_year` is in the range's years or missing, so undated decisions are no longer dropped by date-bounded searches.
 
 Makim wrapper: `makim federal.import` (same options, runs in the app container when `USE_CONTAINER=true`).
+
+---
+
+## Case-law text analyzer
+
+**Files:** [`libs/lr-search/src/lr_search/case_law_mapping.py`](../../libs/lr-search/src/lr_search/case_law_mapping.py) (`case_law_index_body`) and [`src/backend/literev/management/commands/reindex_case_law.py`](../../src/backend/literev/management/commands/reindex_case_law.py).
+
+Every case-law index (the Geneva chambers, the entscheidsuche courts, `echr`) is created by its importer (`import_entscheidsuche`, `import_echr`, `DataLoader.load_into_es`) with `case_law_index_body()`. Its four searched text fields, `title`, `descriptors`, `summary` and `document_text`, use the `case_law_text` analyzer: standard tokenizer, an `elision` filter with Lucene's French and Italian articles (`l`, `d`, `qu`, `jusqu`, `dell`, `all`, `un`, … with a straight or typographic apostrophe, any case), then lowercase. No stemming, stop words or ASCII folding. Field names, the `.keyword` sub-fields and every other field are unchanged, and the index's `_meta.lr_case_law_mapping` records the body version.
+
+Indexes built before by dynamic mapping use the `standard` analyzer, which indexes « l'autorité » as the single token `l'autorité`: a search for `autorité` misses every decision that writes the word only after an article. Measured on reindexed copies of the local development sample (about 3,800 decisions; it holds no Geneva chamber index, so the French figures come from `ge_tp`, the federal courts and the Romandie courts; the Italian row is over every local index):
+
+| Query | Dynamic mapping | `case_law_text` |
+| --- | --- | --- |
+| `autorité AND expulsion` | 95 | 347 |
+| `indemnisation AND acquittement` | 276 | 477 |
+| `arresto AND indennità` | 30 | 39 |
+| `"droit d'être entendu"` | 303 | 377 |
+| `"art. 429 al. 1 let. c CPP"` | 125 | 451 |
+
+German queries, English (`echr`) queries and phrases without an article (`"tort moral"`, `"détention provisoire"`) return the same hits. Numbers such as `10'000` and words such as `aujourd'hui` stay whole. Highlighting still wraps the original form (`<em>l'autorité</em>`), phrase queries keep their positions, and the index size is unchanged. Hit counts and BM25 scores of French and Italian queries rise, so project result sets get larger.
+
+**Rebuilding an existing index.** The analyzer of an existing index cannot change in place. `reindex_case_law` copies the indexes behind each source inside Elasticsearch (`_reindex`, nothing is downloaded again) into a new `<source>-<timestamp>` created with the body (other fields keep the old index's types), checks that the source still names the indexes it copied and that every document arrived, and swaps the alias named after the source onto the copy in one atomic `_aliases` call that also deletes the previous index (`lr_search.swap_alias`). Transient errors while it follows the copy are retried. On any failure, Ctrl-C included, it cancels the copy task, waits for it to stop, then deletes the new index, so no orphan index is left; if the task cannot be stopped it keeps the new index and prints the `_tasks/<id>/_cancel` call and the index to delete. Sources already on the current version are skipped (`--force` rebuilds them anyway).
+
+```bash
+cd src/backend
+python manage.py reindex_case_law --all --dry-run          # plan, and which sources need the flag
+python manage.py reindex_case_law \
+    --source chambre_penale,chambre_civile,chambre_administrative,echr \
+    --migrate-concrete-index                               # concrete indexes
+python manage.py reindex_case_law --all --migrate-concrete-index
+```
+
+- `--migrate-concrete-index` is required for a concrete index named like the source (the Geneva chambers restored from a snapshot or loaded by `DataLoader`, `echr`, and courts imported before aliases were used); without it the command refuses before copying anything. `--dry-run` lists those sources as "would be refused" instead of failing.
+- Run it in a maintenance window per source. Writes made into a source during its copy are not carried over: new documents make the count check fail (the source is left unchanged), but updates to existing documents are lost silently. Pause imports into the source, and expect a project that is scrolling the old index at the swap to fail. An import that swaps the alias during the copy wins: the command then leaves the source alone.
+- It needs free disk for a second copy of the index being rebuilt.
+- A court re-imported with `import_entscheidsuche --recreate-index` already gets the new mapping and needs no rebuild.
+- After the migration the Geneva chambers and `echr` are aliases over `<source>-<timestamp>`. Hits report the versioned index name; the research assistant maps it back to the source (`libs/research/case_law.py`). The write block `es-legal-setup` puts on the Geneva chambers goes through the alias to the version it names, so rerun it after the rebuild. Take a new snapshot afterwards: a restore from an older snapshot brings back the dynamic mapping (see [Snapshot & Restore](#snapshot--restore)).
+
+Makim wrapper: `makim django.reindex-case-law --all --migrate-concrete-index` (also `--source`, `--force`, `--dry-run`).
 
 ---
 
@@ -192,9 +286,9 @@ Boolean queries are translated to ES DSL by `process_search_query_elasticsearch(
 **File:** [`containers/elasticsearch_restore/restore_if_missing.py`](../../containers/elasticsearch_restore/restore_if_missing.py)
 
 On container startup:
-1. Checks which configured indices are missing
+1. Checks which configured indices are missing (a name is missing when neither an index nor an alias has it)
 2. Registers the snapshot repository from the mounted snapshots volume
-3. Restores missing indices from the latest available snapshot
+3. Restores missing indices from the latest available snapshot. A name is restored from the index of that name or, once the source is an alias (after `reindex_case_law` or `import_entscheidsuche --recreate-index`), from its versions `<name>-<digits>` in the snapshot, together with the alias. A name the snapshot holds nothing for makes the script exit with an error instead of reporting success
 4. Optionally notifies via Discord webhook (`DISCORD_WEBHOOK_URL`)
 
 ---

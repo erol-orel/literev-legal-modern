@@ -5,7 +5,7 @@ LiteRev Legal without the earlier chat history. Read [AGENTS.md](AGENTS.md) for
 conventions and the code map; this file covers **where the work stands** and
 **what is open**.
 
-Last updated: 2026-12-01, on branch `claude/dazzling-fermi-uufc5a` (the legal
+Last updated: 2026-12-04, on branch `claude/dazzling-fermi-uufc5a` (the legal
 research assistant). Before that branch, the last code change on `main` was
 `f0136ca` (PR #79, 2026-09-02).
 
@@ -58,6 +58,105 @@ fixed before integration:
 - `scripts/eval_research.py` + `scripts/research_gold_set.json`: 8 practitioner
   questions (fr/de/it, 8 fields of law) with verified citations, to measure
   prompt and model changes where an LLM key exists.
+- The memo while it runs and once done (migration 0031): the engine publishes
+  checked partial results (`on_snapshot` → `LegalResearch.preview`, shown under
+  the progress stepper with the elapsed time); each decision carries the
+  reader's assessment (stance, leading case, former law, issues) as badges, an
+  overview table and a line in the Word export; `[L#]`/`[S#]` markers preview
+  their source on hover and keyboard focus; feedback (`ResearchFeedback`: useful
+  / not useful, comment, "not relevant" per decision) with
+  `manage.py export_research_feedback`; "Update" reruns a memo
+  (`POST /research/<id>/rerun/`); the history is paginated and filtered on the
+  server.
+- `scripts/replay_retrieval.py`: replays the case-law stage alone (no LLM) from
+  a stored research's plan or a hand-written one and scores the gold set's
+  decisions (rank per court level, read or not), to measure retrieval changes.
+
+### Taken from the old app (December 2026 audit)
+
+The earlier FastAPI version (`erol-orel/literev-legal`: Qwen3 embeddings, hybrid
+BM25 + kNN, vLLM) and the sprint-1 rewrite (`erol-orel/LiteRev-Legal-Prod`) were
+audited for answer quality. Ideas were ported, not code, each measured on the
+local corpus and challenged by an independent reviewer:
+
+- **Trilingual concept-group Boolean queries** (projects): AND between concepts,
+  OR within each concept's fr/de/it terms for the languages of the selected
+  sources (`lr_query.concepts`). On the test question: 544 → 1,024 decisions.
+- **Elision analyzer** for the case-law indexes (no stemming; ADR 0002,
+  `reindex_case_law`): `autorité AND expulsion` 95 → 347 decisions.
+- **Structure-aware reading** (`lr_legal.split_decision`): facts, reasoning and
+  operative part found; the operative part is read first. Indemnity lines of the
+  operative part read: 58% → 96% (held-out 70% → 99%).
+- **Research search**: keyword queries must match 75% of their terms, the forum
+  canton's decisions are kept, an ATF is read with its docket judgment, and
+  every search and dropped query is in the trace (`scripts/replay_retrieval.py`
+  replays them).
+- **Answer layout** of the old prompt (assessment per decision, overview table)
+  and **live partial results**, checked by the verifier before they are shown.
+- **Cluster labels** in the decisions' language; « Cité par », appeal outcome
+  and clickable references in the decision viewer.
+- **Confidentiality** (art. 321 CP): Sentry and logs without client text, a
+  research access log, retention purge, optional two-factor sign-in.
+
+Measured and **not** taken: HyDE (fewer relevant decisions on all four replayed
+plans, +75% Elasticsearch time), phrase signals (worse on the replayed plans)
+and the "followed" treatment label (wrong in every probed instance). Also left
+out: stemming (ADR 0002) and the old client-side RRF fusion (the research path
+has no dense case-law retrieval to fuse; the unused builder was removed). The
+original `thegraphnetwork-literev/literev-legal` repository was audited
+separately (next section). Audit and review reports were kept outside the
+repository.
+
+### Taken from the original repository (December 2026, second audit)
+
+`thegraphnetwork-literev/literev-legal` (the original production repository)
+turned out to be the direct ancestor of this one: its `main` at the split (#523,
+2026-05-17) is in this history, so only unmerged branches, PRs and issue
+discussions were new. The organisation's other repositories (`es-journals`,
+`literev-legal-deps`, `literev-k8s`, `reports`, `document-processor`) hold
+nothing to port: none of them builds the Geneva corpus. Ported, with tests:
+
+- **RAG run admission** (unmerged PR #525):
+  `POST /api/project-rags-by-project/<id>/` accepted any document id, so a run
+  could read another project's documents. Ids must now belong to the project
+  (400), one run per project at a time (409 with `active_rag_id`, opened by the
+  frontend), an identical completed run is reused (issue #341), and deleting a
+  run revokes its Celery task and stops a running one at its next write, which
+  no longer re-creates the deleted run (`literev/libs/rag_runs.py`). Checking
+  this found a wider hole: `/api/project/project-rags/` and
+  `/api/project/project-documents-rag/` let any signed-in user list, change or
+  delete every user's runs and answers; they are now read-only and scoped to the
+  user's own and shared projects.
+- **Long provision lists** (issue #504): `Document.standards` is a text column
+  (migration 0032); a Geneva `normes` list over 512 characters failed the
+  project.
+- **Bounded concurrency** (PR #525, issues #524 and #396): about 900 threads for
+  about 130 queued RAG jobs, then an OpenMP fork crash. Prefetch 1, native
+  thread caps in the worker, `RAG_MAX_WORKERS` (default 6, was a hard-coded 10)
+  ([celery.md](docs/services/celery.md#bounding-concurrency)).
+- **Geneva rebuild** (issue #408): `manage.py import_geneva_export` rebuilds the
+  three chambers from the court's export, with the collection→chamber mapping
+  and the previous export's counts as a baseline; the runbook for the Hetzner
+  image of the previous Elasticsearch VM is
+  [docs/geneva-corpus.md](docs/geneva-corpus.md). Writing the tests found a bug
+  in `etl.DataTranslator`: a record with `datedecision` but no `dt_decision`
+  lost its decision date.
+- **Elasticsearch**: machine learning and transforms switched off (PR #486); the
+  app uses neither, and the ML process took memory in each 2 GB node.
+- **Sentence splitter**: `s.` (« art. 8 s. CC ») and `av.` no longer end a
+  sentence.
+
+Not taken: the closed-question answer prompt (PR #354; no measured gain, and the
+research assistant supersedes the project RAG prompt), the BERT sentence
+classifier of `document-processor` (trained on LLM paraphrases: 6% of its
+labelled sentences appear verbatim in the decisions), the student benchmark
+harnesses and the Kubernetes scaffold (never deployed; security off).
+
+**For the owner:** an Elasticsearch password is in a public comment of issue
+#408, and `literev-k8s` (now public) commits a Django secret key and Postgres
+credentials. Rotate them where they are still used. A server image of the
+previous Elasticsearch VM (66.78 GB) was taken on 2026-12-07; it holds the
+chambers and old `.env` files.
 
 **Not yet run against a real LLM** (no key in the build environment): every
 LLM-facing piece is tested with fake ports and scripted replies, and the whole
@@ -76,15 +175,55 @@ since the route code-splitting (#53): `generic.html` loaded the Vite entry as a
 classic script. This branch loads it as a module; if production runs a `main`
 build from after 2026-08-11, its React pages are likely blank today.
 
+## Production
+
+The app runs on a Hetzner VM at https://app.literev.com (see
+[docs/infrastructure.md](docs/infrastructure.md)). On 2026-12-07 the VM runs the
+branch `claude/old-app-ports`, which still has the open RAG viewsets: any
+signed-in user can list, change or delete every user's RAG runs and answers.
+Move the VM to `main` once erol-orel/literev-legal-modern#98 is merged, then
+follow "Deploying this branch" below (migration 0032, image rebuild).
+
+The VM's corpus holds the Geneva chambers and five federal courts: no Fedlex
+statutes, no ECtHR, no cantonal courts, so research memos are incomplete. Next:
+import the statutes (`makim django.import-fedlex`), the ECtHR
+(`makim echr.import`) and the missing federal and cantonal courts
+(`makim federal.import`), run `reindex_case_law`, then score the assistant with
+the real model (`scripts/eval_research.py`).
+
+Left to settle on the VM:
+
+- The Django `Site` is still `example.com`, the name in password-reset e-mails:
+  set its domain to `app.literev.com` in the admin (Sites).
+- No e-mail address receives certificate notices: add Caddy's global `email`
+  option to `~/deploy/Caddyfile`.
+- HSTS is 60 seconds (`SECURE_HSTS_SECONDS` in `config/settings/prod.py`, with
+  `includeSubDomains` and `preload` on): raise it only once every `literev.com`
+  subdomain serves HTTPS.
+- `~/deploy/` exists only on the VM: add it to the repository, without secrets,
+  so the VM can be rebuilt.
+- Each start took 20 to 60 seconds because the entrypoint re-downloaded the
+  spaCy models; `scripts/install-prod.sh` now skips installed models, once the
+  image is rebuilt.
+
 ## Deploying this branch
 
 On the server, after the normal deploy:
 
-1. `manage.py migrate` (adds `LegalResearch`). The Celery worker must be
-   running: research jobs use the default queue.
+1. `manage.py migrate` (adds `LegalResearch`, then its `preview` and
+   `ResearchFeedback` in 0031; 0032 turns `Document.standards` into a text
+   column). The Celery worker must be running: research jobs use the default
+   queue. Recreate the worker so it picks up
+   `CELERY_WORKER_PREFETCH_MULTIPLIER = 1`, and the `es-legal-*` nodes one at a
+   time (wait for green between them) so machine learning is turned off.
 2. Set `OPENAI_API_KEY` (or the Hactar settings) and review the `RESEARCH_*`
    settings (see AGENTS.md section 5). `LOGIN_REDIRECT_URL` and `/` now land
-   signed-in users on `/research/`.
+   signed-in users on `/research/`. The chat models changed: `CHAT_MODEL` now
+   defaults to `gpt-6.1-terra` at `CHAT_REASONING_EFFORT=low` (it was
+   `gpt-4.1-mini`) and `RESEARCH_LLM_MODEL` to `gpt-6.2-astra` (it followed
+   `CHAT_MODEL`); `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES` is gone, replaced by
+   `OPENAI_TEMPERATURE_MODEL_PREFIXES`. Set `CHAT_MODEL=gpt-4.1-mini` to keep
+   the old cost and latency of the project workflow.
 3. Statutes: `makim django.import-fedlex --recreate true` (first run turns
    `fedlex_articles` into an alias). Then schedule `fedlex_status` + a re-import
    (cron line in [docs/statutes.md](docs/statutes.md)): **9 acts get a new
@@ -99,12 +238,65 @@ On the server, after the normal deploy:
    earlier imports put Valais decisions in the wrong source. The first
    `--recreate-index` on a source still stored as a concrete index (every index
    imported before this branch) needs `--migrate-concrete-index`; without it the
-   rebuild is refused before anything is fetched.
-6. Behind a reverse proxy, let encoded slashes (`%2F`) through to Django:
+   rebuild is refused before anything is fetched. Each `--recreate-index` also
+   creates the new version with the case-law text analyzer (elision of French
+   and Italian articles, so `autorité` finds « l'autorité »).
+6. Case-law analyzer for the indexes step 5 does not rebuild, in a maintenance
+   window (pause imports and the weekly `import_echr`): run
+   `manage.py reindex_case_law --all --dry-run` (lists the plan and the sources
+   that need `--migrate-concrete-index`), then
+   `manage.py reindex_case_law --all --migrate-concrete-index` (or
+   `makim django.reindex-case-law --all --migrate-concrete-index`). It copies
+   each index inside Elasticsearch, so nothing is downloaded again;
+   `--migrate-concrete-index` is needed for the Geneva chambers and `echr`,
+   which are concrete indexes and become aliases over `<source>-<timestamp>`
+   ([ADR 0002](docs/adr/0002-case-law-elision-analyzer-and-aliases.md)); sources
+   already rebuilt are skipped. It needs disk for a second copy of the index
+   being rebuilt. Writes into a source during its copy are not carried over, and
+   a project scrolling a source at its swap fails. Afterwards rerun
+   `es-legal-setup` (its write block on the Geneva chambers goes through the
+   alias to the new version, which starts without it) and take a new snapshot:
+   `containers/elasticsearch_restore/restore_if_missing.py` now restores an
+   alias from its versions, but a snapshot taken before brings the old mapping
+   back. French and Italian hit counts rise (e.g. `autorité AND expulsion` 95 →
+   347; see
+   [docs/services/elasticsearch.md](docs/services/elasticsearch.md#case-law-text-analyzer)).
+7. Behind a reverse proxy, let encoded slashes (`%2F`) through to Django:
    decision links encode slashes in record keys (nginx `proxy_pass` without a
    URI does; Apache needs `AllowEncodedSlashes`).
-7. Run `scripts/eval_research.py` on the gold set with the production model and
+8. Run `scripts/eval_research.py` on the gold set with the production model and
    keep the scores as the baseline.
+
+## Confidentiality hardening
+
+Client facts typed into the research assistant must not leak to third parties or
+logs (art. 321 CP), and the firm must see who opened what. What is in place
+([docs/legal-research.md](docs/legal-research.md#confidentiality) is the summary
+for users):
+
+- **Sentry** (`src/backend/config/sentry.py`): errors only, no request bodies,
+  cookies, query strings, local variables, log arguments, pre-formatted
+  (f-string) log messages or library exception messages; traces sampled at
+  `SENTRY_TRACES_SAMPLE_RATE` (0.1), no profiling. Research/RAG log lines record
+  ids, sizes, statuses and models only; local tracebacks still hold library
+  error text.
+- **Access log**: `ResearchAccessLog` (migration `0030`), written by
+  `record_access()` from `api/research.py` (create, list, view, export) and the
+  read-only `LegalResearch` admin (view), and by a `pre_delete` signal for every
+  deletion (API, admin, account deletion, purge, shell), with the actor from
+  `AccessLogActorMiddleware` or `deleting_as()` and the owner kept. Read-only in
+  the Django admin.
+- **Retention**: `RESEARCH_RETENTION_DAYS` (unset = forever) and
+  `RESEARCH_ACCESS_LOG_RETENTION_DAYS` (730), applied by `purge_research`.
+- **Sign-in**: sessions expire 8 hours after their last save
+  (`SESSION_COOKIE_AGE`), optional TOTP 2FA with recovery codes at
+  `/accounts/2fa/` (account menu), admin login through allauth (signed-in
+  non-staff are sent to `/research/`), DRF session auth only.
+
+To deploy: install the new extra (`django-allauth[mfa]`, which pulls `qrcode`
+and `fido2`), `migrate` (our `0029` to `0031` plus allauth's `mfa` tables), and
+add a daily cron line running `manage.py purge_research` (or
+`makim django.purge-research`) once the firm has chosen its retention periods.
 
 ## Decisions for the owner
 
@@ -115,7 +307,14 @@ On the server, after the normal deploy:
 2. **Geneva Cour de justice chambers 001–013** stay excluded from the
    entscheidsuche import because they may duplicate the `chambre_*` sources;
    [docs/federal-court-integration.md](docs/federal-court-integration.md) gives
-   the query that settles each one against production.
+   the query that settles each one against production. The previous team's last
+   load lists the series of each `chambre_*` index: by that list
+   `chambre_administrative` already holds the social-insurance (ATAS) and
+   constitutional (ACST) decisions, so the registered `ge_cj_014` and
+   `ge_cj_015` probably duplicate it. Confirm with the aggregation given there,
+   then decide whether to unregister them. A new Geneva export is loaded with
+   `import_geneva_export` ([docs/geneva-corpus.md](docs/geneva-corpus.md)); who
+   produces `decis_internet.json`, and how often, is not recorded.
 3. **Date filter semantics** changed for project searches: a date-bounded search
    now also returns decisions without a known date (otherwise whole courts, e.g.
    Appenzell Ausserrhoden, were invisible).
@@ -140,6 +339,54 @@ On the server, after the normal deploy:
 3. **Is `RERANK_ENABLED` on, and with which provider?** The research assistant
    uses it too when enabled.
 
+## Decision viewer, corpus freshness, importer cleanup
+
+- **« Cited by »**: `GET /api/project/decisions/<source>/<record_key>/cited-by/`
+  finds the decisions citing one by phrase search of its citation forms over
+  every case-law index (one `msearch`; median 24 ms, p95 65 ms over all 3,831
+  local decisions), with the citing passages, a treatment per citation
+  (`lr_legal.classify_treatment`: overruled, criticized, distinguished, else
+  cited) and the negative treatments of any page as signals. The viewer shows it
+  as a « Cited by (N) » tab, fetched once the tab is open; inferred treatments
+  are shown as things to check, with their explanation as visible text.
+- **Treatment labels follow the 90% rule**: a label ships only while a probe of
+  the corpus (at least 30 instances, or all of them, checked by eye) finds 90%
+  of them right. December 2026, local index: overruled 14/14, criticized 12/12,
+  distinguished 30/30; « followed » failed (none of 30 sampled was more than a
+  stock-phrase mention) and was removed. The probe set was also the development
+  set: re-probe after a large import
+  ([adverse-authority.md](docs/adverse-authority.md)).
+- **Subsequent history**: `GET …/history/` returns the later decisions ruling on
+  an appeal against a decision (header names its case number **and** date;
+  outcome read from the operative part) and the cited-by count. The viewer shows
+  "Set aside on appeal" / "Partly set aside on appeal" / "Appeal dismissed" at
+  the top, with the operative words. Probe: 21/21 pairs right; 30/30 per outcome
+  on a sample of all 430 appeal headers.
+- **Clickable references**: the decision object carries `links` (ATF and Federal
+  Court dockets that resolve to an indexed decision, federal statute articles of
+  the Fedlex catalogue); statute articles open in a popover. Cantonal case
+  numbers are not resolved yet.
+- **Sections**: the viewer renders « Faits / Considérants / Dispositif » jump
+  links from an optional `sections` field of the decision object; detecting the
+  sections is another piece of work (nothing shows until the API sends them).
+- **"Research from this decision"** prefills the composer with the decision's
+  reference and title.
+- **Corpus freshness**: `GET /api/project/search/sources/` gives each source's
+  decision count and latest decision date (cached an hour), shown in the source
+  picker.
+- **Importer**: the Zurich digest and the statute appendix of the Neuchâtel
+  Tribunal cantonal (`ne_tc` only, never a tail with operative or appeal words)
+  are cut, `standards` lists the federal articles the text cites, `scraped_at`
+  keeps the scrape date. **These apply on (re-)import only**: re-import the
+  cantonal courts of Zurich and Neuchâtel to clean their texts, and every
+  entscheidsuche court to fill `standards` and `scraped_at`
+  ([federal-court-integration.md](docs/federal-court-integration.md)).
+- **`build_citation_graph`** reads `document_text` (the entscheidsuche indexes)
+  or, in older indexes, `raw_document_text`; it used to read only the latter and
+  found no decision in the entscheidsuche indexes.
+- Open: a decision cited only under another form (a cantonal number written
+  differently, a generic number such as `2020/12`) shows no citing decision.
+
 ## Open items
 
 1. **Concept search over statutes** is lexical: « droit d'être entendu » does
@@ -150,9 +397,9 @@ On the server, after the normal deploy:
    citations (e.g. the LPD before 2023-09-01) are flagged, not resolved.
 3. **English ECtHR documents in projects**: the project pipeline cannot process
    English, so such projects warn and cluster only the French documents.
-4. **RRF is not usable on the current ES license.** `lr_search.hybrid`
-   `build_hybrid_search_body` still builds an RRF retriever; candidate
-   generation would need client-side fusion or a licence decision.
+4. **RRF is not usable on the current ES license.** The unused RRF builder
+   (`build_hybrid_search_body`) was removed from `lr_search.hybrid`; hybrid
+   candidate generation would need client-side fusion or a licence decision.
 5. **Retire ChromaDB** once the ES path has parity.
 6. **Native cluster map** instead of the Bokeh embed on `/project/:id`.
 7. **`MIN_CONFIDENCE` has no effect** (`rag_pdf.py` reads `RAG_MIN_CONFIDENCE`,
@@ -161,9 +408,9 @@ On the server, after the normal deploy:
    never used.)
 8. **Dependabot backlog** (about 26 PRs, several major bumps). Do **not** merge
    the rago bump (#32): `rago < 0.14.5` is pinned on purpose.
-9. **Comments still describing RRF on Hactar embeddings** in
-   `embed_sections_to_es.py`, `rag_pdf.py`, the `HYBRID_*` settings block and
-   `lr_search.hybrid` (comment-only fix).
+9. **Comments still describing RRF on Hactar embeddings** in `rag_pdf.py` and
+   the `HYBRID_*` settings block (comment-only fix; `lr_search.hybrid` and
+   `embed_sections_to_es.py` are done).
 10. **Doc gaps**: `docs/services/celery.md` and `docs/contributing.md` still use
     `makim containers.start(-celery)`, which do not exist.
 11. **Accessibility**: in dark mode the destructive text colour is about 3.5:1
@@ -188,6 +435,194 @@ On the server, after the normal deploy:
     `RESEARCH_MAX_RUNNING_PER_USER=3` (above the global cap, so only the global
     cap triggers by default). Tune both to real usage, or route research to a
     dedicated queue (`docs/services/celery.md`).
+17. **Cluster labels** (migration 0029, `Cluster.label`): new projects get a 3–6
+    word label with each cluster summary, in the language of the cluster's
+    decisions (see `docs/services/django.md`, "Project Clusters"). Clusters
+    created before keep their keywords as title until someone generates a
+    summary again, which the page only offers while the summary is empty; there
+    is no backfill command (it would cost one LLM call per cluster). Existing
+    cluster-map plots keep the keyword hover until they are redrawn. Each
+    cluster still costs two sequential LLM calls plus embeddings of up to ten
+    decisions inside the clustering task. On Hactar both calls now use
+    `/ollama/api/chat` (options `temperature`/`num_predict`/`num_ctx`, and
+    `format: "json"` for the description), like the research assistant; this
+    route has not been tried from the clustering task against the live gateway.
+18. **Section RAG answers in French for German/Italian decisions.** The section
+    pipeline (single-source projects on a source with section embeddings,
+    federal courts included) tells the model to answer in French:
+    `chroma_utils.STRICT_GUARD` and the `PROMPTS` user template, and
+    `CustomRagAnswersGenerator.get_prompt_summary` in `rag_pdf.py` (« Toutes les
+    réponses doivent être rédigées en français »). The generic pipeline already
+    answers in the decision's language. The JSON keys (« Examen des faits »…)
+    must stay as they are: the parsers and the Word export read them. The answer
+    date in both prompts is computed at import time and its month name depends
+    on the server locale.
+19. **Geneva-only project filters.** The Chamber filter is offered only when
+    `selected_indices == ["civil_court"]` (`project_overview.py`), a legacy
+    index name, so it never shows; a court filter for multi-source projects
+    needs `Document.source` (item 15). The Result filter offers the Geneva
+    feed's French outcomes (`RESULT_OPTIONS`), and other sources leave `result`
+    empty.
+20. **French chrome in project outputs**: the RAG Word export headings
+    (`report_docx.py`) are French whatever the decisions' or the question's
+    language, and RAG law-article links resolve Fedlex pages with `lang="fr"`
+    (`rag_workspace._enrich_law_articles`). Settle with the UI language work.
+21. **Wildcards match nothing in project searches**: `licenc*` or `arr?t` in a
+    Boolean query becomes a `multi_match` on the literal text and returns no
+    decision (`licenciement` alone: 29). The generated queries avoid them (the
+    NL → Boolean prompt forbids them and `lr_query.concepts` drops a term with
+    `*` or `?`), but users may still type them. Either support them in
+    `lr_query.parsing` (a `query_string`/`wildcard` clause) or reject them in
+    `/api/project/search/validate/`.
+22. **Retention and provider terms need the firm's decision**: how long to keep
+    research (`RESEARCH_RETENTION_DAYS`, unset today) and access logs (two years
+    by default; counsel should confirm against art. 4 para. 5 OPDo), and whether
+    the OpenAI agreement (retention, zero data retention, region) allows client
+    facts. Database backups keep purged research until they rotate out. Ask
+    counsel too whether art. 4 para. 5 OPDo requires keeping the access log
+    separately from the system that processes the data: today it sits in the
+    same PostgreSQL database as the research.
+23. **2FA is optional.** Forcing it needs a small middleware that sends
+    signed-in users without an authenticator to `/accounts/2fa/` (allauth has no
+    setting for it), switched on by a new env flag such as `MFA_REQUIRED`.
+24. **The default cache is per-process (`LocMemCache`)**, so allauth's login
+    rate limits and its "TOTP code already used" marker hold per gunicorn
+    worker, not globally. A Redis default cache would make them global.
+25. **Admin staff can read research questions.** The `LegalResearch` admin is
+    read-only and logs each opening as a `view`, but staff still see the
+    question and memo. Unregister it or restrict it to superusers if the firm
+    wants questions visible to their author only. Reads through the database or
+    a Django shell are not logged; deletions are, except in raw SQL.
+26. **The project workflow has no access log or retention**: RAG questions on
+    projects are typed by lawyers too, and `ProjectRAG` rows are kept forever.
+27. **Adopt ruff `G004` (no f-strings in logging calls) repo-wide** in one
+    mechanical commit once the parallel branches are merged (about 190 calls
+    today), so that log messages are templates and their values stay in the
+    arguments. Until then the Sentry hook replaces a message logged without
+    arguments by `[Filtered log message]` and its code location, so those calls
+    lose their text in Sentry; the local logs still get it in full.
+28. **Research feedback into the gold set**: `export_research_feedback` writes
+    the lawyers' ratings, comments and "not relevant" flags as JSON lines; they
+    name no account but copy the question and the comment verbatim (client
+    facts), so the export is confidential. Turning them into
+    `scripts/research_gold_set.json` entries is a manual review step. The
+    feedback panel says that comments are read by the LiteRev team to improve
+    the assistant; decide whether the privacy notice should say so too. The
+    decision `stance` shown on cards is the model's reading ("Appréciation de
+    l'assistant"); check on real memos that lawyers read it as such.
+29. **Research retrieval is measured on one gold case only.**
+    `scripts/replay_retrieval.py` replays the case-law stage (the searches a
+    research's `search_trace` records, or a plan in
+    `scripts/retrieval_plans/*.json`) and scores the gold set. Locally only G1
+    has gold decisions in the index (7 of 11; AARP/318/2021 is in
+    `chambre_penale`, which the local sample lacks, so the forum reserve reading
+    it is shown on a fake port); three more plans were scored on lexical silver
+    sets (`docs/rag-evaluation.md`). Keyword `minimum_should_match` 75 % read
+    more relevant decisions on all four (shipped); phrase signals did worse (not
+    shipped) and HyDE read fewer on all four (removed). Re-measure on the server
+    with plans the real planner writes for every gold case, and measure the
+    reranker (`--rerank`) there.
+30. **`dockets` of ATF documents** (the Federal Court decision an ATF was
+    published from) is only filled by a re-import (`makim federal.import`);
+    until then ATF/docket twins are still merged after reading, from the ATF
+    header, but may both take a reading slot. « Cited by » reads the same header
+    line (`lr_research.citations.published_from`) when the field is empty, so
+    its exclusions and `published_as` already work.
+31. **Hactar `mxbai-embed-large` is queried without its query prompt**
+    ("Represent this sentence for searching relevant passages: "). Adding it
+    needs query and document embedding told apart in `chroma_utils` /
+    `es_section_retrieval`; not done since no deployed source uses Hactar
+    embeddings (`FEDERAL_EMBED_ENGINE` defaults to OpenAI).
+32. **Project RAG still splits decisions the old way.**
+    `lr_legal.split_decision` (used by the research reading stage and the
+    decision API's `sections`) finds the reasoning of most federal, cantonal and
+    ECtHR decisions in fr/de/it/en; project RAG still uses
+    `lr_query.parsing.extract_after_endroit` (French « en droit » only) and the
+    Geneva-only headings of `management/commands/utils/split_document.py`, which
+    feed the stored section collections (`lr_rag` `prepare_chunks`, via
+    `rag_pdf.py` and `nlp.py`). Switching means rebuilding those collections.
+33. **`RESEARCH_LLM_MAX_CONTEXT` must match the model**: the 128,000 default was
+    set for `gpt-4.1-mini`; a `RESEARCH_LLM_MODEL` with a smaller window needs a
+    smaller value, or writing calls fail on context length. The new default,
+    `gpt-6.2-astra`, reads 1,050,000 tokens (OpenAI model page, December 2026),
+    and the benchmark in docs/legal-research.md ran it at 128,000 without a
+    context error.
+34. **What `split_decision` still gets wrong.** A cantonal judgment quoted in an
+    ECtHR judgment's facts starts the reasoning at its own « En droit » or "The
+    law" (Perinçek, 001-158216 and 001-158235). The appeal instructions and the
+    defence counsel's fee table that follow the signature of Geneva police court
+    judgments are not in the operative part, so their indemnity lines are not
+    read (2 of the sample's 17). A cantonal text hard-wrapped at a fixed width
+    can still look like an untitled table of contents; no such case changed a
+    split in the 3,831 documents measured, but the rule (`_toc_spans`: 8
+    entries, 80 % of the lines, later occurrences spread ten times wider) was
+    tuned on those documents only.
+35. **Hactar's prompt reading speed is unmeasured.** Each request's timeout
+    gives the prompt 500 tokens a second (`SLOWEST_PROMPT_TOKENS_PER_S` in
+    `research/llm.py`), about four minutes for a brief that fills
+    `RESEARCH_HACTAR_MAX_CONTEXT` (131,072). Measure a full-context writing call
+    on the gateway, its latency and the GPU memory Ollama reserves for
+    `num_ctx`, then set the speed and the context from it.
+36. **Re-probe the treatment labels and the subsequent history** after a large
+    import, on a fresh sample (the December 2026 probe set was also the
+    development set; [adverse-authority.md](docs/adverse-authority.md)). Drop a
+    label that falls under 90%.
+37. **Subsequent-history recall**: Bern and Zurich operative parts without « Es
+    wird erkannt » / « Demnach erkennt » give no outcome (101 of 430 appeal
+    headers), Vaud « CAPE » references are not matched by Federal Court headers,
+    and a reasoned judgment dated after its operative ruling is missed. Each
+    needs its own probe before it ships.
+38. **A failed question stops the project.** If the optional NL question step
+    (`get_nl_rag_ans`) fails, the project's task chain stops and the project
+    stays in "Question Answering" for good; **Restart** answers "Restart
+    requested" but does nothing (`back_process` in `libs/pipeline.py` is
+    `pass`). Make that step's failure non-fatal (mark the question failed,
+    finish the project) and either implement restart or hide the button. Found
+    by the December 2026 end-to-end run; it predates this branch.
+39. **Reasoning models: what is measured and what is not.** Every OpenAI chat
+    call takes its model from the settings and sends what that model accepts
+    (`libs/openai_chat.py`). Measured with a real key in December 2026: the
+    research engine on gpt-4.1-mini, gpt-6-luna, gpt-6.1-terra, gpt-6.2-sol and
+    gpt-6.2-astra over three gold cases (docs/legal-research.md, « Model »): no
+    timeout and no reply cut at its cap with the default headroom; the project
+    calls (structured RAG answers through `rag_classes.OpenAIChatGen`, cluster
+    labels, NL→Boolean conversion) answered and parsed on terra, luna, sol and
+    gpt-4.1-mini on a sample decision. Not measured: RAG quality with the new
+    `CHAT_MODEL` (`scripts/eval_rag.py`) and the share of structured answers
+    that fail to parse over a whole project; the `xhigh`/`max` efforts below
+    gpt-6.2; the RAG answer cache is not keyed by model, so clear
+    `LITEREV_CACHE_DIR` after changing `CHAT_MODEL`. `top_p` and the penalties
+    are no longer sent on the OpenAI route (reasoning models reject them).
+40. **`NUMBER_TRIALS` below `NUMBER_OPTUNA_JOBS` gives no clustering**: zero
+    Optuna trials, and the project finishes silently without clusters. Clamp one
+    to the other or refuse the setting at start-up.
+41. **Small UI defects**: a few statute links point to articles that do not
+    exist (« Art. 429 Abs. 1 StGB » in `SG_KG_001_AK-2012-372`, 404 in the
+    console); the vendored BokehJS (3.8.0) does not match Python bokeh (3.9.2);
+    a finished project shows an empty status badge in its header; a sentence
+    whose citation the verifier removed can end in « … Voir. ».
+42. **Remedies and their deadlines still miss the memo.** On the benchmark
+    question (gpt-6.2-astra, December 2026) the plan named 53 provisions for 28
+    places; since the cap is shared across issues (each keeps its first
+    references), the remedies issue keeps its first ones, but the planner ranks
+    art. 81, 83 and 84 CPP (content and notification of decisions) before art.
+    396 and 399 CPP and art. 100 LTF, so the memo cannot state an appeal
+    deadline and the verifier marks the right ones (« dix jours », « trente
+    jours ») « à vérifier ». Ask the planner to put first, for a question about
+    deadlines, the provisions that fix them, or reserve places for them.
+43. **Premises the search cannot reach.** A client's activity whose legal status
+    matters (prostitution and the lost earnings it yields) is decided in
+    judgments that never cite the provision at issue: ATF 147 IV 73 consid. 7.2
+    (fraud, art. 146 CP: a sex worker's claim to her fee has economic value) is
+    indexed but found by no query of the plan (« 429 CPP gain manqué
+    prostitution revenu net »). Let the planner add one query per such premise,
+    without the provision's number.
+44. **Run-to-run variance of the memo.** Two runs of the same question on the
+    same corpus and model scored 8 and 6 of the 9 gold key points, each finding
+    leading decisions the other missed (ATF 146 IV 332 and 142 IV 237 against
+    ATF 143 IV 339 and 149 IV 289). Score models and prompt changes on several
+    runs per case, not one, and consider keeping the decisions both of two query
+    sets find.
 
 ## Frontend contract (still applies)
 

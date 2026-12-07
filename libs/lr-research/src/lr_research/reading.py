@@ -1,15 +1,24 @@
 """Reading stage: the model reads each kept decision; the engine checks it.
 
-For each decision the model receives the issues it matched and the best
-passages (the search highlights, windows cut around the query terms in the
-full text, and the end of the decision where the operative part states the
-amounts; leading decisions get twice the budget). It extracts the holding,
-relevance, stance, one verbatim quote, rules of practice with their quotes,
-the leading decisions the court relies on, and the amounts awarded with the
-days they compensate and their legal basis. The engine then checks every
-quote, amount, day count, basis and cited decision against the decision's own
-text, takes the pinpoint from the considérant under which the verified quote
-stands, and drops what it cannot find. A failing read never stops the run.
+For each decision the model receives the issues it matched and excerpts of
+the decision (leading decisions get twice the budget): when
+:func:`lr_legal.split_decision` finds its parts, the operative part where the
+amounts are awarded (or, without one, the decision's last characters), the
+search highlights, windows of the reasoning cut around the query terms and the
+beginning of the facts; otherwise the highlights, windows of the whole text
+and its last characters. It extracts the holding, relevance, stance, one
+verbatim quote, rules of practice with their quotes, the leading decisions the
+court relies on, and the amounts awarded with the days they compensate and
+their legal basis. The engine then checks every quote, amount, day count,
+basis and cited decision against the decision's own text, takes the pinpoint
+from the considérant under which the verified quote stands, and drops what it
+cannot find. A failing read never stops the run.
+
+An ATF is the published extract of a Federal Court judgment. When a search
+also returned that judgment (``Candidate.twin``), the model reads its
+passages, facts and operative part too, within the same budget: they hold the
+amounts the extract leaves out. Text from either version is accepted; a quote
+found only in the judgment is pinpointed in it (``6B_478/2016 consid. 4``).
 """
 
 from __future__ import annotations
@@ -23,7 +32,8 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from typing import Any
 
-from lr_contracts.research import CaseLawSearchPort, LLMPort
+from lr_contracts.research import CaseLawHit, CaseLawSearchPort, LLMPort
+from lr_legal.structure import DecisionParts, split_decision
 
 from .citations import find_decision_citations
 from .i18n import t
@@ -63,9 +73,15 @@ MAX_READ_CHARS = 12000
 LEADING_READ_CHARS = 24000
 WINDOW_CHARS = 1600
 TAIL_CHARS = 1500
+# Share of the budget for the operative part; a longer one is read from its
+# beginning and the lines where the query terms are densest.
+OPERATIVE_SHARE = 0.4
+FACTS_CHARS = 1500
 READ_MAX_TOKENS = 2500
 MAX_POINTS = 3
 MAX_CITED = 8
+# Characters of an ATF's budget read from the judgment it was published from.
+TWIN_READ_CHARS = 8000
 _CURRENCIES = {
     "CHF": "CHF",
     "FR": "CHF",
@@ -101,8 +117,12 @@ _PINPOINT_PREFIX = {"de": "E.", "en": "§", "fr": "consid.", "it": "consid."}
 
 
 def read_budget(candidate: Candidate) -> int:
-    """Characters the model reads from a decision (more for leading ones)."""
-    return LEADING_READ_CHARS if candidate.leading else MAX_READ_CHARS
+    """Characters the model reads from a decision (more for leading ones).
+
+    An ATF read with its docket judgment leaves ``TWIN_READ_CHARS`` to it.
+    """
+    budget = LEADING_READ_CHARS if candidate.leading else MAX_READ_CHARS
+    return budget - TWIN_READ_CHARS if candidate.twin else budget
 
 
 def build_excerpts(
@@ -122,11 +142,22 @@ def build_excerpts(
     Returns
     -------
     list[tuple[str, str]]
-        ``(label, text)`` pairs within :func:`read_budget`: the search
-        passages, then (when they fill less than half the budget) windows of
-        the full text where the terms are densest, then the decision's end.
+        ``(label, text)`` pairs within :func:`read_budget`. The whole text
+        when it fits. Otherwise, when :func:`lr_legal.split_decision` finds
+        the operative part or the reasoning: the operative part (up to
+        ``OPERATIVE_SHARE`` of the budget: its beginning and the lines where
+        the terms are densest), the search passages, windows of the reasoning
+        where the terms are densest, the end of the decision when no
+        operative part was found, and the beginning of the facts. When it
+        finds neither: the search passages, then (when they fill less than
+        half the budget) windows of the whole text, then its end.
     """
     budget = read_budget(candidate)
+    parts = split_decision(full_text) if full_text else None
+    if parts is not None and (parts.operative or parts.reasoning):
+        if len(full_text) <= budget:
+            return [("Full text", full_text.strip())]
+        return _structured_excerpts(candidate, full_text, terms, budget, parts)
     excerpts: list[tuple[str, str]] = []
     used = 0
     for passage in candidate.passages:
@@ -158,8 +189,178 @@ def build_excerpts(
         space = full_text.find(" ", start)
         ending = full_text[space:].strip() if space >= 0 else ""
         if ending:
-            excerpts.append(("End of the decision (operative part)", ending))
+            # Not labelled as the operative part: the last characters may
+            # be signatures, appeal instructions or an appendix.
+            excerpts.append(("End of the decision", ending))
     return excerpts
+
+
+def _structured_excerpts(
+    candidate: Candidate,
+    full_text: str,
+    terms: list[str],
+    budget: int,
+    parts: DecisionParts,
+) -> list[tuple[str, str]]:
+    """Operative part, passages, reasoning windows, end, facts."""
+    excerpts: list[tuple[str, str]] = []
+    operative = ""
+    if parts.operative:
+        for start, end in _operative_spans(
+            full_text, parts.operative, terms, int(budget * OPERATIVE_SHARE)
+        ):
+            piece = _clip(full_text, start, end)
+            excerpts.append(("Operative part", piece))
+            operative += piece + " "
+    used = len(operative)
+    facts_room = (
+        min(FACTS_CHARS, parts.facts[1] - parts.facts[0]) if parts.facts else 0
+    )
+    in_operative = " ".join(operative.split())
+    for passage in candidate.passages:
+        room = budget - facts_room - used
+        if room < 300:
+            break
+        if " ".join(passage.split()) in in_operative:
+            continue
+        piece = passage[:room]
+        excerpts.append((str(len(excerpts) + 1), piece))
+        used += len(piece)
+    # The reasoning, or everything before the operative part.
+    region_start, region_end = parts.reasoning or (
+        0,
+        parts.operative[0] if parts.operative else len(full_text),
+    )
+    # Without an operative part, the decision's last characters may hold
+    # the ruling (an inline « DECLARES THE APPLICATION INADMISSIBLE »).
+    tail = 0 if parts.operative else min(TAIL_CHARS, region_end - region_start)
+    room = budget - facts_room - used - tail
+    region = full_text[region_start:region_end]
+    covered = region_start
+    if room >= 300 and region.strip():
+        spans = window_spans(
+            region, terms, window=WINDOW_CHARS, budget=room
+        ) or [(0, min(room, len(region)))]
+        for start, end in spans:
+            label = "Reasoning" if parts.reasoning else str(len(excerpts) + 1)
+            excerpts.append(
+                (
+                    label,
+                    _clip(full_text, region_start + start, region_start + end),
+                )
+            )
+            used += end - start
+        covered = region_start + spans[-1][1]
+    if tail >= 300 and covered < region_end:
+        start = max(covered, region_end - tail)
+        ending = _clip(full_text, start, region_end)
+        if ending:
+            excerpts.append(("End of the decision", ending))
+            used += len(ending)
+    if parts.facts:
+        room = min(facts_room, budget - used)
+        if room >= 300:
+            start = parts.facts[0]
+            excerpts.append(
+                ("Facts (beginning)", _clip(full_text, start, start + room))
+            )
+    return excerpts
+
+
+def _operative_spans(
+    full_text: str, span: tuple[int, int], terms: list[str], cap: int
+) -> list[tuple[int, int]]:
+    """The operative part, or its beginning and its densest lines.
+
+    A long operative part (convictions, sentences, costs, compensation,
+    notifications) is cut to ``cap`` characters: its first half, then
+    windows where the query terms are densest, else its last characters.
+    """
+    start, end = span
+    if end - start <= cap:
+        return [(start, end)]
+    # The beginning, up to the end of a line.
+    head = full_text.rfind("\n", start + cap // 4, start + cap // 2)
+    head = head if head > 0 else start + cap // 2
+    rest = full_text[head:end]
+    room = cap - (head - start)
+    windows = window_spans(rest, terms, window=WINDOW_CHARS // 2, budget=room)
+    if not windows:
+        windows = [(len(rest) - room, len(rest))]
+    return [(start, head), *((head + a, head + b) for a, b in windows)]
+
+
+def _clip(text: str, start: int, end: int) -> str:
+    """``text[start:end]`` stripped, cut back to a space if mid-word."""
+    if 0 < end < len(text) and not (
+        text[end - 1].isspace() or text[end].isspace()
+    ):
+        space = text.rfind(" ", start, end)
+        end = space if space > start else end
+    return text[start:end].strip()
+
+
+def twin_excerpts(
+    candidate: Candidate, text: str, published: str
+) -> list[tuple[str, str]]:
+    """Choose what the model reads from the judgment an ATF was published from.
+
+    Parameters
+    ----------
+    candidate
+        The ATF, with its ``twin`` and ``twin_passages``.
+    text
+        The judgment's full text, or ``""`` when unavailable.
+    published
+        The ATF's text, whose passages are not repeated.
+
+    Returns
+    -------
+    list[tuple[str, str]]
+        ``(label, text)`` pairs within ``TWIN_READ_CHARS``, labelled with the
+        docket: the judgment's search passages not in the ATF (at most half
+        the budget), then its facts and its operative part (up to half of
+        what is left: its beginning and the lines where the query terms are
+        densest), or its last characters when :func:`lr_legal.split_decision`
+        finds no operative part.
+    """
+    if candidate.twin is None:
+        return []
+    docket = candidate.twin.citation or candidate.twin.record_key
+    folded = " ".join(published.split())
+    excerpts: list[tuple[str, str]] = []
+    used = 0
+    for passage in candidate.twin_passages:
+        if used >= TWIN_READ_CHARS // 2:
+            break
+        if " ".join(passage.split()) in folded:
+            continue
+        piece = passage[: TWIN_READ_CHARS // 2 - used]
+        excerpts.append((f"{docket}, {len(excerpts) + 1}", piece))
+        used += len(piece)
+    room = TWIN_READ_CHARS - used
+    if not text.strip():
+        return excerpts
+    if len(text) <= room:
+        return [*excerpts, (f"{docket}, full text", text.strip())]
+    parts = split_decision(text)
+    start = parts.facts[0] if parts is not None and parts.facts else 0
+    if parts is not None and parts.operative:
+        spans = _operative_spans(
+            text, parts.operative, query_terms(candidate.queries), room // 2
+        )
+        ruling = [
+            (f"{docket}, operative part", _clip(text, a, b)) for a, b in spans
+        ]
+        read = sum(b - a for a, b in spans)
+        stop = min(start + room - read, parts.operative[0])
+    else:
+        ending = min(TAIL_CHARS, room // 2)
+        stop = start + room - ending
+        tail = max(stop, len(text) - ending)
+        ruling = [(f"{docket}, end of the judgment", text[tail:].strip())]
+    pieces = [(f"{docket}, facts", _clip(text, start, stop)), *ruling]
+    return [*excerpts, *((label, piece) for label, piece in pieces if piece)]
 
 
 def _parse_amount(value: object) -> float | None:
@@ -312,33 +513,52 @@ def read_one(
 
 
 class _Evidence:
-    """The decision's own text, for checking what the model extracted."""
+    """The decision's own text, for checking what the model extracted.
 
-    def __init__(self, text: str, candidate: Candidate) -> None:
-        self.text = unicodedata.normalize("NFC", text)
+    ``twin_text`` is the judgment an ATF was published from: what the model
+    extracted may come from either version.
+    """
+
+    def __init__(
+        self, text: str, candidate: Candidate, twin_text: str = ""
+    ) -> None:
+        self.own = unicodedata.normalize("NFC", text)
+        self.twin = unicodedata.normalize("NFC", twin_text)
+        self.text = f"{self.own}\n\n{self.twin}" if self.twin else self.own
         self.candidate = candidate
         self.money = money_values(self.text)
         self.percents = percent_values(self.text)
         self.days = day_values(self.text)
 
     def quote(self, quote: str) -> tuple[str, str]:
-        """The verified source wording of ``quote`` and its pinpoint."""
+        """The verified source wording of ``quote`` and its pinpoint.
+
+        A quote found in the ATF is pinpointed in it; one found only in the
+        judgment it was published from, in that judgment, under its docket.
+        """
         if not quote:
             return "", ""
-        match = best_quote_match(quote, [self.text])
+        hit, text, docket = self.candidate.hit, self.own, ""
+        match = best_quote_match(quote, [text])
+        twin = self.candidate.twin
+        missed = match.score < QUOTE_MIN_SCORE or not match.text
+        if missed and twin is not None and self.twin:
+            hit, text = twin, self.twin
+            docket = twin.citation or twin.record_key
+            match = best_quote_match(quote, [text])
         if match.score < QUOTE_MIN_SCORE or not match.text:
             return "", ""
-        hit = self.candidate.hit
         paragraphs = hit.level == "international"
-        number = heading_before(self.text, match.start, paragraphs=paragraphs)
-        if not number:
-            return match.text, ""
+        number = heading_before(text, match.start, paragraphs=paragraphs)
         prefix = (
             "§"
             if paragraphs
             else _PINPOINT_PREFIX.get(hit.language, "consid.")
         )
-        return match.text, f"{prefix} {number}"
+        pinpoint = f"{prefix} {number}" if number else ""
+        return match.text, " ".join(
+            part for part in (docket, pinpoint) if part
+        )
 
     def basis(self, basis: str) -> str:
         """``basis`` when it names an article the decision itself cites."""
@@ -369,6 +589,15 @@ class _Evidence:
         return found
 
 
+def _fetch(case_law: CaseLawSearchPort, hit: CaseLawHit) -> str:
+    """The decision's full text, or ``""`` when it cannot be fetched."""
+    try:
+        return case_law.fetch_text(hit.source, hit.record_key) or ""
+    except Exception:
+        logger.exception("Could not fetch %s/%s", hit.source, hit.record_key)
+        return ""
+
+
 def _read(
     candidate: Candidate,
     *,
@@ -379,17 +608,20 @@ def _read(
 ) -> ReadDecision:
     language = plan.language
     hit = candidate.hit
-    try:
-        full_text = case_law.fetch_text(hit.source, hit.record_key) or ""
-    except Exception:
-        logger.exception("Could not fetch %s/%s", hit.source, hit.record_key)
-        full_text = ""
+    full_text = _fetch(case_law, hit)
     excerpts = build_excerpts(
         candidate, full_text, query_terms(candidate.queries)
     )
     # What the decision itself says: its full text, or the excerpts read when
     # the full text is unavailable. The database summary is never evidence.
-    source_text = full_text or "\n\n".join(text for _, text in excerpts)
+    own_text = full_text or "\n\n".join(text for _, text in excerpts)
+    twin_text = ""
+    if candidate.twin is not None:
+        judgment = _fetch(case_law, candidate.twin)
+        more = twin_excerpts(candidate, judgment, own_text)
+        excerpts += more
+        twin_text = judgment or "\n\n".join(text for _, text in more)
+    source_text = f"{own_text}\n\n{twin_text}" if twin_text else own_text
     if not source_text.strip() and not hit.summary:
         return _unread(candidate, language, "")
     issues = [
@@ -416,7 +648,7 @@ def _read(
         logger.exception("Reading %s failed", candidate.display)
         return _unread(candidate, language, source_text)
 
-    evidence = _Evidence(source_text, candidate)
+    evidence = _Evidence(own_text, candidate, twin_text)
     warnings: list[str] = []
     quote, pinpoint = evidence.quote(data["quote"])
     if data["quote"] and not quote:
@@ -496,13 +728,15 @@ def read_decisions(
     llm: LLMPort,
     max_workers: int,
     on_step: Callable[[int, int], None],
+    on_read: Callable[[ReadDecision], None] | None = None,
 ) -> list[ReadDecision]:
     """Read the selected decisions concurrently.
 
-    ``on_step(done, total)`` is called from the calling thread as each read
-    completes. Results keep the order of ``candidates``. When ``on_step``
-    raises (the run is cancelled), reads not yet started never call the
-    model and the engine does not wait for the ones in flight.
+    ``on_read(read)`` then ``on_step(done, total)`` are called from the
+    calling thread as each read completes. Results keep the order of
+    ``candidates``. When a callback raises (the run is cancelled), reads not
+    yet started never call the model and the engine does not wait for the
+    ones in flight.
     """
     if not candidates:
         return []
@@ -525,7 +759,10 @@ def read_decisions(
     }
     try:
         for done, future in enumerate(as_completed(futures), start=1):
-            results[futures[future]] = future.result()
+            read = future.result()
+            results[futures[future]] = read
+            if read is not None and on_read is not None:
+                on_read(read)
             on_step(done, len(candidates))
     except BaseException:
         stop.set()

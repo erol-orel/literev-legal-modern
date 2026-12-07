@@ -10,7 +10,8 @@ own (``ecli``, ``importance``, ``articles``, ``application_numbers``,
 
 Field lengths respect the ``Document`` model columns the project workflow
 copies them into (``decision_type``, ``procedure_type`` and ``result`` hold at
-most 256 characters, ``standards`` 512).
+most 256 characters); ``standards`` is kept to 512 characters so the list of
+provisions stays readable.
 """
 
 from __future__ import annotations

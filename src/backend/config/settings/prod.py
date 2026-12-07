@@ -10,14 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/4.0/ref/settings/
 """
 
-import logging
 import os
 
 import sentry_sdk
 
-from sentry_sdk.integrations.django import DjangoIntegration
-from sentry_sdk.integrations.logging import LoggingIntegration
-
+from config.sentry import env_rate, sentry_options
 from config.settings.base import *  # noqa: F403  # noqa: F403
 from config.settings.base import ALLOWED_HOSTS, env
 
@@ -40,25 +37,17 @@ EMAIL_PORT = 25
 EMAIL_USE_TLS = False
 
 # SENTRY
+# Errors only, and never client data: no request bodies, cookies, user data,
+# local variables or log message arguments (see config/sentry.py and
+# docs/legal-research.md, "Confidentiality"). Sample rates come from the
+# environment (traces 10 %, profiling off by default).
 
 sentry_sdk.init(
-    dsn=env("SENTRY_DSN", default=""),
-    # Set traces_sample_rate to 1.0 to capture 100%
-    # of transactions for performance monitoring.
-    traces_sample_rate=1.0,
-    # Set profiles_sample_rate to 1.0 to profile 100%
-    # of sampled transactions.
-    # We recommend adjusting this value in production.
-    profiles_sample_rate=1.0,
-    integrations=[
-        LoggingIntegration(
-            # Capture info and above as breadcrumbs (this is the default)
-            level=logging.INFO,
-            # Send warnings as events (default is logging.ERROR)
-            event_level=logging.WARNING,
-        ),
-        DjangoIntegration(),
-    ],
+    **sentry_options(
+        env("SENTRY_DSN", default=""),
+        traces_sample_rate=env_rate("SENTRY_TRACES_SAMPLE_RATE", 0.1),
+        profiles_sample_rate=env_rate("SENTRY_PROFILES_SAMPLE_RATE", 0.0),
+    )
 )
 
 # SECURITY

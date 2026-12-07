@@ -33,11 +33,13 @@ from typing import Any
 
 from lr_contracts.research import StatuteArticle
 
+from .chaining import read_keys
 from .citations import (
     DecisionCitation,
     applicant_of,
     find_decision_citations,
     keys_in_text,
+    name_words,
     names_match,
 )
 from .i18n import t
@@ -49,6 +51,7 @@ from .markers import (
     normalize_markers,
     tidy_removed,
 )
+from .model import ReadDecision
 from .references import (
     ArticleReference,
     FoundReference,
@@ -64,7 +67,9 @@ from .text import (
     apply_edits,
     best_quote_match,
     contains_normalized,
+    day_values,
     durations_by_unit,
+    durations_in_days,
     extract_numbers,
     find_days,
     find_money,
@@ -765,72 +770,84 @@ def check_figures(
     "CHF 7'777 (montant non vérifié)".
     """
     for item, unit_citations, step in _figure_texts(memo):
-        text = item.get()
-        doubtful = False
-        marks: list[tuple[int, str]] = []
-        for start, end in sentence_spans(text):
-            sentence = text[start:end]
-            ids = marker_ids(sentence) or [
-                i for i in unit_citations if _VALID_ID_RE.match(i)
-            ]
-            statute_ids = [i for i in ids if i in index.statutes]
-            deadline = bool(durations_by_unit(sentence)) and bool(
-                step or _DEADLINE_RE.search(sentence)
-            )
-            if deadline and not _check_deadline(
-                sentence,
-                statute_ids,
-                index,
-                log,
-                _excerpt(f"{step} : {sentence}" if step else sentence),
+        _check_field_figures(item, unit_citations, step, index, grounds, log)
+
+
+def _check_field_figures(
+    item: _Field,
+    unit_citations: list[str],
+    step: str,
+    index: SourceIndex,
+    grounds: Grounds,
+    log: _Log,
+) -> None:
+    """:func:`check_figures` on one text field."""
+    text = item.get()
+    doubtful = False
+    marks: list[tuple[int, str]] = []
+    for start, end in sentence_spans(text):
+        sentence = text[start:end]
+        ids = marker_ids(sentence) or [
+            i for i in unit_citations if _VALID_ID_RE.match(i)
+        ]
+        statute_ids = [i for i in ids if i in index.statutes]
+        deadline = bool(durations_by_unit(sentence)) and bool(
+            step or _DEADLINE_RE.search(sentence)
+        )
+        if deadline and not _check_deadline(
+            sentence,
+            statute_ids,
+            index,
+            log,
+            _excerpt(f"{step} : {sentence}" if step else sentence),
+        ):
+            doubtful = True
+        cited_days: set[float] = set()
+        for source_id in ids:
+            if source_id in index.decisions:
+                cited_days |= index.decisions[source_id].days
+        # An explicit computation ("135 x 200 = CHF 27'000") is accepted
+        # when both operands are written in the sentence and grounded.
+        written = extract_numbers(MARKER_RE.sub(" ", sentence))
+        operands = written & grounds.money
+        factors = written & (grounds.days | cited_days | grounds.question)
+        for figure in find_money(sentence):
+            if all(
+                values & grounds.money
+                or any(_is_product(v, operands, factors) for v in values)
+                or any(_is_estimate(v, grounds.estimates) for v in values)
+                for values in figure.values
             ):
-                doubtful = True
-            cited_days: set[float] = set()
-            for source_id in ids:
-                if source_id in index.decisions:
-                    cited_days |= index.decisions[source_id].days
-            # An explicit computation ("135 x 200 = CHF 27'000") is accepted
-            # when both operands are written in the sentence and grounded.
-            written = extract_numbers(MARKER_RE.sub(" ", sentence))
-            operands = written & grounds.money
-            factors = written & (grounds.days | cited_days | grounds.question)
-            for figure in find_money(sentence):
-                if all(
-                    values & grounds.money
-                    or any(_is_product(v, operands, factors) for v in values)
-                    or any(_is_estimate(v, grounds.estimates) for v in values)
-                    for values in figure.values
-                ):
-                    continue
-                log.add("warn.number_unsourced", value=figure.label)
-                marks.append(
-                    (
-                        start + _figure_end(sentence, figure),
-                        "figure.unverified",
-                    )
-                )
-            if deadline:
                 continue
-            for figure in find_days(sentence):
-                if all(
-                    values & (grounds.days | cited_days)
-                    for values in figure.values
-                ):
-                    continue
-                log.add("warn.number_unsourced", value=figure.label)
-                marks.append(
-                    (
-                        start + _figure_end(sentence, figure),
-                        "figure.unverified_days",
-                    )
+            log.add("warn.number_unsourced", value=figure.label)
+            marks.append(
+                (
+                    start + _figure_end(sentence, figure),
+                    "figure.unverified",
                 )
-        if marks:
-            text = _insert_marks(text, marks, log.language)
-            item.set(text)
-        if doubtful and item.key == "deadline":
-            flag = t("deadline.to_verify", log.language)
-            if not text.rstrip().endswith(flag):
-                item.set(f"{text.rstrip()} {flag}")
+            )
+        if deadline:
+            continue
+        for figure in find_days(sentence):
+            if all(
+                values & (grounds.days | cited_days)
+                for values in figure.values
+            ):
+                continue
+            log.add("warn.number_unsourced", value=figure.label)
+            marks.append(
+                (
+                    start + _figure_end(sentence, figure),
+                    "figure.unverified_days",
+                )
+            )
+    if marks:
+        text = _insert_marks(text, marks, log.language)
+        item.set(text)
+    if doubtful and item.key == "deadline":
+        flag = t("deadline.to_verify", log.language)
+        if not text.rstrip().endswith(flag):
+            item.set(f"{text.rstrip()} {flag}")
 
 
 # Orchestration -----------------------------------------------------------------
@@ -899,16 +916,26 @@ def _normalize_all_markers(
             total += len(local.cited)
             verified += sum(1 for i in local.cited if i in known)
     for decision in memo["case_law"]:
-        for field_ in _reader_fields(decision):
-            field_.set(
-                tidy_removed(
-                    normalize_markers(
-                        field_.get(), set(), pinpoint_ok, MarkerReport()
-                    ),
-                    DROPPED,
-                )
-            )
+        _strip_reader_markers(decision)
     return total, verified
+
+
+def _no_pinpoint(source_id: str, pinpoint: str) -> bool:
+    return False
+
+
+def _strip_reader_markers(decision: dict[str, Any]) -> None:
+    """Remove every citation marker and link from the reader's texts of a
+    decision: they describe that decision and cite no other source."""
+    for field_ in _reader_fields(decision):
+        field_.set(
+            tidy_removed(
+                normalize_markers(
+                    field_.get(), set(), _no_pinpoint, MarkerReport()
+                ),
+                DROPPED,
+            )
+        )
 
 
 def _state_gaps(
@@ -1058,3 +1085,107 @@ def question_numbers(question: str) -> set[float]:
     ):
         values |= number_values(token)
     return values
+
+
+# What the checks are run against -----------------------------------------------
+
+
+def decision_source(source_id: str, decision: ReadDecision) -> DecisionSource:
+    """A decision read, as the checks see it under ``source_id``."""
+    hit = decision.candidate.hit
+    return DecisionSource(
+        id=source_id,
+        keys=frozenset(read_keys(decision)),
+        text=decision.source_text,
+        haystack=name_words(f"{hit.citation} {hit.title}"),
+        level=hit.level,
+        days=frozenset(day_values(decision.source_text)),
+    )
+
+
+def figure_grounds(
+    question: str,
+    statutes: list[StatuteArticle],
+    decisions: list[ReadDecision],
+    comparables: list[dict[str, Any]],
+) -> Grounds:
+    """What grounds the figures written about these sources.
+
+    Parameters
+    ----------
+    question
+        The lawyer's question.
+    statutes
+        The articles retrieved.
+    decisions
+        The decisions read.
+    comparables
+        The comparable awards built from ``decisions``
+        (:func:`~lr_research.quantum.build_comparables`).
+
+    Returns
+    -------
+    Grounds
+        Money: the sums written next to a currency in the sources, the
+        amounts the reader extracted, the comparables' implied daily rates
+        (the engine's own computation) and the numbers of the question.
+        Days: the durations of the question and the days in the statutes.
+        Estimates: a duration of the question times a daily rate awarded
+        ("135 jours x 200 fr.").
+    """
+    statute_texts = [article.text for article in statutes]
+    asked = question_numbers(question)
+    money = (
+        money_grounds(
+            statute_texts + [decision.source_text for decision in decisions]
+        )
+        | asked
+    )
+    for decision in decisions:
+        money |= {
+            round(a.amount, 2) for a in decision.amounts if a.unit != "percent"
+        }
+    rates = {
+        float(row["daily_rate"])
+        for row in comparables
+        if row["daily_rate"] is not None
+    }
+    money |= {round(rate, 2) for rate in rates}
+    asked_days = durations_in_days(question)
+    days = set(asked_days)
+    for statute_text in statute_texts:
+        days |= day_values(statute_text)
+    return Grounds(
+        money=frozenset(money),
+        days=frozenset(days),
+        question=frozenset(asked),
+        estimates=frozenset(
+            round(duration * rate, 2)
+            for duration in asked_days
+            for rate in rates
+        ),
+    )
+
+
+def check_reader_fields(
+    decision: dict[str, Any],
+    index: SourceIndex,
+    grounds: Grounds,
+    language: str,
+) -> None:
+    """Check one decision's reader texts the way the memo's are, in place.
+
+    The holding, relevance and rules of ``decision`` (a case-law record
+    whose ``id`` is in ``index``) go through what :func:`verify_memo` does
+    to them: markers and links removed; sentences citing a decision or an
+    article that neither ``index`` nor the decision's own text contains,
+    and sentences with a quotation not found in the decision, removed;
+    ungrounded sums and day counts marked. For the partial results, before
+    the memo exists; the warnings are not kept.
+    """
+    log = _Log(language)
+    _strip_reader_markers(decision)
+    for field_ in _reader_fields(decision):
+        field_.set(check_text(field_.get(), index, log, own_id=decision["id"]))
+    for field_ in _reader_fields(decision):
+        _check_field_figures(field_, [decision["id"]], "", index, grounds, log)

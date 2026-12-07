@@ -40,6 +40,8 @@ from typing import Any, Generator, Optional
 
 from elasticsearch import Elasticsearch
 
+from lr_search import case_law_index_body
+
 logger = logging.getLogger(__name__)
 
 
@@ -207,12 +209,14 @@ class DataTranslator:
         # Create a copy of the keys to avoid dictionary size change during iteration
         for field, translation in list(self.ROOT_FIELD_MAP.items()):
             if field in doc:
-                doc[translation] = doc.pop(field)
-            else:
-                if field == APPEAL_KEY:
-                    doc[translation] = []
-                else:
-                    doc[translation] = None
+                value = doc.pop(field)
+                # Two source fields share a target (``datedecision`` and
+                # ``dt_decision`` → ``decision_date``): an empty one must not
+                # erase the other's value.
+                if value is not None or doc.get(translation) is None:
+                    doc[translation] = value
+            elif translation not in doc:
+                doc[translation] = [] if field == APPEAL_KEY else None
 
             # handle appeals
             if field == APPEAL_KEY:
@@ -251,6 +255,10 @@ class DataLoader:
         """
         Load data into an Elasticsearch index.
 
+        A missing index is created with the case-law text analyzer
+        (:func:`lr_search.case_law_index_body`); an existing one keeps its
+        mapping.
+
         Parameters
         ----------
         es_client : Elasticsearch
@@ -272,6 +280,9 @@ class DataLoader:
         total_documents_in_file = sum(1 for _ in self.reader.read_data())
 
         logger.info(f"Total documents in the file: {total_documents_in_file}")
+
+        if not es_client.indices.exists(index=index_name):
+            es_client.indices.create(index=index_name, **case_law_index_body())
 
         if chamber:
             # TODO: Check if it is still necessary

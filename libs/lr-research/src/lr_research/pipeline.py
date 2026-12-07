@@ -9,26 +9,24 @@ from typing import Any, TypeVar
 
 from .case_law import SearchUnavailable, search_case_law
 from .chaining import cited_targets, dedupe_reads, find_cited, read_keys
-from .citations import name_words
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR
 from .memo import assemble_memo, drop_uncited_search_statutes
 from .model import ReadDecision
 from .options import ResearchError, ResearchOptions, ResearchPorts
 from .planning import plan_research
+from .preview import Preview, SnapshotCallback
 from .prompts import fit_writing_messages
 from .quantum import build_comparables
 from .reading import read_decisions
 from .statutes import resolve_statutes
-from .text import clear_caches, day_values, durations_in_days
+from .text import clear_caches
 from .verifying import (
-    DecisionSource,
-    Grounds,
     SourceIndex,
     StatuteSource,
     VerificationInput,
-    money_grounds,
-    question_numbers,
+    decision_source,
+    figure_grounds,
     verify_memo,
 )
 from .writing import WRITE_MAX_TOKENS, write_memo
@@ -45,11 +43,35 @@ _TOKEN_MARGIN = 500
 _RELEVANCE_ORDER = {"high": 0, "medium": 1, "low": 2}
 
 
+def writing_budget(context_tokens: int) -> tuple[int, int]:
+    """Split the model's context between the writing brief and the memo.
+
+    Parameters
+    ----------
+    context_tokens
+        Context window of the chat model (``ResearchOptions.context_tokens``).
+
+    Returns
+    -------
+    tuple[int, int]
+        ``(output_tokens, brief_chars)``: a third of the context for the memo
+        (at least 2,000 tokens, at most ``WRITE_MAX_TOKENS``) and the rest,
+        less a margin, for the brief, in characters.
+    """
+    output_tokens = min(WRITE_MAX_TOKENS, max(2000, context_tokens // 3))
+    brief_chars = int(
+        (context_tokens - output_tokens - _TOKEN_MARGIN) * CHARS_PER_TOKEN
+    )
+    return output_tokens, brief_chars
+
+
 class _ProgressError(Exception):
     """Carries an exception raised by the caller's progress callback."""
 
     def __init__(self, original: Exception) -> None:
-        super().__init__(str(original))
+        # Not ``str(original)``: the caller's error text may hold user content
+        # and this module's messages are kept by error reporting.
+        super().__init__("The progress callback failed.")
         self.original = original
 
 
@@ -86,6 +108,20 @@ class _Progress:
             )
 
         return report
+
+
+def _guarded(callback: SnapshotCallback | None) -> SnapshotCallback | None:
+    """``callback`` with its exceptions carried past :func:`_stage`."""
+    if callback is None:
+        return None
+
+    def call(snapshot: dict[str, Any]) -> None:
+        try:
+            callback(snapshot)
+        except Exception as exc:
+            raise _ProgressError(exc) from exc
+
+    return call
 
 
 def _stage(stage: str, language: str, action: Callable[[], T]) -> T:
@@ -151,6 +187,7 @@ def run_research(
     ports: ResearchPorts,
     options: ResearchOptions = ResearchOptions(),
     on_progress: ProgressCallback | None = None,
+    on_snapshot: SnapshotCallback | None = None,
 ) -> dict[str, Any]:
     """Research a legal question and return the memo.
 
@@ -167,6 +204,11 @@ def run_research(
         and percent ranges of docs/legal-research.md, from the calling
         thread, with non-decreasing percents. Exceptions it raises propagate
         unchanged (which lets the caller cancel a run).
+    on_snapshot
+        Called as ``on_snapshot(preview)`` with the partial results of
+        docs/legal-research.md ("Partial results"): after planning, the
+        statutes and the case-law search, and as each reading completes.
+        Same thread and exception rules as ``on_progress``.
 
     Returns
     -------
@@ -179,7 +221,13 @@ def run_research(
         When a stage fails; ``stage`` names it.
     """
     try:
-        return _run(question, ports, options, _Progress(on_progress))
+        return _run(
+            question,
+            ports,
+            options,
+            _Progress(on_progress),
+            Preview(_guarded(on_snapshot), (question or "").strip()),
+        )
     except _ProgressError as exc:
         raise exc.original from None
     finally:
@@ -191,6 +239,7 @@ def _run(
     ports: ResearchPorts,
     options: ResearchOptions,
     progress: _Progress,
+    preview: Preview,
 ) -> dict[str, Any]:
     text = (question or "").strip()
     guessed = guess_language(text)
@@ -215,6 +264,7 @@ def _run(
         ),
     )
     lang = plan.language
+    preview.plan(plan)
     progress(
         "planning",
         14,
@@ -239,6 +289,7 @@ def _run(
             ),
         ),
     )
+    preview.statutes(statutes.entries)
     progress(
         "statutes",
         29,
@@ -280,6 +331,7 @@ def _run(
             ),
         ),
     )
+    preview.decisions(case_law.selected, found=len(case_law.ranked))
     progress(
         "case_law",
         54,
@@ -306,6 +358,7 @@ def _run(
             llm=ports.llm,
             max_workers=max_workers,
             on_step=progress.steps("reading", 55, 19, reading_message),
+            on_read=preview.read,
         ),
     )
 
@@ -325,6 +378,7 @@ def _run(
         ranked = {c.key for c in case_law.ranked}
         case_law.selected.extend(chained)
         case_law.ranked.extend(c for c in chained if c.key not in ranked)
+        preview.decisions(chained, found=len(case_law.ranked))
         return read_decisions(
             chained,
             question=text,
@@ -333,6 +387,7 @@ def _run(
             llm=ports.llm,
             max_workers=max_workers,
             on_step=progress.steps("reading", 74, 5, reading_message),
+            on_read=preview.read,
         )
 
     reads += _stage("reading", lang, follow_citations)
@@ -351,13 +406,7 @@ def _run(
     }
 
     progress("writing", 80, t("progress.writing.start", lang))
-    output_tokens = min(
-        WRITE_MAX_TOKENS, max(2000, options.context_tokens // 3)
-    )
-    budget_chars = int(
-        (options.context_tokens - output_tokens - _TOKEN_MARGIN)
-        * CHARS_PER_TOKEN
-    )
+    output_tokens, budget_chars = writing_budget(options.context_tokens)
     system, user = fit_writing_messages(
         text,
         budget_chars=budget_chars,
@@ -408,71 +457,21 @@ def _run(
             warnings=warnings,
             issue_status=issue_status,
         )
-        statute_texts = [entry.article.text for entry in statutes.entries]
-        decision_texts = [decision.source_text for decision in decisions]
+        articles = [entry.article for entry in statutes.entries]
         index = SourceIndex(
-            [
-                DecisionSource(
-                    id=decision.id,
-                    keys=frozenset(read_keys(decision)),
-                    text=decision.source_text,
-                    haystack=name_words(
-                        f"{decision.candidate.hit.citation} "
-                        f"{decision.candidate.hit.title}"
-                    ),
-                    level=decision.candidate.hit.level,
-                    days=frozenset(day_values(decision.source_text)),
-                )
-                for decision in decisions
-            ],
+            [decision_source(decision.id, decision) for decision in decisions],
             [
                 StatuteSource(id=entry.id, article=entry.article)
                 for entry in statutes.entries
             ],
         )
-        asked = question_numbers(text)
-        money = money_grounds(statute_texts + decision_texts) | asked
-        for decision in decisions:
-            money |= {
-                round(a.amount, 2)
-                for a in decision.amounts
-                if a.unit != "percent"
-            }
-        # The implied daily rates of the comparables are the engine's own
-        # computation from those amounts.
-        money |= {
-            round(float(row["daily_rate"]), 2)
-            for row in comparables
-            if row["daily_rate"] is not None
-        }
-        asked_days = durations_in_days(text)
-        days = set(asked_days)
-        for statute_text in statute_texts:
-            days |= day_values(statute_text)
-        # An estimate of the client's claim: a duration of the question times
-        # a daily rate the decisions awarded ("135 jours x 200 fr.").
-        rates = {
-            float(row["daily_rate"])
-            for row in comparables
-            if row["daily_rate"] is not None
-        }
-        estimates = {
-            round(duration * rate, 2)
-            for duration in asked_days
-            for rate in rates
-        }
         verify_memo(
             memo,
             VerificationInput(
                 language=lang,
                 index=index,
                 issue_status=issue_status,
-                grounds=Grounds(
-                    money=frozenset(money),
-                    days=frozenset(days),
-                    question=frozenset(asked),
-                    estimates=frozenset(estimates),
-                ),
+                grounds=figure_grounds(text, articles, decisions, comparables),
                 warnings=warnings,
                 statements=[t("statement.issue_not_analysed", lang)],
             ),

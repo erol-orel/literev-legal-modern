@@ -4,27 +4,32 @@ import {
   CornerDownRight,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   SearchX,
 } from "lucide-react";
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
+  cachedResearchSummary,
   isResearchActive,
   researchKeys,
   useCreateResearch,
+  useRerunResearch,
   useResearch,
   type Research,
-  type ResearchSummary,
 } from "@/api/research";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { FollowUpBox } from "@/components/research/follow-up-box";
 import { MemoActions } from "@/components/research/memo-actions";
+import { MemoFeedbackPanel } from "@/components/research/memo-feedback";
 import { MemoLayout, MemoView } from "@/components/research/memo-view";
 import {
   MemoSkeleton,
   ResearchProgress,
 } from "@/components/research/research-progress";
+import { ResearchPreview } from "@/components/research/research-preview";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -33,12 +38,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { MemoFeedbackProvider } from "@/hooks/use-memo-feedback";
 import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { ApiError } from "@/lib/api-client";
 import { errorMessage, isSessionError } from "@/lib/errors";
 import { memoLabels } from "@/lib/research-labels";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { formatDate } from "@/lib/utils";
+import { clampPercent, formatDate } from "@/lib/utils";
 
 function parseId(raw: string | undefined): number | null {
   return raw && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
@@ -59,6 +65,61 @@ function BackLink() {
   );
 }
 
+/**
+ * "Update": the same question as a new research, to include the case law
+ * published since (the memo shown stays as it is). Each run is a paid job,
+ * so it asks first.
+ */
+function RerunButton({ research }: { research: Research }) {
+  const navigate = useNavigate();
+  const rerun = useRerunResearch();
+  const [confirming, setConfirming] = useState(false);
+  const cancel = () => {
+    setConfirming(false);
+    rerun.reset();
+  };
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        className="print:hidden"
+        onClick={() => setConfirming(true)}
+      >
+        <RefreshCw aria-hidden /> Update
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        title="Run this research again?"
+        description={
+          <>
+            A new research starts with the same question, sources and languages,
+            so the memo takes in the latest case law. This memo stays as it is.
+            {rerun.error != null && (
+              <span className="mt-2 block font-medium text-destructive">
+                {errorMessage(
+                  rerun.error,
+                  "The research could not be started.",
+                )}
+              </span>
+            )}
+          </>
+        }
+        confirmLabel="Run again"
+        loading={rerun.isPending}
+        onCancel={cancel}
+        onConfirm={() =>
+          rerun.start(research.id, (next) => {
+            setConfirming(false);
+            navigate(`/research/${next.id}/`);
+          })
+        }
+      />
+    </>
+  );
+}
+
 /** The question, its status and context, plus the actions for the memo. */
 function QuestionHeader({ research }: { research: Research }) {
   const queryClient = useQueryClient();
@@ -66,9 +127,7 @@ function QuestionHeader({ research }: { research: Research }) {
   const title = memo?.title || research.title || research.question;
   const parentTitle =
     research.parent != null
-      ? queryClient
-          .getQueryData<ResearchSummary[]>(researchKeys.list())
-          ?.find((entry) => entry.id === research.parent)
+      ? cachedResearchSummary(queryClient, research.parent)
       : undefined;
 
   return (
@@ -119,6 +178,9 @@ function QuestionHeader({ research }: { research: Research }) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {memo && <MemoActions research={research} memo={memo} />}
+              {research.status === "completed" && (
+                <RerunButton research={research} />
+              )}
               <Button asChild size="sm" className="print:hidden">
                 <Link to="/research/">
                   <Plus aria-hidden /> New research
@@ -134,7 +196,7 @@ function QuestionHeader({ research }: { research: Research }) {
 
 function FailedState({ research }: { research: Research }) {
   const navigate = useNavigate();
-  const retry = useCreateResearch();
+  const retry = useRerunResearch();
   const editParams = new URLSearchParams({ q: research.question });
 
   return (
@@ -155,14 +217,8 @@ function FailedState({ research }: { research: Research }) {
             size="sm"
             disabled={retry.isPending}
             onClick={() =>
-              retry.start(
-                {
-                  question: research.question,
-                  sources: research.options.sources,
-                  languages: research.options.languages,
-                  parent: research.parent ?? undefined,
-                },
-                (next) => navigate(`/research/${next.id}/`),
+              retry.start(research.id, (next) =>
+                navigate(`/research/${next.id}/`),
               )
             }
           >
@@ -201,27 +257,30 @@ function CompletedState({ research }: { research: Research }) {
   }
 
   return (
-    <MemoView memo={memo}>
-      <FollowUpBox
-        suggestions={memo.follow_up_questions}
-        suggestionsTitle={memoLabels(memo.language).followUpQuestions}
-        language={memo.language}
-        submitting={followUp.isPending}
-        error={followUp.error}
-        onEdit={followUp.reset}
-        onSubmit={(question) =>
-          followUp.start(
-            {
-              question,
-              sources: research.options.sources,
-              languages: research.options.languages,
-              parent: research.id,
-            },
-            (next) => navigate(`/research/${next.id}/`),
-          )
-        }
-      />
-    </MemoView>
+    <MemoFeedbackProvider researchId={research.id}>
+      <MemoView memo={memo}>
+        <MemoFeedbackPanel />
+        <FollowUpBox
+          suggestions={memo.follow_up_questions}
+          suggestionsTitle={memoLabels(memo.language).followUpQuestions}
+          language={memo.language}
+          submitting={followUp.isPending}
+          error={followUp.error}
+          onEdit={followUp.reset}
+          onSubmit={(question) =>
+            followUp.start(
+              {
+                question,
+                sources: research.options.sources,
+                languages: research.options.languages,
+                parent: research.id,
+              },
+              (next) => navigate(`/research/${next.id}/`),
+            )
+          }
+        />
+      </MemoView>
+    </MemoFeedbackProvider>
   );
 }
 
@@ -250,8 +309,14 @@ export function ResearchDetailPage() {
   const data = research.data;
 
   useScrollReset(id);
+  const pageTitle = data
+    ? data.result?.title || data.title || data.question
+    : null;
+  // While it runs, the tab shows how far it got (for a lawyer in another tab).
   useDocumentTitle(
-    data ? data.result?.title || data.title || data.question : null,
+    data && pageTitle && isResearchActive(data.status)
+      ? `${Math.round(clampPercent(data.progress))}% · ${pageTitle}`
+      : pageTitle,
   );
 
   // Refresh the history list once this research finishes, so its status there
@@ -266,7 +331,7 @@ export function ResearchDetailPage() {
       data &&
       !isResearchActive(data.status)
     ) {
-      void queryClient.invalidateQueries({ queryKey: researchKeys.list() });
+      void queryClient.invalidateQueries({ queryKey: researchKeys.lists() });
     }
   }, [data, queryClient]);
 
@@ -376,7 +441,11 @@ export function ResearchDetailPage() {
       {isResearchActive(data.status) ? (
         <MemoLayout>
           <ResearchProgress research={data} />
-          <MemoSkeleton />
+          {data.preview ? (
+            <ResearchPreview preview={data.preview} />
+          ) : (
+            <MemoSkeleton />
+          )}
         </MemoLayout>
       ) : data.status === "failed" ? (
         <FailedState research={data} />

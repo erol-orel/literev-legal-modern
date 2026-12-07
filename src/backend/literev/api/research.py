@@ -2,7 +2,9 @@
 
 Thin views: request validation and response shaping only; the logic lives in
 ``literev.libs.research``. A research is visible to its creator only: another
-user's research answers 404, exactly like a missing one.
+user's research answers 404, exactly like a missing one. Every successful
+access is recorded in the research access log: ``record_access`` here, and
+the ``pre_delete`` signal for deletions.
 """
 
 from __future__ import annotations
@@ -17,14 +19,25 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from literev.libs.research.access_log import deleting_as, record_access
 from literev.libs.research.case_law import CaseLawUnavailable, fetch_decision
+from literev.libs.research.feedback import (
+    COMMENT_MAX_LENGTH,
+    feedback_payload,
+    get_feedback,
+    normalize_not_relevant,
+    save_feedback,
+)
 from literev.libs.research.report import build_research_docx, report_filename
 from literev.libs.research.service import (
+    LIST_MAX_PAGE_SIZE,
+    LIST_PAGE_SIZE,
     MAX_LANGUAGES_PER_REQUEST,
     MAX_SOURCES_PER_REQUEST,
     QUESTION_MAX_LENGTH,
     QUESTION_MIN_LENGTH,
     ResearchBusy,
+    ResearchStillRunning,
     create_research,
     delete_user_research,
     find_parent,
@@ -32,15 +45,19 @@ from literev.libs.research.service import (
     normalize_languages,
     normalize_question,
     normalize_sources,
+    rerun_research,
     research_options_payload,
-    user_research,
+    research_page,
 )
-from literev.models import LegalResearch
+from literev.models import LegalResearch, ResearchAccessLog, ResearchFeedback
 
 _DOCX_CONTENT_TYPE = (
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 )
 _NOT_FOUND = {"detail": "Research not found."}
+_NO_MEMO = {"detail": "The research has no memo yet."}
+# Most decisions a lawyer can flag on one memo (far above a memo's size).
+MAX_FLAGGED_DECISIONS = 200
 
 
 class BoundedListField(serializers.ListField):
@@ -128,6 +145,7 @@ class ResearchSerializer(serializers.ModelSerializer):
     """The full research object of the contract."""
 
     options = serializers.SerializerMethodField()
+    preview = serializers.SerializerMethodField()
 
     class Meta:
         model = LegalResearch
@@ -144,6 +162,7 @@ class ResearchSerializer(serializers.ModelSerializer):
             "options",
             "created_at",
             "updated_at",
+            "preview",
             "result",
         ]
         read_only_fields = fields
@@ -151,17 +170,89 @@ class ResearchSerializer(serializers.ModelSerializer):
     def get_options(self, obj: LegalResearch) -> dict[str, Any]:
         return research_options_payload(obj)
 
+    def get_preview(self, obj: LegalResearch) -> Any:
+        """The partial results, only while the research runs."""
+        if obj.status != LegalResearch.STATUS_RUNNING:
+            return None
+        return obj.preview
+
+
+class ResearchFeedbackSerializer(serializers.Serializer):
+    """Validate ``PUT /api/project/research/<id>/feedback/``."""
+
+    rating = serializers.ChoiceField(
+        choices=[choice for choice, _ in ResearchFeedback.RATING_CHOICES],
+        allow_null=True,
+        required=False,
+        default=None,
+    )
+    comment = serializers.CharField(
+        max_length=COMMENT_MAX_LENGTH,
+        allow_blank=True,
+        trim_whitespace=True,
+        required=False,
+        default="",
+    )
+    not_relevant = BoundedListField(
+        child=serializers.CharField(max_length=16),
+        max_length=MAX_FLAGGED_DECISIONS,
+        required=False,
+        allow_empty=True,
+        default=list,
+    )
+
+    def validate_not_relevant(self, value: list[str]) -> list[str]:
+        try:
+            return normalize_not_relevant(self.context["research"], value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+
+class ResearchListQuerySerializer(serializers.Serializer):
+    """Query parameters of the research list (NUL characters answer 400)."""
+
+    q = serializers.CharField(
+        required=False, allow_blank=True, trim_whitespace=False
+    )
+    before = serializers.IntegerField(required=False, min_value=1)
+    page_size = serializers.IntegerField(
+        required=False, min_value=1, max_value=LIST_MAX_PAGE_SIZE
+    )
+
 
 class ResearchListCreateAPIView(APIView):
-    """List the user's research (newest first) or start a new one."""
+    """List the user's research (newest first, by pages) or start one.
+
+    The list answers ``count`` (research the filter keeps), ``next`` (the
+    ``before`` of the next page, or ``null``), ``active`` (the user's
+    pending and running research, so a client polls only while something
+    runs) and ``results``.
+    """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
-        research = user_research(cast(User, request.user)).only(
-            "id", "question", "title", "status", "created_at", "parent_id"
+        user = cast(User, request.user)
+        query = ResearchListQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        page = research_page(
+            user,
+            search=params.get("q", ""),
+            before=params.get("before"),
+            size=params.get("page_size", LIST_PAGE_SIZE),
         )
-        return Response(ResearchSummarySerializer(research, many=True).data)
+        record_access(user, None, ResearchAccessLog.ACTION_LIST)
+        return Response(
+            {
+                "count": page.count,
+                "next": page.next_before,
+                "active": page.active,
+                "results": ResearchSummarySerializer(
+                    page.rows, many=True
+                ).data,
+            }
+        )
 
     def post(self, request: Request) -> Response:
         user = cast(User, request.user)
@@ -182,6 +273,7 @@ class ResearchListCreateAPIView(APIView):
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS
             )
+        record_access(user, research.pk, ResearchAccessLog.ACTION_CREATE)
         return Response(
             ResearchSerializer(research).data, status=status.HTTP_201_CREATED
         )
@@ -193,15 +285,102 @@ class ResearchDetailAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request, research_id: int) -> Response:
-        research = get_user_research(cast(User, request.user), research_id)
+        user = cast(User, request.user)
+        research = get_user_research(user, research_id)
         if research is None:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        record_access(user, research.pk, ResearchAccessLog.ACTION_VIEW)
         return Response(ResearchSerializer(research).data)
 
     def delete(self, request: Request, research_id: int) -> Response:
-        if not delete_user_research(cast(User, request.user), research_id):
+        user = cast(User, request.user)
+        # The deletion signal logs it; name the actor explicitly, as DRF's
+        # user is not the one the middleware saw for every authentication.
+        with deleting_as(user):
+            deleted = delete_user_research(user, research_id)
+        if not deleted:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def completed_memo(research: LegalResearch) -> dict[str, Any] | None:
+    """The research's memo, or ``None`` until it completed with one."""
+    if research.status != LegalResearch.STATUS_COMPLETED:
+        return None
+    return research.result if isinstance(research.result, dict) else None
+
+
+class ResearchRerunAPIView(APIView):
+    """Run one of the user's research again (same question and options)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request, research_id: int) -> Response:
+        user = cast(User, request.user)
+        research = get_user_research(user, research_id)
+        if research is None:
+            return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            created = rerun_research(user, research)
+        except ResearchStillRunning as exc:
+            return Response(
+                {"detail": str(exc)}, status=status.HTTP_409_CONFLICT
+            )
+        except ResearchBusy as exc:
+            return Response(
+                {"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
+        record_access(user, research.pk, ResearchAccessLog.ACTION_RERUN)
+        record_access(user, created.pk, ResearchAccessLog.ACTION_CREATE)
+        return Response(
+            ResearchSerializer(created).data, status=status.HTTP_201_CREATED
+        )
+
+
+class ResearchFeedbackAPIView(APIView):
+    """Read or replace the user's feedback on a completed memo."""
+
+    permission_classes = [IsAuthenticated]
+
+    def _research(
+        self, request: Request, research_id: int
+    ) -> LegalResearch | Response:
+        research = get_user_research(cast(User, request.user), research_id)
+        if research is None:
+            return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        if completed_memo(research) is None:
+            return Response(_NO_MEMO, status=status.HTTP_409_CONFLICT)
+        return research
+
+    def get(self, request: Request, research_id: int) -> Response:
+        research = self._research(request, research_id)
+        if isinstance(research, Response):
+            return research
+        user = cast(User, request.user)
+        feedback = get_feedback(user, research)
+        # The comment may hold client facts: reading it is a view.
+        record_access(user, research.pk, ResearchAccessLog.ACTION_VIEW)
+        return Response(feedback_payload(feedback))
+
+    def put(self, request: Request, research_id: int) -> Response:
+        research = self._research(request, research_id)
+        if isinstance(research, Response):
+            return research
+        serializer = ResearchFeedbackSerializer(
+            data=request.data, context={"research": research}
+        )
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = cast(User, request.user)
+        feedback = save_feedback(
+            user,
+            research,
+            rating=data["rating"],
+            comment=data["comment"],
+            not_relevant=data["not_relevant"],
+        )
+        record_access(user, research.pk, ResearchAccessLog.ACTION_FEEDBACK)
+        return Response(feedback_payload(feedback))
 
 
 class ResearchReportDocxAPIView(APIView):
@@ -212,24 +391,22 @@ class ResearchReportDocxAPIView(APIView):
     def get(
         self, request: Request, research_id: int
     ) -> Response | HttpResponse:
-        research = get_user_research(cast(User, request.user), research_id)
+        user = cast(User, request.user)
+        research = get_user_research(user, research_id)
         if research is None:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
-        if research.status != LegalResearch.STATUS_COMPLETED or not isinstance(
-            research.result, dict
-        ):
-            return Response(
-                {"detail": "The research has no memo yet."},
-                status=status.HTTP_409_CONFLICT,
-            )
+        memo = completed_memo(research)
+        if memo is None:
+            return Response(_NO_MEMO, status=status.HTTP_409_CONFLICT)
         content = build_research_docx(
-            research.result,
+            memo,
             question=research.question,
             created_at=research.created_at,
         )
         response = HttpResponse(content, content_type=_DOCX_CONTENT_TYPE)
         filename = report_filename(research.title or research.question)
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        record_access(user, research.pk, ResearchAccessLog.ACTION_EXPORT)
         return response
 
 

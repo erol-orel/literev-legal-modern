@@ -28,7 +28,7 @@ dependencies = [
   "lr-echr",
   "elasticsearch >=8.12.1,<9.0.0",
   "django >=5.0.3",
-  "django-allauth >=0.61.0",
+  "django-allauth[mfa] >=65.5.0", # MFA: TOTP + recovery codes (qrcode, fido2)
   "django-environ >=0.10.0",
   "django-stubs[compatible-mypy] >=5.1",
   "django-stubs-ext >=5.1",
