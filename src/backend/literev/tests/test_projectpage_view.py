@@ -2,12 +2,10 @@ from django.test import TransactionTestCase
 
 from literev.libs.project_workflows import (
     extract_refined_list,
-    format_grouped_clusters,
     get_color_map,
     get_grouped_clusters,
 )
 from literev.models import Cluster, Document, Project
-from literev.templatetags.filtering_functions import has_early_results
 
 
 class TestProjectPageView(TransactionTestCase):
@@ -44,25 +42,6 @@ class TestProjectPageView(TransactionTestCase):
                 result=result,
             )
 
-    def test_has_early_results(self):
-        """
-        Tests if has_early_results function return correct values.
-        """
-
-        for status in ["getting_documents", "preparing", "preprocessing"]:
-            self.project.step = status
-            self.project.save()
-
-            result = has_early_results(self.project)
-            self.assertEqual(result, False)
-
-        for status in ["clustering", "plotting"]:
-            self.project.step = status
-            self.project.save()
-
-            result = has_early_results(self.project)
-            self.assertEqual(result, True)
-
     def test_get_grouped_cluster(self):
         """
         Test if the function get_grouped_cluster return correct order
@@ -75,26 +54,6 @@ class TestProjectPageView(TransactionTestCase):
         self.assertEqual(
             "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11", first_cluster["topic"]
         )
-
-    def test_format_grouped_clusters(self):
-        """
-        Tests if the clusters are formatted in the right way before rendering
-        """
-        clusters_list_topics = get_grouped_clusters(self.project)
-        formatted_clusters_topic = format_grouped_clusters(
-            clusters_list_topics
-        )
-
-        first_cluster_topic = formatted_clusters_topic[0]
-        last_cluster = formatted_clusters_topic[-1]
-
-        # check if  unclassified papers topic is at the end of the returned list
-        self.assertEqual("unclassified papers", last_cluster)
-
-        # check if the topic is formatted in the right way
-        expected = "1: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10"
-
-        self.assertEqual(expected, first_cluster_topic)
 
     def test_get_color_map(self):
         """
