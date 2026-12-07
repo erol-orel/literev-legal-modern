@@ -409,8 +409,8 @@ add a daily cron line running `manage.py purge_research` (or
 8. **Dependencies held back on purpose** (the December 2026 update took every
    other Dependabot bump, frontend toolchain included):
    - `rago < 0.14.5`: 0.14.5 renamed `generate(context=)` to `generate(data=)`.
-   - `langchain < 0.4`: rago 0.14 and ragas import its 0.3 modules (our own
-     code imports `langchain_core` and `langchain_text_splitters` only).
+   - `langchain < 0.4`: rago 0.14 and ragas import its 0.3 modules (our own code
+     imports `langchain_core` and `langchain_text_splitters` only).
    - `chromadb == 1.3.4`: a newer client may migrate the on-disk store that
      `embed_sections_to_es` reads; update it with the ChromaDB retirement (5).
    - `postgres:14` (`containers/postgresql/`): a major version needs a dump and

@@ -195,7 +195,7 @@ class HactarGen(HactarConnectionHelper, GenerationBase):
             messages.append({"role": "system", "content": system_instruction})
             messages.append({"role": "user", "content": input_text})
 
-            model_params = {
+            model_params: dict[str, Any] = {
                 "model": self.model_name,
                 "messages": messages,
                 "stream": False,

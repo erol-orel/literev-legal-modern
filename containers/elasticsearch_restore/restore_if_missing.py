@@ -1,6 +1,7 @@
 import sys
 
 from datetime import datetime
+from typing import Any
 
 import requests
 
@@ -68,7 +69,7 @@ def get_latest_snapshot():
 
 def restore_indices(indices, snapshot_name):
     url = f"{ES_URL}/_snapshot/{SNAPSHOT_REPO}/{snapshot_name}/_restore"
-    payload = {
+    payload: dict[str, Any] = {
         "indices": ",".join(indices),
         "ignore_unavailable": False,
         "include_aliases": True,
