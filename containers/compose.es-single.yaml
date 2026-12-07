@@ -1,0 +1,31 @@
+services:
+  literev-elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ES_STACK_VERSION}
+    container_name: literev-elasticsearch
+    hostname: literev-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - reindex.remote.whitelist=es.literev.com:9201
+      - action.destructive_requires_name=true
+      - ES_JAVA_OPTS=-Xms4g -Xmx4g
+      - path.repo=/usr/share/elasticsearch/snapshots
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+    mem_limit: 6g
+    volumes:
+      - literev_esdata:/usr/share/elasticsearch/data
+    ports:
+      - "127.0.0.1:9200:9200"
+    networks:
+      - literev
+    restart: unless-stopped
+
+volumes:
+  literev_esdata:
+    name: literev_esdata
+
+networks:
+  literev:
+    name: literev-legal_literev
+    external: true
