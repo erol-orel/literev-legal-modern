@@ -339,8 +339,9 @@ All models live in
   (optionally `/context/<rag_id>/`), `/api/project/rag/<project_id>/<rag_id>/`
   (delete a RAG run), and `/api/project/rag/<project_id>/<rag_id>/report.docx/`
   (Word memo export), plus `/api/project-rags-by-project/<project_id>/`
-  (create/status) and `/api/project-documents-rag/?project_rag=<id>` for answer
-  lists
+  (create/status; create checks that every document is the project's, reuses an
+  identical completed run, answers 409 while a run is active) and
+  `/api/project-documents-rag/?project_rag=<id>` for answer lists
 - Research assistant endpoints live under `/api/project/research/` (paginated
   list with `?q=` / create, `<id>/` detail/delete, `<id>/rerun/`,
   `<id>/feedback/`, `<id>/report.docx/`), plus
@@ -467,6 +468,8 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_HACTAR_MAX_CONTEXT` / `RESEARCH_LLM_MAX_CONTEXT`                    | Context in tokens the writing brief fits, Hactar / OpenAI (defaults 131072 / 128000)        |
 | `RESEARCH_LLM_TIMEOUT_S` / `RESEARCH_LLM_DEADLINE_S`                          | Wait for one output, plus prompt reading / budget of one call incl. retries (240 / 420)     |
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on visible output tokens per call, plus reasoning headroom (default 16384)              |
+| `CELERY_WORKER_CONCURRENCY` / `CELERY_WORKER_PREFETCH_MULTIPLIER`             | Celery slots per worker / tasks reserved per slot (defaults 4 / 1)                          |
+| `RAG_MAX_WORKERS` / `RAG_ACTIVE_RUN_MAX_AGE_S`                                | Parallel documents per RAG run / age a run stops blocking (6 / 21600)                       |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 4)                     |
 | `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                            |
 | `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                    |
@@ -522,6 +525,7 @@ makim django.fedlex-status      # list statute versions that expired or expire s
 makim django.purge-research    # delete research and access logs past retention (cron-safe)
 makim echr.import               # import ECtHR judgments and decisions (HUDOC)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
+makim django.import-geneva-export --export F  # rebuild the Geneva chambers from the court export
 makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search

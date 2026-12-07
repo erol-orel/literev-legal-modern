@@ -103,9 +103,52 @@ plans, +75% Elasticsearch time), phrase signals (worse on the replayed plans)
 and the "followed" treatment label (wrong in every probed instance). Also left
 out: stemming (ADR 0002) and the old client-side RRF fusion (the research path
 has no dense case-law retrieval to fuse; the unused builder was removed). The
-original `thegraphnetwork-literev/literev-legal` repository was not reachable
-from the build session; if it differs from `erol-orel/literev-legal`, it was not
-audited. Audit and review reports were kept outside the repository.
+original `thegraphnetwork-literev/literev-legal` repository was audited
+separately (next section). Audit and review reports were kept outside the
+repository.
+
+### Taken from the original repository (December 2026, second audit)
+
+`thegraphnetwork-literev/literev-legal` (the original production repository)
+turned out to be the direct ancestor of this one: its `main` at the split (#523,
+2026-05-17) is in this history, so only unmerged branches, PRs and issue
+discussions were new. The organisation's other repositories (`es-journals`,
+`literev-legal-deps`, `literev-k8s`, `reports`, `document-processor`) hold
+nothing to port: none of them builds the Geneva corpus. Ported, with tests:
+
+- **RAG run admission** (unmerged PR #525):
+  `POST /api/project-rags-by-project/<id>/` accepted any document id, so a run
+  could read another project's documents. Ids must now belong to the project
+  (400), one run per project at a time (409 with `active_rag_id`, opened by the
+  frontend), an identical completed run is reused (issue #341), and deleting a
+  run revokes its Celery task (`literev/libs/rag_jobs.py`).
+- **Bounded concurrency** (PR #525, issues #524 and #396): about 900 threads for
+  about 130 queued RAG jobs, then an OpenMP fork crash. Prefetch 1, native
+  thread caps in the worker, `RAG_MAX_WORKERS` (default 6, was a hard-coded 10)
+  ([celery.md](docs/services/celery.md#bounding-concurrency)).
+- **Geneva rebuild** (issue #408): `manage.py import_geneva_export` rebuilds the
+  three chambers from the court's export, with the collection→chamber mapping
+  and the previous export's counts as a baseline; the runbook for the Hetzner
+  image of the previous Elasticsearch VM is
+  [docs/geneva-corpus.md](docs/geneva-corpus.md). Writing the tests found a bug
+  in `etl.DataTranslator`: a record with `datedecision` but no `dt_decision`
+  lost its decision date.
+- **Elasticsearch**: machine learning and transforms switched off (PR #486); the
+  app uses neither, and the ML process took memory in each 2 GB node.
+- **Sentence splitter**: `s.` (« art. 8 s. CC ») and `av.` no longer end a
+  sentence.
+
+Not taken: the closed-question answer prompt (PR #354; no measured gain, and the
+research assistant supersedes the project RAG prompt), the BERT sentence
+classifier of `document-processor` (trained on LLM paraphrases: 6% of its
+labelled sentences appear verbatim in the decisions), the student benchmark
+harnesses and the Kubernetes scaffold (never deployed; security off).
+
+**For the owner:** an Elasticsearch password is in a public comment of issue
+#408, and `literev-k8s` (now public) commits a Django secret key and Postgres
+credentials. Rotate them where they are still used. A server image of the
+previous Elasticsearch VM (66.78 GB) was taken on 2026-12-07; it holds the
+chambers and old `.env` files.
 
 **Not yet run against a real LLM** (no key in the build environment): every
 LLM-facing piece is tested with fake ports and scripted replies, and the whole
