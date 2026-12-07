@@ -266,6 +266,12 @@ On the server, after the normal deploy:
    URI does; Apache needs `AllowEncodedSlashes`).
 8. Run `scripts/eval_research.py` on the gold set with the production model and
    keep the scores as the baseline.
+9. Sign-up: set `SIGNUP_SECRET_CODE` in `.env` to a new code. It no longer has a
+   default, and the old default was committed to the repository, so it must be
+   treated as known; while the variable is unset, the sign-up page says sign-up
+   is closed. The account pages now load the Vite stylesheet, fonts and favicon,
+   so build the frontend and run `collectstatic` as usual (Bootstrap, Font
+   Awesome and `static/css/main.css` are gone).
 
 ## Confidentiality hardening
 

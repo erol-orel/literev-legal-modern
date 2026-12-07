@@ -4,6 +4,7 @@ from django.conf import settings
 from django.http import HttpRequest
 
 from config import __version__
+from literev.signup_forms import signup_open
 
 
 def settings_context(request: HttpRequest) -> Dict[str, Any]:
@@ -16,9 +17,8 @@ def settings_context(request: HttpRequest) -> Dict[str, Any]:
     context = {
         "DEBUG": settings.DEBUG,
         "VERSION": __version__,
-        "SIGNUP_SECRET_REQUIRED": bool(
-            getattr(settings, "SIGNUP_SECRET_CODE", None)
-        ),
+        # The sign-in page links to sign-up only while it is open.
+        "SIGNUP_OPEN": signup_open(),
     }
 
     return context

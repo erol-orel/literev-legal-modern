@@ -48,9 +48,10 @@ the first paint. No Bootstrap, Font Awesome or `static/css/main.css` is left:
 `generic.html` styles its missing-bundle notice inline. The fonts (Inter and
 Lora, self-hosted through `@fontsource-variable`) and the favicon
 (`src/frontend/public/static/favicon.svg`) are part of the Vite build and served
-at `/static/`. The LiteRev gold lives on as the Tailwind `primary` tokens in
-`src/frontend/src/index.css`. The old workflow templates have been retired from
-`src/backend/literev/templates/`.
+at `/static/`. Sign-up asks for `SIGNUP_SECRET_CODE` and is closed while that is
+unset (`literev/signup_forms.py`). The LiteRev gold lives on as the Tailwind
+`primary` tokens in `src/frontend/src/index.css`. The old workflow templates
+have been retired from `src/backend/literev/templates/`.
 
 ## App-Layer Structure
 

@@ -2,6 +2,11 @@
 
 {% load allauth %}
 
+{% comment %}
+  Shown only while sign-up is open (SIGNUP_SECRET_CODE set); otherwise
+  allauth shows account/signup_closed.html.
+{% endcomment %}
+
 {% block head_title %}
   Create an account
 {% endblock head_title %}

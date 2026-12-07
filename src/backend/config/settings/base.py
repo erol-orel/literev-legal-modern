@@ -584,7 +584,11 @@ LOGIN_REDIRECT_URL = "/research/"
 LOGOUT_REDIRECT_URL = "/"
 
 # Allauth configuration
-SIGNUP_SECRET_CODE = os.environ.get("SIGNUP_SECRET_CODE", "gXCxdo1")
+# Code a new user types to create an account (literev.signup_forms). Sign-up
+# is closed while it is unset or empty: the sign-up page says so and no
+# account can be created (literev.signup_forms.SignupCodeAccountAdapter).
+SIGNUP_SECRET_CODE = os.environ.get("SIGNUP_SECRET_CODE", "").strip()
+ACCOUNT_ADAPTER = "literev.signup_forms.SignupCodeAccountAdapter"
 
 ACCOUNT_LOGIN_METHODS = {"username", "email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "username*", "password1*", "password2*"]

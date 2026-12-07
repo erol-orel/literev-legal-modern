@@ -462,7 +462,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `DJANGO_SECRET_KEY`                                                           | Django secret key                                                                           |
 | `DEBUG`                                                                       | `True` / `False`                                                                            |
 | `ALLOWED_HOSTS`                                                               | Comma-separated hostnames                                                                   |
-| `SIGNUP_SECRET_CODE`                                                          | Code required to sign up                                                                    |
+| `SIGNUP_SECRET_CODE`                                                          | Code required to sign up; sign-up is closed while it is unset (no default)                  |
 | `POSTGRES_HOST` / `PORT` / `DB_LITEREV` / `USER_LITEREV` / `PASSWORD_LITEREV` | App DB credentials (`POSTGRES_DB` / `USER` / `PASSWORD` are the admin account)              |
 | `REDIS_HOST` / `PORT` / `DB` / `USERNAME` / `PASSWORD`                        | Celery broker and result backend                                                            |
 | `ES_HOST_URL` / `ES_USERNAME` / `ES_PASSWORD` / `ES_SSL_CERTS`                | Elasticsearch                                                                               |
