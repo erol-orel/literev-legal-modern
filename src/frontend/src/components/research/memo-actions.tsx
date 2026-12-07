@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useToast } from "@/hooks/use-toast";
 import { memoToText } from "@/lib/research-memo";
+import { routes } from "@/lib/routes";
 
 /**
  * Memo actions: copy as text, Word export, print, and "open as project",
@@ -24,7 +25,7 @@ export function MemoActions({
   research: Research;
   memo: ResearchMemo;
 }) {
-  const { api: apiUrls, urls } = useAppContext();
+  const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
 
@@ -45,13 +46,15 @@ export function MemoActions({
 
   const projectParams = new URLSearchParams({ q: research.question });
 
+  const action = "text-muted-foreground hover:text-foreground";
+
   return (
     <div
-      className="flex flex-wrap items-center gap-2 print:hidden"
+      className="flex flex-wrap items-center gap-0.5 print:hidden"
       role="toolbar"
       aria-label="Memo actions"
     >
-      <Button variant="outline" size="sm" onClick={copy}>
+      <Button variant="ghost" size="sm" className={action} onClick={copy}>
         {copied ? (
           <Check className="text-success" aria-hidden />
         ) : (
@@ -59,16 +62,21 @@ export function MemoActions({
         )}
         Copy memo
       </Button>
-      <Button asChild variant="outline" size="sm">
+      <Button asChild variant="ghost" size="sm" className={action}>
         <a href={researchReportUrl(apiUrls, research.id)} download>
           <FileText aria-hidden /> Word
         </a>
       </Button>
-      <Button variant="outline" size="sm" onClick={() => window.print()}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={action}
+        onClick={() => window.print()}
+      >
         <Printer aria-hidden /> Print
       </Button>
-      <Button asChild variant="outline" size="sm">
-        <Link to={`${urls.search}?${projectParams.toString()}`}>
+      <Button asChild variant="ghost" size="sm" className={action}>
+        <Link to={`${routes.newProject}?${projectParams.toString()}`}>
           <FolderInput aria-hidden /> Open as project
         </Link>
       </Button>

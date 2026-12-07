@@ -47,25 +47,19 @@ export function SectionNav({
   return (
     <nav
       aria-label={STRINGS.nav}
-      className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs"
+      className="flex flex-wrap items-center gap-1.5 text-xs"
     >
-      <span className="mr-1 text-muted-foreground">{STRINGS.jump}</span>
-      {known.map((key, index) => (
-        <span key={key} className="inline-flex items-center gap-1">
-          {index > 0 && (
-            <span className="text-muted-foreground" aria-hidden>
-              ·
-            </span>
-          )}
-          <button
-            type="button"
-            className="rounded px-1 py-0.5 font-medium text-primary-text hover:bg-primary/10 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => onJump(key)}
-            lang={language || undefined}
-          >
-            {labels[key]}
-          </button>
-        </span>
+      <span className="mr-0.5 text-muted-foreground">{STRINGS.jump}</span>
+      {known.map((key) => (
+        <button
+          key={key}
+          type="button"
+          className="rounded-full border bg-card px-2.5 py-0.5 font-medium text-foreground/85 transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => onJump(key)}
+          lang={language || undefined}
+        >
+          {labels[key]}
+        </button>
       ))}
     </nav>
   );

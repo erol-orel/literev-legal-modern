@@ -801,8 +801,11 @@ describe("research robustness", () => {
     await user.click(
       await screen.findByRole("link", { name: /Open as project/ }),
     );
-    expect(location()).toBe(
-      `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,
+    // The router commits the navigation once the lazy search page has loaded.
+    await waitFor(() =>
+      expect(location()).toBe(
+        `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,
+      ),
     );
     // The search page is a lazily loaded chunk: give it time to arrive.
     expect(

@@ -31,11 +31,11 @@ export function ScenariosSection({ memo, labels }: SectionProps) {
         {scenarios.map((scenario, index) => (
           <li
             key={scenario.id || index}
-            className="flex flex-col gap-2 rounded-lg border-2 border-border bg-card p-4 print:break-inside-avoid"
+            className="flex flex-col gap-2 rounded-xl border bg-muted/25 p-4 print:break-inside-avoid"
           >
             <div className="flex items-start gap-2">
               <span
-                className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground"
+                className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary-text ring-1 ring-inset ring-primary/25"
                 aria-hidden
               >
                 {scenario.id || index + 1}
@@ -57,7 +57,7 @@ export function ScenariosSection({ memo, labels }: SectionProps) {
               </div>
             )}
             {scenario.amount_range && (
-              <p className="mt-auto rounded-md bg-muted/50 px-3 py-2 text-sm">
+              <p className="mt-auto rounded-lg border bg-card px-3 py-2 text-sm">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {labels.amountRange}
                 </span>

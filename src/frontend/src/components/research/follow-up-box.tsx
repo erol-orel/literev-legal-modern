@@ -114,7 +114,7 @@ export function FollowUpBox({
             <p
               id={`${ids}-problem`}
               role="alert"
-              className="text-sm font-medium text-destructive"
+              className="text-sm font-medium text-destructive-text"
             >
               {problem}
             </p>

@@ -21,6 +21,7 @@ import {
   type Research,
 } from "@/api/research";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { PageTransition } from "@/components/layout/page-transition";
 import { FollowUpBox } from "@/components/research/follow-up-box";
 import { MemoActions } from "@/components/research/memo-actions";
 import { MemoFeedbackPanel } from "@/components/research/memo-feedback";
@@ -33,7 +34,6 @@ import { ResearchPreview } from "@/components/research/research-preview";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -43,6 +43,7 @@ import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { ApiError } from "@/lib/api-client";
 import { errorMessage, isSessionError } from "@/lib/errors";
 import { memoLabels } from "@/lib/research-labels";
+import { routes } from "@/lib/routes";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { clampPercent, formatDate } from "@/lib/utils";
 
@@ -56,9 +57,9 @@ function BackLink() {
       asChild
       variant="ghost"
       size="sm"
-      className="-ml-2 h-7 print:hidden"
+      className="-ml-2.5 h-7 text-muted-foreground hover:text-foreground print:hidden"
     >
-      <Link to="/research/">
+      <Link to={routes.research}>
         <ArrowLeft className="size-4" aria-hidden /> All research
       </Link>
     </Button>
@@ -97,7 +98,7 @@ function RerunButton({ research }: { research: Research }) {
             A new research starts with the same question, sources and languages,
             so the memo takes in the latest case law. This memo stays as it is.
             {rerun.error != null && (
-              <span className="mt-2 block font-medium text-destructive">
+              <span className="mt-2 block font-medium text-destructive-text">
                 {errorMessage(
                   rerun.error,
                   "The research could not be started.",
@@ -112,7 +113,7 @@ function RerunButton({ research }: { research: Research }) {
         onConfirm={() =>
           rerun.start(research.id, (next) => {
             setConfirming(false);
-            navigate(`/research/${next.id}/`);
+            navigate(routes.researchDetail(next.id));
           })
         }
       />
@@ -131,65 +132,67 @@ function QuestionHeader({ research }: { research: Research }) {
       : undefined;
 
   return (
-    <header className="mb-6 space-y-3">
+    <header className="mb-8 space-y-5">
       <BackLink />
-      <h1 className="font-serif text-2xl font-semibold leading-snug tracking-tight text-foreground sm:text-[1.7rem]">
-        {title}
-      </h1>
-      <Card className="print:border-0 print:shadow-none">
-        <CardContent className="space-y-3 p-4 sm:px-5 print:px-0">
-          {/* Until the engine has written a title, the question is the h1. */}
-          {title !== research.question && (
-            <div>
-              <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                {memo ? memoLabels(memo.language).question : "Question"}
-              </p>
-              <p className="mt-0.5 whitespace-pre-line text-sm text-foreground">
-                {research.question}
-              </p>
-            </div>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+          <ResearchStatusBadge status={research.status} />
+          <time
+            dateTime={research.created_at}
+            title={formatDate(research.created_at)}
+          >
+            <span className="print:hidden">
+              {formatRelativeTime(research.created_at)}
+            </span>
+            <span className="hidden print:inline">
+              {formatDate(research.created_at)}
+            </span>
+          </time>
+          {research.parent != null && (
+            <Link
+              to={routes.researchDetail(research.parent)}
+              className="inline-flex min-w-0 items-center gap-1 text-primary-text hover:underline print:hidden"
+            >
+              <CornerDownRight className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">
+                Follow-up to{" "}
+                {parentTitle
+                  ? `“${parentTitle.title || parentTitle.question}”`
+                  : "an earlier research"}
+              </span>
+            </Link>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <ResearchStatusBadge status={research.status} />
-              <time
-                dateTime={research.created_at}
-                title={formatDate(research.created_at)}
-              >
-                <span className="print:hidden">
-                  {formatRelativeTime(research.created_at)}
-                </span>
-                <span className="hidden print:inline">
-                  {formatDate(research.created_at)}
-                </span>
-              </time>
-              {research.parent != null && (
-                <Link
-                  to={`/research/${research.parent}/`}
-                  className="inline-flex items-center gap-1 text-primary-text hover:underline print:hidden"
-                >
-                  <CornerDownRight className="size-3" aria-hidden />
-                  Follow-up to{" "}
-                  {parentTitle
-                    ? `“${parentTitle.title || parentTitle.question}”`
-                    : "an earlier research"}
-                </Link>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {memo && <MemoActions research={research} memo={memo} />}
-              {research.status === "completed" && (
-                <RerunButton research={research} />
-              )}
-              <Button asChild size="sm" className="print:hidden">
-                <Link to="/research/">
-                  <Plus aria-hidden /> New research
-                </Link>
-              </Button>
-            </div>
+        </div>
+        <h1 className="max-w-4xl font-serif text-[1.65rem] font-semibold leading-tight tracking-tight text-balance text-foreground sm:text-[2rem]">
+          {title}
+        </h1>
+        {/* Until the engine has written a title, the question is the h1. */}
+        {title !== research.question && (
+          <div className="max-w-3xl border-l-2 border-primary/60 pl-3.5">
+            <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+              {memo ? memoLabels(memo.language).question : "Question"}
+            </p>
+            <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
+              {research.question}
+            </p>
           </div>
-        </CardContent>
-      </Card>
+        )}
+      </div>
+      {memo && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/70 p-1.5 shadow-xs backdrop-blur print:hidden">
+          <MemoActions research={research} memo={memo} />
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            {research.status === "completed" && (
+              <RerunButton research={research} />
+            )}
+            <Button asChild size="sm">
+              <Link to={routes.research}>
+                <Plus aria-hidden /> New research
+              </Link>
+            </Button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
@@ -208,7 +211,7 @@ function FailedState({ research }: { research: Research }) {
             "The memo could not be produced. Running the same question again usually works."}
         </p>
         {retry.error != null && (
-          <p className="font-medium text-destructive">
+          <p className="font-medium text-destructive-text">
             {errorMessage(retry.error, "The retry could not be started.")}
           </p>
         )}
@@ -218,7 +221,7 @@ function FailedState({ research }: { research: Research }) {
             disabled={retry.isPending}
             onClick={() =>
               retry.start(research.id, (next) =>
-                navigate(`/research/${next.id}/`),
+                navigate(routes.researchDetail(next.id)),
               )
             }
           >
@@ -230,7 +233,7 @@ function FailedState({ research }: { research: Research }) {
             Retry
           </Button>
           <Button asChild variant="outline" size="sm">
-            <Link to={`/research/?${editParams.toString()}`}>
+            <Link to={`${routes.research}?${editParams.toString()}`}>
               <Pencil aria-hidden /> Edit the question
             </Link>
           </Button>
@@ -275,7 +278,7 @@ function CompletedState({ research }: { research: Research }) {
                 languages: research.options.languages,
                 parent: research.id,
               },
-              (next) => navigate(`/research/${next.id}/`),
+              (next) => navigate(routes.researchDetail(next.id)),
             )
           }
         />
@@ -287,10 +290,14 @@ function CompletedState({ research }: { research: Research }) {
 function PageSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading research">
-      <div className="mb-6 space-y-3">
+      <div className="mb-8 space-y-5">
         <Skeleton className="h-7 w-28" />
-        <Skeleton className="h-8 w-3/4" />
-        <Skeleton className="h-28 w-full" />
+        <div className="space-y-3">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-9 w-3/4" />
+          <Skeleton className="h-10 w-2/3" />
+        </div>
+        <Skeleton className="h-12 w-full rounded-xl" />
       </div>
       <MemoSkeleton />
     </div>
@@ -302,6 +309,14 @@ function PageSkeleton() {
  * then the memo, answer first.
  */
 export function ResearchDetailPage() {
+  return (
+    <PageTransition>
+      <ResearchDetail />
+    </PageTransition>
+  );
+}
+
+function ResearchDetail() {
   const { researchId } = useParams();
   const id = parseId(researchId);
   const research = useResearch(id);
@@ -345,7 +360,7 @@ export function ResearchDetailPage() {
           description="This research link is malformed. Open your research from the list instead."
           action={
             <Button asChild>
-              <Link to="/research/">Go to research</Link>
+              <Link to={routes.research}>Go to research</Link>
             </Button>
           }
           className="mt-4"
@@ -378,7 +393,7 @@ export function ResearchDetailPage() {
           description="It may have been deleted, or it belongs to another account."
           action={
             <Button asChild>
-              <Link to="/research/">Go to research</Link>
+              <Link to={routes.research}>Go to research</Link>
             </Button>
           }
           className="mt-4"

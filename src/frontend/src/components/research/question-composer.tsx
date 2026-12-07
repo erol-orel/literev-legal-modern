@@ -1,4 +1,5 @@
 import {
+  ArrowUp,
   ChevronDown,
   CornerDownLeft,
   Lightbulb,
@@ -16,7 +17,6 @@ import { ResearchFilters } from "@/components/research/research-filters";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -187,176 +187,185 @@ export function QuestionComposer({
   const tooLong = length > QUESTION_MAX_LENGTH;
 
   return (
-    <Card>
-      <CardContent className="p-5 sm:p-6">
-        <form onSubmit={onFormSubmit} noValidate className="space-y-4">
-          <div className="space-y-2">
+    <form onSubmit={onFormSubmit} noValidate className="space-y-5">
+      <div className="space-y-2">
+        {/* One box: the question, then a toolbar with the filters and the
+            submit button. It lights up while the question has the focus. */}
+        <div
+          className={cn(
+            "rounded-2xl border bg-card shadow-soft transition-[border-color,box-shadow] duration-200",
+            "has-[textarea:focus-visible]:border-ring/70 has-[textarea:focus-visible]:shadow-elevated has-[textarea:focus-visible]:ring-4 has-[textarea:focus-visible]:ring-primary/15",
+            (questionError || tooLong) &&
+              "border-destructive/60 has-[textarea:focus-visible]:border-destructive has-[textarea:focus-visible]:ring-destructive/15",
+          )}
+        >
+          <div className="flex items-baseline justify-between gap-3 px-4 pt-4 sm:px-5">
             <Label
               htmlFor={`${ids}-question`}
-              className="text-base font-semibold"
+              className="text-sm font-semibold text-foreground"
             >
               Your legal question
             </Label>
-            <Textarea
-              id={`${ids}-question`}
-              ref={textareaRef}
-              rows={5}
-              value={question}
-              onChange={(event) => changeQuestion(event.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder="Décrivez la situation et la question juridique, p. ex. « Le locataire peut-il obtenir une baisse de loyer pour des travaux dans l'immeuble ? »"
-              aria-invalid={questionError ? true : undefined}
-              aria-describedby={[hintId, counterId, questionError && errorId]
-                .filter(Boolean)
-                .join(" ")}
-              className="min-h-34 resize-y text-base leading-relaxed"
-              autoFocus
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <p id={hintId}>
-                French, German or Italian. The memo is written in the language
-                of your question.
-              </p>
-              {/* Counted like the server counts (spaces collapsed). */}
-              <p
-                id={counterId}
-                className={cn(
-                  "tabular-nums",
-                  tooLong && "font-medium text-destructive",
-                )}
-              >
-                {length.toLocaleString("en-US")} /{" "}
-                {QUESTION_MAX_LENGTH.toLocaleString("en-US")} characters
-              </p>
-            </div>
-            {questionError && (
-              <p
-                id={errorId}
-                role="alert"
-                className="text-sm font-medium text-destructive"
-              >
-                {questionError}
-              </p>
-            )}
-          </div>
-
-          {error != null && (
-            <Alert variant="destructive">
-              <AlertTitle>The research could not be started</AlertTitle>
-              <AlertDescription>{errorMessage(error)}</AlertDescription>
-            </Alert>
-          )}
-
-          <div className="space-y-2">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Lightbulb className="size-3.5" aria-hidden /> Try an example
+            {/* Counted like the server counts (spaces collapsed). */}
+            <p
+              id={counterId}
+              className={cn(
+                "text-xs tabular-nums text-muted-foreground",
+                tooLong && "font-medium text-destructive-text",
+              )}
+            >
+              {length.toLocaleString("en-US")} /{" "}
+              {QUESTION_MAX_LENGTH.toLocaleString("en-US")} characters
             </p>
-            <ul className="grid gap-2 md:grid-cols-2">
-              {EXAMPLES.map((example) => (
-                <li key={example.question}>
-                  <button
-                    type="button"
-                    onClick={() => pickExample(example.question)}
-                    lang={example.language}
-                    className="flex h-full w-full items-start gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-left text-sm text-foreground/90 transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-foreground"
-                  >
-                    <Badge
-                      variant="outline"
-                      className="mt-0.5 shrink-0 uppercase"
-                    >
-                      {example.language}
-                    </Badge>
-                    <span>{example.question}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
           </div>
+          <Textarea
+            id={`${ids}-question`}
+            ref={textareaRef}
+            rows={5}
+            value={question}
+            onChange={(event) => changeQuestion(event.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder="Décrivez la situation et la question juridique, p. ex. « Le locataire peut-il obtenir une baisse de loyer pour des travaux dans l'immeuble ? »"
+            aria-invalid={questionError ? true : undefined}
+            aria-describedby={[hintId, counterId, questionError && errorId]
+              .filter(Boolean)
+              .join(" ")}
+            className="field-sizing-content max-h-[60vh] min-h-36 resize-y rounded-none border-0 bg-transparent px-4 py-3 text-base leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:ring-offset-0 sm:px-5 sm:text-[1.05rem]"
+            autoFocus
+          />
 
-          <div className="rounded-lg border">
+          <div className="flex flex-wrap items-center gap-2 border-t px-2.5 py-2.5 sm:px-3">
             <button
               type="button"
               aria-expanded={filtersOpen}
               aria-controls={`${ids}-filters`}
               onClick={() => setFiltersOpen((open) => !open)}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm"
+              className={cn(
+                "flex min-w-0 max-w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+                filtersOpen && "bg-accent",
+              )}
             >
               <SlidersHorizontal
                 className="size-4 shrink-0 text-muted-foreground"
                 aria-hidden
               />
               <span className="font-medium text-foreground">Filters</span>
-              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+              <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:inline">
                 {filtersSummary}
               </span>
               <ChevronDown
                 className={cn(
-                  "size-4 shrink-0 text-muted-foreground transition-transform",
+                  "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
                   filtersOpen && "rotate-180",
                 )}
                 aria-hidden
               />
             </button>
-            <div
-              id={`${ids}-filters`}
-              hidden={!filtersOpen}
-              className="border-t px-3 py-3"
-            >
-              <ResearchFilters
-                sources={sources}
-                selectedSources={selectedSources}
-                onSourcesChange={(next) => {
-                  setSelectedSources(next);
-                  if (filterError)
-                    setFilterError(filterProblem(selectedLanguages, next));
-                }}
-                selectedLanguages={selectedLanguages}
-                onLanguagesChange={(next) => {
-                  setSelectedLanguages(next);
-                  if (filterError)
-                    setFilterError(filterProblem(next, selectedSources));
-                }}
-              />
-            </div>
-            {filterError && (
-              <p
-                role="alert"
-                className="border-t px-3 py-2 text-sm font-medium text-destructive"
-              >
-                {filterError}
+
+            <div className="ml-auto flex items-center gap-3">
+              <p className="hidden items-center gap-1 text-xs text-muted-foreground md:flex">
+                <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-[0.68rem] font-medium">
+                  Ctrl
+                </kbd>
+                /
+                <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-[0.68rem] font-medium">
+                  ⌘
+                </kbd>
+                +
+                <kbd className="inline-flex items-center rounded border bg-muted px-1.5 py-0.5 font-sans text-[0.68rem] font-medium">
+                  Enter
+                  <CornerDownLeft className="ml-0.5 size-3" aria-hidden />
+                </kbd>
               </p>
-            )}
+              <Button type="submit" disabled={submitting} className="h-10 px-5">
+                {submitting ? (
+                  <Spinner className="size-4 text-primary-foreground" />
+                ) : (
+                  <ArrowUp className="size-4" aria-hidden />
+                )}
+                {submitting ? "Starting…" : "Start research"}
+              </Button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="hidden items-center gap-1 text-xs text-muted-foreground sm:flex">
-              <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[0.7rem]">
-                Ctrl
-              </kbd>
-              /
-              <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[0.7rem]">
-                ⌘
-              </kbd>
-              +
-              <kbd className="inline-flex items-center rounded border bg-muted px-1.5 py-0.5 font-mono text-[0.7rem]">
-                Enter <CornerDownLeft className="ml-0.5 size-3" aria-hidden />
-              </kbd>
-              to start
-            </p>
-            <Button
-              type="submit"
-              size="lg"
-              disabled={submitting}
-              className="ml-auto"
-            >
-              {submitting && (
-                <Spinner className="size-4 text-primary-foreground" />
-              )}
-              {submitting ? "Starting…" : "Start research"}
-            </Button>
+          <div
+            id={`${ids}-filters`}
+            hidden={!filtersOpen}
+            className="border-t px-4 py-4 sm:px-5"
+          >
+            <ResearchFilters
+              sources={sources}
+              selectedSources={selectedSources}
+              onSourcesChange={(next) => {
+                setSelectedSources(next);
+                if (filterError)
+                  setFilterError(filterProblem(selectedLanguages, next));
+              }}
+              selectedLanguages={selectedLanguages}
+              onLanguagesChange={(next) => {
+                setSelectedLanguages(next);
+                if (filterError)
+                  setFilterError(filterProblem(next, selectedSources));
+              }}
+            />
           </div>
-        </form>
-      </CardContent>
-    </Card>
+          {filterError && (
+            <p
+              role="alert"
+              className="border-t px-4 py-2.5 text-sm font-medium text-destructive-text sm:px-5"
+            >
+              {filterError}
+            </p>
+          )}
+        </div>
+
+        <p id={hintId} className="px-1 text-xs text-muted-foreground">
+          French, German, Italian or English. The memo is written in the
+          language of your question.
+        </p>
+        {questionError && (
+          <p
+            id={errorId}
+            role="alert"
+            className="px-1 text-sm font-medium text-destructive-text"
+          >
+            {questionError}
+          </p>
+        )}
+      </div>
+
+      {error != null && (
+        <Alert variant="destructive">
+          <AlertTitle>The research could not be started</AlertTitle>
+          <AlertDescription>{errorMessage(error)}</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="space-y-2.5">
+        <p className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+          <Lightbulb className="size-3.5" aria-hidden /> Try an example
+        </p>
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {EXAMPLES.map((example) => (
+            <li key={example.question}>
+              <button
+                type="button"
+                onClick={() => pickExample(example.question)}
+                lang={example.language}
+                className="group flex h-full w-full items-start gap-2.5 rounded-xl border bg-card/60 px-3 py-2.5 text-left text-sm text-foreground/85 transition-[border-color,background-color,color,box-shadow,translate] duration-200 hover:-translate-y-px hover:border-primary/50 hover:bg-card hover:text-foreground hover:shadow-soft focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0"
+              >
+                <Badge
+                  variant="outline"
+                  className="mt-0.5 shrink-0 uppercase group-hover:border-primary/50 group-hover:text-primary-text"
+                >
+                  {example.language}
+                </Badge>
+                <span className="text-pretty">{example.question}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </form>
   );
 }

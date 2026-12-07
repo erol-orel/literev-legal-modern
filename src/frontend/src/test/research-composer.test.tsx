@@ -277,7 +277,7 @@ describe("QuestionComposer", () => {
 
     fireEvent.change(textbox, { target: { value: "x".repeat(2001) } });
     expect(screen.getByText("2,001 / 2,000 characters")).toHaveClass(
-      "text-destructive",
+      "text-destructive-text",
     );
     await user.click(screen.getByRole("button", { name: "Start research" }));
     expect(screen.getByRole("alert")).toHaveTextContent(

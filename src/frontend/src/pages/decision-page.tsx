@@ -52,6 +52,7 @@ import {
   type Decision,
 } from "@/api/research";
 import { CitedByPanel } from "@/components/decision/cited-by-panel";
+import { PageTransition } from "@/components/layout/page-transition";
 import { DecisionTextBody } from "@/components/decision/decision-text-body";
 import { SectionNav } from "@/components/decision/section-nav";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -75,6 +76,7 @@ import {
 } from "@/lib/research-labels";
 import { textMarkers } from "@/lib/decision-text";
 import { QUESTION_MAX_LENGTH } from "@/lib/question";
+import { routes } from "@/lib/routes";
 import { decisionReference } from "@/lib/research-memo";
 import { scrollToElement } from "@/lib/scroll";
 import { bestQuoteQuery, findMatches, foldText } from "@/lib/text-search";
@@ -118,7 +120,7 @@ function researchFromDecision(decision: Decision): string {
       ? decision.title.slice(0, PREFILL_TITLE_CHARS)
       : "";
   const question = `${[reference, title].filter(Boolean).join(" — ")}\n\n`;
-  return `/research/?${new URLSearchParams({
+  return `${routes.research}?${new URLSearchParams({
     q: question.slice(0, QUESTION_MAX_LENGTH),
   }).toString()}`;
 }
@@ -143,7 +145,7 @@ function BackButton() {
       <Button
         variant="ghost"
         size="sm"
-        className="-ml-2 h-7 print:hidden"
+        className="-ml-2.5 h-7 text-muted-foreground hover:text-foreground print:hidden"
         onClick={() => navigate(-1)}
       >
         <ArrowLeft className="size-4" aria-hidden /> Back
@@ -155,9 +157,9 @@ function BackButton() {
       asChild
       variant="ghost"
       size="sm"
-      className="-ml-2 h-7 print:hidden"
+      className="-ml-2.5 h-7 text-muted-foreground hover:text-foreground print:hidden"
     >
-      <Link to="/research/">
+      <Link to={routes.research}>
         <ArrowLeft className="size-4" aria-hidden /> Research
       </Link>
     </Button>
@@ -184,7 +186,12 @@ function CopyCitationButton({ decision }: { decision: Decision }) {
     }
   };
   return (
-    <Button variant="outline" size="sm" onClick={copy}>
+    <Button
+      variant="ghost"
+      size="sm"
+      className="text-muted-foreground hover:text-foreground"
+      onClick={copy}
+    >
       {copied ? (
         <Check className="text-success" aria-hidden />
       ) : (
@@ -206,34 +213,38 @@ function DecisionHeader({
   const levelName =
     COURT_LEVEL_NAMES[decision.level as keyof typeof COURT_LEVEL_NAMES];
   const heading = decision.citation || decision.title || decision.record_key;
+  const meta = [decision.court, formatMemoDate(decision.decision_date, labels)]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <header className="mb-4 space-y-3">
+    <header className="mb-6 space-y-5">
       <BackButton />
-      <div className="flex flex-wrap items-center gap-2">
-        {levelName && <Badge variant="default">{levelName}</Badge>}
-        {decision.canton && decision.canton !== "CH" && (
-          <Badge variant="outline" className="font-mono">
-            {decision.canton}
-          </Badge>
-        )}
-        {decision.language && (
-          <Badge variant="secondary" title={LANGUAGE_NAMES[decision.language]}>
-            {decision.language.toUpperCase()}
-          </Badge>
-        )}
-      </div>
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {levelName && <Badge variant="default">{levelName}</Badge>}
+          {decision.canton && decision.canton !== "CH" && (
+            <Badge variant="outline" className="font-mono">
+              {decision.canton}
+            </Badge>
+          )}
+          {decision.language && (
+            <Badge
+              variant="secondary"
+              title={LANGUAGE_NAMES[decision.language]}
+            >
+              {decision.language.toUpperCase()}
+            </Badge>
+          )}
+          {meta && (
+            <span className="text-sm text-muted-foreground">{meta}</span>
+          )}
+        </div>
+        <h1 className="font-serif text-[1.65rem] font-semibold leading-tight tracking-tight text-balance text-foreground sm:text-[2rem]">
           {heading}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          {[decision.court, formatMemoDate(decision.decision_date, labels)]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
         {decision.title && decision.title !== heading && (
           <p
-            className="text-sm text-foreground/90"
+            className="max-w-3xl text-pretty text-foreground/85"
             lang={decision.language || undefined}
           >
             {decision.title}
@@ -243,15 +254,29 @@ function DecisionHeader({
       </div>
       <SubsequentHistory rulings={rulings} />
       <ProvenanceNotes decision={decision} />
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
+      <div
+        className="flex flex-wrap items-center gap-0.5 rounded-xl border bg-card/70 p-1.5 shadow-xs backdrop-blur print:hidden"
+        role="toolbar"
+        aria-label="Decision actions"
+      >
         <CopyCitationButton decision={decision} />
-        <Button asChild variant="outline" size="sm">
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground hover:text-foreground"
+        >
           <Link to={researchFromDecision(decision)}>
             <MessageSquarePlus aria-hidden /> {STRINGS.research}
           </Link>
         </Button>
         {decision.url && (
-          <Button asChild variant="outline" size="sm">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground hover:text-foreground"
+          >
             <a href={decision.url} target="_blank" rel="noopener noreferrer">
               <ExternalLink aria-hidden /> Original
               <span className="sr-only"> (opens in a new tab)</span>
@@ -446,7 +471,7 @@ function DecisionText({
 
   return (
     <>
-      <div className="sticky top-16 z-20 -mx-4 mb-4 border-b bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 print:hidden">
+      <div className="sticky top-[4.25rem] z-20 mb-4 rounded-xl border bg-background/85 p-2 shadow-soft backdrop-blur-xl backdrop-saturate-150 sm:p-2.5 print:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={inputId} className="sr-only">
             Find in text
@@ -482,9 +507,9 @@ function DecisionText({
           <span
             id={statusId}
             className={cn(
-              "min-w-26 text-xs tabular-nums",
+              "text-xs tabular-nums empty:hidden sm:min-w-26",
               searching && matches.length === 0
-                ? "text-destructive"
+                ? "text-destructive-text"
                 : "text-muted-foreground",
             )}
             aria-live="polite"
@@ -495,7 +520,7 @@ function DecisionText({
             <Button
               variant="outline"
               size="icon"
-              className="size-8"
+              className="size-9"
               onClick={() => step(-1)}
               disabled={matches.length === 0}
               aria-label="Previous match"
@@ -505,7 +530,7 @@ function DecisionText({
             <Button
               variant="outline"
               size="icon"
-              className="size-8"
+              className="size-9"
               onClick={() => step(1)}
               disabled={matches.length === 0}
               aria-label="Next match"
@@ -515,7 +540,7 @@ function DecisionText({
           </div>
         </div>
         {decision.sections && (
-          <div className="mt-2">
+          <div className="mt-2 px-1">
             <SectionNav
               sections={decision.sections}
               language={decision.language}
@@ -529,8 +554,8 @@ function DecisionText({
         )}
       </div>
 
-      <Card>
-        <CardContent className="p-5 sm:p-8">
+      <Card className="print:border-0 print:shadow-none">
+        <CardContent className="p-5 sm:px-10 sm:py-9 print:p-0">
           <article
             ref={articleRef}
             lang={decision.language || undefined}
@@ -554,6 +579,16 @@ function DecisionText({
 
 /** `/decision/:source/*` — the full text of any case-law decision. */
 export function DecisionPage() {
+  return (
+    <PageTransition>
+      <div className="mx-auto max-w-4xl">
+        <DecisionView />
+      </div>
+    </PageTransition>
+  );
+}
+
+function DecisionView() {
   const location = useLocation();
   // Read from the raw path and decode each segment exactly once: the router's
   // own splat decoding would turn a literal "%2F" in a record key into "/".
