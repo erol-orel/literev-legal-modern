@@ -8,7 +8,7 @@
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** Django puts the CSRF token in a meta tag on the server-rendered shell. */
-function getCsrfToken(): string {
+export function getCsrfToken(): string {
   const meta = document.querySelector('meta[name="csrf-token"]');
   return meta?.getAttribute("content") ?? "";
 }
