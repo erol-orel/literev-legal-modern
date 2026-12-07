@@ -17,18 +17,6 @@ export function isProcessing(status: RagStatus | undefined | null): boolean {
   return Boolean(status && status !== "completed" && status !== "failed");
 }
 
-/**
- * The id of the question already running on the project, when creating a
- * question failed with 409 (one question at a time per project); else null.
- */
-export function runningRagId(error: unknown): number | null {
-  if (!(error instanceof ApiError) || error.status !== 409) return null;
-  const data = error.data;
-  if (typeof data !== "object" || data === null) return null;
-  const id = (data as { rag_id?: unknown }).rag_id;
-  return typeof id === "number" && Number.isInteger(id) ? id : null;
-}
-
 export interface RagReference {
   id: number;
   procedure_type: string;
@@ -133,6 +121,16 @@ export function fetchRagContext(
     ? `${projectId}/context/${ragId}/`
     : `${projectId}/context/`;
   return api.get(`${apiUrls.ragContextBase}${suffix}`);
+}
+
+/**
+ * The run blocking a new question, from the API's HTTP 409 answer (one
+ * question at a time per project), or `null` for any other error.
+ */
+export function activeRagId(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const data = error.data as { active_rag_id?: unknown } | null;
+  return typeof data?.active_rag_id === "number" ? data.active_rag_id : null;
 }
 
 export function createRagEntry(

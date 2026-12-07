@@ -128,7 +128,7 @@ src/
         rag_classes.py     RAG wrapper classes (OpenAIChatGen, any chat model) and the Hactar (Ollama) client
         openai_chat.py     Model-dependent options of every OpenAI chat request (tokens, temperature, effort)
         rag_workspace.py   RAG workspace context shaping
-        rag_runs.py        RAG runs: document checks, one run per project, task id, revoke on delete
+        rag_runs.py        RAG runs: document checks, reuse, one run per project, task id, revoke on delete
         chroma_utils.py    ChromaDB section collections and embedding engines
         es_section_retrieval.py Section-chunk retrieval from ES (dense kNN, behind HYBRID_RETRIEVAL_ENABLED)
         reranking.py       Cross-encoder reranking of the BM25 candidates
@@ -205,6 +205,7 @@ docs/
   reranking.md             Cross-encoder reranking
   rag-evaluation.md        Offline RAG quality harness
   federal-court-integration.md  Federal court import (DE/FR/IT)
+  geneva-corpus.md         Geneva chambers: rebuild from the court export, recovery
   adverse-authority.md     Citation graph and "still good law?" signals
   frontend-question-first.md  Answer-first research UI
   performance.md           Response cache and other speed/cost levers
@@ -341,9 +342,10 @@ All models live in
   (delete a RAG run), and `/api/project/rag/<project_id>/<rag_id>/report.docx/`
   (Word memo export), plus `/api/project-rags-by-project/<project_id>/`
   (create/status) and `/api/project/project-documents-rag/?project_rag=<id>` for
-  answer lists. A run reads only documents of its project (else 400), a project
-  runs one question at a time (409 with the running `rag_id`), and deleting a
-  run revokes its Celery task (`project-rag-<id>`); see
+  answer lists. A run reads only documents of its project (else 400), an
+  identical completed run is reused (200), a project runs one question at a time
+  (409 with `active_rag_id`), and deleting a run revokes its Celery task
+  (`project-rag-<id>`); see
   [libs/rag_runs.py](src/backend/literev/libs/rag_runs.py)
 - Research assistant endpoints live under `/api/project/research/` (paginated
   list with `?q=` / create, `<id>/` detail/delete, `<id>/rerun/`,
@@ -471,6 +473,8 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_HACTAR_MAX_CONTEXT` / `RESEARCH_LLM_MAX_CONTEXT`                    | Context in tokens the writing brief fits, Hactar / OpenAI (defaults 131072 / 128000)        |
 | `RESEARCH_LLM_TIMEOUT_S` / `RESEARCH_LLM_DEADLINE_S`                          | Wait for one output, plus prompt reading / budget of one call incl. retries (240 / 420)     |
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on visible output tokens per call, plus reasoning headroom (default 16384)              |
+| `CELERY_WORKER_CONCURRENCY` / `CELERY_WORKER_PREFETCH_MULTIPLIER`             | Celery slots per worker / tasks reserved per slot (defaults 4 / 1)                          |
+| `RAG_MAX_WORKERS` / `RAG_ACTIVE_RUN_MAX_AGE_S`                                | Parallel documents per RAG run / age a run stops blocking (6 / 21600)                       |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 4)                     |
 | `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                            |
 | `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                    |
@@ -484,7 +488,6 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)                 |
 | `CLUSTERING_MIN_DOCUMENTS`                                                    | Minimum corpus size before clustering runs (default 20)                                     |
 | `NUMBER_THREADS_ALLOWED`                                                      | Parallelism for NLP/clustering                                                              |
-| `RAG_MAX_WORKERS`                                                             | Parallel LLM calls inside one project RAG run (default 10)                                  |
 | `NUMBER_TRIALS` / `NUMBER_OPTUNA_JOBS`                                        | Hyperparameter optimization                                                                 |
 | `NUMBA_CACHE_DIR`                                                             | Writable Numba/PacMAP cache dir                                                             |
 | `SENTRY_DSN`                                                                  | Sentry error tracking (prod only)                                                           |
@@ -527,8 +530,8 @@ makim django.fedlex-status      # list statute versions that expired or expire s
 makim django.purge-research    # delete research and access logs past retention (cron-safe)
 makim echr.import               # import ECtHR judgments and decisions (HUDOC)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
+makim django.import-geneva-export --export F  # rebuild the Geneva chambers from the court export
 makim elasticsearch.index-json  # index documents
-makim elasticsearch.split-geneva-export  # split the Geneva export into the three chamber files
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search
 ```
@@ -754,6 +757,7 @@ Start at [docs/index.md](docs/index.md).
 | [docs/reranking.md](docs/reranking.md)                                 | Cross-encoder reranking: providers and enabling it                    | Reranking logic or settings                                      |
 | [docs/rag-evaluation.md](docs/rag-evaluation.md)                       | Offline RAG quality harness and metrics                               | RAG prompts, scoring, evaluation scripts                         |
 | [docs/federal-court-integration.md](docs/federal-court-integration.md) | Federal court sources, ES schema, multilingual steps                  | Sources, importer, language handling                             |
+| [docs/geneva-corpus.md](docs/geneva-corpus.md)                         | Geneva chambers: origin, rebuild from the export, image recovery      | Geneva import, chamber series                                    |
 | [docs/adverse-authority.md](docs/adverse-authority.md)                 | Citation graph and "still good law?" signals                          | Citation extraction or treatment                                 |
 | [docs/frontend-question-first.md](docs/frontend-question-first.md)     | Answer-first research UI: information architecture and what's shipped | RAG result UI and research flow                                  |
 | [docs/performance.md](docs/performance.md)                             | Response cache and other speed/cost levers                            | Caching, performance flags                                       |

@@ -25,6 +25,7 @@ from literev.libs.rag_runs import (
     documents_belong_to,
     fail_stale_rag_runs,
     parse_document_ids,
+    reusable_rag_run,
     start_rag_run,
 )
 from literev.libs.utils import get_shared_projects_ids
@@ -66,11 +67,13 @@ class ProjectRAGbyProjectIdAPIView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request: Request, project_id: int) -> Response:
-        """Start a RAG run on documents of the project.
+        """Start a RAG run on documents of the project, or reuse one.
 
         Answers 400 unless the body has a question and a non-empty list of
-        documents that all belong to the project, and 409 (with the id of
-        the run in progress) while another run of the project is running.
+        documents that all belong to the project; 200 with a completed run
+        that asked the same question of the same documents; 409 (with the
+        id of the run in progress) while another run of the project is
+        running; 201 with the new run otherwise.
         """
         query = request.data.get("query", "")
         document_ids = parse_document_ids(request.data.get("documents_ids"))
@@ -101,6 +104,12 @@ class ProjectRAGbyProjectIdAPIView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        reused = reusable_rag_run(project, query, document_ids)
+        if reused is not None:
+            return Response(
+                ProjectRAGSerializer(reused).data, status=status.HTTP_200_OK
+            )
+
         try:
             project_rag = start_rag_run(project, query, document_ids)
         except RagRunConflict as conflict:
@@ -110,7 +119,8 @@ class ProjectRAGbyProjectIdAPIView(APIView):
                         "A question is already running on this project. "
                         "Wait for it to finish or delete it."
                     ),
-                    "rag_id": conflict.run.id,
+                    "active_rag_id": conflict.run.id,
+                    "status": conflict.run.status,
                 },
                 status=status.HTTP_409_CONFLICT,
             )

@@ -89,7 +89,6 @@ DJANGO_SETTINGS_MODULE=config.settings.dev
 | `HACTAR_API_KEY`    | Hactar authentication key                          |
 | `HACTAR_BASE_URL`   | Hactar service base URL                            |
 | `LITEREV_CACHE_DIR` | cache directory for retrieval/generation artifacts |
-| `RAG_MAX_WORKERS` | parallel LLM calls inside one project RAG run (default 10); a worker runs up to `CELERY_WORKER_CONCURRENCY` runs, so up to their product at once |
 
 ### OpenAI Chat Models
 
@@ -254,6 +253,19 @@ LangSmith.
 | `NUMBER_TRIALS`          | Optuna trials for clustering optimization                                                            |
 | `NUMBER_OPTUNA_JOBS`     | parallel Optuna workers                                                                              |
 | `NUMBA_CACHE_DIR`        | writable cache directory for Numba/PacMAP compiled functions; defaults to `/tmp/literev/numba-cache` |
+
+### Celery and RAG Concurrency
+
+| Variable                                                                             | Default | Description                                                                 |
+| ------------------------------------------------------------------------------------ | ------- | --------------------------------------------------------------------------- |
+| `CELERY_WORKER_CONCURRENCY`                                                          | `4`     | Celery slots per worker                                                     |
+| `CELERY_WORKER_PREFETCH_MULTIPLIER`                                                  | `1`     | tasks each slot reserves; keep 1 for long jobs                              |
+| `RAG_MAX_WORKERS`                                                                    | `6`     | documents answered (and scored) in parallel inside one project RAG run      |
+| `RAG_ACTIVE_RUN_MAX_AGE_S`                                                           | `21600` | a RAG run in progress longer than this no longer blocks a new run (HTTP 409) |
+| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` | `1`     | native thread pools of the Celery worker (compose file and `config/celery.py`) |
+| `TOKENIZERS_PARALLELISM`                                                             | `false` | Hugging Face tokenizers thread pool in the Celery worker                    |
+
+See [celery.md](celery.md#bounding-concurrency).
 
 ## Tooling Configuration
 

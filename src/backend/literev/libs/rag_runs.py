@@ -1,9 +1,11 @@
 """Starting, listing and stopping the RAG runs of a project.
 
 A RAG run (``ProjectRAG``) asks one question to documents of one project.
-This module keeps three rules in one place:
+This module keeps these rules in one place:
 
 - a run only reads documents of its own project;
+- a completed run that asked the same question (case, spacing and trailing
+  punctuation aside) of the same documents is reused, not run again;
 - a project has at most one run in progress at a time;
 - a deleted run stops: its queued Celery task is revoked and a task that
   is already running stops at its next database write (``rag_pdf`` saves
@@ -13,10 +15,12 @@ This module keeps three rules in one place:
 from __future__ import annotations
 
 import logging
+import re
 
 from collections.abc import Iterable
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
@@ -33,11 +37,9 @@ from literev.models import (
 logger = logging.getLogger(__name__)
 
 FINISHED_RAG_STATUSES = ("completed", "failed")
-# A run still in progress this long after it was created is taken to have
-# lost its worker (container restart, killed task): it is marked failed so
-# the project can ask again.
-RAG_RUN_STALE_AFTER = timedelta(hours=6)
 _TASK_ID_PREFIX = "project-rag-"
+_SPACES = re.compile(r"\s+")
+_TRAILING_PUNCTUATION = re.compile(r"[\s?!.…;:]+$")
 
 
 class RagRunConflict(Exception):
@@ -152,8 +154,64 @@ def documents_belong_to(project: Project, document_ids: Iterable[int]) -> bool:
     return found == len(ids)
 
 
+def normalize_rag_query(text: str) -> str:
+    """Return the comparison key of a RAG question.
+
+    Case, runs of whitespace (non-breaking spaces included) and trailing
+    punctuation do not change the question: « Dans quel cas ? » and
+    « dans quel cas » are the same.
+
+    Parameters
+    ----------
+    text : str
+        The question as typed.
+
+    Returns
+    -------
+    str
+        Lower-cased, whitespace-collapsed text without trailing punctuation.
+    """
+    collapsed = _SPACES.sub(" ", text).strip().lower()
+    return _TRAILING_PUNCTUATION.sub("", collapsed)
+
+
+def reusable_rag_run(
+    project: Project, query: str, document_ids: Iterable[int]
+) -> ProjectRAG | None:
+    """Return a completed run that asked the same question of the same documents.
+
+    Parameters
+    ----------
+    project : Project
+        The project to look in.
+    query : str
+        The new question.
+    document_ids : Iterable[int]
+        The documents of the new run.
+
+    Returns
+    -------
+    ProjectRAG | None
+        The newest matching completed run, or ``None``.
+    """
+    wanted_query = normalize_rag_query(query)
+    wanted_ids = set(document_ids)
+    candidates = ProjectRAG.objects.filter(
+        project=project, status="completed"
+    ).order_by("-created_at", "-id")
+    for run in candidates:
+        if normalize_rag_query(run.query) != wanted_query:
+            continue
+        answered = set(run.documents.values_list("document_id", flat=True))
+        if answered == wanted_ids:
+            return run
+    return None
+
+
 def fail_stale_rag_runs(project: Project) -> int:
     """Mark failed the project's runs in progress for too long.
+
+    The limit is ``RAG_ACTIVE_RUN_MAX_AGE_S`` (default six hours).
 
     Parameters
     ----------
@@ -165,7 +223,11 @@ def fail_stale_rag_runs(project: Project) -> int:
     int
         The number of runs marked failed.
     """
-    cutoff = timezone.now() - RAG_RUN_STALE_AFTER
+    # A run still in progress this long after it was created is taken to
+    # have lost its worker (container restart, killed task).
+    cutoff = timezone.now() - timedelta(
+        seconds=settings.RAG_ACTIVE_RUN_MAX_AGE_S
+    )
     stale = (
         ProjectRAG.objects.filter(project=project, created_at__lt=cutoff)
         .exclude(status__in=FINISHED_RAG_STATUSES)

@@ -1,7 +1,8 @@
 """Starting, reading and deleting project RAG runs through the API.
 
-A run reads only documents of its own project, a project runs one question
-at a time, the RAG read endpoints only show runs the user may read, and a
+A run reads only documents of its own project, a completed run of the same
+question over the same documents is reused, a project runs one question at
+a time, the RAG read endpoints only show runs the user may read, and a
 deleted run stops (its task is revoked and never re-creates the row).
 """
 
@@ -112,9 +113,47 @@ class RagRunApiTests(APITestCase):
             response = self._ask([self.documents[0].id], query="Q2")
 
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
-        self.assertEqual(response.json()["rag_id"], running.id)
+        self.assertEqual(response.json()["active_rag_id"], running.id)
         self.assertEqual(ProjectRAG.objects.count(), 1)
         apply_async.assert_not_called()
+
+    def test_a_completed_run_of_the_same_question_is_reused(self) -> None:
+        done = ProjectRAG.objects.create(
+            project=self.project, query="résiliation", status="completed"
+        )
+        for document in self.documents:
+            ProjectDocumentRAG.objects.create(
+                project_rag=done, document=document, answer="Réponse"
+            )
+        with mock.patch(APPLY_ASYNC) as apply_async:
+            response = self._ask(
+                [doc.id for doc in reversed(self.documents)],
+                query="  Résiliation\u00a0? ",
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["id"], done.id)
+        self.assertEqual(ProjectRAG.objects.count(), 1)
+        apply_async.assert_not_called()
+
+    def test_another_question_or_document_set_starts_a_run(self) -> None:
+        done = ProjectRAG.objects.create(
+            project=self.project, query="résiliation", status="completed"
+        )
+        ProjectDocumentRAG.objects.create(
+            project_rag=done, document=self.documents[0], answer="Réponse"
+        )
+        with mock.patch(APPLY_ASYNC):
+            other_set = self._ask(
+                [doc.id for doc in self.documents], query="Résiliation ?"
+            )
+            other_question = self._ask(
+                [self.documents[0].id], query="Résiliation anticipée ?"
+            )
+
+        self.assertEqual(other_set.status_code, status.HTTP_201_CREATED)
+        # The first new run is still in progress: one question at a time.
+        self.assertEqual(other_question.status_code, status.HTTP_409_CONFLICT)
 
     def test_finished_runs_do_not_block_a_new_question(self) -> None:
         for state in ("completed", "failed"):

@@ -67,17 +67,20 @@ The document content pages now consume `/api/project/documents/<id>/` and
 `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
 document text.
 
-RAG runs follow three rules, kept in `libs/rag_runs.py`:
+RAG runs follow these rules, kept in `libs/rag_runs.py`:
 
 - `POST /api/project-rags-by-project/<project_id>/` takes `query` and
   `documents_ids`. It answers 400 unless the question is non-empty and every id
   is a document of that project (duplicates are dropped), so a run never reads
   another project's documents.
+- A completed run that asked the same question (case, spacing and trailing
+  punctuation ignored) of the same documents is returned with 200 instead of
+  running again.
 - A project runs one question at a time: while a run is neither `completed` nor
-  `failed`, a new question answers 409 with `{"error", "rag_id"}` and the page
-  opens the running one. A run still in progress 6 hours after it was created
-  (`RAG_RUN_STALE_AFTER`) is taken to have lost its worker and is marked
-  `failed` on the next status read or question.
+  `failed`, a new question answers 409 with `active_rag_id` and the page opens
+  that run. A run still in progress `RAG_ACTIVE_RUN_MAX_AGE_S` (6 hours) after
+  it was created is taken to have lost its worker and is marked `failed` on the
+  next status read or question.
 - The run's Celery task is queued under the id `project-rag-<id>` once the row
   is committed. Deleting a run (`DELETE /api/project/rag/<project_id>/<rag_id>/`)
   revokes that task, so a queued run never starts; a running one stops at its
@@ -328,14 +331,14 @@ document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
 task before deleting the new index. See
 [elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
 
-### Geneva chambers export
-
-`split_geneva_export <export> <out_dir>` (`makim
-elasticsearch.split-geneva-export`) splits the Geneva court export
-(`decis_internet.json`, JSON Lines) into one file per chamber source by its
-`coll_nom` series (`GENEVA_CHAMBER_SERIES`), plus `unmapped.json`, and prints
-the count of each series; `--force` overwrites existing files. See
-[elasticsearch.md](elasticsearch.md#rebuilding-the-geneva-chambers).
+`import_geneva_export <export> [--chamber a,b] [--min-ratio 0.95]
+[--migrate-concrete-index] [--dry-run]` (`makim django.import-geneva-export`)
+rebuilds the Geneva chamber sources from the court's JSON-lines export: it
+routes each record to its chamber by collection, bulk-loads new versions with
+the case-law mapping and swaps the aliases only when every chamber loaded
+completely and kept at least `--min-ratio` of its decisions. See
+[elasticsearch.md](elasticsearch.md#rebuilding-the-geneva-chambers) and
+[../geneva-corpus.md](../geneva-corpus.md).
 
 ### Research retention
 

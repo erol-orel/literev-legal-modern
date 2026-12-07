@@ -30,13 +30,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useToast } from "@/hooks/use-toast";
 import {
+  activeRagId,
   createRagEntry,
   deleteRagEntry,
   fetchRagContext,
   fetchRagDocuments,
   fetchRagStatus,
   isProcessing,
-  runningRagId,
   type RagHistoryEntry,
 } from "@/api/rag";
 import { ApiError } from "@/lib/api-client";
@@ -103,13 +103,18 @@ export function RagPage() {
       navigate(`/rag/${projectId}/${rag.id}/`);
     },
     onError: (error) => {
-      // 409: another question is still running on this project; open it.
-      const running = runningRagId(error);
-      if (running !== null) {
-        setComposerOpen(false);
-        navigate(`/rag/${projectId}/${running}/`);
+      const activeId = activeRagId(error);
+      if (activeId === null) {
+        notifyError(error);
+        return;
       }
-      notifyError(error);
+      // One question at a time per project: open the one being answered.
+      setComposerOpen(false);
+      toast({
+        title: "A question is already being answered",
+        description: "Its answers will appear here when it finishes.",
+      });
+      navigate(`/rag/${projectId}/${activeId}/`);
     },
   });
 
