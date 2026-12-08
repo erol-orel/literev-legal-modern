@@ -292,7 +292,7 @@ their reasoning read.
 ### Model
 
 On the OpenAI route the engine calls `RESEARCH_LLM_MODEL` (default
-`gpt-6.2-astra`, independent of `CHAT_MODEL`) at
+`gpt-6.1-terra`, independent of `CHAT_MODEL`) at
 `RESEARCH_LLM_REASONING_EFFORT` (empty by default: the model's own effort).
 Each request gets the options that model accepts from
 `literev.libs.openai_chat.chat_request_options`: the output cap as
@@ -306,7 +306,22 @@ visible output a stage asks for (16,384 tokens at its default effort, see
 stages' own output budgets and `RESEARCH_LLM_MAX_OUTPUT_TOKENS` cap the
 visible part only.
 
-The default comes from a benchmark of December 2026: gold cases G1 (fr), G2
+The default comes from the whole gold set (8 cases), run on the production
+corpus in December 2026 after the model started choosing the decisions it
+reads (`choosing.py`), one run per model and case, scored by
+`scripts/eval_research.py`:
+
+| Model                       | Statutes | Decisions read | Mentioned | Pinpoints | Key points | Cost per memo |
+| --------------------------- | -------- | -------------- | --------- | --------- | ---------- | ------------- |
+| `gpt-6.1-terra`, model pick | 89 %     | 63 %           | 75 %      | 83 %      | 86 %       | USD 0.31      |
+| `gpt-6.1-terra`, quotas     | 94 %     | 38 %           | 56 %      | 75 %      | 89 %       | USD 0.31      |
+| `gpt-6.2-astra`, quotas     | 87 %     | 51 %           | 69 %      | 71 %      | 94 %       | USD 2.16      |
+
+Every citation and quote was verified in all three runs. With the model
+choosing what it reads, `gpt-6.1-terra` finds more of the gold decisions than
+`gpt-6.2-astra` did, at a seventh of the cost; a memo takes 8 to 11 minutes.
+
+An earlier benchmark of December 2026 compared five models: gold cases G1 (fr), G2
 (de) and G4 (it) of `scripts/research_gold_set.json`, one run per model and
 case, on a local corpus of every ATF, the federal and cantonal decisions
 citing art. 429-431 CPP since 2011 and the ECtHR decisions against

@@ -347,7 +347,7 @@ class TestSettings:
             "gpt-6.1-terra",
             "low",
             ["gpt-4", "gpt-3.5", "chatgpt-4o"],
-            "gpt-6.2-astra",
+            "gpt-6.1-terra",
             "",
         ]
 
