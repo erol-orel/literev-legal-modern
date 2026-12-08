@@ -514,6 +514,8 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)             |
 | `RESEARCH_RETENTION_DAYS`                                                     | Days `manage.py purge_research` keeps research (unset = forever)                            |
 | `RESEARCH_ACCESS_LOG_RETENTION_DAYS`                                          | Days `purge_research` keeps research access-log entries (default 730; 0 = forever)          |
+| `EMAIL_HOST` / `PORT` / `HOST_USER` / `HOST_PASSWORD` / `USE_TLS`             | Production SMTP relay for account e-mails (default `smtp.unige.ch:25`, no TLS)              |
+| `EMAIL_BACKEND` / `EMAIL_TIMEOUT` / `DEFAULT_FROM_EMAIL`                      | Production e-mail backend (SMTP default; console logs instead of sending), timeout 10 s     |
 | `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                    |
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                  |
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                     |
