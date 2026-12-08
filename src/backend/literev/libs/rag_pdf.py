@@ -9,6 +9,7 @@ import logging
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
+from types import SimpleNamespace
 from typing import (
     Any,
     Callable,
@@ -208,6 +209,55 @@ def compute_faithfulness_scores(
     return scores_by_pk
 
 
+def section_faithfulness_input(
+    rag_document: ProjectDocumentRAG,
+) -> SimpleNamespace:
+    """A section answer in the shape :func:`compute_faithfulness_scores` reads.
+
+    Parameters
+    ----------
+    rag_document
+        A section-pipeline answer: ``answer`` is the JSON with the facts,
+        analysis and outcome; ``citation_context`` maps each section to the
+        chunks retrieved for it.
+
+    Returns
+    -------
+    SimpleNamespace
+        ``pk``, ``document_id``, ``answer`` (the JSON's parts as text) and
+        ``citation_context`` (the chunks of every section but the Majeure,
+        which ``llm_answer`` does not show the model).
+    """
+    try:
+        block = json.loads(rag_document.answer or "")
+    except (TypeError, ValueError):
+        block = {}
+    parts = []
+    if isinstance(block, dict):
+        for key, value in block.items():
+            if isinstance(value, list):
+                value = "\n".join(str(item) for item in value)
+            elif isinstance(value, dict):
+                value = "\n".join(str(item) for item in value.values())
+            if str(value).strip():
+                parts.append(f"{key}: {value}")
+    sections = rag_document.citation_context
+    chunks = [
+        str(chunk)
+        for section, items in (
+            sections.items() if isinstance(sections, dict) else []
+        )
+        if section != "Majeure"
+        for chunk in (items or [])
+    ]
+    return SimpleNamespace(
+        pk=rag_document.pk,
+        document_id=rag_document.document_id,
+        answer="\n".join(parts),
+        citation_context=chunks,
+    )
+
+
 MinorMajorPair = LtMinorMajorPair
 RAGAnswer = LtRAGAnswer
 SummaryGeneralAnswer = LtSummaryGeneralAnswer
@@ -280,6 +330,13 @@ def _document_answer_system_prompt(language: str) -> str:
     return (
         "You are a factual legal assistant. "
         f"Always answer in {name} based solely on the provided context. "
+        "The context is a court decision: always say who states what. "
+        "Attribute each point to the court (what it holds, finds or "
+        "decides), to a party (what it alleges, argues or requests) or to "
+        "the lower authority (the decision under appeal). Never present a "
+        "party's argument or the decision under appeal as the court's "
+        "finding. If the court leaves a question open or does not decide "
+        "it, say so instead of answering it. "
         "If you are absolutely certain the context has no relevant information, "
         'return exactly the string "Réponse non disponible".'
     )
@@ -1680,6 +1737,32 @@ class CustomRagAnswersGenerator:
                     return [conclusion]
         return []
 
+    def save_faithfulness_scores(
+        self, rag_documents: list[ProjectDocumentRAG]
+    ) -> None:
+        """Score each section answer's faithfulness, as the generic pipeline does.
+
+        The answer is the JSON's three parts as text; its context is the
+        section chunks the model was given (``llm_answer`` leaves out the
+        Majeure). The scores go to ``confidence_score``.
+
+        Parameters
+        ----------
+        rag_documents
+            The valid answers of this run.
+        """
+        inputs = [
+            section_faithfulness_input(rag_document)
+            for rag_document in rag_documents
+        ]
+        scores_by_pk = compute_faithfulness_scores(
+            self.project_rag.query,
+            inputs,  # type: ignore[arg-type]
+        )
+        for rag_document in rag_documents:
+            rag_document.confidence_score = scores_by_pk.get(rag_document.pk)
+            rag_document.save(update_fields=["confidence_score"])
+
     def count_valid_rags(self, documents_rags):
         """Count valid rag answers to display."""
         counter = 0
@@ -1888,6 +1971,9 @@ class CustomRagAnswersGenerator:
             documents_rags
         )
         self.project_rag.save(update_fields=["valid_answer_count"])
+
+        logging.info("Scoring the faithfulness of the section answers")
+        self.save_faithfulness_scores(self.valid_rags(documents_rags))
 
         logging.info("Generating summary table")
         # Generating a general answer summary
