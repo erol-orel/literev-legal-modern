@@ -6,9 +6,13 @@ side run on Hactar or on the VM?** It also specifies exactly what it would take
 to turn hybrid retrieval on for the results table, because — unlike reranking —
 it is **not** a flag-flip: it requires re-indexing the corpus with vectors.
 
-One piece has already shipped: section RAG can read its chunks from
-Elasticsearch instead of ChromaDB, with a plain dense kNN query (see
-[Section RAG retrieval on Elasticsearch](#section-rag-retrieval-on-elasticsearch)).
+Two pieces have shipped: section RAG can read its chunks from Elasticsearch
+instead of ChromaDB, with a plain dense kNN query (see
+[Section RAG retrieval on Elasticsearch](#section-rag-retrieval-on-elasticsearch)),
+and the research assistant can add a dense leg to its case-law search, fused
+with BM25 client-side (see
+[The research assistant's dense leg](#the-research-assistants-dense-leg),
+behind `RESEARCH_DENSE_ENABLED`, off by default).
 
 ## Where we are today
 
@@ -260,6 +264,40 @@ is non-empty (`es_section_retrieval.has_section_index`), so a missing or
 damaged Chroma store no longer downgrades the Geneva chambers to the generic
 pipeline. `manage.py rag_section_status` reports the store in use and its
 counts.
+
+### The research assistant's dense leg
+
+The research assistant's case-law search is BM25 only unless
+`RESEARCH_DENSE_ENABLED=true`. With it on, the same `<source>_sections`
+indexes serve candidate generation across decisions (the contract is in
+[legal-research.md](legal-research.md), « Semantic searches (the dense leg) »):
+
+- The texts are each issue's statement with the facts as stated, and the
+  whole question: at most nine, embedded in **one** request with
+  `HYBRID_EMBED_ENGINE` (`es_section_retrieval.embed_section_queries`, 20 s
+  timeout), only when a selected source's section index holds chunks (one
+  `count` over the `<source>_sections` aliases first).
+- One plain `knn` sub-search per text and court level (federal, cantonal,
+  international: practice has no section index), all in one `msearch`
+  (`k` = `RESEARCH_DENSE_K`, 50; `num_candidates` =
+  `RESEARCH_DENSE_NUM_CANDIDATES`, 200), returning the chunks' `record_key`,
+  `source` and `text` (the vector is not in `_source`).
+- Chunks are grouped per decision (best chunk score, up to three closest
+  chunks as passages) and the decisions' metadata read from their case-law
+  indexes with one `mget` (`literev/libs/research/similar.py`).
+- Fusion is client-side, by rank within each court level, in the engine
+  (`lr_research.case_law.merge_hits`): a semantic search counts as one more
+  search, weighted `SIMILAR_WEIGHT` (1.0). No `rrf` retriever, no score sum:
+  BM25 and cosine scores are not on one scale.
+- It fails open: any failure is logged by type and the research goes on with
+  BM25. It runs beside the keyword searches, so it adds about the embedding
+  request's time to the case-law stage only when that request is slower than
+  the keyword searches.
+
+A source gets the dense leg once its section index is built; the federal
+courts' (`bundesgericht`) follows when it is. Measure it with the replay
+(`python scripts/replay_retrieval.py … --dense` against `--no-dense`, see
+[legal-research.md](legal-research.md)) before switching it on.
 
 ### Enabling it on a deployment
 
@@ -553,3 +591,6 @@ the license changes, only `--mode bm25` runs there.
 - Section RAG retrieval already runs on Elasticsearch, as dense kNN over the
   OpenAI section vectors migrated from Chroma, behind
   `HYBRID_RETRIEVAL_ENABLED`.
+- The research assistant's case-law search can fuse a dense leg over the same
+  section indexes with its BM25 searches, client-side by rank, behind
+  `RESEARCH_DENSE_ENABLED` (off until the replay shows its gain).

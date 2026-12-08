@@ -180,6 +180,9 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`       | `16384`                | cap on the visible output tokens the engine may request per call; a reasoning model gets its reasoning headroom on top |
 | `RESEARCH_MAX_DECISIONS`               | `12`                   | decisions read in depth per research                                                                                |
 | `RESEARCH_MAX_WORKERS`                 | `4`                    | decisions read in parallel                                                                                          |
+| `RESEARCH_DENSE_ENABLED`               | `false`                | adds the dense leg: semantic searches over the selected sources' `<source>_sections` indexes, fused with the keyword searches by rank; its texts are embedded with `HYBRID_EMBED_ENGINE` (off with `USE_HACTAR_LLM` unless that engine is `hactar`) |
+| `RESEARCH_DENSE_K`                     | `50`                   | section chunks returned per semantic text and court level                                                           |
+| `RESEARCH_DENSE_NUM_CANDIDATES`        | `200`                  | kNN candidates per shard of each semantic search (at least `RESEARCH_DENSE_K`)                                      |
 | `RESEARCH_MAX_RUNNING_PER_USER`        | `3`                    | pending or running research jobs per user; `POST /api/project/research/` answers 429 above it                       |
 | `RESEARCH_MAX_RUNNING_GLOBAL`          | `2`                    | pending or running research jobs across all users (429 above it); keep it below `CELERY_WORKER_CONCURRENCY`         |
 | `RESEARCH_TIME_LIMIT_S`                | `1800`                 | wall-clock limit of one job, in seconds, enforced by the job at each progress report (any Celery pool)              |

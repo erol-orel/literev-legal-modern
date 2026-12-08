@@ -32,7 +32,8 @@ endpoint paths and JSON keys below are binding; change them here first.
 
 Shared types and ports live in `lr_contracts.research`: `CaseLawHit`,
 `StatuteArticle`, `StatuteParagraph`, `CaseLawSearchPort`, `StatutePort`,
-`LLMPort`. The engine depends only on those ports.
+`LLMPort`, and the optional `SimilarCaseLawPort` (the dense leg of the
+case-law searches, below). The engine depends only on those ports.
 
 ## Data
 
@@ -195,7 +196,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian. |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28, the issues taking turns so each keeps its first references.                                                                                             |
-| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; the model chooses the decisions to read among the best 60 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts); practice at most a quarter of them. |
+| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; the model chooses the decisions to read among the best 60 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
@@ -263,6 +264,69 @@ keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
 as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
 score (without the leading and issue bonuses).
 
+#### Semantic searches (the dense leg)
+
+A keyword search only finds decisions sharing the plan's words: a decision on
+the same facts in other words (« incarcérée cent trente jours » for « 4,5 mois
+de détention provisoire ») escapes it. With `RESEARCH_DENSE_ENABLED` (default
+off) the stage adds semantic searches of kind `similar`
+(`lr_research.case_law.similar_searches`), in the question's language:
+
+1. per issue, its statement followed by the facts as stated (at most
+   `SIMILAR_FACTS_CHARS`, 800 characters, of them; the whole text at most
+   `SIMILAR_TEXT_CHARS`, 2,000; both cut at a word), counted for that issue;
+   issues with the same text share one search;
+2. the whole question, which serves no issue.
+
+At most nine texts (eight issues and the question) go to
+`SimilarCaseLawPort.similar(texts, languages=..., sources=..., size=20)` in
+one call, started first and run alongside the keyword searches; it is one
+progress step. The `languages` are the query languages, and English with the
+ECHR. The cap `MAX_SEARCHES` does not apply to them. The Django adapter
+(`literev/libs/research/similar.py`, `ElasticsearchSimilarCaseLaw`):
+
+- searches the courts only (`COURT_LEVELS`): the practice levels
+  (administrative authorities, private tribunals) have no section index, and
+  a decision whose metadata names one is left out;
+- counts the chunks of the selected sources' `<source>_sections` indexes (an
+  alias works; a source without one is skipped) and, when there are none,
+  stops: nothing is embedded;
+- embeds every text in one request with `HYBRID_EMBED_ENGINE`, the engine the
+  section indexes were built with (`embed_section_queries`, 20 s timeout);
+- runs one `knn` sub-search per text and court level in one `msearch`
+  (`k` = `RESEARCH_DENSE_K`, 50 chunks; `num_candidates` =
+  `RESEARCH_DENSE_NUM_CANDIDATES`, 200), so a large federal index cannot crowd
+  the cantonal courts out;
+- groups the chunks per decision (its best chunk's cosine score, up to three
+  closest chunks of at most 1,200 characters as its passages), reads the
+  decisions' metadata from their case-law indexes in one `mget` (a decision
+  missing there is left out), drops those tagged with a known language not
+  searched, and interleaves the court levels by rank, up to `size` per text.
+
+Elasticsearch's basic licence has no `rrf` retriever, so the engine fuses the
+hits itself, as it fuses a keyword search's: a hit contributes
+`(RANK_K + 1) / (RANK_K + 1 + rank)` within its court level, times
+`SIMILAR_WEIGHT` (1.0, to tune with the replay), to the decision's score (the
+mean of its `FUSION_DEPTH` best contributions) and to its issue. A decision
+found only by meaning ranks like a keyword search's hit at the same rank; one
+found both ways has one more contribution. The similar text adds no term to
+`Candidate.queries`, so the reader's excerpts still centre on the keyword
+terms; the decision's closest chunks are its passages for the model's choice
+and the reading.
+
+The dense leg never fails a research. When it fails (Elasticsearch
+unreachable, every sub-search failed, the embedding refused, timed out or
+short of a text), the failure is logged with its type only and the research
+goes on with the keyword searches; `SearchUnavailable` is still raised only
+when every keyword search failed. With `USE_HACTAR_LLM` on and
+`HYBRID_EMBED_ENGINE` not `hactar`, the leg stays off (a warning says so), so
+the question does not reach OpenAI's embeddings when the research runs on
+Hactar. Its searches are traced apart, in `search_trace.similar`.
+
+Each research then costs one embedding request and three more Elasticsearch
+requests (`count`, `msearch`, `mget`), run in parallel with the keyword
+searches.
+
 The fused ranking orders decisions by their keyword scores, which cannot tell
 a decision on the same legal issue from one that only shares its words. So
 the model then chooses the reading set (`lr_research.choosing`): it is shown
@@ -293,7 +357,20 @@ they ran (`lr_research.case_law.run_searches`); a hand-written plan
 (`scripts/retrieval_plans/`) is searched as a planner's would be, so changes to
 how the searches are built are measured on such plans. Measure retrieval
 changes with it. Being model-free, it scores the quota selection, not the
-model's choice.
+model's choice. `--dense` adds the dense leg (a stored research's recorded
+`similar` searches, else, for one run without it, searches built from its
+memo's issues and facts and its detail's `question`; a hand-written plan's
+from its `question`, `facts` and issues) and `--no-dense` leaves it out; with
+several plans a last line totals the gold decisions read and the MRR, so the
+two runs compare directly:
+
+```bash
+python scripts/replay_retrieval.py scripts/retrieval_plans/*.json research-*.json --no-dense --json keyword.json
+python scripts/replay_retrieval.py scripts/retrieval_plans/*.json research-*.json --dense --json dense.json
+```
+
+`--dense` embeds the plans' texts with `HYBRID_EMBED_ENGINE`, the only model
+call the replay makes.
 
 The engine must never invent a source: anything the LLM cites that was not
 retrieved is dropped and reported in `verification.warnings`. When the corpus
@@ -1019,6 +1096,14 @@ for decisions; the frontend turns them into links to the corresponding item.
       }
     ],
     "dropped": [],
+    "similar": [
+      {
+        "language": "fr",
+        "query": "Indemnité pour la détention provisoire subie ? Une …",
+        "kind": "similar",
+        "issues": ["I1"]
+      }
+    ],
     "sources_searched": ["bundesgericht", "echr", "..."],
     "sources_without_results": ["echr"],
     "levels": {
@@ -1051,8 +1136,11 @@ lists the searches run and `dropped` those the cap left out, each with its
 `kind` (`forum`, `rule`, `adverse` or `echr`) and the `issues` it serves; with
 `forum_canton` (the canton a `forum` search is scoped to, `""` for none) and
 `regime_changes` they let `scripts/replay_retrieval.py` run the same searches
-again without the model. The planner's queries are recorded there only, not a
-second time as a plan. Memos stored before these fields existed lack them.
+again without the model. `similar` lists the semantic searches of the dense
+leg (kind `similar`, the question's one with no issue), empty when it was off;
+they are not in `queries`, so a client reading `queries` sees the keyword
+searches only. The planner's queries are recorded there only, not a second
+time as a plan. Memos stored before these fields existed lack them.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
 of amounts, `amounts.comparables`, `draft`, `gaps` and the per-decision
@@ -1096,6 +1184,11 @@ secrecy (art. 321 CP). What leaves the server, and what stays in it:
   queries built from the question and the candidate passages go to the
   reranker; with `RERANKER_PROVIDER=cohere` that is Cohere's API. The default
   `local` provider keeps them on the server.
+- **The embedding provider gets the issues, facts and question.** With
+  `RESEARCH_DENSE_ENABLED`, the dense leg's texts (each issue with the facts as
+  stated, and the question) are embedded with `HYBRID_EMBED_ENGINE`: OpenAI by
+  default, or Hactar. When `USE_HACTAR_LLM` keeps the research on Hactar, the
+  leg stays off unless that engine is Hactar too.
 - **Elasticsearch gets the search queries.** It runs inside the deployment;
   keep its slow-query log off or treat it as holding client data.
 - **Nothing goes to Sentry; log lines carry no content.** Sentry gets errors

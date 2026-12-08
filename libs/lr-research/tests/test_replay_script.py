@@ -18,10 +18,13 @@ from research_fixtures import (
     QUESTION,
     FakeCaseLaw,
     FakeLLM,
+    FakeSimilarCaseLaw,
     FakeStatutes,
+    StoredDecision,
     french_corpus,
     plan_response,
     reading_response,
+    semantic_only,
     writing_response,
 )
 
@@ -216,3 +219,137 @@ def test_a_constant_can_be_overridden_for_a_run(script: ModuleType) -> None:
         setattr(module, name, previous)
     with pytest.raises(SystemExit, match="has no"):
         script.apply_override("lr_research.case_law:NOT_A_NAME=1")
+
+
+DENSE_KEY = "AARP_9009_2099"
+DENSE_MATCHES = {"perte de gain": [DENSE_KEY]}
+
+
+def _dense_corpus() -> list[StoredDecision]:
+    return [*french_corpus(), semantic_only()]
+
+
+def _dense_memo() -> dict[str, Any]:
+    llm = FakeLLM(
+        planning=lambda s, u: plan_response(),
+        reading=reading_response,
+        writing=writing_response,
+    )
+    return run_research(
+        QUESTION,
+        ResearchPorts(
+            case_law=FakeCaseLaw(_dense_corpus()),
+            statutes=FakeStatutes(ALL_ARTICLES),
+            llm=llm,
+            similar_case_law=FakeSimilarCaseLaw(
+                _dense_corpus(), DENSE_MATCHES
+            ),
+        ),
+        ResearchOptions(),
+    )
+
+
+def test_a_research_with_the_dense_leg_replays_its_similar_searches(
+    script: ModuleType,
+) -> None:
+    memo = _dense_memo()
+    options = ResearchOptions()
+    raw = {"language": memo["language"], "search_trace": memo["search_trace"]}
+    plan, searches, dropped = script.recorded_searches(raw, options)
+    similar = FakeSimilarCaseLaw(_dense_corpus(), DENSE_MATCHES)
+    result = script.replay(
+        plan,
+        FakeCaseLaw(_dense_corpus()),
+        options,
+        (searches, dropped),
+        similar_port=similar,
+    )
+    trace = memo["search_trace"]
+    replayed = [search_record(s) for s in result.searches]
+    assert replayed == trace["queries"] + trace["similar"]
+    [(texts, languages, _sources, _size)] = similar.calls
+    assert list(texts) == [record["query"] for record in trace["similar"]]
+    assert languages == ("fr", "de", "it", "en")
+    assert DENSE_KEY in {c.hit.record_key for c in result.ranked}
+    # Without the port, the keyword searches alone.
+    keyword = script.replay(
+        plan, FakeCaseLaw(_dense_corpus()), options, (searches, dropped)
+    )
+    assert [search_record(s) for s in keyword.searches] == trace["queries"]
+    assert DENSE_KEY not in {c.hit.record_key for c in keyword.ranked}
+
+
+def test_the_dense_leg_is_rebuilt_for_a_research_run_without_it(
+    script: ModuleType, memo: dict[str, Any], tmp_path: Path
+) -> None:
+    assert memo["search_trace"]["similar"] == []
+    path = tmp_path / "research.json"
+    path.write_text(
+        json.dumps({"id": 7, "question": QUESTION, "result": memo}),
+        encoding="utf-8",
+    )
+    raw = script.load_plan(path)
+    plan, searches, _ = script.recorded_searches(
+        raw, ResearchOptions(), dense=True
+    )
+    similar = [s for s in searches if s.kind == "similar"]
+    statements = {issue["id"]: issue["question"] for issue in memo["issues"]}
+    assert [s.issues for s in similar] == [
+        *[(key,) for key in statements],
+        (),
+    ]
+    facts = memo["facts"]["summary"]
+    assert plan.facts == facts
+    first = similar[0]
+    assert first.query.startswith(statements[first.issues[0]])
+    assert facts.split()[0] in first.query
+    assert similar[-1].query == " ".join(QUESTION.split())
+    # Without --dense, nothing is added.
+    _, keyword, _ = script.recorded_searches(raw, ResearchOptions())
+    assert "similar" not in {s.kind for s in keyword}
+
+
+def test_the_cli_compares_the_dense_leg(
+    script: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "fake_ports.py").write_text(
+        "from research_fixtures import (\n"
+        "    FakeCaseLaw,\n"
+        "    FakeSimilarCaseLaw,\n"
+        "    french_corpus,\n"
+        "    semantic_only,\n"
+        ")\n\n\n"
+        "def keyword():\n"
+        "    return FakeCaseLaw(french_corpus())\n\n\n"
+        "def both():\n"
+        "    corpus = [*french_corpus(), semantic_only()]\n"
+        "    port = FakeCaseLaw(corpus)\n"
+        "    port.similar = FakeSimilarCaseLaw(\n"
+        "        corpus, {'perte de gain': ['AARP_9009_2099']}\n"
+        "    ).similar\n"
+        "    return port\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    plan = str(PLANS / "G1-crim-detention-compensation.json")
+    out = tmp_path / "dense.json"
+
+    assert script.main([plan, plan, "--port", "fake_ports:both"]) == 0
+    printed = capsys.readouterr().out
+    # One similar search per issue (7), and one for the question.
+    assert "(8 similar)" in printed
+    assert "total over 2 plans: gold read" in printed
+    assert "AARP/9009/2099" in printed
+
+    script.main(
+        [plan, "--port", "fake_ports:both", "--no-dense", "--json", str(out)]
+    )
+    [record] = json.loads(out.read_text(encoding="utf-8"))
+    assert record["similar"] == 0
+    assert "(0 similar)" in capsys.readouterr().out
+
+    with pytest.raises(SystemExit, match="has no similar"):
+        script.main([plan, "--port", "fake_ports:keyword", "--dense"])

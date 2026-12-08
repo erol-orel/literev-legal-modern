@@ -22,6 +22,17 @@ A plan file is either
     ``search_case_law`` does. Measure a change to how the searches are
     built (the cap, deduplication, the forum search) on such plans.
 
+``--dense`` adds the dense leg (the similar-decision searches over the
+``<source>_sections`` indexes, ``RESEARCH_DENSE_ENABLED``): a hand-written
+plan's from its ``question``, ``facts`` and issues; a stored research's from
+its trace (``similar``), else, for one stored without the dense leg, from
+the memo's issues and facts and the detail's ``question`` (the issues as the
+memo words them, so the texts differ a little from the planner's).
+``--no-dense`` leaves it out, also for a research that ran with it. Without
+either, the default port follows ``RESEARCH_DENSE_ENABLED`` and a ``--port``
+factory's port is used when it also has ``similar``. The dense leg embeds its
+texts once per plan with ``HYBRID_EMBED_ENGINE``: the only call to a model.
+
 The gold case is ``--case``, else the plan's ``case`` key, else the file
 name. For every gold decision (``must_cite_decisions``, matched by citation,
 including the docket an ATF was published from) the script prints its rank
@@ -37,7 +48,8 @@ reads. ``--rerank`` / ``--no-rerank`` override ``RERANK_ENABLED`` for it.
 ``--port module:function`` names another factory returning a
 ``CaseLawSearchPort``. ``--set module:NAME=<json>`` overrides a module
 constant for the run (applied after the port is built), to measure a change
-before making it. Nothing calls an LLM.
+before making it. Nothing calls a chat model. With several plans, a last
+line totals the gold decisions read and the MRR over all of them.
 
 Usage::
 
@@ -46,6 +58,8 @@ Usage::
     python scripts/replay_retrieval.py plan.json --no-forum
     python scripts/replay_retrieval.py plan.json --no-rerank --json out.json
     python scripts/replay_retrieval.py plan.json --set lr_research.case_law:MAX_SEARCHES=80
+    python scripts/replay_retrieval.py scripts/retrieval_plans/*.json --no-dense --json keyword.json
+    python scripts/replay_retrieval.py scripts/retrieval_plans/*.json --dense --json dense.json
 """
 
 from __future__ import annotations
@@ -69,7 +83,7 @@ except ImportError:  # pragma: no cover - depends on the environment
     for lib in ("lr-contracts", "lr-fedlex", "lr-research"):
         sys.path.insert(0, str(ROOT / "libs" / lib / "src"))
 
-from lr_contracts.research import CaseLawSearchPort
+from lr_contracts.research import CaseLawSearchPort, SimilarCaseLawPort
 from lr_research import ResearchOptions
 from lr_research.case_law import (
     CaseLawResult,
@@ -79,6 +93,8 @@ from lr_research.case_law import (
     search_case_law,
     search_from_record,
     search_record,
+    similar_languages,
+    similar_searches,
 )
 from lr_research.citations import decision_keys, find_decision_citations
 from lr_research.model import Plan, PlannedIssue, RegimeChange
@@ -100,7 +116,8 @@ def load_plan(path: Path) -> dict[str, Any]:
     -------
     dict[str, Any]
         A hand-written plan in the planner's JSON shape, or, for a stored
-        research, ``{"case", "language", "search_trace"}``.
+        research, ``{"case", "language", "search_trace", "question",
+        "facts", "issues"}`` (the last three for the dense leg).
 
     Raises
     ------
@@ -122,10 +139,19 @@ def load_plan(path: Path) -> dict[str, Any]:
                 f"{path}: the memo's search_trace does not record its "
                 "searches (it was stored before they were traced)"
             )
+        facts = memo.get("facts")
+        summary = facts.get("summary") if isinstance(facts, dict) else facts
         return {
             "case": data.get("case", ""),
             "language": memo.get("language", ""),
             "search_trace": trace,
+            "question": str(data.get("question") or ""),
+            "facts": str(summary or ""),
+            "issues": [
+                issue
+                for issue in memo.get("issues") or []
+                if isinstance(issue, dict)
+            ],
         }
     if isinstance(data.get("issues"), list):
         return data
@@ -165,7 +191,11 @@ def build_plan(
 
 
 def recorded_searches(
-    raw: dict[str, Any], options: ResearchOptions, *, forum: bool = True
+    raw: dict[str, Any],
+    options: ResearchOptions,
+    *,
+    forum: bool = True,
+    dense: bool = False,
 ) -> tuple[Plan, list[Search], list[Search]]:
     """The searches a stored research ran, and the plan to run them under.
 
@@ -177,13 +207,16 @@ def recorded_searches(
         The run's options (sources).
     forum
         ``False`` leaves out the forum canton's searches.
+    dense
+        Build the dense leg's searches from the memo when the trace records
+        none (a research run without it).
 
     Returns
     -------
     tuple[Plan, list[Search], list[Search]]
-        A plan holding what the stage reads from it (language, issue ids,
-        forum canton, regime changes), the searches run and those the cap
-        dropped.
+        A plan holding what the stage reads from it (language, issues,
+        facts, forum canton, regime changes), the searches run, the similar
+        ones last, and those the cap dropped.
     """
     trace = raw["search_trace"]
     canton = str(trace.get("forum_canton") or "") if forum else ""
@@ -198,14 +231,25 @@ def recorded_searches(
         ]
 
     searches = rebuild(trace.get("queries"))
-    issues = dict.fromkeys(i for search in searches for i in search.issues)
+    similar = rebuild(trace.get("similar"))
+    statements = {
+        str(issue.get("id") or ""): str(issue.get("question") or "")
+        for issue in raw.get("issues") or []
+    }
+    issues = dict.fromkeys(
+        i for search in [*searches, *similar] for i in search.issues
+    )
+    if dense and not similar:
+        issues.update(dict.fromkeys(key for key in statements if key))
     plan = Plan(
         language=str(raw.get("language") or options.languages[0]),
         title="",
-        facts="",
+        facts=str(raw.get("facts") or ""),
         assumptions=[],
         missing_facts=[],
-        issues=[PlannedIssue(issue, "") for issue in issues],
+        issues=[
+            PlannedIssue(issue, statements.get(issue, "")) for issue in issues
+        ],
         procedure=[],
         evidence=[],
         regime_changes=[
@@ -215,7 +259,11 @@ def recorded_searches(
         ],
         forum_canton=canton,
     )
-    return plan, searches, rebuild(trace.get("dropped"))
+    if dense and not similar:
+        similar = similar_searches(
+            plan, str(raw.get("question") or ""), sources=sources
+        )
+    return plan, [*searches, *similar], rebuild(trace.get("dropped"))
 
 
 def load_factory(spec: str) -> Callable[[], CaseLawSearchPort]:
@@ -230,13 +278,23 @@ def load_factory(spec: str) -> Callable[[], CaseLawSearchPort]:
     return factory
 
 
-def django_port(rerank: bool | None = None) -> CaseLawSearchPort:
-    """The Django case-law adapter on ``ES_HOST_URL``.
+def django_ports(
+    rerank: bool | None = None, dense: bool | None = None
+) -> tuple[CaseLawSearchPort, SimilarCaseLawPort | None]:
+    """The Django case-law adapters on ``ES_HOST_URL``.
 
     Parameters
     ----------
     rerank
         Overrides ``RERANK_ENABLED`` when not ``None``.
+    dense
+        Overrides ``RESEARCH_DENSE_ENABLED`` when not ``None``.
+
+    Returns
+    -------
+    tuple
+        The keyword search, and the similar-decision search (``None`` when
+        the dense leg is off).
     """
     sys.path.insert(0, str(ROOT / "src" / "backend"))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.dev")
@@ -246,13 +304,32 @@ def django_port(rerank: bool | None = None) -> CaseLawSearchPort:
     from django.conf import settings
     from literev.libs.research.case_law import ElasticsearchCaseLawSearch
     from literev.libs.research.es_client import elasticsearch_client
+    from literev.libs.research.similar import build_similar_port
 
     if rerank is not None:
         settings.RERANK_ENABLED = rerank
-    port: CaseLawSearchPort = ElasticsearchCaseLawSearch(
-        elasticsearch_client()
-    )
-    return port
+    client = elasticsearch_client()
+    port: CaseLawSearchPort = ElasticsearchCaseLawSearch(client)
+    return port, build_similar_port(client, enabled=dense)
+
+
+def similar_port_of(
+    port: CaseLawSearchPort, dense: bool | None
+) -> SimilarCaseLawPort | None:
+    """A ``--port`` factory's port as the dense leg's, when it has one.
+
+    Raises
+    ------
+    SystemExit
+        With ``--dense``, when the port has no ``similar``.
+    """
+    if dense is False:
+        return None
+    if isinstance(port, SimilarCaseLawPort):
+        return port
+    if dense:
+        raise SystemExit("--dense: the --port factory's port has no similar")
+    return None
 
 
 def apply_override(spec: str) -> tuple[Any, str, Any]:
@@ -283,6 +360,9 @@ def replay(
     port: CaseLawSearchPort,
     options: ResearchOptions,
     recorded: tuple[list[Search], list[Search]] | None = None,
+    *,
+    similar_port: SimilarCaseLawPort | None = None,
+    question: str = "",
 ) -> CaseLawResult:
     """Run the case-law stage as ``run_research`` would.
 
@@ -297,6 +377,10 @@ def replay(
     recorded
         The searches run and dropped by a stored research, run again
         instead of the plan's.
+    similar_port
+        The dense leg's port; ``None`` runs the keyword searches alone.
+    question
+        The question of a hand-written plan, for the dense leg.
     """
     sources = tuple(options.sources) if options.sources else None
     limits: dict[str, Any] = {
@@ -304,11 +388,20 @@ def replay(
         "per_level_min": max(0, options.per_level_min),
         "max_workers": max(1, options.max_workers),
         "on_step": lambda done, total: None,
+        "similar_port": similar_port,
     }
     if recorded is not None:
         searches, dropped = recorded
         return run_searches(
-            plan, searches, port, dropped=dropped, sources=sources, **limits
+            plan,
+            searches,
+            port,
+            dropped=dropped,
+            sources=sources,
+            languages=similar_languages(
+                list(options.languages), options.include_international
+            ),
+            **limits,
         )
     return search_case_law(
         plan,
@@ -316,6 +409,7 @@ def replay(
         languages=list(options.languages),
         sources=sources,
         include_international=options.include_international,
+        question=question,
         **limits,
     )
 
@@ -344,6 +438,7 @@ class CaseReplay:
     dropped: list[dict[str, Any]]
     gold: list[GoldRow]
     reading: list[dict[str, Any]]
+    similar: int = 0
 
     @property
     def gold_read(self) -> int:
@@ -412,6 +507,7 @@ def score(
         dropped=[search_record(search) for search in result.dropped],
         gold=rows,
         reading=reading,
+        similar=sum(1 for s in result.searches if s.kind == "similar"),
     )
 
 
@@ -426,8 +522,8 @@ def format_replay(replay: CaseReplay) -> str:
     """A plain-text report of one replay."""
     lines = [
         f"{replay.case} ({replay.plan}): {replay.searches} "
-        f"searches, {len(replay.dropped)} dropped, forum "
-        f"{replay.forum_canton or '-'}"
+        f"searches ({replay.similar} similar), {len(replay.dropped)} "
+        f"dropped, forum {replay.forum_canton or '-'}"
     ]
     if replay.gold:
         width = max(len(row.label) for row in replay.gold)
@@ -463,6 +559,17 @@ def format_replay(replay: CaseReplay) -> str:
     return "\n".join(lines)
 
 
+def format_total(replays: Sequence[CaseReplay]) -> str:
+    """The gold decisions read and the MRR in level over every replay."""
+    rows = [row for replay in replays for row in replay.gold]
+    read = sum(1 for row in rows if row.read)
+    mrr = sum(1 / row.level_rank for row in rows if row.level_rank)
+    return (
+        f"total over {len(replays)} plans: gold read {read}/{len(rows)}, "
+        f"MRR in level {mrr / len(rows) if rows else 0.0:.2f}"
+    )
+
+
 def replay_record(replay: CaseReplay) -> dict[str, Any]:
     """A replay as JSON, with its summary figures."""
     return {**asdict(replay), "gold_read": replay.gold_read, "mrr": replay.mrr}
@@ -486,6 +593,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         action=argparse.BooleanOptionalAction,
         default=None,
         help="override RERANK_ENABLED (default port only)",
+    )
+    parser.add_argument(
+        "--dense",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="add or leave out the similar-decision searches (default: "
+        "RESEARCH_DENSE_ENABLED, or whether the --port port has similar)",
     )
     parser.add_argument(
         "--no-forum",
@@ -521,7 +635,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         case["id"]: case.get("must_cite_decisions", [])
         for case in json.loads(args.gold.read_text(encoding="utf-8"))
     }
-    port = load_factory(args.port)() if args.port else django_port(args.rerank)
+    similar: SimilarCaseLawPort | None
+    if args.port:
+        port = load_factory(args.port)()
+        similar = similar_port_of(port, args.dense)
+    else:
+        port, similar = django_ports(args.rerank, args.dense)
+        if args.dense and similar is None:
+            raise SystemExit(
+                "--dense: the dense leg stays off (see the warning above)"
+            )
     for spec in args.overrides:
         apply_override(spec)
 
@@ -535,16 +658,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         if "search_trace" in raw:
             plan, searches, dropped = recorded_searches(
-                raw, options, forum=not args.no_forum
+                raw,
+                options,
+                forum=not args.no_forum,
+                dense=similar is not None,
             )
-            result = replay(plan, port, options, (searches, dropped))
+            result = replay(
+                plan, port, options, (searches, dropped), similar_port=similar
+            )
         else:
             plan = build_plan(raw, options, forum=not args.no_forum)
-            result = replay(plan, port, options)
+            result = replay(
+                plan,
+                port,
+                options,
+                similar_port=similar,
+                question=str(raw.get("question") or ""),
+            )
         replays.append(
             score(case, path.name, plan, result, gold.get(case, []))
         )
         print(format_replay(replays[-1]))
+    if len(replays) > 1:
+        print(format_total(replays))
     if args.json:
         args.json.write_text(
             json.dumps(

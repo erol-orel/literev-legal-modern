@@ -10,15 +10,18 @@ comparables, arguments on both sides, procedure and deadlines, court
 preparation, an outline of the filing, risks, gaps, and a verification report.
 
 The engine talks to the outside world only through the three ports of
-`lr_contracts.research` (`CaseLawSearchPort`, `StatutePort`, `LLMPort`), so it
-runs against Elasticsearch and a chat model in the app and against in-memory
-fakes in tests. Statute citations are read with `lr_fedlex.references`, the
-project's one citation grammar (acts resolved to their SR number through the
-Fedlex catalogue); `references.py` only adds what it does not read: English
-forms (`Article 5(5)(c) ECHR`, `read with`, `et seq.`) and acts written as full
-names (`de la Convention européenne des droits de l'homme`) or generic names
-kept as unknown acts (`Convention de Lugano`). The binding contract (stages,
-percents, memo JSON) is [docs/legal-research.md](../../docs/legal-research.md).
+`lr_contracts.research` (`CaseLawSearchPort`, `StatutePort`, `LLMPort`), plus
+the optional `SimilarCaseLawPort` (`ResearchPorts.similar_case_law`, the
+semantic searches fused with the keyword ones; without it the search is keyword
+only), so it runs against Elasticsearch and a chat model in the app and against
+in-memory fakes in tests. Statute citations are read with
+`lr_fedlex.references`, the project's one citation grammar (acts resolved to
+their SR number through the Fedlex catalogue); `references.py` only adds what it
+does not read: English forms (`Article 5(5)(c) ECHR`, `read with`, `et seq.`)
+and acts written as full names
+(`de la Convention européenne des droits de l'homme`) or generic names kept as
+unknown acts (`Convention de Lugano`). The binding contract (stages, percents,
+memo JSON) is [docs/legal-research.md](../../docs/legal-research.md).
 
 ## Public API
 

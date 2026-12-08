@@ -427,6 +427,107 @@ def _asdict(hit: CaseLawHit) -> dict[str, Any]:
     return {name: getattr(hit, name) for name in CaseLawHit.__slots__}
 
 
+SEMANTIC_TEXT = """\
+Arrêt fictif établi pour les tests (AARP/9009/2099).
+La requérante, travailleuse du sexe, fut incarcérée cent trente jours ; la
+Cour lui alloue 18'000 fr. pour l'atteinte subie.
+"""
+
+
+def semantic_only() -> StoredDecision:
+    """A fictitious decision sharing no word with the planned queries."""
+    return StoredDecision(
+        _hit(
+            "chambre_penale",
+            "AARP_9009_2099",
+            court="Chambre pénale d'appel et de révision (GE)",
+            level="cantonal",
+            citation="AARP/9009/2099",
+            date="2099-04-04",
+            language="fr",
+            title="Arrêt fictif : travailleuse du sexe incarcérée",
+        ),
+        SEMANTIC_TEXT,
+    )
+
+
+class FakeSimilarCaseLaw:
+    """In-memory semantic search (the dense leg).
+
+    ``matches`` maps a phrase to the record keys of the decisions "close in
+    meaning" to any text containing it (accents and case ignored), best
+    first. Each hit carries one passage: the second line of its text (the
+    first says the decision is fictitious).
+    """
+
+    def __init__(
+        self,
+        decisions: list[StoredDecision],
+        matches: dict[str, Sequence[str]],
+        *,
+        fail: bool = False,
+        drop_last: bool = False,
+    ) -> None:
+        self.decisions = {d.hit.record_key: d for d in decisions}
+        self.matches = {
+            _fold(phrase): keys for phrase, keys in matches.items()
+        }
+        self.fail = fail
+        self.drop_last = drop_last
+        self.calls: list[
+            tuple[
+                tuple[str, ...],
+                tuple[str, ...],
+                tuple[str, ...] | None,
+                int,
+            ]
+        ] = []
+
+    def similar(
+        self,
+        texts: Sequence[str],
+        *,
+        languages: Sequence[str] = (),
+        sources: Sequence[str] | None = None,
+        size: int = 20,
+    ) -> list[list[CaseLawHit]]:
+        self.calls.append(
+            (
+                tuple(texts),
+                tuple(languages),
+                tuple(sources) if sources is not None else None,
+                size,
+            )
+        )
+        if self.fail:
+            raise ConnectionError("embedding service unavailable")
+        answers: list[list[CaseLawHit]] = []
+        for text in texts:
+            folded = _fold(text)
+            keys = [
+                key
+                for phrase, listed in self.matches.items()
+                if phrase in folded
+                for key in listed
+            ]
+            hits: list[CaseLawHit] = []
+            for rank, key in enumerate(dict.fromkeys(keys)):
+                stored = self.decisions[key]
+                if sources is not None and stored.hit.source not in sources:
+                    continue
+                hits.append(
+                    CaseLawHit(
+                        **{
+                            **_asdict(stored.hit),
+                            "score": 1.0 - rank / 100,
+                            "passages": (stored.text.splitlines()[1],),
+                        }
+                    )
+                )
+            answers.append(hits[:size])
+        return answers[:-1] if self.drop_last else answers
+
+
 # Statutes -------------------------------------------------------------------
 
 ART_429 = StatuteArticle(

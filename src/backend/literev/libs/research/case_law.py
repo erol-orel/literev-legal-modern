@@ -52,7 +52,7 @@ import re
 import threading
 import time
 
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Hashable, Iterable, Sequence, TypeVar
 
 from django.conf import settings
 from django.utils.html import strip_tags
@@ -172,6 +172,8 @@ DECISION_SOURCE_FIELDS: list[str] = [
     "document",
 ]
 _TRUE_STRINGS = frozenset({"true", "1", "yes"})
+# What names one msearch sub-search: a court level, or a text and a level.
+Key = TypeVar("Key", bound=Hashable)
 
 _WHITESPACE = re.compile(r"\s+")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
@@ -229,6 +231,74 @@ def _is_rejection(item: dict[str, Any]) -> bool:
         return False
     error_type = error.get("type") if isinstance(error, dict) else ""
     return item.get("status") == 429 or error_type in REJECTION_ERRORS
+
+
+def msearch_with_retries(
+    client: Any,
+    plan: list[tuple[Key, dict[str, Any], dict[str, Any]]],
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[Key, dict[str, Any]]:
+    """Run one ``msearch`` sub-search per ``(key, header, body)``.
+
+    Sub-searches the cluster rejected for load (HTTP 429, for example
+    ``es_rejected_execution_exception``) are retried with backoff; a
+    sub-search with no response is reported as an error.
+
+    Parameters
+    ----------
+    client
+        The Elasticsearch client.
+    plan
+        The sub-searches, each under a distinct key.
+    sleep
+        Sleep function used between retries, injectable for tests.
+
+    Returns
+    -------
+    dict
+        Each key's response item (``hits``, or ``error``).
+
+    Raises
+    ------
+    CaseLawUnavailable
+        When Elasticsearch cannot be reached or refuses the whole request.
+    """
+    from elasticsearch import ApiError, TransportError
+
+    results: dict[Key, dict[str, Any]] = {}
+    pending = list(plan)
+    for attempt in range(MSEARCH_RETRIES + 1):
+        last_attempt = attempt == MSEARCH_RETRIES
+        searches = [
+            part for _, header, body in pending for part in (header, body)
+        ]
+        try:
+            response = client.msearch(searches=searches)
+        except ApiError as exc:
+            if _status_of(exc) == 429 and not last_attempt:
+                sleep(MSEARCH_BACKOFF_S * 2**attempt)
+                continue
+            raise CaseLawUnavailable(describe_error(exc)) from exc
+        except TransportError as exc:
+            raise CaseLawUnavailable(describe_error(exc)) from exc
+        items = list(response.get("responses") or [])
+        retry: list[tuple[Key, dict[str, Any], dict[str, Any]]] = []
+        for index, search in enumerate(pending):
+            item = (
+                items[index]
+                if index < len(items)
+                else {"error": {"type": "missing_response"}}
+            )
+            if _is_rejection(item) and not last_attempt:
+                retry.append(search)
+            else:
+                results[search[0]] = item
+        if not retry:
+            break
+        pending = retry
+        sleep(MSEARCH_BACKOFF_S * 2**attempt)
+    return {key: results[key] for key, _header, _body in plan}
 
 
 def resolve_sources(sources: Sequence[str] | None) -> list[SourceInfo]:
@@ -918,47 +988,8 @@ class ElasticsearchCaseLawSearch:
         self, plan: list[tuple[str, dict[str, Any], dict[str, Any]]]
     ) -> dict[str, dict[str, Any]]:
         """Run one sub-search per ``(level, header, body)``; return each
-        response.
-
-        Sub-searches the cluster rejected for load (HTTP 429, for example
-        ``es_rejected_execution_exception``) are retried with backoff; a
-        sub-search with no response is reported as an error.
-        """
-        from elasticsearch import ApiError, TransportError
-
-        results: dict[str, dict[str, Any]] = {}
-        pending = list(plan)
-        for attempt in range(MSEARCH_RETRIES + 1):
-            last_attempt = attempt == MSEARCH_RETRIES
-            searches = [
-                part for _, header, body in pending for part in (header, body)
-            ]
-            try:
-                response = self._client.msearch(searches=searches)
-            except ApiError as exc:
-                if _status_of(exc) == 429 and not last_attempt:
-                    self._sleep(MSEARCH_BACKOFF_S * 2**attempt)
-                    continue
-                raise CaseLawUnavailable(describe_error(exc)) from exc
-            except TransportError as exc:
-                raise CaseLawUnavailable(describe_error(exc)) from exc
-            items = list(response.get("responses") or [])
-            retry: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
-            for index, search in enumerate(pending):
-                item = (
-                    items[index]
-                    if index < len(items)
-                    else {"error": {"type": "missing_response"}}
-                )
-                if _is_rejection(item) and not last_attempt:
-                    retry.append(search)
-                else:
-                    results[search[0]] = item
-            if not retry:
-                break
-            pending = retry
-            self._sleep(MSEARCH_BACKOFF_S * 2**attempt)
-        return {level: results[level] for level, _header, _body in plan}
+        response (:func:`msearch_with_retries`)."""
+        return msearch_with_retries(self._client, plan, sleep=self._sleep)
 
     def fetch_text(self, source: str, record_key: str) -> str:
         """Return a decision's full text, or ``""`` when it cannot be found."""

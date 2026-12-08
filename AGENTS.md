@@ -116,8 +116,9 @@ src/
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
         account_emails.py  Records User.email as an allauth address at sign-in (users made outside allauth)
-        research/          Legal research assistant: ES case-law port, LLM port (OpenAI/Hactar),
-                           statute port, Celery runner, service layer, feedback, Word memo
+        research/          Legal research assistant: ES case-law port, similar-decision (dense) port,
+                           LLM port (OpenAI/Hactar), statute port, Celery runner, service layer,
+                           feedback, Word memo
         etl.py             Loading documents into Elasticsearch
         extract_minor_major.py  Legal section classification
                                (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion)
@@ -289,6 +290,8 @@ lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     ├── statutes   StatutePort.get/search  → fedlex_articles (lr_fedlex store)
     ├── case_law   CaseLawSearchPort.search → every case-law index, per court level (+ echr in fr/en);
     │              practice (authorities, sports tribunals) after the courts, at most a quarter;
+    │              with RESEARCH_DENSE_ENABLED, SimilarCaseLawPort.similar → kNN over the courts'
+    │              <source>_sections, fused by rank;
     │              LLM chooses the decisions to read among the best 60 (fallback: quotas)
     ├── reading    LLM per decision, quotes/pinpoints/amounts verified against the full text;
     │              citation chaining to leading decisions the read decisions cite
@@ -512,6 +515,8 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `CELERY_WORKER_CONCURRENCY` / `CELERY_WORKER_PREFETCH_MULTIPLIER`             | Celery slots per worker / tasks reserved per slot (defaults 4 / 1)                          |
 | `RAG_MAX_WORKERS` / `RAG_ACTIVE_RUN_MAX_AGE_S`                                | Parallel documents per RAG run / age a run stops blocking (6 / 21600)                       |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 4)                     |
+| `RESEARCH_DENSE_ENABLED`                                                      | Add the research dense leg: kNN over `<source>_sections`, fused by rank (default off)       |
+| `RESEARCH_DENSE_K` / `RESEARCH_DENSE_NUM_CANDIDATES`                          | Chunks per semantic text and court level / kNN candidates per shard (defaults 50 / 200)     |
 | `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                            |
 | `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                    |
 | `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)             |
@@ -573,6 +578,7 @@ makim django.import-geneva-export --export F  # rebuild the Geneva chambers from
 makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search
+python scripts/replay_retrieval.py scripts/retrieval_plans/*.json --dense  # the same with the dense leg
 ```
 
 Task groups: `clean`, `tests`, `reactjs`, `django`, `federal`, `echr`,

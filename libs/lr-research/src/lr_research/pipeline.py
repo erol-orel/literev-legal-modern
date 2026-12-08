@@ -330,6 +330,8 @@ def _run(
                     total=total,
                 ),
             ),
+            question=text,
+            similar_port=ports.similar_case_law,
         ),
     )
     case_law.selected = choose_decisions(
