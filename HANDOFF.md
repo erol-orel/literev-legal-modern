@@ -220,7 +220,7 @@ On the server, after the normal deploy:
    settings (see AGENTS.md section 5). `LOGIN_REDIRECT_URL` and `/` now land
    signed-in users on `/research/`. The chat models changed: `CHAT_MODEL` now
    defaults to `gpt-6.1-terra` at `CHAT_REASONING_EFFORT=low` (it was
-   `gpt-4.1-mini`) and `RESEARCH_LLM_MODEL` to `gpt-6.2-astra` (it followed
+   `gpt-4.1-mini`) and `RESEARCH_LLM_MODEL` to `gpt-6.1-terra` (it followed
    `CHAT_MODEL`); `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES` is gone, replaced by
    `OPENAI_TEMPERATURE_MODEL_PREFIXES`. Set `CHAT_MODEL=gpt-4.1-mini` to keep
    the old cost and latency of the project workflow.

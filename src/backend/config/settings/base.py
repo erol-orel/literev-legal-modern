@@ -214,11 +214,12 @@ HYBRID_EMBED_ENGINE = os.environ.get("HYBRID_EMBED_ENGINE", "openai")
 # ``run_legal_research`` Celery task. These settings pick its chat model and
 # bound its cost and runtime. Empty-string-safe like RERANK_* above, because
 # the deployment renders ``.env`` from ``.env.tpl`` (unset -> "").
-# Chat model on the OpenAI route (JSON mode). gpt-6.2-astra wrote the most
-# precise memos of the December 2026 benchmark (docs/legal-research.md,
-# « Model »), at about USD 2 a memo; gpt-6.2-sol costs about a third.
+# Chat model on the OpenAI route (JSON mode). Since the model chooses the
+# decisions to read, gpt-6.1-terra finds more of the gold decisions than
+# gpt-6.2-astra, at about a seventh of the cost (USD 0.31 a memo; see
+# docs/legal-research.md, « Model »).
 RESEARCH_LLM_MODEL = (
-    os.environ.get("RESEARCH_LLM_MODEL", "").strip() or "gpt-6.2-astra"
+    os.environ.get("RESEARCH_LLM_MODEL", "").strip() or "gpt-6.1-terra"
 )
 # Its reasoning effort, like CHAT_REASONING_EFFORT; empty = the model's
 # default.
