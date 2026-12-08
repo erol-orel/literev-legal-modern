@@ -6,8 +6,9 @@
 Swiss legal decisions (federal, cantonal and European Court of Human Rights) and
 federal statutes. The repository now has a split application layout:
 `src/backend/` contains the Django application, while `src/frontend/` contains
-the React single-page app. Every page except the sign-in and account pages
-is a React route: the public landing page `/`, the research assistant
+the React single-page app. Every page is a React route: the public landing
+page `/`, the account pages under `/accounts/` (on django-allauth's headless
+API, see [ADR 0003](adr/0003-account-pages-in-react.md)), the research assistant
 (`/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/`) and the
 corpus review workflow (`/search/` new project, `/running/`, `/projects/`,
 `/project/<id>/`, `/project/<id>/selection/<refinement_id>/`,
@@ -16,7 +17,7 @@ corpus review workflow (`/search/` new project, `/running/`, `/projects/`,
 `src/backend/literev/urls.py` serves the same ones through a minimal Django
 generic template, so a reload or a shared link opens the page. The pages share
 a React-owned navbar, shell, and client-side auth guard that mirrors Django
-login boundaries. Django/allauth pages remain server-rendered, and the core
+login boundaries. Django renders only that shell, and the core
 reusable algorithms live in standalone libraries under repo-root `libs/` so
 they can be tested without importing Django.
 

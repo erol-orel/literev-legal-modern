@@ -17,8 +17,8 @@ roots:
   `/search/`, `/running/`, `/projects/`, `/project/<id>/` with its
   `selection/<refinement_id>/` and `ask/` pages, and `/document/<id>/`) render
   through a minimal Django generic template that serves the same paths. The
-  shared navbar and shell live in React, while Django/allauth pages (sign-in,
-  sign-up, two-factor) remain server-rendered.
+  shared navbar and shell live in React, and so do the account pages (sign-in,
+  sign-up, password reset, two-factor), on django-allauth's headless API.
 - `libs/<name>/src/`: framework-free `lr_*` packages for reusable query, search,
   preprocessing, clustering, refinement, RAG, and legal logic.
 

@@ -72,7 +72,6 @@ function activeOption(input: HTMLElement): HTMLElement {
 beforeEach(() => {
   __setAppContextForTests({
     user: { isAuthenticated: true, email: "avocate@example.ch" },
-    urls: { accountSecurity: "/accounts/2fa/" },
   });
   vi.mocked(assignLocation).mockClear();
   document.documentElement.classList.remove("dark");
@@ -112,7 +111,7 @@ describe("CommandPalette", () => {
       expect.stringContaining("New project"),
       expect.stringContaining("Running"),
       expect.stringContaining("Projects"),
-      expect.stringContaining("Account security"),
+      expect.stringContaining("Account"),
     ]);
     const recent = await within(listbox).findByRole("group", {
       name: "Recent research",
@@ -242,13 +241,15 @@ describe("CommandPalette", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("leaves the app for account security, a server-rendered page", async () => {
+  it("opens the account page for two-factor authentication", async () => {
     const user = userEvent.setup();
     researchList();
     renderApp();
     const { input } = await openPalette(user);
     await user.type(input, "2fa");
+    expect(activeOption(input)).toHaveTextContent("Account");
     await user.keyboard("{Enter}");
-    expect(assignLocation).toHaveBeenCalledWith("/accounts/2fa/");
+    await waitFor(() => expect(location()).toBe("/accounts/"));
+    expect(assignLocation).not.toHaveBeenCalled();
   });
 });

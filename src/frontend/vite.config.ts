@@ -78,7 +78,8 @@ export default defineConfig({
     proxy: {
       // During `vite dev`, proxy backend calls to a locally running Django.
       "/api": "http://localhost:8000",
-      "/accounts": "http://localhost:8000",
+      // django-allauth's headless API (sign-in, account pages).
+      "/_allauth": "http://localhost:8000",
       "/status": "http://localhost:8000",
     },
   },

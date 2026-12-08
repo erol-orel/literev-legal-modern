@@ -87,9 +87,10 @@ Then run the Certbot container from the Nginx compose profile to issue or renew 
   client data (`config/sentry.py`); traces sampled at
   `SENTRY_TRACES_SAMPLE_RATE` (default 0.1), profiling off unless
   `SENTRY_PROFILES_SAMPLE_RATE` is set
-- Sessions expire after `SESSION_COOKIE_AGE` (default 8 hours); lawyers enable
-  two-factor authentication at `/accounts/2fa/` (staff using the Django admin
-  should all have it)
+- Sessions expire after `SESSION_COOKIE_AGE` (default 8 hours) and when the
+  browser closes; lawyers enable two-factor authentication on the account page
+  `/accounts/` once their e-mail address is confirmed (staff using the Django
+  admin should all have it)
 - Research retention: set `RESEARCH_RETENTION_DAYS` (and, if two years does not
   fit, `RESEARCH_ACCESS_LOG_RETENTION_DAYS`) and run `manage.py purge_research`
   daily from cron, e.g.

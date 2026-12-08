@@ -15,9 +15,9 @@ Keep these concerns in `src/backend/`:
 - App-only adapters that translate between Django models and framework-free
   contracts.
 
-The `src/frontend/` folder powers every page but the server-rendered allauth
-ones, through a minimal Django generic template (`generic.html`) and React
-Router: the public landing page `/`, the authenticated `/research/`,
+The `src/frontend/` folder powers every page, through a minimal Django
+generic template (`generic.html`) and React Router: the public landing page
+`/`, the account pages (below), the authenticated `/research/`,
 `/research/<id>/`, `/decision/<source>/<record_key>/` (research assistant and
 case-law viewer, see [legal-research](../legal-research.md)), and the corpus
 workflow: `/search/` (new project), `/running/`, `/projects/`, `/project/<id>/`,
@@ -26,32 +26,55 @@ the query string: `?iteration=<id>&page=<n>&sort=<order>`), `/project/<id>/ask/`
 and `/project/<id>/ask/<rag_id>/` (questions over the selection), and
 `/document/<id>/` (`?answer=<project_document_rag_id>` highlights the passages
 one answer cited). `src/frontend/src/lib/routes.ts` lists these paths and
-`literev/urls.py` serves the same ones (URL names `home`, `research`,
-`research-detail-page`, `decision-page`, `new-project-page`, `running-page`,
-`projects-page`, `project-page`, `selection-page`, `ask-page`,
-`ask-detail-page`, `document-page`); the URLs the API returns
-(`build_selection_url`, `reverse(...)`) use them. Signed-in users land on
-`/research/`: `LOGIN_REDIRECT_URL` points there and the home route redirects
-authenticated visitors to it. Shared layout chrome and navbar behavior for those
-migrated routes now live in React, while Django/allauth pages remain
-server-rendered. Those account pages (sign-in, sign-up, password reset,
-sign-out, two-factor authentication) load the same Vite stylesheet and Tailwind
-tokens as React: `allauth/layouts/` (`base.html`; `entrance.html` for signed-out
-pages, with the brand panel; `manage.html` for the account settings) and the
-`allauth/elements/` overrides carry the Tailwind classes, which
-`src/frontend/src/index.css` picks up with an `@source` line for
-`src/backend/literev/templates`, and the `auth_forms` template filter
-(`templatetags/auth_forms.py`) renders form widgets with the input classes.
-`head.html`, shared by `generic.html` and the account pages, sets the favicon
-and applies the saved `literev-theme` choice (else the system preference) before
-the first paint. No Bootstrap, Font Awesome or `static/css/main.css` is left:
-`generic.html` styles its missing-bundle notice inline. The fonts (Inter and
-Lora, self-hosted through `@fontsource-variable`) and the favicon
-(`src/frontend/public/static/favicon.svg`) are part of the Vite build and served
-at `/static/`. Sign-up asks for `SIGNUP_SECRET_CODE` and is closed while that is
-unset (`literev/signup_forms.py`). The LiteRev gold lives on as the Tailwind
-`primary` tokens in `src/frontend/src/index.css`. The old workflow templates
-have been retired from `src/backend/literev/templates/`.
+`literev/urls.py` serves the same ones (URL names `home`, `login-page`,
+`signup-page`, `password-reset-page`, `password-reset-key-page`,
+`confirm-email-page`, `account-page`, `research`, `research-detail-page`,
+`decision-page`, `new-project-page`, `running-page`, `projects-page`,
+`project-page`, `selection-page`, `ask-page`, `ask-detail-page`,
+`document-page`); the URLs the API returns (`build_selection_url`,
+`reverse(...)`) use them. Signed-in users land on `/research/`:
+`LOGIN_REDIRECT_URL` points there and the home route redirects authenticated
+visitors to it. Shared layout chrome and navbar behavior live in React.
+`head.html` sets the favicon and applies the saved `literev-theme` choice (else
+the system preference) before the first paint. No Bootstrap, Font Awesome or
+`static/css/main.css` is left: `generic.html` styles its missing-bundle notice
+inline. The fonts (Inter and Lora, self-hosted through `@fontsource-variable`)
+and the favicon (`src/frontend/public/static/favicon.svg`) are part of the Vite
+build and served at `/static/`. The LiteRev gold lives on as the Tailwind
+`primary` tokens in `src/frontend/src/index.css`. `generic.html` and
+`head.html` are the only Django templates left.
+
+### Account pages
+
+The account pages are React pages on django-allauth's headless API
+(`allauth.headless`, `HEADLESS_ONLY = True`, mounted at `/_allauth/`; the
+browser client lives at `/_allauth/browser/v1/`, `api.authBase` in the
+bootstrap context). allauth serves no HTML page. The API runs on the session
+cookie and the CSRF token of the React shell, like the rest of the API, and
+`src/frontend/src/api/auth.ts` is its client. See
+[ADR 0003](../adr/0003-account-pages-in-react.md).
+
+| Page                                   | Who                | What                                                                                                                                                  |
+| -------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/accounts/login/?next=`               | anyone             | e-mail or username and password, then the authenticator code (or a recovery code) when the account has one; opens `next` (a path of this site) after |
+| `/accounts/signup/`                    | anyone             | sign-up with the `SIGNUP_SECRET_CODE` (`literev/signup_forms.py`); says sign-up is closed while it is unset                                                                       |
+| `/accounts/password/reset/`            | anyone             | asks for a reset link by e-mail (same answer whether or not the address has an account)                                                               |
+| `/accounts/password/reset/key/<key>/`  | anyone             | the e-mailed reset link: checks the key, sets the new password                                                                                        |
+| `/accounts/confirm-email/<key>/`       | anyone             | the e-mailed confirmation link: confirms the address on a click (not on opening the link)                                                             |
+| `/accounts/`                           | signed in          | e-mail addresses (add, confirm, make primary, remove), password, two-factor authentication (QR code, recovery codes, turn off)                       |
+
+`LOGIN_URL` is `/accounts/login/`, so `AuthenticatedFrontendView` and the
+Django admin (`secure_admin_login`) send signed-out visitors there with
+`?next=`. `HEADLESS_FRONTEND_URLS` makes the links allauth e-mails point at the
+React pages. Setting up or turning off two-factor authentication, and showing or
+renewing recovery codes, needs the password typed again within the last five
+minutes (allauth answers 401 with a `reauthenticate` flow; the account page asks
+for the password and retries). Two-factor authentication cannot be set up
+while an e-mail address of the account is unconfirmed (409). Users created
+outside allauth (`createsuperuser`, the admin) have `User.email` only; their
+address is recorded as an `EmailAddress` at sign-in, unconfirmed
+(`literev/libs/account_emails.py`). Signing out is
+`DELETE /_allauth/browser/v1/auth/session` from the account menu.
 
 ## App-Layer Structure
 
@@ -59,7 +82,7 @@ have been retired from `src/backend/literev/templates/`.
 src/backend/literev/
   libs/          app-local Django-aware helper modules (for example `libs/search.py`, `libs/project_listing.py`, `libs/project_overview.py`, `libs/table_selection.py`, `libs/research/`)
   api/           DRF endpoints and serializers (for example `api/search.py`, `api/project_lists.py`, `api/project_overview.py`, `api/table_selection.py`, `api/research.py`)
-  templatetags/  Django template tags for frontend asset resolution and the account pages' form widgets
+  templatetags/  Django template tags for frontend asset resolution
   views_public.py generic frontend shell entry views
   tasks.py       Celery tasks
 ```
@@ -81,8 +104,8 @@ startup. Frontend asset resolution now happens through
 `literev.templatetags.frontend`, `views_public.py` only provides minimal
 bootstrap context for the React app (`build_frontend_context`: `appVersion`,
 `messages` — the pending Django messages as `{level, text}`, shown once as
-toasts —, `user`, `urls` with only the server-rendered `login`, `logout` and
-`accountSecurity` pages, the `api` endpoint map and `search.sources`), and
+toasts —, `user`, `auth.signupOpen`, the `api` endpoint map with allauth's
+`authBase`, and `search.sources`), and
 Django still enforces the primary login boundary through
 `AuthenticatedFrontendView` while the React router mirrors that boundary for
 in-app navigation. The search workflow exposes dedicated DRF endpoints under

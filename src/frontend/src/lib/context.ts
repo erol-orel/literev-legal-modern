@@ -10,18 +10,12 @@
  */
 
 /**
- * Server-rendered pages (django-allauth). The app's own pages are not here:
- * `routes.ts` lists them.
+ * API endpoint bases. `*Base` values are prefixes callers append ids/paths
+ * to. Page paths are not here: `routes.ts` lists them.
  */
-export interface UrlMap {
-  login: string;
-  logout: string;
-  /** Two-factor authentication settings. */
-  accountSecurity: string;
-}
-
-/** DRF endpoint bases. `*Base` values are prefixes callers append ids/paths to. */
 export interface ApiUrls {
+  /** django-allauth's headless API for browsers (`api/auth.ts`). */
+  authBase: string;
   searchConvertQuery: string;
   searchPreview: string;
   searchProjects: string;
@@ -70,6 +64,12 @@ export interface User {
   isAuthenticated: boolean;
 }
 
+/** Account settings of the deployment. */
+export interface AuthConfig {
+  /** Whether new accounts can be created (a sign-up code is configured). */
+  signupOpen: boolean;
+}
+
 /** A Django message (sign-in, sign-out, …) to show once as a toast. */
 export interface ServerMessage {
   /** Django's level tag: `debug`, `info`, `success`, `warning` or `error`. */
@@ -81,7 +81,7 @@ export interface AppContext {
   appVersion: string;
   /** Messages Django queued for this page load; shown once. */
   messages: ServerMessage[];
-  urls: UrlMap;
+  auth: AuthConfig;
   api: ApiUrls;
   search: SearchConfig;
   user: User;
@@ -90,12 +90,11 @@ export interface AppContext {
 const DEFAULT_CONTEXT: AppContext = {
   appVersion: "",
   messages: [],
-  urls: {
-    login: "/accounts/login/",
-    logout: "/accounts/logout/",
-    accountSecurity: "/accounts/2fa/",
+  auth: {
+    signupOpen: false,
   },
   api: {
+    authBase: "/_allauth/browser/v1/",
     searchConvertQuery: "/api/project/search/convert-query/",
     searchPreview: "/api/project/search/preview/",
     searchProjects: "/api/project/search/projects/",
@@ -142,7 +141,7 @@ function normalizeContext(
     ...DEFAULT_CONTEXT,
     ...source,
     messages: source.messages ?? DEFAULT_CONTEXT.messages,
-    urls: { ...DEFAULT_CONTEXT.urls, ...source.urls },
+    auth: { ...DEFAULT_CONTEXT.auth, ...source.auth },
     api: { ...DEFAULT_CONTEXT.api, ...source.api },
     search: { ...DEFAULT_CONTEXT.search, ...source.search },
     user: { ...DEFAULT_CONTEXT.user, ...source.user },

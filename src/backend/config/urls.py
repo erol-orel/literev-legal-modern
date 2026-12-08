@@ -31,8 +31,9 @@ from literev.urls import (
 
 URL = URLPattern | URLResolver
 
-# The admin signs in through allauth, so staff get the same login, rate limits
-# and second factor (allauth.mfa) as everyone else.
+# The admin signs in through the app's sign-in page (settings.LOGIN_URL, the
+# React page served at /accounts/login/), so staff get the same login, rate
+# limits and second factor (allauth.mfa) as everyone else.
 _secure_admin_login = secure_admin_login(admin.site.login)
 
 
@@ -55,7 +56,8 @@ admin.site.login = _admin_login  # type: ignore[method-assign]
 
 urlpatterns: list[URL] = [
     path("", include("literev.urls")),
-    path("accounts/", include("allauth.urls")),
+    # allauth's JSON API for the React account pages (HEADLESS_ONLY).
+    path("_allauth/", include("allauth.headless.urls")),
     path("admin/", admin.site.urls),
     path("api/project/", include(project_api_urlpatterns)),
 ]

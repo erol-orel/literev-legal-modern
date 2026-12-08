@@ -102,3 +102,9 @@ The most commonly updated documents are:
 ## Release Notes
 
 The project uses semantic-release. Pull request titles and squash-merge commit messages should follow Conventional Commits so versioning and changelog generation stay predictable.
+
+Pull request titles must also name a scope (`fix(search): …`, not `fix: …`),
+start the subject with a lowercase letter and not end it with a full stop: CI's
+« Semantic Release PR Title Check » fails otherwise. It reads the title of the
+event that started the run, so a renamed pull request is checked again only on
+its next push (a re-run still sees the old title).

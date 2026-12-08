@@ -1,7 +1,8 @@
 """Sign-up behind a code that the administrator hands out.
 
 ``SIGNUP_SECRET_CODE`` holds the code. While it is empty, sign-up is closed:
-allauth shows ``account/signup_closed.html`` and creates no account.
+allauth's headless API refuses every sign-up, and the React sign-up page
+(``auth.signupOpen`` in the bootstrap context) says so.
 """
 
 from __future__ import annotations
@@ -43,12 +44,7 @@ class SignupCodeAccountAdapter(DefaultAccountAdapter):
 class LegalSignupForm(forms.Form):
     """Extra sign-up field: the code from the administrator."""
 
-    secret_code = forms.CharField(
-        max_length=100,
-        label="Sign-up code",
-        help_text="Enter the sign-up code from your administrator.",
-        widget=forms.PasswordInput(attrs={"autocomplete": "off"}),
-    )
+    secret_code = forms.CharField(max_length=100, label="Sign-up code")
 
     def clean_secret_code(self) -> str:
         """Accept only the configured sign-up code.

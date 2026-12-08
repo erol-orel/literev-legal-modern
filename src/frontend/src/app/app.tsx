@@ -50,6 +50,30 @@ const ResearchDetailPage = lazy(() =>
 const DecisionPage = lazy(() =>
   import("@/pages/decision-page").then((m) => ({ default: m.DecisionPage })),
 );
+const LoginPage = lazy(() =>
+  import("@/pages/login-page").then((m) => ({ default: m.LoginPage })),
+);
+const SignupPage = lazy(() =>
+  import("@/pages/signup-page").then((m) => ({ default: m.SignupPage })),
+);
+const PasswordResetPage = lazy(() =>
+  import("@/pages/password-reset-page").then((m) => ({
+    default: m.PasswordResetPage,
+  })),
+);
+const PasswordResetKeyPage = lazy(() =>
+  import("@/pages/password-reset-key-page").then((m) => ({
+    default: m.PasswordResetKeyPage,
+  })),
+);
+const ConfirmEmailPage = lazy(() =>
+  import("@/pages/confirm-email-page").then((m) => ({
+    default: m.ConfirmEmailPage,
+  })),
+);
+const AccountPage = lazy(() =>
+  import("@/pages/account-page").then((m) => ({ default: m.AccountPage })),
+);
 
 /** Centered fallback while a route chunk is fetched. */
 function RouteFallback() {
@@ -88,8 +112,25 @@ export function App() {
             }
           />
 
+          {/* Signed-out account pages (no app shell) */}
+          <Route path="/accounts/login" element={<LoginPage />} />
+          <Route path="/accounts/signup" element={<SignupPage />} />
+          <Route
+            path="/accounts/password/reset"
+            element={<PasswordResetPage />}
+          />
+          <Route
+            path="/accounts/password/reset/key/:key"
+            element={<PasswordResetKeyPage />}
+          />
+          <Route
+            path="/accounts/confirm-email/:key"
+            element={<ConfirmEmailPage />}
+          />
+
           {/* Authenticated application shell */}
           <Route element={<AppShell />}>
+            <Route path="/accounts" element={<AccountPage />} />
             <Route path="/research" element={<ResearchPage />} />
             <Route
               path="/research/:researchId"

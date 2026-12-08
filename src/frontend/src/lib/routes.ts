@@ -1,9 +1,9 @@
 /**
  * Every page of the single-page app, in one place. Django serves the same
  * paths (`literev/urls.py`) so a reload or a shared link opens the page;
- * keep both lists in step. Server-rendered pages (sign-in, sign-out,
- * account security) are not here: Django owns them and sends their URLs in
- * the bootstrap context.
+ * keep both lists in step. The account pages are among them; django-allauth
+ * e-mails links to the password-reset and e-mail confirmation pages
+ * (`HEADLESS_FRONTEND_URLS` in the Django settings).
  */
 
 /** Options of the corpus table-selection page, kept in its query string. */
@@ -26,6 +26,18 @@ function withQuery(path: string, query: Record<string, unknown>): string {
 
 export const routes = {
   home: "/",
+
+  // Account pages (django-allauth's headless API, `api/auth.ts`).
+  /** Sign-in; `next` is the page to open afterwards. */
+  login: (next?: string) => withQuery("/accounts/login/", { next }),
+  signup: "/accounts/signup/",
+  passwordReset: "/accounts/password/reset/",
+  passwordResetKey: (key: string) =>
+    `/accounts/password/reset/key/${encodeURIComponent(key)}/`,
+  confirmEmail: (key: string) =>
+    `/accounts/confirm-email/${encodeURIComponent(key)}/`,
+  /** E-mail addresses, password and two-factor authentication. */
+  account: "/accounts/",
 
   // Legal research assistant.
   research: "/research/",

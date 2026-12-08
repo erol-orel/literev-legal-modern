@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -8,18 +9,19 @@ import { LandingPage } from "@/pages/landing-page";
 
 function renderLanding() {
   return render(
-    <ThemeProvider>
-      <TooltipProvider>
-        <LandingPage />
-      </TooltipProvider>
-    </ThemeProvider>,
+    <MemoryRouter>
+      <ThemeProvider>
+        <TooltipProvider>
+          <LandingPage />
+        </TooltipProvider>
+      </ThemeProvider>
+    </MemoryRouter>,
   );
 }
 
 beforeEach(() => {
   __setAppContextForTests({
     user: { isAuthenticated: false, email: "" },
-    urls: { login: "/accounts/login/" },
   });
 });
 

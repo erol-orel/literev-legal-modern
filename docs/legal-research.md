@@ -1022,7 +1022,7 @@ secrecy (art. 321 CP). What leaves the server, and what stays in it:
 - **Sign-in.** Sessions expire `SESSION_COOKIE_AGE` (8 hours by default)
   after their last save (sign-in, or a request that changes the session);
   two-factor authentication (TOTP and recovery codes) is available to every
-  user at `/accounts/2fa/` and also guards the Django admin.
+  user on the account page `/accounts/` and also guards the Django admin.
 
 Staff with access to the Django admin can read `LegalResearch` rows, questions
 included (read-only, each opening logged); keep that group small.

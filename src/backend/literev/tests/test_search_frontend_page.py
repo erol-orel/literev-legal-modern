@@ -238,6 +238,7 @@ class AuthenticatedFrontendRouteTests(TestCase):
             },
         )
         self.assertEqual(
-            set(response.context["context"]["urls"]),
-            {"login", "logout", "accountSecurity"},
+            response.context["context"]["api"]["authBase"],
+            "/_allauth/browser/v1/",
         )
+        self.assertNotIn("urls", response.context["context"])

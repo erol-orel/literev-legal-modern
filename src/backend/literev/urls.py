@@ -15,6 +15,7 @@ from literev.api import views as views_api
 from literev.views_public import (
     authenticated_frontend_app,
     home_frontend_app,
+    public_frontend_app,
 )
 
 URL = URLPattern | URLResolver
@@ -243,6 +244,29 @@ urlpatterns: list[URL] = [
         name="status-view",
     ),
     path("", home_frontend_app, name="home"),
+    # Account pages, on allauth's headless API (/_allauth/browser/v1/). The
+    # signed-out ones are open to everyone; allauth e-mails links to the
+    # password-reset and e-mail confirmation pages
+    # (settings.HEADLESS_FRONTEND_URLS).
+    path("accounts/login/", public_frontend_app, name="login-page"),
+    path("accounts/signup/", public_frontend_app, name="signup-page"),
+    path(
+        "accounts/password/reset/",
+        public_frontend_app,
+        name="password-reset-page",
+    ),
+    path(
+        "accounts/password/reset/key/<str:key>/",
+        public_frontend_app,
+        name="password-reset-key-page",
+    ),
+    path(
+        "accounts/confirm-email/<str:key>/",
+        public_frontend_app,
+        name="confirm-email-page",
+    ),
+    # E-mail addresses, password and two-factor authentication.
+    path("accounts/", authenticated_frontend_app, name="account-page"),
     path("research/", authenticated_frontend_app, name="research"),
     path(
         "research/<int:research_id>/",

@@ -18,10 +18,11 @@ import {
 } from "@/api/decisions";
 import { useAppContext } from "@/hooks/use-app-context";
 import { api } from "@/lib/api-client";
-import { getAppContext, type ApiUrls } from "@/lib/context";
+import type { ApiUrls } from "@/lib/context";
 import { isSessionError, isTransientError } from "@/lib/errors";
 import { assignLocation, currentPath } from "@/lib/navigation";
 import { normalizeQuestion } from "@/lib/question";
+import { routes } from "@/lib/routes";
 import { httpUrl } from "@/lib/safe-url";
 
 /*
@@ -965,8 +966,7 @@ export function normalizeDecision(raw: unknown): Decision {
 
 /** Send the user to the login page, coming back to `next` afterwards. */
 export function redirectToLogin(next: string = currentPath()): void {
-  const { urls } = getAppContext();
-  assignLocation(`${urls.login}?next=${encodeURIComponent(next)}`);
+  assignLocation(routes.login(next));
 }
 
 /**

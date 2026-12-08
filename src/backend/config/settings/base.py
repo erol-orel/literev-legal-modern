@@ -314,6 +314,7 @@ DJANGO_APPS = [
 THIRD_PARTY_APPS: list[str] = [
     "allauth",
     "allauth.account",
+    "allauth.headless",
     "allauth.mfa",
     "allauth.socialaccount",
 ]
@@ -323,9 +324,7 @@ LOCAL_CONFIG_APP = ["literev.apps.LiterevConfig"]
 LOCAL_APPS = [
     "literev",
 ]
-# LOCAL_APPS must come before THIRD_PARTY_APPS to ensure that our
-# custom templates override the default templates
-# provided by django-allauth.
+# LOCAL_APPS come first so the app's templates (the React shell) win.
 INSTALLED_APPS = LOCAL_APPS + DJANGO_APPS + THIRD_PARTY_APPS
 
 MIDDLEWARE = [
@@ -559,9 +558,10 @@ SESSION_COOKIE_HTTPONLY = True
 # Sessions expire SESSION_COOKIE_AGE seconds (default 8 hours; Django's own
 # default is two weeks) after the session was last saved: at sign-in, then
 # again whenever a request changes the session (SESSION_SAVE_EVERY_REQUEST is
-# off, so requests that only read it do not extend it). Without "Remember
-# me", the cookie also ends when the browser closes.
+# off, so requests that only read it do not extend it). The cookie also ends
+# when the browser closes.
 SESSION_COOKIE_AGE = _env_int("SESSION_COOKIE_AGE", 8 * 60 * 60)
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#csrf-cookie-httponly
 CSRF_COOKIE_HTTPONLY = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-browser-xss-filter
@@ -580,10 +580,27 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 SITE_ID = 1
 
+# The React sign-in page (literev/urls.py); `?next=` brings the user back.
+LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/research/"
 LOGOUT_REDIRECT_URL = "/"
 
 # Allauth configuration
+# The account pages (sign-in, sign-up, password reset, two-factor, account
+# settings) are React pages; allauth only serves its headless JSON API to
+# them, at /_allauth/browser/v1/ (session cookie and CSRF, like the rest of
+# the API). HEADLESS_ONLY removes allauth's server-rendered pages, and the
+# links allauth e-mails (password reset, e-mail confirmation) point at the
+# React pages below, which Django serves (literev/urls.py).
+HEADLESS_ONLY = True
+HEADLESS_CLIENTS = ("browser",)
+HEADLESS_FRONTEND_URLS = {
+    "account_confirm_email": "/accounts/confirm-email/{key}/",
+    "account_reset_password": "/accounts/password/reset/",
+    "account_reset_password_from_key": "/accounts/password/reset/key/{key}/",
+    "account_signup": "/accounts/signup/",
+}
+
 # Code a new user types to create an account (literev.signup_forms). Sign-up
 # is closed while it is unset or empty: the sign-up page says so and no
 # account can be created (literev.signup_forms.SignupCodeAccountAdapter).
@@ -598,9 +615,9 @@ ACCOUNT_EMAIL_VERIFICATION = env(
 ACCOUNT_SIGNUP_FORM_CLASS = "literev.signup_forms.LegalSignupForm"
 
 # Two-factor authentication (allauth.mfa), optional per user: an
-# authenticator app (TOTP) plus single-use recovery codes, managed at
-# /accounts/2fa/. The Django admin signs in through allauth too (see
-# config/urls.py), so it asks for the second factor as well.
+# authenticator app (TOTP) plus single-use recovery codes, managed on the
+# React account page (/accounts/). The Django admin signs in through the same
+# sign-in page (see config/urls.py), so it asks for the second factor too.
 MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
 MFA_TOTP_ISSUER = "LiteRev Legal"
 
