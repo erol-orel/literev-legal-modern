@@ -253,6 +253,18 @@ RESEARCH_LLM_MAX_OUTPUT_TOKENS = _env_int(
 # Decisions read in depth per research, and how many are read in parallel.
 RESEARCH_MAX_DECISIONS = _env_int("RESEARCH_MAX_DECISIONS", 12)
 RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 4)
+# Dense leg of the case-law search: one semantic (kNN) search per issue and
+# one for the whole question over the selected sources' ``<source>_sections``
+# indexes, fused with the keyword searches by rank (docs/legal-research.md,
+# « Case-law searches »). Off by default. The texts are embedded with
+# HYBRID_EMBED_ENGINE, the engine the section indexes were built with; with
+# USE_HACTAR_LLM on, the leg stays off unless that engine is Hactar too.
+RESEARCH_DENSE_ENABLED = os.environ.get(
+    "RESEARCH_DENSE_ENABLED", ""
+).strip().lower() in ("1", "true", "yes", "on")
+# Chunks returned per text and court level, and kNN candidates per shard.
+RESEARCH_DENSE_K = _env_int("RESEARCH_DENSE_K", 50)
+RESEARCH_DENSE_NUM_CANDIDATES = _env_int("RESEARCH_DENSE_NUM_CANDIDATES", 200)
 # Pending or running research jobs one user may have at once; the API answers
 # HTTP 429 above it.
 RESEARCH_MAX_RUNNING_PER_USER = _env_int("RESEARCH_MAX_RUNNING_PER_USER", 3)

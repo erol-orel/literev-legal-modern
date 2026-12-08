@@ -30,6 +30,7 @@ from literev.libs.research.case_law import (
 )
 from literev.libs.research.llm import LLMConfigurationError
 from literev.libs.research.runner import STAGES
+from literev.libs.research.similar import ElasticsearchSimilarCaseLaw
 from literev.libs.sources import SOURCES
 from literev.models import LegalResearch
 from literev.tasks import run_legal_research
@@ -69,6 +70,7 @@ class FakeResearchPorts:
     case_law: Any
     statutes: Any
     llm: Any
+    similar_case_law: Any = None
 
 
 @dataclass
@@ -170,6 +172,8 @@ class ResearchTaskTests(TestCase):
         )
         self.assertIs(call["ports"].statutes, self.statutes)
         self.assertIs(call["ports"].llm, self.llm)
+        # The dense leg is off by default.
+        self.assertIsNone(call["ports"].similar_case_law)
         options = call["options"]
         self.assertEqual(options.sources, ALL_SOURCES)
         self.assertEqual(options.languages, ("fr", "de", "it"))
@@ -273,6 +277,19 @@ class ResearchTaskTests(TestCase):
             self._run(behaviour)
             self.assertEqual(self.research.status, "failed")
             self.assertIn(expected, self.research.error)
+
+    @override_settings(
+        RESEARCH_DENSE_ENABLED=True,
+        RESEARCH_DENSE_K=30,
+        RESEARCH_DENSE_NUM_CANDIDATES=120,
+        USE_HACTAR_LLM=False,
+    )
+    def test_the_dense_leg_gets_its_port_when_enabled(self) -> None:
+        engine = self._run(lambda _: MEMO)
+
+        similar = engine.calls[0]["ports"].similar_case_law
+        self.assertIsInstance(similar, ElasticsearchSimilarCaseLaw)
+        self.assertEqual(self.research.status, LegalResearch.STATUS_COMPLETED)
 
     def test_configuration_error_is_reported(self) -> None:
         with patch.object(

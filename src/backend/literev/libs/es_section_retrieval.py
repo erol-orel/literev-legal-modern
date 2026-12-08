@@ -127,10 +127,34 @@ def embed_section_query(question: str) -> list[float]:
     neutral engine dispatcher (OpenAI or Hactar), not ChromaDB-specific; it
     moves to a dedicated module when the Chroma path is retired.
     """
+    return embed_section_queries([question])[0]
+
+
+def embed_section_queries(
+    texts: list[str], *, timeout: float | None = None
+) -> list[list[float]]:
+    """Embed several queries into the section index's vector space at once.
+
+    One request to ``settings.HYBRID_EMBED_ENGINE``, the engine the section
+    indexes were built with (see :func:`embed_section_query`).
+
+    Parameters
+    ----------
+    texts
+        The queries, in order.
+    timeout
+        Longest wait for the request, in seconds; ``None`` keeps the
+        engine's default.
+
+    Returns
+    -------
+    list[list[float]]
+        One vector per text, in order.
+    """
     from literev.libs.chroma_utils import embed_texts
 
     engine = str(getattr(settings, "HYBRID_EMBED_ENGINE", "openai"))
-    return embed_texts([question], engine)[0]
+    return embed_texts(list(texts), engine, timeout=timeout)
 
 
 # Backwards-compatible alias: the historical name embedded via Hactar; it now

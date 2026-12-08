@@ -55,7 +55,9 @@ openai_client: OpenAI = cast(OpenAI, _LazyOpenAIClient())
 chroma_client = PersistentClient(path=str(CHROMA_DIR))
 
 
-def hactar_embed(texts: list[str]) -> list[list[float]]:
+def hactar_embed(
+    texts: list[str], *, timeout: float = HACTAR_EMBED_TIMEOUT_S
+) -> list[list[float]]:
     """Embed ``texts`` through Hactar's Ollama gateway.
 
     POSTs to ``{HACTAR_BASE_URL}/ollama/api/embed`` with the
@@ -76,7 +78,7 @@ def hactar_embed(texts: list[str]) -> list[list[float]]:
             "input": texts,
         },
         verify=settings.HACTAR_VERIFY_SSL,  # nosec B501 - self-signed Hactar
-        timeout=HACTAR_EMBED_TIMEOUT_S,
+        timeout=timeout,
     )
     response.raise_for_status()
     payload = response.json()
@@ -96,15 +98,26 @@ def get_section_embed_engine(source: str) -> str:
     return engines.get(source, "openai")
 
 
-def embed_texts(texts: list[str], engine: str) -> list[list[float]]:
-    """Embed ``texts`` with the requested engine ("openai" | "hactar")."""
+def embed_texts(
+    texts: list[str], engine: str, *, timeout: float | None = None
+) -> list[list[float]]:
+    """Embed ``texts`` with the requested engine ("openai" | "hactar").
+
+    ``timeout`` bounds each request, in seconds; ``None`` keeps the engine's
+    default (``HACTAR_EMBED_TIMEOUT_S``, or the OpenAI client's own).
+    """
     if not texts:
         return []
     if engine == "hactar":
-        return hactar_embed(texts)
-    response = openai_client.embeddings.create(
-        model=EMBEDDING_MODEL, input=texts
+        if timeout is None:
+            return hactar_embed(texts)
+        return hactar_embed(texts, timeout=timeout)
+    client = (
+        openai_client
+        if timeout is None
+        else openai_client.with_options(timeout=timeout)
     )
+    response = client.embeddings.create(model=EMBEDDING_MODEL, input=texts)
     return [record.embedding for record in response.data]
 
 
