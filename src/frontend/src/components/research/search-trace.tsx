@@ -9,7 +9,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useAppContext } from "@/hooks/use-app-context";
 import type { MemoLabels } from "@/lib/research-labels";
-import { COURT_LEVELS } from "@/lib/research-memo";
+import { DECISION_LEVELS } from "@/lib/research-memo";
 import { formatNumber } from "@/lib/utils";
 
 function QueryList({
@@ -61,7 +61,7 @@ export function SearchTraceSection({
 }) {
   const { search } = useAppContext();
   const sourceLabels = new Map(search.sources.map((s) => [s.value, s.label]));
-  const levels = COURT_LEVELS.filter((level) => trace.levels[level]);
+  const levels = DECISION_LEVELS.filter((level) => trace.levels[level]);
   const empty =
     trace.queries.length === 0 &&
     trace.dropped.length === 0 &&

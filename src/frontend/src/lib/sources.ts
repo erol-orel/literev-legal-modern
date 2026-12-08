@@ -114,21 +114,32 @@ export interface SourceGroups {
   federal: Source[];
   cantons: CantonGroup[];
   international: Source[];
+  /** Governments and administrative authorities: not courts. */
+  administrative: Source[];
+  /** Private arbitral tribunals: not state courts. */
+  arbitration: Source[];
 }
 
 /**
- * Split sources into federal, per-canton (sorted by French canton name) and
- * international groups, keeping the server order inside each group.
+ * Split sources into federal, per-canton (sorted by French canton name),
+ * international, administrative and arbitral groups, keeping the server
+ * order inside each group.
  */
 export function groupSources(sources: Source[]): SourceGroups {
   const federal: Source[] = [];
   const international: Source[] = [];
+  const administrative: Source[] = [];
+  const arbitration: Source[] = [];
   const byCanton = new Map<string, Source[]>();
   for (const source of sources) {
     if (source.level === "federal") {
       federal.push(source);
     } else if (source.level === "international") {
       international.push(source);
+    } else if (source.level === "administrative") {
+      administrative.push(source);
+    } else if (source.level === "arbitration") {
+      arbitration.push(source);
     } else {
       const list = byCanton.get(source.canton) ?? [];
       list.push(source);
@@ -142,7 +153,7 @@ export function groupSources(sources: Source[]): SourceGroups {
       sources: list,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "fr"));
-  return { federal, cantons, international };
+  return { federal, cantons, international, administrative, arbitration };
 }
 
 /** Short human summary of selected source keys, e.g. "A, B +3 more". */

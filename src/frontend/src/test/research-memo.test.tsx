@@ -909,6 +909,83 @@ describe("MemoView bottom line and new sections", () => {
   });
 });
 
+describe("Practice in the memo", () => {
+  /** The fixture memo, citing a Federal Council decision too. */
+  function memoWithPractice(): ResearchMemo {
+    const [federal] = researchMemoFixture.case_law;
+    return {
+      ...researchMemoFixture,
+      case_law: [
+        ...researchMemoFixture.case_law,
+        {
+          ...federal,
+          id: "S9",
+          source: "ch_br",
+          record_key: "CH_BR_001_2025-10-08-beschwerde-eda",
+          court: "Conseil fédéral",
+          level: "administrative",
+          citation: "Conseil fédéral, 8 octobre 2025",
+          decision_date: "2025-10-08",
+          amounts: [],
+          points: [],
+        },
+      ],
+      search_trace: researchMemoFixture.search_trace && {
+        ...researchMemoFixture.search_trace,
+        levels: {
+          ...researchMemoFixture.search_trace.levels,
+          administrative: { found: 3, read: 1, retained: 1 },
+        },
+      },
+    };
+  }
+
+  it("lists practice after the courts, under a heading of its own", () => {
+    renderMemo(memoWithPractice());
+    const caseLaw = screen.getByRole("region", {
+      name: "Jurisprudence et pratique",
+    });
+    const groups = within(caseLaw)
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+    expect(groups).toEqual([
+      "Jurisprudence fédérale2",
+      "Jurisprudence cantonale1",
+      "Jurisprudence internationale1",
+      "Pratique administrative (autorités qui ne sont pas des tribunaux)1",
+    ]);
+    // The overview says what the body is.
+    expect(
+      within(caseLaw).getByText("Conseil fédéral · Pratique administrative"),
+    ).toBeInTheDocument();
+  });
+
+  it("counts practice apart in the search trace", () => {
+    renderMemo(memoWithPractice());
+    const trace = screen.getByRole("region", {
+      name: "Traçabilité de la recherche",
+    });
+    expect(
+      within(trace).getByRole("rowheader", {
+        name: "Pratique administrative (autorités qui ne sont pas des tribunaux)",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("heads the copied section case law and practice", () => {
+    const text = memoToText(memoWithPractice(), FIXTURE_QUESTION);
+    expect(text).toContain("JURISPRUDENCE ET PRATIQUE");
+    expect(
+      text.indexOf(
+        "Pratique administrative (autorités qui ne sont pas des tribunaux)",
+      ),
+    ).toBeGreaterThan(text.indexOf("Jurisprudence internationale"));
+    expect(memoToText(researchMemoFixture, FIXTURE_QUESTION)).not.toContain(
+      "JURISPRUDENCE ET PRATIQUE",
+    );
+  });
+});
+
 describe("ECHR attribution in the memo", () => {
   it("credits the Court on ECHR decision cards only", () => {
     renderMemo();

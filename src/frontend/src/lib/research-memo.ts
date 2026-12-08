@@ -4,6 +4,7 @@ import type {
   MemoCaseLaw,
   MemoDraft,
   MemoVerification,
+  PracticeLevel,
   ResearchMemo,
 } from "@/api/research";
 import { decisionPath, ECHR_CREDIT, ECHR_SOURCE } from "@/api/research";
@@ -179,14 +180,47 @@ export const COURT_LEVELS: CourtLevel[] = [
   "international",
 ];
 
-/** Decisions grouped Federal → Cantonal → International, memo order kept. */
+/** Levels of bodies that are not courts: their decisions are practice. */
+export const PRACTICE_LEVELS: PracticeLevel[] = [
+  "administrative",
+  "arbitration",
+];
+
+/** Every level in reading order: the courts, then practice. */
+export const DECISION_LEVELS: CourtLevel[] = [
+  ...COURT_LEVELS,
+  ...PRACTICE_LEVELS,
+];
+
+/** The practice level of a decision of a body that is not a court, or null. */
+export function practiceLevel(level: string): PracticeLevel | null {
+  return PRACTICE_LEVELS.find((practice) => practice === level) ?? null;
+}
+
+/**
+ * Decisions grouped Federal → Cantonal → International, then the practice
+ * of the authorities and the arbitral tribunals; memo order kept.
+ */
 export function groupCaseLaw(
   caseLaw: MemoCaseLaw[],
 ): Array<{ level: CourtLevel; decisions: MemoCaseLaw[] }> {
-  return COURT_LEVELS.map((level) => ({
+  return DECISION_LEVELS.map((level) => ({
     level,
     decisions: caseLaw.filter((decision) => decision.level === level),
   })).filter((group) => group.decisions.length > 0);
+}
+
+/**
+ * Heading of the case-law section: practice is not case law, so a memo
+ * citing any is headed "case law and practice".
+ */
+export function caseLawTitle(
+  decisions: Array<{ level: string }>,
+  labels: MemoLabels,
+): string {
+  return decisions.some((decision) => practiceLevel(decision.level))
+    ? labels.caseLawAndPractice
+    : labels.caseLaw;
 }
 
 /** `Tribunal fédéral, 6B_1234/2020, 1 mars 2021, consid. 2.3`. */
@@ -441,11 +475,11 @@ export function memoToText(memo: ResearchMemo, question: string): string {
       .join("\n\n"),
   );
 
-  // 11. Case law by level.
+  // 11. Case law by level, then practice.
   const quote = (text: string, verified: boolean) =>
     `« ${text} »${verified ? "" : ` (${labels.quoteUnverified})`}`;
   add(
-    labels.caseLaw,
+    caseLawTitle(memo.case_law, labels),
     groupCaseLaw(memo.case_law)
       .map(({ level, decisions }) =>
         [

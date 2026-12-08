@@ -264,6 +264,30 @@ describe("research API types", () => {
     });
   });
 
+  it("keeps the practice levels of bodies that are not courts", () => {
+    const memo = normalizeMemo({
+      case_law: [
+        { id: "S1", level: "administrative" },
+        { id: "S2", level: "arbitration" },
+      ],
+      search_trace: {
+        levels: {
+          administrative: { found: 3, read: 1, retained: 1 },
+          arbitration: { found: 1, read: 1, retained: 1 },
+        },
+      },
+    });
+    // Never mistaken for a cantonal court.
+    expect(memo.case_law.map((decision) => decision.level)).toEqual([
+      "administrative",
+      "arbitration",
+    ]);
+    expect(Object.keys(memo.search_trace?.levels ?? {})).toEqual([
+      "administrative",
+      "arbitration",
+    ]);
+  });
+
   it("reads each search's kind and issues, and the searches left out", () => {
     const trace = normalizeMemo({
       search_trace: {

@@ -40,10 +40,12 @@ interface SourcePickerProps {
 }
 
 /**
- * Searchable, grouped multi-select over the case-law sources: federal courts,
- * cantonal courts by canton, international courts. Every group has a
+ * Searchable, grouped multi-select over the sources: federal courts, cantonal
+ * courts by canton, international courts, then the bodies that are not
+ * courts: « Pratique administrative » (governments and administrative
+ * authorities) and « Arbitrage » (private tribunals). Every group has a
  * tri-state "select all" box; while a filter is active the group boxes and
- * "Select all" only act on the matching courts. Sources whose index does not
+ * "Select all" only act on the matching sources. Sources whose index does not
  * exist in this deployment (`available: false`) are not offered.
  */
 export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
@@ -143,7 +145,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
       {hidden > 0 && (
         <p className="text-xs text-muted-foreground">
           {formatNumber(hidden)} registered{" "}
-          {hidden === 1 ? "court is" : "courts are"} not imported in this
+          {hidden === 1 ? "source is" : "sources are"} not imported in this
           deployment and not shown.
         </p>
       )}
@@ -182,7 +184,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
         )}
         {offered.length > 0 && !visible.length && (
           <p className="p-3 text-sm text-muted-foreground">
-            No court matches “{query.trim()}”.
+            No source matches “{query.trim()}”.
           </p>
         )}
         {groups.federal.length > 0 && (
@@ -281,6 +283,42 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
             />
           </SourceGroup>
         )}
+        {groups.administrative.length > 0 && (
+          <SourceGroup
+            title="Pratique administrative"
+            label="Administrative practice"
+            selectAllLabel="Select all administrative authorities"
+            note="Governments and administrative authorities, not courts: their decisions are practice, not case law."
+            sources={groups.administrative}
+            selected={selected}
+            onSetMany={setMany}
+          >
+            <SourceList
+              sources={groups.administrative}
+              selected={selected}
+              status={status}
+              onSetMany={setMany}
+            />
+          </SourceGroup>
+        )}
+        {groups.arbitration.length > 0 && (
+          <SourceGroup
+            title="Arbitrage"
+            label="Arbitral tribunals"
+            selectAllLabel="Select all arbitral tribunals"
+            note="Private sports tribunals, not state courts."
+            sources={groups.arbitration}
+            selected={selected}
+            onSetMany={setMany}
+          >
+            <SourceList
+              sources={groups.arbitration}
+              selected={selected}
+              status={status}
+              onSetMany={setMany}
+            />
+          </SourceGroup>
+        )}
       </div>
     </div>
   );
@@ -288,12 +326,20 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
 
 function SourceGroup({
   title,
+  label = `${title} courts`,
+  selectAllLabel = `Select all ${title.toLowerCase()} courts`,
+  note,
   sources,
   selected,
   onSetMany,
   children,
 }: {
   title: string;
+  /** Accessible name of the group (`<title> courts` by default). */
+  label?: string;
+  selectAllLabel?: string;
+  /** What the group's sources are, under its title. */
+  note?: string;
   sources: Source[];
   selected: Set<string>;
   onSetMany: (values: string[], on: boolean) => void;
@@ -301,10 +347,10 @@ function SourceGroup({
 }) {
   const count = sources.filter((s) => selected.has(s.value)).length;
   return (
-    <section className="space-y-1 p-2" aria-label={`${title} courts`}>
+    <section className="space-y-1 p-2" aria-label={label}>
       <div className="flex items-center gap-2 px-2 py-1">
         <GroupCheckbox
-          label={`Select all ${title.toLowerCase()} courts`}
+          label={selectAllLabel}
           total={sources.length}
           count={count}
           onChange={(on) =>
@@ -321,6 +367,7 @@ function SourceGroup({
           {count}/{sources.length}
         </span>
       </div>
+      {note && <p className="px-2 text-xs text-muted-foreground">{note}</p>}
       {children}
     </section>
   );

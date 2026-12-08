@@ -283,11 +283,57 @@ describe("DecisionPage attribution", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("says a decision of an administrative authority is not case law", async () => {
+    mockFetch(
+      decisionBackend({
+        ...decisionFixture,
+        source: "ch_br",
+        record_key: "CH_BR_001_2025-10-08-beschwerde-eda",
+        court: "Conseil fédéral",
+        level: "administrative",
+        citation: "Conseil fédéral, 8 octobre 2025",
+      }),
+    );
+    renderDecision("/decision/ch_br/CH_BR_001_2025-10-08-beschwerde-eda/");
+    await screen.findByRole("heading", {
+      name: "Conseil fédéral, 8 octobre 2025",
+    });
+    expect(
+      screen.getByText("Administrative practice · not a court"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("decision-practice")).toHaveTextContent(
+      "Administrative practice, not case law",
+    );
+  });
+
+  it("says an arbitral award is not from a state court", async () => {
+    mockFetch(
+      decisionBackend({
+        ...decisionFixture,
+        source: "ta_sst",
+        record_key: "TA_SST_001_TSS-2025-E-68_2026-08-28",
+        court: "Tribunal du sport suisse (Schweizer Sportgericht)",
+        level: "arbitration",
+        canton: "",
+        citation: "TSS 2025/E/68",
+      }),
+    );
+    renderDecision("/decision/ta_sst/TA_SST_001_TSS-2025-E-68_2026-08-28/");
+    await screen.findByRole("heading", { name: "TSS 2025/E/68" });
+    expect(
+      screen.getByText("Arbitration · not a state court"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("decision-practice")).toHaveTextContent(
+      "Arbitral award, not a state court",
+    );
+  });
+
   it("shows no credit or notes for Swiss decisions", async () => {
     mockFetch(decisionBackend(decisionFixture));
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
     await screen.findByRole("heading", { name: "6B_1234/2020" });
     expect(screen.queryByTestId("decision-credit")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("decision-practice")).not.toBeInTheDocument();
   });
 });
