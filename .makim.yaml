@@ -362,10 +362,15 @@ groups:
         help: |
           Import federal acts (current consolidated versions) from Fedlex into
           the statute index (FEDLEX_INDEX alias, default fedlex_articles): one
-          document per article and language. Idempotent; articles removed
-          from the current version are deleted. --recreate true rebuilds the
-          whole catalogue into a new index and swaps the alias at the end.
-          See docs/statutes.md.
+          document per article and language, for every act of the catalogue
+          (the curated acts and catalogue_acts.json). Incremental and
+          resumable: versions already indexed whole are skipped (--force true
+          re-imports them), articles removed from the current version are
+          deleted, acts that left the catalogue are pruned. --stale true only
+          imports what is missing, incomplete or expired (daily cron).
+          --recreate true rebuilds the whole catalogue into a new index and
+          swaps the alias at the end; --resume true continues a rebuild that
+          stopped. See docs/statutes.md.
           e.g. makim django.import-fedlex --acts CPP,CEDH --languages fr
         env-files: .env
         args:
@@ -385,8 +390,24 @@ groups:
             help: Rebuild the whole catalogue into a new index (true or false; not with --acts).
             type: string
             default: "false"
+          resume:
+            help: With --recreate true, continue the rebuild that stopped (true or false).
+            type: string
+            default: "false"
+          stale:
+            help: Only import acts and languages missing, incomplete or expired in the index (true or false).
+            type: string
+            default: "false"
+          force:
+            help: Re-import versions already indexed whole (true or false).
+            type: string
+            default: "false"
+          max-failures:
+            help: Percent of failed imports a rebuild may have and still replace the served index (curated acts must not fail).
+            type: string
+            default: "5"
         run: |
-          CMD="python manage.py import_fedlex --languages ${{ args.languages }}"
+          CMD="python manage.py import_fedlex --languages ${{ args.languages }} --max-failures ${{ args.max_failures }}"
           if [[ -n "${{ args.acts }}" ]]; then
             CMD="$CMD --acts ${{ args.acts }}"
           fi
@@ -396,6 +417,15 @@ groups:
           if [[ "${{ args.recreate }}" == "true" ]]; then
             CMD="$CMD --recreate"
           fi
+          if [[ "${{ args.resume }}" == "true" ]]; then
+            CMD="$CMD --resume"
+          fi
+          if [[ "${{ args.stale }}" == "true" ]]; then
+            CMD="$CMD --stale"
+          fi
+          if [[ "${{ args.force }}" == "true" ]]; then
+            CMD="$CMD --force"
+          fi
 
           if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
             sugar compose run --service literev --cmd "$CMD" -- --rm
@@ -404,6 +434,41 @@ groups:
             $CMD
           fi
           echo "[II] Fedlex import done."
+
+      build-fedlex-catalogue:
+        help: |
+          List the federal acts in force from the Fedlex SPARQL endpoint into
+          libs/lr-fedlex/src/lr_fedlex/catalogue_acts.json (the generated
+          catalogue, committed; one act per line, sorted by SR number). Runs
+          on the host, needs only Fedlex; prints a summary and the file's
+          SHA-256. Commit the file, then run django.import-fedlex.
+          See docs/statutes.md.
+          e.g. makim django.build-fedlex-catalogue --date 2027-01-01
+        args:
+          date:
+            help: Date (YYYY-MM-DD) the acts must be in force on; empty = today.
+            type: string
+            default: ""
+          output:
+            help: File to write; empty = the packaged catalogue_acts.json.
+            type: string
+            default: ""
+          fine:
+            help: One SPARQL query per first two digits of the SR number (true or false), when Fedlex times out.
+            type: string
+            default: "false"
+        run: |
+          CMD="python scripts/build_fedlex_catalogue.py"
+          if [[ -n "${{ args.date }}" ]]; then
+            CMD="$CMD --on ${{ args.date }}"
+          fi
+          if [[ -n "${{ args.output }}" ]]; then
+            CMD="$CMD --output ${{ args.output }}"
+          fi
+          if [[ "${{ args.fine }}" == "true" ]]; then
+            CMD="$CMD --fine"
+          fi
+          $CMD
 
       import-geneva-export:
         help: |
@@ -553,8 +618,9 @@ groups:
       fedlex-status:
         help: |
           List the indexed statute versions that expired or expire within
-          --days; fails when one expired or an act is missing, so it can run
-          from cron to decide when to re-run django.import-fedlex.
+          --days; fails when one expired, an act is missing or incomplete, or
+          the index holds acts that left the catalogue, so it can run from
+          cron to decide when to re-run django.import-fedlex.
           e.g. makim django.fedlex-status --days 60
         env-files: .env
         args:

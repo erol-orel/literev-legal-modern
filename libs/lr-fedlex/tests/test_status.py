@@ -8,7 +8,16 @@ from typing import Any
 
 import pytest
 
-from lr_fedlex import IndexedVersion, indexed_versions, version_status
+from lr_fedlex import (
+    CATALOGUE,
+    IndexedVersion,
+    indexed_versions,
+    obsolete_srs,
+    prune_refusal,
+    settled_version,
+    version_status,
+    versions_by_act,
+)
 from lr_fedlex.status import _PAGE
 
 TODAY = dt.date(2026, 12, 1)
@@ -80,3 +89,68 @@ def test_indexed_versions_pages_through_the_buckets() -> None:
 
 def test_indexed_versions_of_an_empty_index() -> None:
     assert list(indexed_versions(FakeAggregations([]), "x")) == []
+
+
+def test_indexed_versions_know_whether_they_are_complete() -> None:
+    keys = [
+        {
+            "sr": "312.0",
+            "lang": "fr",
+            "version_date": "2025-04-01",
+            "valid_until": None,
+            "version_articles": articles,
+            "act_entry": "e1" if articles else None,
+        }
+        for articles in (7, 9, None)
+    ]
+    whole, partial, unknown = indexed_versions(FakeAggregations(keys), "x")
+    assert (whole.act_entry, unknown.act_entry) == ("e1", "")
+    assert (whole.version_articles, whole.complete, whole.incomplete) == (
+        7,
+        True,
+        False,
+    )
+    assert (partial.complete, partial.incomplete) == (False, True)
+    assert (unknown.version_articles, unknown.complete) == (0, False)
+    assert not unknown.incomplete
+
+
+def _version(
+    sr: str = "312.0",
+    lang: str = "fr",
+    version_date: str = "2025-04-01",
+    articles: int = 7,
+    version_articles: int = 7,
+    entry: str = "e1",
+) -> IndexedVersion:
+    return IndexedVersion(
+        sr, lang, version_date, "", articles, version_articles, entry
+    )
+
+
+def test_settled_versions() -> None:
+    old, new = _version(version_date="2024-01-01"), _version()
+    grouped = versions_by_act([old, new, _version(lang="de")])
+    assert grouped[("312.0", "fr")] == [new, old]
+    # Documents of two versions: an update stopped half-way.
+    assert settled_version(grouped[("312.0", "fr")]) is None
+    assert settled_version(grouped[("312.0", "de")]) == _version(lang="de")
+    # Articles missing: a first import stopped half-way.
+    assert settled_version([_version(articles=3)]) is None
+    assert settled_version([_version(version_articles=0)]) is None
+    assert settled_version([]) is None
+    # Built from another catalogue entry (the act was renamed since).
+    assert settled_version([_version()], "e1") == _version()
+    assert settled_version([_version()], "e2") is None
+    assert settled_version([_version(entry="")], "e1") is None
+
+
+def test_obsolete_acts_and_pruning() -> None:
+    assert obsolete_srs(["312.0", "999.1", "", "999.1"], CATALOGUE) == [
+        "999.1"
+    ]
+    assert prune_refusal([], 0) == ""
+    assert prune_refusal(["1", "2", "3"], 10) == ""
+    assert prune_refusal([str(n) for n in range(4)], 100) == ""
+    refusal = prune_refusal([str(n) for n in range(30)], 60)
+    assert refusal.startswith("30 of 60 indexed acts are not in the catalogue")

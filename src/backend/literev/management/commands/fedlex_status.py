@@ -4,8 +4,10 @@ Fedlex publishes consolidated versions ahead of their applicability date
 and gives the current one an end date (``valid_until``) as soon as the next
 version is known. This command lists, for every catalogue act and language,
 the indexed version and its end date, and exits with an error when a
-version has expired or an act is missing, so it can run from cron next to
-``import_fedlex`` (see docs/statutes.md).
+version has expired, an act is missing or incomplete (fewer documents than
+the version has articles: an interrupted import), or the index holds acts
+that left the catalogue, so it can run from cron next to ``import_fedlex``
+(see docs/statutes.md).
 
 Examples
 --------
@@ -32,13 +34,17 @@ from elasticsearch import ApiError, TransportError
 
 from literev.libs.statutes import elasticsearch_client
 from lr_fedlex import (
-    CATALOGUE,
+    ACTS,
     LANGUAGES,
-    IndexedVersion,
     indexed_versions,
+    obsolete_srs,
     version_status,
+    versions_by_act,
 )
 from lr_search import alias_state
+
+#: Problems listed in the error message (all are printed above it).
+MAX_LISTED_PROBLEMS = 50
 
 
 class Command(BaseCommand):
@@ -90,18 +96,14 @@ class Command(BaseCommand):
             raise CommandError(
                 f"statute index '{alias}' does not exist; run import_fedlex"
             )
-        by_act: dict[tuple[str, str], list[IndexedVersion]] = (
-            collections.defaultdict(list)
-        )
-        for version in versions:
-            by_act[(version.sr, version.lang)].append(version)
+        by_act = versions_by_act(versions)
 
         today = dt.date.today()
         counts: collections.Counter[str] = collections.Counter()
         problems: list[str] = []
-        for act in CATALOGUE:
+        for act in ACTS:
             for lang in languages:
-                label = f"{act.abbreviation(lang)} (SR {act.sr}) {lang}"
+                label = f"{act.label(lang)} {lang}"
                 found = by_act.get((act.sr, lang), [])
                 if not found:
                     counts["missing"] += 1
@@ -109,8 +111,12 @@ class Command(BaseCommand):
                     self.stdout.write(self.style.ERROR(f"{label}: missing"))
                     continue
                 for version in found:
-                    status = version_status(
-                        version.valid_until, today, options["days"]
+                    status = (
+                        "incomplete"
+                        if version.incomplete
+                        else version_status(
+                            version.valid_until, today, options["days"]
+                        )
                     )
                     counts[status] += 1
                     line = (
@@ -118,20 +124,40 @@ class Command(BaseCommand):
                         f"until {version.valid_until or 'further notice'}, "
                         f"{version.articles} articles: {status}"
                     )
-                    if status == "expired":
+                    if status in ("expired", "incomplete"):
                         problems.append(line)
                         self.stdout.write(self.style.ERROR(line))
                     elif status == "expiring":
                         self.stdout.write(self.style.WARNING(line))
                     elif options["verbosity"] > 1:
                         self.stdout.write(line)
+        obsolete = obsolete_srs((sr for sr, _ in by_act), ACTS)
+        if obsolete:
+            line = (
+                f"{len(obsolete)} indexed act(s) not in the catalogue: SR "
+                + ", ".join(obsolete)
+            )
+            problems.append(line)
+            self.stdout.write(self.style.ERROR(line))
         summary = ", ".join(
             f"{counts[name]} {name}"
-            for name in ("current", "expiring", "expired", "missing")
+            for name in (
+                "current",
+                "expiring",
+                "expired",
+                "incomplete",
+                "missing",
+            )
         )
-        self.stdout.write(f"Statute index '{alias}': {summary}.")
+        self.stdout.write(
+            f"Statute index '{alias}': {summary}, {len(obsolete)} obsolete."
+        )
         if problems:
+            listed = problems[:MAX_LISTED_PROBLEMS]
+            more = len(problems) - len(listed)
             raise CommandError(
-                f"{len(problems)} act version(s) expired or missing; run "
-                "`manage.py import_fedlex`:\n" + "\n".join(problems)
+                f"{len(problems)} act version(s) expired, incomplete, "
+                "missing or obsolete; run `manage.py import_fedlex`:\n"
+                + "\n".join(listed)
+                + (f"\n... and {more} more" if more else "")
             )

@@ -9,10 +9,13 @@ commands and the legal research engine (``get_statute_store`` is the app's
 ``settings.FEDLEX_INDEX`` is an alias. The documents live in versioned
 indexes (``fedlex_articles-20261201153000``): an incremental import writes
 into the index behind the alias, a full rebuild fills a new index and swaps
-the alias atomically when every act imported, so readers never see a
-half-built index. An index created before aliases were used (a concrete
-index named like the alias) is replaced by the first full rebuild. The alias
-helpers are shared with the court importer (``lr_search.aliases``).
+the alias atomically at the end (when every curated act imported and few
+other imports failed, see ``lr_fedlex.rebuild_refusal``), so readers never
+see a half-built index; a rebuild that stops keeps its index for
+``import_fedlex --recreate --resume``. An index created before aliases were
+used (a concrete index named like the alias) is replaced by the first full
+rebuild. The alias helpers are shared with the court importer
+(``lr_search.aliases``).
 """
 
 from __future__ import annotations
@@ -45,6 +48,7 @@ __all__ = [
     "elasticsearch_client",
     "get_statute_store",
     "index_act_import",
+    "prune_acts",
     "statute_payload",
 ]
 
@@ -208,6 +212,23 @@ def index_act_import(
         )
         deleted = int(_body(response).get("deleted", 0))
     return IndexWrite(indexed=int(indexed), deleted=deleted, errors=error_list)
+
+
+def prune_acts(client: Any, index: str, srs: list[str]) -> int:
+    """Delete every document of the acts ``srs`` from ``index``.
+
+    Used for acts that left the catalogue (repealed since it was
+    generated); returns the number of documents deleted.
+    """
+    if not srs:
+        return 0
+    response = client.delete_by_query(
+        index=index,
+        query={"terms": {"sr": list(srs)}},
+        conflicts="proceed",
+        refresh=True,
+    )
+    return int(_body(response).get("deleted", 0))
 
 
 def check_mapping(client: Any, index: str) -> str:

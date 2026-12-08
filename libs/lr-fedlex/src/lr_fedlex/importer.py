@@ -5,15 +5,20 @@ from __future__ import annotations
 import datetime as dt
 
 from dataclasses import dataclass, replace
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
-from .catalogue import CATALOGUE, FedlexAct, find_act
+from .catalogue import ActCatalogue, FedlexAct, default_catalogue
 from .client import FedlexClient, FedlexError
 from .htmlcheck import repair_articles
 from .index import article_doc_id, article_document
 from .parser import FedlexParseError, parse_act
 
-__all__ = ["ActImport", "import_act", "resolve_acts"]
+__all__ = [
+    "ActImport",
+    "import_act",
+    "rebuild_refusal",
+    "resolve_acts",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +32,8 @@ class ActImport:
     :class:`lr_fedlex.ParsedAct`. ``valid_until`` is the last day of the
     version (empty when open-ended) and ``repairs`` lists the words split
     again from the HTML. ``error`` is set when nothing could be imported.
+    ``unchanged`` is set, without documents, when the index already holds
+    the current version (see ``indexed`` in :func:`import_act`).
     """
 
     act: FedlexAct
@@ -40,6 +47,7 @@ class ActImport:
     error: str = ""
     valid_until: str = ""
     repairs: tuple[str, ...] = ()
+    unchanged: bool = False
 
     @property
     def ok(self) -> bool:
@@ -55,30 +63,93 @@ class ActImport:
         ]
 
 
-def resolve_acts(names: Sequence[str] | None) -> list[FedlexAct]:
+def resolve_acts(
+    names: Sequence[str] | None, catalogue: ActCatalogue | None = None
+) -> list[FedlexAct]:
     """Catalogue acts for abbreviations or SR numbers (all when empty).
+
+    ``catalogue`` defaults to :func:`lr_fedlex.default_catalogue`; with no
+    name, every act of it is returned, curated acts first.
 
     Raises
     ------
     ValueError
-        When a name is not in the catalogue.
+        When a name is not in the catalogue, or is an abbreviation the
+        catalogue does not resolve (several acts use it: give the SR
+        number).
     """
+    source = catalogue or default_catalogue()
     cleaned = [name.strip() for name in names or () if name and name.strip()]
     if not cleaned:
-        return list(CATALOGUE)
+        return list(source.acts)
     acts: list[FedlexAct] = []
     unknown: list[str] = []
+    ambiguous: list[str] = []
     for name in cleaned:
-        act = find_act(name)
+        act = source.find(name)
         if act is None:
-            unknown.append(name)
+            (ambiguous if source.ambiguous(name) else unknown).append(name)
         elif act not in acts:
             acts.append(act)
+    problems = []
     if unknown:
-        raise ValueError(
+        problems.append(
             "not in the Fedlex catalogue: " + ", ".join(sorted(unknown))
         )
+    if ambiguous:
+        problems.append(
+            "abbreviation of several acts or withheld, give the SR number: "
+            + ", ".join(sorted(ambiguous))
+        )
+    if problems:
+        raise ValueError("; ".join(problems))
     return acts
+
+
+def rebuild_refusal(
+    failed: Sequence[tuple[FedlexAct, str]],
+    attempted: int,
+    *,
+    max_share: float = 0.05,
+) -> str:
+    """Why a rebuilt index must not replace the served one, or ``""``.
+
+    A rebuild of the whole catalogue meets acts Fedlex cannot serve in a
+    language or that do not parse; refusing the whole index for one such
+    ordinance would keep the served index, and its expired versions, in
+    service. The rebuilt index replaces the served one unless a curated act
+    (``kind == "core"``) failed, or more than ``max_share`` of the
+    ``attempted`` act/language imports failed.
+
+    Parameters
+    ----------
+    failed
+        ``(act, lang)`` of each failed import.
+    attempted
+        Number of act/language imports of the run, failed ones included.
+    max_share
+        Share of failed imports above which the rebuild is refused.
+
+    Returns
+    -------
+    str
+        The reason to refuse, or ``""``.
+    """
+    core = sorted(
+        {
+            f"{act.label(lang)} {lang}"
+            for act, lang in failed
+            if act.kind == "core"
+        }
+    )
+    if core:
+        return "curated act(s) failed: " + ", ".join(core)
+    if failed and len(failed) > attempted * max_share:
+        return (
+            f"{len(failed)} of {attempted} imports failed, more than "
+            f"{max_share:.0%}"
+        )
+    return ""
 
 
 def import_act(
@@ -87,6 +158,7 @@ def import_act(
     languages: Sequence[str],
     *,
     on: dt.date | None = None,
+    indexed: Mapping[str, tuple[str, str]] | None = None,
 ) -> list[ActImport]:
     """Import ``act`` in each of ``languages`` from its current version.
 
@@ -96,6 +168,10 @@ def import_act(
     version (see :mod:`lr_fedlex.htmlcheck`; an HTML download failure only
     produces a warning). Failures are reported per language in
     :attr:`ActImport.error`, never raised.
+
+    ``indexed`` maps a language to the ``(version_date, valid_until)`` the
+    index holds for the act: a language whose current version has the same
+    dates is not downloaded and comes back :attr:`ActImport.unchanged`.
     """
     try:
         files = client.current_files(act.sr, on=on)
@@ -118,6 +194,19 @@ def import_act(
                     act=act,
                     lang=lang,
                     error=f"no Akoma Ntoso version in {lang} on Fedlex",
+                )
+            )
+            continue
+        held = (indexed or {}).get(lang)
+        if held == (manifestation.version_date, manifestation.valid_until):
+            results.append(
+                ActImport(
+                    act=act,
+                    lang=lang,
+                    version_date=manifestation.version_date,
+                    url=manifestation.url,
+                    valid_until=manifestation.valid_until,
+                    unchanged=True,
                 )
             )
             continue
@@ -191,6 +280,7 @@ def import_act(
                 article,
                 version_date=manifestation.version_date,
                 valid_until=manifestation.valid_until,
+                version_articles=len(articles),
             )
             for article in articles
         )

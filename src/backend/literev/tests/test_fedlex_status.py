@@ -14,7 +14,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from elasticsearch import ConnectionError as ESConnectionError
 
-from lr_fedlex import CATALOGUE
+from lr_fedlex import ACTS
 
 COMMAND = "literev.management.commands.fedlex_status"
 TODAY = dt.date.today()
@@ -57,12 +57,18 @@ class FakeElasticsearch:
         }
 
 
-def _key(sr: str, lang: str, valid_until: str | None) -> dict[str, Any]:
+def _key(
+    sr: str,
+    lang: str,
+    valid_until: str | None,
+    version_articles: int | None = None,
+) -> dict[str, Any]:
     return {
         "sr": sr,
         "lang": lang,
         "version_date": "2025-01-01",
         "valid_until": valid_until,
+        "version_articles": version_articles,
     }
 
 
@@ -74,7 +80,7 @@ def _run(es: FakeElasticsearch, *args: str) -> str:
 
 
 def _all_current(lang: str = "fr") -> list[dict[str, Any]]:
-    return [_key(act.sr, lang, None) for act in CATALOGUE]
+    return [_key(act.sr, lang, None) for act in ACTS]
 
 
 def test_everything_current() -> None:
@@ -82,8 +88,8 @@ def test_everything_current() -> None:
     out = _run(es, "--languages", "fr")
     assert es.searched == ["fedlex_articles"]
     assert (
-        f"Statute index 'fedlex_articles': {len(CATALOGUE)} current, "
-        "0 expiring, 0 expired, 0 missing."
+        f"Statute index 'fedlex_articles': {len(ACTS)} current, "
+        "0 expiring, 0 expired, 0 incomplete, 0 missing, 0 obsolete."
     ) in out
 
 
@@ -100,7 +106,7 @@ def test_expiring_versions_alone_do_not_fail() -> None:
     keys = _all_current()
     keys[0] = _key(keys[0]["sr"], "fr", SOON)
     out = _run(FakeElasticsearch(keys), "--languages", "fr")
-    first = CATALOGUE[0]
+    first = ACTS[0]
     assert (
         f"{first.abbreviation('fr')} (SR {first.sr}) fr: version 2025-01-01, "
         f"valid until {SOON}, 10 articles: expiring"
@@ -108,7 +114,7 @@ def test_expiring_versions_alone_do_not_fail() -> None:
     # Outside the window it is current.
     out = _run(FakeElasticsearch(keys), "--languages", "fr", "--days", "10")
     assert "1 expiring" not in out
-    assert f"{len(CATALOGUE)} current" in out
+    assert f"{len(ACTS)} current" in out
 
 
 def test_missing_acts_and_languages_fail() -> None:
@@ -116,8 +122,49 @@ def test_missing_acts_and_languages_fail() -> None:
     with pytest.raises(CommandError) as raised:
         _run(FakeElasticsearch(keys), "--languages", "fr,de")
     message = str(raised.value)
-    assert f"{len(CATALOGUE) + 1} act version(s) expired or missing" in message
-    assert f"(SR {CATALOGUE[0].sr}) fr: not indexed" in message
+    assert (
+        f"{len(ACTS) + 1} act version(s) expired, incomplete, missing or "
+        "obsolete"
+    ) in message
+    assert f"(SR {ACTS[0].sr}) fr: not indexed" in message
+
+
+def test_incomplete_versions_fail() -> None:
+    keys = _all_current()
+    # 10 documents of a version of 12 articles: an interrupted import.
+    keys[0] = _key(keys[0]["sr"], "fr", None, version_articles=12)
+    # Every article present.
+    keys[1] = _key(keys[1]["sr"], "fr", None, version_articles=10)
+    with pytest.raises(CommandError) as raised:
+        _run(FakeElasticsearch(keys), "--languages", "fr")
+    message = str(raised.value)
+    assert message.startswith("1 act version(s) expired, incomplete")
+    assert f"(SR {ACTS[0].sr}) fr: version 2025-01-01" in message
+    assert "10 articles: incomplete" in message
+
+
+def test_acts_that_left_the_catalogue_fail() -> None:
+    # A treaty number: the generated catalogue never lists one.
+    keys = [*_all_current(), _key("0.999.1", "fr", None)]
+    out = StringIO()
+    with (
+        mock.patch(
+            f"{COMMAND}.elasticsearch_client",
+            return_value=FakeElasticsearch(keys),
+        ),
+        pytest.raises(
+            CommandError, match="1 indexed act\\(s\\) not in the catalogue"
+        ),
+    ):
+        call_command("fedlex_status", "--languages", "fr", stdout=out)
+    assert "0 missing, 1 obsolete." in out.getvalue()
+
+
+def test_problems_listed_in_the_error_are_capped() -> None:
+    with pytest.raises(CommandError) as raised:
+        _run(FakeElasticsearch([]), "--languages", "fr,de")
+    message = str(raised.value)
+    assert f"... and {2 * len(ACTS) - 50} more" in message
 
 
 def test_missing_index() -> None:

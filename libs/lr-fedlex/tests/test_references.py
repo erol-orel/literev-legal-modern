@@ -4,7 +4,16 @@ import time
 
 import pytest
 
-from lr_fedlex import extract_references, format_reference, parse_reference
+import lr_fedlex.catalogue as catalogue_module
+
+from lr_fedlex import (
+    CATALOGUE,
+    ActCatalogue,
+    FedlexAct,
+    extract_references,
+    format_reference,
+    parse_reference,
+)
 
 
 def _fields(text: str) -> tuple[object, ...]:
@@ -442,3 +451,126 @@ def test_format_reference_keeps_order_and_lists(
     reference = parse_reference(text)
     assert reference is not None
     assert format_reference(reference, lang) == expected
+
+
+# Acts of the generated catalogue (lr_fedlex.inventory), resolved only when
+# one act uses the abbreviation and only as written.
+GENERATED = (
+    ("241", {"fr": "LCD", "de": "UWG", "it": "LCSl"}),
+    ("251", {"fr": "LCart", "de": "KG", "it": "LCart"}),
+    ("455", {"fr": "LPA", "de": "TSchG", "it": "LPAn"}),
+    ("748.0", {"fr": "LA", "de": "LFG", "it": "LNA"}),
+    ("814.20", {"fr": "LEaux", "de": "GSchG", "it": "LPAc"}),
+    ("822.111", {"fr": "OLT 1", "de": "ArGV 1", "it": "OLL 1"}),
+    ("943.02", {"fr": "LMI", "de": "BGBM", "it": "LMI"}),
+    ("999.1", {"fr": "LMI"}),
+    ("999.2", {"fr": "CO", "de": "Ord. X"}),
+)
+
+
+@pytest.fixture
+def generated_catalogue(monkeypatch: pytest.MonkeyPatch) -> ActCatalogue:
+    acts = [
+        FedlexAct(
+            sr=sr,
+            eli=f"eli/cc/2000/{sr}",
+            abbreviations=tuple(abbreviations.items()),
+            titles=(("fr", f"Acte {sr}"),),
+            kind="act",
+        )
+        for sr, abbreviations in GENERATED
+    ]
+    catalogue = ActCatalogue(CATALOGUE, acts)
+    monkeypatch.setattr(catalogue_module, "_default", catalogue)
+    return catalogue
+
+
+@pytest.mark.usefixtures("generated_catalogue")
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("art. 3 al. 1 let. a LCD", ("LCD", "241", "3", "1", "a", None)),
+        ("Art. 3 Abs. 1 lit. a UWG", ("UWG", "241", "3", "1", "a", None)),
+        ("art. 5 LCart", ("LCart", "251", "5", None, None, None)),
+        ("Art. 7 Abs. 2 KG", ("KG", "251", "7", "2", None, None)),
+        ("art. 13 al. 2 OLT 1", ("OLT 1", "822.111", "13", "2", None, None)),
+        ("art. 3 de la LCD", ("LCD", "241", "3", None, None, None)),
+        ("art. 3 LCD.", ("LCD", "241", "3", None, None, None)),
+        ("Art. 2 Ord. X", ("Ord. X", "999.2", "2", None, None, None)),
+        ("LCD 3 al. 1", ("LCD", "241", "3", "1", None, None)),
+        ("UWG Art. 3", ("UWG", "241", "3", None, None, None)),
+        # Curated abbreviations keep precedence and any case.
+        ("art. 41 CO", ("CO", "220", "41", None, None, None)),
+        ("art. 8 cst", ("cst", "101", "8", None, None, None)),
+        # Generated ones match as written only.
+        ("art. 5 LA", ("LA", "748.0", "5", None, None, None)),
+        ("art. 3 lcd", (None, None, "3", None, None, None)),
+        # The federal LPAc (Water Protection Act, in Italian) is not the
+        # Geneva LPAC.
+        ("art. 62 LPAc", ("LPAc", "814.20", "62", None, None, None)),
+        ("art. 20 LPAC", ("LPAC", None, "20", None, None, None)),
+        # Two acts use LMI; LPA is withheld: kept as written, unresolved.
+        ("art. 2 LMI", ("LMI", None, "2", None, None, None)),
+        ("art. 61 al. 1 LPA", ("LPA", None, "61", "1", None, None)),
+        # Cantonal acts are never resolved.
+        ("art. 3 LCD/GE", ("LCD/GE", None, "3", None, None, None)),
+        ("art. 3 LCD-GE", ("LCD-GE", None, "3", None, None, None)),
+        # An abbreviation not used without its number.
+        ("art. 13 OLT", ("OLT", None, "13", None, None, None)),
+    ],
+)
+def test_generated_acts_in_citations(
+    text: str, expected: tuple[object, ...]
+) -> None:
+    assert _fields(text) == expected
+
+
+@pytest.mark.usefixtures("generated_catalogue")
+def test_generated_acts_in_running_text() -> None:
+    text = (
+        "Selon l'art. 5 la loi s'applique; voir les art. 2 et 3 LCD ainsi "
+        "que l'art. 13 OLT 1 et l'art. 5 al. 1 let. a LCart."
+    )
+    found = [
+        (ref.act, ref.sr, ref.article) for ref in extract_references(text)
+    ]
+    assert found == [
+        (None, None, "5"),
+        ("LCD", "241", "2"),
+        ("LCD", "241", "3"),
+        ("OLT 1", "822.111", "13"),
+        ("LCart", "251", "5"),
+    ]
+
+
+@pytest.mark.usefixtures("generated_catalogue")
+def test_format_reference_of_a_generated_act() -> None:
+    reference = parse_reference("art. 3 al. 1 let. a LCD")
+    assert reference is not None
+    assert format_reference(reference, "de") == "Art. 3 Abs. 1 Bst. a UWG"
+    assert format_reference(reference, "it") == "art. 3 cpv. 1 lett. a LCSl"
+
+
+def test_a_large_catalogue_keeps_parsing_fast(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    acts = [
+        FedlexAct(
+            sr=f"9{n // 100}.{n % 100}",
+            eli=f"eli/cc/2000/{n}",
+            abbreviations=(("fr", f"LX{n}"), ("de", f"XG {n}")),
+            titles=(("fr", f"Loi {n}"),),
+            kind="act",
+        )
+        for n in range(3000)
+    ]
+    monkeypatch.setattr(
+        catalogue_module, "_default", ActCatalogue(CATALOGUE, acts)
+    )
+    text = "Vu l'art. 429 al. 1 let. c CPP et l'art. 2 LX2999. " * 2000
+    start = time.perf_counter()
+    references = extract_references(text)
+    assert time.perf_counter() - start < 5
+    assert len(references) == 4000
+    assert {ref.sr for ref in references} == {"312.0", "929.99"}
+    assert _fields("Art. 4 XG 17") == ("XG 17", "90.17", "4", None, None, None)

@@ -9,14 +9,17 @@ from pathlib import Path
 import pytest
 
 from lr_fedlex import (
+    ACTS,
+    CATALOGUE,
+    ActCatalogue,
     FedlexAct,
     FedlexError,
     FedlexManifestation,
     find_act,
     import_act,
+    rebuild_refusal,
     resolve_acts,
 )
-from lr_fedlex.catalogue import CATALOGUE
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -212,9 +215,80 @@ def test_warnings_for_lagging_language_and_changed_eli() -> None:
 
 
 def test_resolve_acts() -> None:
-    assert resolve_acts(None) == list(CATALOGUE)
-    assert resolve_acts(["", " "]) == list(CATALOGUE)
+    # The whole catalogue: the curated acts, then the generated ones.
+    assert resolve_acts(None) == list(ACTS)
+    assert resolve_acts(["", " "]) == list(ACTS)
     acts = resolve_acts(["CPP", "StPO", "0.101", "cst"])
     assert [act.sr for act in acts] == ["312.0", "0.101", "101"]
     with pytest.raises(ValueError, match="LPAC, XYZ"):
         resolve_acts(["CPP", "XYZ", "LPAC"])
+
+
+def test_resolve_acts_refuses_ambiguous_abbreviations() -> None:
+    lmi = [
+        FedlexAct(
+            sr=sr,
+            eli=f"eli/cc/2000/{sr}",
+            abbreviations=(("fr", "LMI"),),
+            titles=(("fr", "Loi"),),
+            kind="act",
+        )
+        for sr in ("943.02", "999.1")
+    ]
+    catalogue = ActCatalogue(CATALOGUE, lmi)
+    assert resolve_acts(None, catalogue)[-2:] == lmi
+    assert resolve_acts(["999.1"], catalogue) == [lmi[1]]
+    with pytest.raises(
+        ValueError, match="several acts or withheld, give the SR number: LMI"
+    ):
+        resolve_acts(["LMI"], catalogue)
+    with pytest.raises(ValueError, match="XYZ; abbreviation of several"):
+        resolve_acts(["XYZ", "LPA"], catalogue)
+
+
+def test_indexed_versions_are_not_downloaded_again() -> None:
+    fake = FakeFedlex(
+        {"fr": {"xml": _file("fr")}, "de": {"xml": _file("de")}},
+        {_file("de").url: _fixture("cpp_de_title10.xml")},
+    )
+    french, german = import_act(
+        fake,  # type: ignore[arg-type]
+        _cpp(),
+        ["fr", "de"],
+        indexed={
+            "fr": ("2025-04-01", "2026-12-31"),
+            # The end date changed since the import: imported again.
+            "de": ("2025-04-01", ""),
+        },
+    )
+    assert french.ok and french.unchanged and french.documents == ()
+    assert (french.version_date, french.valid_until) == (
+        "2025-04-01",
+        "2026-12-31",
+    )
+    assert german.ok and not german.unchanged
+    assert fake.downloads == [_file("de").url]
+    # Every document records how many articles the version has.
+    assert {doc["version_articles"] for doc in german.documents} == {
+        len(german.documents)
+    }
+
+
+def test_rebuild_refusal() -> None:
+    cpp = _cpp()
+    ordinance = FedlexAct(
+        sr="832.102",
+        eli="eli/cc/1995/3867_3867_3867",
+        abbreviations=(("fr", "OAMal"),),
+        titles=(("fr", "Ordonnance sur l'assurance-maladie"),),
+        kind="ordinance",
+    )
+    assert rebuild_refusal([], 0) == ""
+    assert rebuild_refusal([(ordinance, "it")], 100) == ""
+    assert rebuild_refusal([(ordinance, "it")], 10) == (
+        "1 of 10 imports failed, more than 5%"
+    )
+    assert rebuild_refusal([(ordinance, "it")], 10, max_share=0.1) == ""
+    assert rebuild_refusal([(cpp, "de"), (ordinance, "it")], 1000) == (
+        "curated act(s) failed: StPO (SR 312.0) de"
+    )

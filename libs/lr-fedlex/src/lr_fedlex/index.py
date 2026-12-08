@@ -12,13 +12,22 @@ sub-fields that stem in each language (the same chains as Elasticsearch's
 a small set of legal synonyms (``détention`` / ``privation de liberté``,
 ``Haft`` / ``Freiheitsentzug``, ``licenziamento`` / ``disdetta``, ...).
 ``act_abbrs`` uses a normalizer that ignores case, dots, spaces and hyphens,
-so ``cst``, ``Cst.`` and ``CST`` match alike.
+so ``cst``, ``Cst.`` and ``CST`` match alike. ``act_kind`` is the act's kind
+(:data:`lr_fedlex.ACT_KINDS`), which search ranking weighs, and
+``version_articles`` the number of articles of the indexed version in that
+language: an act whose documents are fewer was not written completely (an
+interrupted import), and is imported again. ``act_entry`` fingerprints the
+catalogue entry the documents copy (:func:`act_entry`): when a new catalogue
+renames an act, its documents are written again.
 
 The mapping carries ``_meta.lr_fedlex_mapping``; an index built with an
 older mapping must be rebuilt (``import_fedlex --recreate``).
 """
 
 from __future__ import annotations
+
+import hashlib
+import json
 
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
@@ -32,6 +41,7 @@ __all__ = [
     "INDEX_NAME",
     "MAPPING_VERSION",
     "SYNONYMS",
+    "act_entry",
     "article_doc_id",
     "article_document",
     "index_mapping",
@@ -45,7 +55,7 @@ __all__ = [
 
 INDEX_NAME = "fedlex_articles"
 #: Bumped whenever fields or analyzers change; see :func:`mapping_version`.
-MAPPING_VERSION = 2
+MAPPING_VERSION = 3
 
 #: Search-time synonyms per language (Solr format, applied after lower-case
 #: and elision, before stop words and stemming).
@@ -207,6 +217,7 @@ def index_mapping() -> dict[str, Any]:
                 "act_abbr": {"type": "keyword"},
                 "act_abbrs": {"type": "keyword", "normalizer": "abbreviation"},
                 "act_title": _multilingual_text(),
+                "act_kind": {"type": "keyword"},
                 "lang": {"type": "keyword"},
                 "article": {"type": "keyword"},
                 "article_sort": {"type": "integer"},
@@ -225,6 +236,8 @@ def index_mapping() -> dict[str, Any]:
                 "url": {"type": "keyword", "index": False},
                 "version_date": {"type": "keyword"},
                 "valid_until": {"type": "keyword"},
+                "version_articles": {"type": "integer"},
+                "act_entry": {"type": "keyword"},
             },
         },
     }
@@ -242,6 +255,26 @@ def article_doc_id(sr: str, lang: str, article: str) -> str:
     return f"{sr}:{lang}:{article}"
 
 
+def act_entry(act: FedlexAct) -> str:
+    """Fingerprint of the catalogue entry an act's documents copy.
+
+    The documents carry the act's abbreviations, titles, kind and ELI path
+    (in ``url``); a catalogue build that changes them changes this value, so
+    the import writes the act again although its version did not change.
+    """
+    payload = json.dumps(
+        [
+            act.eli,
+            act.abbreviations,
+            act.titles,
+            act.aliases,
+            act.kind,
+        ],
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
 def article_document(
     act: FedlexAct,
     lang: str,
@@ -249,16 +282,20 @@ def article_document(
     *,
     version_date: str,
     valid_until: str = "",
+    version_articles: int = 0,
 ) -> dict[str, Any]:
     """The ``_source`` of one article in one language.
 
-    ``url`` pins the consolidated version and points at the article anchor.
+    ``url`` pins the consolidated version and points at the article anchor;
+    ``version_articles`` is the number of articles of the version in
+    ``lang`` (0 when unknown).
     """
     return {
         "sr": act.sr,
         "act_abbr": act.abbreviation(lang),
         "act_abbrs": list(act.all_abbreviations),
         "act_title": act.title(lang),
+        "act_kind": act.kind,
         "lang": lang,
         "article": article.article,
         "article_sort": article_sort_key(article.article),
@@ -277,6 +314,8 @@ def article_document(
         "url": act.url(lang, article.eid, version=version_date),
         "version_date": version_date,
         "valid_until": valid_until,
+        "version_articles": version_articles,
+        "act_entry": act_entry(act),
     }
 
 

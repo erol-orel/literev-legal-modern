@@ -1,7 +1,10 @@
 """Swiss federal legislation from Fedlex as an article-level statute index.
 
-* :mod:`lr_fedlex.catalogue` - the federal acts lawyers use most, with SR
-  number, ELI path and abbreviations/titles in fr, de and it.
+* :mod:`lr_fedlex.catalogue` - the federal acts in force, with SR number,
+  ELI path and abbreviations/titles in fr, de and it: the hand-curated acts
+  lawyers use most, then the acts listed from Fedlex.
+* :mod:`lr_fedlex.inventory` - list the acts in force from Fedlex for the
+  generated part of the catalogue.
 * :mod:`lr_fedlex.references` - parse ``art. 429 al. 1 let. c CPP`` and the
   German/Italian forms into structured references.
 * :mod:`lr_fedlex.client` - find the current consolidated version of an act
@@ -21,7 +24,17 @@ from .articles import (
     expand_article_range,
     normalize_article,
 )
-from .catalogue import CATALOGUE, LANGUAGES, FedlexAct, find_act
+from .catalogue import (
+    ACT_KINDS,
+    ACTS,
+    CATALOGUE,
+    LANGUAGES,
+    ActCatalogue,
+    FedlexAct,
+    ambiguous_abbreviation,
+    default_catalogue,
+    find_act,
+)
 from .client import (
     SPARQL_URL,
     FedlexClient,
@@ -31,11 +44,12 @@ from .client import (
     select_current,
 )
 from .htmlcheck import html_article_words, repair_articles
-from .importer import ActImport, import_act, resolve_acts
+from .importer import ActImport, import_act, rebuild_refusal, resolve_acts
 from .index import (
     INDEX_NAME,
     MAPPING_VERSION,
     SYNONYMS,
+    act_entry,
     article_doc_id,
     article_document,
     index_mapping,
@@ -44,6 +58,12 @@ from .index import (
     stale_delete_refusal,
     stale_documents_query,
     statute_from_source,
+)
+from .inventory import (
+    acts_from_rows,
+    build_inventory_query,
+    catalogue_json,
+    list_acts,
 )
 from .parser import (
     FedlexParseError,
@@ -58,8 +78,17 @@ from .references import (
     format_reference,
     parse_reference,
 )
-from .status import IndexedVersion, indexed_versions, version_status
+from .status import (
+    IndexedVersion,
+    indexed_versions,
+    obsolete_srs,
+    prune_refusal,
+    settled_version,
+    version_status,
+    versions_by_act,
+)
 from .store import (
+    ACT_KIND_WEIGHTS,
     ElasticsearchStatuteStore,
     StatuteIndexError,
     language_preference,
@@ -67,6 +96,9 @@ from .store import (
 )
 
 __all__ = [
+    "ACTS",
+    "ACT_KINDS",
+    "ACT_KIND_WEIGHTS",
     "CATALOGUE",
     "FINAL_TITLE",
     "INDEX_NAME",
@@ -74,6 +106,7 @@ __all__ = [
     "MAPPING_VERSION",
     "SPARQL_URL",
     "SYNONYMS",
+    "ActCatalogue",
     "ActImport",
     "ElasticsearchStatuteStore",
     "FedlexAct",
@@ -86,11 +119,17 @@ __all__ = [
     "ParsedArticle",
     "StatuteIndexError",
     "StatuteReference",
+    "act_entry",
+    "acts_from_rows",
+    "ambiguous_abbreviation",
     "article_doc_id",
     "article_document",
     "article_sort_key",
     "article_text",
+    "build_inventory_query",
     "build_versions_query",
+    "catalogue_json",
+    "default_catalogue",
     "expand_article_range",
     "extract_references",
     "find_act",
@@ -101,16 +140,22 @@ __all__ = [
     "indexed_versions",
     "iter_bulk_actions",
     "language_preference",
+    "list_acts",
     "mapping_version",
     "normalize_article",
+    "obsolete_srs",
     "parse_act",
     "parse_reference",
+    "prune_refusal",
+    "rebuild_refusal",
     "repair_articles",
     "resolve_acts",
     "search_body",
     "select_current",
+    "settled_version",
     "stale_delete_refusal",
     "stale_documents_query",
     "statute_from_source",
     "version_status",
+    "versions_by_act",
 ]

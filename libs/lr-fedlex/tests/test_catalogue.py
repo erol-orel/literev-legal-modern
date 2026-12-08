@@ -1,9 +1,24 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
-from lr_fedlex import CATALOGUE, LANGUAGES, find_act
-from lr_fedlex.catalogue import normalize_act_key
+from lr_fedlex import (
+    ACTS,
+    CATALOGUE,
+    LANGUAGES,
+    ActCatalogue,
+    FedlexAct,
+    default_catalogue,
+    find_act,
+)
+from lr_fedlex.catalogue import (
+    act_from_record,
+    act_record,
+    load_generated_acts,
+    normalize_act_key,
+)
 
 REQUIRED = {
     "101": ("Cst.", "BV"),
@@ -151,3 +166,178 @@ def test_acts_without_a_predecessor_never_predate() -> None:
     for act in CATALOGUE:
         assert bool(act.replaced_on) == bool(act.previous_eli), act.sr
         assert act.previous_eli != act.eli
+
+
+def _generated(
+    sr: str, *abbreviations: tuple[str, str], kind: str = "act"
+) -> FedlexAct:
+    return FedlexAct(
+        sr=sr,
+        eli=f"eli/cc/2000/{sr.replace('.', '_')}",
+        abbreviations=abbreviations,
+        titles=(("fr", f"Acte {sr}"), ("de", f"Erlass {sr}")),
+        kind=kind,
+    )
+
+
+LCD = _generated("241", ("fr", "LCD"), ("de", "UWG"), ("it", "LCSl"))
+LPA = _generated("455", ("fr", "LPA"), ("de", "TSchG"), ("it", "LPAn"))
+
+
+def test_default_catalogue_lists_curated_acts_first() -> None:
+    catalogue = default_catalogue()
+    assert ACTS[: len(CATALOGUE)] == CATALOGUE
+    assert ACTS == catalogue.acts
+    assert all(act.kind == "core" for act in CATALOGUE)
+    assert all(act.kind != "core" for act in catalogue.generated)
+
+
+def test_curated_entries_win_over_generated_ones() -> None:
+    catalogue = ActCatalogue(
+        CATALOGUE,
+        [
+            # The same SR number as the curated CPP: left out.
+            _generated("312.0", ("fr", "PPF")),
+            # A generated act may not take a curated abbreviation.
+            _generated("999.1", ("fr", "CO"), ("de", "XYZG")),
+            LCD,
+        ],
+    )
+    assert [act.sr for act in catalogue.generated] == ["999.1", "241"]
+    cpp = catalogue.find("312.0")
+    assert cpp is not None and cpp.kind == "core"
+    assert catalogue.find("PPF") is None
+    co = catalogue.find("CO")
+    assert co is not None and co.sr == "220"
+    other = catalogue.find("999.1")
+    assert other is not None and other.abbreviations == (("de", "XYZG"),)
+    assert catalogue.find("XYZG") is other
+    assert not catalogue.ambiguous("CO")
+
+
+def test_generated_abbreviations_resolve_only_when_unambiguous() -> None:
+    catalogue = ActCatalogue(
+        CATALOGUE,
+        [
+            LCD,
+            LPA,
+            _generated("943.02", ("fr", "LMI"), ("de", "BGBM")),
+            _generated("999.2", ("fr", "LMI")),
+            _generated("632.10", ("fr", "LD"), ("de", "ZG")),
+        ],
+    )
+    for name in ("LCD", "UWG", "LCSl"):
+        found = catalogue.find(name)
+        assert found is not None and found.sr == "241", name
+        assert not catalogue.ambiguous(name)
+    # Generated abbreviations resolve only as written, like in citations.
+    for name in ("lcd", "uwg", "LCSL"):
+        assert catalogue.find(name) is None, name
+        assert not catalogue.ambiguous(name), name
+    # Two acts use LMI; LPA is withheld (the Geneva administrative procedure
+    # act in the corpus); ZG is a canton.
+    for name in ("LMI", "lmi", "LPA", "ZG"):
+        assert catalogue.find(name) is None, name
+        assert catalogue.ambiguous(name), name
+    # Withheld even when no act of the catalogue uses it.
+    assert ActCatalogue(CATALOGUE).ambiguous("LPA")
+    # The Geneva acts the corpus cites without their canton never resolve to
+    # a federal act of the same name.
+    geneva = ActCatalogue(CATALOGUE, [_generated("999.3", ("fr", "LCI"))])
+    for name in ("LCI", "LIPP", "LOJ", "LIP", "LPol"):
+        assert geneva.find(name) is None, name
+        assert geneva.ambiguous(name), name
+    # The acts stay reachable by SR number and by their other abbreviations.
+    for name, sr in (("943.02", "943.02"), ("BGBM", "943.02"), ("455", "455")):
+        found = catalogue.find(name)
+        assert found is not None and found.sr == sr
+    assert catalogue.find("TSchG") is not None
+    assert catalogue.find("LD") is not None
+    assert "LCD" in catalogue.generated_abbreviations
+    assert "LMI" not in catalogue.generated_abbreviations
+    assert "LPA" not in catalogue.generated_abbreviations
+    assert not catalogue.ambiguous("CPP")
+    assert not catalogue.ambiguous("")
+
+
+@pytest.mark.parametrize(
+    ("curated", "generated", "message"),
+    [
+        ((), [LCD, LCD], "duplicate SR number"),
+        (
+            (_generated("1", ("fr", "AB")), _generated("1", ("fr", "CD"))),
+            [],
+            "duplicate SR number",
+        ),
+        (
+            (_generated("1", ("fr", "AB")), _generated("2", ("fr", "A.B."))),
+            [],
+            "ambiguous",
+        ),
+    ],
+)
+def test_inconsistent_catalogues_are_refused(
+    curated: tuple[FedlexAct, ...],
+    generated: list[FedlexAct],
+    message: str,
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        ActCatalogue(curated, generated)
+
+
+def test_acts_without_an_abbreviation_are_designated_by_sr_number() -> None:
+    act = _generated("832.112.4", kind="departmental")
+    assert act.abbreviation("fr") == "RS 832.112.4"
+    assert act.abbreviation("de") == "SR 832.112.4"
+    assert act.label("fr") == "SR 832.112.4"
+    assert LCD.label("de") == "UWG (SR 241)"
+    assert LCD.label("xx") == "LCD (SR 241)"
+    # A missing language falls back to French, then to any language.
+    only_german = FedlexAct(
+        sr="1",
+        eli="eli/cc/1/1",
+        abbreviations=(("de", "AG1"),),
+        titles=(("de", "Erlass"),),
+        kind="other",
+    )
+    assert only_german.abbreviation("it") == "AG1"
+    assert only_german.title("fr") == "Erlass"
+
+
+def test_act_records_round_trip() -> None:
+    record = act_record(LCD)
+    assert record == {
+        "sr": "241",
+        "eli": "eli/cc/2000/241",
+        "kind": "act",
+        "abbreviations": {"fr": "LCD", "de": "UWG", "it": "LCSl"},
+        "titles": {"fr": "Acte 241", "de": "Erlass 241"},
+    }
+    assert act_from_record(record) == LCD
+    # Blank values and unknown languages are dropped.
+    sparse = act_from_record(
+        {**record, "abbreviations": {"fr": " ", "en": "UCA"}}
+    )
+    assert sparse.abbreviations == ()
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"sr": "SR 241"}, "invalid SR number"),
+        ({"sr": ""}, "invalid SR number"),
+        ({"eli": "eli/oc/2000/1"}, "invalid ELI path"),
+        ({"titles": {"en": "Act"}}, "no title"),
+        ({"kind": "core"}, "invalid kind"),
+        ({"kind": "law"}, "invalid kind"),
+    ],
+)
+def test_invalid_act_records(change: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        act_from_record({**act_record(LCD), **change})
+
+
+@pytest.mark.parametrize("text", ["[]", '{"acts": {}}', '{"source": "x"}'])
+def test_invalid_generated_files(text: str) -> None:
+    with pytest.raises(ValueError, match="no list of acts"):
+        load_generated_acts(text)

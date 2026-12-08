@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import dataclasses
+
 from typing import Any
 
 import pytest
@@ -8,7 +10,9 @@ from lr_fedlex import (
     INDEX_NAME,
     MAPPING_VERSION,
     SYNONYMS,
+    act_entry,
     article_doc_id,
+    find_act,
     index_mapping,
     iter_bulk_actions,
     mapping_version,
@@ -22,6 +26,7 @@ CONTRACT_FIELDS = {
     "act_abbr": "keyword",
     "act_abbrs": "keyword",
     "act_title": "text",
+    "act_kind": "keyword",
     "lang": "keyword",
     "article": "keyword",
     "article_sort": "integer",
@@ -33,6 +38,8 @@ CONTRACT_FIELDS = {
     "url": "keyword",
     "version_date": "keyword",
     "valid_until": "keyword",
+    "version_articles": "integer",
+    "act_entry": "keyword",
 }
 
 
@@ -73,6 +80,23 @@ def test_documents_have_exactly_the_mapped_fields(
         assert set(document) == set(properties)
         for paragraph in document["paragraphs"]:
             assert set(paragraph) == {"number", "text", "letters"}
+
+
+def test_act_entry_follows_the_catalogue_entry(
+    statute_documents: list[dict[str, Any]],
+) -> None:
+    cpp = find_act("CPP")
+    assert cpp is not None
+    entry = act_entry(cpp)
+    assert len(entry) == 16
+    assert act_entry(cpp) == entry
+    cpp_documents = [doc for doc in statute_documents if doc["sr"] == "312.0"]
+    assert cpp_documents
+    assert {doc["act_entry"] for doc in cpp_documents} == {entry}
+    # A renamed act, a new title or kind: its documents must be rewritten.
+    renamed = dataclasses.replace(cpp, abbreviations=(("fr", "nCPP"),))
+    assert act_entry(renamed) != entry
+    assert act_entry(dataclasses.replace(cpp, kind="act")) != entry
 
 
 def test_document_content(statute_documents: list[dict[str, Any]]) -> None:
