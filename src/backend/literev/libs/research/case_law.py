@@ -7,7 +7,7 @@
 named after the source keys of ``literev.libs.sources``; every importer
 indexes a decision under its ``record_key`` as the document ``_id``.
 
-Four properties matter for the engine:
+Five properties matter for the engine:
 
 - **Every court level is represented.** One sub-search per level (federal,
   cantonal, international) runs in a single ``msearch`` and the results are
@@ -32,6 +32,11 @@ Four properties matter for the engine:
   ``sl``, some courts have no tag at all). Documents in a requested language
   get a score boost; only documents tagged with a *different known* language
   are excluded, so untagged and mis-tagged decisions stay searchable.
+- **Swiss and leading ECtHR cases first.** The international sub-search
+  multiplies the score of a case against Switzerland, a Grand Chamber or key
+  case and a level 1 case (:data:`AUTHORITY_FACTORS`), so an ordinary
+  judgment against another State only outranks them on a clearly better
+  match; a ranking signal, not a filter.
 """
 
 from __future__ import annotations
@@ -109,6 +114,21 @@ LEVEL_NAMES: dict[str, str] = {
 }
 MAX_RERANK_POOL = 100
 TITLE_FALLBACK_CHARS = 200
+# The international level holds the ECtHR's cases against Switzerland and its
+# leading case law against every State (docs/echr-integration.md). For the
+# same text match, a case against Switzerland ranks first, then Grand Chamber
+# judgments and key cases, then level 1 cases, then an ordinary judgment
+# against another State: a hit's score is multiplied by the largest factor
+# whose field holds one of the values, or by 1 when none does (an index
+# without these fields is unaffected). ``respondents`` is matched on its
+# ``.keyword`` sub-field (dynamic mapping).
+AUTHORITY_FACTORS: tuple[tuple[str, tuple[Any, ...], float], ...] = (
+    ("respondents", ("CHE",), 2.0),
+    ("grand_chamber", (True,), 1.5),
+    ("importance", (1,), 1.5),
+    ("importance", (2,), 1.25),
+)
+_KEYWORD_SUBFIELD = frozenset({"respondents"})
 # An Elasticsearch error type such as ``parsing_exception``; anything else in
 # an error's message (a reason, a raw response body) is not reported.
 _ERROR_TYPE = re.compile(r"[a-z][a-z0-9_.]{0,79}")
@@ -330,6 +350,59 @@ def build_search_body(
     }
 
 
+def authority_ranked(body: dict[str, Any]) -> dict[str, Any]:
+    """Return ``body`` with its query scored by :data:`AUTHORITY_FACTORS`.
+
+    The query becomes a ``function_score`` (``score_mode: max``,
+    ``boost_mode: multiply``), so a document matching no factor keeps its
+    score, and the factor fields are returned for :func:`authority_factor`.
+    """
+    functions = [
+        {
+            "filter": {
+                "terms": {
+                    (
+                        f"{field}.keyword"
+                        if field in _KEYWORD_SUBFIELD
+                        else field
+                    ): list(values)
+                }
+            },
+            "weight": weight,
+        }
+        for field, values, weight in AUTHORITY_FACTORS
+    ]
+    fields = [field for field, _values, _weight in AUTHORITY_FACTORS]
+    return {
+        **body,
+        "query": {
+            "function_score": {
+                "query": body["query"],
+                "functions": functions,
+                "score_mode": "max",
+                "boost_mode": "multiply",
+            }
+        },
+        "_source": list(dict.fromkeys([*body["_source"], *fields])),
+    }
+
+
+def authority_factor(document: dict[str, Any]) -> float:
+    """The factor :func:`authority_ranked` gives ``document`` (``_source``).
+
+    Applied to reranked scores, which replace Elasticsearch's.
+    """
+    factor = 1.0
+    for field, values, weight in AUTHORITY_FACTORS:
+        held = document.get(field)
+        if any(
+            value in values
+            for value in (held if isinstance(held, list) else [held])
+        ):
+            factor = max(factor, weight)
+    return factor
+
+
 def _text(value: Any) -> str:
     if value is None:
         return ""
@@ -461,13 +534,17 @@ def _rerank_text(hit: CaseLawHit) -> str:
 
 
 def _rerank_by_level(
-    query: str, groups: dict[str, list[CaseLawHit]]
+    query: str,
+    groups: dict[str, list[CaseLawHit]],
+    factors: dict[tuple[str, str], float],
 ) -> dict[str, list[CaseLawHit]]:
     """Reorder each level's hits by cross-encoder relevance, failing open.
 
     One reranker call scores every candidate; each level is then sorted on
     its own so the per-level interleaving keeps its balance. Any reranker
-    failure keeps the BM25 order. Reranked hits carry the reranker score.
+    failure keeps the BM25 order. Reranked hits carry the reranker score,
+    multiplied by their ``factors`` entry (:func:`authority_factor`, keyed
+    by source and record key; 1 when absent).
     """
     flat = [hit for level in LEVEL_ORDER for hit in groups.get(level, [])]
     if len(flat) < 2:
@@ -480,7 +557,11 @@ def _rerank_by_level(
     for level in LEVEL_ORDER:
         hits = groups.get(level, [])
         scored = [
-            dataclasses.replace(hit, score=float(scores[position + i]))
+            dataclasses.replace(
+                hit,
+                score=float(scores[position + i])
+                * factors.get((hit.source, hit.record_key), 1.0),
+            )
             for i, hit in enumerate(hits)
         ]
         position += len(hits)
@@ -739,7 +820,7 @@ class ElasticsearchCaseLawSearch:
             size=pool,
             require_most_terms=require_most_terms,
         )
-        plan: list[tuple[str, dict[str, Any]]] = [
+        plan: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
             (
                 level,
                 {
@@ -752,11 +833,12 @@ class ElasticsearchCaseLawSearch:
                     "allow_no_indices": True,
                     "search_type": SEARCH_TYPE,
                 },
+                authority_ranked(body) if level == "international" else body,
             )
             for level in LEVEL_ORDER
             if any(source.level == level for source in selected)
         ]
-        results = self._msearch(plan, body)
+        results = self._msearch(plan)
 
         failed = {
             level: result["error"]
@@ -772,6 +854,7 @@ class ElasticsearchCaseLawSearch:
                 )
             )
         groups: dict[str, list[CaseLawHit]] = {}
+        factors: dict[tuple[str, str], float] = {}
         for level, result in results.items():
             if level in failed:
                 logger.warning(
@@ -797,21 +880,26 @@ class ElasticsearchCaseLawSearch:
                     f"Some searches of the {LEVEL_NAMES[level]} returned "
                     "partial results: decisions from them may be missing."
                 )
-            hits = (result.get("hits") or {}).get("hits") or []
-            groups[level] = [
-                mapped
-                for mapped in (hit_to_case_law(hit) for hit in hits)
-                if mapped is not None
-            ]
+            groups[level] = []
+            for hit in (result.get("hits") or {}).get("hits") or []:
+                mapped = hit_to_case_law(hit)
+                if mapped is None:
+                    continue
+                groups[level].append(mapped)
+                if level == "international":
+                    factors[(mapped.source, mapped.record_key)] = (
+                        authority_factor(hit.get("_source") or {})
+                    )
 
         if rerank:
-            groups = _rerank_by_level(text, groups)
+            groups = _rerank_by_level(text, groups, factors)
         return interleave_levels(groups, size)
 
     def _msearch(
-        self, plan: list[tuple[str, dict[str, Any]]], body: dict[str, Any]
+        self, plan: list[tuple[str, dict[str, Any], dict[str, Any]]]
     ) -> dict[str, dict[str, Any]]:
-        """Run one sub-search per ``(level, header)``; return each response.
+        """Run one sub-search per ``(level, header, body)``; return each
+        response.
 
         Sub-searches the cluster rejected for load (HTTP 429, for example
         ``es_rejected_execution_exception``) are retried with backoff; a
@@ -824,7 +912,7 @@ class ElasticsearchCaseLawSearch:
         for attempt in range(MSEARCH_RETRIES + 1):
             last_attempt = attempt == MSEARCH_RETRIES
             searches = [
-                part for _, header in pending for part in (header, body)
+                part for _, header, body in pending for part in (header, body)
             ]
             try:
                 response = self._client.msearch(searches=searches)
@@ -836,22 +924,22 @@ class ElasticsearchCaseLawSearch:
             except TransportError as exc:
                 raise CaseLawUnavailable(describe_error(exc)) from exc
             items = list(response.get("responses") or [])
-            retry: list[tuple[str, dict[str, Any]]] = []
-            for index, (level, header) in enumerate(pending):
+            retry: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
+            for index, search in enumerate(pending):
                 item = (
                     items[index]
                     if index < len(items)
                     else {"error": {"type": "missing_response"}}
                 )
                 if _is_rejection(item) and not last_attempt:
-                    retry.append((level, header))
+                    retry.append(search)
                 else:
-                    results[level] = item
+                    results[search[0]] = item
             if not retry:
                 break
             pending = retry
             self._sleep(MSEARCH_BACKOFF_S * 2**attempt)
-        return {level: results[level] for level, _ in plan}
+        return {level: results[level] for level, _header, _body in plan}
 
     def fetch_text(self, source: str, record_key: str) -> str:
         """Return a decision's full text, or ``""`` when it cannot be found."""

@@ -713,6 +713,221 @@ class TestReranking:
         assert client.msearch.call_args.kwargs["searches"][1]["size"] == 3
 
 
+# Identical text, so only the authority factor tells these documents apart.
+GARDE_A_VUE = (
+    "Le requérant n'a pas eu l'assistance d'un avocat pendant sa garde à vue."
+)
+EQUAL_TEXT_CASES = {
+    "swiss": {"respondents": ["CHE"], "importance": 4, "grand_chamber": False},
+    "grand_chamber": {
+        "respondents": ["TUR"],
+        "importance": 1,
+        "grand_chamber": True,
+    },
+    "key_case": {
+        "respondents": ["FRA"],
+        "importance": 1,
+        "grand_chamber": False,
+    },
+    "level_1": {
+        "respondents": ["DEU"],
+        "importance": 2,
+        "grand_chamber": False,
+    },
+    "chamber": {
+        "respondents": ["ITA"],
+        "importance": 3,
+        "grand_chamber": False,
+    },
+    # An international document without the ECHR fields.
+    "other_court": {},
+}
+
+
+class TestAuthorityRanking:
+    """Swiss and leading ECtHR cases first, at the international level."""
+
+    def test_only_the_international_sub_search_is_ranked_by_authority(
+        self,
+    ) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([], [], [])
+
+        case_law.ElasticsearchCaseLawSearch(client).search(
+            "garde à vue avocat",
+            languages=["fr"],
+            size=5,
+            require_most_terms=True,
+        )
+
+        federal, cantonal, international = client.msearch.call_args.kwargs[
+            "searches"
+        ][1::2]
+        plain = case_law.build_search_body(
+            "garde à vue avocat",
+            languages=["fr"],
+            size=5,
+            require_most_terms=True,
+        )
+        assert federal == plain
+        assert cantonal == plain
+        scored = international["query"]["function_score"]
+        assert scored["query"] == plain["query"]
+        assert scored["score_mode"] == "max"
+        assert scored["boost_mode"] == "multiply"
+        assert scored["functions"] == [
+            {
+                "filter": {"terms": {"respondents.keyword": ["CHE"]}},
+                "weight": 2.0,
+            },
+            {"filter": {"terms": {"grand_chamber": [True]}}, "weight": 1.5},
+            {"filter": {"terms": {"importance": [1]}}, "weight": 1.5},
+            {"filter": {"terms": {"importance": [2]}}, "weight": 1.25},
+        ]
+        assert international["size"] == 5
+        assert international["highlight"] == plain["highlight"]
+        assert international["_source"] == [
+            *case_law.HIT_SOURCE_FIELDS,
+            "respondents",
+            "grand_chamber",
+            "importance",
+        ]
+
+    @pytest.mark.parametrize(
+        "document, factor",
+        [
+            (EQUAL_TEXT_CASES["swiss"], 2.0),
+            # A Swiss Grand Chamber key case: the largest factor, not a
+            # product.
+            (
+                {
+                    "respondents": ["CHE", "ITA"],
+                    "importance": 1,
+                    "grand_chamber": True,
+                },
+                2.0,
+            ),
+            (EQUAL_TEXT_CASES["grand_chamber"], 1.5),
+            (EQUAL_TEXT_CASES["key_case"], 1.5),
+            (EQUAL_TEXT_CASES["level_1"], 1.25),
+            (EQUAL_TEXT_CASES["chamber"], 1.0),
+            (EQUAL_TEXT_CASES["other_court"], 1.0),
+            ({"respondents": "CHE"}, 2.0),
+        ],
+    )
+    def test_authority_factor(
+        self, document: dict[str, object], factor: float
+    ) -> None:
+        assert case_law.authority_factor(document) == factor
+
+    @override_settings(RERANK_ENABLED=True)
+    def test_reranked_international_hits_keep_the_factor(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            [
+                _hit("echr", "E1", 9, **EQUAL_TEXT_CASES["chamber"]),
+                _hit("echr", "E2", 8, **EQUAL_TEXT_CASES["key_case"]),
+                _hit("echr", "E3", 7, **EQUAL_TEXT_CASES["swiss"]),
+            ]
+        )
+        with patch.object(
+            case_law, "rerank_scores", return_value=[0.6, 0.45, 0.4]
+        ):
+            hits = case_law.ElasticsearchCaseLawSearch(client).search(
+                "garde à vue", sources=["echr"], size=3
+            )
+
+        assert [hit.record_key for hit in hits] == ["E3", "E2", "E1"]
+        assert [hit.score for hit in hits] == pytest.approx([0.8, 0.675, 0.6])
+
+    def test_swiss_and_leading_cases_rank_first_on_elasticsearch(
+        self,
+    ) -> None:
+        """The factors on Elasticsearch's own scoring (``TEST_ES_URL``)."""
+        from lr_search import case_law_index_body
+
+        es = _local_es_or_skip()
+        index = "test_research_authority_ranking"
+        es.indices.delete(index=index, ignore_unavailable=True)
+        documents: dict[str, dict[str, object]] = {
+            key: {"title": GARDE_A_VUE, "document_text": GARDE_A_VUE, **fields}
+            for key, fields in EQUAL_TEXT_CASES.items()
+        }
+        documents.update(
+            {
+                "swiss_strong": {
+                    "title": GARDE_A_VUE,
+                    "document_text": GARDE_A_VUE
+                    + " L'assistance d'un avocat dès la garde à vue est un "
+                    "droit.",
+                    **EQUAL_TEXT_CASES["swiss"],
+                },
+                "swiss_weak": {
+                    "document_text": "Le requérant invoque sa garde à vue.",
+                    **EQUAL_TEXT_CASES["swiss"],
+                },
+                # The only document about a minor.
+                "chamber_strong": {
+                    "title": "Garde à vue d'un mineur sans avocat",
+                    "document_text": GARDE_A_VUE
+                    + " Le requérant était mineur.",
+                    **EQUAL_TEXT_CASES["chamber"],
+                },
+            }
+        )
+        try:
+            es.indices.create(index=index, **case_law_index_body())
+            for key, document in documents.items():
+                es.index(
+                    index=index,
+                    id=key,
+                    document={"record_key": key, "language": "fr", **document},
+                )
+            es.indices.refresh(index=index)
+
+            plain_body = case_law.build_search_body(
+                "assistance avocat garde à vue mineur",
+                languages=["fr"],
+                size=20,
+            )
+            plain = {
+                hit["_id"]: hit["_score"]
+                for hit in es.search(index=index, body=plain_body)["hits"][
+                    "hits"
+                ]
+            }
+            ranked_hits = es.search(
+                index=index, body=case_law.authority_ranked(plain_body)
+            )["hits"]["hits"]
+            ranked = {hit["_id"]: hit["_score"] for hit in ranked_hits}
+            order = [hit["_id"] for hit in ranked_hits]
+        finally:
+            es.indices.delete(index=index, ignore_unavailable=True)
+
+        assert set(ranked) == set(documents)
+        # Elasticsearch applies the factors authority_factor computes.
+        for key, document in documents.items():
+            assert ranked[key] == pytest.approx(
+                plain[key] * case_law.authority_factor(document), rel=1e-5
+            )
+        # Same text: Swiss, then Grand Chamber and key cases, then level 1,
+        # then an ordinary judgment against another State (or no fields).
+        equal = [key for key in order if key in EQUAL_TEXT_CASES]
+        assert equal[0] == "swiss"
+        assert set(equal[1:3]) == {"grand_chamber", "key_case"}
+        assert equal[3] == "level_1"
+        assert set(equal[4:]) == {"chamber", "other_court"}
+        # The Swiss cases keep their order among themselves.
+        swiss = ["swiss_strong", "swiss", "swiss_weak"]
+        assert sorted(swiss, key=plain.__getitem__, reverse=True) == [
+            key for key in order if key in swiss
+        ]
+        # A signal, not a filter: a foreign judgment matching more than
+        # twice as well still outranks a Swiss one.
+        assert plain["chamber_strong"] > 2 * plain["swiss_weak"]
+        assert order.index("chamber_strong") < order.index("swiss_weak")
+
+
 class TestDocumentLookup:
     def test_fetch_text_gets_the_document_by_record_key(self) -> None:
         client = MagicMock()

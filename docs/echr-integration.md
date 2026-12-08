@@ -8,8 +8,8 @@ key cases, level 1 and level 2 judgments; see [Scope](#scope)), in French and in
 English, imported from [HUDOC](https://hudoc.echr.coe.int). German and Italian
 third-party translations and summaries can be added on request. The research
 assistant (see [legal-research.md](legal-research.md)) searches it next to the
-federal and cantonal indexes; the project workflow can select it like any other
-source.
+federal and cantonal indexes and ranks the cases against Switzerland and the
+leading cases first; the project workflow can select it like any other source.
 
 | Piece          | Location                                                   |
 | -------------- | ---------------------------------------------------------- |
@@ -321,8 +321,11 @@ are the HUDOC `itemid`.
 | `credit`                 | `© ECHR-CEDH`, or the translator's credit (see [Terms of use](#terms-of-use))                                                                     | required credit                                                                                                                                                                                                       |
 | `duplicate_itemids`      | `[]`; the ids of twin entries this document replaces                                                                                               | see [twins](#placeholders-languages-and-twins)                                                                                                                                                                        |
 
-Documents imported before `grand_chamber` existed (the Swiss import of 1
-December 2026) lack it until they are downloaded again.
+`respondents`, `importance` and `grand_chamber` are what the research search
+ranks by (see [Search and RAG behaviour](#search-and-rag-behaviour)). Documents
+imported before `grand_chamber` existed (the Swiss import of 1 December 2026)
+lack it until they are downloaded again; the ranking does not need it for them,
+since a case against Switzerland already gets the largest factor.
 
 `decision_type`, `procedure_type` and `result` stay within 256 characters, the
 size of the `Document` columns the project workflow copies them into, and
@@ -546,6 +549,19 @@ and took about 30 minutes at one request per second (exit status 0).
   a `language: en` count) and bases `can_cluster` on the documents the pipeline
   can process; the search page says how many matches are in English and will be
   left out. The research assistant searches both languages.
+- The research assistant's search of the international level
+  (`literev.libs.research.case_law`, `AUTHORITY_FACTORS`) multiplies a
+  document's score by the largest of: 2 for a case against Switzerland
+  (`respondents.keyword` = `CHE`), 1.5 for a Grand Chamber judgment or decision
+  (`grand_chamber`) and for a key case (`importance` 1), 1.25 for a level 1 case
+  (`importance` 2); 1 otherwise. For the same text match a Swiss case comes
+  first, then the Grand Chamber and key cases, then level 1 cases, then an
+  ordinary judgment against another State, which outranks a Swiss case only when
+  its text matches more than twice as well. It is a ranking signal, not a
+  filter; the federal and cantonal sub-searches are not changed, and the
+  cross-encoder (when `RERANK_ENABLED`) gets the same factors. The research
+  engine already treats Grand Chamber judgments of any State as leading
+  decisions.
 - A project over `echr` now also finds the leading cases against other States;
   their citation names the State (`Salduz c. Turquie [GC]`).
 - Boolean queries and date filters work unchanged (`document_text`,

@@ -204,6 +204,75 @@ def test_leading_decisions() -> None:
     )
 
 
+def test_foreign_ecthr_cases_leave_the_swiss_quotas_alone() -> None:
+    """The ECHR index holds the Court's leading case law of every State.
+
+    Its search ranks the cases against Switzerland first for the same match
+    (the case-law port's authority factors), so a foreign Grand Chamber case
+    ranks above a Swiss one only on a clearly better match. It is then read
+    as a leading decision; an ordinary judgment against another State is
+    not, and the federal, cantonal and forum quotas still hold.
+    """
+
+    def in_geneva(hit: CaseLawHit) -> CaseLawHit:
+        return dataclasses.replace(hit, canton="GE")
+
+    federal = [
+        _hit("F1", score=9),
+        _hit("F2", source="atf", score=8, citation="ATF 143 IV 339"),
+        _hit("F3", score=7),
+    ]
+    c1 = in_geneva(_hit("C1", "cantonal", source="chambre_penale", score=6))
+    c2 = _hit("C2", "cantonal", source="vd_tc", score=5)
+    c3 = in_geneva(_hit("C3", "cantonal", source="chambre_penale", score=4))
+
+    def ecthr(key: str, score: float, citation: str) -> CaseLawHit:
+        return _hit(
+            key, "international", source="echr", score=score, citation=citation
+        )
+
+    swiss = ecthr("CH1", 5, "X c. Suisse, n° 1/10")
+    grand_chamber = ecthr("GC", 4, "Salduz c. Turquie [GC], n° 36391/02")
+    swiss_2 = ecthr("CH2", 3, "Y c. Suisse, n° 2/10")
+    ordinary = ecthr("IT", 2, "C.D. c. Italie, n° 12002/16")
+    searches = [
+        Search("fr", "tort moral détention", None, ("I1",), False),
+        Search("fr", "indemnité détention injustifiée", None, ("I1",), False),
+        Search(
+            "fr", "tort moral", None, ("I1",), False, "forum", cantons=("GE",)
+        ),
+        Search("fr", "Suisse réparation détention", ("echr",), ("I1",), False),
+        Search("en", "compensation detention", ("echr",), ("I1",), False),
+    ]
+    echr = [swiss, grand_chamber, swiss_2, ordinary]
+    results = [
+        [federal[0], federal[1], c1, c2, swiss],
+        [federal[1], federal[2], c2, c1, swiss],
+        [c3, c1],
+        echr,
+        echr,
+    ]
+
+    ranked = merge_hits(searches, results, language="fr")
+    selected = select_decisions(
+        ranked,
+        max_decisions=8,
+        per_level_min=2,
+        issue_ids=["I1"],
+        forum="GE",
+    )
+    keys = [c.hit.record_key for c in selected]
+
+    assert keys[0] == "CH1"
+    assert "GC" in keys
+    assert "IT" not in keys
+    levels = [c.hit.level for c in selected]
+    assert levels.count("federal") >= 2
+    assert levels.count("cantonal") >= 2
+    # Both decisions of the forum's courts are read.
+    assert {"C1", "C3"} <= set(keys)
+
+
 def test_selection_keeps_a_minimum_per_level() -> None:
     ranked = [_candidate(f"f{n}", "federal", n) for n in range(10)]
     ranked += [

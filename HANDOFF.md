@@ -237,7 +237,8 @@ On the server, after the normal deploy:
    leading case law against every State: an estimated 16,000 documents, five to
    seven hours; re-run the same command to resume), then a weekly
    `import_echr --scope leading --skip-existing` without `--since` (translations
-   carry the judgment's date).
+   carry the judgment's date). The research search ranks Swiss, Grand Chamber
+   and key cases first at the international level.
 5. Courts: `import_entscheidsuche --all --recreate-index` (large: about 800,000
    decisions; needs disk for two copies of an index during each rebuild, and a
    polite crawl). At minimum rebuild Valais (`--canton VS --recreate-index`):
