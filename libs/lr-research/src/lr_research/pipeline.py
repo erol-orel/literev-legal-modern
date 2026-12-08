@@ -9,6 +9,7 @@ from typing import Any, TypeVar
 
 from .case_law import SearchUnavailable, search_case_law
 from .chaining import cited_targets, dedupe_reads, find_cited, read_keys
+from .choosing import choose_decisions
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR
 from .memo import assemble_memo, drop_uncited_search_statutes
@@ -330,6 +331,14 @@ def _run(
                 ),
             ),
         ),
+    )
+    case_law.selected = choose_decisions(
+        ports.llm,
+        question,
+        plan,
+        case_law.ranked,
+        case_law.selected,
+        max_decisions=max(1, options.max_decisions),
     )
     preview.decisions(case_law.selected, found=len(case_law.ranked))
     progress(

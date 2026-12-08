@@ -26,6 +26,11 @@ All section sources, capped for a first look::
 
     python manage.py embed_sections_to_es --limit 2000
 
+Build the ATF section index from the case-law index itself (no Chroma),
+resuming an interrupted build::
+
+    python manage.py embed_sections_to_es --source atf --reader es --skip-existing
+
 Preview what would be indexed without writing::
 
     python manage.py embed_sections_to_es --source bundesgericht --dry-run
@@ -50,6 +55,10 @@ from lr_search import (
 # Chroma page size for reading chunks; ES batch size for embed + bulk write.
 CHROMA_PAGE = 1000
 DEFAULT_BATCH = 128
+# The "es" reader: decisions per scroll page, and how long a scroll stays
+# open while a page's chunks are embedded.
+ES_SCROLL_PAGE = 100
+ES_SCROLL_KEEPALIVE = "30m"
 
 
 class Command(BaseCommand):
@@ -76,12 +85,16 @@ class Command(BaseCommand):
         parser.add_argument(
             "--reader",
             default="sqlite",
-            choices=("sqlite", "chroma"),
+            choices=("sqlite", "chroma", "es"),
             help=(
                 "How to read section chunks. 'sqlite' (default) reads Chroma's "
                 "SQLite metadata segment directly — never loads the HNSW index, "
                 "so it works on large collections in low memory. 'chroma' uses "
-                "the Chroma client (loads the index; OOMs on big collections)."
+                "the Chroma client (loads the index; OOMs on big collections). "
+                "'es' builds the chunks from the source's case-law index "
+                "without Chroma: each decision is cut into its parts "
+                "(lr_legal.section_chunks), for sources whose decisions "
+                "announce them by headings (the ATF series)."
             ),
         )
         parser.add_argument(
@@ -275,6 +288,51 @@ class Command(BaseCommand):
         finally:
             con.close()
 
+    # -- Case-law index source ---------------------------------------------
+    def _iter_chunks_es(
+        self, source: str, limit: int
+    ) -> Iterator[dict[str, Any]]:
+        """Yield ``{record_key, section, text, decision_date}`` per chunk cut
+        from the decisions of the case-law index ``source``.
+
+        Every decision is cut whole, so its chunk ordinals, hence its chunk
+        ids, do not depend on the scroll order and ``--skip-existing`` can
+        resume a build.
+        """
+        from elasticsearch.helpers import scan
+
+        from lr_legal import section_chunks
+
+        emitted = 0
+        hits = scan(
+            self._client(),
+            index=source,
+            query={"query": {"match_all": {}}},
+            _source=["record_key", "document_text", "decision_date"],
+            size=ES_SCROLL_PAGE,
+            scroll=ES_SCROLL_KEEPALIVE,
+        )
+        for hit in hits:
+            fields = hit.get("_source") or {}
+            record_key = str(fields.get("record_key") or "").strip()
+            if not record_key:
+                continue
+            decision_date = fields.get("decision_date")
+            for section, text in section_chunks(
+                str(fields.get("document_text") or "")
+            ):
+                yield {
+                    "record_key": record_key,
+                    "section": section,
+                    "text": text,
+                    "decision_date": (
+                        str(decision_date) if decision_date else None
+                    ),
+                }
+                emitted += 1
+                if limit and emitted >= limit:
+                    return
+
     # -- Orchestration -----------------------------------------------------
     def _sources(self, raw: str) -> list[str]:
         from literev.libs.search import SECTION_SOURCES
@@ -349,11 +407,11 @@ class Command(BaseCommand):
         failed = 0
         first_error: Any = None
 
-        iter_chunks = (
-            self._iter_chunks_sqlite
-            if reader == "sqlite"
-            else self._iter_chunks
-        )
+        iter_chunks = {
+            "sqlite": self._iter_chunks_sqlite,
+            "chroma": self._iter_chunks,
+            "es": self._iter_chunks_es,
+        }[reader]
         stream = self._with_ids(iter_chunks(source, limit))
         for batch in iter_batches(stream, batch_size):
             if dry_run:

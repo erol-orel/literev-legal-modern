@@ -170,6 +170,16 @@ section source it:
    segment, so it never loads the HNSW index; loading that index runs out of
    memory on large collections (`chambre_administrative` has more than 2M
    chunks). `--reader chroma` goes through the Chroma client instead.
+   `--reader es` needs no Chroma: it scrolls the source's case-law index and
+   cuts each decision into chunks with `lr_legal.section_chunks`. Its parts,
+   found by `split_decision` from their headings, give the sections: the text
+   before the facts (an ATF's headnote, the Regeste) is `Majeure`, the facts
+   `Mineure-Faits`, the reasoning `Mineure-Subsommation` and the operative
+   part `Conclusion`; a decision whose parts cannot be placed is one
+   `Mineure-Subsommation` block. Each part is cut at line breaks into chunks of
+   at most 1,200 characters. On 200 random ATF, 99 % split into their parts
+   and 98 % have a headnote, about 17 chunks of 900 characters per decision
+   (the Geneva chunks, classified sentence by sentence, average 132).
 2. **Re-embeds the text** with `settings.HYBRID_EMBED_ENGINE` (default `openai`:
    `text-embedding-3-large`, 3072-dim). `--engine openai|hactar` overrides it
    for one run.
@@ -183,7 +193,8 @@ interrupted run instead: for each batch it asks Elasticsearch which ids are
 already indexed and embeds only the missing chunks. It never recreates the
 index, and on an index that does not exist yet it is a normal fresh build. The
 ids match across runs because the SQLite reader always yields chunks in the same
-order.
+order; the `es` reader cuts every decision whole, so its ids do not depend on
+the scroll order either.
 
 The other options are `--source` (comma-separated keys; default all section
 sources), `--batch-size` (default 128), `--limit` (max chunks per source),

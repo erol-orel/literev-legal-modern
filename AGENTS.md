@@ -285,7 +285,8 @@ Question (fr/de/it/en) ── POST /api/project/research/ ──► LegalResearc
 lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     ├── planning   LLM: facts, missing facts, scenarios, issues, legal bases, queries per language
     ├── statutes   StatutePort.get/search  → fedlex_articles (lr_fedlex store)
-    ├── case_law   CaseLawSearchPort.search → every case-law index, per court level (+ echr in fr/en)
+    ├── case_law   CaseLawSearchPort.search → every case-law index, per court level (+ echr in fr/en);
+    │              LLM chooses the decisions to read among the best 60 (fallback: quotas)
     ├── reading    LLM per decision, quotes/pinpoints/amounts verified against the full text;
     │              citation chaining to leading decisions the read decisions cite
     ├── writing    LLM writes the memo citing only [L#]/[S#] it was given
@@ -431,7 +432,8 @@ All models live in
   ChromaDB. With `HYBRID_RETRIEVAL_ENABLED=true`, chunks come from Elasticsearch
   `<source>_sections` indexes via a dense `knn` query filtered to the decision.
   Native RRF fusion is a paid ES feature and is not used. The indexes are built
-  with `manage.py embed_sections_to_es` (reads Chroma's SQLite store;
+  with `manage.py embed_sections_to_es` (reads Chroma's SQLite store, or with
+  `--reader es` cuts a case-law index's decisions into their parts;
   `--skip-existing` resumes an interrupted run). The Hactar embedding engine is
   optional per source (`FEDERAL_EMBED_ENGINE`, `HYBRID_EMBED_ENGINE`)
 - **Generation**: `CHAT_MODEL` (default `gpt-6.1-terra`) or Hactar, the
@@ -875,7 +877,7 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev_core/clustering.py](src/backend/literev_core/clustering.py)                                                   | PaCMAP + HDBSCAN implementation                                   |
 | [src/backend/config/settings/](src/backend/config/settings/)                                                                       | All Django settings modules                                       |
 | [src/backend/config/celery.py](src/backend/config/celery.py)                                                                       | Celery app and task configuration                                 |
-| [src/backend/literev/management/commands/embed_sections_to_es.py](src/backend/literev/management/commands/embed_sections_to_es.py) | Chroma → ES section index migration                               |
+| [src/backend/literev/management/commands/embed_sections_to_es.py](src/backend/literev/management/commands/embed_sections_to_es.py) | Section index build (from Chroma, or from a case-law index)       |
 | [src/frontend/vite.config.ts](src/frontend/vite.config.ts)                                                                         | Frontend build, incl. the asset manifest Django reads             |
 | [.makim.yaml](.makim.yaml)                                                                                                         | All development and ops tasks                                     |
 | [.sugar.yaml](.sugar.yaml)                                                                                                         | Docker Compose profiles                                           |

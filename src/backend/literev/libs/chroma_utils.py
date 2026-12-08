@@ -207,6 +207,13 @@ Vous etes un expert du droit suisse specialise dans la jurisprudence.
 Vous devez fonder votre raisonnement uniquement sur le contexte fourni.
 Si quelque chose ne peut pas etre deduit strictement de celui-ci, repondez: "L'information requise n'est pas indiquee dans le contexte".
 N'ajoutez jamais de connaissances generales ni d'hypotheses.
+Distinguez toujours qui affirme quoi :
+- ce que la juridiction retient, juge ou constate (« la Cour retient », « la Chambre juge ») ;
+- ce qu'une partie allègue, soutient ou conclut (« le recourant soutient », « l'autorité intimée fait valoir ») ;
+- ce que l'autorité ou l'instance précédente a décidé (« la décision attaquée », « le premier juge »).
+Ne présentez jamais un argument, une allégation ou une conclusion d'une partie, ni la décision attaquée, comme une constatation de la juridiction.
+Si la juridiction laisse une question ouverte, ne la tranche pas ou la renvoie à une autre autorité, dites-le expressément et ne la présentez pas comme établie.
+N'énoncez un droit ou une règle que si la juridiction l'énonce ou l'applique elle-même dans le contexte.
 Veuillez répondre strictement en français.
 """.format(date=date_str)
 
@@ -229,6 +236,10 @@ PROMPTS = [
             "Analyse juridique (subsomption)": "Résumé de l'analyse ici, sous forme de texte.",
             "Décision finale": "Résumé de la décision finale ici, sous forme de texte."
         }}
+
+        Dans « Examen des faits », rapporte les faits tels que la juridiction les constate et signale les faits seulement allégués par une partie.
+        Dans « Analyse juridique (subsomption) », attribue chaque argument à son auteur et ne présente comme motif de la juridiction que ce qu'elle retient elle-même ; indique les questions qu'elle laisse ouvertes.
+        Dans « Décision finale », reprends l'issue telle que la juridiction la prononce (admis, rejeté, irrecevable, renvoi), sans l'étendre.
 
         Retourne uniquement ce JSON, sans ajout d'explications ni de texte supplémentaire.
         """,
@@ -316,6 +327,49 @@ def route_question(question: str) -> list[str]:
     ]
 
 
+FRENCH_ONLY = "Veuillez répondre strictement en français."
+# The language a section answer is written in, named in French because the
+# section prompt is in French; a decision in French keeps the prompt as is.
+_SECTION_ANSWER_LANGUAGES = {
+    "de": "allemand",
+    "it": "italien",
+    "en": "anglais",
+}
+
+
+def section_system_prompt(system: str, context: str) -> str:
+    """The section prompt asking for the decision's language.
+
+    Parameters
+    ----------
+    system
+        The section system prompt, which asks for French.
+    context
+        The decision's chunks shown to the model.
+
+    Returns
+    -------
+    str
+        ``system`` unchanged for a French (or undetected) decision, else
+        with the French-only line replaced by the decision's language; the
+        JSON keys stay in French, which the answer parsers read.
+    """
+    try:
+        from lr_preprocessing import detect_language
+
+        language = detect_language(context[:4000]) or "fr"
+    except Exception:
+        language = "fr"
+    name = _SECTION_ANSWER_LANGUAGES.get(language)
+    if name is None:
+        return system
+    return system.replace(
+        FRENCH_ONLY,
+        f"Veuillez répondre strictement en {name}, la langue de la décision ; "
+        "les clés de l'objet JSON restent en français.",
+    )
+
+
 def llm_answer(question: str, blocks: dict[str, list[str]]) -> str:
     # building structured context
     parts = []
@@ -337,7 +391,11 @@ def llm_answer(question: str, blocks: dict[str, list[str]]) -> str:
 
     # Prepare messages for the API
     system_message = cast(
-        dict[str, str], {"role": "system", "content": prompt["system"]}
+        dict[str, str],
+        {
+            "role": "system",
+            "content": section_system_prompt(str(prompt["system"]), ctx),
+        },
     )
     user_template = cast(str, prompt["user_template"])
     user_message = {
