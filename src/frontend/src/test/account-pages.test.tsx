@@ -668,6 +668,28 @@ describe("AccountPage", () => {
     expect(field).toHaveValue("");
   });
 
+  it("says why two-factor cannot be set up while an address is unconfirmed", async () => {
+    const user = userEvent.setup();
+    const message =
+      "You cannot activate two-factor authentication until you have verified your email address.";
+    allauth({
+      "GET auth/session": ok({ user: USER, methods: [] }, signedIn),
+      "GET account/email": ok(EMAILS),
+      "GET account/authenticators": ok([]),
+      "GET account/authenticators/totp": refused(409, [
+        { message, code: "unverified_email" },
+      ]),
+    });
+    renderPage(<AccountPage />, "/accounts/");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Set up two-factor authentication" }),
+    );
+    const twoFactor = screen.getByRole("region", { name: /Two-factor authentication/ });
+    expect(await within(twoFactor).findByText(message)).toBeInTheDocument();
+    expect(within(twoFactor).queryByLabelText("6-digit code")).not.toBeInTheDocument();
+  });
+
   it("says when the account has no address yet", async () => {
     allauth({
       "GET auth/session": ok({ user: USER, methods: [] }, signedIn),
