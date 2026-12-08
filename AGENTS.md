@@ -643,6 +643,13 @@ perf: batch ChromaDB inserts for large corpora
 Types `feat` / `fix` / `perf` trigger version bumps. Other types (`docs`,
 `chore`, `refactor`, `test`) do not.
 
+A pull request title needs a scope: `feat(accounts): add the account page`, not
+`feat: add the account page`. CI's « Semantic Release PR Title Check » rejects a
+title without `(scope)`, a subject starting with a capital letter, or one ending
+with a full stop. It reads the title of the event that started the run: after
+renaming a pull request, a re-run still sees the old title, and only the next
+push checks the new one.
+
 ---
 
 ## 7. Testing
