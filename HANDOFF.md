@@ -108,11 +108,11 @@ local corpus and challenged by an independent reviewer:
 Measured and **not** taken: HyDE (fewer relevant decisions on all four replayed
 plans, +75% Elasticsearch time), phrase signals (worse on the replayed plans)
 and the "followed" treatment label (wrong in every probed instance). Also left
-out: stemming (ADR 0002) and the old client-side RRF fusion (the research path
-has no dense case-law retrieval to fuse; the unused builder was removed). The
-original `thegraphnetwork-literev/literev-legal` repository was audited
-separately (next section). Audit and review reports were kept outside the
-repository.
+out: stemming (ADR 0002) and the old client-side RRF fusion (its unused builder
+was removed; the research dense leg added since, item 45, fuses by rank in the
+engine's own merge). The original `thegraphnetwork-literev/literev-legal`
+repository was audited separately (next section). Audit and review reports were
+kept outside the repository.
 
 ### Taken from the original repository (December 2026, second audit)
 
@@ -686,6 +686,23 @@ add a daily cron line running `manage.py purge_research` (or
     ATF 143 IV 339 and 149 IV 289). Score models and prompt changes on several
     runs per case, not one, and consider keeping the decisions both of two query
     sets find.
+45. **The research dense leg is built but off and not measured.**
+    `RESEARCH_DENSE_ENABLED` adds one semantic (kNN) search per issue and one
+    for the question over the selected sources' `<source>_sections` indexes,
+    fused with the keyword searches by rank (`SIMILAR_WEIGHT` 1.0, not tuned;
+    docs/legal-research.md, « Semantic searches (the dense leg) »). Only the
+    sources with a section index take part: the Geneva chambers today,
+    `bundesgericht` once its index is built. Before switching it on: check that
+    the Geneva section chunks' `record_key`s match the case-law indexes' `_id`s
+    (the chunks were migrated from Chroma; a decision missing there is left out
+    and counted in the log), replay the gold plans and stored research with
+    `--no-dense` and `--dense` on the server
+    (`python scripts/replay_retrieval.py … --json`), tune `SIMILAR_WEIGHT` and
+    `RESEARCH_DENSE_K` on the totals, and confirm the embedding provider is
+    acceptable for client facts (it gets the issues, facts and question; with
+    `USE_HACTAR_LLM` the leg stays off unless `HYBRID_EMBED_ENGINE` is
+    `hactar`). Premises the keyword queries miss (item 43) are what it should
+    catch.
 
 ## Frontend contract (still applies)
 

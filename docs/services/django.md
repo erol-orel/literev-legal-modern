@@ -237,6 +237,8 @@ Django by:
   decision viewer's « Cited by » and history endpoints.
 - `libs/research/`: everything else. `case_law.py` implements
   `CaseLawSearchPort` over the per-source indexes and the decision lookup,
+  `similar.py` implements `SimilarCaseLawPort` (the dense leg, behind
+  `RESEARCH_DENSE_ENABLED`) with kNN over the `<source>_sections` indexes,
   `decision_links.py` finds the decisions and statute articles a decision's text
   cites (the `links` of the decision object), `cited_by.py` finds the decisions
   citing one (citation forms, passages, treatment, signals) with the query
