@@ -219,6 +219,13 @@ deleted research keeps its memo and loses its `parent` link.
 | ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `SIGNUP_SECRET_CODE`          | empty (sign-up off) | code a new user types to create an account; while it is unset or empty the sign-up page says sign-up is closed      |
 | `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); it also ends when the browser closes |
+| `EMAIL_HOST` / `EMAIL_PORT`   | `smtp.unige.ch`, 25 | SMTP relay (prod only); it must resolve from the server, or every sign-up and password reset answers 500 |
+| `EMAIL_HOST_USER`             | empty               | SMTP user, when the relay needs one                                                                                 |
+| `EMAIL_HOST_PASSWORD`         | empty               | SMTP password or app password                                                                                       |
+| `EMAIL_USE_TLS`               | `false`             | STARTTLS (`true` for port 587)                                                                                      |
+| `EMAIL_TIMEOUT`               | `10`                | seconds before an unreachable relay fails the request                                                               |
+| `EMAIL_BACKEND`               | SMTP                | Django e-mail backend; `django.core.mail.backends.console.EmailBackend` logs e-mails instead of sending them         |
+| `DEFAULT_FROM_EMAIL`          | `noreply@unige.ch`  | sender of the account e-mails                                                                                       |
 | `SENTRY_DSN`                  | empty (Sentry off)  | Sentry project DSN, read by `config.settings.prod` only                                                             |
 | `SENTRY_TRACES_SAMPLE_RATE`   | `0.1`               | share of requests and tasks traced (0 to 1; empty or invalid uses the default)                                      |
 | `SENTRY_PROFILES_SAMPLE_RATE` | `0`                 | share of traced transactions profiled (0 to 1)                                                                      |

@@ -29,12 +29,28 @@ ALLOWED_HOSTS.extend(
 )
 
 # https://docs.djangoproject.com/en/dev/ref/settings/#email-backend
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+# The relay comes from the environment (an empty value keeps the default): a
+# host that does not resolve from the server made every e-mail (sign-up
+# confirmation, password reset) a 500. EMAIL_TIMEOUT keeps a slow relay from
+# holding a request.
+EMAIL_BACKEND = (
+    env("EMAIL_BACKEND", default="")
+    or "django.core.mail.backends.smtp.EmailBackend"
+)
 EMAIL_SUBJECT_PREFIX = "LiteRev: "
-DEFAULT_FROM_EMAIL = "noreply@unige.ch"
-EMAIL_HOST = "smtp.unige.ch"
-EMAIL_PORT = 25
-EMAIL_USE_TLS = False
+DEFAULT_FROM_EMAIL = (
+    env("DEFAULT_FROM_EMAIL", default="") or "noreply@unige.ch"
+)
+EMAIL_HOST = env("EMAIL_HOST", default="") or "smtp.unige.ch"
+EMAIL_PORT = int(env("EMAIL_PORT", default="") or 25)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env("EMAIL_USE_TLS", default="").lower() in {
+    "1",
+    "true",
+    "yes",
+}
+EMAIL_TIMEOUT = int(env("EMAIL_TIMEOUT", default="") or 10)
 
 # SENTRY
 # Errors only, and never client data: no request bodies, cookies, user data,
