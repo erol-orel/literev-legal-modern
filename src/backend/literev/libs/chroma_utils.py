@@ -154,7 +154,15 @@ def has_section_collection(source: str) -> bool:
     swallowed: a transient Chroma failure must not masquerade as "no
     embeddings" and downgrade a chamber project to the generic pipeline without
     a trace (see ``literev.tasks._section_source_for``).
+
+    With ``HYBRID_RETRIEVAL_ENABLED`` the section worker reads Elasticsearch
+    and never Chroma, so the answer comes from the ``<source>_sections`` index
+    instead (:func:`literev.libs.es_section_retrieval.has_section_index`).
     """
+    if getattr(settings, "HYBRID_RETRIEVAL_ENABLED", False):
+        from literev.libs.es_section_retrieval import has_section_index
+
+        return has_section_index(source)
     try:
         collection = get_chamber_collection(chroma_client, source)
     except NotFoundError:

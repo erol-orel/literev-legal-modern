@@ -17,6 +17,8 @@ is retired.
 
 from __future__ import annotations
 
+import logging
+
 from typing import Any
 
 from django.conf import settings
@@ -25,6 +27,8 @@ from lr_search import (
     group_hits_by_section,
     section_index_name,
 )
+
+logger = logging.getLogger(__name__)
 
 # The four reasoning sections a decision's chunks carry. Kept in sync with the
 # Chroma path's ``DOCUMENT_SECTIONS``, but defined here so this module does not
@@ -48,6 +52,65 @@ def _es_client() -> Any:
         ),
         verify_certs=bool(getattr(settings, "ES_SSL_CERTS", False)),
     )
+
+
+def section_index_count(source: str) -> int:
+    """Return the number of chunks in ``<source>_sections``.
+
+    Parameters
+    ----------
+    source
+        Source key.
+
+    Returns
+    -------
+    int
+        Document count of the source's section index.
+
+    Raises
+    ------
+    elasticsearch.NotFoundError
+        When the index does not exist.
+    """
+    return int(_es_client().count(index=section_index_name(source))["count"])
+
+
+def has_section_index(source: str) -> bool:
+    """Whether ``<source>_sections`` exists in Elasticsearch and holds chunks.
+
+    The Elasticsearch counterpart of
+    :func:`literev.libs.chroma_utils.has_section_collection`, used for the
+    section-vs-generic dispatch when ``HYBRID_RETRIEVAL_ENABLED`` is on, so
+    the choice depends on the store the section worker actually reads.
+
+    Parameters
+    ----------
+    source
+        Source key (``chambre_civile``, ``bundesgericht``...).
+
+    Returns
+    -------
+    bool
+        ``True`` when the index exists and is non-empty. A missing index is
+        an expected, quiet ``False``; any other error is logged at WARNING
+        and also gives ``False`` (generic pipeline).
+    """
+    from elasticsearch import NotFoundError
+
+    index = section_index_name(source)
+    try:
+        return section_index_count(source) > 0
+    except NotFoundError:
+        logger.debug("No section index %r in Elasticsearch.", index)
+        return False
+    except Exception:
+        logger.warning(
+            "Error counting section index %r; treating as unavailable and "
+            "using the generic RAG pipeline.",
+            index,
+            exc_info=True,
+        )
+        return False
 
 
 def embed_section_query(question: str) -> list[float]:
