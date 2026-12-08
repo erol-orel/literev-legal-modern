@@ -15,16 +15,21 @@ The catalogue has two parts:
   ``AuG`` for the LEI), common forms without an official abbreviation
   (``Pacte ONU II``) and English forms (``ECHR``). These entries are
   authoritative.
-* the generated acts of ``catalogue_acts.json``: every act of the internal
-  Classified Compilation in force, listed from Fedlex by
-  ``scripts/build_fedlex_catalogue.py`` (:mod:`lr_fedlex.inventory`). An SR
-  number of the curated catalogue keeps its curated entry.
+* the generated acts: every act of the internal Classified Compilation in
+  force, listed from Fedlex (:mod:`lr_fedlex.inventory`) into a catalogue
+  file. An SR number of the curated catalogue keeps its curated entry.
 
-:data:`ACTS` is both, curated acts first. :class:`ActCatalogue` resolves
-abbreviations: a curated abbreviation always names its curated act; a
-generated one only when exactly one act uses it and it is not withheld
-(:data:`WITHHELD_ABBREVIATIONS`, :data:`NOT_ACTS`, canton codes). An
-ambiguous abbreviation resolves to nothing rather than to a guess.
+:func:`default_catalogue` is both, curated acts first. Its generated acts
+come from the file :func:`use_catalogue_file` names (the app passes the one
+``manage.py build_fedlex_catalogue`` writes) when it exists and is valid,
+else from the packaged ``catalogue_acts.json`` (a placeholder without acts).
+The file is read once per process and again when it changes on disk
+(checked every :data:`CATALOGUE_RECHECK_S` seconds).
+
+:class:`ActCatalogue` resolves abbreviations: a curated abbreviation always
+names its curated act; a generated one only when exactly one act uses it and
+it is not withheld (:data:`WITHHELD_ABBREVIATIONS`, :data:`NOT_ACTS`, canton
+codes). An ambiguous abbreviation resolves to nothing rather than to a guess.
 
 Lookups ignore case, dots, spaces, hyphens and apostrophes, so ``cst``,
 ``Cst.`` and ``CST`` all find the Federal Constitution.
@@ -33,38 +38,53 @@ Lookups ignore case, dots, spaces, hyphens and apostrophes, so ``cst``,
 from __future__ import annotations
 
 import collections
+import datetime as dt
+import hashlib
 import json
+import logging
+import os
 import re
+import threading
+import time
 
 from dataclasses import dataclass, replace
 from importlib import resources
 from typing import Any, Iterable, Mapping
 
 __all__ = [
-    "ACTS",
     "ACT_KINDS",
     "CANTONS",
     "CATALOGUE",
+    "CATALOGUE_RECHECK_S",
     "FEDLEX_BASE_URL",
     "GENERATED_ACTS_FILE",
     "LANGUAGES",
     "NOT_ACTS",
     "WITHHELD_ABBREVIATIONS",
     "ActCatalogue",
+    "CatalogueSource",
     "FedlexAct",
     "act_from_record",
     "act_record",
     "ambiguous_abbreviation",
+    "catalogue_source",
     "default_catalogue",
     "find_act",
+    "load_catalogue",
     "load_generated_acts",
     "normalize_act_key",
+    "use_catalogue_file",
 ]
+
+logger = logging.getLogger(__name__)
 
 LANGUAGES: tuple[str, ...] = ("fr", "de", "it")
 FEDLEX_BASE_URL = "https://www.fedlex.admin.ch"
-#: Package data file holding the generated part of the catalogue.
+#: Package data file holding the generated part of the catalogue when no
+#: catalogue file is used (:func:`use_catalogue_file`): a placeholder.
 GENERATED_ACTS_FILE = "catalogue_acts.json"
+#: Seconds between two checks of the catalogue file for a change.
+CATALOGUE_RECHECK_S = 30.0
 #: ``core``: the curated acts; then, for generated acts, from the official
 #: title: federal acts (``act``), Federal Council and Federal Assembly
 #: ordinances (``ordinance``), ordinances of a department, an office or an
@@ -704,28 +724,42 @@ def act_from_record(record: Mapping[str, Any]) -> FedlexAct:
     )
 
 
-def load_generated_acts(text: str | None = None) -> tuple[FedlexAct, ...]:
-    """The generated acts of :data:`GENERATED_ACTS_FILE` (or of ``text``).
+def _read_catalogue(text: str) -> tuple[tuple[FedlexAct, ...], str]:
+    """Generated acts and reference date (``in_force_on``) of a file."""
+    payload = json.loads(text)
+    records = payload.get("acts") if isinstance(payload, Mapping) else None
+    if not isinstance(records, list):
+        raise ValueError("the catalogue file has no list of acts")
+    acts = []
+    for record in records:
+        if not isinstance(record, Mapping):
+            raise ValueError(f"invalid catalogue record: {record!r}")
+        acts.append(act_from_record(record))
+    return tuple(acts), str(payload.get("in_force_on") or "")
 
-    The file is written by ``scripts/build_fedlex_catalogue.py``: an object
-    whose ``acts`` lists one :func:`act_record` per act, sorted by SR number.
+
+def _packaged_text() -> str:
+    return (
+        resources.files("lr_fedlex")
+        .joinpath(GENERATED_ACTS_FILE)
+        .read_text(encoding="utf-8")
+    )
+
+
+def load_generated_acts(text: str | None = None) -> tuple[FedlexAct, ...]:
+    """The generated acts of a catalogue file's ``text`` (default: the
+    packaged :data:`GENERATED_ACTS_FILE`).
+
+    The file is written by :func:`lr_fedlex.inventory.catalogue_json`: an
+    object whose ``acts`` lists one :func:`act_record` per act, sorted by
+    SR number.
 
     Raises
     ------
     ValueError
         When the file is not such an object or a record is invalid.
     """
-    if text is None:
-        text = (
-            resources.files("lr_fedlex")
-            .joinpath(GENERATED_ACTS_FILE)
-            .read_text(encoding="utf-8")
-        )
-    payload = json.loads(text)
-    records = payload.get("acts") if isinstance(payload, Mapping) else None
-    if not isinstance(records, list):
-        raise ValueError(f"{GENERATED_ACTS_FILE} has no list of acts")
-    return tuple(act_from_record(record) for record in records)
+    return _read_catalogue(_packaged_text() if text is None else text)[0]
 
 
 _WITHHELD_KEYS = frozenset(
@@ -868,15 +902,150 @@ class ActCatalogue:
         return normalize_act_key(str(name)) in self._ambiguous
 
 
-_default = ActCatalogue(CATALOGUE, load_generated_acts())
-#: Every act of the catalogue: the curated acts, then the generated ones by
-#: SR number.
-ACTS: tuple[FedlexAct, ...] = _default.acts
+@dataclass(frozen=True)
+class CatalogueSource:
+    """The catalogue in use and the file its generated acts come from.
+
+    ``path`` is the catalogue file in use (:func:`use_catalogue_file`), or
+    ``""`` when none is. The packaged :data:`GENERATED_ACTS_FILE` is read
+    instead when there is no file at ``path``, or when it is unusable:
+    ``error`` then says why. ``sha256`` and ``in_force_on`` describe the
+    file read, ``modified`` is the modification time of the file at
+    ``path`` (UTC, ISO 8601) and ``signature`` what tells a change of it.
+    """
+
+    catalogue: ActCatalogue
+    path: str = ""
+    sha256: str = ""
+    in_force_on: str = ""
+    modified: str = ""
+    error: str = ""
+    signature: tuple[int, int, int] | None = None
+
+    @property
+    def packaged(self) -> bool:
+        """Whether the generated acts are the packaged ones."""
+        return self.signature is None or bool(self.error)
+
+
+def _signature(path: str) -> tuple[int, int, int] | None:
+    """Identity of the file at ``path`` (``None`` when there is none)."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+
+
+def _from_text(text: str, **fields: Any) -> CatalogueSource:
+    acts, in_force_on = _read_catalogue(text)
+    return CatalogueSource(
+        catalogue=ActCatalogue(CATALOGUE, acts),
+        sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        in_force_on=in_force_on,
+        **fields,
+    )
+
+
+def _packaged(**fields: Any) -> CatalogueSource:
+    try:
+        return _from_text(_packaged_text(), **fields)
+    except Exception as exc:  # the lib suite checks the packaged file
+        logger.warning("Packaged Fedlex catalogue unusable: %s", exc)
+        return CatalogueSource(catalogue=ActCatalogue(CATALOGUE), **fields)
+
+
+def load_catalogue(
+    path: str | os.PathLike[str] | None = None,
+) -> CatalogueSource:
+    """The catalogue with the generated acts of the file at ``path``.
+
+    Parameters
+    ----------
+    path : str or os.PathLike, optional
+        A catalogue file (:func:`lr_fedlex.inventory.catalogue_json`). When
+        it is not given or does not exist, the packaged
+        :data:`GENERATED_ACTS_FILE` is read.
+
+    Returns
+    -------
+    CatalogueSource
+        The catalogue and where its generated acts come from. A file that
+        cannot be read or is not a valid catalogue logs a warning and gives
+        the packaged acts, with ``error`` set; it never raises.
+    """
+    location = os.fspath(path) if path else ""
+    signature = _signature(location) if location else None
+    if signature is None:
+        return _packaged(path=location)
+    try:
+        with open(location, encoding="utf-8") as handle:
+            text = handle.read()
+        modified = dt.datetime.fromtimestamp(
+            signature[0] / 1e9, tz=dt.timezone.utc
+        ).isoformat(timespec="seconds")
+        return _from_text(
+            text, path=location, modified=modified, signature=signature
+        )
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        logger.warning(
+            "Fedlex catalogue %s unusable (%s); using the packaged one.",
+            location,
+            error,
+        )
+        return _packaged(path=location, error=error, signature=signature)
+
+
+_lock = threading.Lock()
+_path = ""
+_current: CatalogueSource | None = None
+_checked = 0.0
+
+
+def use_catalogue_file(path: str | os.PathLike[str] | None) -> None:
+    """Read the generated acts from the file at ``path`` from now on.
+
+    The file is read on the next use of the catalogue, then again whenever
+    it changes on disk (checked at most every :data:`CATALOGUE_RECHECK_S`
+    seconds), so a rebuilt catalogue reaches running processes without a
+    restart. ``None`` or ``""`` uses the packaged acts.
+    """
+    global _path, _current
+    with _lock:
+        _path = os.fspath(path) if path else ""
+        _current = None
+
+
+def catalogue_source() -> CatalogueSource:
+    """The catalogue in use (:func:`use_catalogue_file`) and its file."""
+    global _current, _checked
+    current = _current
+    if current is None:
+        _lock.acquire()
+    elif not _path or time.monotonic() - _checked < CATALOGUE_RECHECK_S:
+        return current
+    elif not _lock.acquire(blocking=False):
+        # Another thread is checking the file: keep the current catalogue.
+        return current
+    try:
+        current = _current
+        if current is None or (
+            _path and _signature(_path) != current.signature
+        ):
+            current = load_catalogue(_path)
+            _current = current
+        _checked = time.monotonic()
+        return current
+    finally:
+        _lock.release()
 
 
 def default_catalogue() -> ActCatalogue:
-    """The catalogue :func:`find_act` and the citation parser read."""
-    return _default
+    """The catalogue :func:`find_act`, the citation parser, the statute
+    store and the importer read: the curated acts, then the generated ones
+    by SR number (see :func:`use_catalogue_file`)."""
+    return catalogue_source().catalogue
 
 
 def find_act(name_or_sr: str | None) -> FedlexAct | None:
@@ -888,10 +1057,10 @@ def find_act(name_or_sr: str | None) -> FedlexAct | None:
     catalogue and for an abbreviation the catalogue does not resolve
     (:meth:`ActCatalogue.ambiguous`).
     """
-    return _default.find(name_or_sr)
+    return default_catalogue().find(name_or_sr)
 
 
 def ambiguous_abbreviation(name: str | None) -> bool:
     """Whether ``name`` names several acts or is withheld; see
     :meth:`ActCatalogue.ambiguous`."""
-    return _default.ambiguous(name)
+    return default_catalogue().ambiguous(name)

@@ -29,9 +29,10 @@ A research tool for **Swiss law**:
   Compilation: acts, ordinances, departmental ordinances; the 30 curated core
   acts CPP, CP, CC, CO, Cst., CPC, LP, LTF, … rank first) plus the ECHR and the
   UN Covenant II, one document per article and language (fr/de/it). The list of
-  acts, `libs/lr-fedlex/src/lr_fedlex/catalogue_acts.json`, is generated on a
-  machine that reaches Fedlex (see "Deploying this branch"); until it is
-  committed the catalogue is the 30 curated acts.
+  acts is built on the server by `manage.py build_fedlex_catalogue` into
+  `FEDLEX_CATALOGUE_PATH` (the cache volume, not Git; see "Deploying this
+  branch"); until it is built the catalogue is the 30 curated acts (the packaged
+  placeholder).
 
 Two ways to work:
 
@@ -236,18 +237,31 @@ On the server, after the normal deploy:
    `CHAT_MODEL`); `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES` is gone, replaced by
    `OPENAI_TEMPERATURE_MODEL_PREFIXES`. Set `CHAT_MODEL=gpt-4.1-mini` to keep
    the old cost and latency of the project workflow.
-3. Statutes: on the server (it reaches Fedlex), run
-   `makim django.build-fedlex-catalogue` from the repository root, commit the
-   `catalogue_acts.json` it writes and deploy it (the image packages it). Then
-   `makim django.import-fedlex --recreate true` (mapping version 3; the first
-   run also turns a concrete `fedlex_articles` into an alias). With thousands of
-   acts it takes hours: run it in `tmux`, and continue a run that stopped with
-   `--recreate true --resume true`. Check `makim django.fedlex-status`, then
-   schedule the daily `--stale true` import and the weekly full run (cron lines
-   in [docs/statutes.md](docs/statutes.md#keeping-the-index-current)): **9 acts
-   get a new version on 2027-01-01** (CC, CPP, PA, LEI, LAsi, LTAF, LAI, LAVS,
-   LRCF) and the CO on 2027-07-01. Rebuild the catalogue a few times a year (new
-   and repealed acts).
+3. Statutes, in the app container (where the web and Celery processes read
+   `LITEREV_CACHE_DIR`; `makim` runs there when `.env` sets
+   `USE_CONTAINER=true`, see
+   [docs/statutes.md](docs/statutes.md#building-the-catalogue)):
+   1. `manage.py build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`;
+      add `--fine` if Fedlex times out). It writes
+      `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json` atomically and prints the
+      acts per kind and the file's SHA-256; nothing is written when a query
+      fails or fewer than 1000 acts are listed. First check that the web and
+      Celery services mount the same volume at `LITEREV_CACHE_DIR` (the
+      repository's compose files do; check `~/deploy/compose.vm.yaml`).
+   2. The web and Celery processes switch to the new file within 30 seconds
+      (they compare its modification time); restarting them is not needed.
+   3. `manage.py import_fedlex --recreate`
+      (`makim django.import-fedlex --recreate true`; mapping version 3, and the
+      first run turns a concrete `fedlex_articles` into an alias). With
+      thousands of acts it takes hours: run it in `tmux`, and continue a run
+      that stopped with `--recreate --resume`.
+   4. `manage.py fedlex_status` (`makim django.fedlex-status`): its first line
+      names the catalogue file, its act count, reference date and SHA-256.
+   5. Cron: the daily `--stale true` import, the weekly full run and the monthly
+      catalogue rebuild
+      ([docs/statutes.md](docs/statutes.md#keeping-the-index-current)). **9 acts
+      get a new version on 2027-01-01** (CC, CPP, PA, LEI, LAsi, LTAF, LAI,
+      LAVS, LRCF) and the CO on 2027-07-01.
 4. ECtHR: `import_echr --scope leading --count-only` (check the counts, see
    [docs/echr-integration.md](docs/echr-integration.md#scope)), then
    `import_echr --scope leading --skip-existing` (Swiss cases plus the Court's
@@ -715,22 +729,23 @@ add a daily cron line running `manage.py purge_research` (or
     `USE_HACTAR_LLM` the leg stays off unless `HYBRID_EMBED_ENGINE` is
     `hactar`). Premises the keyword queries miss (item 43) are what it should
     catch.
-46. **Generated statute catalogue**: `catalogue_acts.json` is committed empty
-    until the server generates it (it was written and tested on hand-made SPARQL
-    answers; Fedlex is unreachable from the build environment). Check on the
-    first real build: the number of acts per kind, the curated acts the script
-    reports missing (none expected), the abbreviations it reports as shared, and
-    how long one SPARQL query per SR digit takes (`--fine` splits them further
-    if Fedlex times out). Acts with a repeal date set, even a future one, are
-    left out, like the import's own query does.
+46. **Generated statute catalogue**: the server builds it
+    (`manage.py build_fedlex_catalogue`, deploy step 3); the packaged
+    `catalogue_acts.json` stays an empty placeholder for tests and development
+    (the build was written and tested on hand-made SPARQL answers; Fedlex is
+    unreachable from the build environment). Check on the first real build: the
+    number of acts per kind, the curated acts it reports missing (none
+    expected), the abbreviations it reports as shared, and how long one SPARQL
+    query per SR digit takes (`--fine` splits them further if Fedlex times out).
+    Acts with a repeal date set, even a future one, are left out, like the
+    import's own query does.
 47. **Cantonal acts named like federal ones**: a generated abbreviation resolves
     when one federal act uses it. Cantonal collisions are withheld by name only
     where the corpus showed one (`LPA`, `StG`, `LT`, `PG`, and the Geneva `LCI`,
     `LIPP`, `LOJ`, `LIP`, `LPol`). Other cantons' acts cited without their
     canton (Vaud, Fribourg, Valais decisions) were not surveyed: after the first
-    build, compare the abbreviations of `catalogue_acts.json` with the
-    unresolved acts of those decisions and extend
-    `lr_fedlex.WITHHELD_ABBREVIATIONS`.
+    build, compare the abbreviations of the catalogue file with the unresolved
+    acts of those decisions and extend `lr_fedlex.WITHHELD_ABBREVIATIONS`.
 
 ## Frontend contract (still applies)
 

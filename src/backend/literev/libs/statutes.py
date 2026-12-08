@@ -6,6 +6,11 @@ settings for the statute API, the ``import_fedlex`` and ``fedlex_status``
 commands and the legal research engine (``get_statute_store`` is the app's
 ``StatutePort``).
 
+The catalogue of acts (``lr_fedlex.default_catalogue``) reads the acts in
+force from ``settings.FEDLEX_CATALOGUE_PATH`` (written by ``manage.py
+build_fedlex_catalogue``) when the file exists, else the packaged
+placeholder; :func:`use_catalogue_setting` runs when the app starts.
+
 ``settings.FEDLEX_INDEX`` is an alias. The documents live in versioned
 indexes (``fedlex_articles-20261201153000``): an incremental import writes
 into the index behind the alias, a full rebuild fills a new index and swaps
@@ -32,6 +37,7 @@ from lr_contracts import StatuteArticle
 from lr_fedlex import (
     MAPPING_VERSION,
     ActImport,
+    CatalogueSource,
     ElasticsearchStatuteStore,
     article_doc_id,
     index_mapping,
@@ -39,18 +45,54 @@ from lr_fedlex import (
     mapping_version,
     stale_delete_refusal,
     stale_documents_query,
+    use_catalogue_file,
 )
 from lr_search import versioned_index_name
 
 __all__ = [
     "IndexWrite",
     "create_versioned_index",
+    "describe_catalogue",
     "elasticsearch_client",
     "get_statute_store",
     "index_act_import",
     "prune_acts",
     "statute_payload",
+    "use_catalogue_setting",
 ]
+
+
+def use_catalogue_setting() -> None:
+    """Read the generated acts of the catalogue from
+    ``settings.FEDLEX_CATALOGUE_PATH`` (the packaged placeholder while that
+    file does not exist; see ``lr_fedlex.use_catalogue_file``)."""
+    use_catalogue_file(getattr(settings, "FEDLEX_CATALOGUE_PATH", None))
+
+
+def describe_catalogue(source: CatalogueSource) -> str:
+    """One line on the catalogue in use: its file (or the packaged one), act
+    counts, reference date, SHA-256 and, for an unusable file, why."""
+    catalogue = source.catalogue
+    counts = (
+        f"{len(catalogue.generated)} acts in force"
+        + (f" on {source.in_force_on}" if source.in_force_on else "")
+        + f" beside {len(catalogue.curated)} curated acts"
+    )
+    sha = f"SHA-256 {source.sha256 or '-'}"
+    if not source.packaged:
+        return (
+            f"Catalogue {source.path} (written {source.modified}): "
+            f"{counts}; {sha}."
+        )
+    packaged = f"Catalogue: the packaged one ({counts}; {sha})"
+    if source.error:
+        return f"{packaged}; {source.path} is unusable: {source.error}."
+    if source.path:
+        return (
+            f"{packaged}; {source.path} is not built yet "
+            "(`manage.py build_fedlex_catalogue`)."
+        )
+    return f"{packaged}."
 
 
 @functools.lru_cache(maxsize=4)

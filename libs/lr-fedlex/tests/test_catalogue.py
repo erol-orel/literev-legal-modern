@@ -5,7 +5,6 @@ from typing import Any
 import pytest
 
 from lr_fedlex import (
-    ACTS,
     CATALOGUE,
     LANGUAGES,
     ActCatalogue,
@@ -186,8 +185,7 @@ LPA = _generated("455", ("fr", "LPA"), ("de", "TSchG"), ("it", "LPAn"))
 
 def test_default_catalogue_lists_curated_acts_first() -> None:
     catalogue = default_catalogue()
-    assert ACTS[: len(CATALOGUE)] == CATALOGUE
-    assert ACTS == catalogue.acts
+    assert catalogue.acts[: len(CATALOGUE)] == CATALOGUE
     assert all(act.kind == "core" for act in CATALOGUE)
     assert all(act.kind != "core" for act in catalogue.generated)
 

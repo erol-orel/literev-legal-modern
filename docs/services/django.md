@@ -363,8 +363,8 @@ index of each registered court or authority (`--source`, `--canton`, `--level`
 [federal-court-integration.md](../federal-court-integration.md).
 
 `import_fedlex` imports the current consolidated text of the federal acts of the
-`lr_fedlex` catalogue (the curated acts and every act in force listed in
-`lr_fedlex/catalogue_acts.json`) into the statute index (the alias
+`lr_fedlex` catalogue (the curated acts and every act in force listed in the
+catalogue file `settings.FEDLEX_CATALOGUE_PATH`) into the statute index (the alias
 `settings.FEDLEX_INDEX`), one document per article and language; `--acts`,
 `--languages`, `--index` and `--dry-run` narrow or preview it. A run skips the
 versions already indexed whole (`--force` re-imports them), so an interrupted
@@ -377,8 +377,13 @@ a rebuild that stopped (`makim django.import-fedlex`). `fedlex_status` lists
 the indexed versions that expired or expire within `--days` and exits non-zero
 when one expired, an act is missing or incomplete, or the index holds acts that
 left the catalogue (`makim django.fedlex-status`), for a scheduled re-import.
-The catalogue file is written by `scripts/build_fedlex_catalogue.py`
-(`makim django.build-fedlex-catalogue`), which needs Fedlex only. The statute
+`build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`, run in the app
+container) lists the acts in force from Fedlex (`--on`, `--fine`, `--min-acts`,
+`--output`) and replaces the catalogue file atomically; nothing is written when
+a query fails or fewer than `--min-acts` acts are listed. Running processes read
+the new file within 30 seconds. `fedlex_status` and `import_fedlex` first print
+the catalogue in use (file, act count, reference date, SHA-256), and fail when
+the file is unusable (a full import refuses to start). The statute
 API `GET /api/project/statutes/<act>/<article>/?lang=fr` serves one article
 from that index. See [statutes.md](../statutes.md).
 

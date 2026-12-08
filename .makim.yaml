@@ -363,7 +363,8 @@ groups:
           Import federal acts (current consolidated versions) from Fedlex into
           the statute index (FEDLEX_INDEX alias, default fedlex_articles): one
           document per article and language, for every act of the catalogue
-          (the curated acts and catalogue_acts.json). Incremental and
+          (the curated acts and the acts in force of FEDLEX_CATALOGUE_PATH,
+          see django.build-fedlex-catalogue). Incremental and
           resumable: versions already indexed whole are skipped (--force true
           re-imports them), articles removed from the current version are
           deleted, acts that left the catalogue are pruned. --stale true only
@@ -438,19 +439,17 @@ groups:
       build-fedlex-catalogue:
         help: |
           List the federal acts in force from the Fedlex SPARQL endpoint into
-          libs/lr-fedlex/src/lr_fedlex/catalogue_acts.json (the generated
-          catalogue, committed; one act per line, sorted by SR number). Runs
-          on the host, needs only Fedlex; prints a summary and the file's
-          SHA-256. Commit the file, then run django.import-fedlex.
-          See docs/statutes.md.
-          e.g. makim django.build-fedlex-catalogue --date 2027-01-01
+          the catalogue file FEDLEX_CATALOGUE_PATH (default
+          LITEREV_CACHE_DIR/fedlex/catalogue_acts.json, shared by the web and
+          Celery containers), written atomically. Runs manage.py
+          build_fedlex_catalogue in the app container; prints a summary and
+          the file's SHA-256. Running processes read the new file within 30
+          seconds; then run django.import-fedlex. See docs/statutes.md.
+          e.g. makim django.build-fedlex-catalogue --fine true
+        env-files: .env
         args:
           date:
             help: Date (YYYY-MM-DD) the acts must be in force on; empty = today.
-            type: string
-            default: ""
-          output:
-            help: File to write; empty = the packaged catalogue_acts.json.
             type: string
             default: ""
           fine:
@@ -458,17 +457,21 @@ groups:
             type: string
             default: "false"
         run: |
-          CMD="python scripts/build_fedlex_catalogue.py"
+          CMD="python manage.py build_fedlex_catalogue"
           if [[ -n "${{ args.date }}" ]]; then
             CMD="$CMD --on ${{ args.date }}"
-          fi
-          if [[ -n "${{ args.output }}" ]]; then
-            CMD="$CMD --output ${{ args.output }}"
           fi
           if [[ "${{ args.fine }}" == "true" ]]; then
             CMD="$CMD --fine"
           fi
-          $CMD
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            export POSTGRES_HOST=localhost
+            $CMD
+          fi
 
       import-geneva-export:
         help: |

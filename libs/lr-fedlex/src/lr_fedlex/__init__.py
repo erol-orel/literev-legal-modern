@@ -3,8 +3,9 @@
 * :mod:`lr_fedlex.catalogue` - the federal acts in force, with SR number,
   ELI path and abbreviations/titles in fr, de and it: the hand-curated acts
   lawyers use most, then the acts listed from Fedlex.
-* :mod:`lr_fedlex.inventory` - list the acts in force from Fedlex for the
-  generated part of the catalogue.
+* :mod:`lr_fedlex.inventory` - list the acts in force from Fedlex into a
+  catalogue file, which :func:`use_catalogue_file` makes the catalogue's
+  generated part.
 * :mod:`lr_fedlex.references` - parse ``art. 429 al. 1 let. c CPP`` and the
   German/Italian forms into structured references.
 * :mod:`lr_fedlex.client` - find the current consolidated version of an act
@@ -26,14 +27,18 @@ from .articles import (
 )
 from .catalogue import (
     ACT_KINDS,
-    ACTS,
     CATALOGUE,
+    CATALOGUE_RECHECK_S,
     LANGUAGES,
     ActCatalogue,
+    CatalogueSource,
     FedlexAct,
     ambiguous_abbreviation,
+    catalogue_source,
     default_catalogue,
     find_act,
+    load_catalogue,
+    use_catalogue_file,
 )
 from .client import (
     SPARQL_URL,
@@ -60,10 +65,13 @@ from .index import (
     statute_from_source,
 )
 from .inventory import (
+    CatalogueBuild,
     acts_from_rows,
+    build_catalogue,
     build_inventory_query,
     catalogue_json,
     list_acts,
+    write_catalogue_file,
 )
 from .parser import (
     FedlexParseError,
@@ -96,10 +104,10 @@ from .store import (
 )
 
 __all__ = [
-    "ACTS",
     "ACT_KINDS",
     "ACT_KIND_WEIGHTS",
     "CATALOGUE",
+    "CATALOGUE_RECHECK_S",
     "FINAL_TITLE",
     "INDEX_NAME",
     "LANGUAGES",
@@ -108,6 +116,8 @@ __all__ = [
     "SYNONYMS",
     "ActCatalogue",
     "ActImport",
+    "CatalogueBuild",
+    "CatalogueSource",
     "ElasticsearchStatuteStore",
     "FedlexAct",
     "FedlexClient",
@@ -126,9 +136,11 @@ __all__ = [
     "article_document",
     "article_sort_key",
     "article_text",
+    "build_catalogue",
     "build_inventory_query",
     "build_versions_query",
     "catalogue_json",
+    "catalogue_source",
     "default_catalogue",
     "expand_article_range",
     "extract_references",
@@ -141,6 +153,7 @@ __all__ = [
     "iter_bulk_actions",
     "language_preference",
     "list_acts",
+    "load_catalogue",
     "mapping_version",
     "normalize_article",
     "obsolete_srs",
@@ -156,6 +169,8 @@ __all__ = [
     "stale_delete_refusal",
     "stale_documents_query",
     "statute_from_source",
+    "use_catalogue_file",
     "version_status",
     "versions_by_act",
+    "write_catalogue_file",
 ]

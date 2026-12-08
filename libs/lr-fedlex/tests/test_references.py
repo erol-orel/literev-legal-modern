@@ -468,6 +468,16 @@ GENERATED = (
 )
 
 
+def _use(monkeypatch: pytest.MonkeyPatch, catalogue: ActCatalogue) -> None:
+    """Make ``catalogue`` the default catalogue for one test."""
+    monkeypatch.setattr(catalogue_module, "_path", "")
+    monkeypatch.setattr(
+        catalogue_module,
+        "_current",
+        catalogue_module.CatalogueSource(catalogue),
+    )
+
+
 @pytest.fixture
 def generated_catalogue(monkeypatch: pytest.MonkeyPatch) -> ActCatalogue:
     acts = [
@@ -481,7 +491,7 @@ def generated_catalogue(monkeypatch: pytest.MonkeyPatch) -> ActCatalogue:
         for sr, abbreviations in GENERATED
     ]
     catalogue = ActCatalogue(CATALOGUE, acts)
-    monkeypatch.setattr(catalogue_module, "_default", catalogue)
+    _use(monkeypatch, catalogue)
     return catalogue
 
 
@@ -564,9 +574,7 @@ def test_a_large_catalogue_keeps_parsing_fast(
         )
         for n in range(3000)
     ]
-    monkeypatch.setattr(
-        catalogue_module, "_default", ActCatalogue(CATALOGUE, acts)
-    )
+    _use(monkeypatch, ActCatalogue(CATALOGUE, acts))
     text = "Vu l'art. 429 al. 1 let. c CPP et l'art. 2 LX2999. " * 2000
     start = time.perf_counter()
     references = extract_references(text)

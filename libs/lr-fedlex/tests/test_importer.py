@@ -9,12 +9,12 @@ from pathlib import Path
 import pytest
 
 from lr_fedlex import (
-    ACTS,
     CATALOGUE,
     ActCatalogue,
     FedlexAct,
     FedlexError,
     FedlexManifestation,
+    default_catalogue,
     find_act,
     import_act,
     rebuild_refusal,
@@ -216,8 +216,9 @@ def test_warnings_for_lagging_language_and_changed_eli() -> None:
 
 def test_resolve_acts() -> None:
     # The whole catalogue: the curated acts, then the generated ones.
-    assert resolve_acts(None) == list(ACTS)
-    assert resolve_acts(["", " "]) == list(ACTS)
+    acts = list(default_catalogue().acts)
+    assert resolve_acts(None) == acts
+    assert resolve_acts(["", " "]) == acts
     acts = resolve_acts(["CPP", "StPO", "0.101", "cst"])
     assert [act.sr for act in acts] == ["312.0", "0.101", "101"]
     with pytest.raises(ValueError, match="LPAC, XYZ"):

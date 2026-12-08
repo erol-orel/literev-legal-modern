@@ -76,7 +76,7 @@ libs/
     tests/                package-local unit tests (fake ports, no network)
   lr-fedlex/
     pyproject.toml        standalone library metadata
-    src/lr_fedlex/        Fedlex statutes: catalogue (curated + catalogue_acts.json), client, act
+    src/lr_fedlex/        Fedlex statutes: catalogue (curated + a catalogue file), client, act
                           inventory, parser, citations, statute store
     tests/                package-local unit tests on trimmed real Fedlex files
 ```

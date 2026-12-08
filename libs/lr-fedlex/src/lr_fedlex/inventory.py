@@ -1,8 +1,12 @@
 """List the federal acts in force from Fedlex for the generated catalogue.
 
-``scripts/build_fedlex_catalogue.py`` runs :func:`list_acts` and writes
-:func:`catalogue_json` to ``lr_fedlex/catalogue_acts.json``, the generated
-part of the catalogue (:mod:`lr_fedlex.catalogue`).
+:func:`build_catalogue` runs :func:`list_acts`, checks the list and renders
+it with :func:`catalogue_json`; :func:`write_catalogue_file` replaces a
+catalogue file atomically. The app's ``manage.py build_fedlex_catalogue``
+writes the file the running processes read
+(:func:`lr_fedlex.use_catalogue_file`); ``scripts/build_fedlex_catalogue.py``
+does the same outside Django (by default into the packaged
+``catalogue_acts.json``).
 
 An act is listed when it is in force on the reference date, by the same rules
 as the import (:func:`lr_fedlex.build_versions_query`): a
@@ -24,30 +28,42 @@ from __future__ import annotations
 
 import collections
 import datetime as dt
+import hashlib
 import json
+import os
 import re
+import tempfile
 
+from dataclasses import dataclass
 from typing import Callable, Iterable, Mapping, Protocol
 
 from .catalogue import (
+    CATALOGUE,
     LANGUAGES,
+    ActCatalogue,
     FedlexAct,
     act_from_record,
     act_record,
+    normalize_act_key,
 )
 from .client import SPARQL_URL
 
 __all__ = [
     "EXCLUDED_SR_PREFIXES",
     "FINE_SR_PREFIXES",
+    "MIN_ACTS",
     "SR_PREFIXES",
+    "CatalogueBuild",
     "act_kind",
     "acts_from_rows",
+    "build_catalogue",
     "build_inventory_query",
     "catalogue_json",
+    "catalogue_summary",
     "clean_title",
     "list_acts",
     "short_form",
+    "write_catalogue_file",
 ]
 
 #: First digits of the internal Classified Compilation, one query each.
@@ -57,6 +73,9 @@ SR_PREFIXES: tuple[str, ...] = tuple("123456789")
 FINE_SR_PREFIXES: tuple[str, ...] = tuple(
     f"{first}{second}" for first in SR_PREFIXES for second in "0123456789"
 )
+#: Fewest acts a catalogue build accepts: a failing or truncated query must
+#: not drop acts from the catalogue (about 5,000 acts are in force).
+MIN_ACTS = 1000
 #: SR numbers left out: the cantonal constitutions (131.211 Zurich, ...).
 EXCLUDED_SR_PREFIXES: tuple[str, ...] = ("131.2",)
 
@@ -386,7 +405,7 @@ def list_acts(
 
 
 def catalogue_json(acts: Iterable[FedlexAct], *, on: dt.date) -> str:
-    """The content of :data:`lr_fedlex.GENERATED_ACTS_FILE`.
+    """The content of a catalogue file (:func:`lr_fedlex.load_catalogue`).
 
     Deterministic, sorted by SR number, one act per line, so that a rebuild
     shows the acts that changed as line diffs.
@@ -408,3 +427,140 @@ def catalogue_json(acts: Iterable[FedlexAct], *, on: dt.date) -> str:
         f'  "acts": {acts_block}\n'
         "}\n"
     )
+
+
+def catalogue_summary(catalogue: ActCatalogue, listed: int) -> list[str]:
+    """Lines describing a built catalogue: acts per kind, abbreviations per
+    language, the abbreviations several acts share (not resolved) and the
+    curated acts missing from the list (to check on Fedlex)."""
+    kinds = collections.Counter(act.kind for act in catalogue.generated)
+    lines = [
+        f"{listed} acts in force listed; {len(catalogue.generated)} generated "
+        f"entries beside {len(catalogue.curated)} curated acts.",
+        "Kinds: "
+        + ", ".join(
+            f"{kind} {count}" for kind, count in sorted(kinds.items())
+        ),
+    ]
+    for lang in LANGUAGES:
+        with_abbreviation = sum(
+            1
+            for act in catalogue.generated
+            if any(code == lang for code, _ in act.abbreviations)
+        )
+        lines.append(f"Abbreviation in {lang}: {with_abbreviation} acts.")
+    lines.append(
+        "Abbreviations resolved in citations: "
+        f"{len(catalogue.generated_abbreviations)}."
+    )
+    owners: dict[str, set[str]] = collections.defaultdict(set)
+    for act in catalogue.generated:
+        for abbreviation in act.all_abbreviations:
+            owners[normalize_act_key(abbreviation)].add(act.sr)
+    shared = sorted(key for key, srs in owners.items() if len(srs) > 1)
+    if shared:
+        lines.append(
+            f"Abbreviations of several acts, not resolved ({len(shared)}): "
+            + ", ".join(
+                f"{key} ({'/'.join(sorted(owners[key]))})" for key in shared
+            )
+        )
+    listed_srs = {act.sr for act in catalogue.generated}
+    unlisted = [
+        act.sr
+        for act in catalogue.curated
+        if not act.is_treaty and act.sr not in listed_srs
+    ]
+    if unlisted:
+        lines.append(
+            "Warning: curated acts missing from the list (check the query "
+            "or the act's status on Fedlex): SR " + ", ".join(unlisted)
+        )
+    return lines
+
+
+@dataclass(frozen=True)
+class CatalogueBuild:
+    """A catalogue listed from Fedlex, ready to be written."""
+
+    content: str
+    acts: int
+    summary: tuple[str, ...]
+
+    @property
+    def sha256(self) -> str:
+        """SHA-256 of :attr:`content` (UTF-8)."""
+        return hashlib.sha256(self.content.encode("utf-8")).hexdigest()
+
+
+def build_catalogue(
+    client: SparqlClient,
+    *,
+    on: dt.date,
+    prefixes: Iterable[str] = SR_PREFIXES,
+    min_acts: int = MIN_ACTS,
+    progress: Callable[[str, int], None] | None = None,
+) -> CatalogueBuild:
+    """List the acts in force on ``on`` and render the catalogue file.
+
+    Parameters
+    ----------
+    client : SparqlClient
+        A :class:`lr_fedlex.FedlexClient`.
+    on : datetime.date
+        Reference date (``in_force_on`` of the file).
+    prefixes : Iterable[str]
+        SR prefixes, one query each (:data:`SR_PREFIXES`, or
+        :data:`FINE_SR_PREFIXES` when Fedlex times out).
+    min_acts : int
+        Fewest acts accepted.
+    progress : callable, optional
+        ``progress(prefix, rows)`` after each query.
+
+    Raises
+    ------
+    lr_fedlex.FedlexError
+        When a query fails.
+    ValueError
+        When fewer than ``min_acts`` acts are listed, or the list is not
+        consistent with the curated acts.
+    """
+    acts = list_acts(client, on=on, prefixes=prefixes, progress=progress)
+    if len(acts) < min_acts:
+        raise ValueError(
+            f"only {len(acts)} acts listed (at least {min_acts} expected)"
+        )
+    # Raises on an inconsistent list (duplicate SR numbers).
+    catalogue = ActCatalogue(CATALOGUE, acts)
+    return CatalogueBuild(
+        content=catalogue_json(acts, on=on),
+        acts=len(acts),
+        summary=tuple(catalogue_summary(catalogue, len(acts))),
+    )
+
+
+def write_catalogue_file(path: str | os.PathLike[str], content: str) -> None:
+    """Replace the file at ``path`` with ``content`` atomically.
+
+    The content goes to a temporary file in the same directory (created when
+    missing), which then replaces ``path`` (``os.replace``): a process
+    reading the catalogue sees the old file or the new one, never a part.
+    The file is readable by every user (web and Celery workers).
+    """
+    target = os.fspath(path)
+    directory = os.path.dirname(target) or "."
+    os.makedirs(directory, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(
+        dir=directory, prefix=".catalogue-", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(content)
+            file.flush()
+            os.fsync(file.fileno())
+        os.chmod(temporary, 0o644)  # nosec B103 - public statute metadata
+        os.replace(temporary, target)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise

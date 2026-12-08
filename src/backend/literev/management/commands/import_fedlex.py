@@ -1,9 +1,9 @@
 """Import federal acts from Fedlex into the statute index.
 
 For each act of the ``lr_fedlex`` catalogue (the curated acts and every act
-of the internal Classified Compilation in force listed in
-``catalogue_acts.json``, or the acts given with ``--acts``) and each
-language, the current consolidated version is found through the Fedlex
+of the internal Classified Compilation in force listed in the catalogue
+file ``settings.FEDLEX_CATALOGUE_PATH`` that ``build_fedlex_catalogue``
+writes, or the acts given with ``--acts``) and each language, the current consolidated version is found through the Fedlex
 SPARQL endpoint, its Akoma Ntoso XML is downloaded and split into articles
 (words the XML glued together are split again from the HTML of the same
 version), and one document per article is written to the statute index
@@ -74,6 +74,7 @@ from django.core.management.base import (
 from literev.libs.statutes import (
     check_mapping,
     create_versioned_index,
+    describe_catalogue,
     elasticsearch_client,
     index_act_import,
     prune_acts,
@@ -85,6 +86,7 @@ from lr_fedlex import (
     FedlexClient,
     IndexedVersion,
     act_entry,
+    catalogue_source,
     import_act,
     indexed_versions,
     obsolete_srs,
@@ -221,8 +223,18 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         self._check_options(options)
+        source = catalogue_source()
+        self.stdout.write(describe_catalogue(source))
+        names = _split(options["acts"])
+        if source.error and not names:
+            # The packaged acts alone would shrink the index.
+            raise CommandError(
+                f"catalogue file {source.path} is unusable ({source.error}); "
+                "run `manage.py build_fedlex_catalogue`, or import single "
+                "acts with --acts"
+            )
         try:
-            acts = resolve_acts(_split(options["acts"]))
+            acts = resolve_acts(names, source.catalogue)
         except ValueError as exc:
             raise CommandError(str(exc)) from exc
         languages = [lang.lower() for lang in _split(options["languages"])]

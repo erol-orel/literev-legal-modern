@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 
 from io import StringIO
-from typing import Any
+from pathlib import Path
+from typing import Any, Iterator
 from unittest import mock
 
 import pytest
@@ -14,9 +16,18 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from elasticsearch import ConnectionError as ESConnectionError
 
-from lr_fedlex import ACTS
+from literev.libs.statutes import use_catalogue_setting
+from lr_fedlex import (
+    CATALOGUE,
+    FedlexAct,
+    catalogue_json,
+    default_catalogue,
+    use_catalogue_file,
+)
 
 COMMAND = "literev.management.commands.fedlex_status"
+#: The catalogue the tests run with: the packaged one.
+ACTS = default_catalogue().acts
 TODAY = dt.date.today()
 SOON = (TODAY + dt.timedelta(days=19)).isoformat()
 PAST = (TODAY - dt.timedelta(days=1)).isoformat()
@@ -193,3 +204,54 @@ def test_unreachable_cluster() -> None:
 def test_invalid_arguments(args: tuple[str, ...], message: str) -> None:
     with pytest.raises(CommandError, match=message):
         _run(FakeElasticsearch([]), *args)
+
+
+LAMAL = FedlexAct(
+    sr="832.10",
+    eli="eli/cc/1995/1328_1328_1328",
+    abbreviations=(("fr", "LAMal"), ("de", "KVG")),
+    titles=(("fr", "Loi fédérale sur l'assurance-maladie"),),
+    kind="act",
+)
+
+
+@pytest.fixture
+def catalogue_path(tmp_path: Path) -> Iterator[Path]:
+    """A catalogue file the command reads; the setting's one afterwards."""
+    path = tmp_path / "catalogue_acts.json"
+    use_catalogue_file(path)
+    yield path
+    use_catalogue_setting()
+
+
+def test_the_packaged_catalogue_is_reported(catalogue_path: Path) -> None:
+    out = _run(FakeElasticsearch(_all_current()), "--languages", "fr")
+    assert (
+        f"Catalogue: the packaged one (0 acts in force beside "
+        f"{len(CATALOGUE)} curated acts; SHA-256 "
+    ) in out
+    assert f"{catalogue_path} is not built yet" in out
+
+
+def test_the_catalogue_file_in_use_is_reported(catalogue_path: Path) -> None:
+    text = catalogue_json([LAMAL], on=dt.date(2026, 12, 8))
+    catalogue_path.write_text(text, encoding="utf-8")
+    keys = [*_all_current(), _key("832.10", "fr", None)]
+    out = _run(FakeElasticsearch(keys), "--languages", "fr")
+    sha = hashlib.sha256(text.encode()).hexdigest()
+    assert f"Catalogue {catalogue_path} (written " in out
+    assert (
+        f"1 acts in force on 2026-12-08 beside {len(CATALOGUE)} curated "
+        f"acts; SHA-256 {sha}."
+    ) in out
+    # The generated act is checked like the curated ones.
+    assert f"{len(CATALOGUE) + 1} current" in out
+
+
+def test_an_unusable_catalogue_file_fails(catalogue_path: Path) -> None:
+    catalogue_path.write_text("{not json", encoding="utf-8")
+    with pytest.raises(CommandError) as raised:
+        _run(FakeElasticsearch(_all_current()), "--languages", "fr")
+    message = str(raised.value)
+    assert message.startswith(f"catalogue file {catalogue_path} is unusable")
+    assert "run `manage.py build_fedlex_catalogue`" in message

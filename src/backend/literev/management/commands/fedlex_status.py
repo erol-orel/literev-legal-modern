@@ -2,12 +2,14 @@
 
 Fedlex publishes consolidated versions ahead of their applicability date
 and gives the current one an end date (``valid_until``) as soon as the next
-version is known. This command lists, for every catalogue act and language,
-the indexed version and its end date, and exits with an error when a
-version has expired, an act is missing or incomplete (fewer documents than
-the version has articles: an interrupted import), or the index holds acts
-that left the catalogue, so it can run from cron next to ``import_fedlex``
-(see docs/statutes.md).
+version is known. This command first says which catalogue is in use (the file
+``settings.FEDLEX_CATALOGUE_PATH`` with its act count, reference date and
+SHA-256, or the packaged placeholder), then lists, for every catalogue act
+and language, the indexed version and its end date. It exits with an error
+when the catalogue file is unusable, a version has expired, an act is
+missing or incomplete (fewer documents than the version has articles: an
+interrupted import), or the index holds acts that left the catalogue, so it
+can run from cron next to ``import_fedlex`` (see docs/statutes.md).
 
 Examples
 --------
@@ -32,10 +34,10 @@ from django.core.management.base import (
 )
 from elasticsearch import ApiError, TransportError
 
-from literev.libs.statutes import elasticsearch_client
+from literev.libs.statutes import describe_catalogue, elasticsearch_client
 from lr_fedlex import (
-    ACTS,
     LANGUAGES,
+    catalogue_source,
     indexed_versions,
     obsolete_srs,
     version_status,
@@ -49,8 +51,9 @@ MAX_LISTED_PROBLEMS = 50
 
 class Command(BaseCommand):
     help = (
-        "List indexed statute versions that expired or expire soon; fail "
-        "when one expired or an act is missing."
+        "Say which statute catalogue is in use; list indexed statute "
+        "versions that expired or expire soon; fail when one expired, an act "
+        "is missing or incomplete, or the catalogue file is unusable."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -83,6 +86,10 @@ class Command(BaseCommand):
             )
         if options["days"] < 0:
             raise CommandError("--days must be zero or positive")
+        source = catalogue_source()
+        acts = source.catalogue.acts
+        line = describe_catalogue(source)
+        self.stdout.write(self.style.ERROR(line) if source.error else line)
         alias = options["index"] or settings.FEDLEX_INDEX
         es = elasticsearch_client()
         try:
@@ -101,7 +108,7 @@ class Command(BaseCommand):
         today = dt.date.today()
         counts: collections.Counter[str] = collections.Counter()
         problems: list[str] = []
-        for act in ACTS:
+        for act in acts:
             for lang in languages:
                 label = f"{act.label(lang)} {lang}"
                 found = by_act.get((act.sr, lang), [])
@@ -131,7 +138,7 @@ class Command(BaseCommand):
                         self.stdout.write(self.style.WARNING(line))
                     elif options["verbosity"] > 1:
                         self.stdout.write(line)
-        obsolete = obsolete_srs((sr for sr, _ in by_act), ACTS)
+        obsolete = obsolete_srs((sr for sr, _ in by_act), acts)
         if obsolete:
             line = (
                 f"{len(obsolete)} indexed act(s) not in the catalogue: SR "
@@ -152,12 +159,20 @@ class Command(BaseCommand):
         self.stdout.write(
             f"Statute index '{alias}': {summary}, {len(obsolete)} obsolete."
         )
+        messages = []
+        if source.error:
+            messages.append(
+                f"catalogue file {source.path} is unusable ({source.error}); "
+                "run `manage.py build_fedlex_catalogue`"
+            )
         if problems:
             listed = problems[:MAX_LISTED_PROBLEMS]
             more = len(problems) - len(listed)
-            raise CommandError(
+            messages.append(
                 f"{len(problems)} act version(s) expired, incomplete, "
                 "missing or obsolete; run `manage.py import_fedlex`:\n"
                 + "\n".join(listed)
                 + (f"\n... and {more} more" if more else "")
             )
+        if messages:
+            raise CommandError("\n".join(messages))

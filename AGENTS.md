@@ -193,8 +193,8 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), minor/major
                            extraction, legal references and Fedlex links
   lr-research/             Legal research engine (framework-free, testable with fake ports)
-  lr-fedlex/               Fedlex act catalogue (curated acts + every act in force, catalogue_acts.json),
-                           SPARQL client and act inventory, parser, citation parser, statute store
+  lr-fedlex/               Fedlex act catalogue (curated acts + every act in force, read from a catalogue
+                           file), SPARQL client and act inventory, parser, citation parser, statute store
   lr-echr/                 HUDOC (ECtHR) client, text extraction, citations, mapping
 tests/import_boundaries/   Checks that libs/ and src/backend/ import only in the allowed direction
 
@@ -229,7 +229,7 @@ docs/
 scripts/                   Install, deploy, benchmark, evaluation, import, and CI helper scripts
                            (eval_research.py + research_gold_set.json score research memos;
                            replay_retrieval.py + retrieval_plans/ score the case-law search;
-                           build_fedlex_catalogue.py lists the federal acts in force from Fedlex)
+                           build_fedlex_catalogue.py: the catalogue build outside Django)
 .github/workflows/         GitHub Actions: main (CI), release, secret-scan
 pyproject.toml             Package config + all tool settings
 .makim.yaml                Task automation
@@ -528,6 +528,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `EMAIL_BACKEND` / `EMAIL_TIMEOUT` / `DEFAULT_FROM_EMAIL`                      | Production e-mail backend (SMTP default; console logs instead of sending), timeout 10 s     |
 | `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                    |
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                  |
+| `FEDLEX_CATALOGUE_PATH`                                                       | Catalogue of acts in force (default `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json`)        |
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                     |
 | `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                    |
 | `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)                 |
@@ -572,7 +573,7 @@ makim django.embed-sections     # build the ES <source>_sections indexes
 makim django.reindex-sections   # compact them: vector out of _source, then merge
 makim federal.import            # import court decisions (federal and cantonal) from entscheidsuche
 makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX (resumable; --stale true daily)
-makim django.build-fedlex-catalogue  # list the acts in force from Fedlex into lr_fedlex/catalogue_acts.json (commit it)
+makim django.build-fedlex-catalogue  # list the acts in force from Fedlex into FEDLEX_CATALOGUE_PATH (app container)
 makim django.fedlex-status      # list statute versions that expired, expire soon, are incomplete or missing
 makim django.purge-research    # delete research and access logs past retention (cron-safe)
 makim echr.import               # import ECtHR judgments and decisions (HUDOC; --scope leading adds every State's leading cases)

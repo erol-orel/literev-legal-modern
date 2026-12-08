@@ -18,6 +18,7 @@ import json
 
 from dataclasses import dataclass, field
 from io import StringIO
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -34,6 +35,7 @@ from lr_fedlex import (
     act_entry,
     find_act,
     index_mapping,
+    use_catalogue_file,
 )
 
 COMMAND = "literev.management.commands.import_fedlex"
@@ -537,7 +539,7 @@ def test_recreate_cannot_be_combined_with_acts() -> None:
     assert es.indices.created == []
 
 
-def _cpp_only(names: Any) -> list[FedlexAct]:
+def _cpp_only(names: Any, catalogue: Any = None) -> list[FedlexAct]:
     """Stands in for the whole catalogue in --recreate runs."""
     act = find_act("CPP")
     assert act is not None
@@ -829,6 +831,28 @@ def test_errors_in_a_row_give_up() -> None:
     ):
         _run(_session("fr"), es, "--acts", "999.1", "--languages", "fr")
     assert importer.call_count == 10
+
+
+def test_an_unusable_catalogue_file_stops_a_full_run(tmp_path: Path) -> None:
+    path = tmp_path / "catalogue_acts.json"
+    path.write_text("{not json", encoding="utf-8")
+    use_catalogue_file(path)
+    try:
+        es = FakeElasticsearch()
+        es.add_index("fedlex_articles-1", _settled())
+        # The packaged acts alone would shrink the index.
+        with pytest.raises(CommandError, match="is unusable"):
+            _run(_session("fr"), es, "--languages", "fr")
+        with pytest.raises(CommandError, match="is unusable"):
+            _run(_session("fr"), es, "--languages", "fr", "--recreate")
+        assert sorted(es.documents()) == ["312.0:fr:429", "312.0:fr:430"]
+        # A single act still imports.
+        out, _, _ = _run(
+            _session("fr"), es, "--acts", "CPP", "--languages", "fr"
+        )
+        assert f"{path} is unusable" in out
+    finally:
+        statutes_lib.use_catalogue_setting()
 
 
 def test_full_run_prunes_acts_that_left_the_catalogue() -> None:

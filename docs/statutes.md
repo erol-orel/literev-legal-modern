@@ -9,36 +9,34 @@ official publication platform of the Confederation. The index schema is part of
 the team contract in
 [legal-research.md](legal-research.md#statute-index-fedlex_articles).
 
-| Piece                     | Location                                                                           |
-| ------------------------- | ---------------------------------------------------------------------------------- |
-| Catalogue, client, parser | `libs/lr-fedlex/src/lr_fedlex/` (framework-free)                                   |
-| Generated catalogue       | `lr_fedlex/catalogue_acts.json`, written by `scripts/build_fedlex_catalogue.py`    |
-| Citation parser           | `lr_fedlex.parse_reference` / `extract_references`                                 |
-| `StatutePort` store       | `lr_fedlex.ElasticsearchStatuteStore`                                              |
-| Django adapters           | `src/backend/literev/libs/statutes.py`                                             |
-| Catalogue build           | `python scripts/build_fedlex_catalogue.py` (`makim django.build-fedlex-catalogue`) |
-| Import command            | `manage.py import_fedlex` (`makim django.import-fedlex`)                           |
-| Staleness check           | `manage.py fedlex_status` (`makim django.fedlex-status`)                           |
-| API                       | `GET /api/project/statutes/<act>/<article>/?lang=fr`                               |
-| Setting                   | `FEDLEX_INDEX` (alias, default `fedlex_articles`)                                  |
+| Piece                     | Location                                                                   |
+| ------------------------- | -------------------------------------------------------------------------- |
+| Catalogue, client, parser | `libs/lr-fedlex/src/lr_fedlex/` (framework-free)                           |
+| Catalogue file            | `FEDLEX_CATALOGUE_PATH`, written by `manage.py build_fedlex_catalogue`     |
+| Citation parser           | `lr_fedlex.parse_reference` / `extract_references`                         |
+| `StatutePort` store       | `lr_fedlex.ElasticsearchStatuteStore`                                      |
+| Django adapters           | `src/backend/literev/libs/statutes.py`                                     |
+| Catalogue build           | `manage.py build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`) |
+| Import command            | `manage.py import_fedlex` (`makim django.import-fedlex`)                   |
+| Staleness check           | `manage.py fedlex_status` (`makim django.fedlex-status`)                   |
+| API                       | `GET /api/project/statutes/<act>/<article>/?lang=fr`                       |
+| Settings                  | `FEDLEX_INDEX` (alias, default `fedlex_articles`), `FEDLEX_CATALOGUE_PATH` |
 
 ## Catalogue
 
-The catalogue (`lr_fedlex.ACTS`, `lr_fedlex.default_catalogue()`) has two
-parts:
+The catalogue (`lr_fedlex.default_catalogue()`) has two parts:
 
 - the **curated acts** of `lr_fedlex.CATALOGUE`, about 30 acts lawyers use most,
   with hand-checked abbreviations, aliases and total-revision dates. They are
   authoritative: an SR number or an abbreviation of a curated act always means
   that act, and their articles rank first in search (`act_kind` `core`);
-- the **generated acts** of `catalogue_acts.json`: every other act of the
-  internal Classified Compilation in force, listed from Fedlex by
-  `scripts/build_fedlex_catalogue.py` (see
-  [Generated catalogue](#generated-catalogue)).
+- the **generated acts**: every other act of the internal Classified
+  Compilation in force, listed from Fedlex by `manage.py build_fedlex_catalogue`
+  into the catalogue file (see [Generated catalogue](#generated-catalogue)).
 
-`find_act()`, the citation parser, the statute store and `import_fedlex --acts`
-all read this one catalogue; the citation parser and `find_act` need no network
-at run time.
+`find_act()`, the citation parser, the statute store, `import_fedlex` and
+`fedlex_status` all read this one catalogue; the citation parser and `find_act`
+need no network at run time.
 
 ### Curated acts
 
@@ -116,10 +114,14 @@ of "CPP" in a cantonal decision before 2011 usually means the cantonal code.
 
 ### Generated catalogue
 
-`lr_fedlex/catalogue_acts.json` is package data, committed, written only by
-`scripts/build_fedlex_catalogue.py` (`lr_fedlex.inventory`). It sends one SPARQL
-query per first digit of the SR number (1 to 9, `build_inventory_query`) with
-the rules of the import's own query: a `jolux:ConsolidationAbstract` classified
+The generated acts live in the catalogue file `settings.FEDLEX_CATALOGUE_PATH`
+(default `LITEREV_CACHE_DIR/fedlex/catalogue_acts.json`), which production
+builds itself: `manage.py build_fedlex_catalogue` runs in the app container,
+where Fedlex is reachable, and the cache directory is the `llm_cache` volume the
+web and Celery containers share (`containers/compose.base.yaml`). The file is
+not in Git. The build (`lr_fedlex.inventory`) sends one SPARQL query per first
+digit of the SR number (1 to 9, `build_inventory_query`) with the rules of the
+import's own query: a `jolux:ConsolidationAbstract` classified
 under the SR number, without `jolux:dateNoLongerInForce`, whose latest
 consolidated version applicable on the reference date (default today) gives the
 titles (`jolux:title`) and short titles (`jolux:titleShort`) in fr, de and it.
@@ -157,10 +159,31 @@ One line per act, sorted by SR number, so a regenerated file diffs act by act:
   acts are `core`.
 
 An SR number of the curated catalogue keeps its curated entry, and a generated
-act loses the abbreviations a curated act uses. `default_catalogue()` raises
-when the file holds a duplicate SR number; the lib suite checks the committed
-file (`test_the_packaged_catalogue_file_is_valid`), that it is the script's
-output unedited, and runs the script on SPARQL fixtures.
+act loses the abbreviations a curated act uses.
+
+How the processes read it (`lr_fedlex.use_catalogue_file`, called with the
+setting when the Django app starts):
+
+- the file is read on the first catalogue lookup of each process (web worker,
+  Celery worker, management command), then again when it changes on disk: every
+  lookup more than 30 s (`CATALOGUE_RECHECK_S`) after the last check compares
+  the file's modification time, size and inode. A rebuilt catalogue therefore
+  reaches the running web and Celery processes within about 30 s, without a
+  restart (restarting them works too);
+- while the file does not exist, the packaged `lr_fedlex/catalogue_acts.json`
+  is read: a committed placeholder without acts, so tests and development
+  machines have the 30 curated acts only;
+- a file that cannot be read or is not a valid catalogue (bad JSON, an invalid
+  record, a duplicate SR number) logs one warning and gives the packaged acts
+  as well: a lookup never fails because of it. `fedlex_status` then fails and
+  names the problem, and a full `import_fedlex` run refuses to start (the
+  curated acts alone would shrink the index);
+- `fedlex_status` and `import_fedlex` print the catalogue in use first: the
+  file, its act count, its reference date (`in_force_on`), when it was written
+  and its SHA-256, or the packaged one.
+
+The lib suite checks the packaged file (`test_the_packaged_catalogue_file_is_valid`)
+and the loading rules on files (`test_catalogue_file.py`).
 
 ### Abbreviations and collisions
 
@@ -184,34 +207,43 @@ abbreviation resolves only when:
 
 Cantonal forms (`LCD/GE`, `LCD-GE`, `LCD cant.`) never resolve, as for the
 curated acts. Withheld and ambiguous abbreviations still name the act through
-its SR number (`RS 455`). `scripts/build_fedlex_catalogue.py` prints the
-abbreviations several acts share after each run. The grammar is compiled once
+its SR number (`RS 455`). `build_fedlex_catalogue` prints the abbreviations
+several acts share after each run. The grammar is compiled once
 per catalogue: with 4,000 generated acts it compiles in about 0.2 s and extracts
 references from 18 MB of decisions as fast as with the curated acts alone.
 
 ### Building the catalogue
 
-The build needs `fedlex.data.admin.ch` and nothing else (no Django, no
-Elasticsearch); it refuses to write fewer than `--min-acts` acts (default 1000),
-so a failing or truncated query never empties the catalogue:
+The build needs `fedlex.data.admin.ch` (no Elasticsearch). In production it runs
+in the app container:
 
 ```bash
-python scripts/build_fedlex_catalogue.py               # or: makim django.build-fedlex-catalogue
-python scripts/build_fedlex_catalogue.py --on 2027-01-01 --output /tmp/acts.json
-python scripts/build_fedlex_catalogue.py --fine        # 90 smaller queries (SR 10* to 99*)
+makim django.build-fedlex-catalogue                 # sugar compose run ... manage.py build_fedlex_catalogue
+makim django.build-fedlex-catalogue --fine true     # 90 smaller queries (SR 10* to 99*)
+python manage.py build_fedlex_catalogue --on 2027-01-01 --output /tmp/acts.json
 ```
 
 It sends one SPARQL query per first digit of the SR number; `--fine` sends one
 per first two digits instead, when Fedlex times out on the larger ones (the
-client tries each query three times and waits up to 90 s for an answer).
+client tries each query three times and waits up to 90 s for an answer). Nothing
+is written when a query fails or fewer than `--min-acts` acts (default 1000) are
+listed, so a failing or truncated query never empties the catalogue; the file
+in use stays as it was. Otherwise the file is replaced atomically (a temporary
+file in the same directory, then `os.replace`): a process reading it sees the
+old catalogue or the new one, never a part.
 
-It prints the acts per kind, the abbreviations per language, the curated acts
-missing from the list (none expected; a curated act Fedlex lists as repealed
-needs attention) and the SHA-256 of the file. Commit the file, deploy (the app
-image packages it), then run `import_fedlex`. Rebuild it when acts come into
-force or are repealed (a few times a year); a full `import_fedlex` run then
-imports the new acts, rewrites the acts whose entry changed (a new
-abbreviation, title or kind) and prunes the repealed ones.
+It prints the rows per query, the acts per kind, the abbreviations per language,
+the abbreviations several acts share, the curated acts missing from the list
+(none expected; a curated act Fedlex lists as repealed needs attention) and the
+SHA-256 of the file. Then run `import_fedlex` (the first time with `--recreate`,
+see [Import](#import)). Rebuild the catalogue when acts come into force or are
+repealed (monthly, see [Keeping the index current](#keeping-the-index-current));
+a full `import_fedlex` run then imports the new acts, rewrites the acts whose
+entry changed (a new abbreviation, title or kind) and prunes the repealed ones.
+
+`scripts/build_fedlex_catalogue.py` does the same build outside Django, for a
+machine without the app (by default into the packaged
+`lr_fedlex/catalogue_acts.json`; `--output` elsewhere).
 
 ## Finding the current version
 
@@ -550,9 +582,10 @@ A run is incremental and resumable:
 - **acts that left the catalogue are pruned**: a run over the whole catalogue
   (no `--acts`) deletes the documents of the SR numbers the catalogue no longer
   lists (repealed since the last catalogue build), unless they are more than 3
-  acts and 5% of the indexed ones: an outdated or empty `catalogue_acts.json`
-  deployed against a full index is reported (`Not pruned: ...`, the command
-  fails) instead of emptying the index;
+  acts and 5% of the indexed ones: an outdated catalogue file, or the packaged
+  placeholder read against a full index, is reported (`Not pruned: ...`, the
+  command fails) instead of emptying the index; a full run refuses to start when
+  the catalogue file is unusable;
 - `--stale` imports only the acts and languages that are missing, incomplete or
   whose indexed version has expired, without asking Fedlex about the others
   (the daily cron run).
@@ -583,17 +616,23 @@ Re-import from the existing tooling, without new services: on the VM of
 [deployment-hetzner.md](deployment-hetzner.md), entries in the deploy user's
 crontab import every day what is missing, incomplete or expired (on the morning
 a new version applies: the end date is the day before), and once a week the
-whole catalogue (new versions published early, acts that left the catalogue):
+whole catalogue (new versions published early, acts that left the catalogue),
+and once a month the catalogue is rebuilt first
+([Building the catalogue](#building-the-catalogue)), so the weekly run imports
+the acts that came into force and prunes the repealed ones:
 
 ```cron
 # m h dom mon dow
 17 4 * * * cd ~/literev-legal-modern && flock -n ~/fedlex-import.lock micromamba run -n literev-legal makim django.import-fedlex --stale true >> ~/fedlex-import.log 2>&1
 43 2 * * 0 cd ~/literev-legal-modern && flock -n ~/fedlex-import.lock micromamba run -n literev-legal makim django.import-fedlex >> ~/fedlex-import.log 2>&1
+11 1 1 * * cd ~/literev-legal-modern && flock -n ~/fedlex-import.lock micromamba run -n literev-legal makim django.build-fedlex-catalogue >> ~/fedlex-import.log 2>&1
 ```
 
-`flock -n` skips a run while the previous one is still going. New acts reach the
-index when the catalogue is rebuilt
-([Building the catalogue](#building-the-catalogue)) and deployed. An incremental
+`flock -n` skips a run while the previous one is still going. The makim tasks
+run in the app container when `.env` sets `USE_CONTAINER=true`; the catalogue
+build must run there (or wherever the web and Celery processes see
+`FEDLEX_CATALOGUE_PATH`), not on the host. A failed rebuild leaves the previous
+catalogue in use and fails the cron run. An incremental
 import that is refused (older version, large drop in articles) fails the cron
 run and leaves the act as it was; check the log and rebuild with
 `makim django.import-fedlex --recreate true` when the change is expected.
