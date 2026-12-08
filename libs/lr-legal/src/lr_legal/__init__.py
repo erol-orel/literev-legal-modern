@@ -48,11 +48,13 @@ from .legal_refs import (
     resolve_norm_token,
     rsge_url,
 )
+from .section_chunks import DEFAULT_CHUNK_CHARS, section_chunks
 from .structure import DecisionParts, split_decision
 
 __all__ = [
     "APPEAL_NOUNS",
     "APPEAL_PREPOSITIONS",
+    "DEFAULT_CHUNK_CHARS",
     "FEDLEX_CODES",
     "RSGE_CODES",
     "AppealOutcome",
@@ -88,6 +90,7 @@ __all__ = [
     "resolve_norm_token",
     "rsge_url",
     "search_phrase",
+    "section_chunks",
     "split_decision",
     "split_sentences_fr_legal",
     "treatment_cues",
