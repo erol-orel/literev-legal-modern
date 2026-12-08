@@ -91,9 +91,9 @@ def test_project_document_rag_serializer(project: Project):
     assert document_data["result"] == document.result
     assert document_data["standards"] == document.standards
     assert document_data["procedure_year"] == document.procedure_year
-    assert document_data["url_document"] == reverse(
-        "contentdocument_highlighted",
-        kwargs={"document_rag_id": project_document_rag.id},
+    assert document_data["url_document"] == (
+        reverse("document-page", kwargs={"document_id": document.id})
+        + f"?answer={project_document_rag.id}"
     )
 
 

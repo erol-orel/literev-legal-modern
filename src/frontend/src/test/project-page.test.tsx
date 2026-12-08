@@ -41,7 +41,7 @@ function overview(
       query: "bail and congé",
       natural_language_query: "",
       step: "",
-      step_label: "",
+      step_label: "Finished",
       is_running: false,
       is_finish: true,
       is_shared: false,
@@ -50,7 +50,6 @@ function overview(
       progress: {} as ProjectOverview["project"]["progress"],
       processed_documents: 12,
       total_documents: 12,
-      best_dbcv: 0,
       creation_date: "2026-11-01",
       range_begin_date: "2020-01-01",
       range_end_date: "2026-01-01",
@@ -197,5 +196,60 @@ describe("ProjectPage topic filter", () => {
     expect(fetchBody(fetchMock, previewIndex)).toEqual({
       filters: { "filter-union-0": { Topic: [value] } },
     });
+  });
+});
+
+describe("ProjectPage header", () => {
+  it("links back to the projects and to the representative decision", async () => {
+    mockFetch(() => ({
+      body: overview([
+        cluster({
+          representative_document: {
+            id: 41,
+            decision_type: "Arrêt",
+            procedure_type: "ACJC/12/2024",
+            result: "Rejeté",
+          },
+        }),
+      ]),
+    }));
+
+    renderProject();
+
+    expect(
+      await screen.findByRole("link", { name: /Back to projects/ }),
+    ).toHaveAttribute("href", "/projects/");
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /ACJC\/12\/2024/ })).toHaveAttribute(
+      "href",
+      "/document/41/",
+    );
+    expect(document.title).toBe("Résiliation de bail · LiteRev Legal");
+  });
+
+  it("opens the questions page the server prepared for the top documents", async () => {
+    mockFetch((_url, init) =>
+      init?.method === "POST"
+        ? { body: { detail: "ok", urls: { rag: "/project/7/ask/" } } }
+        : {
+            body: {
+              ...overview([cluster({})]),
+              project: {
+                ...overview([]).project,
+                can_ask_top_docs: true,
+              },
+            },
+          },
+    );
+    const user = userEvent.setup();
+
+    renderProject();
+    await user.click(
+      await screen.findByRole("button", { name: /Ask top documents/ }),
+    );
+
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      "/project/7/ask/",
+    );
   });
 });

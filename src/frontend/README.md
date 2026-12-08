@@ -28,10 +28,20 @@ The build reproduces the layout the Django template tag
 - `build/asset-manifest.json`, written by a small Vite plugin (see
   `vite.config.ts`), maps `main.js` / `main.css` to `/static/...` paths.
 - `collectstatic` flattens `build/static/*` into Django's static root.
+- `public/static/` (the favicon) is copied to `build/static/` as is, so it is
+  served at `/static/` by Django and by `npm run dev`. The fonts (Inter and Lora,
+  `@fontsource-variable/*`) are imported at the top of `src/index.css` and
+  bundled under `build/static/media/`; no font is fetched from a CDN.
+- The server-rendered account pages (allauth templates under
+  `src/backend/literev/templates/`) use `main.css` too: `src/index.css` scans
+  them with `@source`, so their Tailwind classes are part of the build.
 
 Django injects the bootstrap context into `#context-data` and the CSRF token
 into `<meta name="csrf-token">`; `src/lib/context.ts` and `src/lib/api-client.ts`
-read them.
+read them. The context holds the API endpoints, the user, the sign-in/sign-out
+and account-security links, the case-law sources and the Django messages to
+show once; the app's own page paths are in `src/lib/routes.ts`, and
+`literev/urls.py` serves the same paths so a reload or a shared link works.
 
 ## Commands
 
@@ -59,7 +69,7 @@ src/
     auth/         Client-side auth guard mirroring Django login
     common/       Shared building blocks (page header, ...)
   hooks/          Theme, toast, and app-context hooks
-  lib/            api-client, context, query client, utils
+  lib/            api-client, context, routes, query client, utils
   pages/          Route pages
   test/           Vitest setup and tests
 ```

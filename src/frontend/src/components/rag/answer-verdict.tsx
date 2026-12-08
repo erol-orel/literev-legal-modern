@@ -8,10 +8,10 @@ import { cn } from "@/lib/utils";
 type VerdictKey = "oui" | "non" | "peut_etre" | "mixte";
 
 const VERDICT_LABEL: Record<VerdictKey, string> = {
-  oui: "Oui",
-  non: "Non",
-  peut_etre: "Peut-être",
-  mixte: "Mixte",
+  oui: "Yes",
+  non: "No",
+  peut_etre: "Maybe",
+  mixte: "Mixed",
 };
 
 const VERDICT_BAR: Record<VerdictKey, string> = {
@@ -170,7 +170,7 @@ export function AnswerVerdict({
         {current.regle_droit && (
           <div className="rounded-lg border-l-2 border-primary bg-muted/30 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Règle de droit
+              Rule of law
             </p>
             <p className="mt-1 text-sm leading-relaxed text-foreground/90">
               {current.regle_droit}

@@ -2,12 +2,15 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { QueryClient } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "@/app/app";
+import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { __setAppContextForTests } from "@/lib/context";
+import { routes } from "@/lib/routes";
+import { mockFetch } from "@/test/mock-fetch";
 
 function renderApp(initialPath: string) {
   const client = new QueryClient({
@@ -20,15 +23,24 @@ function renderApp(initialPath: string) {
           <MemoryRouter initialEntries={[initialPath]}>
             <App />
           </MemoryRouter>
+          <Toaster />
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>,
   );
 }
 
+const SIGNED_IN = {
+  user: { isAuthenticated: true, email: "lawyer@example.com" },
+};
+
 describe("App routing", () => {
   beforeEach(() => {
     __setAppContextForTests(null);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   // Pages are lazy-loaded (route-level code splitting), so each route resolves
@@ -38,32 +50,48 @@ describe("App routing", () => {
     renderApp("/");
     expect(
       await screen.findByRole("heading", {
-        name: /search, cluster and question french legal decisions/i,
+        name: /ask a legal question\. get a verified research memo\./i,
       }),
     ).toBeInTheDocument();
   });
 
-  it("renders the search page for authenticated users", async () => {
-    __setAppContextForTests({
-      user: { isAuthenticated: true, email: "lawyer@example.com" },
-    });
-    renderApp("/search/");
+  it("renders the new-project page for authenticated users", async () => {
+    __setAppContextForTests(SIGNED_IN);
+    renderApp(routes.newProject);
     expect(
-      await screen.findByRole("heading", { name: /new search/i }),
+      await screen.findByRole("heading", { name: /new project/i }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/project name/i)).toBeInTheDocument();
   });
 
-  it("guards the document-selection route against malformed links", async () => {
-    __setAppContextForTests({
-      user: { isAuthenticated: true, email: "lawyer@example.com" },
-    });
-    // A `/tableselect/` path without project + refinement ids is invalid; the
-    // page reports it without hitting the network (the state query stays off).
-    renderApp("/tableselect/");
+  it("serves the projects page at /projects/", async () => {
+    __setAppContextForTests(SIGNED_IN);
+    mockFetch(() => ({
+      body: { projects: [], query_filter: "", sort_type: "more_documents_first" },
+    }));
+    renderApp(routes.projects);
+    expect(
+      await screen.findByRole("heading", { name: "Projects" }),
+    ).toBeInTheDocument();
+  });
+
+  it("guards the selection route against malformed links", async () => {
+    __setAppContextForTests(SIGNED_IN);
+    // Ids that are not numbers: the page reports it without hitting the
+    // network (the state query stays off).
+    renderApp("/project/x/selection/y/");
     expect(
       await screen.findByRole("heading", { name: /results table/i }),
     ).toBeInTheDocument();
     expect(screen.getByText(/invalid link/i)).toBeInTheDocument();
+  });
+
+  it("shows the messages Django queued as toasts", async () => {
+    __setAppContextForTests({
+      user: { isAuthenticated: false, email: "" },
+      messages: [{ level: "success", text: "You have signed out." }],
+    });
+    renderApp(routes.home);
+    expect(await screen.findByText("You have signed out.")).toBeInTheDocument();
   });
 });

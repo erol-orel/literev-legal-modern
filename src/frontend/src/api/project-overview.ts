@@ -17,16 +17,17 @@ export interface ProjectMeta {
   progress: ProjectProgress;
   processed_documents: number;
   total_documents: number;
-  best_dbcv: number;
   creation_date: string;
   range_begin_date: string;
   range_end_date: string;
   selected_indices: string[];
 }
 
+/** The decision nearest a cluster's centre. */
 export interface RepresentativeDocument {
   decision_type: string;
-  document_id: string;
+  /** The project document (`routes.document(id)`). */
+  id: number;
   procedure_type: string;
   result: string;
 }

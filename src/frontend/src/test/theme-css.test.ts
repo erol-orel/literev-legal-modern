@@ -88,6 +88,42 @@ describe("theme stylesheet", () => {
     },
   );
 
+  it.each([
+    ["light", light],
+    ["dark", dark],
+    ["print", print],
+  ])(
+    "keeps error, muted and navigation text readable in the %s palette",
+    (_name, palette) => {
+      // Red text (errors, "Sign out", a failed status) is AA on the page
+      // and on cards; the red fill stays for buttons and borders.
+      for (const surface of ["--background", "--card", "--popover"]) {
+        expect(
+          contrast(palette["--destructive-text"], palette[surface]),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(
+        contrast(palette["--muted-foreground"], palette["--background"]),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(palette["--muted-foreground"], palette["--muted"]),
+      ).toBeGreaterThanOrEqual(4.5);
+      // Sidebar labels and the active item.
+      expect(
+        contrast(palette["--sidebar-foreground"], palette["--sidebar"]),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(palette["--sidebar-muted"], palette["--sidebar"]),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(
+          palette["--sidebar-accent-foreground"],
+          palette["--sidebar-accent"],
+        ),
+      ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
   it("needs no overrides of the legacy Bootstrap utilities", () => {
     // The React shell no longer loads Bootstrap, so nothing here has to win
     // over its `!important` utilities.

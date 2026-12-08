@@ -4,7 +4,7 @@ import { useAppContext } from "@/hooks/use-app-context";
 import { api } from "@/lib/api-client";
 import type { ApiUrls } from "@/lib/context";
 
-/** Payload accepted by the validate / preview / projects endpoints. */
+/** Payload accepted by the preview and projects endpoints. */
 export interface SearchPayload {
   project_name: string;
   selected_indices: string[];
@@ -14,7 +14,7 @@ export interface SearchPayload {
   range_end_date: string;
 }
 
-/** Normalized payload echoed back by preview/validate. */
+/** Normalized payload echoed back by the preview. */
 export interface SearchPreview extends SearchPayload {
   total_documents: number;
   /** Matches in a language the pipeline discards (ECHR English texts). */

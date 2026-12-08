@@ -37,7 +37,7 @@ describe("SearchPage question from the URL", () => {
   beforeEach(() => {
     __setAppContextForTests({
       user: { isAuthenticated: true, email: "lawyer@example.com" },
-      search: { clusteringMinDocuments: 20, sources: SOURCES },
+      search: { sources: SOURCES },
     });
   });
 
@@ -73,7 +73,7 @@ describe("SearchPage sources", () => {
   beforeEach(() => {
     __setAppContextForTests({
       user: { isAuthenticated: true, email: "lawyer@example.com" },
-      search: { clusteringMinDocuments: 20, sources: SOURCES },
+      search: { sources: SOURCES },
     });
   });
 
@@ -204,7 +204,7 @@ describe("SearchPage Boolean query generation", () => {
   beforeEach(() => {
     __setAppContextForTests({
       user: { isAuthenticated: true, email: "lawyer@example.com" },
-      search: { clusteringMinDocuments: 20, sources: SOURCES },
+      search: { sources: SOURCES },
     });
   });
 

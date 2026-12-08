@@ -1,0 +1,91 @@
+{% extends "allauth/layouts/base.html" %}
+
+{% comment %}
+  Account settings of a signed-in user (two-factor authentication, password):
+  a header back to the app and tabs between the settings. Sign-out is a POST,
+  like the app's user menu.
+{% endcomment %}
+
+{% block body %}
+  <header class="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
+    <div class="mx-auto flex h-14 max-w-3xl items-center justify-between gap-4 px-4 sm:px-6">
+      <a href="{% url 'research' %}"
+         class="rounded-md">
+
+        {% include "logo.html" %}
+
+      </a>
+      <a href="{% url 'research' %}"
+         class="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+        <svg aria-hidden="true"
+             class="size-4"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+          <path d="m12 19-7-7 7-7" />
+          <path d="M19 12H5" />
+        </svg>
+        Back to research
+      </a>
+    </div>
+  </header>
+  <main class="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+    {% if user.is_authenticated %}
+      {% with url_name=request.resolver_match.url_name %}
+        <div class="flex items-center justify-between gap-4">
+          <p class="text-sm font-medium text-muted-foreground">
+            Account
+          </p>
+          <form method="post"
+                action="{% url 'account_logout' %}">
+            {% csrf_token %}
+            <button type="submit"
+                    class="-mr-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+              <svg aria-hidden="true"
+                   class="size-4"
+                   viewBox="0 0 24 24"
+                   fill="none"
+                   stroke="currentColor"
+                   stroke-width="2"
+                   stroke-linecap="round"
+                   stroke-linejoin="round">
+                <path d="m16 17 5-5-5-5" />
+                <path d="M21 12H9" />
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              </svg>
+              Sign out
+            </button>
+          </form>
+        </div>
+        <nav aria-label="Account"
+             class="mt-3 mb-8 flex flex-wrap items-center gap-x-1 border-b">
+          <a href="{% url 'mfa_index' %}"
+             {% if "mfa_" in url_name %}
+               aria-current="page"
+             {% endif %}
+             class="-mb-px rounded-t-md border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary-text aria-[current=page]:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+            Two-factor authentication
+          </a>
+          <a href="{% url 'account_change_password' %}"
+             {% if "password" in url_name %}
+               aria-current="page"
+             {% endif %}
+             class="-mb-px rounded-t-md border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary-text aria-[current=page]:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+            Password
+          </a>
+        </nav>
+      {% endwith %}
+    {% endif %}
+
+    {% include "account/snippets/messages.html" %}
+
+    <div class="flex flex-col gap-6 [&>a]:self-start [&>h1+p]:-mt-3">
+
+      {% block content %}
+      {% endblock content %}
+    </div>
+  </main>
+{% endblock body %}

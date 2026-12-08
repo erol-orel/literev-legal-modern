@@ -1,5 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Self-hosted fonts (no request leaves for a font CDN): the families are
+   "Inter Variable" and "Lora Variable" (roman and italic). */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/lora";
+@import "@fontsource-variable/lora/wght-italic.css";
+
+/* The server-rendered account pages (sign-in, sign-up, two-factor) use
+   Tailwind classes too, from the allauth templates. */
+@source "../../backend/literev/templates";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -16,10 +25,13 @@
 
 @theme inline {
   --font-sans:
-    Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial,
-    sans-serif;
-  --font-serif: Lora, Georgia, Cambria, Times New Roman, serif;
-  --font-mono: JetBrains Mono, ui-monospace, SFMono-Regular, monospace;
+    "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif:
+    "Lora Variable", Lora, ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular,
+    Menlo, monospace;
 
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
@@ -35,6 +47,10 @@
 
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
+  /* Red *text* (errors, counters over the limit, "Delete" menu items):
+     `text-destructive-text` stays readable (AA) on dark surfaces too, where
+     the red of destructive buttons is too dark. */
+  --color-destructive-text: hsl(var(--destructive-text));
 
   --color-success: hsl(var(--success));
   --color-success-foreground: hsl(var(--success-foreground));
@@ -54,10 +70,13 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
 
+  /* Navigation rail: its own surface, an active-item fill and muted labels. */
   --color-sidebar: hsl(var(--sidebar));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
   --color-sidebar-border: hsl(var(--sidebar-border));
   --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+  --color-sidebar-muted: hsl(var(--sidebar-muted));
 
   /* Gold text needs a darker shade than gold fills to stay readable on light
      surfaces: `text-primary-text` uses it, `bg-primary` keeps the gold. */
@@ -66,9 +85,24 @@
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  /* Soft, layered elevation: a hairline plus a wide, faint shadow. */
+  --shadow-soft:
+    0 1px 2px hsl(var(--shadow-color) / 0.04),
+    0 2px 8px -2px hsl(var(--shadow-color) / 0.06);
+  --shadow-elevated:
+    0 1px 2px hsl(var(--shadow-color) / 0.05),
+    0 12px 32px -8px hsl(var(--shadow-color) / 0.18);
+  --shadow-glow: 0 0 0 1px hsl(var(--primary) / 0.35),
+    0 8px 28px -6px hsl(var(--primary) / 0.45);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
   --animate-fade-in: fade-in 0.2s ease-out;
-  --animate-slide-up: slide-up 0.25s ease-out;
+  --animate-slide-up: slide-up 0.3s var(--ease-out-expo);
+  --animate-float: float 6s ease-in-out infinite;
 
   @keyframes fade-in {
     from {
@@ -81,11 +115,20 @@
   @keyframes slide-up {
     from {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(8px);
     }
     to {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
     }
   }
   @keyframes shimmer {
@@ -101,20 +144,30 @@
 
   &::after {
     @apply absolute inset-0 -translate-x-full;
-    content: '';
+    content: "";
     background-image: linear-gradient(
       90deg,
       transparent,
       hsl(var(--foreground) / 0.06),
       transparent
     );
-    animation: shimmer 1.5s infinite;
+    animation: shimmer 1.6s infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      animation: none;
+    }
   }
 }
 
 @utility legal-prose {
   /* Readable legal-document typography for the content viewers. */
-  @apply font-serif text-[0.975rem] leading-7 text-foreground;
+  @apply font-serif text-[1rem] leading-[1.85] text-foreground;
+  font-feature-settings:
+    "kern" 1,
+    "liga" 1,
+    "onum" 1;
 
   & p {
     @apply mb-4;
@@ -125,42 +178,67 @@
   }
 }
 
+@utility bg-dot-grid {
+  /* A faint dot grid for hero and empty surfaces. */
+  background-image: radial-gradient(
+    hsl(var(--foreground) / 0.09) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+
+@utility text-gradient-gold {
+  /* Gold display text: a gradient from the readable gold to the brand gold.
+     Large text only (headings), where 3:1 is enough. */
+  background-image: linear-gradient(
+    100deg,
+    hsl(var(--primary-text)) 10%,
+    hsl(var(--primary-text) / 0.85) 55%,
+    hsl(var(--primary-text)) 90%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 /*
  * LiteRev Legal design tokens.
  *
- * Light and dark palettes share a calm identity around the LiteRev gold
- * (#F6C142), the primary colour of the legacy Bootstrap theme. Gold is a fill
- * colour: gold buttons carry near-black text, and gold *text* uses
+ * A calm, neutral ink palette around the LiteRev gold (#F6C142). Gold is a
+ * fill colour: gold buttons carry near-black text, and gold *text* uses
  * `--primary-text`, a darker gold that stays readable (WCAG AA) on light
- * surfaces; `text-primary-text` maps to it (`@theme` above). The sidebar keeps
- * a signature deep-navy in both themes to anchor the brand.
+ * surfaces; `text-primary-text` maps to it (`@theme` above). Red text uses
+ * `--destructive-text` for the same reason. The navigation rail has its own
+ * surface in each theme: a soft grey in light, near-black ink in dark.
+ * Every text pair is AA; src/test/theme-css.test.ts checks the key ones.
  */
 @layer base {
   :root {
-    --background: 210 40% 99%;
-    --foreground: 222 47% 11%;
+    --background: 220 20% 98%;
+    --foreground: 224 39% 11%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 224 39% 11%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 224 39% 11%;
 
     --primary: 42 91% 61%;
     --primary-foreground: 191 38% 8%;
     --primary-text: 40 90% 28%;
 
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 18%;
+    --secondary: 220 16% 95%;
+    --secondary-foreground: 224 30% 18%;
 
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted: 220 16% 95%;
+    --muted-foreground: 220 10% 40%;
 
-    --accent: 210 40% 94%;
-    --accent-foreground: 222 47% 18%;
+    --accent: 220 16% 93%;
+    --accent-foreground: 224 30% 14%;
 
-    --destructive: 0 72% 42%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-text: 0 72% 40%;
 
     --success: 152 60% 28%;
     --success-foreground: 0 0% 100%;
@@ -168,59 +246,67 @@
     --warning: 30 90% 32%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
+    --border: 220 14% 90%;
+    --input: 220 14% 85%;
     --ring: 40 90% 28%;
 
-    /* Signature deep-navy sidebar, shared across themes. */
-    --sidebar: 222 47% 13%;
-    --sidebar-foreground: 214 32% 82%;
-    --sidebar-border: 222 33% 20%;
-    --sidebar-accent: 213 80% 62%;
+    --sidebar: 220 18% 96%;
+    --sidebar-foreground: 222 16% 30%;
+    --sidebar-border: 220 14% 90%;
+    --sidebar-accent: 0 0% 100%;
+    --sidebar-accent-foreground: 224 39% 11%;
+    --sidebar-muted: 220 9% 42%;
 
-    --radius: 0.6rem;
+    --shadow-color: 224 40% 20%;
+
+    --radius: 0.625rem;
   }
 
   .dark {
-    --background: 222 47% 8%;
-    --foreground: 210 40% 96%;
+    --background: 224 30% 7%;
+    --foreground: 220 20% 95%;
 
-    --card: 222 44% 11%;
-    --card-foreground: 210 40% 96%;
+    --card: 224 26% 10%;
+    --card-foreground: 220 20% 95%;
 
-    --popover: 222 44% 11%;
-    --popover-foreground: 210 40% 96%;
+    --popover: 224 26% 11%;
+    --popover-foreground: 220 20% 95%;
 
     --primary: 42 91% 61%;
     --primary-foreground: 191 38% 8%;
     --primary-text: 42 91% 61%;
 
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 96%;
+    --secondary: 224 20% 15%;
+    --secondary-foreground: 220 20% 95%;
 
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
+    --muted: 224 20% 15%;
+    --muted-foreground: 220 12% 66%;
 
-    --accent: 217 33% 20%;
-    --accent-foreground: 210 40% 96%;
+    --accent: 224 20% 17%;
+    --accent-foreground: 220 20% 96%;
 
-    --destructive: 0 63% 50%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 65% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-text: 0 90% 74%;
 
-    --success: 152 45% 45%;
+    --success: 152 45% 50%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 32 90% 52%;
+    --warning: 36 90% 56%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 217 33% 20%;
-    --input: 217 33% 22%;
+    --border: 224 18% 17%;
+    --input: 224 18% 22%;
     --ring: 42 91% 61%;
 
-    --sidebar: 222 47% 10%;
-    --sidebar-foreground: 214 32% 78%;
-    --sidebar-border: 222 33% 18%;
-    --sidebar-accent: 213 80% 62%;
+    --sidebar: 224 32% 5%;
+    --sidebar-foreground: 220 14% 74%;
+    --sidebar-border: 224 20% 13%;
+    --sidebar-accent: 224 20% 12%;
+    --sidebar-accent-foreground: 220 20% 96%;
+    --sidebar-muted: 220 10% 56%;
+
+    --shadow-color: 224 60% 2%;
   }
 
   * {
@@ -240,9 +326,18 @@
 
   body {
     @apply bg-background text-foreground antialiased;
+    /* Inter's contextual alternates, single-storey a and open digits. */
     font-feature-settings:
       "rlig" 1,
-      "calt" 1;
+      "calt" 1,
+      "cv11" 1,
+      "ss01" 1;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: hsl(var(--primary) / 0.35);
+    color: hsl(var(--foreground));
   }
 
   /* Consistent, accessible focus treatment. */
@@ -279,27 +374,84 @@
   :root,
   .dark {
     --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
+    --foreground: 224 39% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 224 39% 11%;
     --primary: 42 91% 61%;
     --primary-foreground: 191 38% 8%;
     --primary-text: 40 90% 28%;
     --ring: 40 90% 28%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 18%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 40%;
-    --accent: 210 40% 94%;
-    --destructive: 0 72% 42%;
+    --secondary: 220 16% 95%;
+    --secondary-foreground: 224 30% 18%;
+    --muted: 220 16% 95%;
+    --muted-foreground: 220 10% 36%;
+    --accent: 220 16% 93%;
+    --destructive: 0 72% 45%;
+    --destructive-text: 0 72% 40%;
     --success: 152 60% 28%;
     --warning: 30 90% 32%;
-    --border: 214 32% 85%;
+    --border: 220 14% 85%;
   }
 
   html {
     color-scheme: light;
     background-color: hsl(var(--background));
+  }
+}
+
+/*
+ * Route changes: the page content cross-fades and rises slightly (React's
+ * <ViewTransition> in the app shell names it `route-enter` / `route-exit`),
+ * while the navigation and top bar stay put.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(.route-exit) {
+  animation: 110ms ease-in both route-out;
+}
+
+::view-transition-new(.route-enter) {
+  animation: 260ms var(--ease-out-expo) 40ms both route-in;
+}
+
+@keyframes route-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes route-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/*
+ * Reduced motion: no route animation, no smooth scrolling, and animations
+ * and transitions end at once. Unlayered, so it wins over the utilities.
+ */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms;
+    animation-iteration-count: 1;
+    transition-duration: 1ms;
   }
 }
 

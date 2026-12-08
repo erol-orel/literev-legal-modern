@@ -152,31 +152,6 @@ class ConvertToBooleanQueryAPIView(APIView):
         )
 
 
-class SearchValidationAPIView(APIView):
-    """Validate search input and return the normalized payload."""
-
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request: Request) -> Response:
-        serializer = SearchRequestSerializer(
-            data=request.data, context={"request": request}
-        )
-        serializer.is_valid(raise_exception=True)
-        payload = cast(SearchPayload, serializer.validated_data)
-
-        return Response(
-            {
-                "project_name": payload["project_name"],
-                "selected_indices": payload["selected_indices"],
-                "natural_language_query": payload["natural_language_query"],
-                "query": payload["query"],
-                "range_begin_date": payload["range_begin_date"].isoformat(),
-                "range_end_date": payload["range_end_date"].isoformat(),
-            },
-            status=status.HTTP_200_OK,
-        )
-
-
 class SearchPreviewAPIView(APIView):
     """Preview the total number of documents for a validated search."""
 
@@ -239,8 +214,8 @@ class SearchProjectAPIView(APIView):
                 "total_documents": preview["total_documents"],
                 "detail": "Your project has been created and is running.",
                 "urls": {
-                    "running": reverse("running"),
-                    "project": reverse("projectpage", args=[project.id]),
+                    "running": reverse("running-page"),
+                    "project": reverse("project-page", args=[project.id]),
                 },
             },
             status=status.HTTP_201_CREATED,

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-export SIGNUP_SECRET_CODE="${SIGNUP_SECRET_CODE:-pre-commit-signup-secret}"
 export PYTHONUNBUFFERED=1
 
 python -m mypy . "$@"

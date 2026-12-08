@@ -13,6 +13,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from literev.api.search import SearchRequestSerializer
 from literev.libs.utils import (
     get_number_unsupported_language_documents,
     get_shared_projects_ids,
@@ -38,21 +39,6 @@ class SearchApiTests(APITestCase):
             "range_begin_date": "2020-01-01",
             "range_end_date": "2020-12-31",
         }
-
-    def test_validate_endpoint_returns_normalized_payload(self) -> None:
-        response = self.client.post(
-            reverse("api-search-validate"),
-            self.payload,
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json()["project_name"], "Housing rights")
-        self.assertEqual(
-            response.json()["selected_indices"],
-            ["chambre_administrative"],
-        )
-        self.assertEqual(response.json()["range_begin_date"], "2020-01-01")
 
     @patch("literev.libs.search.get_number_documents", return_value=21)
     def test_preview_endpoint_returns_document_count(
@@ -140,7 +126,11 @@ class SearchApiTests(APITestCase):
         self.assertEqual(project.total_documents, 13)
         self.assertEqual(project.selected_indices, ["chambre_administrative"])
         self.assertEqual(
-            response.json()["urls"]["running"], reverse("running")
+            response.json()["urls"],
+            {
+                "running": "/running/",
+                "project": f"/project/{project.id}/",
+            },
         )
         mocked_get_number_documents.assert_called_once()
         mocked_launch_process.assert_called_once_with(project)
@@ -154,11 +144,7 @@ class SearchApiTests(APITestCase):
     ) -> None:
         payload = {**self.payload, "query": "#PROCESS-ALL-CORPUS-LITEREV-00"}
 
-        for name in (
-            "api-search-validate",
-            "api-search-preview",
-            "api-search-projects",
-        ):
+        for name in ("api-search-preview", "api-search-projects"):
             response = self.client.post(reverse(name), payload, format="json")
             self.assertEqual(
                 response.status_code, status.HTTP_400_BAD_REQUEST, name
@@ -380,20 +366,19 @@ class ConvertQueryApiTests(APITestCase):
         litellm.completion.return_value = _llm_reply(CONCEPT_REPLY)
         query = self._convert("bundesgericht").json()["query"]
 
-        response = self.client.post(
-            reverse("api-search-validate"),
-            {
+        # The validation of the preview and project-creation endpoints.
+        serializer = SearchRequestSerializer(
+            data={
                 "project_name": "Détention",
                 "selected_indices": ["bundesgericht"],
                 "query": query,
                 "range_begin_date": "2020-01-01",
                 "range_end_date": "2020-12-31",
-            },
-            format="json",
+            }
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json()["query"], query)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual(serializer.validated_data["query"], query)
 
     @patch("lr_query.boolean_query.litellm")
     def test_unusable_reply_is_a_clear_502(self, litellm: Any) -> None:

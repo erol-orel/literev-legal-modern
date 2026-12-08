@@ -5,6 +5,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from literev.libs.document_content import highlight_sentences_fuzzy
 from literev.models import Document, Project, ProjectDocumentRAG, ProjectRAG
 
 
@@ -80,6 +81,38 @@ class DocumentContentApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         payload = response.json()
         self.assertEqual(payload["document"]["id"], self.document.id)
-        self.assertIn(
-            "background-color", payload["content"]["highlighted_text"]
+        self.assertEqual(
+            payload["content"]["highlighted_text"],
+            "<mark>This is a sentence.</mark> Another sentence.",
         )
+
+    def test_highlighting_marks_the_generic_pipeline_citation(self) -> None:
+        """The generic pipeline keeps its retrieved chunks in
+        ``citation_context`` and the cited passage in ``citation``."""
+        self.document_rag.citation_context = ["A whole retrieved chunk."]
+        self.document_rag.citation = "Another sentence."
+        self.document_rag.save()
+
+        response = self.client.get(
+            reverse(
+                "api-document-content-highlighted",
+                args=[self.document_rag.id],
+            )
+        )
+
+        self.assertEqual(
+            response.json()["content"]["highlighted_text"],
+            "This is a sentence. <mark>Another sentence.</mark>",
+        )
+
+
+def test_highlighting_escapes_the_text_and_keeps_its_line_breaks() -> None:
+    html = highlight_sentences_fuzzy(
+        "Art. 1 <b>LPA</b> applies.\n\nThe appeal is admitted.",
+        ["The appeal is admitted."],
+    )
+
+    assert html == (
+        "Art. 1 &lt;b&gt;LPA&lt;/b&gt; applies.\n\n"
+        "<mark>The appeal is admitted.</mark>"
+    )

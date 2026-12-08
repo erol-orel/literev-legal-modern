@@ -70,7 +70,7 @@ function renderComposer(
 beforeEach(() => {
   __setAppContextForTests({
     user: { isAuthenticated: true, email: "avocate@example.ch" },
-    search: { clusteringMinDocuments: 20, sources: SOURCES },
+    search: { sources: SOURCES },
   });
 });
 
@@ -173,7 +173,6 @@ describe("QuestionComposer", () => {
   it("never selects or sends courts that are not imported", async () => {
     __setAppContextForTests({
       search: {
-        clusteringMinDocuments: 20,
         sources: SOURCES.map((source) =>
           source.value === "chambre_penale"
             ? { ...source, available: false }
@@ -277,7 +276,7 @@ describe("QuestionComposer", () => {
 
     fireEvent.change(textbox, { target: { value: "x".repeat(2001) } });
     expect(screen.getByText("2,001 / 2,000 characters")).toHaveClass(
-      "text-destructive",
+      "text-destructive-text",
     );
     await user.click(screen.getByRole("button", { name: "Start research" }));
     expect(screen.getByRole("alert")).toHaveTextContent(

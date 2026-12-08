@@ -42,5 +42,10 @@ describe("RunningPage", () => {
     renderRunning();
 
     expect(await screen.findByText("Nothing running")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "New project" })).toHaveAttribute(
+      "href",
+      "/search/",
+    );
+    expect(document.title).toBe("Running projects · LiteRev Legal");
   });
 });

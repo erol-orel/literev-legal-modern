@@ -31,7 +31,8 @@ features; it is inverting the reading order.
 
 ## The flow: three states, zero drilling
 
-The research page (`src/frontend/src/pages/rag-page.tsx`) has exactly three
+The questions page (`src/frontend/src/pages/ask-page.tsx`, at
+`/project/<id>/ask/` and `/project/<id>/ask/<rag_id>/`) has exactly three
 states, and the answer is never more than the current one:
 
 1. **Fresh (no question yet).** The composer leads: a single question box with
@@ -41,7 +42,9 @@ states, and the answer is never more than the current one:
    answer to come* (a summary block, then decision cards), so the layout does
    not jump when results land.
 3. **Answered.** The compact question bar stays at the top (with a "New
-   question" affordance and follow-up suggestions), and directly beneath it the
+   question" affordance and follow-up suggestions, phrased in the language most
+   of the answered decisions are written in — French, German or Italian — and
+   not shown when that language is unknown), and directly beneath it the
    **answer is rendered top-down** — no tab to select, no decision to open.
 
 The inversion is in state 3: the composer is demoted to a bar, and the answer
@@ -54,9 +57,9 @@ reading order:
 
 | Order | Component        | Shows                                                                          |
 | ----- | ---------------- | ------------------------------------------------------------------------------ |
-| 1     | `AnswerVerdict`  | **General considerations** (summary) as the hero, the closed-question verdict distribution (oui/non/peut-être/mixte), aggregate answer confidence, the **key considerations** each traceable to the decision types that raised them, and the *règle de droit*. |
-| 2     | `ReportPanel`    | The extractable **Éléments clés** and **Articles de loi** tables, plus one-click **Copy / Text / Word (.docx)** export of the whole memo.        |
-| 3     | `SourceList`     | The cited decisions as an evidence rail — each `SourceCard` with its En fait / Subsomption / Conclusion reasoning, verbatim citation, confidence, and the "still good law?" treatment badge. |
+| 1     | `AnswerVerdict`  | **General considerations** (summary) as the hero, the closed-question verdict distribution (yes/no/maybe/mixed), aggregate answer confidence, the **key considerations** each traceable to the decision types that raised them, and the **rule of law**. |
+| 2     | `ReportPanel`    | The extractable **Key elements** and **Statutes** tables, plus the **Word (.docx)** memo of the run (its question, summary, rule of law and every cited decision). |
+| 3     | `SourceList`     | The cited decisions as an evidence rail — each `SourceCard` with its facts / subsumption / conclusion reasoning, verbatim citation (linking to `/document/<id>/?answer=<answer_id>`, where the cited sentences are highlighted), and confidence. |
 
 The three things the lawyers named — *considérations générales*, *éléments
 clés*, *articles de loi* — are items 1 and 2. **They are on screen the moment a
@@ -77,36 +80,34 @@ per-decision detail) is item 3, beneath the answer, where support belongs.
   boxes the answer will, so the reading position is stable from skeleton to
   result.
 - **Export is where the reading ends.** By the time a jurist has read the
-  answer and skimmed the tables, the Copy / Text / Word controls are right
-  there in `ReportPanel` — the memo drops straight out of the surface they just
-  read.
+  answer and skimmed the tables, the Word export is right there in
+  `ReportPanel` — the memo drops straight out of the surface they just read.
 
 ## Terminology
 
-The tables render in the jurists' own French vocabulary — **Éléments clés**,
-**Articles de loi** — matching the terms that tested well. The *considérations
-générales* map to the `AnswerVerdict` hero (general summary + key
-considerations). The app chrome around the answer (navigation, buttons) is
-currently English; a full fr/de/it localization of the chrome is a separate,
-larger piece of work (the corpus itself is already multilingual) and is out of
-scope for this IA change — the *answer content* speaks the jurist's language,
-which is what the demo feedback was about.
+The interface is English throughout, labels included: the lawyers'
+*éléments clés* and *articles de loi* are the **Key elements** and
+**Statutes** tables, and the *considérations générales* map to the
+`AnswerVerdict` hero (general summary + key considerations). The *answer
+content* speaks the language of the decisions (French, German or Italian), as
+do the follow-up suggestions; a fr/de/it localization of the chrome is a
+separate piece of work.
 
 ## Status
 
 **Shipped** (in `components/rag/`): `RagResult`, `AnswerVerdict`,
 `ReportPanel`, `SourceList` / `SourceCard`, `ConfidenceMeter`, the facts
-tables, follow-up suggestions, the treatment badge, and the client-side memo
-export. The three-state page flow is `pages/rag-page.tsx`. All of it is covered
+tables, follow-up suggestions and the Word memo export. The three-state page
+flow is `pages/ask-page.tsx`. All of it is covered
 by the frontend test suite and validated locally (typecheck / lint / test /
 build).
 
 **Remaining wiring (data, not layout):**
 
-- The treatment badge ("still good law?") renders from `document.treatment`,
-  which is populated only once the citation graph is built on the VM and the
-  answer serializer sets the field by `record_key`
-  (see [adverse-authority](adverse-authority.md), Phase 3).
+- A "still good law?" signal on each cited decision needs the citation graph
+  built on the VM and the answer serializer to send it by `record_key` (see
+  [adverse-authority](adverse-authority.md), Phase 3); the decision viewer's
+  « Cited by » tab already shows the treatments.
 - The aggregate confidence and per-decision faithfulness surface whatever the
   backend provides; richer confidence depends on the evaluation work in
   [rag-evaluation](rag-evaluation.md).
@@ -162,3 +163,60 @@ Word export, print (chrome hidden, collapsed parts expanded, citations and dates
 spelled out), a follow-up question (linked through `parent`, with the memo's
 suggested questions as one-click chips) and "open as project", which opens
 `/search/?q=<question>`.
+
+## The shell around the answer
+
+The look and feel serves the same principle: nothing between the lawyer and
+the question.
+
+- **Navigation** (`components/layout/`). One list of pages
+  (`components/layout/nav-items.ts`, built on `lib/routes.ts`) feeds the
+  sidebar, the mobile drawer, the top bar's location trail and the command
+  palette. Research comes first, as a featured entry; "New project",
+  "Running" and "Projects" follow under a "Corpus review" group. On desktop
+  the sidebar collapses to an icon rail (tooltips carry the labels; the
+  choice is kept in `localStorage`, read and written defensively); on small
+  screens it is a modal drawer that closes on navigation and when the window
+  grows wide enough for the rail. The top bar is sticky and translucent:
+  where the page sits ("Research › Memo"), the palette button, the theme
+  switch and the account menu. A "Skip to content" link leads to `<main>`.
+- **Account menu.** "Account security" opens the server-rendered two-factor
+  settings; "Sign out" posts a real form to Django's logout URL with the CSRF
+  token (`getCsrfToken()` from `lib/api-client.ts`), so the session ends
+  without an intermediate confirmation page.
+- **Command palette** (`components/command/command-palette.tsx`, ⌘K / Ctrl+K
+  or the top bar's button, loaded on first use). One box to jump to any page,
+  open a recent research (the list API, filtered on the server and accent-
+  and case-insensitively on screen), ask the typed text as a new question
+  (`/research/?q=…`, which opens the composer pre-filled even when already on
+  the page) or switch the theme. It is a Radix dialog with a WAI-ARIA
+  combobox and listbox: the focus stays in the box, the arrow keys move the
+  active option (`aria-activedescendant`), Enter runs it, Escape closes.
+- **Landing page** (`pages/landing-page.tsx`, signed-out visitors): the
+  research assistant first — "Ask a legal question. Get a verified research
+  memo." — with an HTML/CSS illustration of a memo (a decorative mock, hidden
+  from assistive technology, quoting the real art. 273 al. 1 CO), how a
+  research runs, what is verified, what the memo contains for practice, and
+  corpus review as a secondary tool. No team, partners, testimonials or
+  figures that the product cannot back.
+- **Research pages.** The composer is one box: the question, then a toolbar
+  with the filters and "Start research"; the box lights up while the question
+  has the focus. The question can be asked in French, German, Italian or
+  English, and the memo answers in its language. The history is a single
+  list with empty states for "no research yet" and "nothing matches". The memo
+  and decision pages open with a status line, a serif title, the question as
+  a quote, and one toolbar for their actions; the decision's find-in-text bar
+  floats under the top bar, and its text is set at a reading width.
+- **Design tokens** (`src/index.css`, Tailwind 4 `@theme`). The gold brand
+  primary stays `42 91% 61%`, with `text-primary-text` for gold text. Red
+  text uses `text-destructive-text` (the red fill stays `destructive`), which
+  reads at AA contrast in light, dark and print; `src/test/theme-css.test.ts`
+  checks it with the other text tokens. Surfaces use soft, layered shadows
+  (`shadow-soft`, `shadow-elevated`), larger radii and a cool neutral palette.
+- **Motion.** A page that uses `components/layout/page-transition.tsx`
+  cross-fades in and out through React's `<ViewTransition>` (navigation runs
+  in a transition, so the browser's View Transitions apply where supported).
+  React Router's own `viewTransition` option needs a data router, which the
+  app does not use. Everything that moves — route transitions, the drawer,
+  the palette, the skeletons' shimmer — stops when the user prefers reduced
+  motion.

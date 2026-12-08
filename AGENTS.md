@@ -42,6 +42,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Web framework    | Django ≥5.0.3 + Django REST Framework; WhiteNoise serves `/static`                                                               |
 | Frontend         | Vite 8 + React 19 + TypeScript 6 (strict), React Router 7, Tailwind CSS 4, Radix UI (`radix-ui`), TanStack Query 5; Node ≥22.22  |
+| Fonts            | Inter and Lora, self-hosted (`@fontsource-variable/inter`, `@fontsource-variable/lora`)                                          |
 | Language         | Python 3.11 (strict — do not target 3.10 or 3.12)                                                                                |
 | Async tasks      | Celery ≥5.3.6 + Redis (broker + result backend)                                                                                  |
 | Primary DB       | PostgreSQL (psycopg2-binary)                                                                                                     |
@@ -60,7 +61,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Fuzzy matching   | rapidfuzz ≥3.14.3                                                                                                                |
 | Report export    | python-docx (Word memo, imported lazily)                                                                                         |
 | Deep learning    | PyTorch ≥2.5.1                                                                                                                   |
-| Visualization    | matplotlib ≥3.9, bokeh ≥3.4 (cluster map)                                                                                        |
+| Visualization    | matplotlib ≥3.9, bokeh 3.8 (cluster map; pinned to the vendored BokehJS)                                                         |
 | Authentication   | django-allauth with MFA (TOTP + recovery codes; qrcode, fido2), session login only                                               |
 | Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                 |
 | Task automation  | makim 1.29.0 (replaces Make); sugar for Docker Compose profiles                                                                  |
@@ -90,7 +91,7 @@ src/
       wsgi.py / asgi.py
     literev/               Main Django application
       models.py            All 13 Django models
-      views_public.py      Generic frontend entry views for public and React-owned authenticated pages
+      views_public.py      React shell views and the bootstrap context (no page paths: see routes.ts)
       templates/generic.html Minimal Django template that mounts the shared React shell; migrated workflow templates have been retired
       api/
         views.py           DRF ViewSets for ProjectRAG / ProjectDocumentRAG, plus RAG create/status per project
@@ -151,7 +152,8 @@ src/
       boolean_query.py     Re-export of lr_query's natural-language → boolean query conversion
       preprocessing.py     Text normalization pipeline
       clustering.py        PaCMAP + HDBSCAN implementation
-    static/                Django-served static assets, including shared frontend CSS/images
+    static/                Django-served static assets (images); the Vite build (bundle, fonts, favicon)
+                           is served at /static/ beside them
     manage.py              Django entrypoint
     conftest.py            Shared pytest fixtures (user, project, document, API client, Celery worker)
   frontend/                Vite + React + TypeScript SPA
@@ -164,9 +166,11 @@ src/
       components/          ui/, layout/, auth/, common/, project/, rag/, research/, search/,
                            decision/ (decision viewer: text links, « Cited by », sections)
       hooks/               Theme, toast, and app-context hooks
-      lib/                 api-client, context, query client, markdown renderer, utils
+      lib/                 api-client, context, routes (every page path), query client,
+                           markdown renderer, utils
       pages/               Route pages (research-page, research-detail-page and decision-page
-                           are the research assistant)
+                           are the research assistant; search, running, projects, project,
+                           selection, ask and document pages the corpus workflow)
       test/                Vitest setup and tests
 
 libs/                      Framework-free packages (no Django imports), installed as a uv workspace
@@ -313,11 +317,19 @@ All models live in
 
 - RESTful endpoints via Django REST Framework
 - ViewSets (`ModelViewSet`) and class-based `APIView`
-- Public React routes are served by Django as thin shell adapters; keep page
-  data/build wiring outside the view functions
-- Migrated React routes share a React-owned layout and navbar; keep
-  route-specific navigation behavior in React components/hooks instead of inline
-  template JS
+- Every React page is served by Django as a thin shell adapter at the paths
+  [src/frontend/src/lib/routes.ts](src/frontend/src/lib/routes.ts) lists
+  (`literev/urls.py` serves the same: `/`, `/research/`, `/research/<id>/`,
+  `/decision/<source>/<record_key>/`, `/search/`, `/running/`, `/projects/`,
+  `/project/<id>/`,
+  `/project/<id>/selection/<refinement_id>/?iteration=&page=&sort=`,
+  `/project/<id>/ask/[<rag_id>/]`, `/document/<id>/[?answer=<id>]`); keep page
+  data/build wiring outside the view functions. The bootstrap context
+  (`views_public.build_frontend_context`) carries `appVersion`, `messages`
+  (shown once as toasts), `user`, `urls` (only the server-rendered `login`,
+  `logout`, `accountSecurity`), the `api` endpoint map and `search.sources`
+- React pages share a React-owned layout and navbar; keep route-specific
+  navigation behavior in React components/hooks instead of inline template JS
 - All endpoints require `IsAuthenticated`
 - Custom permissions: `IsProjectRAGOwner`, `IsProjectRAGDocumentOwner` — see
   [src/backend/literev/api/permissions.py](src/backend/literev/api/permissions.py).
@@ -325,9 +337,9 @@ All models live in
   `PROCESS_ALL_CORPUS_QUERY` query, started by a staff member; the search API
   refuses that query from anyone else)
 - Endpoints namespaced under `/api/project/`
-- Search workflow endpoints live under `/api/project/search/` for validation,
-  preview, NL→boolean conversion, project creation, and `sources/` (each
-  source's decision count and latest decision date, cached an hour)
+- Search workflow endpoints live under `/api/project/search/` for preview,
+  NL→boolean conversion, project creation, and `sources/` (each source's
+  decision count and latest decision date, cached an hour)
 - Running/historical workflow endpoints live under `/api/project/running/`,
   `/api/project/historical/`, and `/api/project/projects/<id>/`
 - Project overview/refinement endpoints live under
@@ -338,8 +350,8 @@ All models live in
   selection persistence, iteration activation/removal, iterate/reset actions,
   bulk selection, export, and RAG hand-off
 - Document content endpoints live under `/api/project/documents/<id>/` and
-  `/api/project/documents/rag/<rag_id>/highlighted/` for raw and highlighted
-  document rendering
+  `/api/project/documents/rag/<answer_id>/highlighted/` for raw and highlighted
+  document rendering (the cited sentences in `<mark>`)
 - RAG workspace endpoints live under `/api/project/rag/<project_id>/context/`
   (optionally `/context/<rag_id>/`), `/api/project/rag/<project_id>/<rag_id>/`
   (delete a RAG run), and `/api/project/rag/<project_id>/<rag_id>/report.docx/`
@@ -450,7 +462,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `DJANGO_SECRET_KEY`                                                           | Django secret key                                                                           |
 | `DEBUG`                                                                       | `True` / `False`                                                                            |
 | `ALLOWED_HOSTS`                                                               | Comma-separated hostnames                                                                   |
-| `SIGNUP_SECRET_CODE`                                                          | Code required to sign up                                                                    |
+| `SIGNUP_SECRET_CODE`                                                          | Code required to sign up; sign-up is closed while it is unset (no default)                  |
 | `POSTGRES_HOST` / `PORT` / `DB_LITEREV` / `USER_LITEREV` / `PASSWORD_LITEREV` | App DB credentials (`POSTGRES_DB` / `USER` / `PASSWORD` are the admin account)              |
 | `REDIS_HOST` / `PORT` / `DB` / `USERNAME` / `PASSWORD`                        | Celery broker and result backend                                                            |
 | `ES_HOST_URL` / `ES_USERNAME` / `ES_PASSWORD` / `ES_SSL_CERTS`                | Elasticsearch                                                                               |

@@ -3,11 +3,16 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.libs.table_choice import back_process_iterate
+from literev.libs.table_selection import (
+    build_selection_url,
+    describe_refinement_filters,
+)
 from literev.models import (
     Document,
     Project,
@@ -108,7 +113,15 @@ class TableSelectionApiTests(APITestCase):
         self.assertEqual(payload["table"]["current_page"], 1)
         self.assertEqual(len(payload["table"]["rows"]), 2)
         self.assertEqual(
-            payload["filters"]["union_sets_html"], "(Keyword: housing)"
+            payload["filters"],
+            {
+                "groups": [[{"label": "Keyword", "value": "housing"}]],
+                "excluded": [],
+            },
+        )
+        self.assertEqual(
+            payload["table"]["rows"][0]["content_url"],
+            f"/document/{payload['table']['rows'][0]['document_pk']}/",
         )
 
     def test_selection_endpoint_updates_table_choices(self) -> None:
@@ -159,9 +172,10 @@ class TableSelectionApiTests(APITestCase):
             ).values_list("document_id", flat=True)
         )
         self.assertEqual(selected_document_ids, [self.document_2.id])
-        self.assertIn(
-            f"/tableselect/{self.project.id}/{self.refinement.id}/{self.iteration_2.id}/page=1/order_by=decision_date/",
+        self.assertEqual(
             response.json()["url"],
+            f"/project/{self.project.id}/selection/{self.refinement.id}/"
+            f"?iteration={self.iteration_2.id}&page=1&sort=decision_date",
         )
 
     @patch("literev.libs.table_selection.iterate_check_list")
@@ -185,7 +199,7 @@ class TableSelectionApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
             response.json()["url"],
-            f"/tableselect/{self.project.id}/{self.refinement.id}/",
+            f"/project/{self.project.id}/selection/{self.refinement.id}/",
         )
         mocked_iterate_check_list.assert_called_once_with(
             self.user,
@@ -212,7 +226,7 @@ class TableSelectionApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
             response.json()["url"],
-            reverse("project-rag-page", args=[self.project.id]),
+            reverse("ask-page", args=[self.project.id]),
         )
 
     # Iteration ids come from the request: they only reach an iteration of
@@ -305,3 +319,54 @@ class TableSelectionApiTests(APITestCase):
         )
         self.project.refresh_from_db()
         self.assertEqual(self.project.step_number, 0)
+
+
+class SelectionUrlAndFilterTests(SimpleTestCase):
+    def test_selection_url_puts_iteration_page_and_sort_in_the_query(
+        self,
+    ) -> None:
+        self.assertEqual(build_selection_url(3, 7), "/project/3/selection/7/")
+        self.assertEqual(
+            build_selection_url(3, 7, 11, 2, "-decision_date"),
+            "/project/3/selection/7/?iteration=11&page=2&sort=-decision_date",
+        )
+        self.assertEqual(
+            build_selection_url(3, 7, page=2),
+            "/project/3/selection/7/?page=2",
+        )
+
+    def test_refinement_filters_are_described_for_display(self) -> None:
+        refinement = ProjectRefinement(
+            filters={
+                "filter-union-0": {
+                    "Topic": ["2: housing, rent, lease"],
+                    "No_decis": ["ATA/12/2020"],
+                },
+                "filter-union-1": {"Topic": ["unclassified papers"]},
+                "filter-exclude": {"year_range": ["2019"]},
+            }
+        )
+
+        self.assertEqual(
+            describe_refinement_filters(refinement),
+            {
+                "groups": [
+                    [
+                        {
+                            "label": "Topic",
+                            "value": "2",
+                            "hint": "housing, rent, lease",
+                        },
+                        {"label": "Decision number", "value": "ATA/12/2020"},
+                    ],
+                    [{"label": "Topic", "value": "Unclassified decisions"}],
+                ],
+                "excluded": [{"label": "Decision year", "value": "2019"}],
+            },
+        )
+
+    def test_refinement_without_filters_has_no_criteria(self) -> None:
+        self.assertEqual(
+            describe_refinement_filters(ProjectRefinement(filters="")),
+            {"groups": [], "excluded": []},
+        )

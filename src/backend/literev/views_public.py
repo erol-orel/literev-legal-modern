@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.messages import get_messages
 from django.http import HttpRequest
@@ -36,17 +35,29 @@ def research_api_urls() -> dict[str, str]:
 
 
 def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
-    """Build the minimal bootstrap context passed from Django to React."""
+    """Build the bootstrap context Django passes to the React app.
+
+    Page paths are not part of it: the app lists them itself
+    (``src/frontend/src/lib/routes.ts``). Only the server-rendered pages
+    (sign-in, sign-out, account security) are sent as links.
+
+    Parameters
+    ----------
+    request : HttpRequest
+        The request the React shell answers.
+
+    Returns
+    -------
+    dict[str, Any]
+        ``appVersion``, ``messages`` (the pending Django messages, each
+        ``{"level", "text"}`` with ``level`` the message's level tag, read
+        once), ``user``, ``urls``, ``api`` (the API endpoints and bases) and
+        ``search`` (the case-law sources).
+    """
     return {
-        "appName": "LiteRev Legal",
         "appVersion": __version__,
         "messages": [
-            {
-                "level": message.level,
-                "levelTag": message.level_tag,
-                "message": str(message),
-                "tags": message.tags,
-            }
+            {"level": message.level_tag, "text": str(message)}
             for message in get_messages(request)
         ],
         "user": {
@@ -54,34 +65,12 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
             "email": getattr(request.user, "email", ""),
         },
         "urls": {
-            "home": reverse("home"),
-            "search": reverse("search"),
-            "running": reverse("running"),
-            "historicalpage": reverse("historicalpage"),
-            "projectBase": reverse("projectpage", args=[0]).removesuffix("0/"),
-            "contentdocumentBase": reverse(
-                "contentdocument", args=[0]
-            ).removesuffix("0"),
-            "contentdocumentHighlightedBase": reverse(
-                "contentdocument_highlighted", args=[0]
-            ).removesuffix("0/"),
-            "tableselectBase": reverse(
-                "tableselect-default", args=[0, 0]
-            ).removesuffix("0/0/"),
-            "ragBase": reverse("project-rag-page", args=[0]).removesuffix(
-                "0/"
-            ),
-            "team": reverse("team"),
-            "product": reverse("product"),
-            "company": reverse("company"),
-            "blog": reverse("blog"),
             "login": reverse("account_login"),
             "logout": reverse("account_logout"),
             "accountSecurity": reverse("mfa_index"),
         },
         "api": {
             "searchConvertQuery": reverse("api-search-convert-query"),
-            "searchValidate": reverse("api-search-validate"),
             "searchPreview": reverse("api-search-preview"),
             "searchProjects": reverse("api-search-projects"),
             "searchSources": reverse("api-search-sources"),
@@ -89,9 +78,6 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
             "historicalProjects": reverse("api-historical-projects"),
             "historicalDeleteAll": reverse("api-historical-delete-all"),
             "projectApiBase": reverse(
-                "api-project-delete", args=[0]
-            ).removesuffix("0/"),
-            "projectDeleteBase": reverse(
                 "api-project-delete", args=[0]
             ).removesuffix("0/"),
             "tableSelectionBase": reverse(
@@ -122,7 +108,6 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
             **research_api_urls(),
         },
         "search": {
-            "clusteringMinDocuments": settings.CLUSTERING_MIN_DOCUMENTS,
             # Only signed-in users can search; public pages must not wait on
             # Elasticsearch to render.
             "sources": get_search_source_options(
@@ -144,10 +129,6 @@ class FrontendView(TemplateView):
         return context
 
 
-class PublicFrontendView(FrontendView):
-    """Serve the generic frontend shell for public routes."""
-
-
 class HomeFrontendView(FrontendView):
     """Serve the public home, or send authenticated users to research."""
 
@@ -165,6 +146,5 @@ class AuthenticatedFrontendView(LoginRequiredMixin, FrontendView):
     login_url = "/accounts/login/"
 
 
-public_frontend_app = PublicFrontendView.as_view()
 home_frontend_app = HomeFrontendView.as_view()
 authenticated_frontend_app = AuthenticatedFrontendView.as_view()

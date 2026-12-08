@@ -28,7 +28,6 @@ export interface ProjectListItem {
   progress: ProjectProgress;
   processed_documents: number;
   total_documents: number;
-  best_dbcv: number;
   creation_date: string;
   range_begin_date: string;
   range_end_date: string;
@@ -54,7 +53,7 @@ export function deleteProject(
   apiUrls: ApiUrls,
   projectId: number,
 ): Promise<void> {
-  return api.delete(`${apiUrls.projectDeleteBase}${projectId}/`);
+  return api.delete(`${apiUrls.projectApiBase}${projectId}/`);
 }
 
 export function fetchHistoricalProjects(

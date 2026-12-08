@@ -1,0 +1,49 @@
+{% extends "mfa/base_entrance.html" %}
+
+{% load allauth %}
+
+{% comment %}
+  Second step of the sign-in for a user with an authenticator app. Only TOTP
+  and recovery codes are enabled (MFA_SUPPORTED_TYPES), so allauth's security
+  key option is left out. Cancel signs out of the half-finished sign-in.
+{% endcomment %}
+
+{% block head_title %}
+  Two-factor authentication
+{% endblock head_title %}
+
+{% block content %}
+  {% element h1 %}
+    Two-factor authentication
+  {% endelement %}
+  {% element p %}
+    Enter the code from your authenticator app, or one of your recovery codes.
+  {% endelement %}
+  {% url 'mfa_authenticate' as action_url %}
+  {% element form form=form method="post" action=action_url %}
+    {% slot body %}
+      {% csrf_token %}
+      {% element field bound_field=form.code %}
+        {% slot label %}
+          Authentication code
+        {% endslot %}
+      {% endelement %}
+    {% endslot %}
+    {% slot actions %}
+      {% element button type="submit" tags="primary,mfa,login" %}
+        Sign in
+      {% endelement %}
+      {% element button type="submit" form="logout-from-stage" tags="link,mfa,cancel" %}
+        Cancel
+      {% endelement %}
+    {% endslot %}
+  {% endelement %}
+  <form id="logout-from-stage"
+        method="post"
+        action="{% url 'account_logout' %}">
+    <input type="hidden"
+           name="next"
+           value="{% url 'account_login' %}" />
+    {% csrf_token %}
+  </form>
+{% endblock content %}

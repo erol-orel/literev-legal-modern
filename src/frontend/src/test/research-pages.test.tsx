@@ -801,8 +801,8 @@ describe("research robustness", () => {
     await user.click(
       await screen.findByRole("link", { name: /Open as project/ }),
     );
-    // React Router 7 navigates inside a transition: the URL changes after
-    // the click returns.
+    // React Router 7 navigates inside a transition and commits once the lazy
+    // search page has loaded: the URL changes after the click returns.
     await waitFor(() =>
       expect(location()).toBe(
         `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,

@@ -217,6 +217,7 @@ deleted research keeps its memo and loses its `parent` link.
 
 | Variable                      | Default             | Description                                                                                                         |
 | ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `SIGNUP_SECRET_CODE`          | empty (sign-up off) | code a new user types to create an account; while it is unset or empty the sign-up page says sign-up is closed      |
 | `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); without "Remember me" also ends at browser close |
 | `SENTRY_DSN`                  | empty (Sentry off)  | Sentry project DSN, read by `config.settings.prod` only                                                             |
 | `SENTRY_TRACES_SAMPLE_RATE`   | `0.1`               | share of requests and tasks traced (0 to 1; empty or invalid uses the default)                                      |
@@ -224,6 +225,12 @@ deleted research keeps its memo and loses its `parent` link.
 
 Production sets `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE`; every settings
 module sets `SESSION_COOKIE_HTTPONLY`.
+
+`SIGNUP_SECRET_CODE` has no default: a deployment that should accept new
+accounts sets it in `.env`, and anyone who knows it can create one, so treat it
+like a password and rotate it when it leaks. The code is checked in
+`literev/signup_forms.py`; the sign-in page links to sign-up only while it is
+open.
 
 Two-factor authentication is django-allauth's MFA app (`allauth.mfa`, TOTP plus
 recovery codes) at `/accounts/2fa/`, linked from the account menu. It is

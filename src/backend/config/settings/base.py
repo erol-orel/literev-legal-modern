@@ -498,13 +498,9 @@ FRONTEND_BUILD_DIR = ROOT_DIR / "src" / "frontend" / "build"
 FRONTEND_STATIC_DIR = FRONTEND_BUILD_DIR / "static"
 FRONTEND_ASSET_MANIFEST_PATH = FRONTEND_BUILD_DIR / "asset-manifest.json"
 
-STATICFILES_DIRS = [
-    os.path.join(BASE_DIR, "static/"),
-    ("css", os.path.join(BASE_DIR, "static/css")),
-    ("js", os.path.join(BASE_DIR, "static/js")),
-    ("images", os.path.join(BASE_DIR, "static/images")),
-    ("webfonts", os.path.join(BASE_DIR, "static/webfonts")),
-]
+# The Vite build (`build/static/`: bundle, fonts, favicon) and the app's own
+# files (`static/`) are both served at /static/.
+STATICFILES_DIRS = [os.path.join(BASE_DIR, "static/")]
 
 if FRONTEND_STATIC_DIR.exists():
     STATICFILES_DIRS.append(str(FRONTEND_STATIC_DIR))
@@ -588,7 +584,11 @@ LOGIN_REDIRECT_URL = "/research/"
 LOGOUT_REDIRECT_URL = "/"
 
 # Allauth configuration
-SIGNUP_SECRET_CODE = os.environ.get("SIGNUP_SECRET_CODE", "gXCxdo1")
+# Code a new user types to create an account (literev.signup_forms). Sign-up
+# is closed while it is unset or empty: the sign-up page says so and no
+# account can be created (literev.signup_forms.SignupCodeAccountAdapter).
+SIGNUP_SECRET_CODE = os.environ.get("SIGNUP_SECRET_CODE", "").strip()
+ACCOUNT_ADAPTER = "literev.signup_forms.SignupCodeAccountAdapter"
 
 ACCOUNT_LOGIN_METHODS = {"username", "email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "username*", "password1*", "password2*"]

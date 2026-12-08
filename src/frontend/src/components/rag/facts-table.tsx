@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { RagKeyElement } from "@/api/rag";
 import { Button } from "@/components/ui/button";
+import { routes } from "@/lib/routes";
 
 /** Prettify an arbitrary payload key into a header ("law_article" → "Law article"). */
 function prettyColumn(key: string): string {
@@ -16,7 +17,7 @@ function formatCell(value: unknown): string {
 }
 
 /**
- * Renders the RAG "éléments clés" / "articles de loi" tables. Rows are arbitrary
+ * Renders the RAG "key elements" / "statutes" tables. Rows are arbitrary
  * column maps (columns taken from the first row) with an optional `references`
  * list linking into the source documents and an `article_url` (Fedlex) linking
  * the `article` cell.
@@ -47,7 +48,7 @@ export function RagFactsTable({
                   key={col}
                   className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground"
                 >
-                  {col === "references" ? "Références" : prettyColumn(col)}
+                  {col === "references" ? "References" : prettyColumn(col)}
                 </th>
               ))}
             </tr>
@@ -67,7 +68,7 @@ export function RagFactsTable({
                             size="sm"
                             className="h-6 px-2 text-xs"
                           >
-                            <Link to={`/contentdocument/${ref.id}/`}>
+                            <Link to={routes.document(ref.id)}>
                               {ref.procedure_type}
                             </Link>
                           </Button>
@@ -80,7 +81,7 @@ export function RagFactsTable({
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-primary-text underline-offset-2 hover:underline"
-                        title="Ouvrir le texte de loi sur Fedlex"
+                        title="Open the statute on Fedlex"
                       >
                         {formatCell(row[col])}
                         <ExternalLink className="size-3 shrink-0" />

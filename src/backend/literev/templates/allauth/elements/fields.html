@@ -1,0 +1,12 @@
+{% load allauth %}
+
+{% comment %}
+  Every field of a form, each with its visible label (field.html).
+{% endcomment %}
+{% for bound_field in attrs.form.hidden_fields %}
+  {{ bound_field }}
+{% endfor %}
+{% for bound_field in attrs.form.visible_fields %}
+  {% element field bound_field=bound_field %}
+  {% endelement %}
+{% endfor %}

@@ -161,7 +161,7 @@ export function ArgumentsSection({ memo, labels }: SectionProps) {
       title: labels.argumentsAgainst,
       items: against,
       icon: ThumbsDown,
-      tone: "text-destructive",
+      tone: "text-destructive-text",
     },
   ];
   return (

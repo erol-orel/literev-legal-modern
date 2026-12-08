@@ -93,11 +93,52 @@ class ProjectOverviewApiTests(APITestCase):
             payload["cluster_summaries"][0]["cluster_id"],
             self.cluster.id,
         )
+        # The representative decision links to /document/<Document.id>/.
+        self.assertEqual(
+            payload["cluster_summaries"][0]["representative_document"]["id"],
+            self.document.id,
+        )
+        self.assertNotIn("best_dbcv", payload["project"])
         self.assertEqual(payload["refinements"][0]["id"], self.refinement.id)
+        self.assertEqual(
+            payload["refinements"][0]["open_url"],
+            f"/project/{self.project.id}/selection/{self.refinement.id}/",
+        )
         self.assertEqual(
             payload["filters"]["refinement_limit"],
             settings.LIMIT_NUMBER_REFINEMENTS,
         )
+
+    def test_finished_project_is_labelled_finished(self) -> None:
+        # The pipeline empties the step when it ends.
+        Project.objects.filter(id=self.project.id).update(step="")
+
+        response = self.client.get(
+            reverse("api-project-overview", args=[self.project.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["project"]["step_label"], "Finished")
+
+    def test_unclassified_cluster_is_shown_as_unclassified_decisions(
+        self,
+    ) -> None:
+        Cluster.objects.create(
+            project=self.project,
+            order=2,
+            topic="unclassified papers",
+            summary="",
+        )
+
+        response = self.client.get(
+            reverse("api-project-overview", args=[self.project.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        unclassified = response.json()["cluster_summaries"][-1]
+        # The stored topic stays; only the shown label changes.
+        self.assertEqual(unclassified["topic"], "unclassified papers")
+        self.assertEqual(unclassified["topic_label"], "Unclassified decisions")
 
     def test_project_filter_preview_endpoint_counts_documents(self) -> None:
         response = self.client.post(
@@ -287,7 +328,7 @@ class ProjectOverviewApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
             response.json()["urls"]["rag"],
-            reverse("project-rag-page", args=[self.project.id]),
+            reverse("ask-page", args=[self.project.id]),
         )
         mocked_create_tablechoice_rag_iteration.assert_called_once_with(
             self.user,

@@ -61,92 +61,84 @@ class AuthenticatedFrontendRouteTests(TestCase):
             name="Frontend Refinement",
         )
 
+    def _page_paths(self) -> list[str]:
+        return [
+            reverse("new-project-page"),
+            reverse("running-page"),
+            reverse("projects-page"),
+            reverse("project-page", args=[self.project.id]),
+            reverse(
+                "selection-page",
+                args=[self.project.id, self.refinement.id],
+            ),
+            reverse("ask-page", args=[self.project.id]),
+            reverse("ask-detail-page", args=[self.project.id, 1]),
+            reverse("document-page", args=[1]),
+        ]
+
+    def test_corpus_pages_have_the_paths_of_the_frontend_routes(
+        self,
+    ) -> None:
+        # The same paths as src/frontend/src/lib/routes.ts.
+        self.assertEqual(
+            self._page_paths(),
+            [
+                "/search/",
+                "/running/",
+                "/projects/",
+                f"/project/{self.project.id}/",
+                f"/project/{self.project.id}/selection/{self.refinement.id}/",
+                f"/project/{self.project.id}/ask/",
+                f"/project/{self.project.id}/ask/1/",
+                "/document/1/",
+            ],
+        )
+
     def test_authenticated_routes_share_the_same_frontend_entry_view(
         self,
     ) -> None:
-        routes = [
-            reverse("search"),
-            reverse("running"),
-            reverse("historicalpage"),
-            reverse("projectpage", args=[self.project.id]),
-            reverse("project-rag-page", args=[self.project.id]),
-            reverse("project-rag-id-page", args=[self.project.id, 1]),
-            reverse("contentdocument", args=[1]),
-            reverse("contentdocument_highlighted", args=[1]),
-            reverse(
-                "tableselect-default",
-                args=[self.project.id, self.refinement.id],
-            ),
-            reverse(
-                "tableselect",
-                args=[
-                    self.project.id,
-                    self.refinement.id,
-                    1,
-                    1,
-                    "decision_date",
-                ],
-            ),
-        ]
-        for route in routes:
+        for route in self._page_paths():
             match = resolve(route)
             self.assertIs(match.func, authenticated_frontend_app)
             self.assertIs(match.func.view_class, AuthenticatedFrontendView)
 
     def test_authenticated_routes_redirect_guests_to_login(self) -> None:
-        routes = [
-            (reverse("search"), "/search/"),
-            (reverse("running"), "/running/"),
-            (reverse("historicalpage"), "/historicalpage/"),
-            (
-                reverse("projectpage", args=[self.project.id]),
-                f"/project/{self.project.id}/",
-            ),
-            (
-                reverse("project-rag-page", args=[self.project.id]),
-                f"/rag/{self.project.id}/",
-            ),
-            (
-                reverse("project-rag-id-page", args=[self.project.id, 1]),
-                f"/rag/{self.project.id}/1",
-            ),
-            (
-                reverse("contentdocument", args=[1]),
-                "/contentdocument/1",
-            ),
-            (
-                reverse("contentdocument_highlighted", args=[1]),
-                "/contentdocument_highlighted/1/",
-            ),
-            (
-                reverse(
-                    "tableselect-default",
-                    args=[self.project.id, self.refinement.id],
-                ),
-                f"/tableselect/{self.project.id}/{self.refinement.id}/",
-            ),
-            (
-                reverse(
-                    "tableselect",
-                    args=[
-                        self.project.id,
-                        self.refinement.id,
-                        1,
-                        1,
-                        "decision_date",
-                    ],
-                ),
-                (
-                    f"/tableselect/{self.project.id}/{self.refinement.id}/"
-                    "1/page%253D1/order_by%253Ddecision_date/"
-                ),
-            ),
-        ]
-        for route, next_path in routes:
+        for route in self._page_paths():
             response = self.client.get(route)
             self.assertEqual(response.status_code, 302)
             self.assertIn("/accounts/login/", response["Location"])
-            self.assertIn(f"next={next_path}", response["Location"])
+            self.assertIn(f"next={route}", response["Location"])
+
+    def test_selection_query_string_is_kept_through_login(self) -> None:
+        path = reverse(
+            "selection-page", args=[self.project.id, self.refinement.id]
+        )
+        response = self.client.get(
+            path, {"iteration": 1, "page": 2, "sort": "decision_date"}
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(
+            f"next={path}%3Fiteration%3D1%26page%3D2%26sort%3Ddecision_date",
+            response["Location"],
+        )
+
+    def test_former_page_paths_are_gone(self) -> None:
+        self.client.force_login(self.user)
+        project, refinement = self.project.id, self.refinement.id
+        for path in [
+            "/historicalpage/",
+            f"/tableselect/{project}/{refinement}/",
+            f"/rag/{project}/",
+            f"/rag/{project}/1",
+            "/contentdocument/1",
+            "/contentdocument_highlighted/1/",
+        ]:
+            with override_settings(
+                FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+            ):
+                response = self.client.get(path)
+            self.assertEqual(response.status_code, 404, path)
 
     def test_authenticated_search_route_renders_generic_frontend_template(
         self,
@@ -156,7 +148,7 @@ class AuthenticatedFrontendRouteTests(TestCase):
         with override_settings(
             FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
         ):
-            response = self.client.get(reverse("search"))
+            response = self.client.get(reverse("new-project-page"))
 
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "generic.html")
@@ -180,7 +172,7 @@ class AuthenticatedFrontendRouteTests(TestCase):
         with override_settings(
             FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
         ):
-            response = self.client.get(reverse("search"))
+            response = self.client.get(reverse("new-project-page"))
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(
@@ -195,114 +187,7 @@ class AuthenticatedFrontendRouteTests(TestCase):
             response, "cdn.jsdelivr.net/npm/axios/dist/axios.min.js"
         )
 
-    def test_running_route_exposes_running_and_delete_apis(self) -> None:
-        self.client.force_login(self.user)
-
-        with override_settings(
-            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
-        ):
-            response = self.client.get(reverse("running"))
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.context["context"]["api"]["runningProjects"],
-            "/api/project/running/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["projectDeleteBase"],
-            "/api/project/projects/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["projectApiBase"],
-            "/api/project/projects/",
-        )
-        self.assertEqual(
-            response.context["context"]["urls"]["ragBase"],
-            "/rag/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragContextBase"],
-            "/api/project/rag/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragDeleteBase"],
-            "/api/project/rag/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragStatusBase"],
-            "/api/project-rags-by-project/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragCreateBase"],
-            "/api/project-rags-by-project/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragDocumentsBase"],
-            "/api/project/project-documents-rag/",
-        )
-
-    def test_historical_route_exposes_historical_apis(self) -> None:
-        self.client.force_login(self.user)
-
-        with override_settings(
-            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
-        ):
-            response = self.client.get(reverse("historicalpage"))
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.context["context"]["api"]["historicalProjects"],
-            "/api/project/historical/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["historicalDeleteAll"],
-            "/api/project/historical/delete-all/",
-        )
-
-    def test_project_route_exposes_project_base_urls(self) -> None:
-        self.client.force_login(self.user)
-
-        with override_settings(
-            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
-        ):
-            response = self.client.get(
-                reverse("projectpage", args=[self.project.id])
-            )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.context["context"]["urls"]["projectBase"], "/project/"
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["projectApiBase"],
-            "/api/project/projects/",
-        )
-        self.assertEqual(
-            response.context["context"]["urls"]["ragBase"],
-            "/rag/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragContextBase"],
-            "/api/project/rag/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragDeleteBase"],
-            "/api/project/rag/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragStatusBase"],
-            "/api/project-rags-by-project/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragCreateBase"],
-            "/api/project-rags-by-project/",
-        )
-        self.assertEqual(
-            response.context["context"]["api"]["ragDocumentsBase"],
-            "/api/project/project-documents-rag/",
-        )
-
-    def test_tableselect_route_exposes_tableselect_base_urls(self) -> None:
+    def test_corpus_pages_get_the_api_map(self) -> None:
         self.client.force_login(self.user)
 
         with override_settings(
@@ -310,17 +195,49 @@ class AuthenticatedFrontendRouteTests(TestCase):
         ):
             response = self.client.get(
                 reverse(
-                    "tableselect-default",
+                    "selection-page",
                     args=[self.project.id, self.refinement.id],
                 )
             )
 
         self.assertEqual(response.status_code, 200)
+        api = response.context["context"]["api"]
         self.assertEqual(
-            response.context["context"]["urls"]["tableselectBase"],
-            "/tableselect/",
+            {
+                key: api[key]
+                for key in [
+                    "runningProjects",
+                    "historicalProjects",
+                    "historicalDeleteAll",
+                    "projectApiBase",
+                    "tableSelectionBase",
+                    "documentContentBase",
+                    "documentHighlightedBase",
+                    "ragContextBase",
+                    "ragDeleteBase",
+                    "ragStatusBase",
+                    "ragCreateBase",
+                    "ragReportBase",
+                    "ragDocumentsBase",
+                ]
+            },
+            {
+                "runningProjects": "/api/project/running/",
+                "historicalProjects": "/api/project/historical/",
+                "historicalDeleteAll": "/api/project/historical/delete-all/",
+                "projectApiBase": "/api/project/projects/",
+                "tableSelectionBase": "/api/project/tableselect/",
+                "documentContentBase": "/api/project/documents/",
+                "documentHighlightedBase": "/api/project/documents/rag/",
+                "ragContextBase": "/api/project/rag/",
+                "ragDeleteBase": "/api/project/rag/",
+                "ragStatusBase": "/api/project-rags-by-project/",
+                "ragCreateBase": "/api/project-rags-by-project/",
+                "ragReportBase": "/api/project/rag/",
+                "ragDocumentsBase": "/api/project/project-documents-rag/",
+            },
         )
         self.assertEqual(
-            response.context["context"]["api"]["tableSelectionBase"],
-            "/api/project/tableselect/",
+            set(response.context["context"]["urls"]),
+            {"login", "logout", "accountSecurity"},
         )

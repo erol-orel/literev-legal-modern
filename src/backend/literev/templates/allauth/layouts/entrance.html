@@ -1,0 +1,60 @@
+{% extends "allauth/layouts/base.html" %}
+
+{% comment %}
+  Signed-out pages (sign-in, sign-up, password reset, two-factor code): the
+  brand panel beside the form on large screens, the form alone on phones.
+{% endcomment %}
+
+{% block body %}
+  <div class="grid min-h-dvh lg:grid-cols-2">
+    <aside class="relative hidden overflow-hidden border-r border-sidebar-border bg-sidebar p-10 text-sidebar-foreground lg:flex lg:flex-col lg:justify-between xl:p-14">
+      <div aria-hidden="true"
+           class="pointer-events-none absolute -top-48 -left-40 size-[42rem] rounded-full bg-primary/10 blur-3xl">
+      </div>
+      <div aria-hidden="true"
+           class="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,hsl(var(--sidebar-border))_1px,transparent_1px),linear-gradient(to_bottom,hsl(var(--sidebar-border))_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:radial-gradient(ellipse_at_top_left,black,transparent_75%)]">
+      </div>
+      <a href="{% url 'home' %}"
+         class="relative self-start rounded-md">
+
+        {% include "logo.html" %}
+
+      </a>
+      <div class="relative max-w-md">
+        <div aria-hidden="true"
+             class="mb-8 h-1 w-12 rounded-full bg-primary">
+        </div>
+        <p class="font-serif text-3xl leading-snug text-balance text-sidebar-accent-foreground xl:text-4xl">
+          Swiss case law, statutes and ECtHR judgments, researched and cited.
+        </p>
+        <p class="mt-5 text-sm leading-relaxed">
+          Every citation, quote and figure in a research memo is checked
+          against its source.
+        </p>
+      </div>
+      <p class="relative text-xs text-sidebar-foreground/70">
+        LiteRev Legal · Legal research for Swiss law
+      </p>
+    </aside>
+    <main class="flex flex-col px-4 py-6 sm:px-6 lg:px-10">
+      <a href="{% url 'home' %}"
+         class="self-start rounded-md lg:hidden">
+
+        {% include "logo.html" %}
+
+      </a>
+      <div class="flex flex-1 items-center justify-center py-10">
+        <div class="w-full max-w-sm">
+
+          {% include "account/snippets/messages.html" %}
+
+          <div class="flex flex-col gap-6 [&>h1+p]:-mt-3">
+
+            {% block content %}
+            {% endblock content %}
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+{% endblock body %}

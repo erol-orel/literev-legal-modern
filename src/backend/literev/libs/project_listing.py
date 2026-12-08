@@ -4,6 +4,7 @@ from typing import TypedDict, cast
 
 from django.conf import settings
 from django.db.models import Q, QuerySet
+from django.urls import reverse
 
 from literev.libs.historical_functions import (
     filter_and_sort_projects,
@@ -24,7 +25,6 @@ class ProjectProgress(TypedDict, total=False):
 
 
 class ProjectListItem(TypedDict):
-    best_dbcv: float
     can_delete: bool
     can_open_project: bool
     can_restart: bool
@@ -125,15 +125,18 @@ def build_project_progress(project: Project) -> ProjectProgress:
         }
 
     if step == "clustering":
+        # Progress through the hyperparameter search, shown as a share: its
+        # trials mean nothing to the lawyer waiting for the clusters.
         current = count_trials(project)
         total_trials = int(settings.NUMBER_TRIALS)
+        percentage = _percentage(current, total_trials)
         return {
             "kind": "progress",
             "current": current,
-            "label": f"Trial {current}/{total_trials}",
+            "label": f"{percentage}%",
             "max": total_trials,
             "message": "Clustering documents",
-            "percentage": _percentage(current, total_trials),
+            "percentage": percentage,
         }
 
     if step == "preprocessing":
@@ -165,6 +168,9 @@ def build_project_progress(project: Project) -> ProjectProgress:
 
 
 def _step_label(step: str) -> str:
+    # A finished project's step is empty.
+    if not step:
+        return "Finished"
     if step == "question-answering":
         return "Asking"
     return step.replace("-", " ").replace("_", " ").title()
@@ -175,7 +181,6 @@ def serialize_project(project: Project) -> ProjectListItem:
     shared = is_shared_project(project)
     progress = build_project_progress(project)
     return {
-        "best_dbcv": float(project.best_dbcv),
         "can_delete": not shared,
         "can_open_project": project.step != "getting_documents",
         "can_restart": not shared and not project.is_finish,
@@ -186,7 +191,7 @@ def serialize_project(project: Project) -> ProjectListItem:
         "name": project.name,
         "processed_documents": count_processed_documents(project),
         "progress": progress,
-        "project_url": f"/project/{project.id}/",
+        "project_url": reverse("project-page", args=[project.id]),
         "query": project.query,
         "range_begin_date": project.range_begin_date.isoformat(),
         "range_end_date": project.range_end_date.isoformat(),

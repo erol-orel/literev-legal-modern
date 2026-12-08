@@ -266,6 +266,12 @@ On the server, after the normal deploy:
    URI does; Apache needs `AllowEncodedSlashes`).
 8. Run `scripts/eval_research.py` on the gold set with the production model and
    keep the scores as the baseline.
+9. Sign-up: set `SIGNUP_SECRET_CODE` in `.env` to a new code. It no longer has a
+   default, and the old default was committed to the repository, so it must be
+   treated as known; while the variable is unset, the sign-up page says sign-up
+   is closed. The account pages now load the Vite stylesheet, fonts and favicon,
+   so build the frontend and run `collectstatic` as usual (Bootstrap, Font
+   Awesome and `static/css/main.css` are gone).
 
 ## Confidentiality hardening
 
@@ -333,7 +339,10 @@ add a daily cron line running `manage.py purge_research` (or
 5. **Look of the app.** The React shell no longer loads Bootstrap (it overrode
    Tailwind with `!important`); the gold brand now comes from the theme tokens.
    Pages are slightly more compact, gold replaces the leftover navy accents, and
-   the sidebar accent stays blue (a one-token change if you want it gold).
+   the sidebar accent stays blue (a one-token change if you want it gold). The
+   server-rendered account pages (sign-in, sign-up, password reset, two-factor)
+   share that look, with the same light/dark setting; no page loads Bootstrap,
+   Font Awesome or Google Fonts any more (Inter and Lora are self-hosted).
 
 ## Deployment state the repo cannot tell you
 
@@ -436,9 +445,12 @@ add a daily cron line running `manage.py purge_research` (or
     killed a prefork worker ("fork() called from a process already using GNU
     OpenMP"); the thread pool worked. Check the production worker pool if
     clustering jobs die.
-14. **Font Awesome** CSS and webfonts under `static/` are no longer linked by
-    any template (the allauth signup icon was already invisible); remove them or
-    load them where needed.
+14. **Account settings wording**: the sign-in, sign-up, password reset and
+    two-factor code pages use our own sentence-case copy, but the account
+    settings pages (`/accounts/2fa/…`, password confirmation and change) keep
+    allauth's Title Case headings ("Two-Factor Authentication", "Recovery
+    Codes"). Override those `mfa/` and `account/` templates the way
+    `templates/mfa/authenticate.html` does if the wording should match.
 15. **Section RAG for multi-source projects**: a project over several sources
     now uses the generic RAG pipeline for all its decisions (before, decisions
     from all but one source silently got answers without context). Running the
@@ -488,7 +500,8 @@ add a daily cron line running `manage.py purge_research` (or
     NL → Boolean prompt forbids them and `lr_query.concepts` drops a term with
     `*` or `?`), but users may still type them. Either support them in
     `lr_query.parsing` (a `query_string`/`wildcard` clause) or reject them in
-    `/api/project/search/validate/`.
+    the search validation (`SearchRequestSerializer` in `api/search.py`, used by
+    the preview and project creation).
 22. **Retention and provider terms need the firm's decision**: how long to keep
     research (`RESEARCH_RETENTION_DAYS`, unset today) and access logs (two years
     by default; counsel should confirm against art. 4 para. 5 OPDo), and whether
@@ -613,9 +626,9 @@ add a daily cron line running `manage.py purge_research` (or
     to the other or refuse the setting at start-up.
 41. **Small UI defects**: a few statute links point to articles that do not
     exist (« Art. 429 Abs. 1 StGB » in `SG_KG_001_AK-2012-372`, 404 in the
-    console); the vendored BokehJS (3.8.0) does not match Python bokeh (3.9.2);
-    a finished project shows an empty status badge in its header; a sentence
-    whose citation the verifier removed can end in « … Voir. ».
+    console); a sentence whose citation the verifier removed can end in « …
+    Voir. ». (Python bokeh is now pinned to 3.8, the vendored BokehJS version:
+    environments that installed 3.9 must reinstall it.)
 42. **Remedies and their deadlines still miss the memo.** On the benchmark
     question (gpt-6.2-astra, December 2026) the plan named 53 provisions for 28
     places; since the cap is shared across issues (each keeps its first
@@ -646,9 +659,12 @@ add a daily cron line running `manage.py purge_research` (or
 plugin that writes a Create-React-App-style `build/asset-manifest.json`, so the
 `literev.templatetags.frontend.frontend_static` tag works unchanged. Keep that
 plugin, the `build/static/` output layout and the slash-terminated client routes
-intact when changing the build. Commands, from `src/frontend/`: `npm run dev`,
-`npm run build`, `npm run typecheck`, `npm run lint` (zero warnings),
-`npm test`.
+intact when changing the build. Every page path is in
+`src/frontend/src/lib/routes.ts`, and `literev/urls.py` serves the same ones:
+change both together. The bootstrap context sends no page paths, only the
+server-rendered `urls.login`, `urls.logout` and `urls.accountSecurity`.
+Commands, from `src/frontend/`: `npm run dev`, `npm run build`,
+`npm run typecheck`, `npm run lint` (zero warnings), `npm test`.
 
 ## Working in a fresh cloud session
 

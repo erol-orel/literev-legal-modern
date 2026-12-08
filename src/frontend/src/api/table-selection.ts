@@ -12,6 +12,7 @@ export interface TableSelectionRow {
   /** false marks a neighbour document pulled in by the last iteration. */
   is_initial: boolean;
   procedure_type: string;
+  /** The decision's page, `routes.document(id)`. */
   content_url: string;
   decision_type: string;
   decision_date: string | null;
@@ -64,13 +65,25 @@ export interface TableSelectionProject {
   can_iterate: boolean;
 }
 
+/** One refinement criterion as shown (`describe_filter` in Django). */
+export interface SelectionFilter {
+  label: string;
+  value: string;
+  /** A topic's keywords. */
+  hint?: string;
+}
+
+/** A refinement's criteria: any group matches (and within one), minus the excluded. */
 export interface TableSelectionFilters {
-  union_sets_html?: string;
-  excluded_set_html?: string;
+  groups: SelectionFilter[][];
+  excluded: SelectionFilter[];
 }
 
 export interface TableSelectionState {
-  /** When set and different from the current path, the client should redirect. */
+  /**
+   * The page's URL (`routes.selection`, with iteration, page and sort); when
+   * it names another page than the one shown, the client goes there.
+   */
   canonical_url?: string;
   /** True while the backend is (re)computing results for a new filter/iteration. */
   processing_filters?: boolean;
@@ -80,7 +93,6 @@ export interface TableSelectionState {
   current_iteration_id: number | null;
   iterations: TableSelectionIteration[];
   table: TableSelectionTable;
-  urls: { back_to_filter: string };
 }
 
 /** The three disjoint id buckets the selection endpoints expect. */
@@ -90,7 +102,7 @@ export interface SelectionPayload {
   maybe_documents: number[];
 }
 
-/** Most iteration mutations answer with the canonical URL to navigate to. */
+/** Most iteration mutations answer with the page to navigate to. */
 export interface UrlResponse {
   url: string;
   detail?: string;
