@@ -5,15 +5,26 @@ registry is the single place that says what a source is called, which level of
 the court system it belongs to, which canton it covers and in which languages
 its decisions are written, so the search form, the research assistant and the
 importers agree on one list.
+
+Not every source is a court. The ``administrative`` level holds the published
+practice of governments and administrative authorities (the Federal Council,
+the JAAC/VPB, the data protection commissioner, the competition commission,
+cantonal governments and departments deciding appeals); the ``arbitration``
+level holds private tribunals (the Swiss sports tribunals). Both are
+practice levels (``lr_contracts.research.PRACTICE_LEVELS``): searched and
+shown apart from the court decisions, never as case law.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
 
-SourceLevel = Literal["federal", "cantonal", "international"]
+from lr_contracts.research import CourtLevel
+
+# The levels of the court system (``lr_contracts.research.COURT_LEVELS``)
+# and those of decisions no state court took (``PRACTICE_LEVELS``).
+SourceLevel = CourtLevel
 
 # Languages of Swiss decisions, in the order query terms are written.
 DECISION_LANGUAGES: tuple[str, ...] = ("fr", "de", "it")
@@ -46,10 +57,13 @@ class SourceInfo:
         Human-readable court name shown in the UI.
     level
         Position in the court system: ``federal``, ``cantonal`` or
-        ``international``.
+        ``international``; or, for a body that is not a court,
+        ``administrative`` (governments and administrative authorities) or
+        ``arbitration`` (private tribunals).
     canton
-        Two-letter canton code for cantonal sources, ``CH`` for federal ones
-        and an empty string for international courts.
+        Two-letter canton code for cantonal courts and authorities, ``CH``
+        for federal ones and an empty string for international courts and
+        private tribunals.
     section_rag
         Whether the source is eligible for the section-based RAG pipeline.
         Sources without section embeddings fall back to the generic pipeline
@@ -67,11 +81,12 @@ class SourceInfo:
         """Languages of the decisions the project pipeline reads, in
         :data:`DECISION_LANGUAGES` order.
 
-        Federal courts decide in French, German and Italian; a cantonal
-        court in its canton's official languages; the ECtHR source in French
-        (its English documents are not processed by projects).
+        Federal courts and authorities and the Swiss sports tribunals
+        decide in French, German and Italian; a cantonal court or authority
+        in its canton's official languages; the ECtHR source in French (its
+        English documents are not processed by projects).
         """
-        if self.level == "federal":
+        if self.canton == "CH" or self.level == "arbitration":
             return DECISION_LANGUAGES
         if self.level == "international":
             return ("fr",)
@@ -372,6 +387,104 @@ SOURCES: tuple[SourceInfo, ...] = (
                 "(Baurekursgericht)",
             ),
         )
+    ),
+    # Published practice of federal authorities that are not courts, imported
+    # from entscheidsuche.ch (`entscheidsuche.ADMINISTRATIVE_BODIES`).
+    *(
+        SourceInfo(key, label, "administrative", "CH", section_rag=False)
+        for key, label in (
+            (
+                "ch_br",
+                "Confédération — Conseil fédéral, décisions sur recours "
+                "(Bundesrat)",
+            ),
+            (
+                "ch_vb",
+                "Confédération — Jurisprudence des autorités administratives "
+                "de la Confédération (JAAC/VPB)",
+            ),
+            (
+                "ch_edoeb",
+                "Confédération — Préposé fédéral à la protection des données "
+                "et à la transparence (EDÖB)",
+            ),
+            ("ch_wbk", "Confédération — Commission de la concurrence (WEKO)"),
+        )
+    ),
+    # Cantonal governments and departments deciding appeals or publishing
+    # their practice, keyed like the cantonal courts.
+    *(
+        SourceInfo(
+            key, label, "administrative", key[:2].upper(), section_rag=False
+        )
+        for key, label in (
+            ("ag_rr", "Argovie — Conseil d'État (Regierungsrat)"),
+            ("ag_vb", "Argovie — Départements (Verwaltungsbehörden)"),
+            (
+                "ag_bv",
+                "Argovie — Département des constructions, des transports et "
+                "de l'environnement (Departement Bau, Verkehr und Umwelt)",
+            ),
+            (
+                "ag_bg",
+                "Argovie — Recueil de décisions en droit de la construction "
+                "(Entscheidsammlung Baugesetzgebung)",
+            ),
+            (
+                "ag_gb",
+                "Argovie — Registre foncier et notariat, décisions "
+                "administratives et judiciaires (Entscheide Grundbuch und "
+                "Notariat)",
+            ),
+            (
+                "ar_vb",
+                "Appenzell Rhodes-Extérieures — Conseil d'État et "
+                "administration (Regierungsrat und Verwaltung)",
+            ),
+            (
+                "be_vb",
+                "Berne — Directions cantonales (Verwaltungsbehörden)",
+            ),
+            ("lu_rr", "Lucerne — Conseil d'État (Regierungsrat)"),
+            (
+                "lu_bkd",
+                "Lucerne — Département de la formation et de la culture "
+                "(Bildungs- und Kulturdepartement)",
+            ),
+            (
+                "lu_gsd",
+                "Lucerne — Département de la santé et des affaires sociales "
+                "(Gesundheits- und Sozialdepartement)",
+            ),
+            (
+                "lu_jsd",
+                "Lucerne — Département de la justice et de la sécurité "
+                "(Justiz- und Sicherheitsdepartement)",
+            ),
+            (
+                "lu_avw",
+                "Lucerne — Autres autorités administratives "
+                "(andere Verwaltungsbehörden)",
+            ),
+            ("sg_dep", "Saint-Gall — Départements (Departemente)"),
+        )
+    ),
+    # The Swiss sports tribunals: private bodies of Swiss Olympic, not state
+    # courts (their awards go to the Court of Arbitration for Sport).
+    SourceInfo(
+        "ta_sst",
+        "Arbitrage — Tribunal du sport suisse (Schweizer Sportgericht)",
+        "arbitration",
+        "",
+        section_rag=False,
+    ),
+    SourceInfo(
+        "ta_dzk",
+        "Arbitrage — Chambre disciplinaire du sport suisse "
+        "(Disziplinarkammer des Schweizer Sports)",
+        "arbitration",
+        "",
+        section_rag=False,
     ),
     # European Court of Human Rights (and former Commission) decisions from
     # HUDOC, in French and English, populated via `manage.py import_echr

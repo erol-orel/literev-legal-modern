@@ -13,7 +13,9 @@ Five properties matter for the engine:
   cantonal, international) runs in a single ``msearch`` and the results are
   interleaved by rank, so a large federal index cannot crowd the cantonal
   courts out of the candidates. A missing index is skipped
-  (``ignore_unavailable``).
+  (``ignore_unavailable``). The practice levels (administrative authorities,
+  private tribunals) have their own sub-searches; their decisions come after
+  the court decisions, never in their place.
 - **Indexes are scored on the same scale.** A sub-search spans several
   indexes (``atf`` and ``bundesgericht`` for the federal level) whose term
   statistics differ widely: in a small index of leading decisions on one
@@ -45,6 +47,7 @@ import dataclasses
 import functools
 import html
 import logging
+import math
 import re
 import threading
 import time
@@ -58,7 +61,13 @@ from literev.libs.reranking import rerank_scores
 from literev.libs.research.decision_links import decision_links, hit_source
 from literev.libs.research.es_client import elasticsearch_client
 from literev.libs.sources import SOURCES, SourceInfo, source_info
-from lr_contracts.research import CaseLawHit, CourtLevel
+from lr_contracts.research import (
+    COURT_LEVELS,
+    PRACTICE_LEVELS,
+    PRACTICE_SHARE,
+    CaseLawHit,
+    CourtLevel,
+)
 from lr_legal.structure import split_decision
 
 logger = logging.getLogger(__name__)
@@ -91,7 +100,7 @@ KEYWORD_MINIMUM_SHOULD_MATCH = "75%"
 # treated as unknown and kept.
 KNOWN_LANGUAGES: tuple[str, ...] = ("de", "fr", "it", "en")
 LANGUAGE_BOOST = 2.0
-LEVEL_ORDER: tuple[CourtLevel, ...] = ("federal", "cantonal", "international")
+LEVEL_ORDER: tuple[CourtLevel, ...] = (*COURT_LEVELS, *PRACTICE_LEVELS)
 # BM25 with term statistics gathered across every index of a sub-search.
 SEARCH_TYPE = "dfs_query_then_fetch"
 
@@ -111,6 +120,8 @@ LEVEL_NAMES: dict[str, str] = {
     "federal": "federal courts",
     "cantonal": "cantonal courts",
     "international": "international courts",
+    "administrative": "administrative authorities",
+    "arbitration": "arbitral tribunals",
 }
 MAX_RERANK_POOL = 100
 TITLE_FALLBACK_CHARS = 200
@@ -572,28 +583,36 @@ def _rerank_by_level(
 def interleave_levels(
     groups: dict[str, list[CaseLawHit]], size: int
 ) -> list[CaseLawHit]:
-    """Merge per-level rankings round-robin, de-duplicated, up to ``size``.
+    """Merge per-level rankings round-robin, de-duplicated.
 
-    Rank 1 of every level comes before rank 2 of any level, so each level
-    present gets a fair share of the result.
+    Rank 1 of every court level comes before rank 2 of any, so each level
+    present gets a fair share of the ``size`` court decisions. The practice
+    levels (administrative authorities, private tribunals) are merged the
+    same way after them, at most ``PRACTICE_SHARE`` of ``size`` (rounded
+    up): practice never takes the place of a court decision.
     """
-    merged: list[CaseLawHit] = []
     seen: set[tuple[str, str]] = set()
-    depth = max((len(hits) for hits in groups.values()), default=0)
-    for rank in range(depth):
-        for level in LEVEL_ORDER:
-            hits = groups.get(level, [])
-            if rank >= len(hits):
-                continue
-            hit = hits[rank]
-            key = (hit.source, hit.record_key)
-            if key in seen:
-                continue
-            seen.add(key)
-            merged.append(hit)
-            if len(merged) >= size:
-                return merged
-    return merged
+
+    def merge(levels: tuple[CourtLevel, ...], limit: int) -> list[CaseLawHit]:
+        merged: list[CaseLawHit] = []
+        depth = max((len(groups.get(lvl, [])) for lvl in levels), default=0)
+        for rank in range(depth):
+            for level in levels:
+                hits = groups.get(level, [])
+                if rank >= len(hits):
+                    continue
+                hit = hits[rank]
+                key = (hit.source, hit.record_key)
+                if key in seen:
+                    continue
+                seen.add(key)
+                merged.append(hit)
+                if len(merged) >= limit:
+                    return merged
+        return merged
+
+    courts = merge(COURT_LEVELS, size)
+    return courts + merge(PRACTICE_LEVELS, math.ceil(size * PRACTICE_SHARE))
 
 
 def find_document(
@@ -778,14 +797,14 @@ class ElasticsearchCaseLawSearch:
         cantons: Sequence[str] | None = None,
         require_most_terms: bool = False,
     ) -> list[CaseLawHit]:
-        """Return up to ``size`` decisions matching ``query``.
+        """Return up to ``size`` court decisions matching ``query``, then
+        the practice decisions (see :func:`interleave_levels`).
 
-        Runs one sub-search per court level over the requested sources (only
+        Runs one sub-search per level over the requested sources (only
         the cantonal courts of ``cantons`` when given; with
         ``require_most_terms``, a decision must contain
         ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), optionally
-        reranks
-        each level with the cross-encoder (``RERANK_ENABLED``) and
+        reranks each level with the cross-encoder (``RERANK_ENABLED``) and
         interleaves the levels by rank.
 
         Raises

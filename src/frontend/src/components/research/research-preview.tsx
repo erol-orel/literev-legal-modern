@@ -24,7 +24,11 @@ import {
   memoLabels,
   type MemoLabels,
 } from "@/lib/research-labels";
-import { verifiedPassage } from "@/lib/research-memo";
+import {
+  caseLawTitle,
+  practiceLevel,
+  verifiedPassage,
+} from "@/lib/research-memo";
 
 const TEXT = {
   title: "Found so far",
@@ -86,6 +90,7 @@ function DecisionRow({
 }) {
   const passage = decision.status === "read" ? verifiedPassage(decision) : null;
   const canOpen = Boolean(decision.source && decision.record_key);
+  const practice = practiceLevel(decision.level);
   const meta = [
     decision.court,
     decision.canton && decision.canton !== "CH" ? decision.canton : "",
@@ -100,6 +105,9 @@ function DecisionRow({
         <span className="font-medium text-foreground">
           {decision.citation || decision.record_key}
         </span>
+        {practice && (
+          <Badge variant="secondary">{labels.practice[practice]}</Badge>
+        )}
         {decision.stance && (
           <Badge
             variant={decision.stance === "adverse" ? "warning" : "muted"}
@@ -304,7 +312,7 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
         {preview.decisions_found !== null && (
           <PreviewSection
             id="research-preview-decisions"
-            title={labels.caseLaw}
+            title={caseLawTitle(preview.decisions, labels)}
             icon={Gavel}
             aside={
               <span lang="en">

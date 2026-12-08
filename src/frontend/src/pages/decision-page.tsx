@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FileText,
   Gavel,
+  Landmark,
   Languages,
   MessageSquarePlus,
   ScanText,
@@ -77,7 +78,7 @@ import {
 import { textMarkers } from "@/lib/decision-text";
 import { QUESTION_MAX_LENGTH } from "@/lib/question";
 import { routes } from "@/lib/routes";
-import { decisionReference } from "@/lib/research-memo";
+import { decisionReference, practiceLevel } from "@/lib/research-memo";
 import { scrollToElement } from "@/lib/scroll";
 import { bestQuoteQuery, findMatches, foldText } from "@/lib/text-search";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
@@ -221,7 +222,13 @@ function DecisionHeader({
       <BackButton />
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          {levelName && <Badge variant="default">{levelName}</Badge>}
+          {levelName && (
+            <Badge
+              variant={practiceLevel(decision.level) ? "secondary" : "default"}
+            >
+              {levelName}
+            </Badge>
+          )}
           {decision.canton && decision.canton !== "CH" && (
             <Badge variant="outline" className="font-mono">
               {decision.canton}
@@ -363,10 +370,32 @@ function SubsequentHistory({ rulings }: { rulings: SubsequentDecision[] }) {
 }
 
 /** Warnings about the text itself: OCR of a scan, unofficial translation. */
+/** What a decision of a body that is not a court is, and how to cite it. */
+const PRACTICE_NOTES = {
+  administrative: {
+    title: "Administrative practice, not case law",
+    text: "Decided by a government or an administrative authority, not by a court. Cite it as administrative practice, not as case law.",
+  },
+  arbitration: {
+    title: "Arbitral award, not a state court",
+    text: "Decided by a private arbitral tribunal, not by a state court. Cite it as an award, not as case law.",
+  },
+};
+
 function ProvenanceNotes({ decision }: { decision: Decision }) {
-  if (!decision.ocr && !decision.unofficial_translation) return null;
+  const practice = practiceLevel(decision.level);
+  if (!decision.ocr && !decision.unofficial_translation && !practice) {
+    return null;
+  }
   return (
     <div className="space-y-2">
+      {practice && (
+        <Alert variant="info" data-testid="decision-practice">
+          <Landmark aria-hidden />
+          <AlertTitle>{PRACTICE_NOTES[practice].title}</AlertTitle>
+          <AlertDescription>{PRACTICE_NOTES[practice].text}</AlertDescription>
+        </Alert>
+      )}
       {decision.ocr && (
         <Alert variant="warning">
           <ScanText aria-hidden />

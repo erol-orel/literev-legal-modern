@@ -183,6 +183,8 @@ RELEVANT_K = 10  # Number of relevant documents to consider when asking RAG
 _LEVEL_NAMES = {
     "federal": "Swiss federal court",
     "international": "international court",
+    "administrative": "administrative authority, not a court",
+    "arbitration": "private arbitral tribunal, not a state court",
 }
 
 
@@ -368,8 +370,10 @@ def project_courts(project: Project) -> list[str]:
     -------
     list[str]
         One name per source, from the source registry, with its canton or
-        level (``"Chambre Penale (canton of GE)"``); an unknown key is kept
-        as is.
+        level (``"Chambre Penale (canton of GE)"``; a body that is not a
+        court says so: ``"Lucerne — Conseil d'État (Regierungsrat)
+        (administrative authority, not a court, canton of LU)"``); an
+        unknown key is kept as is.
     """
     courts: list[str] = []
     for key in project.selected_indices or []:
@@ -378,6 +382,11 @@ def project_courts(project: Project) -> list[str]:
             courts.append(str(key))
         elif info.level == "cantonal":
             courts.append(f"{info.label} (canton of {info.canton})")
+        elif info.level == "administrative" and info.canton != "CH":
+            courts.append(
+                f"{info.label} ({_LEVEL_NAMES[info.level]}, "
+                f"canton of {info.canton})"
+            )
         else:
             courts.append(f"{info.label} ({_LEVEL_NAMES[info.level]})")
     return courts

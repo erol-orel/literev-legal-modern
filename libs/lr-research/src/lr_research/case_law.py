@@ -16,7 +16,10 @@ contributions would let them crowd out the leading decisions of a larger
 pool. A small bonus goes to decisions ranking high for several issues;
 decisions in another language than the question's (leading ones excepted)
 then keep ``OTHER_LANGUAGE_FACTOR`` of their score; leading decisions (ATF /
-BGE / DTF, ECtHR Grand Chamber) get a bonus.
+BGE / DTF, ECtHR Grand Chamber) get a bonus. Decisions of administrative
+authorities and private tribunals (``model.PRACTICE_LEVELS``: practice, not
+case law) keep ``PRACTICE_FACTOR`` of theirs, so they rank below the court
+decisions ranked as high in their own searches.
 
 The selection keeps ``max_decisions``: the best decision of every issue,
 the minimum per court level, the leading decisions that rank among the
@@ -28,6 +31,9 @@ question's language and the leading decisions, with room for the courts'
 practice. When the question names the forum canton, up to ``FORUM_MIN``
 decisions of its courts are read too; the searches scoped to the forum only
 count for those slots, so they never lift a decision above the others.
+Practice decisions never take more than ``model.practice_cap`` of the
+reading set, have no minimum of their own and come after the court
+decisions for an issue's first slot.
 """
 
 from __future__ import annotations
@@ -42,11 +48,18 @@ from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from lr_contracts.research import CaseLawHit, CaseLawSearchPort
+from lr_contracts.research import COURT_LEVELS, CaseLawHit, CaseLawSearchPort
 
 from .citations import alias_keys, decision_keys
 from .i18n import t
-from .model import CANTON_LANGUAGES, LEVELS, Candidate, Plan, PlannedIssue
+from .model import (
+    CANTON_LANGUAGES,
+    Candidate,
+    Plan,
+    PlannedIssue,
+    is_practice,
+    practice_cap,
+)
 from .text import fold
 
 logger = logging.getLogger(__name__)
@@ -78,6 +91,10 @@ LEADING_TOP_RANK = 2
 LEADING_FLOOR = 0.5
 LEADING_SHARE = 0.5
 OTHER_LANGUAGE_FACTOR = 0.8
+# Share of its score a decision of an administrative authority or a private
+# tribunal keeps: practice, not case law, it ranks below the court decisions
+# ranked as high in their own searches.
+PRACTICE_FACTOR = 0.7
 # Decisions in another language than the question's (leading ones
 # excepted) take at most this share of the reading budget.
 OTHER_LANGUAGE_SHARE = 0.25
@@ -407,7 +424,10 @@ def final_score(candidate: Candidate) -> float:
     """Ranking score of a merged decision."""
     extra = max(0, len(_strong_issues(candidate)) - 1)
     bonus = min(MAX_ISSUE_BONUS, ISSUE_BONUS * extra)
-    return (candidate.score + bonus) * candidate.language_factor + (
+    factor = candidate.language_factor
+    if is_practice(candidate.hit):
+        factor *= PRACTICE_FACTOR
+    return (candidate.score + bonus) * factor + (
         LEADING_BONUS if candidate.leading else 0
     )
 
@@ -652,7 +672,7 @@ def select_decisions(
         How many to keep.
     per_level_min
         Minimum per court level (federal, cantonal, international), taken
-        round-robin by rank when available.
+        round-robin by rank when available. The practice levels have none.
     issue_ids
         Issues that should each get at least one decision.
     forum
@@ -673,12 +693,17 @@ def select_decisions(
         than the question's (leading ones and the forum's excepted) at most
         ``OTHER_LANGUAGE_SHARE``, unless nothing else is left or an issue
         has no other decision. Every other quota only takes decisions
-        scoring at least ``SCORE_FLOOR`` of the best one.
+        scoring at least ``SCORE_FLOOR`` of the best one. Decisions of the
+        practice levels (administrative authorities, private tribunals)
+        never take more than ``practice_cap(max_decisions)`` places, and an
+        issue's first decision is a court decision whenever one was found
+        for it.
     """
     chosen: list[Candidate] = []
     keys: set[tuple[str, str]] = set()
     leading_cap = math.ceil(LEADING_SHARE * max_decisions)
     foreign_cap = math.ceil(OTHER_LANGUAGE_SHARE * max_decisions)
+    practice_room = practice_cap(max_decisions)
 
     def foreign(candidate: Candidate) -> bool:
         return candidate.language_factor < 1.0
@@ -697,6 +722,10 @@ def select_decisions(
     def take(candidate: Candidate, *, shares: bool = True) -> bool:
         if len(chosen) >= max_decisions or candidate.key in keys:
             return False
+        if is_practice(candidate.hit) and (
+            sum(1 for c in chosen if is_practice(c.hit)) >= practice_room
+        ):
+            return False
         if shares and not room(candidate):
             return False
         chosen.append(candidate)
@@ -709,6 +738,9 @@ def select_decisions(
         matching = [c for c in ranked if issue_id in _strong_issues(c)] or [
             c for c in ranked if issue_id in c.issues
         ]
+        # Court decisions first: practice answers an issue only when no
+        # court decision was found for it.
+        matching.sort(key=lambda c: is_practice(c.hit))
         best = next((c for c in matching if room(c)), None)
         if best is None and matching:
             best = matching[0]
@@ -718,7 +750,7 @@ def select_decisions(
     # ECtHR hit is not worth a reading slot because it is international.
     best_score = max((final_score(c) for c in ranked), default=0.0)
     floor = SCORE_FLOOR * best_score
-    for level in LEVELS:
+    for level in COURT_LEVELS:
         have = sum(1 for c in chosen if c.hit.level == level)
         for candidate in ranked:
             if have >= per_level_min:

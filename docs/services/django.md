@@ -333,7 +333,10 @@ language are boosted, and only decisions tagged with another known language
 unreliable or missing. A hit's `passages` are the highlighted matches in the
 full text, or nothing (never the opening of the decision). With
 `RERANK_ENABLED`, each level is reranked by the cross-encoder (failing open to
-the BM25 order).
+the BM25 order). The practice levels (`administrative`: governments and
+administrative authorities; `arbitration`: the sports tribunals) have their own
+sub-searches; their decisions come after the `size` court decisions, at most a
+quarter of `size` more, so they never take a court decision's place.
 
 ## Management Commands
 
@@ -350,7 +353,8 @@ makim django.makemigrations --check
 ```
 
 `import_entscheidsuche` imports court decisions from entscheidsuche.ch into the
-index of each registered court (`--source`, `--canton`, `--level`, `--all`, with
+index of each registered court or authority (`--source`, `--canton`, `--level`
+`federal` / `cantonal` / `administrative` / `arbitration`, `--all`, with
 `--language`, `--query`, `--from-date`, `--to-date`, `--limit`,
 `--max-failures`, `--delay`, `--recreate-index`, `--migrate-concrete-index`,
 `--dry-run`); its makim wrapper is `makim federal.import`. See

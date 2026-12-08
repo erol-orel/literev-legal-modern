@@ -4,6 +4,7 @@ import type {
   CourtLevel,
   DecisionStance,
   IssueConfidence,
+  PracticeLevel,
   RelevanceLevel,
   ResearchPipelineStage,
   SearchKind,
@@ -36,8 +37,12 @@ export interface MemoLabels {
   noLegalBases: string;
   relevance: string;
   caseLaw: string;
+  /** Heading of the case-law section when it lists practice too. */
+  caseLawAndPractice: string;
   noCaseLaw: string;
   levels: Record<CourtLevel, string>;
+  /** Short name of a practice level, beside a decision of that level. */
+  practice: Record<PracticeLevel, string>;
   holding: string;
   quoteVerified: string;
   quoteUnverified: string;
@@ -133,12 +138,20 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     noLegalBases: "Aucune disposition légale pertinente n'a été trouvée.",
     relevance: "Pertinence",
     caseLaw: "Jurisprudence",
+    caseLawAndPractice: "Jurisprudence et pratique",
     noCaseLaw:
       "Aucune décision pertinente n'a été trouvée dans les sources consultées.",
     levels: {
       federal: "Jurisprudence fédérale",
       cantonal: "Jurisprudence cantonale",
       international: "Jurisprudence internationale",
+      administrative:
+        "Pratique administrative (autorités qui ne sont pas des tribunaux)",
+      arbitration: "Arbitrage (tribunaux privés, pas des tribunaux étatiques)",
+    },
+    practice: {
+      administrative: "Pratique administrative",
+      arbitration: "Arbitrage",
     },
     holding: "Solution",
     quoteVerified: "Extrait vérifié",
@@ -249,12 +262,19 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     noLegalBases: "Es wurden keine einschlägigen Bestimmungen gefunden.",
     relevance: "Bedeutung",
     caseLaw: "Rechtsprechung",
+    caseLawAndPractice: "Rechtsprechung und Praxis",
     noCaseLaw:
       "In den durchsuchten Quellen wurden keine einschlägigen Entscheide gefunden.",
     levels: {
       federal: "Bundesrechtsprechung",
       cantonal: "Kantonale Rechtsprechung",
       international: "Internationale Rechtsprechung",
+      administrative: "Verwaltungspraxis (Behörden, keine Gerichte)",
+      arbitration: "Schiedsgerichte (private, keine staatlichen Gerichte)",
+    },
+    practice: {
+      administrative: "Verwaltungspraxis",
+      arbitration: "Schiedsgericht",
     },
     holding: "Ergebnis",
     quoteVerified: "Zitat überprüft",
@@ -362,12 +382,19 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     noLegalBases: "Non è stata trovata alcuna disposizione pertinente.",
     relevance: "Pertinenza",
     caseLaw: "Giurisprudenza",
+    caseLawAndPractice: "Giurisprudenza e prassi",
     noCaseLaw:
       "Nelle fonti consultate non è stata trovata alcuna decisione pertinente.",
     levels: {
       federal: "Giurisprudenza federale",
       cantonal: "Giurisprudenza cantonale",
       international: "Giurisprudenza internazionale",
+      administrative: "Prassi amministrativa (autorità che non sono tribunali)",
+      arbitration: "Arbitrato (tribunali privati, non statali)",
+    },
+    practice: {
+      administrative: "Prassi amministrativa",
+      arbitration: "Arbitrato",
     },
     holding: "Decisione",
     quoteVerified: "Estratto verificato",
@@ -474,11 +501,19 @@ const LABELS: Record<MemoLanguage, MemoLabels> = {
     noLegalBases: "No relevant statutory provision was found.",
     relevance: "Relevance",
     caseLaw: "Case law",
+    caseLawAndPractice: "Case law and practice",
     noCaseLaw: "No relevant decision was found in the sources searched.",
     levels: {
       federal: "Federal case law",
       cantonal: "Cantonal case law",
       international: "International case law",
+      administrative:
+        "Administrative practice (authorities that are not courts)",
+      arbitration: "Arbitration (private tribunals, not state courts)",
+    },
+    practice: {
+      administrative: "Administrative practice",
+      arbitration: "Arbitration",
     },
     holding: "Holding",
     quoteVerified: "Quote verified",
@@ -682,6 +717,8 @@ export const COURT_LEVEL_NAMES: Record<CourtLevel, string> = {
   federal: "Federal",
   cantonal: "Cantonal",
   international: "International",
+  administrative: "Administrative practice · not a court",
+  arbitration: "Arbitration · not a state court",
 };
 
 /** Query languages the research engine searches in. */

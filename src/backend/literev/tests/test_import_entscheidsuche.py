@@ -21,6 +21,7 @@ from django.core.management.base import CommandError
 from django.test import override_settings
 
 from literev.libs.entscheidsuche import (
+    ADMINISTRATIVE_BODIES,
     ALL_COURTS,
     COURTS_BY_SOURCE,
     FEDERAL_COURTS,
@@ -161,8 +162,26 @@ def test_select_courts_by_canton_and_level() -> None:
         "ge_cj_015",
     }
     assert select_courts(level="federal") == list(FEDERAL_COURTS)
-    assert select_courts(cantons=["CH"]) == list(FEDERAL_COURTS)
+    # The federal authorities are of canton CH too.
+    assert [c.source for c in select_courts(cantons=["CH"])] == [
+        *(court.source for court in FEDERAL_COURTS),
+        "ch_br",
+        "ch_vb",
+        "ch_edoeb",
+        "ch_wbk",
+    ]
     assert select_courts(every=True) == list(ALL_COURTS)
+
+
+def test_select_courts_by_practice_level() -> None:
+    assert select_courts(level="administrative") == list(ADMINISTRATIVE_BODIES)
+    assert [c.source for c in select_courts(level="arbitration")] == [
+        "ta_sst",
+        "ta_dzk",
+    ]
+    assert [
+        c.source for c in select_courts(cantons=["LU"], level="administrative")
+    ] == ["lu_rr", "lu_bkd", "lu_gsd", "lu_jsd", "lu_avw"]
 
 
 @pytest.mark.parametrize(

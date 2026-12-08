@@ -19,7 +19,12 @@ A research tool for **Swiss law**:
   courts in 25 cantons (Obwalden publishes no decision texts) — and the European
   Court of Human Rights (HUDOC, French and English): every case against
   Switzerland, plus its leading case law against every State once
-  `import_echr --scope leading` has run (deploy step 4).
+  `import_echr --scope leading` has run (deploy step 4). Beside them, as
+  practice and never as case law: the Federal Council, the JAAC/VPB, the data
+  protection commissioner, the competition commission, cantonal governments and
+  departments (AG, AR, BE, LU, SG) and the Swiss sports tribunals (levels
+  `administrative` and `arbitration`,
+  [docs/federal-court-integration.md](docs/federal-court-integration.md)).
 - **Statutes**: about 30 core federal acts from Fedlex (CPP, CP, CC, CO, Cst.,
   CPC, LP, LTF, CEDH, …), one document per article and language (fr/de/it).
 
@@ -247,7 +252,13 @@ On the server, after the normal deploy:
    imported before this branch) needs `--migrate-concrete-index`; without it the
    rebuild is refused before anything is fetched. Each `--recreate-index` also
    creates the new version with the case-law text analyzer (elision of French
-   and Italian articles, so `autorité` finds « l'autorité »).
+   and Italian articles, so `autorité` finds « l'autorité »). The authorities'
+   practice and the sports tribunals come with `--all`, or on their own with
+   `import_entscheidsuche --level administrative` (about 8,500 records) and
+   `--level arbitration` (118); `--canton CH`, `AG`, `AR`, `BE`, `LU` and `SG`
+   now import that canton's authorities too. `AG_JL` (one entry) moved into
+   `ag_og`, and Appenzell Ausserrhoden's government decisions (581) into
+   `ar_vb`: re-import `--source ag_og` if that entry matters.
 6. Case-law analyzer for the indexes step 5 does not rebuild, in a maintenance
    window (pause imports and the weekly `import_echr`): run
    `manage.py reindex_case_law --all --dry-run` (lists the plan and the sources

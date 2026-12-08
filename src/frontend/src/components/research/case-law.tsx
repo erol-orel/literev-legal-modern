@@ -36,9 +36,11 @@ import {
 } from "@/lib/research-labels";
 import {
   assessmentLabels,
+  caseLawTitle,
   decisionReference,
   groupCaseLaw,
   issueNumberMap,
+  practiceLevel,
 } from "@/lib/research-memo";
 
 /** Stance in words first; the colour only repeats it. */
@@ -197,6 +199,18 @@ function AssessmentBadges({
  * One line per decision, in the order of the cards: what a litigator scans
  * first (which decisions help, which the other side will cite).
  */
+/** Court, canton and, for a body that is not a court, its kind. */
+function courtLine(decision: MemoCaseLaw, labels: MemoLabels): string {
+  const practice = practiceLevel(decision.level);
+  return [
+    decision.court,
+    decision.canton && decision.canton !== "CH" ? decision.canton : "",
+    practice ? labels.practice[practice] : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function CaseLawOverview({
   decisions,
   labels,
@@ -245,14 +259,7 @@ function CaseLawOverview({
                   {decision.citation || decision.record_key}
                 </td>
                 <td className="px-3 py-2 text-muted-foreground">
-                  {[
-                    decision.court,
-                    decision.canton && decision.canton !== "CH"
-                      ? decision.canton
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {courtLine(decision, labels)}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">
                   {formatMemoDate(decision.decision_date, labels)}
@@ -526,7 +533,7 @@ export function CaseLawSection({
   return (
     <MemoSection
       id="memo-case-law"
-      title={labels.caseLaw}
+      title={caseLawTitle(memo.case_law, labels)}
       icon={Gavel}
       count={memo.case_law.length}
     >

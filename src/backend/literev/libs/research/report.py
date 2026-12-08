@@ -36,7 +36,15 @@ from literev.libs.report_docx import (
 )
 from literev.libs.text_cleaning import clean_json, clean_text
 
-LEVELS: tuple[str, ...] = ("federal", "cantonal", "international")
+LEVELS: tuple[str, ...] = (
+    "federal",
+    "cantonal",
+    "international",
+    "administrative",
+    "arbitration",
+)
+# Decisions of bodies that are not courts: listed apart, never as case law.
+PRACTICE_LEVELS: tuple[str, ...] = ("administrative", "arbitration")
 # Source key of the European Court of Human Rights and the credit its terms of
 # use require wherever its text is reproduced.
 ECHR_SOURCE = "echr"
@@ -81,9 +89,12 @@ LABELS: dict[str, dict[str, str]] = {
         "legal_bases": "Bases légales",
         "relevance": "Pertinence",
         "case_law": "Jurisprudence",
+        "case_law_and_practice": "Jurisprudence et pratique",
         "federal": "Tribunaux fédéraux",
         "cantonal": "Tribunaux cantonaux",
         "international": "Juridictions internationales",
+        "administrative": "Pratique administrative (autorités qui ne sont pas des tribunaux)",
+        "arbitration": "Arbitrage (tribunaux privés, pas des tribunaux étatiques)",
         "other": "Autres décisions",
         "holding": "Décision",
         "pinpoint": "Passage",
@@ -163,9 +174,12 @@ LABELS: dict[str, dict[str, str]] = {
         "legal_bases": "Rechtsgrundlagen",
         "relevance": "Bedeutung",
         "case_law": "Rechtsprechung",
+        "case_law_and_practice": "Rechtsprechung und Praxis",
         "federal": "Bundesgerichte",
         "cantonal": "Kantonale Gerichte",
         "international": "Internationale Gerichte",
+        "administrative": "Verwaltungspraxis (Behörden, keine Gerichte)",
+        "arbitration": "Schiedsgerichte (private, keine staatlichen Gerichte)",
         "other": "Weitere Entscheide",
         "holding": "Entscheid",
         "pinpoint": "Fundstelle",
@@ -245,9 +259,12 @@ LABELS: dict[str, dict[str, str]] = {
         "legal_bases": "Basi legali",
         "relevance": "Pertinenza",
         "case_law": "Giurisprudenza",
+        "case_law_and_practice": "Giurisprudenza e prassi",
         "federal": "Tribunali federali",
         "cantonal": "Tribunali cantonali",
         "international": "Tribunali internazionali",
+        "administrative": "Prassi amministrativa (autorità che non sono tribunali)",
+        "arbitration": "Arbitrato (tribunali privati, non statali)",
         "other": "Altre decisioni",
         "holding": "Decisione",
         "pinpoint": "Passaggio",
@@ -841,7 +858,11 @@ def _render_case_law(
     decisions = _dicts(memo.get("case_law"))
     if not decisions:
         return
-    _add_heading(document, labels["case_law"], 1, ctx.color)
+    practice = any(
+        as_text(d.get("level")) in PRACTICE_LEVELS for d in decisions
+    )
+    heading = labels["case_law_and_practice" if practice else "case_law"]
+    _add_heading(document, heading, 1, ctx.color)
     groups: list[tuple[str, list[dict[str, Any]]]] = [
         (
             labels[level],

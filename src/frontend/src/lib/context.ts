@@ -39,15 +39,25 @@ export interface ApiUrls {
   statutesBase: string;
 }
 
-/** Court level of a source (`literev.libs.sources.SourceLevel`). */
-export type SourceLevel = "federal" | "cantonal" | "international";
+/**
+ * Level of a source (`literev.libs.sources.SourceLevel`): a court level, or
+ * `administrative` (governments and administrative authorities) and
+ * `arbitration` (private tribunals), whose decisions are practice, not
+ * case law.
+ */
+export type SourceLevel =
+  | "federal"
+  | "cantonal"
+  | "international"
+  | "administrative"
+  | "arbitration";
 
-/** A selectable case-law source: one court, i.e. one Elasticsearch index. */
+/** A selectable source: one court or authority, i.e. one Elasticsearch index. */
 export interface Source {
   value: string;
   label: string;
   level: SourceLevel;
-  /** Two-letter canton code; `CH` for federal courts, empty when international. */
+  /** Two-letter canton code; `CH` when federal, empty when international or arbitral. */
   canton: string;
   /** Languages of its decisions (`fr`, `de`, `it`): a Boolean query must cover them. */
   languages: string[];

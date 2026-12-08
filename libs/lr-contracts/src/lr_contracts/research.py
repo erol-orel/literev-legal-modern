@@ -10,15 +10,30 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, Sequence, runtime_checkable
 
-CourtLevel = Literal["federal", "cantonal", "international"]
+CourtLevel = Literal[
+    "federal", "cantonal", "international", "administrative", "arbitration"
+]
+# Levels of the courts, whose decisions are case law.
+COURT_LEVELS: tuple[CourtLevel, ...] = ("federal", "cantonal", "international")
+# Levels of bodies that are not state courts: governments and administrative
+# authorities (``administrative``: the Federal Council, federal offices and
+# commissions, cantonal governments and departments) and private arbitral and
+# sports tribunals (``arbitration``). Their decisions are practice, not case
+# law, and must never be presented as such.
+PRACTICE_LEVELS: tuple[CourtLevel, ...] = ("administrative", "arbitration")
+# Share of a case-law search, or of the decisions read, that practice may
+# take on top of (search) or within (reading) the court decisions.
+PRACTICE_SHARE = 0.25
 
 
 @dataclass(frozen=True, slots=True)
 class CaseLawHit:
-    """One court decision returned by a case-law search.
+    """One decision returned by a case-law search.
 
     ``source`` is the Elasticsearch index (source key) and ``record_key`` the
-    decision's id inside it; together they identify the decision.
+    decision's id inside it; together they identify the decision. ``level``
+    is one of :data:`COURT_LEVELS`, or of :data:`PRACTICE_LEVELS` for a
+    decision of an administrative authority or a private tribunal.
     ``passages`` holds the excerpts that matched the query, best first.
     ``canton`` is the two-letter canton code, ``CH`` for federal courts and
     empty for international courts or when unknown. ``aliases`` lists the
@@ -84,7 +99,10 @@ class StatuteArticle:
 class CaseLawSearchPort(Protocol):
     """Full-text search over the case-law indexes.
 
-    ``size`` is the total number of hits across all court levels. Languages
+    ``size`` is the total number of court decisions across all court levels
+    (:data:`COURT_LEVELS`). Decisions of the :data:`PRACTICE_LEVELS` come
+    after them, at most :data:`PRACTICE_SHARE` of ``size`` more (rounded
+    up), so they never take the place of a court decision. Languages
     are a preference, not a filter: decisions with a missing or unreliable
     language tag are still returned. ``search`` must raise (not return an
     empty list) when the search backend is unavailable, so an outage is never

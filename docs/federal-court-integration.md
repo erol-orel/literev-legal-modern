@@ -3,7 +3,9 @@
 This guide explains how Swiss court decisions — the federal courts and every
 cantonal court published on [entscheidsuche.ch](https://entscheidsuche.ch) —
 become searchable sources in `literev-legal`: the source registry, the importer,
-the document schema and the court list.
+the document schema and the court list. The published practice of federal and
+cantonal authorities and the Swiss sports tribunals, which are not courts, are
+imported the same way as sources of their own levels (§4).
 
 > **Language note.** Swiss courts publish in **German, French and Italian** —
 > not English. "Native language" here means DE/FR/IT. Optional English
@@ -16,8 +18,9 @@ the document schema and the court list.
 A _source_ is **one Elasticsearch index** (or an alias pointing to one), named
 after the source key. The single list of sources is the registry
 [`src/backend/literev/libs/sources.py`](../src/backend/literev/libs/sources.py)
-(`SOURCES`: key, French label, level `federal` / `cantonal` / `international`,
-canton, `section_rag`). Everything else derives from it:
+(`SOURCES`: key, French label, level `federal` / `cantonal` / `international`
+for the courts or `administrative` / `arbitration` for the bodies that are not
+courts, canton, `section_rag`). Everything else derives from it:
 
 - `literev.libs.search` — `SEARCH_SOURCE_OPTIONS` / `SEARCH_SOURCE_VALUES` (the
   validation gate) and `get_search_source_options()`, which Django passes to the
@@ -27,15 +30,17 @@ canton, `section_rag`). Everything else derives from it:
   Elasticsearch cannot be asked every source is reported available, and the
   failure is remembered for 30 seconds).
 - The search page offers the available sources in a searchable picker grouped
-  into federal courts, cantonal courts by canton and international courts, each
+  into federal courts, cantonal courts by canton, international courts and then,
+  apart, "Administrative practice" (authorities) and "Arbitration", each
   group with a tri-state "select all" box; the filter matches the court label,
   the key and the canton's French, German, Italian and Romansh names ("Basel",
   "Genf", "Wallis", "Grigioni"…). Sources that are not imported are hidden, with
   a count. Nothing is pre-selected: a project searches only the courts the
   lawyer chose. The preview and the confirmation warn when more than 5,000
   decisions match.
-- `literev.libs.entscheidsuche` — `FEDERAL_COURTS` / `CANTONAL_COURTS`: which
-  entscheidsuche records make up each source (§4).
+- `literev.libs.entscheidsuche` — `FEDERAL_COURTS` / `CANTONAL_COURTS` /
+  `ADMINISTRATIVE_BODIES` / `ARBITRAL_TRIBUNALS`: which entscheidsuche records
+  make up each source (§4).
 - The research assistant (see [legal-research.md](legal-research.md)) reads
   `level` and `canton` to group decisions in the memo.
 
@@ -116,9 +121,9 @@ identify themselves as `literev-legal-importer/1.0`, followed by
 | -------------------------- | ------------------------------------------------------------------------------------ |
 | _(none)_                   | The Federal Supreme Court (`bundesgericht`).                                         |
 | `--source KEY[,KEY…]`      | These sources, in this order (repeatable).                                           |
-| `--canton XX[,XX…]`        | Every registered court of these cantons (`CH` = the federal courts).                 |
-| `--level federal/cantonal` | Every registered court of that level.                                                |
-| `--all`                    | Every registered court (narrowed by `--canton` / `--level` when given).              |
+| `--canton XX[,XX…]`        | Every registered court and authority of these cantons (`CH` = federal).              |
+| `--level LEVEL`            | Every registered source of that level: `federal`, `cantonal`, `administrative`, `arbitration`. |
+| `--all`                    | Every registered source (narrowed by `--canton` / `--level` when given).             |
 | `--index NAME`             | Write into another index than the source key (one court only, e.g. a scratch index). |
 
 Each court is imported into the index named after its source key.
@@ -204,9 +209,16 @@ python manage.py import_entscheidsuche --canton VD,GE --from-date 2020-01-01
 # Rebuild Valais from scratch (alias swap); the first rebuild of an index
 # imported before aliases were used also needs --migrate-concrete-index
 python manage.py import_entscheidsuche --canton VS --recreate-index
+# The authorities' practice, then the sports tribunals (§4)
+python manage.py import_entscheidsuche --level administrative
+python manage.py import_entscheidsuche --level arbitration
 # Everything (about 800,000 decisions)
 python manage.py import_entscheidsuche --all
 ```
+
+`--canton CH` and `--canton AG` (or any canton with a registered authority)
+import that canton's authorities with its courts; add `--level cantonal` (or
+`federal`) to import only the courts.
 
 The makim wrapper takes the same options
 (`makim federal.import --source atf --language fr --query "429 CPP"`,
@@ -320,10 +332,12 @@ appeals, expropriation), and the supervisory authorities for lawyers, notaries
 and debt enforcement that the cantons attach to their courts — and when
 entscheidsuche holds its decisions as individual documents with text.
 Governments (Conseil fédéral, Regierungsrat, Conseil d'État), departments and
-administrative authorities, which decide as the executive, are not registered;
-neither are private sports arbitration, user uploads, unidentified bodies,
+administrative authorities, which decide as the executive, and the private
+sports tribunals are not courts: they are registered at the `administrative`
+and `arbitration` levels, never at a court level (see "Administrative
+authorities and sports tribunals" below). User uploads, unidentified bodies,
 annual reports that store a whole volume as one record (Appenzell Innerrhoden's
-`AI_XX`) and collections without text (Obwalden).
+`AI_XX`) and collections without text (Obwalden) are not registered.
 
 ### One source per court
 
@@ -354,8 +368,11 @@ source, keyed by its lower-cased `hierarchy[1]` code, labelled
   `--migrate-concrete-index` if `vs_bzg` is still a concrete index).
 - **Appenzell Ausserrhoden.** The ARGVP collection (`AR_KG_005`) mixes decisions
   of the Obergericht (`meta` `OG`, 524), of the Kantonsgericht (`KG`, 82) and of
-  the government (`Verwaltung`, 581, not registered). The Obergericht's go to
-  `ar_og` with the `AR_OG` records, the Kantonsgericht's to `ar_kg`.
+  the government (`Verwaltung`, 581). The Obergericht's go to `ar_og` with the
+  `AR_OG` records, the Kantonsgericht's to `ar_kg`, the government's to the
+  administrative source `ar_vb`.
+- **Aargau** files one AGVE entry of the Obergericht under `AG_JL` (« Justiz-
+  leitung », the Obergericht's administration): it goes to `ag_og`.
 - **Geneva Cour de justice** (`GE_CJ`, 90,730 decisions in 15 chambers): its
   chambers are told apart by the decision series in their texts. The `chambre_*`
   sources come from the internal Geneva corpus, whose content is not visible
@@ -422,8 +439,8 @@ fields of the research contract ([legal-research.md](legal-research.md)):
 
 | Field           | Value                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `court`         | French court name: `Tribunal fédéral`, `Tribunal pénal fédéral`, `Tribunal supérieur (Obergericht)`… (the label without its canton).                                                                                                                                                                                                                                                                                    |
-| `canton`        | `CH` for the federal courts, the two-letter canton otherwise.                                                                                                                                                                                                                                                                                                                                                           |
+| `court`         | French court name: `Tribunal fédéral`, `Tribunal pénal fédéral`, `Tribunal supérieur (Obergericht)`… (the label without its canton); for the JAAC, the authority of the record's chamber.                                                                                                                                                                                                                                                                                    |
+| `canton`        | `CH` for the federal courts and authorities, empty for the sports tribunals, the two-letter canton otherwise.                                                                                                                                                                                                                                                                                                                                                           |
 | `citation`      | The case number as the court writes it: `6B_1374/2021` (Federal Supreme Court since 2007), `1P.573/1999` (before 2007, recorded `1P-573/1999`), `I 106/95` (former Federal Insurance Court, recorded `I_106/1995`), `UH110338`, `60.2018.3`, `C1 17 184`… Leading decisions in the decision's language: `ATF 143 IV 339` (fr), `BGE 143 IV 339` (de), `DTF 143 IV 339` (it), parts `Ia`/`Ib` normalised from `IA`/`IB`. |
 | `url`           | `attachment.content_url`, the original PDF/HTML on entscheidsuche.ch (present on every record with text).                                                                                                                                                                                                                                                                                                               |
 | `title`         | Subject line: the first sentence of the abstract (for an ATF, the regeste heading: cited articles and subject; sentences do not end at ordinals such as `vom 21.`, Roman numerals or abbreviations), else the `Objet` / `Gegenstand` / `Oggetto` paragraph (Federal Supreme Court), a `betreffend …` line (Zurich) or a line in parentheses (Valais), else the provisions; cut at 200 characters.                       |
@@ -464,7 +481,7 @@ courts in 25 cantons.
 | AG     | `AG_AK`                         | `ag_ak`     | Argovie — Commission des avocats (Anwaltskommission)                                                                             | 62        |
 | AG     | `AG_AUK`                        | `ag_auk`    | Argovie — Commission de surveillance (Aufsichtskommission)                                                                       | 21        |
 | AG     | `AG_JG`                         | `ag_jg`     | Argovie — Tribunal de la magistrature (Justizgericht)                                                                            | 6         |
-| AG     | `AG_OG`                         | `ag_og`     | Argovie — Tribunal supérieur (Obergericht)                                                                                       | 9,538     |
+| AG     | `AG_OG`, `AG_JL`                | `ag_og`     | Argovie — Tribunal supérieur (Obergericht)                                                                                       | 9,539     |
 | AG     | `AG_SVWG`                       | `ag_svwg`   | Argovie — Tribunal administratif spécial (Spezialverwaltungsgericht)                                                             | 1,381     |
 | AI     | `AI_BZG`                        | `ai_bzg`    | Appenzell Rhodes-Intérieures — Tribunal de district (Bezirksgericht)                                                             | 32        |
 | AR     | `AR_KG` (meta `KG`)             | `ar_kg`     | Appenzell Rhodes-Extérieures — Tribunal cantonal (Kantonsgericht)                                                                | 82        |
@@ -552,53 +569,123 @@ courts in 25 cantons.
 | ZH     | `ZH_SVG`                        | `zh_svg`    | Zurich — Tribunal des assurances sociales (Sozialversicherungsgericht)                                                           | 34,942    |
 | ZH     | `ZH_VG`                         | `zh_vg`     | Zurich — Tribunal administratif (Verwaltungsgericht)                                                                             | 12,168    |
 
+### Administrative authorities and sports tribunals (not courts)
+
+Governments, departments and administrative authorities decide as the
+executive, and the Swiss sports tribunals are private arbitral bodies: they
+are not courts. Their published decisions still matter (the Federal Council
+and the JAAC on federal administrative law, the competition commission, a
+canton's practice in building or land-register matters), so they are
+registered as sources of two levels that are not court levels,
+`administrative` and `arbitration` (`entscheidsuche.ADMINISTRATIVE_BODIES`,
+`entscheidsuche.ARBITRAL_TRIBUNALS`; `lr_contracts.research.PRACTICE_LEVELS`).
+Their labels say what they are, federal ones as « Confédération — … », the
+sports tribunals as « Arbitrage — … »; research treats their decisions as
+practice, never as case law (see [legal-research.md](legal-research.md),
+"Practice"), and the source picker lists them apart, under "Administrative
+practice" and "Arbitration". None has section embeddings
+(`section_rag=False`).
+
+| Level            | `hierarchy`                           | Source key | Label                                                                                                                     | Citation                            | Decisions |
+| ---------------- | ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------- |
+| `administrative` | `CH_BR`                               | `ch_br`    | Confédération — Conseil fédéral, décisions sur recours (Bundesrat)                                                        | `Conseil fédéral, 8 octobre 2025`   | 19        |
+| `administrative` | `CH_VB` minus 013, 021, 027           | `ch_vb`    | Confédération — Jurisprudence des autorités administratives de la Confédération (JAAC/VPB)                                | `JAAC 64.92` / `VPB` / `GAAC`       | 2,337     |
+| `administrative` | `CH_EDÖB` minus 002                   | `ch_edoeb` | Confédération — Préposé fédéral à la protection des données et à la transparence (EDÖB)                                   | `PFPDT, 5 novembre 2026`            | 613       |
+| `administrative` | `CH_WBK`                              | `ch_wbk`   | Confédération — Commission de la concurrence (WEKO)                                                                       | `COMCO 22-0429` / `WEKO`            | 109       |
+| `administrative` | `AG_RR`                               | `ag_rr`    | Argovie — Conseil d'État (Regierungsrat)                                                                                  | case number                         | 309       |
+| `administrative` | `AG_VB`                               | `ag_vb`    | Argovie — Départements (Verwaltungsbehörden)                                                                              | case number                         | 107       |
+| `administrative` | `AG_BV`                               | `ag_bv`    | Argovie — Département des constructions, des transports et de l'environnement (Departement Bau, Verkehr und Umwelt)       | case number                         | 139       |
+| `administrative` | `AG_BG`                               | `ag_bg`    | Argovie — Recueil de décisions en droit de la construction (Entscheidsammlung Baugesetzgebung)                            | `EBVU 21.108`, else dated           | 242       |
+| `administrative` | `AG_GB`                               | `ag_gb`    | Argovie — Registre foncier et notariat, décisions administratives et judiciaires (Entscheide Grundbuch und Notariat)      | dated                               | 10        |
+| `administrative` | `AR_KG` (meta `Verwaltung`)           | `ar_vb`    | Appenzell Rhodes-Extérieures — Conseil d'État et administration (Regierungsrat und Verwaltung)                            | `ARGVP 1988 1001`                   | 581       |
+| `administrative` | `BE_VB`                               | `be_vb`    | Berne — Directions cantonales (Verwaltungsbehörden)                                                                       | case number                         | 2,766     |
+| `administrative` | `LU_RR`                               | `lu_rr`    | Lucerne — Conseil d'État (Regierungsrat)                                                                                  | `RRE Nr. 1191`                      | 291       |
+| `administrative` | `LU_BKD`                              | `lu_bkd`   | Lucerne — Département de la formation et de la culture (Bildungs- und Kulturdepartement)                                  | case number                         | 14        |
+| `administrative` | `LU_GSD`                              | `lu_gsd`   | Lucerne — Département de la santé et des affaires sociales (Gesundheits- und Sozialdepartement)                           | case number                         | 18        |
+| `administrative` | `LU_JSD`                              | `lu_jsd`   | Lucerne — Département de la justice et de la sécurité (Justiz- und Sicherheitsdepartement)                                | case number                         | 36        |
+| `administrative` | `LU_AVW`                              | `lu_avw`   | Lucerne — Autres autorités administratives (andere Verwaltungsbehörden)                                                   | case number                         | 81        |
+| `administrative` | `SG_DEP`                              | `sg_dep`   | Saint-Gall — Départements (Departemente)                                                                                  | case number                         | 840       |
+| `arbitration`    | `TA_SST`                              | `ta_sst`   | Arbitrage — Tribunal du sport suisse (Schweizer Sportgericht)                                                             | `TSS 2025/E/68`                     | 70        |
+| `arbitration`    | `TA_DZK`                              | `ta_dzk`   | Arbitrage — Chambre disciplinaire du sport suisse (Disziplinarkammer des Schweizer Sports)                                 | case number                         | 48        |
+
+The counts are upstream records (December 2026); records without usable text
+are skipped at import, so an index can hold fewer. The federal authorities and
+the sports tribunals decide in the three languages; a cantonal authority in its
+canton's. The sports tribunals have no canton (`canton` empty; entscheidsuche
+files them under the pseudo-canton `TA`).
+
+How the mapper reads these records (`entscheidsuche.split_references`,
+`citation`):
+
+- **Court name.** `court` is the body's French name without the canton
+  (« Conseil fédéral », « Conseil d'État (Regierungsrat) »). The JAAC gathers
+  decisions of many authorities, one chamber each: `court` is the authority of
+  the record's chamber (`CH_VB_008` « Conseil fédéral », `CH_VB_003` « Office
+  fédéral de la justice », `CH_VB_031` « Commission suisse de recours en
+  matière d'asile »…, `EntscheidsucheCourt.authorities`). The former federal
+  appeal commissions it publishes stay at the `administrative` level, as the
+  JAAC itself classes them.
+- **Case numbers.** These collections record subjects and web paths as
+  references (`Flügel und Klaviere`, `/de/dokumente/…`). A reference holding a
+  `/` path or an archive number is dropped; any other is the subject line
+  (`descriptors`, and the title before the text's own). When no case number
+  remains, it is read from the head of the text (first 2,500 characters) with
+  the body's `number_pattern`: the JAAC number of the issue heading
+  (`2016.8 (S. 62–70)` → `JAAC 2016.8`), the competition commission's file
+  number (`22-0429`), the decision quoted in an Aargau building-law extract
+  (« Aus dem Entscheid … (EBVU 21.108) »).
+- **Citation.** `jaac` style: `JAAC` / `VPB` / `GAAC` and the number in the
+  decision's language; `competition` style: `COMCO` / `WEKO` and the file
+  number; a body without case numbers (`dated` style, and an advice of the
+  competition commission without a file number) is cited by its name and the
+  date in French: `Conseil fédéral, 8 octobre 2025`, `PFPDT, 5 novembre 2026`.
+  `decision_type` stays empty when there is no case number.
+
+To check an import, compare `GET <source>/_count` with the `Decisions` column,
+less the records the import summary reports "without text"; refresh the
+upstream counts as described under "One source per court".
+
 ### Not registered
 
 | `hierarchy` | Decisions | Reason                                                                                                                         |
 | ----------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `AG_BG`     | 242       | building department collection, administrative authority, not a court                                                          |
-| `AG_BV`     | 139       | administrative authority, not a court                                                                                          |
-| `AG_GB`     | 10        | land register supervision, administrative authority, not a court                                                               |
-| `AG_JL`     | 1         | judicial administration, not a court                                                                                           |
-| `AG_RR`     | 309       | cantonal government, administrative authority, not a court                                                                     |
 | `AG_UPL`    | 1         | user uploads of mixed origin, without a reliable court                                                                         |
-| `AG_VB`     | 107       | administrative authority, not a court                                                                                          |
 | `AI_XX`     | 32        | annual reports: each record is a whole volume of decisions                                                                     |
 | `AR_UPL`    | 1         | user uploads of mixed origin, without a reliable court                                                                         |
 | `BE_UPL`    | 20        | user uploads of mixed origin, without a reliable court                                                                         |
-| `BE_VB`     | 2,766     | administrative authority, not a court                                                                                          |
-| `CH_BR`     | 19        | Federal Council, administrative authority, not a court                                                                         |
-| `CH_EDÖB`   | 619       | data protection commissioner, administrative authority, not a court                                                            |
 | `CH_UPL`    | 5         | user uploads of mixed origin, without a reliable court                                                                         |
-| `CH_VB`     | 2,501     | federal administration, administrative authority, not a court                                                                  |
-| `CH_WBK`    | 109       | competition commission, administrative authority, not a court                                                                  |
 | `FR_UPL`    | 1         | user uploads of mixed origin, without a reliable court                                                                         |
 | `GE_CJ`     | 90,730    | chambers in or possibly in the chambre\_\* Geneva sources (internal corpus); GE_CJ_014 and GE_CJ_015 are registered separately |
-| `LU_AVW`    | 81        | administrative authority, not a court                                                                                          |
-| `LU_BKD`    | 14        | cantonal department, administrative authority, not a court                                                                     |
-| `LU_GSD`    | 18        | cantonal department, administrative authority, not a court                                                                     |
-| `LU_JSD`    | 36        | cantonal department, administrative authority, not a court                                                                     |
-| `LU_RR`     | 291       | cantonal government, administrative authority, not a court                                                                     |
 | `LU_UPL`    | 1         | user uploads of mixed origin, without a reliable court                                                                         |
-| `OW_OG`     | 749       | abstracts only: no decision text on entscheidsuche                                                                             |
+| `OW_OG`     | 749       | abstracts only, cut at 250 characters: no decision text on entscheidsuche, whose copy of the original is empty                 |
 | `OW_UPL`    | 2         | user uploads of mixed origin, without a reliable court                                                                         |
-| `OW_VB`     | 226       | abstracts only: no decision text on entscheidsuche                                                                             |
-| `OW_VG`     | 1,226     | abstracts only: no decision text on entscheidsuche                                                                             |
-| `SG_DEP`    | 840       | cantonal departments, administrative authority, not a court                                                                    |
+| `OW_VB`     | 226       | abstracts only, cut at 250 characters: no decision text on entscheidsuche, whose copy of the original is empty                 |
+| `OW_VG`     | 1,226     | abstracts only, cut at 250 characters: no decision text on entscheidsuche, whose copy of the original is empty                 |
 | `SH_UPL`    | 1         | user uploads of mixed origin, without a reliable court                                                                         |
-| `TA_DZK`    | 48        | private sports arbitration, not a state court                                                                                  |
-| `TA_SST`    | 70        | private sports arbitration, not a state court                                                                                  |
 | `TG_UPL`    | 2         | user uploads of mixed origin, without a reliable court                                                                         |
-| `VD_SR`     | 1         | cantonal government, administrative authority, not a court                                                                     |
+| `VD_SR`     | 1         | one record without decision text (a 150-character stub)                                                                       |
 | `VD_UPL`    | 1         | user uploads of mixed origin, without a reliable court                                                                         |
 | `VS_UPL`    | 1         | user uploads of mixed origin, without a reliable court                                                                         |
 | `ZG_UPL`    | 47        | user uploads of mixed origin, without a reliable court                                                                         |
 | `ZH_SOBE`   | 2         | two unidentified records without a case number                                                                                 |
 | `ZH_UPL`    | 4         | user uploads of mixed origin, without a reliable court                                                                         |
 
-- **Obwalden** has no registered court: its three collections (`OW_OG`, `OW_VB`,
-  `OW_VG`) only carry a 250-character abstract on entscheidsuche
-  (`content_length` 0, empty original HTML), which is not a decision text.
+Chambers left out of a registered body (`excluded_codes`):
+
+| Chamber       | Decisions | Reason                                                                                     |
+| ------------- | --------- | ------------------------------------------------------------------------------------------ |
+| `CH_VB_013`   | 134       | ECtHR judgments and decisions in the JAAC: the `echr` source (HUDOC) holds them            |
+| `CH_VB_021`   | 28        | decisions of the UN Committee against Torture: neither Swiss nor administrative practice   |
+| `CH_VB_027`   | 2         | two cantonal court decisions the JAAC reprinted                                            |
+| `CH_EDÖB_002` | 6         | the commissioner's appeals (« Weiterzüge »): court rulings, not the commissioner's practice |
+
+- **Obwalden** has no registered source: its three collections (`OW_OG`,
+  `OW_VB`, `OW_VG`) only carry an abstract cut at 250 characters on
+  entscheidsuche (`content_length` 0, empty copy of the original HTML; the
+  original site `rechtsprechung.ow.ch` did not resolve when checked in
+  December 2026). Indexing abstract-only documents would let research quote
+  and cite a decision nobody can read, so they stay out until a source with
+  the decision texts exists.
 
 Registration makes a source **searchable**. Building its section embeddings is a
 separate, per-source step (`federal.embed`) whose cost/quality should be weighed

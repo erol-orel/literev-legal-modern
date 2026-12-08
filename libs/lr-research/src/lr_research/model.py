@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass, field
 
-from lr_contracts.research import CaseLawHit, StatuteArticle
+from lr_contracts.research import (
+    COURT_LEVELS,
+    PRACTICE_LEVELS,
+    PRACTICE_SHARE,
+    CaseLawHit,
+    StatuteArticle,
+)
 
-LEVELS: tuple[str, ...] = ("federal", "cantonal", "international")
+# Every level of the case-law sources: the courts, then the practice of
+# administrative authorities and private tribunals (not case law).
+LEVELS: tuple[str, ...] = (*COURT_LEVELS, *PRACTICE_LEVELS)
 RELEVANCE_LEVELS: tuple[str, ...] = ("high", "medium", "low", "none")
 STANCES: tuple[str, ...] = ("favourable", "adverse", "mixed", "neutral")
 # The 26 cantons and the official languages of their courts, main first.
@@ -21,6 +31,28 @@ CANTON_LANGUAGES: dict[str, tuple[str, ...]] = {
         ("de",),
     ),
 }
+
+
+def is_practice(hit: CaseLawHit) -> bool:
+    """Whether ``hit`` was decided by a body that is not a court.
+
+    The Federal Council, an administrative authority or a private arbitral
+    or sports tribunal (:data:`~lr_contracts.research.PRACTICE_LEVELS`):
+    its decision is practice, not case law.
+    """
+    return hit.level in PRACTICE_LEVELS
+
+
+def practice_cap(max_decisions: int) -> int:
+    """How many practice decisions a reading set of ``max_decisions`` holds.
+
+    ``PRACTICE_SHARE`` of the budget (rounded down), at least one, so the
+    practice of the administration is read when it is relevant but never
+    takes most of the places of the court decisions.
+    """
+    if max_decisions <= 0:
+        return 0
+    return max(1, math.floor(PRACTICE_SHARE * max_decisions))
 
 
 @dataclass(frozen=True, slots=True)

@@ -59,7 +59,8 @@ class ResearchOptions:
         Number of decisions read in depth.
     per_level_min
         Keep at least this many federal, cantonal and international decisions
-        when the search found them.
+        when the search found them (no minimum for administrative practice
+        and arbitration, whose share is capped instead).
     max_workers
         Concurrent searches and LLM reads.
     parent_context

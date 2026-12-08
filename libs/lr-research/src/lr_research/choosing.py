@@ -9,7 +9,9 @@ the ones worth reading, best first. Replayed on the research gold set, this
 lifted the gold decisions read from 6 to 13 of 30 with the same 12 slots,
 while the quotas applied to the model's order kept only 9 to 10.
 
-A failed or unusable reply keeps the case-law stage's own selection.
+A failed or unusable reply keeps the case-law stage's own selection. The
+model's picks keep the case-law stage's cap on practice decisions
+(administrative authorities, private tribunals: ``model.practice_cap``).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from typing import Any
 from lr_contracts.research import LLMPort
 
 from .llm import SchemaError, call_json
-from .model import Candidate, Plan
+from .model import Candidate, Plan, is_practice, practice_cap
 from .prompts import choosing_messages
 
 logger = logging.getLogger(__name__)
@@ -108,12 +110,17 @@ def choose_decisions(
     list[Candidate]
         The model's picks, best first, completed from ``selected`` and then
         ``ranked`` when it picked fewer than ``max_decisions``; ``selected``
-        unchanged when there is nothing to choose or the model fails.
+        unchanged when there is nothing to choose or the model fails. At
+        most ``practice_cap(max_decisions)`` of them are practice decisions:
+        the picks beyond it are left out.
     """
     candidates = ranked[: max(0, pool)]
     if max_decisions <= 0 or len(candidates) <= max_decisions:
         return selected
-    system, user = choosing_messages(question, plan, candidates, max_decisions)
+    room = practice_cap(max_decisions)
+    system, user = choosing_messages(
+        question, plan, candidates, max_decisions, practice=room
+    )
     try:
         indices = call_json(
             llm,
@@ -131,10 +138,16 @@ def choose_decisions(
         return selected
     chosen: list[Candidate] = []
     keys: set[tuple[str, str]] = set()
+    practice = 0
     for candidate in [candidates[i] for i in indices] + selected + ranked:
         if len(chosen) >= max_decisions:
             break
-        if candidate.key not in keys:
-            chosen.append(candidate)
-            keys.add(candidate.key)
+        if candidate.key in keys:
+            continue
+        if is_practice(candidate.hit):
+            if practice >= room:
+                continue
+            practice += 1
+        chosen.append(candidate)
+        keys.add(candidate.key)
     return chosen

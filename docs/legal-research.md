@@ -4,8 +4,9 @@ A lawyer types a question in plain language, for example « éventuelle
 indemnisation d'une prostituée qui a fait 4,5 mois de détention préventive »,
 and gets back a research memo: the short answer, the legal issues, the statutes
 with their text, the relevant decisions of the Federal Supreme Court, the
-cantonal courts and the European Court of Human Rights, the amounts courts
-award, the arguments on both sides, the procedure and deadlines, and a
+cantonal courts and the European Court of Human Rights (and, marked as
+practice rather than case law, of federal and cantonal authorities and the
+sports tribunals), the amounts courts award, the arguments on both sides, the procedure and deadlines, and a
 preparation checklist for the hearing. Every statement in the memo points to a
 statute article or a decision that the lawyer can open in one click.
 
@@ -22,7 +23,7 @@ endpoint paths and JSON keys below are binding; change them here first.
 | Piece              | Location                                                             | Responsibility                                                     |
 | ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | Source registry    | `src/backend/literev/libs/sources.py`                                | One `SourceInfo` per case-law index: label, level, canton          |
-| Cantonal courts    | `literev/libs/entscheidsuche.py`, `import_entscheidsuche`            | All cantonal courts on entscheidsuche.ch, registered as sources    |
+| Courts, authorities | `literev/libs/entscheidsuche.py`, `import_entscheidsuche`           | Federal and cantonal courts, authorities and sports tribunals on entscheidsuche.ch, registered as sources |
 | ECHR               | `libs/lr-echr/`, `manage.py import_echr`                             | HUDOC judgments and decisions into the `echr` case-law index       |
 | Statutes           | `libs/lr-fedlex/`, `manage.py import_fedlex`, `api/statutes.py`      | Federal acts from Fedlex, one ES document per article and language |
 | Research engine    | `libs/lr-research/`                                                  | Framework-free pipeline: plan, retrieve, read, write, verify       |
@@ -51,7 +52,7 @@ Importers should also set these optional fields when the source provides them
 | Field                    | Example                                                                      | Meaning                               |
 | ------------------------ | ---------------------------------------------------------------------------- | ------------------------------------- |
 | `court`                  | `Tribunal fédéral`                                                           | Court name as shown to users          |
-| `canton`                 | `GE`, `CH`, empty for international courts                                   | Jurisdiction                          |
+| `canton`                 | `GE`, `CH`, empty for international courts and arbitral tribunals            | Jurisdiction                          |
 | `citation`               | `6B_1234/2020`, `ATF 147 IV 73`, `X c. Suisse, n° 12345/19, 12 janvier 2021` | How a lawyer cites the decision       |
 | `url`                    | `https://entscheidsuche.ch/docs/...html`                                     | Public link to the original           |
 | `title`                  | short subject line                                                           | Displayed under the citation          |
@@ -83,6 +84,60 @@ line, and a re-import fills the field.
 The ECHR source key is `echr` (level `international`, canton empty). It is the
 only ECHR source: entscheidsuche's ECHR collection (`CH_BGE_012`) is kept out of
 `atf`.
+
+### Practice: decisions of bodies that are not courts
+
+Besides the courts, entscheidsuche.ch publishes decisions of bodies that are
+not courts. They are sources of two **practice levels**, never of a court
+level (`lr_contracts.research.PRACTICE_LEVELS`):
+
+| Level            | Bodies                                                                                                                                                       | Canton                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- |
+| `administrative` | The Federal Council (appeals), the JAAC/VPB, the data protection commissioner, the competition commission; cantonal governments and departments (AG, AR, BE, LU, SG) | `CH`, or the canton        |
+| `arbitration`    | The Swiss Sport Tribunal and the disciplinary chamber of Swiss sport (private tribunals)                                                                     | empty                      |
+
+Their labels say what they are (« Confédération — Conseil fédéral, décisions
+sur recours (Bundesrat) », « Lucerne — Conseil d'État (Regierungsrat) »,
+« Arbitrage — Tribunal du sport suisse (Schweizer Sportgericht) »); the
+registry and import are described in
+[federal-court-integration.md](federal-court-integration.md). Their decisions
+are practice, not case law, and every piece treats them so:
+
+- **Search.** `CaseLawSearchPort.search` returns up to `size` court decisions
+  (`COURT_LEVELS`), then at most `PRACTICE_SHARE` (a quarter) of `size` more
+  (rounded up) from the practice levels, each level in its own sub-search:
+  practice never takes the place of a court decision.
+- **Ranking and selection.** A practice decision keeps `PRACTICE_FACTOR`
+  (0.7) of its fused score; at most `practice_cap(max_decisions)` (a quarter
+  of the reading set, at least 1) are read; the practice levels have no
+  `per_level_min`; an issue's guaranteed decision is a court decision whenever
+  one was found for it, practice answering an issue only when no court
+  decision did.
+- **Choosing.** The model sees practice candidates marked `ADMINISTRATIVE
+  PRACTICE (not a court)` or `ARBITRATION (private tribunal, not a state
+  court)`, is told the cap, and its picks beyond the cap are left out.
+- **Reading and writing.** The reader names the body that decided instead of
+  "the court"; the writer calls such a decision administrative practice
+  (pratique administrative, Verwaltungspraxis, prassi amministrativa) or an
+  arbitral award, never case law or a court, and gives it less weight than
+  the court decisions.
+- **Verifying.** In a sentence citing only practice and naming no court,
+  « jurisprudence », « Rechtsprechung », « giurisprudenza » and « case law »
+  become « pratique administrative », « Verwaltungspraxis », « prassi
+  amministrativa » and « administrative practice » (« pratique arbitrale »…
+  for an arbitral tribunal), with the warning `warn.practice_relabelled` in
+  `verification.warnings`. A sentence naming a court is left alone: it may
+  rightly speak of that court's case law.
+- **Memo.** A practice decision keeps its `level` in `case_law`; in
+  `search_trace.levels` a practice level appears only when the searches found
+  decisions of it.
+- **Word export and page.** The section is headed « Jurisprudence et
+  pratique » (« Rechtsprechung und Praxis », « Giurisprudenza e prassi »,
+  "Case law and practice") when it lists practice, which is grouped after the
+  court levels under « Pratique administrative (autorités qui ne sont pas des
+  tribunaux) » and « Arbitrage (tribunaux privés, pas des tribunaux
+  étatiques) »; the overview table and the running preview mark each practice
+  decision, and the decision viewer badges it « not a court » with a note.
 
 The text fields `title`, `descriptors`, `summary` and `document_text` use the
 `case_law_text` analyzer (`lr_search.case_law_index_body`: standard tokenizer,
@@ -140,7 +195,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian. |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28, the issues taking turns so each keeps its first references.                                                                                             |
-| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; the model chooses the decisions to read among the best 60 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts). |
+| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; the model chooses the decisions to read among the best 60 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
@@ -854,7 +909,7 @@ for decisions; the frontend turns them into links to the corresponding item.
       "source": "bundesgericht",
       "record_key": "...",
       "court": "Tribunal fédéral",
-      "level": "federal | cantonal | international",
+      "level": "federal | cantonal | international | administrative | arbitration",
       "canton": "CH",
       "citation": "6B_1234/2020",
       "decision_date": "2021-03-01",
@@ -986,9 +1041,11 @@ non vérifié) », « (durée non vérifiée) », and deadlines « (à vérifier
 the memo's language.
 
 In `case_law`, `decision_date` is an empty string when the decision is undated,
-and `canton` follows `CaseLawHit.canton`. In `search_trace`, `levels` counts the
-decisions per court level that the searches found, that were read in depth and
-that the memo retained; `sources_without_results` lists the searched sources
+and `canton` follows `CaseLawHit.canton`; `level` is a court level, or
+`administrative` / `arbitration` for practice (see "Practice" above). In
+`search_trace`, `levels` counts the decisions per level that the searches
+found, that were read in depth and that the memo retained (a practice level
+only when the searches found decisions of it); `sources_without_results` lists the searched sources
 that returned nothing, so the UI can show coverage gaps honestly. `queries`
 lists the searches run and `dropped` those the cap left out, each with its
 `kind` (`forum`, `rule`, `adverse` or `echr`) and the `issues` it serves; with
@@ -1099,8 +1156,9 @@ included (read-only, each opening logged); keep that group small.
   and against, procedure, court preparation (pleading outline, evidence, client
   questions, checklist), draft outline, legal bases and case law (an overview
   table of the decisions — citation, court, date, assessment, issues — then the
-  decisions grouped by level, with badges for the assessment — stance,
-  relevance, leading decision, former law), risks and gaps, then verification and the search trace
+  decisions grouped by level, practice last under its own headings, with
+  badges for the assessment — stance, relevance, leading decision, former
+  law), risks and gaps, then verification and the search trace
   collapsed. Each `[L…]`/`[S…]` marker links to its item and, on hover or
   keyboard focus, previews the holding and verified quote (or the article
   text) with a link to the passage; decisions open in the decision viewer at
@@ -1119,7 +1177,10 @@ included (read-only, each opening logged); keep that group small.
   open) with the citing passages, treatment badges whose explanation is
   visible text, appeal rulings marked, and the negative signals as things to
   check, and "Research from this decision" (the composer prefilled with its
-  reference and title).
+  reference and title). A decision of an administrative authority or an
+  arbitral tribunal is badged « not a court » and carries a note to cite it as
+  practice, not case law.
 - The source picker (search page and research composer) shows each source's
   number of decisions and latest decision date from
-  `GET /api/project/search/sources/`.
+  `GET /api/project/search/sources/`, and lists the bodies that are not courts
+  apart, after the courts: « Pratique administrative » and « Arbitrage ».

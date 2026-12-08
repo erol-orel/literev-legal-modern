@@ -1,11 +1,13 @@
-"""Tests for the cantonal court registry.
+"""Tests for the entscheidsuche court and authority registry.
 
 Every cantonal court published on entscheidsuche.ch is a searchable source
-named after its lower-cased ``hierarchy`` code, and every entscheidsuche
-court with documents is either registered or deliberately left out with a
-reason. ``hierarchy_counts.json`` holds the live per-court and per-chamber
-document counts and, for the courts split by ``meta``, the first words of
-``meta`` (December 2026).
+named after its lower-cased ``hierarchy`` code; the governments and
+administrative authorities and the sports tribunals are sources of the
+``administrative`` and ``arbitration`` levels, never of a court level; and
+every entscheidsuche code with documents is either registered or
+deliberately left out with a reason. ``hierarchy_counts.json`` holds the live
+per-court and per-chamber document counts and, for the courts split by
+``meta``, the first words of ``meta`` (December 2026).
 """
 
 from __future__ import annotations
@@ -19,7 +21,9 @@ from typing import Any
 import pytest
 
 from literev.libs.entscheidsuche import (
+    ADMINISTRATIVE_BODIES,
     ALL_COURTS,
+    ARBITRAL_TRIBUNALS,
     CANTONAL_COURTS,
     COURTS_BY_SOURCE,
     FEDERAL_COURTS,
@@ -208,17 +212,32 @@ def test_every_registered_court_has_documents() -> None:
 
 @pytest.mark.parametrize("code", sorted(META_WORDS))
 def test_meta_split_courts_cover_every_record_once(code: str) -> None:
-    excluded = {"AR_KG": {"verwaltung"}}.get(code, set())
     for word in META_WORDS[code]:
         record = {
             "hierarchy": [code[:2], code, f"{code}_999"],
             "meta": {"de": f"{word.upper()} x"},
         }
         owners = [c.source for c in ALL_COURTS if c.matches(record)]
-        if word in excluded:
-            assert owners == [], word
-        else:
-            assert len(owners) == 1, (word, owners)
+        assert len(owners) == 1, (word, owners)
+
+
+def test_appenzell_government_decisions_are_administrative() -> None:
+    government = {
+        "hierarchy": ["AR", "AR_KG", "AR_KG_005"],
+        "meta": {"de": "Verwaltung"},
+    }
+    court = {
+        "hierarchy": ["AR", "AR_KG", "AR_KG_005"],
+        "meta": {"de": "KG"},
+    }
+    assert [c.source for c in ALL_COURTS if c.matches(government)] == ["ar_vb"]
+    assert SOURCES_BY_KEY["ar_vb"].level == "administrative"
+    assert [c.source for c in ALL_COURTS if c.matches(court)] == ["ar_kg"]
+
+
+def test_aargau_judicial_administration_is_the_obergericht() -> None:
+    record = {"hierarchy": ["AG", "AG_JL", "AG_JL_001"], "meta": {"de": "x"}}
+    assert [c.source for c in ALL_COURTS if c.matches(record)] == ["ag_og"]
 
 
 def test_every_canton_but_obwalden_has_a_court() -> None:
@@ -230,6 +249,76 @@ def test_every_canton_but_obwalden_has_a_court() -> None:
     assert all(
         UNREGISTERED_CODES[code] for code in ("OW_OG", "OW_VB", "OW_VG")
     )
+
+
+# -- bodies that are not courts ----------------------------------------------
+
+
+def test_administrative_bodies_are_administrative_sources() -> None:
+    for body in ADMINISTRATIVE_BODIES:
+        info = SOURCES_BY_KEY[body.source]
+        assert info.level == "administrative", body.source
+        assert not info.section_rag
+        assert body.source in SEARCH_SOURCE_VALUES
+        if info.canton == "CH":
+            assert info.label.startswith("Confédération — "), info.label
+            assert body.codes[0].startswith("CH_")
+        else:
+            assert info.canton == body.source[:2].upper()
+            assert info.label.startswith(f"{CANTONS_FR[info.canton]} — ")
+        assert body.court_name and " — " not in body.court_name
+
+
+def test_sports_tribunals_are_arbitration_sources() -> None:
+    assert [t.source for t in ARBITRAL_TRIBUNALS] == ["ta_sst", "ta_dzk"]
+    for tribunal in ARBITRAL_TRIBUNALS:
+        info = SOURCES_BY_KEY[tribunal.source]
+        assert info.level == "arbitration"
+        assert info.canton == ""
+        assert info.label.startswith("Arbitrage — ")
+        assert info.languages == ("fr", "de", "it")
+
+
+def test_no_court_level_holds_a_body_that_is_not_a_court() -> None:
+    practice = {body.source for body in ADMINISTRATIVE_BODIES}
+    practice |= {tribunal.source for tribunal in ARBITRAL_TRIBUNALS}
+    for source in SOURCES:
+        is_practice = source.level in {"administrative", "arbitration"}
+        assert is_practice is (source.key in practice), source.key
+
+
+def test_federal_authorities_decide_in_three_languages() -> None:
+    assert SOURCES_BY_KEY["ch_br"].languages == ("fr", "de", "it")
+    assert SOURCES_BY_KEY["lu_rr"].languages == ("de",)
+    assert SOURCES_BY_KEY["be_vb"].languages == ("fr", "de")
+
+
+def test_left_out_chambers_have_documents_and_stay_out() -> None:
+    # The ECtHR judgments are the echr source; the UN Committee against
+    # Torture and the cantonal courts are not Swiss administrative practice;
+    # the data protection commissioner's "Weiterzüge" are court rulings.
+    assert COURTS_BY_SOURCE["ch_vb"].excluded_codes == (
+        "CH_VB_013",
+        "CH_VB_021",
+        "CH_VB_027",
+    )
+    assert COURTS_BY_SOURCE["ch_edoeb"].excluded_codes == ("CH_EDÖB_002",)
+    for code in ("CH_VB_013", "CH_VB_021", "CH_VB_027", "CH_EDÖB_002"):
+        assert COUNTS[code] > 0
+        record = {"hierarchy": ["CH", code.rsplit("_", 1)[0], code]}
+        assert [c for c in ALL_COURTS if c.matches(record)] == []
+
+
+def test_every_jaac_chamber_names_its_authority() -> None:
+    named = dict(COURTS_BY_SOURCE["ch_vb"].authorities)
+    excluded = set(COURTS_BY_SOURCE["ch_vb"].excluded_codes)
+    chambers = {
+        code
+        for code in COUNTS
+        if code.startswith("CH_VB_") and not code.endswith("_999")
+    }
+    assert chambers - excluded <= set(named)
+    assert named["CH_VB_008"] == "Conseil fédéral"
 
 
 # -- es_filter() and matches() select the same records -----------------------
@@ -279,6 +368,7 @@ def _evaluate(clause: dict[str, Any], record: dict[str, Any]) -> bool:
 def _records() -> list[dict[str, Any]]:
     records = []
     codes = {code for court in ALL_COURTS for code in court.codes}
+    codes |= {code for court in ALL_COURTS for code in court.excluded_codes}
     codes |= {"GE_CJ", "CH_BGE"} | set(UNREGISTERED_CODES)
     for code in sorted(codes):
         court_code = code if code.count("_") == 1 else code.rsplit("_", 1)[0]
@@ -339,8 +429,13 @@ def test_valais_court_filters_select_the_same_records() -> None:
             assert _evaluate(court.es_filter(), record) is expected
 
 
-def test_all_courts_is_federal_plus_cantonal() -> None:
-    assert ALL_COURTS == (*FEDERAL_COURTS, *CANTONAL_COURTS)
+def test_all_courts_lists_courts_then_other_bodies() -> None:
+    assert ALL_COURTS == (
+        *FEDERAL_COURTS,
+        *CANTONAL_COURTS,
+        *ADMINISTRATIVE_BODIES,
+        *ARBITRAL_TRIBUNALS,
+    )
     sources = [court.source for court in ALL_COURTS]
     assert len(sources) == len(set(sources))
     assert set(COURTS_BY_SOURCE) == set(sources)

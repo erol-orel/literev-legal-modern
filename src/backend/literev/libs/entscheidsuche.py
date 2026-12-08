@@ -30,10 +30,14 @@ Confirmed live schema (November 2026) of a decision ``_source``::
 
 ``hierarchy`` is ``[canton, court, chamber]``; a court is identified by
 ``hierarchy[1]`` (e.g. ``CH_BGer``, ``ZH_OG``). The registered courts are
-:data:`FEDERAL_COURTS` and :data:`CANTONAL_COURTS`; each imports into the
-Elasticsearch index named after its source key (``literev.libs.sources``).
-Bodies published on entscheidsuche.ch but deliberately not registered are
-listed with the reason in :data:`UNREGISTERED_CODES`.
+:data:`FEDERAL_COURTS` and :data:`CANTONAL_COURTS`; the registered bodies that
+are not courts are :data:`ADMINISTRATIVE_BODIES` (governments and
+administrative authorities, level ``administrative``) and
+:data:`ARBITRAL_TRIBUNALS` (the Swiss sports tribunals, level
+``arbitration``). Each imports into the Elasticsearch index named after its
+source key (``literev.libs.sources``). Bodies published on entscheidsuche.ch
+but deliberately not registered are listed with the reason in
+:data:`UNREGISTERED_CODES`.
 
 Data quirks handled here, all verified against the live data:
 
@@ -54,7 +58,13 @@ Data quirks handled here, all verified against the live data:
   district courts, tax appeal commission and labour court all under
   ``VS_BZG``) and Appenzell Ausserrhoden (court and government decisions of
   the ARGVP collection under ``AR_KG``) are split by the first word of
-  ``meta`` (``KGVS``, ``TDSIO``, ``KRK``, ``OG``...).
+  ``meta`` (``KGVS``, ``TDSIO``, ``KRK``, ``OG``, ``Verwaltung``...).
+* Some bodies record no case number in ``reference``: the Federal Council a
+  web page path, the competition commission, the data protection
+  commissioner and two Aargau collections a subject line, the JAAC/VPB an
+  archive number. Their number is read from the text when it states one
+  (``Untersuchung 22-0429``, ``2016.8 (S. 62-70)``, ``(EBVU 21.108)``), and
+  the others are cited by authority and date (see :func:`citation`).
 * Text cleaning (site navigation, PDF settings, neighbouring collection
   entries) lives in :mod:`literev.libs.entscheidsuche_text`.
 
@@ -120,7 +130,14 @@ SOURCE_FIELDS: tuple[str, ...] = (
     "scrapedate",
 )
 
-CitationStyle = Literal["case_number", "federal_court", "leading_decision"]
+CitationStyle = Literal[
+    "case_number",
+    "federal_court",
+    "leading_decision",
+    "jaac",
+    "competition",
+    "dated",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,12 +209,25 @@ class EntscheidsucheCourt:
     citation_style
         How :func:`citation` writes the reference: as recorded
         (``case_number``), as a Federal Supreme Court case number
-        (``federal_court``) or as an ATF/BGE/DTF reference
-        (``leading_decision``).
+        (``federal_court``), as an ATF/BGE/DTF reference
+        (``leading_decision``), as a JAAC/VPB/GAAC number (``jaac``), as a
+        competition commission file number (``competition``), or, for a body
+        that records no case number, by authority and date (``dated``).
     collection
         Whether the court's records are entries of a printed collection
         whose texts are page slices (see
         :func:`~literev.libs.entscheidsuche_text.trim_collection_entry`).
+    authorities
+        ``(chamber code, name)`` pairs naming the authority that decided,
+        for a collection of several authorities (the JAAC/VPB); other
+        records take :attr:`court_name`.
+    number_pattern
+        For the ``jaac``, ``competition`` and ``dated`` styles: a regular
+        expression whose first group is the case number, searched in the
+        head of the text.
+    citation_name
+        Short name of the authority in a ``dated`` citation (``PFPDT``);
+        empty means :attr:`court_name`.
     """
 
     source: str
@@ -206,6 +236,9 @@ class EntscheidsucheCourt:
     excluded_codes: tuple[str, ...] = ()
     citation_style: CitationStyle = "case_number"
     collection: bool = False
+    authorities: tuple[tuple[str, str], ...] = ()
+    number_pattern: str = ""
+    citation_name: str = ""
 
     @property
     def codes(self) -> tuple[str, ...]:
@@ -219,6 +252,14 @@ class EntscheidsucheCourt:
             return self.name
         label = SOURCES_BY_KEY[self.source].label
         return label.split(" — ", 1)[-1]
+
+    def name_for(self, source: dict[str, Any]) -> str:
+        """Name of the authority that took the record ``source``."""
+        codes = _hierarchy(source)
+        for code, name in self.authorities:
+            if code in codes:
+                return name
+        return self.court_name
 
     def matches(self, source: dict[str, Any]) -> bool:
         """Return whether the record ``source`` belongs to this court."""
@@ -307,10 +348,14 @@ FEDERAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
 # November 2026), one source per ``hierarchy[1]`` code; see
 # docs/federal-court-integration.md for the rule and the exceptions.
 CANTONAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
+    # AG_JL (Justizleitung) holds one AGVE entry of the Obergericht's
+    # administrative commission.
+    EntscheidsucheCourt(
+        "ag_og", (CourtSelector("AG_OG"), CourtSelector("AG_JL"))
+    ),
     *(
         _court(code)
         for code in (
-            "AG_OG",
             "AG_SVWG",
             "AG_JG",
             "AG_AK",
@@ -396,7 +441,7 @@ CANTONAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
     ),
     # The ARGVP collection (AR_KG_005) mixes decisions of the Obergericht
     # (meta "OG"), of the Kantonsgericht ("KG") and of the government
-    # ("Verwaltung", not registered).
+    # ("Verwaltung", the administrative source ar_vb).
     EntscheidsucheCourt(
         "ar_og",
         (CourtSelector("AR_OG"), CourtSelector("AR_KG", meta=("OG",))),
@@ -427,50 +472,210 @@ CANTONAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
     ),
 )
 
+# The authorities of the JAAC/VPB collection (CH_VB), by chamber code.
+_JAAC_AUTHORITIES: tuple[tuple[str, str], ...] = (
+    ("CH_VB_001", "Secrétariat d'État à l'éducation et à la recherche"),
+    ("CH_VB_002", "Département fédéral de justice et police"),
+    ("CH_VB_003", "Office fédéral de la justice"),
+    ("CH_VB_004", "Chancellerie fédérale, section du droit"),
+    ("CH_VB_005", "Département fédéral des finances"),
+    ("CH_VB_006", "DFAE, Direction du droit international public"),
+    ("CH_VB_007", "Commission de recours interne des EPF"),
+    ("CH_VB_008", "Conseil fédéral"),
+    ("CH_VB_009", "Commission de recours du DDPS"),
+    (
+        "CH_VB_010",
+        "Autorité indépendante d'examen des plaintes en matière de "
+        "radio-télévision",
+    ),
+    (
+        "CH_VB_011",
+        "Commission de recours en matière d'infrastructures et "
+        "d'environnement",
+    ),
+    (
+        "CH_VB_012",
+        "Commission fédérale de recours en matière de personnel fédéral",
+    ),
+    (
+        "CH_VB_014",
+        "Commission fédérale de la protection des données et de la "
+        "transparence",
+    ),
+    (
+        "CH_VB_015",
+        "Commission fédérale de recours en matière de contributions",
+    ),
+    ("CH_VB_016", "Commission fédérale de recours en matière de douanes"),
+    (
+        "CH_VB_017",
+        "Commission fédérale de recours en matière de marchés publics",
+    ),
+    (
+        "CH_VB_018",
+        "Commission fédérale de recours en matière de produits thérapeutiques",
+    ),
+    ("CH_VB_019", "Commission suisse de recours en matière d'asile"),
+    (
+        "CH_VB_020",
+        "Commission fédérale de recours en matière de responsabilité de "
+        "l'État",
+    ),
+    ("CH_VB_022", "Commission de recours du Tribunal fédéral"),
+    ("CH_VB_023", "Commission de recours en matière de protection civile"),
+    ("CH_VB_024", "Commission fédérale de recours en matière d'alcool"),
+    (
+        "CH_VB_025",
+        "Commission fédérale de recours en matière d'encouragement de la "
+        "recherche",
+    ),
+    (
+        "CH_VB_026",
+        "Commission fédérale de recours pour la formation des professions "
+        "médicales",
+    ),
+    (
+        "CH_VB_028",
+        "Commission de recours du Département fédéral de l'économie",
+    ),
+    (
+        "CH_VB_029",
+        "Commission fédérale de recours en matière d'assurance-accidents",
+    ),
+    ("CH_VB_030", "Service de recours du DETEC"),
+    ("CH_VB_031", "Commission suisse de recours en matière d'asile"),
+    ("CH_VB_032", "Commission fédérale de la communication"),
+    (
+        "CH_VB_033",
+        "Autorité de contrôle en matière de lutte contre le blanchiment "
+        "d'argent",
+    ),
+    ("CH_VB_034", "Ministère public de la Confédération"),
+    ("CH_VB_035", "Conseil national"),
+)
+
+# Governments and administrative authorities that publish decisions on
+# appeal or their practice (level ``administrative``): not courts, so their
+# decisions are practice, never case law. One source per ``hierarchy[1]``
+# code, keyed like the courts, except the federal ones and Appenzell
+# Ausserrhoden's government (``ar_vb``, split from the ARGVP collection).
+ADMINISTRATIVE_BODIES: tuple[EntscheidsucheCourt, ...] = (
+    EntscheidsucheCourt(
+        "ch_br",
+        (CourtSelector("CH_BR"),),
+        name="Conseil fédéral",
+        citation_style="dated",
+    ),
+    # The JAAC/VPB, 1987-2017: opinions and decisions of the federal
+    # administration and of the former federal appeal commissions. Left
+    # out: the ECtHR judgments (CH_VB_013, in the echr source), the views of
+    # the UN Committee against Torture (CH_VB_021) and two cantonal court
+    # decisions (CH_VB_027), none of them Swiss administrative practice.
+    EntscheidsucheCourt(
+        "ch_vb",
+        (CourtSelector("CH_VB"),),
+        name="Autorités administratives de la Confédération",
+        excluded_codes=("CH_VB_013", "CH_VB_021", "CH_VB_027"),
+        citation_style="jaac",
+        authorities=_JAAC_AUTHORITIES,
+        # The issue's entry number: "2016.8 (S. 62-70)", "2008.23 (p. 296".
+        number_pattern=r"^[ \t]*((?:19|20)\d{2}\.\d{1,3})[ \t]*\((?:S|p)\.",
+    ),
+    # Recommendations and final reports; the court rulings on them
+    # (CH_EDÖB_002, "Weiterzüge") are the courts' own decisions.
+    EntscheidsucheCourt(
+        "ch_edoeb",
+        (CourtSelector("CH_EDÖB"),),
+        name="Préposé fédéral à la protection des données et à la "
+        "transparence",
+        excluded_codes=("CH_EDÖB_002",),
+        citation_style="dated",
+        citation_name="PFPDT",
+    ),
+    EntscheidsucheCourt(
+        "ch_wbk",
+        (CourtSelector("CH_WBK"),),
+        name="Commission de la concurrence",
+        citation_style="competition",
+        citation_name="COMCO",
+        # The file number: "Untersuchung 22-0429", "54-0706: Vereinbarung".
+        number_pattern=r"(?<![\d/.-])(\d{2}-\d{4})(?![\d/])",
+    ),
+    _court("AG_RR"),
+    _court("AG_VB"),
+    _court("AG_BV"),
+    # Extracts of decisions on building law (mostly of the building
+    # department, some of the government), titled by subject; the heading
+    # closes with the decision's number: "Aus dem Entscheid des Departements
+    # Bau, Verkehr und Umwelt vom 20. August 2021 (EBVU 21.108)".
+    EntscheidsucheCourt(
+        "ag_bg",
+        (CourtSelector("AG_BG"),),
+        citation_style="dated",
+        citation_name="Argovie, droit de la construction",
+        number_pattern=(
+            r"Aus\s+de[mr]\s+(?:Entscheid|Urteil|Beschluss|Verfügung)"
+            r"[^()]{0,200}\(([A-Z]{2,}[\s\d./-]*\d)\)"
+        ),
+    ),
+    # Department rulings and administrative court judgments on land register
+    # fees, titled by subject.
+    EntscheidsucheCourt(
+        "ag_gb",
+        (CourtSelector("AG_GB"),),
+        citation_style="dated",
+        citation_name="Argovie, registre foncier et notariat",
+    ),
+    EntscheidsucheCourt(
+        "ar_vb", (CourtSelector("AR_KG", meta=("Verwaltung",)),)
+    ),
+    _court("BE_VB"),
+    _court("LU_RR"),
+    _court("LU_BKD"),
+    _court("LU_GSD"),
+    _court("LU_JSD"),
+    _court("LU_AVW"),
+    _court("SG_DEP"),
+)
+
+# Swiss Olympic's sports tribunals (level ``arbitration``): private bodies
+# whose awards are appealed to the Court of Arbitration for Sport, not state
+# courts. The Swiss Sport Tribunal replaced the Disciplinary Chamber in 2024.
+ARBITRAL_TRIBUNALS: tuple[EntscheidsucheCourt, ...] = (
+    _court("TA_SST"),
+    _court("TA_DZK"),
+)
+
 ALL_COURTS: tuple[EntscheidsucheCourt, ...] = (
     *FEDERAL_COURTS,
     *CANTONAL_COURTS,
+    *ADMINISTRATIVE_BODIES,
+    *ARBITRAL_TRIBUNALS,
 )
 COURTS_BY_SOURCE: dict[str, EntscheidsucheCourt] = {
     court.source: court for court in ALL_COURTS
 }
 
 _UPLOAD = "user uploads of mixed origin, without a reliable court"
-_ADMINISTRATION = "administrative authority, not a court"
+_ABSTRACTS = (
+    "abstracts only, cut at 250 characters: no decision text on "
+    "entscheidsuche, whose copy of the original is empty"
+)
 
 # entscheidsuche ``hierarchy[1]`` codes with documents that are deliberately
-# not registered, with the reason. Together with the registered courts this
-# covers every code of the live hierarchy aggregation.
+# not registered, with the reason. Together with the registered courts and
+# bodies this covers every code of the live hierarchy aggregation.
 UNREGISTERED_CODES: dict[str, str] = {
     "GE_CJ": (
         "chambers in or possibly in the chambre_* Geneva sources (internal "
         "corpus); GE_CJ_014 and GE_CJ_015 are registered separately"
     ),
     "AI_XX": "annual reports: each record is a whole volume of decisions",
-    "OW_OG": "abstracts only: no decision text on entscheidsuche",
-    "OW_VB": "abstracts only: no decision text on entscheidsuche",
-    "OW_VG": "abstracts only: no decision text on entscheidsuche",
+    "OW_OG": _ABSTRACTS,
+    "OW_VB": _ABSTRACTS,
+    "OW_VG": _ABSTRACTS,
     "ZH_SOBE": "two unidentified records without a case number",
-    "TA_DZK": "private sports arbitration, not a state court",
-    "TA_SST": "private sports arbitration, not a state court",
-    "CH_BR": "Federal Council, " + _ADMINISTRATION,
-    "CH_EDÖB": "data protection commissioner, " + _ADMINISTRATION,
-    "CH_VB": "federal administration, " + _ADMINISTRATION,
-    "CH_WBK": "competition commission, " + _ADMINISTRATION,
-    "AG_BG": "building department collection, " + _ADMINISTRATION,
-    "AG_BV": _ADMINISTRATION,
-    "AG_GB": "land register supervision, " + _ADMINISTRATION,
-    "AG_JL": "judicial administration, not a court",
-    "AG_RR": "cantonal government, " + _ADMINISTRATION,
-    "AG_VB": _ADMINISTRATION,
-    "BE_VB": _ADMINISTRATION,
-    "LU_AVW": _ADMINISTRATION,
-    "LU_BKD": "cantonal department, " + _ADMINISTRATION,
-    "LU_GSD": "cantonal department, " + _ADMINISTRATION,
-    "LU_JSD": "cantonal department, " + _ADMINISTRATION,
-    "LU_RR": "cantonal government, " + _ADMINISTRATION,
-    "SG_DEP": "cantonal departments, " + _ADMINISTRATION,
-    "VD_SR": "cantonal government, " + _ADMINISTRATION,
+    "VD_SR": "one record without decision text (a 150-character stub)",
     **{
         f"{canton}_UPL": _UPLOAD
         for canton in (
@@ -503,6 +708,26 @@ _BGER_BEFORE_2007_RE = re.compile(r"(\d{1,2}[A-Z])[-.](\d+)/(\d{4})")
 _EVG_RE = re.compile(r"([A-Z]{1,2})[ _](\d+)/(\d{4})")
 # ARGVP entries are numbered within the collection: "ARGVP 1988 3009".
 _ARGVP_RE = re.compile(r"^ARGVP (?:18|19|20)\d{2} (\d{3,5})$")
+# JAAC/VPB/GAAC numbers: "JAAC 64.92" (volume.entry), "VPB 2016.8".
+_JAAC_RE = re.compile(r"(?:JAAC|VPB|GAAC)\s+(\d{2,4}\.\d{1,3})")
+_JAAC_PREFIX = {"fr": "JAAC", "de": "VPB", "it": "GAAC"}
+_COMPETITION_PREFIX = {"fr": "COMCO", "de": "WEKO", "it": "COMCO"}
+# Characters of the text searched for a case number (number_pattern).
+_NUMBER_HEAD_CHARS = 2500
+_FRENCH_MONTHS: tuple[str, ...] = (
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+)
 _TAG_RE = re.compile(r"<[^>]+>")
 _ABSTRACT_HEADER_RE = re.compile(r"^\s*(?:Regeste|Regesto|Résumé)\b\s*:?")
 _TRANSLATION_NOTE_RE = re.compile(
@@ -894,7 +1119,11 @@ def _subject_from_text(text: str) -> str:
 
 
 def _title(
-    summary: list[str], text: str, provisions: list[str], entry: str = ""
+    summary: list[str],
+    text: str,
+    provisions: list[str],
+    entry: str = "",
+    subjects: list[str] | None = None,
 ) -> str:
     topical = [s for s in summary if not _HEADING_SEGMENT_RE.match(s)]
     if topical:
@@ -902,6 +1131,9 @@ def _title(
     if entry and text.startswith(entry):
         # A numbered collection entry opens with its title sentence.
         return _shorten(" ".join(text[len(entry) :].split()))
+    if subjects:
+        # The subject line a body records instead of a case number.
+        return _shorten(subjects[0])
     subject = _subject_from_text(text)
     if subject:
         return _shorten(subject)
@@ -976,25 +1208,54 @@ def _leading_decision_parts(reference: str) -> tuple[int, str, int] | None:
     return int(match[1]), part, int(match[3])
 
 
+def _french_date(day: str) -> str:
+    """``2025-10-08`` as ``8 octobre 2025`` (``1er`` for the first)."""
+    date = datetime.date.fromisoformat(day)
+    first = "1er" if date.day == 1 else str(date.day)
+    return f"{first} {_FRENCH_MONTHS[date.month - 1]} {date.year}"
+
+
 def citation(
-    references: list[str], lang: str, style: CitationStyle = "case_number"
+    references: list[str],
+    lang: str,
+    style: CitationStyle = "case_number",
+    *,
+    authority: str = "",
+    day: str | None = None,
 ) -> str:
     """Return how a lawyer cites the decision.
 
     Parameters
     ----------
     references
-        The record's ``reference`` values (case numbers), first is primary.
+        The record's case numbers (see :func:`split_references`), first is
+        primary.
     lang
-        Decision language; picks ATF (fr), BGE (de) or DTF (it).
+        Decision language; picks ATF (fr), BGE (de) or DTF (it), and JAAC,
+        VPB or GAAC, COMCO or WEKO likewise.
     style
         Citation style of the court (see :class:`EntscheidsucheCourt`).
+    authority
+        Short name of the authority, for a decision cited by date.
+    day
+        ISO decision date, for a decision cited by date.
 
     Returns
     -------
     str
-        ``6B_1374/2021``, ``ATF 143 IV 339``, ``UH110338``... or ``''``.
+        ``6B_1374/2021``, ``ATF 143 IV 339``, ``UH110338``, ``JAAC 64.92``,
+        ``WEKO 22-0429``, ``Conseil fédéral, 8 octobre 2025``... or ``''``.
     """
+    if style == "jaac":
+        for reference in references:
+            if match := _JAAC_RE.fullmatch(reference):
+                return f"{_JAAC_PREFIX.get(lang, 'JAAC')} {match[1]}"
+    if style == "competition" and references:
+        return f"{_COMPETITION_PREFIX.get(lang, 'COMCO')} {references[0]}"
+    if style in ("competition", "dated") and not references:
+        if day:
+            return f"{authority}, {_french_date(day)}"
+        return authority
     if not references:
         return ""
     if style == "leading_decision":
@@ -1172,6 +1433,45 @@ def _entry_number(references: list[str]) -> str:
     return ""
 
 
+def split_references(
+    references: list[str], text: str, court: EntscheidsucheCourt | None
+) -> tuple[list[str], list[str]]:
+    """Split a record's ``reference`` values into case numbers and subjects.
+
+    Courts record their case numbers. The bodies cited by JAAC number, file
+    number or date (see :class:`EntscheidsucheCourt`) record a subject line
+    (``Flügel und Klaviere``), a web page path (the Federal Council) or an
+    archive number (the JAAC/VPB's ``150000341``) instead: the subjects are
+    kept as such, paths and archive numbers dropped, and the case number is
+    read from the head of ``text`` with the court's ``number_pattern``.
+
+    Returns
+    -------
+    tuple[list[str], list[str]]
+        The case numbers (``JAAC 64.92``, ``22-0429``, ``EBVU 21.108``),
+        then the subject lines.
+    """
+    style = court.citation_style if court else "case_number"
+    if court is None or style not in ("jaac", "competition", "dated"):
+        return references, []
+    numbers: list[str] = []
+    subjects: list[str] = []
+    for reference in references:
+        if style == "jaac":
+            if match := _JAAC_RE.fullmatch(reference):
+                numbers.append(f"JAAC {match[1]}")
+        elif not reference.startswith("/"):
+            subjects.append(reference)
+    if not numbers and court.number_pattern:
+        found = re.search(
+            court.number_pattern, text[:_NUMBER_HEAD_CHARS], re.MULTILINE
+        )
+        if found:
+            number = " ".join(found[1].split())
+            numbers.append(f"JAAC {number}" if style == "jaac" else number)
+    return numbers, subjects
+
+
 def _clean_text(
     text: str, references: list[str], court: EntscheidsucheCourt | None
 ) -> str:
@@ -1315,6 +1615,7 @@ def map_hit(
         _localized_abstract(source, lang), (original, text), lang
     )
     date = decision_date(source, text, case_numbers, style)
+    case_numbers, subjects = split_references(case_numbers, text, court)
     return {
         "record_key": signature,
         "document_text": text,
@@ -1326,17 +1627,29 @@ def map_hit(
         "decision_year": date.year,
         "decision_type": case_numbers[0] if case_numbers else "",
         "procedure_type": _procedure_type(source, lang, court),
-        "descriptors": _localized(source.get("title"), lang),
+        "descriptors": "; ".join(subjects)
+        or _localized(source.get("title"), lang),
         "standards": _standards(provisions, text),
         "result": "",
         "summary": " | ".join(summary),
         "language": lang,
-        "court": court.court_name if court else "",
-        "canton": _canton(source),
-        "citation": citation(case_numbers, lang, style),
+        "court": court.name_for(source) if court else "",
+        # The registry's canton: the sports tribunals have none ("TA").
+        "canton": (
+            SOURCES_BY_KEY[court.source].canton if court else _canton(source)
+        ),
+        "citation": citation(
+            case_numbers,
+            lang,
+            style,
+            authority=(court.citation_name or court.court_name)
+            if court
+            else "",
+            day=date.day,
+        ),
         "url": _first_str(_attachment(source).get("content_url")),
         "title": _title(
-            summary, text, provisions, _entry_number(case_numbers)
+            summary, text, provisions, _entry_number(case_numbers), subjects
         ),
         "truncated": truncated,
         "scraped_at": _scraped_at(source),

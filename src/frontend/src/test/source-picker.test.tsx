@@ -5,6 +5,7 @@ import { useState, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SourcePicker } from "@/components/search/source-picker";
+import type { Source } from "@/lib/context";
 import {
   describeSources,
   groupSources,
@@ -49,6 +50,34 @@ function summary(): string {
   return screen.getByText(/sources selected/).textContent ?? "";
 }
 
+/** Bodies that are not courts, as Django sends them after the courts. */
+const PRACTICE: Source[] = [
+  {
+    value: "ch_br",
+    label: "Confédération — Conseil fédéral, décisions sur recours (Bundesrat)",
+    level: "administrative",
+    canton: "CH",
+    languages: ["fr", "de", "it"],
+    available: true,
+  },
+  {
+    value: "lu_rr",
+    label: "Lucerne — Conseil d'État (Regierungsrat)",
+    level: "administrative",
+    canton: "LU",
+    languages: ["de"],
+    available: true,
+  },
+  {
+    value: "ta_sst",
+    label: "Arbitrage — Tribunal du sport suisse (Schweizer Sportgericht)",
+    level: "arbitration",
+    canton: "",
+    languages: ["fr", "de", "it"],
+    available: true,
+  },
+];
+
 describe("source helpers", () => {
   it("groups by level and sorts cantons by French name", () => {
     const groups = groupSources(SOURCES);
@@ -68,6 +97,20 @@ describe("source helpers", () => {
       "ge_tp",
     ]);
     expect(groups.international.map((s) => s.value)).toEqual(["echr"]);
+  });
+
+  it("keeps the bodies that are not courts out of the court groups", () => {
+    const groups = groupSources([...SOURCES, ...PRACTICE]);
+    expect(groups.administrative.map((s) => s.value)).toEqual([
+      "ch_br",
+      "lu_rr",
+    ]);
+    expect(groups.arbitration.map((s) => s.value)).toEqual(["ta_sst"]);
+    expect(groups.federal.map((s) => s.value)).toEqual([
+      "bundesgericht",
+      "atf",
+    ]);
+    expect(groups.cantons.map((g) => g.canton)).toEqual(["GE", "VD", "ZH"]);
   });
 
   it("matches labels, keys and canton names without accents", () => {
@@ -152,6 +195,45 @@ describe("SourcePicker", () => {
     expect(list).not.toBeVisible();
   });
 
+  it("lists administrative practice and arbitration apart, as not courts", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderPicker(
+      <SourcePicker
+        sources={[...SOURCES, ...PRACTICE]}
+        value={["atf"]}
+        onChange={onChange}
+      />,
+    );
+    const practice = screen.getByRole("region", {
+      name: "Administrative practice",
+    });
+    expect(
+      within(practice).getByText("Administrative practice"),
+    ).toBeInTheDocument();
+    expect(within(practice).getByText(/not courts/)).toBeInTheDocument();
+    expect(within(practice).getByText(/Conseil fédéral/)).toBeInTheDocument();
+    expect(within(practice).getByText(/Lucerne/)).toBeInTheDocument();
+    const arbitration = screen.getByRole("region", {
+      name: "Arbitral tribunals",
+    });
+    expect(within(arbitration).getByText("Arbitration")).toBeInTheDocument();
+    expect(
+      within(arbitration).getByText(/Tribunal du sport/),
+    ).toBeInTheDocument();
+    // The Lucerne government is not one of the cantonal courts.
+    const cantonal = screen.getByRole("region", { name: "Cantonal courts" });
+    expect(
+      within(cantonal).queryByRole("button", { name: /Lucerne/ }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "Select all administrative authorities",
+      }),
+    );
+    expect(onChange).toHaveBeenLastCalledWith(["atf", "ch_br", "lu_rr"]);
+  });
+
   it("does not offer sources missing from this deployment", async () => {
     const user = userEvent.setup();
     const sources = SOURCES.map((source) =>
@@ -166,7 +248,7 @@ describe("SourcePicker", () => {
     expect(summary()).toBe("0 of 7 sources selected");
     expect(
       screen.getByText(
-        "2 registered courts are not imported in this deployment and not shown.",
+        "2 registered sources are not imported in this deployment and not shown.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Verwaltungsgericht/)).not.toBeInTheDocument();
@@ -238,7 +320,7 @@ describe("SourcePicker", () => {
 
     await user.clear(screen.getByLabelText("Filter sources"));
     await user.type(screen.getByLabelText("Filter sources"), "xyz");
-    expect(screen.getByText("No court matches “xyz”.")).toBeInTheDocument();
+    expect(screen.getByText("No source matches “xyz”.")).toBeInTheDocument();
   });
 
   it("selects everything, removes a chip and clears", async () => {

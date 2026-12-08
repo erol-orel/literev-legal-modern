@@ -46,7 +46,21 @@ export const RESEARCH_STAGES = [
 export type ResearchPipelineStage = (typeof RESEARCH_STAGES)[number];
 export type ResearchStage = ResearchPipelineStage | "done";
 
-export type CourtLevel = "federal" | "cantonal" | "international";
+/**
+ * Level of the body that decided (`lr_contracts.research.CourtLevel`): the
+ * court levels, then the practice levels of bodies that are not courts
+ * (governments and administrative authorities, private arbitral tribunals).
+ */
+export type CourtLevel =
+  | "federal"
+  | "cantonal"
+  | "international"
+  | "administrative"
+  | "arbitration";
+export type PracticeLevel = Extract<
+  CourtLevel,
+  "administrative" | "arbitration"
+>;
 export type IssueConfidence = "high" | "medium" | "low";
 export type AmountUnit = "per_day" | "total" | "percent";
 
@@ -692,7 +706,13 @@ function oneOfOrNull<T extends string>(
   return allowed.includes(value as T) ? (value as T) : null;
 }
 
-const LEVELS = ["federal", "cantonal", "international"] as const;
+const LEVELS = [
+  "federal",
+  "cantonal",
+  "international",
+  "administrative",
+  "arbitration",
+] as const;
 const CONFIDENCES = ["high", "medium", "low"] as const;
 const UNITS = ["per_day", "total", "percent"] as const;
 const STANCES = ["favourable", "adverse", "mixed", "neutral"] as const;

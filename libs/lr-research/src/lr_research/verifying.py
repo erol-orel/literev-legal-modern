@@ -21,6 +21,9 @@ source is removed or flagged, never passed through silently:
 * Assertions without any citation are listed; time limits must cite the
   statute whose text contains the figure; CHF/EUR amounts and day counts must
   be grounded in the question or the retrieved sources.
+* A sentence that cites only practice (decisions of administrative
+  authorities and private tribunals) and names no court does not call it
+  case law: « jurisprudence » becomes « pratique administrative ».
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from lr_contracts.research import StatuteArticle
+from lr_contracts.research import PRACTICE_LEVELS, StatuteArticle
 
 from .chaining import read_keys
 from .citations import (
@@ -118,6 +121,42 @@ _QUOTATION_RES = (
         r"]{15,}?)\N{RIGHT SINGLE QUOTATION MARK}(?!\w)"
     ),
     re.compile(r'"([^"\n]{15,}?)"'),
+)
+# The words calling decisions case law, in the memo languages; the title of
+# the JAAC (« Jurisprudence des autorités administratives de la
+# Confédération ») is a publication's name and stays.
+_CASE_LAW_WORD_RE = re.compile(
+    r"\b(?:jurisprudence|rechtsprechung|giurisprudenza|case[- ]law)\b"
+    r"(?!\s+(?:des|delle)\s+autorit)",
+    re.IGNORECASE,
+)
+_CASE_LAW_WORD_LANGUAGE = {
+    "jurisprudence": "fr",
+    "rechtsprechung": "de",
+    "giurisprudenza": "it",
+    "case law": "en",
+    "case-law": "en",
+}
+_PRACTICE_TERMS: dict[str, dict[str, str]] = {
+    "administrative": {
+        "fr": "pratique administrative",
+        "de": "Verwaltungspraxis",
+        "it": "prassi amministrativa",
+        "en": "administrative practice",
+    },
+    "arbitration": {
+        "fr": "pratique arbitrale",
+        "de": "Schiedspraxis",
+        "it": "prassi arbitrale",
+        "en": "arbitral practice",
+    },
+}
+# A sentence naming a court may rightly speak of its case law, even when the
+# decision it cites is practice (an authority applying that case law).
+_COURT_NAME_RE = re.compile(
+    r"\b(?:tribunal\w*|\w*gericht\w*|cour|corte|courts?|TF|BGer|ATF|BGE|"
+    r"DTF|CourEDH|EGMR|ECtHR)\b",
+    re.IGNORECASE,
 )
 _GENERIC_CONVENTIONS = {"convention", "konvention", "convenzione"}
 _GENERIC_CONSTITUTIONS = {"constitution", "verfassung", "costituzione"}
@@ -577,6 +616,41 @@ def remove_case_law_sentences(text: str, log: _Log) -> str:
     return apply_edits(text, [(s, e, "") for s, e in doomed])
 
 
+def relabel_practice(text: str, index: SourceIndex, log: _Log) -> str:
+    """Call practice what ``text`` calls case law when only practice backs it.
+
+    In a sentence whose cited decisions are all practice (levels
+    :data:`~lr_contracts.research.PRACTICE_LEVELS`: the Federal Council,
+    administrative authorities, private tribunals) and that names no court,
+    « jurisprudence », « Rechtsprechung », « giurisprudenza » and « case
+    law » become « pratique administrative », « Verwaltungspraxis »,
+    « prassi amministrativa » and « administrative practice » (« pratique
+    arbitrale »… for an arbitral tribunal), each in the language of the
+    word it replaces.
+    """
+    edits: list[tuple[int, int, str]] = []
+    for start, end in sentence_spans(text):
+        sentence = text[start:end]
+        cited = [i for i in marker_ids(sentence) if i in index.decisions]
+        levels = [index.decisions[i].level for i in cited]
+        if (
+            not levels
+            or any(level not in PRACTICE_LEVELS for level in levels)
+            or _COURT_NAME_RE.search(sentence)
+        ):
+            continue
+        terms = _PRACTICE_TERMS[levels[0]]
+        for match in _CASE_LAW_WORD_RE.finditer(sentence):
+            word = match.group(0)
+            term = terms[_CASE_LAW_WORD_LANGUAGE[word.lower()]]
+            if word[0].isupper():
+                term = term[0].upper() + term[1:]
+            edits.append((start + match.start(), start + match.end(), term))
+    if edits:
+        log.add("warn.practice_relabelled", count=len(edits))
+    return apply_edits(text, edits)
+
+
 def ensure_statement(text: str, statement: str) -> str:
     """Prefix ``text`` with ``statement`` unless it already contains it."""
     if normalize(statement) in normalize(text):
@@ -1027,7 +1101,8 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         for issue in memo["issues"]
     }
     for item in _fields(memo):
-        item.set(check_text(item.get(), index, log))
+        checked = check_text(item.get(), index, log)
+        item.set(relabel_practice(checked, index, log))
     for decision in memo["case_law"]:
         for field_ in _reader_fields(decision):
             field_.set(
