@@ -51,7 +51,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Search           | Elasticsearch 8.x (Python client ≥8.12.1,<9; server version from `ES_STACK_VERSION`), basic license — no RRF                       |
 | Vector store     | ChromaDB 1.3.4 for section embeddings, being replaced by Elasticsearch `<source>_sections` dense-vector indexes                    |
 | Research engine  | `lr-research` (framework-free): plan → statutes → case law → read → write → verify, over ports in `lr_contracts.research`          |
-| Statutes         | `lr-fedlex`: Fedlex SPARQL + Akoma Ntoso parser, article-level index `fedlex_articles` (alias), citation parser                    |
+| Statutes         | `lr-fedlex`: federal acts in force (Fedlex SPARQL + Akoma Ntoso), article index `fedlex_articles` (alias), citation parser         |
 | ECtHR case law   | `lr-echr`: HUDOC client and mapper into the `echr` index (judgments and decisions, fr/en)                                          |
 | PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                        |
 | Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                          |
@@ -193,7 +193,8 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), minor/major
                            extraction, legal references and Fedlex links
   lr-research/             Legal research engine (framework-free, testable with fake ports)
-  lr-fedlex/               Fedlex act catalogue, SPARQL client, parser, citation parser, statute store
+  lr-fedlex/               Fedlex act catalogue (curated acts + every act in force, catalogue_acts.json),
+                           SPARQL client and act inventory, parser, citation parser, statute store
   lr-echr/                 HUDOC (ECtHR) client, text extraction, citations, mapping
 tests/import_boundaries/   Checks that libs/ and src/backend/ import only in the allowed direction
 
@@ -227,7 +228,8 @@ docs/
 
 scripts/                   Install, deploy, benchmark, evaluation, import, and CI helper scripts
                            (eval_research.py + research_gold_set.json score research memos;
-                           replay_retrieval.py + retrieval_plans/ score the case-law search)
+                           replay_retrieval.py + retrieval_plans/ score the case-law search;
+                           build_fedlex_catalogue.py lists the federal acts in force from Fedlex)
 .github/workflows/         GitHub Actions: main (CI), release, secret-scan
 pyproject.toml             Package config + all tool settings
 .makim.yaml                Task automation
@@ -569,8 +571,9 @@ makim django.collectstatic      # build frontend then collect Django static file
 makim django.embed-sections     # build the ES <source>_sections indexes
 makim django.reindex-sections   # compact them: vector out of _source, then merge
 makim federal.import            # import court decisions (federal and cantonal) from entscheidsuche
-makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX
-makim django.fedlex-status      # list statute versions that expired or expire soon
+makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX (resumable; --stale true daily)
+makim django.build-fedlex-catalogue  # list the acts in force from Fedlex into lr_fedlex/catalogue_acts.json (commit it)
+makim django.fedlex-status      # list statute versions that expired, expire soon, are incomplete or missing
 makim django.purge-research    # delete research and access logs past retention (cron-safe)
 makim echr.import               # import ECtHR judgments and decisions (HUDOC; --scope leading adds every State's leading cases)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)

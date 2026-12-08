@@ -154,22 +154,35 @@ search treats the requested languages as a preference rather than a filter.
 One document per article per language. Document id: `{sr}:{lang}:{article}` (for
 example `312.0:fr:429`).
 
-| Field          | Type    | Example                                                                                     |
-| -------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `sr`           | keyword | `312.0`                                                                                     |
-| `act_abbr`     | keyword | `CPP` (abbreviation in `lang`)                                                              |
-| `act_abbrs`    | keyword | `["CPP", "StPO"]` (all languages, for lookup)                                               |
-| `act_title`    | text    | `Code de procédure pénale suisse`                                                           |
-| `lang`         | keyword | `fr`, `de`, `it`                                                                            |
-| `article`      | keyword | `429`, `5a`                                                                                 |
-| `article_sort` | integer | `429` (numeric part, for ordering)                                                          |
-| `heading`      | text    | `Prétentions`                                                                               |
-| `text`         | text    | full article text, paragraphs separated by newlines                                         |
-| `paragraphs`   | object  | `[{"number": "1", "text": "...", "letters": [["a", "..."]]}]`                               |
-| `section_path` | text    | `["Titre 10 Frais de procédure, indemnités et réparation du tort moral", "Chapitre 3 ..."]` |
-| `url`          | keyword | Fedlex URL of the act with the article anchor                                               |
-| `version_date` | keyword | date of the consolidated version                                                            |
-| `valid_until`  | keyword | end date of that version (`dateEndApplicability`), empty when open-ended                    |
+| Field              | Type    | Example                                                                                     |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------- |
+| `sr`               | keyword | `312.0`                                                                                     |
+| `act_abbr`         | keyword | `CPP` (abbreviation in `lang`)                                                              |
+| `act_abbrs`        | keyword | `["CPP", "StPO"]` (all languages, for lookup)                                               |
+| `act_title`        | text    | `Code de procédure pénale suisse`                                                           |
+| `lang`             | keyword | `fr`, `de`, `it`                                                                            |
+| `article`          | keyword | `429`, `5a`                                                                                 |
+| `article_sort`     | integer | `429` (numeric part, for ordering)                                                          |
+| `heading`          | text    | `Prétentions`                                                                               |
+| `text`             | text    | full article text, paragraphs separated by newlines                                         |
+| `paragraphs`       | object  | `[{"number": "1", "text": "...", "letters": [["a", "..."]]}]`                               |
+| `section_path`     | text    | `["Titre 10 Frais de procédure, indemnités et réparation du tort moral", "Chapitre 3 ..."]` |
+| `url`              | keyword | Fedlex URL of the act with the article anchor                                               |
+| `version_date`     | keyword | date of the consolidated version                                                            |
+| `valid_until`      | keyword | end date of that version (`dateEndApplicability`), empty when open-ended                    |
+| `act_kind`         | keyword | `core` (curated act), `act`, `ordinance`, `departmental`, `other`; weighs search ranking    |
+| `version_articles` | integer | articles of that version in `lang`; fewer documents mean an interrupted import              |
+| `act_entry`        | keyword | fingerprint of the act's catalogue entry; a changed entry makes the import rewrite the act  |
+
+The index covers every federal act of the internal Classified Compilation in
+force (the Constitution, federal acts, Federal Assembly and Federal Council
+ordinances, departmental and office ordinances), plus the two curated treaties
+(ECHR, UN Covenant II); see [statutes.md](statutes.md#catalogue).
+`StatutePort.search` ranks equal matches core acts first, then acts, ordinances
+and departmental ordinances (a rescore by `act_kind`), so a much better match in
+an ordinance still comes first. `StatutePort.get` returns `None` for an
+abbreviation that several acts share or that is withheld because the corpus
+uses it for a cantonal act (`LPA`); the SR number always works.
 
 `url` pins the consolidated version (`…/eli/cc/2010/267/20250401/fr#art_429`) so
 the link always shows the text that was indexed. Fedlex publishes new
@@ -181,9 +194,10 @@ Droit »). Repealed articles are not indexed, so `get` returns nothing for them.
 `lr_fedlex` also provides `parse_reference("art. 429 al. 1 let. c CPP")` →
 `(act="CPP", article="429", paragraph="1", letter="c")`, recognising French,
 German and Italian forms (`Art. 429 Abs. 1 lit. c StPO`,
-`art. 429 cpv. 1 lett. c CPP`) and the common act abbreviations (CPP/StPO,
-CP/StGB, CC/ZGB, CO/OR, Cst./BV, LTF/BGG, CEDH/EMRK/CEDU, LP/SchKG, LAVI/OHG,
-LEI/AIG, …) mapped to SR numbers.
+`art. 429 cpv. 1 lett. c CPP`) and the act abbreviations (CPP/StPO, CP/StGB,
+CC/ZGB, CO/OR, Cst./BV, LTF/BGG, CEDH/EMRK/CEDU, LP/SchKG, LAVI/OHG, LEI/AIG, …
+and the unambiguous official abbreviations of every act in force: LCD/UWG,
+LCart/KG, OLT 1/ArGV 1, …) mapped to SR numbers.
 
 ## Pipeline
 

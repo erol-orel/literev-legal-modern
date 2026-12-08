@@ -363,15 +363,24 @@ index of each registered court or authority (`--source`, `--canton`, `--level`
 [federal-court-integration.md](../federal-court-integration.md).
 
 `import_fedlex` imports the current consolidated text of the federal acts of the
-`lr_fedlex` catalogue into the statute index (the alias
+`lr_fedlex` catalogue (the curated acts and every act in force listed in
+`lr_fedlex/catalogue_acts.json`) into the statute index (the alias
 `settings.FEDLEX_INDEX`), one document per article and language; `--acts`,
-`--languages`, `--index` and `--dry-run` narrow or preview it, and `--recreate`
-rebuilds the whole catalogue into a new index and swaps the alias when every act
-imported (`makim django.import-fedlex`). `fedlex_status` lists the indexed
-versions that expired or expire within `--days` and exits non-zero when one
-expired or an act is missing (`makim django.fedlex-status`), for a scheduled
-re-import. The statute API `GET /api/project/statutes/<act>/<article>/?lang=fr`
-serves one article from that index. See [statutes.md](../statutes.md).
+`--languages`, `--index` and `--dry-run` narrow or preview it. A run skips the
+versions already indexed whole (`--force` re-imports them), so an interrupted
+run resumes when started again; a failed act never stops it, and a run over the
+whole catalogue prunes the acts that left it. `--stale` imports only what is
+missing, incomplete or expired. `--recreate` rebuilds the whole catalogue into a
+new index and swaps the alias when every curated act imported and at most
+`--max-failures` percent of the imports failed; `--recreate --resume` continues
+a rebuild that stopped (`makim django.import-fedlex`). `fedlex_status` lists
+the indexed versions that expired or expire within `--days` and exits non-zero
+when one expired, an act is missing or incomplete, or the index holds acts that
+left the catalogue (`makim django.fedlex-status`), for a scheduled re-import.
+The catalogue file is written by `scripts/build_fedlex_catalogue.py`
+(`makim django.build-fedlex-catalogue`), which needs Fedlex only. The statute
+API `GET /api/project/statutes/<act>/<article>/?lang=fr` serves one article
+from that index. See [statutes.md](../statutes.md).
 
 `export_research_feedback` writes the lawyers' feedback on research memos as
 JSON lines (question, memo provisions and decisions with the ones flagged as not

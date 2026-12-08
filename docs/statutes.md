@@ -2,24 +2,45 @@
 
 The research assistant cites Swiss federal legislation article by article. The
 statute index `fedlex_articles` holds the current consolidated text of the
-federal acts lawyers use most, one Elasticsearch document per article and
+federal acts in force (every act of the internal Classified Compilation, plus
+the ECHR and the UN Covenant II), one Elasticsearch document per article and
 language (fr, de, it), imported from [Fedlex](https://www.fedlex.admin.ch), the
 official publication platform of the Confederation. The index schema is part of
 the team contract in
 [legal-research.md](legal-research.md#statute-index-fedlex_articles).
 
-| Piece                     | Location                                                 |
-| ------------------------- | -------------------------------------------------------- |
-| Catalogue, client, parser | `libs/lr-fedlex/src/lr_fedlex/` (framework-free)         |
-| Citation parser           | `lr_fedlex.parse_reference` / `extract_references`       |
-| `StatutePort` store       | `lr_fedlex.ElasticsearchStatuteStore`                    |
-| Django adapters           | `src/backend/literev/libs/statutes.py`                   |
-| Import command            | `manage.py import_fedlex` (`makim django.import-fedlex`) |
-| Staleness check           | `manage.py fedlex_status` (`makim django.fedlex-status`) |
-| API                       | `GET /api/project/statutes/<act>/<article>/?lang=fr`     |
-| Setting                   | `FEDLEX_INDEX` (alias, default `fedlex_articles`)        |
+| Piece                     | Location                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| Catalogue, client, parser | `libs/lr-fedlex/src/lr_fedlex/` (framework-free)                                   |
+| Generated catalogue       | `lr_fedlex/catalogue_acts.json`, written by `scripts/build_fedlex_catalogue.py`    |
+| Citation parser           | `lr_fedlex.parse_reference` / `extract_references`                                 |
+| `StatutePort` store       | `lr_fedlex.ElasticsearchStatuteStore`                                              |
+| Django adapters           | `src/backend/literev/libs/statutes.py`                                             |
+| Catalogue build           | `python scripts/build_fedlex_catalogue.py` (`makim django.build-fedlex-catalogue`) |
+| Import command            | `manage.py import_fedlex` (`makim django.import-fedlex`)                           |
+| Staleness check           | `manage.py fedlex_status` (`makim django.fedlex-status`)                           |
+| API                       | `GET /api/project/statutes/<act>/<article>/?lang=fr`                               |
+| Setting                   | `FEDLEX_INDEX` (alias, default `fedlex_articles`)                                  |
 
 ## Catalogue
+
+The catalogue (`lr_fedlex.ACTS`, `lr_fedlex.default_catalogue()`) has two
+parts:
+
+- the **curated acts** of `lr_fedlex.CATALOGUE`, about 30 acts lawyers use most,
+  with hand-checked abbreviations, aliases and total-revision dates. They are
+  authoritative: an SR number or an abbreviation of a curated act always means
+  that act, and their articles rank first in search (`act_kind` `core`);
+- the **generated acts** of `catalogue_acts.json`: every other act of the
+  internal Classified Compilation in force, listed from Fedlex by
+  `scripts/build_fedlex_catalogue.py` (see
+  [Generated catalogue](#generated-catalogue)).
+
+`find_act()`, the citation parser, the statute store and `import_fedlex --acts`
+all read this one catalogue; the citation parser and `find_act` need no network
+at run time.
+
+### Curated acts
 
 `lr_fedlex.CATALOGUE` lists each act with its SR number, ELI path and official
 abbreviation and short title in French, German and Italian. SR numbers, ELI
@@ -64,8 +85,10 @@ Rights (SR 0.103.2); the forms above are the ones the Federal Supreme Court
 uses. `find_act()` ignores case, dots, spaces and hyphens (`cst`, `Cst.` and
 `CST` are the same) and accepts SR numbers (`312.0`, `RS 312.0`). Former names
 map to the current act of the same SR number, so a reference to the old LEtr
-resolves to the current LEI text. To add an act, append it to `CATALOGUE`
-(verify its SR number and abbreviations on Fedlex) and re-run the import.
+resolves to the current LEI text. Every act in force is already in the generated
+catalogue; promote one to `CATALOGUE` (verify its SR number and abbreviations on
+Fedlex) when its abbreviation must resolve although another act or a cantonal
+act shares it, or when it needs aliases, `replaced_on` or the core ranking.
 
 ### Totally revised acts
 
@@ -90,6 +113,105 @@ the current act is indexed.
 
 The CPP and the CPC also replaced the cantonal codes of procedure, so a citation
 of "CPP" in a cantonal decision before 2011 usually means the cantonal code.
+
+### Generated catalogue
+
+`lr_fedlex/catalogue_acts.json` is package data, committed, written only by
+`scripts/build_fedlex_catalogue.py` (`lr_fedlex.inventory`). It sends one SPARQL
+query per first digit of the SR number (1 to 9, `build_inventory_query`) with
+the rules of the import's own query: a `jolux:ConsolidationAbstract` classified
+under the SR number, without `jolux:dateNoLongerInForce`, whose latest
+consolidated version applicable on the reference date (default today) gives the
+titles (`jolux:title`) and short titles (`jolux:titleShort`) in fr, de and it.
+
+Scope, decided on what the corpus cites:
+
+- **in**: the whole internal Compilation (SR `1` to `9`): the Constitution,
+  federal acts, ordinances of the Federal Assembly and of the Federal Council,
+  and the ordinances of departments, offices, FINMA and the federal courts. The
+  last ones are cited often (the OPAS / KLV of the DFI is the reference for
+  health insurance benefits, FINMA ordinances, the court fee regulations), so
+  they are indexed and ranked lower rather than left out;
+- **out**: treaties (SR `0.*`; the ECHR and the UN Covenant II stay curated),
+  the cantonal constitutions the Confederation guarantees (SR `131.2*`, cantonal
+  law), and acts with a `jolux:dateNoLongerInForce`, even one still ahead.
+
+One line per act, sorted by SR number, so a regenerated file diffs act by act:
+
+```json
+{"sr": "241", "eli": "eli/cc/1988/223_223_223", "kind": "act", "abbreviations": {"fr": "LCD", "de": "UWG", "it": "LCSl"}, "titles": {"fr": "Loi fédérale contre la concurrence déloyale", ...}}
+```
+
+- `titles`: the official title without the enactment date and the trailing
+  parenthesis that repeats the short title (`Loi fédérale du 19 décembre 1986
+  contre la concurrence déloyale (LCD)` → `Loi fédérale contre la concurrence
+  déloyale`);
+- `abbreviations`: `jolux:titleShort` when it is an abbreviation (`LCD`,
+  `OLT 1`, `CO2-Gesetz`), else the abbreviation that ends the title's
+  parenthesis (`(Loi sur le contrat d'assurance, LCA)`); many ordinances have
+  none and are designated by their SR number (`RS 832.102`, `SR 832.102`);
+- `kind`, read from the German title (else French, else Italian): `act`
+  (`Bundesgesetz`, `…gesetz`, `Loi`, `Code`), `ordinance` (Federal Council and
+  Federal Assembly ordinances), `departmental` (`Verordnung des EDI`,
+  `Ordonnance de la FINMA`, …), `other` (regulations, federal decrees). Curated
+  acts are `core`.
+
+An SR number of the curated catalogue keeps its curated entry, and a generated
+act loses the abbreviations a curated act uses. `default_catalogue()` raises
+when the file holds a duplicate SR number; the lib suite checks the committed
+file (`test_the_packaged_catalogue_file_is_valid`), that it is the script's
+output unedited, and runs the script on SPARQL fixtures.
+
+### Abbreviations and collisions
+
+Curated abbreviations match in any case (`cst`, `Cst.`). A generated
+abbreviation resolves only when:
+
+- exactly one act in force uses it (`LCD`, `UWG`, `LCart`, `KG`, `OLT 1`,
+  `LAMal`); one shared by several acts keeps `sr=None`, and
+  `ActCatalogue.ambiguous()` says so;
+- it is not withheld (`lr_fedlex.WITHHELD_ABBREVIATIONS`): abbreviations the
+  corpus uses for a cantonal act without naming the canton (`LPA`, the Animal
+  Protection Act's French abbreviation, is mostly the Geneva administrative
+  procedure act in Geneva decisions; `StG`, `LT`, `PG`; the Geneva `LCI`,
+  `LIPP`, `LOJ`, `LIP`, `LPol`) and the commentaries cited next to articles
+  (`BSK`, `CR`, …), plus case-law collections and publications (`NOT_ACTS`:
+  `ATF`, `RO`, `FF`, …), canton codes, single characters and numbers;
+- it is written with its own case (`LA` is the Aviation Act, `la` an article;
+  `LPAc`, the Water Protection Act in Italian, is not the Geneva `LPAC`).
+  `find_act`, `--acts` and the statute API look generated abbreviations up the
+  same way (`LAMal`, not `LAMAL`); an SR number always works.
+
+Cantonal forms (`LCD/GE`, `LCD-GE`, `LCD cant.`) never resolve, as for the
+curated acts. Withheld and ambiguous abbreviations still name the act through
+its SR number (`RS 455`). `scripts/build_fedlex_catalogue.py` prints the
+abbreviations several acts share after each run. The grammar is compiled once
+per catalogue: with 4,000 generated acts it compiles in about 0.2 s and extracts
+references from 18 MB of decisions as fast as with the curated acts alone.
+
+### Building the catalogue
+
+The build needs `fedlex.data.admin.ch` and nothing else (no Django, no
+Elasticsearch); it refuses to write fewer than `--min-acts` acts (default 1000),
+so a failing or truncated query never empties the catalogue:
+
+```bash
+python scripts/build_fedlex_catalogue.py               # or: makim django.build-fedlex-catalogue
+python scripts/build_fedlex_catalogue.py --on 2027-01-01 --output /tmp/acts.json
+python scripts/build_fedlex_catalogue.py --fine        # 90 smaller queries (SR 10* to 99*)
+```
+
+It sends one SPARQL query per first digit of the SR number; `--fine` sends one
+per first two digits instead, when Fedlex times out on the larger ones (the
+client tries each query three times and waits up to 90 s for an answer).
+
+It prints the acts per kind, the abbreviations per language, the curated acts
+missing from the list (none expected; a curated act Fedlex lists as repealed
+needs attention) and the SHA-256 of the file. Commit the file, deploy (the app
+image packages it), then run `import_fedlex`. Rebuild it when acts come into
+force or are repealed (a few times a year); a full `import_fedlex` run then
+imports the new acts, rewrites the acts whose entry changed (a new
+abbreviation, title or kind) and prunes the repealed ones.
 
 ## Finding the current version
 
@@ -120,7 +242,7 @@ retries with exponential backoff on network errors, 429 and 5xx.
 ## Parsing
 
 `lr_fedlex.parse_act(xml)` reads the Akoma Ntoso file. It was checked on all
-catalogue acts in the three languages against the official HTML rendering
+curated acts in the three languages against the official HTML rendering
 (token-identical text apart from the repealed paragraphs and items the parser
 drops on purpose). Article counts are the same in the three languages except
 where the files differ: the Italian LDIP has 242 articles instead of 244 (arts.
@@ -206,7 +328,18 @@ Schmerzensgeld_, _licenziamento ↔ disdetta_, ...). Synonyms are applied only a
 search time, so changing them needs a rebuild of the analysis settings but not
 of the documents. `act_abbrs` is normalised (lower case, without dots, spaces or
 hyphens). `paragraphs` is stored but not searched (`text` holds the same
-wording). The mapping carries `_meta.lr_fedlex_mapping` (`MAPPING_VERSION`).
+wording). `act_kind` (keyword) is the act's kind (`core` for the curated acts,
+see [Generated catalogue](#generated-catalogue)) and weighs search ranking.
+`version_articles` (integer) is the number of articles of the indexed version
+in that language, stored on each of them: an act and language whose documents
+are fewer is incomplete (an import that stopped half-way), which lets the import
+resume and `fedlex_status` report it. `act_entry` (keyword) fingerprints the
+catalogue entry the documents copy (`lr_fedlex.act_entry`: ELI path,
+abbreviations, titles, aliases, kind), so the import rewrites an act a new
+catalogue renamed although its version did not change. The mapping carries
+`_meta.lr_fedlex_mapping` (`MAPPING_VERSION`, 3 since `act_kind`,
+`version_articles` and `act_entry`); an index of an older mapping must be
+rebuilt with `--recreate`.
 
 Document ids are `{sr}:{lang}:{article}` (`312.0:fr:429`), so an import
 overwrites in place.
@@ -229,15 +362,24 @@ art. 1 Tit. fin. CC (checked on the rendered pages; the path form
   writes into the index behind the alias. It first checks the mapping version
   and fails with a request to rebuild when it differs;
 - `import_fedlex --recreate` imports the whole catalogue into a new index and
-  swaps the alias in one atomic `_aliases` call only when every act and language
-  imported; the same call deletes the previous index (`remove_index`). On any
-  failure the new index is deleted and the alias keeps serving the previous
-  one. An index created before aliases were used (a concrete index named
-  `fedlex_articles`) is replaced the same way. The swap is
-  `lr_search.swap_alias`, shared with the court importer: it only deletes
-  versions of the alias (`<alias>-<digits>`) or that legacy index, so a rebuild
-  of an alias that also points to another index is refused before anything is
-  imported. `--recreate` cannot be combined with `--acts`.
+  swaps the alias in one atomic `_aliases` call at the end; the same call
+  deletes the previous index (`remove_index`). With thousands of acts some
+  ordinance will fail in some language (not published, a file that does not
+  parse), and refusing the whole rebuild for it would keep the expired versions
+  of the served index in service, so the swap happens when every curated act
+  imported in every language and at most `--max-failures` percent (default 5) of
+  the act/language imports failed (`lr_fedlex.rebuild_refusal`). The failures
+  are listed and the command fails either way. A rebuild that is refused or
+  stops (error, interruption) keeps its new index and the alias keeps serving
+  the previous one: `import_fedlex --recreate --resume` continues filling the
+  newest unfinished rebuild (acts already complete in it are not downloaded
+  again), while a new `--recreate` deletes the unfinished rebuilds
+  (`lr_search.detached_versions`) first. An index created before aliases were
+  used (a concrete index named `fedlex_articles`) is replaced the same way. The
+  swap is `lr_search.swap_alias`, shared with the court importer: it only
+  deletes versions of the alias (`<alias>-<digits>`) or that legacy index, so a
+  rebuild of an alias that also points to another index is refused before
+  anything is imported. `--recreate` cannot be combined with `--acts`.
 
 After each act and language of an incremental import, documents of that act and
 language that are no longer in the current version are deleted, only when the
@@ -255,13 +397,26 @@ is real).
 - `get(act, article, lang=...)` accepts any catalogue abbreviation in any
   language or an SR number, and any article form (`429`, `Art. 429`, `335 bis`).
   It fetches the three language versions in one `mget` and returns the requested
-  language, otherwise French, then German, then Italian. Abbreviations outside
-  the catalogue are looked up in `act_abbrs`. The returned `StatuteArticle`
+  language, otherwise French, then German, then Italian. An abbreviation that
+  several acts share or that is withheld (`LPA`, see
+  [Abbreviations and collisions](#abbreviations-and-collisions)) returns `None`
+  without a request rather than the wrong act; the SR number works. Other
+  abbreviations outside the catalogue are looked up in `act_abbrs`, and only
+  when the matching documents belong to one act. The returned `StatuteArticle`
   carries `section_path` and `valid_until`.
 - `search(query, lang=..., size=...)` (`lr_fedlex.search_body`) is a BM25
   `combined_fields` query in `lang` over `heading_full` (boost 2),
   `section_path` and `text`, scored as one field, with an `act_title` match
   (boost 0.5) and a phrase bonus on `text`; it only returns articles in `lang`.
+  The best 100 hits are rescored by the kind of act
+  (`lr_fedlex.ACT_KIND_WEIGHTS`): the BM25 score is multiplied by 1.0 for core
+  acts (and documents without `act_kind`), 0.9 for federal acts, 0.75 for
+  Federal Council and Federal Assembly ordinances and 0.6 for departmental
+  ordinances and other texts. Equal matches therefore come core act first, then
+  act, ordinance, departmental ordinance, while an ordinance article that
+  matches much better still outranks a core article
+  (`libs/lr-fedlex/tests/test_kind_ranking.py` checks both on a disposable
+  cluster, `TEST_ES_URL`).
 - A missing index, a per-document `mget` error (Elasticsearch answers `mget` on
   a missing index with 200 and an error per document) and failed shards raise
   `StatuteIndexError`; `None` and `[]` always mean that the index is healthy and
@@ -327,6 +482,12 @@ Rules worth knowing:
   abbreviation followed by a canton code (`Cst./GE`, `Cst-GE`, `Cst. GE`,
   `CPP-GE`, `KV ZH`, `Cost./TI`) or by `cant.`, `gen.`, `genevoise`, `vaudoise`,
   `cantonale`, ... keeps `sr=None`.
+- Abbreviations of generated acts resolve as described in
+  [Abbreviations and collisions](#abbreviations-and-collisions): only as
+  written, only when one act uses them and they are not withheld
+  (`art. 3 al. 1 let. a LCD`, `Art. 2 UWG`, `art. 9 OLT 1` resolve;
+  `art. 61 LPA` keeps `sr=None`). When a curated and a generated abbreviation
+  both match at the same place, the longer one wins, the curated one on a tie.
 - Unknown acts are kept with `sr=None` when they look like an abbreviation
   (`art. 20 LPAC`, `art. 5 LPA/GE`, `art. 12 aCP`); `art. 5 de la loi` has no
   act. A sentence-final dot is not part of the act (`art. 111 CP.`), except for
@@ -350,17 +511,60 @@ and verification.
 python manage.py import_fedlex                          # whole catalogue, fr/de/it
 python manage.py import_fedlex --acts CPP,CEDH --languages fr --dry-run
 python manage.py import_fedlex --acts 312.0             # update one act in place
+python manage.py import_fedlex --stale                  # only what is missing, incomplete or expired
 python manage.py import_fedlex --recreate               # rebuild, then swap the alias
+python manage.py import_fedlex --recreate --resume      # continue a rebuild that stopped
 makim django.import-fedlex --acts CPP,CEDH
 makim django.import-fedlex --recreate true
+makim django.import-fedlex --recreate true --resume true
 ```
 
-The command prints one line per act and language (articles indexed, version date
-and end date, repealed articles left out, words repaired from the HTML, stale
-documents removed) and fails with a non-zero exit when any act or language could
-not be imported or was refused. `--dry-run` downloads and parses without
-connecting to Elasticsearch and prints one document. The full catalogue takes a
-few minutes.
+`--acts` takes abbreviations in any language and SR numbers; an abbreviation
+several acts share, or a withheld one (`LPA`), is refused with a request for the
+SR number. Without `--acts` the command imports the whole catalogue, curated
+acts first, then the generated acts by SR number.
+
+The command prints one line per act and language, prefixed with its position
+(`[i/n] OAMal (SR 832.102) fr: indexed ...`: articles indexed,
+version date and end date, repealed articles left out, words repaired from the
+HTML, stale documents removed), then a summary (`N act versions imported, M up
+to date, K failed.`), and fails with a non-zero exit when any act or language
+could not be imported or was refused; the failures are listed at the end (the
+first 50). `--dry-run` downloads and parses without connecting to Elasticsearch
+and prints one document.
+
+A run is incremental and resumable:
+
+- **settled versions are skipped**: an act and language whose indexed documents
+  are one version, with the version date and end date Fedlex gives as current,
+  as many documents as that version has articles (`version_articles`) and the
+  act's current catalogue entry (`act_entry`), is not downloaded again (one
+  SPARQL query per act still checks it; `-v 2` prints `version ... is up to
+  date`). A run that stopped (error, interruption, reboot) therefore resumes
+  where it stopped when it is started again, and an act left half-written is
+  imported again. `--force` downloads everything again;
+- **a failed act never stops the run**: a SPARQL or download error, a file that
+  does not parse, a refused update or a bulk error is recorded and the run goes
+  on; only 10 acts in a row failing with an exception (the cluster or Fedlex is
+  down) stop it, with a message to run it again;
+- **acts that left the catalogue are pruned**: a run over the whole catalogue
+  (no `--acts`) deletes the documents of the SR numbers the catalogue no longer
+  lists (repealed since the last catalogue build), unless they are more than 3
+  acts and 5% of the indexed ones: an outdated or empty `catalogue_acts.json`
+  deployed against a full index is reported (`Not pruned: ...`, the command
+  fails) instead of emptying the index;
+- `--stale` imports only the acts and languages that are missing, incomplete or
+  whose indexed version has expired, without asking Fedlex about the others
+  (the daily cron run).
+
+`--recreate` is needed whenever the mapping version changes (an index built
+before `act_kind` and `version_articles` has version 2); see
+[Alias and versioned indexes](#alias-and-versioned-indexes).
+A first full rebuild sends about one SPARQL query and up to six downloads (XML
+and HTML in three languages) per act, one after the other: with several thousand
+acts it takes hours (the 30 curated acts take a few minutes), so run it in
+`tmux` or with `nohup`, and continue it with `--recreate --resume` if it stops.
+Later full runs only download the versions that changed.
 
 ### Keeping the index current
 
@@ -368,24 +572,30 @@ Fedlex publishes the next consolidated version of an act before it applies and
 sets the end date of the current one (`valid_until`). `fedlex_status` lists, for
 every catalogue act and language, the indexed version and its end date, warns
 about versions ending within `--days` (default 30) and exits non-zero when a
-version has expired or an act is missing:
+version has expired, an act is missing or incomplete, or the index holds acts
+that left the catalogue (problems listed, the first 50 in the error):
 
 ```bash
 python manage.py fedlex_status              # or: makim django.fedlex-status --days 60
 ```
 
 Re-import from the existing tooling, without new services: on the VM of
-[deployment-hetzner.md](deployment-hetzner.md), a daily entry in the deploy
-user's crontab re-imports when a version has expired, i.e. on the morning the
-next version applies (the end date is the day before):
+[deployment-hetzner.md](deployment-hetzner.md), entries in the deploy user's
+crontab import every day what is missing, incomplete or expired (on the morning
+a new version applies: the end date is the day before), and once a week the
+whole catalogue (new versions published early, acts that left the catalogue):
 
 ```cron
 # m h dom mon dow
-17 4 * * * cd ~/literev-legal-modern && micromamba run -n literev-legal sh -c 'makim django.fedlex-status --days 0 || makim django.import-fedlex' >> ~/fedlex-import.log 2>&1
+17 4 * * * cd ~/literev-legal-modern && flock -n ~/fedlex-import.lock micromamba run -n literev-legal makim django.import-fedlex --stale true >> ~/fedlex-import.log 2>&1
+43 2 * * 0 cd ~/literev-legal-modern && flock -n ~/fedlex-import.lock micromamba run -n literev-legal makim django.import-fedlex >> ~/fedlex-import.log 2>&1
 ```
 
-An incremental import that is refused (older version, large drop in articles)
-fails the cron run and leaves the act as it was; check the log and rebuild with
+`flock -n` skips a run while the previous one is still going. New acts reach the
+index when the catalogue is rebuilt
+([Building the catalogue](#building-the-catalogue)) and deployed. An incremental
+import that is refused (older version, large drop in articles) fails the cron
+run and leaves the act as it was; check the log and rebuild with
 `makim django.import-fedlex --recreate true` when the change is expected.
 
 ## API
@@ -408,3 +618,16 @@ missing or failing. The view uses one cached Elasticsearch client.
   title are not indexed.
 - Search is lexical (BM25 with language stemming and a few synonyms); see
   [Store](#store-statuteport) for what it does not find.
+- The parser was checked against the HTML rendering on the curated acts only;
+  a generated act whose file does not parse is reported by the import and
+  stays out of the index until the parser handles it.
+- The generated catalogue is as current as its last build: an act that came
+  into force since is unknown to the citation parser and not imported, and an
+  act with a repeal date set (`jolux:dateNoLongerInForce`, even in the future)
+  is left out of the build.
+- The kind of a generated act is read from its title; titles that start
+  otherwise (a federal decree, an agreement, a regulation) are `other`, ranked
+  like departmental ordinances.
+- Cantonal acts are withheld by name (`WITHHELD_ABBREVIATIONS`) only where the
+  corpus showed a collision; a federal abbreviation that another canton uses
+  for its own act without naming the canton resolves to the federal act.

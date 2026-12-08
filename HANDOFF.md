@@ -25,8 +25,13 @@ A research tool for **Swiss law**:
   departments (AG, AR, BE, LU, SG) and the Swiss sports tribunals (levels
   `administrative` and `arbitration`,
   [docs/federal-court-integration.md](docs/federal-court-integration.md)).
-- **Statutes**: about 30 core federal acts from Fedlex (CPP, CP, CC, CO, Cst.,
-  CPC, LP, LTF, CEDH, …), one document per article and language (fr/de/it).
+- **Statutes**: every federal act in force from Fedlex (the internal Classified
+  Compilation: acts, ordinances, departmental ordinances; the 30 curated core
+  acts CPP, CP, CC, CO, Cst., CPC, LP, LTF, … rank first) plus the ECHR and the
+  UN Covenant II, one document per article and language (fr/de/it). The list of
+  acts, `libs/lr-fedlex/src/lr_fedlex/catalogue_acts.json`, is generated on a
+  machine that reaches Fedlex (see "Deploying this branch"); until it is
+  committed the catalogue is the 30 curated acts.
 
 Two ways to work:
 
@@ -231,11 +236,18 @@ On the server, after the normal deploy:
    `CHAT_MODEL`); `RESEARCH_LLM_NO_TEMPERATURE_PREFIXES` is gone, replaced by
    `OPENAI_TEMPERATURE_MODEL_PREFIXES`. Set `CHAT_MODEL=gpt-4.1-mini` to keep
    the old cost and latency of the project workflow.
-3. Statutes: `makim django.import-fedlex --recreate true` (first run turns
-   `fedlex_articles` into an alias). Then schedule `fedlex_status` + a re-import
-   (cron line in [docs/statutes.md](docs/statutes.md)): **9 acts get a new
-   version on 2027-01-01** (CC, CPP, PA, LEI, LAsi, LTAF, LAI, LAVS, LRCF) and
-   the CO on 2027-07-01.
+3. Statutes: on the server (it reaches Fedlex), run
+   `makim django.build-fedlex-catalogue` from the repository root, commit the
+   `catalogue_acts.json` it writes and deploy it (the image packages it). Then
+   `makim django.import-fedlex --recreate true` (mapping version 3; the first
+   run also turns a concrete `fedlex_articles` into an alias). With thousands of
+   acts it takes hours: run it in `tmux`, and continue a run that stopped with
+   `--recreate true --resume true`. Check `makim django.fedlex-status`, then
+   schedule the daily `--stale true` import and the weekly full run (cron lines
+   in [docs/statutes.md](docs/statutes.md#keeping-the-index-current)): **9 acts
+   get a new version on 2027-01-01** (CC, CPP, PA, LEI, LAsi, LTAF, LAI, LAVS,
+   LRCF) and the CO on 2027-07-01. Rebuild the catalogue a few times a year (new
+   and repealed acts).
 4. ECtHR: `import_echr --scope leading --count-only` (check the counts, see
    [docs/echr-integration.md](docs/echr-integration.md#scope)), then
    `import_echr --scope leading --skip-existing` (Swiss cases plus the Court's
@@ -703,6 +715,22 @@ add a daily cron line running `manage.py purge_research` (or
     `USE_HACTAR_LLM` the leg stays off unless `HYBRID_EMBED_ENGINE` is
     `hactar`). Premises the keyword queries miss (item 43) are what it should
     catch.
+46. **Generated statute catalogue**: `catalogue_acts.json` is committed empty
+    until the server generates it (it was written and tested on hand-made SPARQL
+    answers; Fedlex is unreachable from the build environment). Check on the
+    first real build: the number of acts per kind, the curated acts the script
+    reports missing (none expected), the abbreviations it reports as shared, and
+    how long one SPARQL query per SR digit takes (`--fine` splits them further
+    if Fedlex times out). Acts with a repeal date set, even a future one, are
+    left out, like the import's own query does.
+47. **Cantonal acts named like federal ones**: a generated abbreviation resolves
+    when one federal act uses it. Cantonal collisions are withheld by name only
+    where the corpus showed one (`LPA`, `StG`, `LT`, `PG`, and the Geneva `LCI`,
+    `LIPP`, `LOJ`, `LIP`, `LPol`). Other cantons' acts cited without their
+    canton (Vaud, Fribourg, Valais decisions) were not surveyed: after the first
+    build, compare the abbreviations of `catalogue_acts.json` with the
+    unresolved acts of those decisions and extend
+    `lr_fedlex.WITHHELD_ABBREVIATIONS`.
 
 ## Frontend contract (still applies)
 
