@@ -69,3 +69,75 @@ class TestGetBestSectionChunksEs:
                 "K", "q", [0.0], "chambre_penale"
             )
         assert blocks == {name: [] for name in esr.SECTION_NAMES}
+
+
+class TestHasSectionIndex:
+    def test_true_when_the_section_index_holds_chunks(self) -> None:
+        client = MagicMock()
+        client.count.return_value = {"count": 42}
+        with patch.object(esr, "_es_client", return_value=client):
+            assert esr.has_section_index("chambre_civile") is True
+        client.count.assert_called_once_with(index="chambre_civile_sections")
+
+    def test_false_when_the_section_index_is_empty(self) -> None:
+        client = MagicMock()
+        client.count.return_value = {"count": 0}
+        with patch.object(esr, "_es_client", return_value=client):
+            assert esr.has_section_index("chambre_civile") is False
+
+    def test_false_and_quiet_when_the_index_is_missing(self, caplog) -> None:
+        from elasticsearch import NotFoundError
+
+        client = MagicMock()
+        client.count.side_effect = NotFoundError(
+            "index_not_found_exception", MagicMock(status=404), {}
+        )
+        with patch.object(esr, "_es_client", return_value=client):
+            assert esr.has_section_index("bundesgericht") is False
+        assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+    def test_false_and_warns_on_other_errors(self, caplog) -> None:
+        client = MagicMock()
+        client.count.side_effect = ConnectionError("cluster down")
+        with patch.object(esr, "_es_client", return_value=client):
+            assert esr.has_section_index("chambre_penale") is False
+        assert any(
+            "chambre_penale_sections" in r.getMessage()
+            for r in caplog.records
+            if r.levelname == "WARNING"
+        )
+
+
+class TestSectionDispatchStore:
+    """``has_section_collection`` asks the store the section worker reads."""
+
+    def test_uses_elasticsearch_when_hybrid_retrieval_is_enabled(
+        self, settings
+    ) -> None:
+        from literev.libs import chroma_utils
+
+        settings.HYBRID_RETRIEVAL_ENABLED = True
+        with (
+            patch.object(esr, "has_section_index", return_value=True) as es,
+            patch.object(chroma_utils, "get_chamber_collection") as chroma,
+        ):
+            assert chroma_utils.has_section_collection("chambre_civile")
+        es.assert_called_once_with("chambre_civile")
+        chroma.assert_not_called()
+
+    def test_uses_chroma_when_hybrid_retrieval_is_disabled(
+        self, settings
+    ) -> None:
+        from literev.libs import chroma_utils
+
+        settings.HYBRID_RETRIEVAL_ENABLED = False
+        collection = MagicMock()
+        collection.count.return_value = 3
+        with (
+            patch.object(esr, "has_section_index") as es,
+            patch.object(
+                chroma_utils, "get_chamber_collection", return_value=collection
+            ),
+        ):
+            assert chroma_utils.has_section_collection("chambre_civile")
+        es.assert_not_called()

@@ -214,6 +214,13 @@ the flag off, the Chroma path is used unchanged. With it on, there is no
 fallback to Chroma: if retrieval fails for a decision, that decision gets the
 worker's empty default answer.
 
+The section-vs-generic dispatch follows the same flag: with it on, a project's
+source gets the section pipeline when its `<source>_sections` index exists and
+is non-empty (`es_section_retrieval.has_section_index`), so a missing or
+damaged Chroma store no longer downgrades the Geneva chambers to the generic
+pipeline. `manage.py rag_section_status` reports the store in use and its
+counts.
+
 ### Enabling it on a deployment
 
 ES section retrieval is one idempotent build step plus a flag, done on the

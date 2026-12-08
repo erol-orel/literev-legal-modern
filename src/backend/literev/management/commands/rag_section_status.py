@@ -1,9 +1,10 @@
 """Report which sources drive the section-based RAG pipeline.
 
 A source uses the high-quality section pipeline (structured multi-section
-answers + rich table summary) only when its section-embedded Chroma collection
-exists and is non-empty; otherwise it silently falls back to the generic
-pipeline (thinner answers/summaries). This command makes that state visible so
+answers + rich table summary) only when its section embeddings exist and are
+non-empty: the Chroma collection, or the Elasticsearch ``<source>_sections``
+index when ``HYBRID_RETRIEVAL_ENABLED`` is on; otherwise it silently falls
+back to the generic pipeline (thinner answers/summaries). This command makes that state visible so
 a "the answers look worse than production" report can be diagnosed at a glance.
 
     python manage.py rag_section_status
@@ -11,6 +12,7 @@ a "the answers look worse than production" report can be diagnosed at a glance.
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from literev.libs.chroma_utils import (
@@ -19,6 +21,7 @@ from literev.libs.chroma_utils import (
     get_chamber_collection,
     has_section_collection,
 )
+from literev.libs.es_section_retrieval import section_index_count
 from literev.libs.search import SECTION_SOURCES
 from literev.libs.sources import SOURCES
 
@@ -40,13 +43,22 @@ class Command(BaseCommand):
         self.stdout.write(f"Chroma collections present: {present}")
         self.stdout.write("")
 
+        hybrid = bool(getattr(settings, "HYBRID_RETRIEVAL_ENABLED", False))
+        self.stdout.write(
+            "Section store: "
+            + ("Elasticsearch <source>_sections" if hybrid else "ChromaDB")
+        )
         degraded_chambers = []
         for source in sorted(SECTION_SOURCES):
             usable = has_section_collection(source)
+            count: object
             try:
-                count: object = get_chamber_collection(
-                    chroma_client, source
-                ).count()
+                if hybrid:
+                    count = section_index_count(source)
+                else:
+                    count = get_chamber_collection(
+                        chroma_client, source
+                    ).count()
             except Exception as exc:
                 count = f"n/a ({type(exc).__name__})"
 
@@ -74,8 +86,9 @@ class Command(BaseCommand):
                 self.style.ERROR(
                     "Geneva chambers on the generic fallback (thinner answers): "
                     + ", ".join(degraded_chambers)
-                    + ". Deploy their section Chroma collections to restore "
-                    "production-quality answers."
+                    + ". Restore their section embeddings (Chroma collections, "
+                    "or the <source>_sections indexes with "
+                    "HYBRID_RETRIEVAL_ENABLED) for production-quality answers."
                 )
             )
         else:
