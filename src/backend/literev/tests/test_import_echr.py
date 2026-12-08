@@ -291,11 +291,18 @@ class FakeHudoc:
         self.texts_fetched: list[str] = []
         self.pdfs_fetched: list[str] = []
 
+    def matches(self, row: dict[str, Any], query: str) -> bool:
+        """Whether ``row`` answers ``query``'s filters (all rows do here)."""
+        return True
+
     def search(self, params: dict[str, str]) -> FakeResponse:
         self.search_params.append(dict(params))
         wanted = re.findall(r'itemid="([^"]+)"', params["query"])
         rows = [
-            row for row in self.rows if not wanted or row["itemid"] in wanted
+            row
+            for row in self.rows
+            if (not wanted or row["itemid"] in wanted)
+            and self.matches(row, params["query"])
         ]
         if params.get("select") != "itemid":
             rows = [row for row in rows if row["itemid"] not in self.hidden]
@@ -368,6 +375,47 @@ class FlakySearchHudoc(FakeHudoc):
                 return FakeResponse(503)
             return super().search(params)
         if int(params["start"]) > 0 and not by_id:
+            return FakeResponse(503)
+        return super().search(params)
+
+
+class QueryingHudoc(FakeHudoc):
+    """Applies the respondent, collection, importance and language clauses
+    of a search to the rows, as HUDOC does: one of a row's ``;``-separated
+    values must be one of the clause's values.
+
+    A search whose query holds every string of ``failing`` answers HTTP 503,
+    except the one-row request that counts its documents.
+    """
+
+    FIELDS = (
+        "respondent",
+        "documentcollectionid2",
+        "importance",
+        "languageisocode",
+    )
+
+    def __init__(
+        self, rows: list[dict[str, Any]], *, failing: tuple[str, ...] = ()
+    ) -> None:
+        super().__init__(rows, default_html=DECISION_HTML)
+        self.failing = failing
+
+    def matches(self, row: dict[str, Any], query: str) -> bool:
+        for field in self.FIELDS:
+            wanted = set(re.findall(rf'\({field}="([^"]+)"\)', query))
+            if wanted and not wanted & set(row[field].split(";")):
+                return False
+        return True
+
+    def search(self, params: dict[str, str]) -> FakeResponse:
+        query = params["query"]
+        if (
+            self.failing
+            and all(clause in query for clause in self.failing)
+            and params["length"] != "1"
+        ):
+            self.search_params.append(dict(params))
             return FakeResponse(503)
         return super().search(params)
 
@@ -923,6 +971,22 @@ def test_elasticsearch_unavailable_fails_before_downloading() -> None:
         (["--since", "12.01.2021"], "--since"),
         (["--since", "2021-02-01", "--until", "2021-01-01"], "since"),
         (["--itemid", "231077"], "itemid"),
+        (["--respondent", ""], "respondent"),
+        (["--importance", "key"], "importance"),
+        (["--importance", "5"], "importance"),
+        (["--scope", "leading", "--respondent", "che"], "drop --respondent"),
+        (
+            [
+                "--scope",
+                "leading",
+                "--collections",
+                "chamber",
+                "--importance",
+                "1",
+            ],
+            "drop --collections, --importance",
+        ),
+        (["--count-only", "--itemid", "001-177720"], "--count-only"),
     ],
 )
 def test_invalid_options(args: list[str], message: str) -> None:
@@ -932,13 +996,249 @@ def test_invalid_options(args: list[str], message: str) -> None:
     assert hudoc.texts_fetched == []
 
 
+# -- the leading case law of every State (--scope leading) -------------------
+
+# Hand-made rows in HUDOC's shape (itemids invented). A Swiss Grand Chamber
+# judgment, found again by the Grand Chamber and key-case searches.
+SWISS_GC_FRE = {
+    **IL2_FRE,
+    "itemid": "001-990120",
+    "docname": "AFFAIRE AL-DULIMI ET MONTANA MANAGEMENT INC. c. SUISSE",
+    "appno": "5809/08",
+    "doctypebranch": "GRANDCHAMBER",
+    "documentcollectionid2": "CASELAW;JUDGMENTS;GRANDCHAMBER;FRE",
+    "kpdate": "2016-06-21T00:00:00",
+    "judgementdate": "21/06/2016 00:00:00",
+    "importance": "1",
+}
+# A Grand Chamber key case against Turkey, also a key-case judgment.
+SALDUZ_ENG = {
+    **SWISS_GC_FRE,
+    "itemid": "001-990101",
+    "docname": "CASE OF SALDUZ v. TURKEY",
+    "appno": "36391/02",
+    "doctype": "HEJUD",
+    "documentcollectionid2": "CASELAW;JUDGMENTS;GRANDCHAMBER;ENG",
+    "kpdate": "2008-11-27T00:00:00",
+    "judgementdate": "27/11/2008 00:00:00",
+    "languageisocode": "ENG",
+    "respondent": "TUR",
+}
+KEY_CHAMBER_FRE = {
+    **IL2_FRE,
+    "itemid": "001-990104",
+    "docname": "AFFAIRE A.B. c. FRANCE",
+    "appno": "12001/16",
+    "kpdate": "2020-03-03T00:00:00",
+    "judgementdate": "03/03/2020 00:00:00",
+    "respondent": "FRA",
+    "importance": "1",
+}
+KEY_DECISION_ENG = {
+    **CLAVIEN_FRE,
+    "itemid": "001-990109",
+    "docname": "I.J. v. GERMANY",
+    "appno": "12005/16",
+    "doctype": "HEDEC",
+    "documentcollectionid2": "CASELAW;DECISIONS;ADMISSIBILITY;ENG",
+    "kpdate": "2018-01-09T00:00:00",
+    "languageisocode": "ENG",
+    "respondent": "DEU",
+    "importance": "1",
+}
+LEVEL2_ENG = {
+    **KEY_CHAMBER_FRE,
+    "itemid": "001-990105",
+    "docname": "CASE OF C.D. v. ITALY",
+    "appno": "12002/16",
+    "doctype": "HEJUD",
+    "documentcollectionid2": "CASELAW;JUDGMENTS;CHAMBER;ENG",
+    "kpdate": "2021-03-04T00:00:00",
+    "judgementdate": "04/03/2021 00:00:00",
+    "languageisocode": "ENG",
+    "respondent": "ITA",
+    "importance": "3",
+}
+# Out of the scope: a Chamber judgment of level 3 and an ordinary
+# inadmissibility decision against other States.
+LEVEL3_FRE = {
+    **KEY_CHAMBER_FRE,
+    "itemid": "001-990107",
+    "docname": "AFFAIRE E.F. c. TURQUIE",
+    "appno": "12003/16",
+    "kpdate": "2019-05-07T00:00:00",
+    "judgementdate": "07/05/2019 00:00:00",
+    "respondent": "TUR",
+    "importance": "4",
+}
+OTHER_DECISION_FRE = {
+    **CLAVIEN_FRE,
+    "itemid": "001-990110",
+    "docname": "K.L. c. BELGIQUE",
+    "appno": "12006/16",
+    "kpdate": "2017-06-13T00:00:00",
+    "respondent": "BEL",
+}
+SCOPE_ROWS = [
+    IL2_FRE,
+    LEVEL2_ENG,
+    KEY_CHAMBER_FRE,
+    LEVEL3_FRE,
+    KEY_DECISION_ENG,
+    CLAVIEN_FRE,
+    OTHER_DECISION_FRE,
+    SWISS_GC_FRE,
+    SALDUZ_ENG,
+]
+IN_SCOPE = {
+    "001-231077",
+    "001-177720",
+    "001-990120",
+    "001-990101",
+    "001-990104",
+    "001-990109",
+    "001-990105",
+}
+
+
+def test_leading_scope_imports_each_document_once() -> None:
+    hudoc = QueryingHudoc(SCOPE_ROWS)
+    es = FakeElasticsearch()
+    output = run(hudoc, es, "--scope", "leading")
+
+    assert set(es.indexes["echr"]) == IN_SCOPE
+    # A document found by several searches is downloaded once.
+    assert sorted(hudoc.texts_fetched) == sorted(IN_SCOPE)
+    for line in (
+        "HUDOC, switzerland: 3 documents match (every case against "
+        "Switzerland).",
+        "HUDOC, grand-chamber: 2 documents match",
+        "HUDOC, key-judgments: 3 documents match",
+        "HUDOC, key-decisions: 1 documents match",
+        "HUDOC, chamber-level-2: 1 documents match",
+        "HUDOC: 10 documents match in all (a document found by several "
+        "searches is imported once).",
+        "Part 1/5, switzerland: every case against Switzerland.",
+        "Part 5/5, chamber-level-2: Chamber judgments of level 2, every "
+        "State.",
+        "Imported 7 documents into 'echr'",
+        "7 read from HUDOC",
+        "3 documents found again by a later search of the scope were "
+        "handled once.",
+    ):
+        assert line in output
+    # The searches run in the scope's order, each checked by its id list.
+    searches = [
+        params["query"]
+        for params in hudoc.search_params
+        if params["length"] != "1" and params.get("select") != "itemid"
+    ]
+    assert ['respondent="CHE"' in query for query in searches] == [
+        True,
+        False,
+        False,
+        False,
+        False,
+    ]
+    assert 'importance="3"' in searches[-1]
+
+    # What research ranks by is stored on every document.
+    salduz = es.indexes["echr"]["001-990101"]
+    assert salduz["respondents"] == ["TUR"]
+    assert salduz["importance"] == 1
+    assert salduz["grand_chamber"] is True
+    assert salduz["citation"] == (
+        "Salduz v. Turkey [GC], no. 36391/02, 27 November 2008"
+    )
+    assert es.indexes["echr"]["001-990120"]["respondents"] == ["CHE"]
+    assert es.indexes["echr"]["001-990120"]["grand_chamber"] is True
+    level2 = es.indexes["echr"]["001-990105"]
+    assert (level2["importance"], level2["grand_chamber"]) == (3, False)
+
+
+def test_an_interrupted_scope_resumes_with_skip_existing() -> None:
+    es = FakeElasticsearch()
+    first = QueryingHudoc(SCOPE_ROWS)
+    run(first, es, "--scope", "leading", "--limit", "4")
+    assert len(es.indexes["echr"]) == 4
+
+    second = QueryingHudoc(SCOPE_ROWS)
+    output = run(second, es, "--scope", "leading", "--skip-existing")
+    assert set(es.indexes["echr"]) == IN_SCOPE
+    # Only what the first run did not import is downloaded.
+    assert set(first.texts_fetched).isdisjoint(second.texts_fetched)
+    assert set(first.texts_fetched) | set(second.texts_fetched) == IN_SCOPE
+    assert "4 already indexed" in output
+
+
+def test_a_failing_search_does_not_stop_the_scope() -> None:
+    hudoc = QueryingHudoc(
+        SCOPE_ROWS,
+        failing=('(documentcollectionid2="DECISIONS")', '(importance="1")'),
+    )
+    es = FakeElasticsearch()
+    output, error = run_failing(hudoc, es, "--scope", "leading")
+    # The key-case decision is missing; the next search still ran.
+    assert set(es.indexes["echr"]) == IN_SCOPE - {"001-990109"}
+    assert "001-990105" in es.indexes["echr"]
+    assert "Search stopped early (key-decisions): HUDOC request" in output
+    assert (
+        "failed: HUDOC search failed, documents may be missing "
+        "(key-decisions): HUDOC request"
+    ) in output
+    assert error == "1 failures and 0 documents missing; see above."
+
+
+def test_count_only_downloads_nothing_and_leaves_elasticsearch_alone() -> None:
+    hudoc = QueryingHudoc(SCOPE_ROWS)
+    output = run(hudoc, None, "--scope", "leading", "--count-only")
+    assert "HUDOC: 10 documents match in all" in output
+    assert hudoc.texts_fetched == []
+    assert [params["length"] for params in hudoc.search_params] == ["1"] * 5
+
+    hudoc = QueryingHudoc(SCOPE_ROWS)
+    output = run(
+        hudoc, None, "--respondent", "all", "--importance", "1", "--count-only"
+    )
+    # Key cases of every State and collection: Al-Dulimi, Salduz, A.B. and
+    # I.J.
+    assert output == "HUDOC: 4 documents match.\n"
+    query = hudoc.search_params[0]["query"]
+    assert "respondent=" not in query
+    assert '((importance="1"))' in query
+
+
+def test_level_3_chamber_judgments_of_every_state_can_be_added() -> None:
+    hudoc = QueryingHudoc(SCOPE_ROWS)
+    output = run(
+        hudoc,
+        None,
+        "--respondent",
+        "all",
+        "--collections",
+        "chamber",
+        "--importance",
+        "4",
+        "--dry-run",
+    )
+    assert "Dry run: 2 documents would be imported" in output
+    assert sorted(hudoc.texts_fetched) == ["001-231077", "001-990107"]
+
+
 # -- source registration ----------------------------------------------------
+
+
+ECHR_LABEL = (
+    "Cour européenne des droits de l'homme (CourEDH) — affaires suisses et "
+    "jurisprudence de principe"
+)
 
 
 def test_echr_is_a_searchable_international_source() -> None:
     info = source_info("echr")
     assert info is not None
-    assert info.label == "Cour européenne des droits de l'homme (CourEDH)"
+    # The source covers the Court's leading case law, not only Switzerland.
+    assert info.label == ECHR_LABEL
     assert info.level == "international"
     assert info.canton == ""
     assert not info.section_rag
@@ -951,7 +1251,7 @@ def test_echr_is_a_searchable_international_source() -> None:
     option = next(
         item for item in get_search_source_options() if item["value"] == "echr"
     )
-    assert option["label"] == "Cour européenne des droits de l'homme (CourEDH)"
+    assert option["label"] == ECHR_LABEL
     assert option["level"] == "international"
     assert option["canton"] == ""
 

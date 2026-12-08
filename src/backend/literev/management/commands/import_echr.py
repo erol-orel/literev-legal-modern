@@ -8,6 +8,12 @@ text, maps it with ``lr_echr.map_record`` and bulk-indexes it into the
 HUDOC documents and are both imported; German and Italian third-party
 translations and summaries can be added with ``--languages ger,ita``.
 
+``--scope leading`` runs the searches of ``lr_echr.leading_scope`` one after
+the other instead: every case against Switzerland, then the Court's leading
+case law against every State (Grand Chamber, key cases, level 1 judgments,
+key-case decisions, Chamber judgments of level 2). A document found by
+several of them is imported once.
+
 Examples
 --------
 Preview five documents concerning Article 5 without writing anything::
@@ -17,6 +23,12 @@ Preview five documents concerning Article 5 without writing anything::
 Import every Swiss document in French and English::
 
     python manage.py import_echr
+
+Count, then import, the Swiss cases and the leading case law of every State
+(resume an interrupted run with the same command)::
+
+    python manage.py import_echr --scope leading --count-only
+    python manage.py import_echr --scope leading --skip-existing
 
 Add what is new on HUDOC (new decisions and newly published translations),
 reading the full list but downloading only documents not yet indexed::
@@ -36,7 +48,9 @@ no longer has text. Placeholders of untranslated judgments are skipped
 without a download. After paging, the list of ids is read again and any
 document paging missed is fetched.
 
-The command exits with an error when a document failed, when HUDOC paging
+A document that fails (download, mapping, indexing) is reported and the run
+goes on; so does the next search of a scope when one search fails. The
+command exits with an error when a document failed, when HUDOC paging
 stopped early or missed documents, and as soon as HUDOC keeps refusing
 requests (rate limiting, Cloudflare): what was fetched until then is
 indexed, and a re-run with ``--skip-existing`` resumes.
@@ -66,6 +80,7 @@ from django.core.management.base import (
 
 from lr_echr import (
     COLLECTIONS,
+    IMPORTANCE_LEVELS,
     SOURCE_KEY,
     Candidate,
     HudocClient,
@@ -73,6 +88,8 @@ from lr_echr import (
     HudocQuery,
     HudocRecord,
     HudocUnavailable,
+    ScopePart,
+    leading_scope,
     map_record,
     resolve_twins,
 )
@@ -83,9 +100,13 @@ from lr_search.indexing import bulk_index_action
 logger = logging.getLogger(__name__)
 
 _DEFAULT_BULK_SIZE = 100
+_DEFAULT_RESPONDENT = "CHE"
+_ALL_RESPONDENTS = "all"
 _PREVIEW_DOCUMENTS = 3
 _PREVIEW_TEXT_CHARS = 600
 _REPORTED_ITEMS = 20
+# Options a scope sets itself.
+_SCOPE_OPTIONS = ("respondent", "collections", "importance")
 
 # What documents() yields: ("index", document) or ("delete", itemid).
 Operation = tuple[str, Any]
@@ -106,31 +127,86 @@ def _date(value: str | None, option: str) -> datetime.date | None:
         ) from exc
 
 
-def build_query(options: dict[str, Any]) -> HudocQuery:
-    """Return the HUDOC query described by the command ``options``.
+def _respondents(value: str | None) -> tuple[str, ...]:
+    """ISO codes of ``--respondent``; ``all`` means no respondent filter."""
+    if value is None:
+        return (_DEFAULT_RESPONDENT,)
+    if value.strip().lower() == _ALL_RESPONDENTS:
+        return ()
+    codes = tuple(code.upper() for code in _csv(value))
+    if not codes:
+        raise CommandError(
+            "--respondent needs ISO alpha-3 codes such as CHE, or 'all'."
+        )
+    return codes
+
+
+def _importance(value: str | None) -> tuple[int, ...]:
+    """HUDOC importance codes of ``--importance`` (empty: any)."""
+    levels = []
+    for item in _csv(value or ""):
+        if not item.isdigit():
+            raise CommandError(
+                "--importance takes HUDOC importance codes separated by "
+                f"commas (1 = key case, 2 to 4 = levels 1 to 3), got {item!r}."
+            )
+        levels.append(int(item))
+    return tuple(levels)
+
+
+def build_parts(options: dict[str, Any]) -> tuple[ScopePart, ...]:
+    """Return the HUDOC searches described by the command ``options``.
+
+    ``--scope leading`` gives the searches of :func:`lr_echr.leading_scope`
+    (``--languages``, ``--since``, ``--until`` and ``--article`` apply to
+    each); otherwise one search built from the filter options.
 
     Raises
     ------
     CommandError
-        When an option value is invalid.
+        When an option value is invalid, or a scope is combined with an
+        option it sets itself.
     """
+    languages = tuple(code.upper() for code in _csv(options["languages"]))
+    since = _date(options["since"], "--since")
+    until = _date(options["until"], "--until")
+    articles = _csv(options["article"] or "")
     try:
-        return HudocQuery(
-            respondents=tuple(
-                code.upper() for code in _csv(options["respondent"])
-            ),
-            collections=tuple(
-                name.upper() for name in _csv(options["collections"])
-            ),
-            languages=tuple(
-                code.upper() for code in _csv(options["languages"])
-            ),
-            since=_date(options["since"], "--since"),
-            until=_date(options["until"], "--until"),
-            articles=_csv(options["article"] or ""),
+        if options["scope"]:
+            given = [
+                f"--{name}"
+                for name in _SCOPE_OPTIONS
+                if options[name] is not None
+            ]
+            if given:
+                raise CommandError(
+                    f"--scope {options['scope']} chooses the respondents, "
+                    "collections and importance itself; drop "
+                    f"{', '.join(given)}."
+                )
+            return leading_scope(
+                languages=languages,
+                since=since,
+                until=until,
+                articles=articles,
+            )
+        collections = (
+            tuple(name.upper() for name in _csv(options["collections"]))
+            if options["collections"] is not None
+            else DEFAULT_COLLECTIONS
+        )
+        query = HudocQuery(
+            respondents=_respondents(options["respondent"]),
+            collections=collections,
+            languages=languages,
+            since=since,
+            until=until,
+            articles=articles,
+            importance=_importance(options["importance"]),
         )
     except ValueError as exc:
         raise CommandError(str(exc)) from exc
+    return (ScopePart("query", "documents matching the options", query),)
 
 
 def _by_date(records: Iterable[HudocRecord]) -> Iterator[list[HudocRecord]]:
@@ -155,7 +231,12 @@ def _by_date(records: Iterable[HudocRecord]) -> Iterator[list[HudocRecord]]:
 
 
 class _Run:
-    """Counters and messages of one import run."""
+    """Counters and messages of one import run.
+
+    ``seen`` holds every document read from HUDOC in the run, whichever
+    search found it, so a document found again by a later search of a scope
+    is handled once.
+    """
 
     def __init__(self) -> None:
         self.stats: Counter[str] = Counter()
@@ -165,7 +246,6 @@ class _Run:
         self.seen: set[str] = set()
         self.missing: list[str] = []
         self.vanished: list[str] = []
-        self.paging_error = ""
         self.stopped = ""
         self.limited = False
 
@@ -178,11 +258,35 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
-            "--respondent",
-            default="CHE",
+            "--scope",
+            choices=("leading",),
+            default=None,
             help=(
-                "Respondent state(s), ISO alpha-3 codes separated by commas "
-                "(default CHE)."
+                "Import a predefined scope instead of one search: 'leading' "
+                "is every case against Switzerland plus, for every State, "
+                "the Grand Chamber judgments and decisions, key-case and "
+                "level 1 judgments, key-case decisions and Chamber judgments "
+                "of level 2. Not combinable with --respondent, --collections "
+                "or --importance."
+            ),
+        )
+        parser.add_argument(
+            "--respondent",
+            default=None,
+            help=(
+                "Respondent state(s), ISO alpha-3 codes separated by commas, "
+                "or 'all' for every State (default CHE)."
+            ),
+        )
+        levels = ", ".join(
+            f"{code} = {label}" for code, label in IMPORTANCE_LEVELS.items()
+        )
+        parser.add_argument(
+            "--importance",
+            default=None,
+            help=(
+                "HUDOC importance codes separated by commas "
+                f"({levels}; default: any)."
             ),
         )
         parser.add_argument(
@@ -196,7 +300,7 @@ class Command(BaseCommand):
         collections = ", ".join(sorted(name.lower() for name in COLLECTIONS))
         parser.add_argument(
             "--collections",
-            default=",".join(name.lower() for name in DEFAULT_COLLECTIONS),
+            default=None,
             help=(
                 "HUDOC collections separated by commas (default "
                 f"judgments,decisions,reports; one of {collections})."
@@ -260,6 +364,14 @@ class Command(BaseCommand):
             "--dry-run",
             action="store_true",
             help="Fetch and map documents and print a preview; write nothing.",
+        )
+        parser.add_argument(
+            "--count-only",
+            action="store_true",
+            help=(
+                "Print how many documents each search matches and stop "
+                "(one HUDOC request per search; nothing is downloaded)."
+            ),
         )
 
     # -- Elasticsearch ----------------------------------------------------
@@ -370,15 +482,25 @@ class Command(BaseCommand):
         hudoc: HudocClient,
         records: Iterable[HudocRecord],
         *,
+        seen: set[str],
         index: str,
         existing: set[str],
         limit: int,
         run: _Run,
     ) -> Iterator[Operation]:
-        """Fetch, map and de-duplicate ``records``, one date at a time."""
+        """Fetch, map and de-duplicate ``records``, one date at a time.
+
+        Every record's id is added to ``seen`` (the ids the current search
+        returned); a record an earlier search of the run already handled is
+        not fetched again.
+        """
         for group in _by_date(records):
             candidates: list[Candidate] = []
             for record in group:
+                seen.add(record.itemid)
+                if record.itemid in run.seen:
+                    run.stats["overlap"] += 1
+                    continue
                 run.seen.add(record.itemid)
                 run.stats["read"] += 1
                 if record.itemid in existing:
@@ -432,34 +554,29 @@ class Command(BaseCommand):
                     run.limited = True
                     return
 
-    def _documents(
+    def _search(
         self,
         hudoc: HudocClient,
-        query: HudocQuery,
-        itemids: tuple[str, ...],
+        part: ScopePart,
+        label: str,
         *,
         index: str,
         existing: set[str],
         limit: int,
         run: _Run,
     ) -> Iterator[Operation]:
-        """All operations of the run, then the completeness check."""
+        """Operations of one search, then its completeness check.
+
+        A search that fails is recorded in ``run.failures`` and the run goes
+        on with the next one; only :class:`HudocUnavailable` propagates.
+        """
+        seen: set[str] = set()
         try:
-            if itemids:
-                yield from self._operations(
-                    hudoc,
-                    hudoc.iter_records_by_ids(itemids),
-                    index=index,
-                    existing=existing,
-                    limit=limit,
-                    run=run,
-                )
-                run.missing = sorted(set(itemids) - run.seen)
-                return
             try:
                 yield from self._operations(
                     hudoc,
-                    hudoc.iter_records(query),
+                    hudoc.iter_records(part.query),
+                    seen=seen,
                     index=index,
                     existing=existing,
                     limit=limit,
@@ -469,17 +586,16 @@ class Command(BaseCommand):
                 raise
             except HudocError as exc:
                 # The check below fetches what paging did not reach.
-                run.paging_error = str(exc)
                 self.stdout.write(
-                    self.style.WARNING(f"Search stopped early: {exc}")
+                    self.style.WARNING(f"Search stopped early{label}: {exc}")
                 )
             if run.limited:
                 return
             # Paging can miss documents (a document withdrawn or added during
             # the run shifts the pages): compare with the list of ids.
-            expected = hudoc.list_itemids(query)
-            run.vanished = sorted(run.seen - expected)
-            missed = sorted(expected - run.seen)
+            expected = hudoc.list_itemids(part.query)
+            run.vanished += sorted(seen - expected)
+            missed = sorted(expected - seen)
             if missed:
                 self.stdout.write(
                     f"  {len(missed)} documents missed by paging; "
@@ -488,12 +604,65 @@ class Command(BaseCommand):
                 yield from self._operations(
                     hudoc,
                     hudoc.iter_records_by_ids(missed),
+                    seen=seen,
                     index=index,
                     existing=existing,
                     limit=limit,
                     run=run,
                 )
-            run.missing = sorted(expected - run.seen)
+            run.missing += sorted(expected - seen)
+        except HudocUnavailable:
+            raise
+        except HudocError as exc:
+            run.failures.append(
+                f"HUDOC search failed, documents may be missing{label}: {exc}"
+            )
+
+    def _documents(
+        self,
+        hudoc: HudocClient,
+        parts: tuple[ScopePart, ...],
+        itemids: tuple[str, ...],
+        *,
+        index: str,
+        existing: set[str],
+        limit: int,
+        run: _Run,
+    ) -> Iterator[Operation]:
+        """All operations of the run, one search after the other."""
+        try:
+            if itemids:
+                seen: set[str] = set()
+                yield from self._operations(
+                    hudoc,
+                    hudoc.iter_records_by_ids(itemids),
+                    seen=seen,
+                    index=index,
+                    existing=existing,
+                    limit=limit,
+                    run=run,
+                )
+                run.missing = sorted(set(itemids) - seen)
+                return
+            for number, part in enumerate(parts, start=1):
+                label = ""
+                if len(parts) > 1:
+                    label = f" ({part.name})"
+                    self.stdout.write(
+                        f"Part {number}/{len(parts)}, {part.name}: "
+                        f"{part.description}."
+                    )
+                yield from self._search(
+                    hudoc,
+                    part,
+                    label,
+                    index=index,
+                    existing=existing,
+                    limit=limit,
+                    run=run,
+                )
+                if run.limited:
+                    return
         except HudocUnavailable as exc:
             run.stopped = str(exc)
         except HudocError as exc:
@@ -503,14 +672,42 @@ class Command(BaseCommand):
 
     # -- entry point ------------------------------------------------------
 
+    def _count(self, hudoc: HudocClient, parts: tuple[ScopePart, ...]) -> None:
+        """Print how many documents each search of ``parts`` matches."""
+        counts = []
+        try:
+            for part in parts:
+                counts.append(hudoc.count(part.query))
+                if len(parts) > 1:
+                    self.stdout.write(
+                        f"HUDOC, {part.name}: {counts[-1]} documents match "
+                        f"({part.description})."
+                    )
+        except HudocError as exc:
+            raise CommandError(f"HUDOC is unavailable: {exc}") from exc
+        if len(parts) > 1:
+            self.stdout.write(
+                f"HUDOC: {sum(counts)} documents match in all "
+                "(a document found by several searches is imported once)."
+            )
+        else:
+            self.stdout.write(f"HUDOC: {counts[0]} documents match.")
+
     def handle(self, *args: Any, **options: Any) -> None:
-        query = build_query(options)
+        parts = build_parts(options)
         itemids = _csv(options["itemid"] or "")
         if itemids:
             try:
                 build_itemid_query(itemids)
             except ValueError as exc:
                 raise CommandError(str(exc)) from exc
+        if options["count_only"]:
+            if itemids:
+                raise CommandError(
+                    "--count-only counts searches, not --itemid."
+                )
+            self._count(self._hudoc(options["min_interval"]), parts)
+            return
         index: str = options["index"]
         limit: int = max(0, options["limit"])
         dry_run: bool = options["dry_run"]
@@ -528,11 +725,7 @@ class Command(BaseCommand):
                 ) from exc
 
         if not itemids:
-            try:
-                total = hudoc.count(query)
-            except HudocError as exc:
-                raise CommandError(f"HUDOC is unavailable: {exc}") from exc
-            self.stdout.write(f"HUDOC: {total} documents match.")
+            self._count(hudoc, parts)
 
         existing: set[str] = set()
         if skip_existing:
@@ -544,7 +737,7 @@ class Command(BaseCommand):
         run = _Run()
         operations = self._documents(
             hudoc,
-            query,
+            parts,
             itemids,
             index=index,
             existing=existing,
@@ -611,6 +804,11 @@ class Command(BaseCommand):
         bad = run.failures or run.missing or run.stopped
         style = self.style.WARNING if bad else self.style.SUCCESS
         self.stdout.write(style(summary))
+        if stats["overlap"]:
+            self.stdout.write(
+                f"{stats['overlap']} documents found again by a later search "
+                "of the scope were handled once."
+            )
         if stats["deleted"]:
             self.stdout.write(
                 f"Removed {stats['deleted']} documents from '{index}' "

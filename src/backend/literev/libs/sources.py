@@ -374,10 +374,13 @@ SOURCES: tuple[SourceInfo, ...] = (
         )
     ),
     # European Court of Human Rights (and former Commission) decisions from
-    # HUDOC, in French and English, populated via `manage.py import_echr`.
+    # HUDOC, in French and English, populated via `manage.py import_echr
+    # --scope leading`: every case against Switzerland and the Court's
+    # leading case law against every State.
     SourceInfo(
         "echr",
-        "Cour européenne des droits de l'homme (CourEDH)",
+        "Cour européenne des droits de l'homme (CourEDH) — affaires suisses "
+        "et jurisprudence de principe",
         "international",
         "",
         section_rag=False,

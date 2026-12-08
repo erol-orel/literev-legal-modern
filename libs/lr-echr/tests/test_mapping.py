@@ -123,6 +123,7 @@ def test_swiss_article_5_judgment_in_french(
         ),
         "ecli": "ECLI:CE:ECHR:2024:0220JUD003660916",
         "importance": 4,
+        "grand_chamber": False,
         "articles": ["3", "5", "5-1", "5-1-e", "5-4"],
         "application_numbers": ["36609/16"],
         "respondents": ["CHE"],
@@ -143,6 +144,8 @@ def test_english_committee_judgment(
     assert document["language"] == "en"
     assert document["court"] == "European Court of Human Rights"
     assert document["procedure_type"] == "Judgment (Committee)"
+    assert document["grand_chamber"] is False
+    assert document["importance"] == 4
     assert document["citation"] == (
         "Roux v. Switzerland, no. 45008/22, 12 November 2026"
     )
@@ -403,6 +406,8 @@ def test_grand_chamber_judgment_without_text_summary(
         "Neulinger and Shuruk v. Switzerland [GC], no. 41615/07, 6 July 2010"
     )
     assert document["importance"] == 1
+    assert document["grand_chamber"] is True
+    assert document["respondents"] == ["CHE"]
     assert document["summary"] == (
         "Violation of Art. 8 (in case of enforcement of the Federal Court's "
         "judgment)"

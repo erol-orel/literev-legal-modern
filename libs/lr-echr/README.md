@@ -5,8 +5,12 @@ published on [HUDOC](https://hudoc.echr.coe.int). It reads judgments, decisions
 and Commission reports (including those of the former European Commission of
 Human Rights) and turns them into documents for the app's `echr` case-law index.
 
-- `lr_echr.query`: HUDOC query builder (`HudocQuery`, `build_query`,
+- `lr_echr.query`: HUDOC query builder (`HudocQuery`, with respondent,
+  collection, importance, language, date and article filters; `build_query`,
   `build_itemid_query`)
+- `lr_echr.scope`: `leading_scope`, the searches of the leading scope (every
+  case against Switzerland, then the Court's leading case law against every
+  State)
 - `lr_echr.client`: `HudocClient` (throttled requests, retries with backoff, a
   circuit breaker when HUDOC keeps refusing, paging, id lists, full-text
   download with the OCR layer of scans)

@@ -17,7 +17,9 @@ A research tool for **Swiss law**:
   entscheidsuche.ch — the federal courts (Bundesgericht, ATF incl. 1875–1953,
   administrative, criminal, patent, military cassation) and about 90 cantonal
   courts in 25 cantons (Obwalden publishes no decision texts) — and the European
-  Court of Human Rights for Switzerland (HUDOC, French and English).
+  Court of Human Rights (HUDOC, French and English): every case against
+  Switzerland, plus its leading case law against every State once
+  `import_echr --scope leading` has run (deploy step 4).
 - **Statutes**: about 30 core federal acts from Fedlex (CPP, CP, CC, CO, Cst.,
   CPC, LP, LTF, CEDH, …), one document per article and language (fr/de/it).
 
@@ -229,9 +231,13 @@ On the server, after the normal deploy:
    (cron line in [docs/statutes.md](docs/statutes.md)): **9 acts get a new
    version on 2027-01-01** (CC, CPP, PA, LEI, LAsi, LTAF, LAI, LAVS, LRCF) and
    the CO on 2027-07-01.
-4. ECtHR: `makim echr.import` (about 30 minutes for Switzerland), then a weekly
-   `import_echr --skip-existing` without `--since` (translations carry the
-   judgment's date).
+4. ECtHR: `import_echr --scope leading --count-only` (check the counts, see
+   [docs/echr-integration.md](docs/echr-integration.md#scope)), then
+   `import_echr --scope leading --skip-existing` (Swiss cases plus the Court's
+   leading case law against every State: an estimated 16,000 documents, five to
+   seven hours; re-run the same command to resume), then a weekly
+   `import_echr --scope leading --skip-existing` without `--since` (translations
+   carry the judgment's date).
 5. Courts: `import_entscheidsuche --all --recreate-index` (large: about 800,000
    decisions; needs disk for two copies of an index during each rebuild, and a
    polite crawl). At minimum rebuild Valais (`--canton VS --recreate-index`):

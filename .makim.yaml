@@ -1036,16 +1036,30 @@ groups:
         help: |
           Import European Court of Human Rights judgments and decisions from
           HUDOC into the echr Elasticsearch index (default: every Swiss case in
-          French and English). Re-runs overwrite; --skip-existing true only
-          fetches documents not indexed yet. See docs/echr-integration.md.
+          French and English; --scope leading adds the Court's leading case
+          law against every State). Re-runs overwrite; --skip-existing true
+          only fetches documents not indexed yet, and resumes an interrupted
+          run. See docs/echr-integration.md.
+          e.g. makim echr.import --scope leading --count-only true
+          e.g. makim echr.import --scope leading --skip-existing true
           e.g. makim echr.import --article 5 --limit 20
           e.g. makim echr.import --since 2026-01-01 --skip-existing true
         env-files: .env
         args:
-          respondent:
-            help: Respondent state(s), ISO alpha-3 codes separated by commas.
+          scope:
+            help: Predefined scope, leading (empty = one search from the filters).
             type: string
-            default: "CHE"
+            default: ""
+            required: false
+          respondent:
+            help: Respondent state(s), ISO alpha-3 codes separated by commas, or all (empty = CHE).
+            type: string
+            default: ""
+            required: false
+          importance:
+            help: HUDOC importance codes separated by commas (1 = key case, 2 to 4 = levels 1 to 3; empty = any).
+            type: string
+            default: ""
             required: false
           languages:
             help: HUDOC languages separated by commas (fre, eng).
@@ -1077,8 +1091,22 @@ groups:
             type: string
             default: "false"
             required: false
+          count-only:
+            help: Only print how many documents each search matches (true or false).
+            type: string
+            default: "false"
+            required: false
         run: |
-          CMD="python manage.py import_echr --respondent ${{ args.respondent }} --languages ${{ args.languages }} --limit ${{ args.limit }}"
+          CMD="python manage.py import_echr --languages ${{ args.languages }} --limit ${{ args.limit }}"
+          if [[ -n "${{ args.scope }}" ]]; then
+            CMD="$CMD --scope ${{ args.scope }}"
+          fi
+          if [[ -n "${{ args.respondent }}" ]]; then
+            CMD="$CMD --respondent ${{ args.respondent }}"
+          fi
+          if [[ -n "${{ args.importance }}" ]]; then
+            CMD="$CMD --importance ${{ args.importance }}"
+          fi
           if [[ -n "${{ args.since }}" ]]; then
             CMD="$CMD --since ${{ args.since }}"
           fi
@@ -1090,6 +1118,9 @@ groups:
           fi
           if [[ "${{ args.skip_existing }}" == "true" ]]; then
             CMD="$CMD --skip-existing"
+          fi
+          if [[ "${{ args.count_only }}" == "true" ]]; then
+            CMD="$CMD --count-only"
           fi
 
           if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
