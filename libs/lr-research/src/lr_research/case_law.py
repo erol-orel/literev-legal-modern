@@ -34,6 +34,15 @@ count for those slots, so they never lift a decision above the others.
 Practice decisions never take more than ``model.practice_cap`` of the
 reading set, have no minimum of their own and come after the court
 decisions for an issue's first slot.
+
+With a :class:`~lr_contracts.research.SimilarCaseLawPort` (the dense leg),
+the keyword searches are joined by semantic ones: one per issue (its
+statement and the facts) and one for the whole question
+(:func:`similar_searches`), answered in one call. Their hits enter the same
+merge as one more search each, with the same rank-based contribution (times
+``SIMILAR_WEIGHT``), attributed to their issue, so a decision that shares no
+word with the keyword queries can still be read. The dense leg fails open: an
+error leaves the keyword searches' results as they are.
 """
 
 from __future__ import annotations
@@ -48,7 +57,12 @@ from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from lr_contracts.research import COURT_LEVELS, CaseLawHit, CaseLawSearchPort
+from lr_contracts.research import (
+    COURT_LEVELS,
+    CaseLawHit,
+    CaseLawSearchPort,
+    SimilarCaseLawPort,
+)
 
 from .citations import alias_keys, decision_keys
 from .i18n import t
@@ -108,6 +122,13 @@ FORMER_LAW_FACTOR = 0.5
 # Reading slots kept for decisions of the forum canton's courts whose best
 # hit clears the score floor (of the best raw score, without bonuses).
 FORUM_MIN = 2
+# A similar search (the dense leg) contributes what a keyword search would at
+# the same rank, times this weight. Its texts are cut (at a word) to these
+# lengths in characters before they are embedded: the facts added to each
+# issue's statement, and an issue's statement or the whole question.
+SIMILAR_WEIGHT = 1.0
+SIMILAR_FACTS_CHARS = 800
+SIMILAR_TEXT_CHARS = 2000
 
 _LEADING_RE = re.compile(
     r"\b(?:ATF|BGE|DTF)\s+\d{1,3}\s+(?:I[AV]?|II|III|IV|V)\b", re.IGNORECASE
@@ -119,7 +140,7 @@ _GRAND_CHAMBER_RE = re.compile(
 _TAG_RE = re.compile(r"</?(?:em|mark|b|strong|i|span)(?:\s[^>]*)?>", re.I)
 
 
-SearchKind = Literal["keyword", "forum"]
+SearchKind = Literal["keyword", "forum", "similar"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,8 +148,10 @@ class Search:
     """One case-law query to run.
 
     ``kind`` is ``keyword`` for the planner's keyword queries (rule,
-    adverse and ECHR) and ``forum`` for a keyword query run only on the
-    courts of the forum canton (``cantons``).
+    adverse and ECHR), ``forum`` for a keyword query run only on the
+    courts of the forum canton (``cantons``) and ``similar`` for a semantic
+    search of the dense leg, whose ``query`` is the natural-language text
+    embedded and whose ``issues`` are empty for the whole question.
     """
 
     language: str
@@ -144,8 +167,9 @@ class Search:
 class CaseLawResult:
     """Outcome of the case-law stage.
 
-    ``dropped`` lists the keyword searches of the plan that ``MAX_SEARCHES``
-    left out.
+    ``searches`` lists the searches run, the ``similar`` ones (the dense
+    leg) last; ``dropped`` the keyword searches of the plan that
+    ``MAX_SEARCHES`` left out.
     """
 
     selected: list[Candidate]
@@ -194,8 +218,8 @@ def canton_of(hit: CaseLawHit) -> str:
 
 
 def search_kind(search: Search) -> str:
-    """What a search looks for: ``forum``, ``rule``, ``adverse`` or
-    ``echr``."""
+    """What a search looks for: ``forum``, ``similar``, ``rule``,
+    ``adverse`` or ``echr``."""
     if search.kind != "keyword":
         return search.kind
     if search.sources and set(search.sources) <= set(INTERNATIONAL_SOURCES):
@@ -233,7 +257,8 @@ def search_from_record(
     Returns
     -------
     Search
-        The search :func:`build_searches` built.
+        The search :func:`build_searches` (or :func:`similar_searches`)
+        built.
     """
     kind = str(record.get("kind") or "rule")
     scope = sources
@@ -241,13 +266,18 @@ def search_from_record(
         scope = tuple(
             s for s in INTERNATIONAL_SOURCES if sources is None or s in sources
         )
+    built: SearchKind = "keyword"
+    if kind == "forum":
+        built = "forum"
+    elif kind == "similar":
+        built = "similar"
     return Search(
         str(record.get("language") or ""),
         str(record.get("query") or ""),
         scope,
         tuple(str(issue) for issue in record.get("issues") or ()),
         kind == "adverse",
-        kind="forum" if kind == "forum" else "keyword",
+        kind=built,
         cantons=(forum_canton,) if kind == "forum" else (),
     )
 
@@ -388,6 +418,55 @@ def build_searches(
     return searches[:cap], searches[cap:]
 
 
+def _shortened(text: str, limit: int) -> str:
+    """``text`` with its whitespace collapsed, cut to ``limit`` at a word."""
+    flat = " ".join((text or "").split())
+    if len(flat) <= limit:
+        return flat
+    cut = flat.rfind(" ", 0, limit + 1)
+    return flat[: cut if cut > 0 else limit]
+
+
+def similar_searches(
+    plan: Plan, question: str, *, sources: tuple[str, ...] | None
+) -> list[Search]:
+    """The semantic searches of the dense leg, in the question's language.
+
+    Parameters
+    ----------
+    plan
+        The research plan: its issues and the facts as stated.
+    question
+        The lawyer's question.
+    sources
+        Source keys to search, or ``None`` for all.
+
+    Returns
+    -------
+    list[Search]
+        One ``similar`` search per issue, for its statement followed by the
+        facts (``SIMILAR_FACTS_CHARS`` of them), then one for the whole
+        question, which serves no issue; each text at most
+        ``SIMILAR_TEXT_CHARS``. Issues with the same text share one search.
+    """
+    facts = _shortened(plan.facts, SIMILAR_FACTS_CHARS)
+    texts: dict[str, list[str]] = {}
+    for issue in plan.issues:
+        statement = _shortened(issue.question, SIMILAR_TEXT_CHARS)
+        if statement:
+            text = _shortened(f"{statement} {facts}", SIMILAR_TEXT_CHARS)
+            texts.setdefault(text, []).append(issue.id)
+    whole = _shortened(question, SIMILAR_TEXT_CHARS)
+    if whole:
+        texts.setdefault(whole, [])
+    return [
+        Search(
+            plan.language, text, sources, tuple(issues), False, kind="similar"
+        )
+        for text, issues in texts.items()
+    ]
+
+
 def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
     """Run one search; Swiss keyword searches must match most terms.
 
@@ -403,6 +482,58 @@ def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
             cantons=search.cantons or None,
             require_most_terms=search_kind(search) != "echr",
         )
+    )
+
+
+def _run_similar(
+    port: SimilarCaseLawPort,
+    searches: list[Search],
+    languages: tuple[str, ...],
+) -> list[list[CaseLawHit]]:
+    """Run the dense leg's searches in one call to the port.
+
+    Raises
+    ------
+    ValueError
+        When the port does not answer every text.
+    """
+    answers = port.similar(
+        [search.query for search in searches],
+        languages=languages,
+        sources=searches[0].sources,
+        size=SEARCH_SIZE,
+    )
+    if len(answers) != len(searches):
+        raise ValueError("The similar-decision search skipped some texts.")
+    return [list(hits) for hits in answers]
+
+
+def _store_similar(
+    future: Future[list[list[CaseLawHit]]],
+    results: list[list[CaseLawHit]],
+    start: int,
+) -> None:
+    """Put the dense leg's hits in ``results`` from ``start``, failing open.
+
+    A failure is logged and leaves the keyword searches' results as they
+    are. Only counts and the error's type are logged: the texts restate the
+    client's facts.
+    """
+    try:
+        answers = future.result()
+    except Exception as exc:
+        logger.warning(
+            "Similar-decision search failed (%s); the research goes on "
+            "with the keyword searches.",
+            type(exc).__name__,
+        )
+        return
+    for offset, hits in enumerate(answers):
+        results[start + offset] = hits
+    logger.info(
+        "Similar-decision search: %d texts, %d hits",
+        len(answers),
+        sum(len(hits) for hits in answers),
     )
 
 
@@ -569,10 +700,13 @@ def merge_hits(
 
     Each search contributes ``(RANK_K + 1) / (RANK_K + 1 + rank)`` to a
     decision, where ``rank`` is its position within its court level in that
-    search. The decision's score is the mean of its ``FUSION_DEPTH`` best
-    contributions; its ``language_factor`` is ``OTHER_LANGUAGE_FACTOR`` when
-    it is tagged with another language than ``language`` and is not a
-    leading decision.
+    search; a ``similar`` search (the dense leg) contributes that times
+    ``SIMILAR_WEIGHT``. The decision's score is the mean of its
+    ``FUSION_DEPTH`` best contributions; its ``language_factor`` is
+    ``OTHER_LANGUAGE_FACTOR`` when it is tagged with another language than
+    ``language`` and is not a leading decision. A similar search's text is
+    not added to the decision's ``queries``, whose terms the reader looks
+    for: its passages, the closest in meaning, show where to read.
 
     Parameters
     ----------
@@ -615,11 +749,16 @@ def merge_hits(
             for issue_id in search.issues:
                 if issue_id not in candidate.issues:
                     candidate.issues.append(issue_id)
-            if search.query not in candidate.queries:
+            if (
+                search.kind != "similar"
+                and search.query not in candidate.queries
+            ):
                 candidate.queries.append(search.query)
             if search.kind == "forum":
                 forum_found.setdefault(key, []).append(norm)
                 continue
+            if search.kind == "similar":
+                norm *= SIMILAR_WEIGHT
             candidate.contributions.append(norm)
             candidate.best_rank = min(candidate.best_rank, rank)
             if search.adverse:
@@ -811,14 +950,17 @@ def search_case_law(
     per_level_min: int,
     max_workers: int,
     on_step: Callable[[int, int], None],
+    question: str = "",
+    similar_port: SimilarCaseLawPort | None = None,
 ) -> CaseLawResult:
-    """Run the case-law stage: :func:`build_searches`, then
+    """Run the case-law stage: :func:`build_searches` (and, with a
+    ``similar_port``, :func:`similar_searches` for ``question``), then
     :func:`run_searches`.
 
     Raises
     ------
     SearchUnavailable
-        When every search failed.
+        When every keyword search failed.
     """
     searches, dropped = build_searches(
         plan,
@@ -826,6 +968,8 @@ def search_case_law(
         sources=sources,
         include_international=include_international,
     )
+    if similar_port is not None:
+        searches += similar_searches(plan, question, sources=sources)
     return run_searches(
         plan,
         searches,
@@ -836,7 +980,18 @@ def search_case_law(
         per_level_min=per_level_min,
         max_workers=max_workers,
         on_step=on_step,
+        similar_port=similar_port,
+        languages=similar_languages(languages, include_international),
     )
+
+
+def similar_languages(
+    languages: list[str], include_international: bool
+) -> tuple[str, ...]:
+    """The languages the dense leg's decisions may be tagged with: the
+    Swiss query languages, and English with the ECHR."""
+    english = include_international and "en" not in languages
+    return (*languages, "en") if english else tuple(languages)
 
 
 def run_searches(
@@ -850,6 +1005,8 @@ def run_searches(
     per_level_min: int,
     max_workers: int,
     on_step: Callable[[int, int], None],
+    similar_port: SimilarCaseLawPort | None = None,
+    languages: tuple[str, ...] = (),
 ) -> CaseLawResult:
     """Run ``searches``, then merge, rank and select their decisions.
 
@@ -858,44 +1015,70 @@ def run_searches(
     ``scripts/replay_retrieval.py`` runs a stored research's searches
     (rebuilt with :func:`search_from_record`) through it.
 
+    The ``similar`` searches run only with a ``similar_port``: in one call,
+    started first and run alongside the keyword searches, for decisions
+    tagged with one of ``languages`` or with none (no ``languages``: any).
+    They come last, in the merge and in ``CaseLawResult.searches``. When
+    the call fails, the failure is logged and the keyword searches' results
+    are kept: the dense leg never fails a research.
+
     Raises
     ------
     SearchUnavailable
-        When every search failed.
+        When every keyword search failed.
     """
     language = plan.language
+    keyword = [search for search in searches if search.kind != "similar"]
+    similar = [
+        search
+        for search in searches
+        if search.kind == "similar" and similar_port is not None
+    ]
+    searches = keyword + similar
     if dropped:
         # Counts only: the queries carry the client's facts (they are in the
         # memo's search_trace).
         logger.info(
             "Case-law search capped: %d searches run, %d dropped",
-            len(searches),
+            len(keyword),
             len(dropped),
         )
     results: list[list[CaseLawHit]] = [[] for _ in searches]
     failed: dict[int, Exception] = {}
-    if searches:
-        pool = ThreadPoolExecutor(
-            max_workers=max(1, min(max_workers, len(searches)))
-        )
+    steps = len(keyword) + (1 if similar else 0)
+    if steps:
+        pool = ThreadPoolExecutor(max_workers=max(1, min(max_workers, steps)))
+        pending: list[Future[Any]] = []
+        similar_future: Future[list[list[CaseLawHit]]] | None = None
+        if similar and similar_port is not None:
+            # Submitted first: one embedding call, then one batch of
+            # searches, while the keyword searches run.
+            similar_future = pool.submit(
+                _run_similar, similar_port, similar, languages
+            )
+            pending.append(similar_future)
         futures: dict[Future[list[CaseLawHit]], int] = {
             pool.submit(_run, port, search): index
-            for index, search in enumerate(searches)
+            for index, search in enumerate(keyword)
         }
+        pending.extend(futures)
         try:
-            for done, future in enumerate(as_completed(futures), start=1):
-                index = futures[future]
-                try:
-                    results[index] = future.result()
-                except Exception as exc:
-                    logger.exception("Case-law search failed")
-                    failed[index] = exc
-                on_step(done, len(searches))
+            for done, future in enumerate(as_completed(pending), start=1):
+                if similar_future is not None and future is similar_future:
+                    _store_similar(similar_future, results, len(keyword))
+                else:
+                    index = futures[future]
+                    try:
+                        results[index] = future.result()
+                    except Exception as exc:
+                        logger.exception("Case-law search failed")
+                        failed[index] = exc
+                on_step(done, steps)
         except BaseException:
             pool.shutdown(wait=False, cancel_futures=True)
             raise
         pool.shutdown(wait=True)
-    if searches and len(failed) == len(searches):
+    if keyword and len(failed) == len(keyword):
         # A fixed message: the port's error text can quote the query, which
         # is built from the client's facts. Each failure was logged above.
         raise SearchUnavailable("Every case-law search failed.") from next(
@@ -907,8 +1090,8 @@ def run_searches(
             t(
                 "warn.searches_truncated",
                 language,
-                kept=len(searches),
-                total=len(searches) + len(dropped),
+                kept=len(keyword),
+                total=len(keyword) + len(dropped),
             )
         )
     if failed:
@@ -917,7 +1100,7 @@ def run_searches(
                 "warn.search_failed",
                 language,
                 failed=len(failed),
-                total=len(searches),
+                total=len(keyword),
             )
         )
     ranked = apply_regime_changes(

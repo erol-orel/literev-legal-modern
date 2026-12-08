@@ -167,9 +167,10 @@ def search_trace(
     ``found``, how many were ``read`` and how many were ``retained`` in the
     memo; a practice level (administrative authorities, private tribunals)
     is listed only when the searches found decisions of it.
-    ``sources_without_results`` lists the searched sources that
-    returned nothing. ``queries`` (the searches run, with their kind and
-    issues), ``dropped`` (those the cap left out), ``forum_canton`` and
+    ``sources_without_results`` lists the searched sources that returned
+    nothing. ``queries`` (the keyword searches run, with their kind and
+    issues), ``dropped`` (those the cap left out), ``similar`` (the semantic
+    searches of the dense leg, empty without it), ``forum_canton`` and
     ``regime_changes`` let the retrieval be replayed without the model
     (``scripts/replay_retrieval.py``).
     """
@@ -194,8 +195,17 @@ def search_trace(
             {"act": change.act, "since": change.since}
             for change in plan.regime_changes
         ],
-        "queries": [search_record(search) for search in case_law.searches],
+        "queries": [
+            search_record(search)
+            for search in case_law.searches
+            if search.kind != "similar"
+        ],
         "dropped": [search_record(search) for search in case_law.dropped],
+        "similar": [
+            search_record(search)
+            for search in case_law.searches
+            if search.kind == "similar"
+        ],
         "sources_searched": list(case_law.sources_searched),
         "decisions_considered": len(case_law.ranked),
         "statutes_considered": statutes_considered,

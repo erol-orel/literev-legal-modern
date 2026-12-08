@@ -1,8 +1,9 @@
 """Contracts shared by the legal research assistant and its data sources.
 
 The research engine (``lr_research``) only talks to the outside world through
-the three ports below, so it can run against Elasticsearch and an LLM in the
-app, and against in-memory fakes in tests. See ``docs/legal-research.md``.
+the ports below (three required, the semantic case-law search optional), so it
+can run against Elasticsearch and an LLM in the app, and against in-memory
+fakes in tests. See ``docs/legal-research.md``.
 """
 
 from __future__ import annotations
@@ -127,6 +128,34 @@ class CaseLawSearchPort(Protocol):
     ) -> list[CaseLawHit]: ...
 
     def fetch_text(self, source: str, record_key: str) -> str: ...
+
+
+@runtime_checkable
+class SimilarCaseLawPort(Protocol):
+    """Semantic (dense) search for decisions close in meaning to a text.
+
+    Optional: the engine runs on :class:`CaseLawSearchPort` alone when it
+    has none. ``similar`` answers a batch of natural-language ``texts`` (an
+    issue with the facts, a whole question) at once, so an adapter embeds
+    them in one call: for each text, in order, up to ``size`` court
+    decisions (:data:`COURT_LEVELS`, never practice) whose passages are
+    closest in meaning, best first within each court level, with those
+    passages in ``passages``. ``score`` orders decisions of one court level
+    only. Matching crosses languages; ``languages`` only
+    drops decisions tagged with another known language, as ``search`` does.
+    Sources without a semantic index are skipped. ``similar`` raises when
+    the embedding model or the backend is unavailable; the engine then
+    carries on with the keyword searches.
+    """
+
+    def similar(
+        self,
+        texts: Sequence[str],
+        *,
+        languages: Sequence[str] = (),
+        sources: Sequence[str] | None = None,
+        size: int = 20,
+    ) -> list[list[CaseLawHit]]: ...
 
 
 @runtime_checkable
