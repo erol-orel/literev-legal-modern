@@ -30,9 +30,17 @@ Import a targeted French sample from two courts::
     python manage.py import_entscheidsuche --source bundesgericht,atf \
         --language fr --query "429 CPP détention indemnité tort moral"
 
-Import every registered court of Vaud and Geneva, decided since 2020::
+Import every registered court and authority of Vaud and Geneva, decided
+since 2020::
 
     python manage.py import_entscheidsuche --canton VD,GE --from-date 2020-01-01
+
+Import the published practice of the federal and cantonal authorities (the
+Federal Council, the JAAC/VPB, governments and departments), then the Swiss
+sports tribunals::
+
+    python manage.py import_entscheidsuche --level administrative
+    python manage.py import_entscheidsuche --level arbitration
 
 Rebuild the Valais indexes from scratch, swapping them in atomically
 (``--migrate-concrete-index`` lets the first rebuild replace an index created
@@ -187,11 +195,15 @@ def select_courts(
     sources
         Source keys to import, in order. Exclusive with the other filters.
     cantons
-        Two-letter canton codes (``CH`` for the federal courts).
+        Two-letter canton codes (``CH`` for the federal courts and
+        authorities).
     level
-        ``federal`` or ``cantonal``.
+        ``federal``, ``cantonal``, ``administrative`` (governments and
+        administrative authorities) or ``arbitration`` (the sports
+        tribunals).
     every
-        Every registered court (narrowed by ``cantons`` and ``level``).
+        Every registered court and body (narrowed by ``cantons`` and
+        ``level``).
 
     Returns
     -------
@@ -665,20 +677,27 @@ class Command(BaseCommand):
         parser.add_argument(
             "--all",
             action="store_true",
-            help="Import every registered entscheidsuche court.",
+            help=(
+                "Import every registered entscheidsuche court and body "
+                "(administrative authorities and sports tribunals included)."
+            ),
         )
         parser.add_argument(
             "--canton",
             action="append",
             help=(
-                "Import every registered court of these cantons "
-                "(comma-separated or repeated; CH = federal courts)."
+                "Import every registered court and authority of these "
+                "cantons (comma-separated or repeated; CH = federal)."
             ),
         )
         parser.add_argument(
             "--level",
-            choices=("federal", "cantonal"),
-            help="Import every registered court of this level.",
+            choices=("federal", "cantonal", "administrative", "arbitration"),
+            help=(
+                "Import every registered court (federal, cantonal) or body "
+                "that is not a court (administrative, arbitration) of this "
+                "level."
+            ),
         )
         parser.add_argument(
             "--index",

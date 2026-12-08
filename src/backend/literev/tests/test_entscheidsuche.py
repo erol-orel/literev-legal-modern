@@ -2,7 +2,10 @@
 
 The fixtures under ``tests/data/entscheidsuche`` are real records fetched from
 the public entscheidsuche endpoint (November 2026), with the decision text
-trimmed to its first pages.
+trimmed to its first pages. ``practice_records.json`` holds trimmed records of
+the administrative authorities and of the Swiss Sport Tribunal (December
+2026), cut to the head of the text; the sports award keeps its head and a
+hand-written summary of the parties and the facts in place of the rest.
 """
 
 from __future__ import annotations
@@ -495,7 +498,7 @@ def test_bulk_actions_is_lazy() -> None:
         (["VS", "VS_BZG", "VS_BZG_999"], "XYZ unbekannt", None),
         (["AR", "AR_KG", "AR_KG_005"], "OG", "ar_og"),
         (["AR", "AR_KG", "AR_KG_005"], "KG", "ar_kg"),
-        (["AR", "AR_KG", "AR_KG_005"], "Verwaltung", None),
+        (["AR", "AR_KG", "AR_KG_005"], "Verwaltung", "ar_vb"),
         (["AR", "AR_OG", "AR_OG_002"], "OG", "ar_og"),
         (["GE", "GE_CJ", "GE_CJ_014"], "Genève Cour de justice", "ge_cj_014"),
         (["GE", "GE_CJ", "GE_CJ_015"], "Genève Cour de justice", "ge_cj_015"),
@@ -836,3 +839,122 @@ def test_leading_decision_dockets_are_read_from_the_header(
     header: str, expected: list[str]
 ) -> None:
     assert leading_decision_dockets(header) == expected
+
+
+# -- bodies that are not courts ----------------------------------------------
+#
+# ``practice_records.json`` holds records of the administrative authorities
+# and of the Swiss Sport Tribunal in the live record shape, their texts cut to
+# the head (the parties' representatives and the panel left out).
+
+PRACTICE = json.loads((DATA / "practice_records.json").read_text())
+
+
+def practice(name: str) -> dict[str, Any]:
+    source = copy.deepcopy(PRACTICE[name])
+    court = court_for_record(source)
+    assert court is not None
+    document = map_hit(source, collector_name=court.source)
+    assert document is not None
+    return document
+
+
+def test_maps_a_federal_council_decision_by_its_date() -> None:
+    doc = practice("CH_BR_001_2025-10-08-beschwerde-eda")
+    assert doc["collector_name"] == "ch_br"
+    assert doc["court"] == "Conseil fédéral"
+    assert doc["canton"] == "CH"
+    assert doc["procedure_type"] == (
+        "Confédération — Conseil fédéral, décisions sur recours (Bundesrat)"
+    )
+    # The recorded reference is a web page path, not a case number.
+    assert doc["decision_type"] == ""
+    assert doc["citation"] == "Conseil fédéral, 8 octobre 2025"
+    assert doc["title"].startswith(
+        "Décision du Conseil fédéral sur le recours de Palestinian Centre"
+    )
+
+
+def test_maps_jaac_numbers_in_the_decision_language() -> None:
+    old = practice("CH_VB_031_JAAC-64-92--_1999-12-29")
+    assert old["collector_name"] == "ch_vb"
+    assert old["court"] == "Commission suisse de recours en matière d'asile"
+    assert old["decision_type"] == "JAAC 64.92"
+    assert old["citation"] == "GAAC 64.92"
+    # A recent entry records an archive number; its JAAC number is in the
+    # issue's heading ("2016.8 (S. 62-70)").
+    recent = practice("CH_VB_003_150000341_2016-10-27")
+    assert recent["court"] == "Office fédéral de la justice"
+    assert recent["decision_type"] == "JAAC 2016.8"
+    assert recent["citation"] == "VPB 2016.8"
+    assert citation(["JAAC 2016.8"], "fr", "jaac") == "JAAC 2016.8"
+
+
+def test_maps_competition_commission_file_numbers() -> None:
+    ruling = practice("CH_WBK_001_Fl-gel-und-Klaviere_2015-12-14")
+    assert ruling["court"] == "Commission de la concurrence"
+    assert ruling["decision_type"] == "22-0429"
+    assert ruling["citation"] == "WEKO 22-0429"
+    # The recorded reference is the subject.
+    assert ruling["descriptors"] == "Flügel und Klaviere"
+    assert ruling["title"] == "Flügel und Klaviere"
+    assert citation(["22-0429"], "fr", "competition") == "COMCO 22-0429"
+    # An advice states no file number: it is cited by its date.
+    advice = practice("CH_WBK_001_Kollektivkrankentagg_2026-08-20")
+    assert advice["decision_type"] == ""
+    assert advice["citation"] == "COMCO, 20 août 2026"
+
+
+def test_maps_a_data_protection_recommendation() -> None:
+    doc = practice("CH_EDÖB_006_Empfehlung-vom-5--No_2026-11-05")
+    assert doc["collector_name"] == "ch_edoeb"
+    assert doc["court"] == (
+        "Préposé fédéral à la protection des données et à la transparence"
+    )
+    assert doc["citation"] == "PFPDT, 5 novembre 2026"
+    assert doc["descriptors"].startswith("Empfehlung vom 5. November 2026")
+
+
+def test_reads_the_decision_number_of_a_building_law_extract() -> None:
+    doc = practice("AG_BG_001_Anbaute_2021-08-20")
+    assert doc["collector_name"] == "ag_bg"
+    # "(EBVU \n21.108)" closes the heading.
+    assert doc["decision_type"] == "EBVU 21.108"
+    assert doc["citation"] == "EBVU 21.108"
+    assert doc["title"] == "Anbaute"
+
+
+def test_maps_cantonal_government_decisions() -> None:
+    lucerne = practice("LU_RR_001_RRE-Nr--1191_2025-11-04")
+    assert lucerne["collector_name"] == "lu_rr"
+    assert lucerne["court"] == "Conseil d'État (Regierungsrat)"
+    assert lucerne["canton"] == "LU"
+    assert lucerne["citation"] == "RRE Nr. 1191"
+    # Appenzell Ausserrhoden's government decisions of the ARGVP collection.
+    appenzell = practice("AR_KG_005_ARGVP-1988-1001_nodate")
+    assert appenzell["collector_name"] == "ar_vb"
+    assert appenzell["court"] == (
+        "Conseil d'État et administration (Regierungsrat und Verwaltung)"
+    )
+    assert appenzell["citation"] == "ARGVP 1988 1001"
+
+
+def test_a_sports_tribunal_award_has_no_canton() -> None:
+    doc = practice("TA_SST_001_TSS-2025-E-68_2026-08-28")
+    assert PRACTICE["TA_SST_001_TSS-2025-E-68_2026-08-28"]["canton"] == "TA"
+    assert doc["collector_name"] == "ta_sst"
+    assert doc["canton"] == ""
+    assert doc["court"] == "Tribunal du sport suisse (Schweizer Sportgericht)"
+    assert doc["citation"] == "TSS 2025/E/68"
+    assert doc["language"] == "fr"
+
+
+def test_dated_citations_write_the_date_in_french() -> None:
+    assert (
+        citation(
+            [], "de", "dated", authority="Conseil fédéral", day="2025-06-01"
+        )
+        == "Conseil fédéral, 1er juin 2025"
+    )
+    assert citation([], "fr", "dated", authority="PFPDT") == "PFPDT"
+    assert citation(["RRB 2021-000519"], "de", "dated") == "RRB 2021-000519"

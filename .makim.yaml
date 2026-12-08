@@ -892,6 +892,7 @@ groups:
           e.g. makim federal.import --source bundesgericht,atf --language fr --query "429 CPP indemnité"
                makim federal.import --canton VD,GE --from-date 2020-01-01
                makim federal.import --level cantonal --limit 100 --dry-run
+               makim federal.import --level administrative
                makim federal.import --all
           Wraps scripts/import_entscheidsuche.sh; the court list is in
           docs/federal-court-integration.md.
@@ -903,12 +904,12 @@ groups:
             default: ""
             required: false
           canton:
-            help: Every registered court of these cantons, comma-separated (CH = federal).
+            help: Every registered court and authority of these cantons, comma-separated (CH = federal).
             type: string
             default: ""
             required: false
           level:
-            help: Every registered court of this level (federal or cantonal).
+            help: Every registered source of this level (federal, cantonal, administrative or arbitration).
             type: string
             default: ""
             required: false
