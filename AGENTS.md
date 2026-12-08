@@ -10,8 +10,10 @@ in this repository. Read it before making changes.
 **literev-legal** is a legal research platform for Swiss case law: the three
 Geneva chambers, the federal courts (Bundesgericht, ATF, administrative,
 criminal and patent courts) and the Romandie/bilingual cantonal courts, imported
-from entscheidsuche.ch. Decisions are in French, German or Italian. Its core
-workflow:
+from entscheidsuche.ch, with the published practice of federal and cantonal
+authorities and the sports tribunals beside them (levels `administrative` and
+`arbitration`: practice, never case law). Decisions are in French, German or
+Italian. Its core workflow:
 
 1. Query Elasticsearch (boolean queries, BM25) to retrieve relevant decisions,
    optionally reranked by a cross-encoder
@@ -108,7 +110,7 @@ src/
         permissions.py     Custom permission classes
       libs/                App-local helper modules and core business logic
         collectors.py      Elasticsearch integration
-        entscheidsuche.py  Federal and cantonal court importer (entscheidsuche.ch): court registry, mapping, dates
+        entscheidsuche.py  Court and authority importer (entscheidsuche.ch): registry, mapping, dates, citations
         entscheidsuche_text.py Full text of decisions truncated upstream (HTML/PDF originals)
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
@@ -286,6 +288,7 @@ lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     ├── planning   LLM: facts, missing facts, scenarios, issues, legal bases, queries per language
     ├── statutes   StatutePort.get/search  → fedlex_articles (lr_fedlex store)
     ├── case_law   CaseLawSearchPort.search → every case-law index, per court level (+ echr in fr/en);
+    │              practice (authorities, sports tribunals) after the courts, at most a quarter;
     │              LLM chooses the decisions to read among the best 60 (fallback: quotas)
     ├── reading    LLM per decision, quotes/pinpoints/amounts verified against the full text;
     │              citation chaining to leading decisions the read decisions cite
