@@ -226,8 +226,8 @@ function MemoIllustration() {
                 aria-hidden
               />
               <span>
-                <span className="font-semibold">Délai :</span> 30 jours dès
-                la réception du congé
+                <span className="font-semibold">Délai :</span> 30 jours dès la
+                réception du congé
               </span>
             </div>
           </div>
@@ -411,7 +411,11 @@ function Hero() {
 
 function SourcesStrip() {
   const sources: Array<{ icon: LucideIcon; name: string; detail: string }> = [
-    { icon: Landmark, name: "Fedlex", detail: "Federal statutes, article by article" },
+    {
+      icon: Landmark,
+      name: "Fedlex",
+      detail: "Federal statutes, article by article",
+    },
     {
       icon: Gavel,
       name: "Swiss courts",
@@ -639,7 +643,7 @@ function FinalCallToAction() {
           aria-hidden
           className="absolute inset-0 -z-10 opacity-40 bg-dot-grid mask-[radial-gradient(ellipse_at_center,black,transparent_70%)] [--foreground:0_0%_100%]"
         />
-        <LogoMark className="mx-auto size-11" />
+        <LogoMark className="mx-auto size-14" tone="light" />
         <h2
           id="cta-heading"
           className="mx-auto mt-6 max-w-xl text-3xl font-semibold tracking-tight text-balance text-white sm:text-4xl"
@@ -665,7 +669,11 @@ export function LandingPage() {
     <div className="min-h-screen overflow-x-clip bg-background">
       <header className="sticky top-0 z-30 border-b border-transparent bg-background/75 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/60">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
-          <a href="#top" className="rounded-lg" aria-label="LiteRev Legal, top of the page">
+          <a
+            href="#top"
+            className="rounded-lg"
+            aria-label="LiteRev Legal, top of the page"
+          >
             <Logo />
           </a>
           <nav aria-label="Sections" className="hidden md:block">
