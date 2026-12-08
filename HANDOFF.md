@@ -374,6 +374,12 @@ add a daily cron line running `manage.py purge_research` (or
    Chroma path checked? See `docs/hybrid-retrieval.md`.
 3. **Is `RERANK_ENABLED` on, and with which provider?** The research assistant
    uses it too when enabled.
+4. **Have the section indexes been compacted?** On 2026-12-08 the four
+   production `<source>_sections` (202 GB of the 294 GB disk) still held their
+   vectors in `_source`. `manage.py reindex_sections` brings them to about 74
+   GB, smallest first, before `bundesgericht` is embedded; follow the runbook in
+   `docs/hybrid-retrieval.md` (Compact section indexes). Merge every section
+   index once its build is complete (`reindex_sections --source <source>`).
 
 ## Decision viewer, corpus freshness, importer cleanup
 

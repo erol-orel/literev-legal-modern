@@ -30,7 +30,14 @@ from .citing import (
     split_highlight,
 )
 from .collectors import ElasticSearchCollector, MetaData
-from .hybrid import dense_vector_field, section_index_mapping
+from .hybrid import (
+    SECTION_MAPPING_VERSION,
+    dense_vector_field,
+    section_copy_mapping,
+    section_index_mapping,
+    section_mapping_version,
+    vectors_in_source,
+)
 from .indexing import (
     batched,
     bulk_index_action,
@@ -50,6 +57,7 @@ __all__ = [
     "HIGHLIGHT_POST",
     "HIGHLIGHT_PRE",
     "MAX_CITING_WINDOW",
+    "SECTION_MAPPING_VERSION",
     "AliasState",
     "AliasSwapRefused",
     "ElasticSearchCollector",
@@ -72,12 +80,15 @@ __all__ = [
     "published_version_body",
     "published_version_filter",
     "references_body",
+    "section_copy_mapping",
     "section_doc_id",
     "section_document",
     "section_index_mapping",
     "section_index_name",
+    "section_mapping_version",
     "split_highlight",
     "swap_alias",
     "swap_refusal",
+    "vectors_in_source",
     "versioned_index_name",
 ]

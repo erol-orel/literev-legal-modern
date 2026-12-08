@@ -401,6 +401,19 @@ document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
 task before deleting the new index. See
 [elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
 
+`embed_sections_to_es` (`makim django.embed-sections`) writes a source's section
+chunks and their vectors through the alias `<source>_sections`, creating a
+version `<source>_sections-<timestamp>` behind it with the compact section
+mapping (the vector indexed, not in `_source`). `--recreate` deletes the
+index(es) behind the alias by name and starts a new version; it refuses an alias
+that names an index which is not one of its versions. `reindex_sections`
+(`makim django.reindex-sections`) compacts the section indexes built before
+that mapping: same options as `reindex_case_law`, the same copy, checks and swap,
+plus a vector check before the swap and a force merge after it; a compact index
+in several segments is only merged. Its `--dry-run` prints each index's size,
+the disk used during and after, and the watermarks. See
+[../hybrid-retrieval.md](../hybrid-retrieval.md#compact-section-indexes-reindex_sections).
+
 `import_geneva_export <export> [--chamber a,b] [--min-ratio 0.95] [--migrate-concrete-index] [--dry-run]`
 (`makim django.import-geneva-export`) rebuilds the Geneva chamber sources from
 the court's JSON-lines export: it routes each record to its chamber by
