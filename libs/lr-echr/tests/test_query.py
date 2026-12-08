@@ -59,6 +59,24 @@ def test_query_without_respondent_filter() -> None:
     assert "respondent=" not in build_query(query)
 
 
+def test_query_by_importance() -> None:
+    query = HudocQuery(
+        respondents=(), collections=("JUDGMENTS",), importance=(1, 2)
+    )
+    assert build_query(query) == (
+        f'{BASE} AND ((documentcollectionid2="JUDGMENTS")) AND '
+        '((importance="1") OR (importance="2")) AND '
+        '((languageisocode="FRE") OR (languageisocode="ENG"))'
+    )
+    assert "importance=" not in build_query(HudocQuery())
+
+
+@pytest.mark.parametrize("level", [0, 5])
+def test_invalid_importance_is_rejected(level: int) -> None:
+    with pytest.raises(ValueError, match="importance"):
+        HudocQuery(importance=(level,))
+
+
 def test_build_params_always_sends_a_sort() -> None:
     params = build_params(HudocQuery(), start=500, length=250)
     assert params["sort"] == "kpdate Descending,itemid Ascending"

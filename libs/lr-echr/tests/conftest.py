@@ -17,6 +17,13 @@
   scan whose text layer has no Unicode map (it extracts as runs of ``~``),
   recorded 2026-12-01, page image removed.
 
+``other_states_page.json`` is hand-made, not recorded: ten rows against other
+States in the shape of ``search_page.json`` (same columns, ``;`` lists, date
+formats), for the scope of the import. The Grand Chamber cases carry the real
+names, application numbers and dates (Salduz v. Turkey, Ibrahim and Others v.
+the United Kingdom); every other case is made up, and the ``itemid`` values
+(``001-9901xx``) and conclusions are invented.
+
 Helpers are exposed as fixtures rather than imported, so the suite runs both
 on its own and under the repository's ``--import-mode=importlib``.
 """
@@ -67,6 +74,16 @@ def rows(search_page: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {
         entry["columns"]["itemid"]: entry["columns"]
         for entry in search_page["results"]
+    }
+
+
+@pytest.fixture()
+def other_states() -> dict[str, dict[str, Any]]:
+    """Return the hand-made rows against other States keyed by ``itemid``."""
+    page = json.loads((FIXTURES / "other_states_page.json").read_text("utf-8"))
+    return {
+        entry["columns"]["itemid"]: entry["columns"]
+        for entry in page["results"]
     }
 
 

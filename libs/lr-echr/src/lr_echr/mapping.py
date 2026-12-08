@@ -4,9 +4,11 @@ The document shape is the one every case-law index shares (see
 ``docs/legal-research.md``, "Case-law indexes"): the fields read by
 ``lr_search.collectors`` plus the optional ``court``, ``canton``,
 ``citation``, ``url`` and ``title``. ECHR documents add a few fields of their
-own (``ecli``, ``importance``, ``articles``, ``application_numbers``,
-``respondents``, ``ocr``, ``truncated``, ``extracts``,
-``unofficial_translation``, ``credit``).
+own (``ecli``, ``importance``, ``grand_chamber``, ``articles``,
+``application_numbers``, ``respondents``, ``ocr``, ``truncated``,
+``extracts``, ``unofficial_translation``, ``credit``). ``respondents``,
+``importance`` and ``grand_chamber`` let the research search rank the cases
+against Switzerland and the Court's leading cases first.
 
 Field lengths respect the ``Document`` model columns the project workflow
 copies them into (``decision_type``, ``procedure_type`` and ``result`` hold at
@@ -587,6 +589,7 @@ def map_record(
         or name.render(language, numbers[0] if numbers else ""),
         "ecli": record.ecli,
         "importance": record.importance,
+        "grand_chamber": record.is_grand_chamber,
         "articles": list(record.articles),
         "application_numbers": list(numbers),
         "respondents": list(record.respondents),

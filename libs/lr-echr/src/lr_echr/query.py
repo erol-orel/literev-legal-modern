@@ -15,6 +15,10 @@ formation (``JUDGMENTS``, ``DECISIONS``, ``GRANDCHAMBER``, ``CHAMBER``,
 ``COMMITTEE``, ...), ``languageisocode`` the document language (``FRE``,
 ``ENG``), ``kpdate`` the date of the judgment or decision, and ``article="5"``
 matches Article 5 and every paragraph of it (``5-1``, ``5-1-c``, ...).
+``importance="1"`` filters on the importance column HUDOC returns with every
+row (``1`` to ``4``), in the same ``field="value"`` form; unlike the others it
+has not been checked against the live API yet, so ``import_echr
+--count-only`` shows what it matches before an import relies on it.
 """
 
 from __future__ import annotations
@@ -58,6 +62,17 @@ COLLECTIONS: frozenset[str] = frozenset(
     }
 )
 DEFAULT_COLLECTIONS: tuple[str, ...] = ("JUDGMENTS", "DECISIONS", "REPORTS")
+
+# HUDOC importance codes, as the ``importance`` column and filter hold them:
+# 1 is a key case, 2 to 4 are the Court's levels 1 (high), 2 (medium) and 3
+# (low importance: applications of existing case law, friendly settlements,
+# strike-outs).
+IMPORTANCE_LEVELS: dict[int, str] = {
+    1: "key case",
+    2: "level 1",
+    3: "level 2",
+    4: "level 3",
+}
 
 # Metadata columns requested for every record (see ``records.HudocRecord``).
 SELECT_COLUMNS: tuple[str, ...] = (
@@ -119,6 +134,9 @@ class HudocQuery:
     articles
         Convention articles in HUDOC notation (``5``, ``5-5``, ``P1-1``);
         a document matches when it concerns any of them.
+    importance
+        HUDOC importance codes (keys of :data:`IMPORTANCE_LEVELS`: ``1`` for
+        a key case, ``2`` to ``4`` for levels 1 to 3); empty means any.
     """
 
     respondents: tuple[str, ...] = ("CHE",)
@@ -127,8 +145,15 @@ class HudocQuery:
     since: datetime.date | None = None
     until: datetime.date | None = None
     articles: tuple[str, ...] = ()
+    importance: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
+        for level in self.importance:
+            if level not in IMPORTANCE_LEVELS:
+                raise ValueError(
+                    f"Invalid HUDOC importance {level!r}: expected 1 (key "
+                    "case), 2, 3 or 4 (levels 1 to 3)."
+                )
         for respondent in self.respondents:
             if not _RESPONDENT_RE.match(respondent):
                 raise ValueError(
@@ -187,6 +212,12 @@ def build_query(query: HudocQuery) -> str:
     if query.respondents:
         clauses.append(_or_clause("respondent", query.respondents))
     clauses.append(_or_clause("documentcollectionid2", query.collections))
+    if query.importance:
+        clauses.append(
+            _or_clause(
+                "importance", tuple(str(level) for level in query.importance)
+            )
+        )
     clauses.append(_or_clause("languageisocode", query.languages))
     if query.since or query.until:
         bounds = []

@@ -1,13 +1,15 @@
 # European Court of Human Rights (HUDOC)
 
 The `echr` source brings the case law of the European Court of Human Rights
-(ECtHR) against Switzerland into the app: judgments and decisions of the Court,
-and the decisions and reports of the former European Commission of Human Rights,
-in French and in English, imported from [HUDOC](https://hudoc.echr.coe.int).
-German and Italian third-party translations and summaries can be added on
-request. The research assistant (see [legal-research.md](legal-research.md))
-searches it next to the federal and cantonal indexes; the project workflow can
-select it like any other source.
+(ECtHR) into the app: every case against Switzerland (judgments and decisions of
+the Court, decisions and reports of the former European Commission of Human
+Rights) and the Court's leading case law against every State (Grand Chamber,
+key cases, level 1 and level 2 judgments; see [Scope](#scope)), in French and in
+English, imported from [HUDOC](https://hudoc.echr.coe.int). German and Italian
+third-party translations and summaries can be added on request. The research
+assistant (see [legal-research.md](legal-research.md)) searches it next to the
+federal and cantonal indexes and ranks the cases against Switzerland and the
+leading cases first; the project workflow can select it like any other source.
 
 | Piece          | Location                                                   |
 | -------------- | ---------------------------------------------------------- |
@@ -44,6 +46,11 @@ The third parties' own terms are not stated on HUDOC. Whether the deployment's
 use is covered, or whether the Court's (or a translator's) permission must be
 requested, is the owner's decision.
 
+The cases against other States imported with `--scope leading` are texts of the
+Court on the same website, under the same notice: they carry the same
+`© ECHR-CEDH` credit, and the same `unofficial_translation` flag and translator
+credit when a German or Italian translation is added.
+
 ## HUDOC endpoints
 
 The endpoints below were verified against the live service (November and
@@ -77,7 +84,8 @@ Filters used by `lr_echr.query.build_query`:
 | Filter                                                                                | Meaning                                                                                                                                                       |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `contentsitename:ECHR AND (NOT (doctype=PR OR doctype=HFCOMOLD OR doctype=HECOMOLD))` | case law only (no press releases, no statements of facts in the legacy format), as the HUDOC web interface does                                               |
-| `respondent="CHE"`                                                                    | respondent state, ISO alpha-3                                                                                                                                 |
+| `respondent="CHE"`                                                                    | respondent state, ISO alpha-3; left out for every State (`--respondent all`, the leading-case searches)                                                       |
+| `importance="1"`                                                                      | importance: `1` key case, `2` level 1, `3` level 2, `4` level 3 (see [Scope](#scope))                                                                         |
 | `documentcollectionid2="JUDGMENTS"`                                                   | collection: `JUDGMENTS`, `DECISIONS`, `REPORTS`, or a formation: `GRANDCHAMBER`, `CHAMBER`, `COMMITTEE`, `ADMISSIBILITY`, `ADMISSIBILITYCOM`, `DECCOMMISSION` |
 | `languageisocode="FRE"`                                                               | document language (`FRE`, `ENG`; `GER`, `ITA` for translations)                                                                                               |
 | `kpdate>="2000-01-01T00:00:00.0Z"`                                                    | judgment/decision date, bounds inclusive                                                                                                                      |
@@ -203,6 +211,78 @@ indexes what it fetched until then and exits with an error
 (`Import stopped: …; re-run with --skip-existing to resume`) instead of trying
 every remaining document.
 
+## Scope
+
+A Swiss lawyer needs every case against Switzerland and the Court's statements
+of principle, which mostly come from cases against other States (Salduz v.
+Turkey, Ibrahim and Others v. the United Kingdom). HUDOC grades every judgment
+and decision by importance:
+
+| Code | HUDOC level | Meaning                                                                                                   |
+| ---: | ----------- | --------------------------------------------------------------------------------------------------------- |
+|  `1` | key case    | selected by the Court as a key case (published in its Reports, or a key case since)                       |
+|  `2` | level 1     | a significant contribution to the case law, generally or for one State                                    |
+|  `3` | level 2     | goes beyond applying existing case law                                                                    |
+|  `4` | level 3     | of little legal interest: applies existing case law; friendly settlements and strike-outs (most of them) |
+
+`import_echr --scope leading` runs these searches of
+`lr_echr.scope.leading_scope`, one after the other, each in French and English
+and each checked against its own list of ids:
+
+| Part              | HUDOC query                                            | Why                                                                  |
+| ----------------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
+| `switzerland`     | `respondent=CHE`, judgments, decisions, reports        | every Swiss case, as before (committee, Commission and level 3 too) |
+| `grand-chamber`   | `GRANDCHAMBER` (judgments and decisions), every State  | the Court's leading formation, whatever HUDOC graded it (the collection also holds the former plenary Court's judgments) |
+| `key-judgments`   | `JUDGMENTS`, importance `1` or `2`, every State        | key cases and level 1 judgments of every formation                   |
+| `key-decisions`   | `DECISIONS`, importance `1`, every State               | the few decisions selected as key cases                              |
+| `chamber-level-2` | `CHAMBER` (Chamber judgments), importance `3`, every State | judgments that go beyond applying existing case law              |
+
+A document found by several searches (a Grand Chamber key case, a Swiss key
+case) is downloaded and counted once; the summary reports how many such repeats
+were skipped. `--languages`, `--since`, `--until` and `--article` apply to every
+part; `--respondent`, `--collections` and `--importance` cannot be combined with
+a scope.
+
+Left out against other States: Chamber judgments of level 3 (applications of
+settled case law, friendly settlements, strike-outs), committee judgments
+(repetitive cases on well-established case law, almost all level 3),
+inadmissibility and strike-out decisions that are not key cases, and, as for
+Switzerland, communicated cases, resolutions and the Case-Law Information Note.
+They would more than double the import for little legal interest and add noise
+to the research candidates and to the project workflow's clusters. They can be
+added later without changing anything else, for example the level 3 Chamber
+judgments:
+
+```bash
+python manage.py import_echr --respondent all --collections chamber --importance 4 --skip-existing
+```
+
+**Size and duration (estimates).** HUDOC's own counts were not available from
+the development container, so the figures below are estimates from the Court's
+published totals and the ratios of the Swiss documents (documents per case,
+untranslated placeholders), within about ±30 %:
+
+| Part                                                    | Documents (fr + en, placeholders included) |
+| ------------------------------------------------------- | -----------------------------------------: |
+| `switzerland` (counted on 1 December 2026, imported)    |                                      1,517 |
+| `grand-chamber`, `key-judgments`, `key-decisions`       |                                     ~8,200 |
+| `chamber-level-2`                                       |                                     ~7,900 |
+| left out: Chamber judgments of level 3                  |                                     ~9,200 |
+
+That is about 16,000 documents and at most one text request each (a placeholder
+or a document already indexed costs none, an old scan two), plus three requests
+per 1,000 documents for paging and the id check, and retries: about 16,500
+requests, five
+hours at the 1.13 s per request measured on the Swiss import, five to seven
+hours with HUDOC's slower moments. The level 3 Chamber judgments would add three
+to four hours.
+
+`--count-only` prints HUDOC's count for each part (one request each) and stops;
+run it first. It also checks the `importance` filter, whose syntax follows the
+other filters but was not tried against the live service: if `key-judgments`
+reports as many documents as the whole `JUDGMENTS` collection (tens of
+thousands), HUDOC ignored the filter, and the import must not be started.
+
 ## Document schema
 
 Documents follow the case-law schema of
@@ -229,7 +309,8 @@ are the HUDOC `itemid`.
 | `url`                    | `https://hudoc.echr.coe.int/fre?i=001-231077` (`eng?i=` in English)                                                                                |                                                                                                                                                                                                                       |
 | `title`                  | `L'affaire concerne la régularité de la détention du requérant …`                                                                                  | first sentence of the case summary (`SUBJECT MATTER OF THE CASE`, `INTRODUCTION`, `OBJET DE L'AFFAIRE`), else of the complaints (`GRIEFS`, `COMPLAINTS`) or the 1990s summary page, else `result`, else the case name |
 | `ecli`                   | `ECLI:CE:ECHR:2024:0220JUD003660916`                                                                                                               | `ecli`                                                                                                                                                                                                                |
-| `importance`             | `1` (key case) … `4`                                                                                                                               | `importance`                                                                                                                                                                                                          |
+| `importance`             | `1` (key case), `2` (level 1) … `4` (level 3)                                                                                                      | `importance`                                                                                                                                                                                                          |
+| `grand_chamber`          | `true` for a judgment or decision of the Grand Chamber (`doctypebranch` `GRANDCHAMBER`; the former plenary Court's judgments, filed as Chamber, are `false`) | `doctypebranch`                                                                                                                                                                                                       |
 | `articles`               | `["3", "5", "5-1", "5-1-e", "5-4"]`                                                                                                                | `article` (HUDOC notation, for exact filters)                                                                                                                                                                         |
 | `application_numbers`    | `["36609/16"]`                                                                                                                                     | `appno`; when empty, the number in the header (`sur la requête N° 23549/94`), else the first of `extractedappno`                                                                                                      |
 | `respondents`            | `["CHE"]`                                                                                                                                          | `respondent`                                                                                                                                                                                                          |
@@ -239,6 +320,12 @@ are the HUDOC `itemid`.
 | `unofficial_translation` | `false`; `true` for German/Italian documents and titles marked `[… Translation]` / `[Traduction …]`                                                | language, title                                                                                                                                                                                                       |
 | `credit`                 | `© ECHR-CEDH`, or the translator's credit (see [Terms of use](#terms-of-use))                                                                     | required credit                                                                                                                                                                                                       |
 | `duplicate_itemids`      | `[]`; the ids of twin entries this document replaces                                                                                               | see [twins](#placeholders-languages-and-twins)                                                                                                                                                                        |
+
+`respondents`, `importance` and `grand_chamber` are what the research search
+ranks by (see [Search and RAG behaviour](#search-and-rag-behaviour)). Documents
+imported before `grand_chamber` existed (the Swiss import of 1 December 2026)
+lack it until they are downloaded again; the ranking does not need it for them,
+since a case against Switzerland already gets the largest factor.
 
 `decision_type`, `procedure_type` and `result` stay within 256 characters, the
 size of the `Document` columns the project workflow copies them into, and
@@ -348,28 +435,34 @@ layer.
 
 ```bash
 cd src/backend
+python manage.py import_echr --scope leading --count-only     # HUDOC's count per part
+python manage.py import_echr --scope leading --skip-existing  # Swiss cases + leading case law
 python manage.py import_echr                          # every Swiss case, FR + EN
 python manage.py import_echr --article 5 --limit 5 --dry-run
 python manage.py import_echr --skip-existing          # what is new since the last run
 python manage.py import_echr --itemid 001-231077      # re-download one document
 python manage.py import_echr --languages ger,ita      # add the translations
+makim echr.import --scope leading --skip-existing true
 makim echr.import --article 5-5
 ```
 
-| Option            | Default                       | Meaning                                                                     |
-| ----------------- | ----------------------------- | --------------------------------------------------------------------------- |
-| `--respondent`    | `CHE`                         | respondent state(s), ISO alpha-3, comma-separated                           |
-| `--languages`     | `fre,eng`                     | HUDOC languages; `ger`, `ita` add the unofficial translations               |
-| `--collections`   | `judgments,decisions,reports` | collections or formations (`grandchamber`, `chamber`, `committee`, …)       |
-| `--since/--until` | none                          | inclusive date bounds (ISO dates)                                           |
-| `--article`       | all                           | Convention articles in HUDOC notation (`5`, `5-5`, `P1-1`), comma-separated |
-| `--itemid`        | none                          | only these documents (comma-separated ids), e.g. to refresh corrected texts |
-| `--limit`         | `0` (no limit)                | stop after N imported documents                                             |
-| `--index`         | `echr`                        | target index                                                                |
-| `--skip-existing` | off                           | do not download documents already in the index (or replaced by a twin)      |
-| `--bulk-size`     | `100`                         | documents per `_bulk` request                                               |
-| `--min-interval`  | `1.0`                         | seconds between HUDOC requests                                              |
-| `--dry-run`       | off                           | fetch and map, print three documents, write nothing                         |
+| Option            | Default                       | Meaning                                                                                                                         |
+| ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `--scope`         | none                          | `leading`: the searches of [Scope](#scope) one after the other; not with `--respondent`, `--collections`, `--importance`        |
+| `--respondent`    | `CHE`                         | respondent state(s), ISO alpha-3, comma-separated; `all` for every State                                                        |
+| `--languages`     | `fre,eng`                     | HUDOC languages; `ger`, `ita` add the unofficial translations                                                                   |
+| `--collections`   | `judgments,decisions,reports` | collections or formations (`grandchamber`, `chamber`, `committee`, …)                                                           |
+| `--importance`    | any                           | HUDOC importance codes, comma-separated (`1` key case, `2` to `4` levels 1 to 3)                                                |
+| `--since/--until` | none                          | inclusive date bounds (ISO dates)                                                                                               |
+| `--article`       | all                           | Convention articles in HUDOC notation (`5`, `5-5`, `P1-1`), comma-separated                                                     |
+| `--itemid`        | none                          | only these documents (comma-separated ids), e.g. to refresh corrected texts                                                     |
+| `--limit`         | `0` (no limit)                | stop after N imported documents                                                                                                 |
+| `--index`         | `echr`                        | target index                                                                                                                    |
+| `--skip-existing` | off                           | do not download documents already in the index (or replaced by a twin); resumes an interrupted run                              |
+| `--bulk-size`     | `100`                         | documents per `_bulk` request                                                                                                   |
+| `--min-interval`  | `1.0`                         | seconds between HUDOC requests                                                                                                  |
+| `--dry-run`       | off                           | fetch and map, print three documents, write nothing                                                                             |
+| `--count-only`    | off                           | print HUDOC's count for each search (one request each) and stop; neither downloads nor touches Elasticsearch                    |
 
 Documents are written with `elasticsearch.helpers.streaming_bulk` under their
 `itemid`, so re-running overwrites instead of duplicating; documents that no
@@ -391,20 +484,35 @@ the list of ids and fetches the rest by id (`Search stopped early: …`,
 recover every document. Documents without text yet ("re-run later") and
 unreadable scans are reported but do not fail the run.
 
+With `--scope leading`, a failing document or a failing search does not stop the
+run either: the failure is reported (`failed: HUDOC search failed, documents may
+be missing (key-decisions): …`) and the next part runs; the command exits with
+an error at the end, and re-running the same command with `--skip-existing`
+downloads only what is still missing. Only HUDOC refusing requests stops the
+run early. An interrupted run (container restart, `Ctrl-C`) is resumed the same
+way: what was indexed until then is not downloaded again.
+
 The full Swiss import of 1 December 2026 ended with
 `Imported 1249 documents into 'echr' (118 of them OCR text of scans, 3 truncated; 1517 read from HUDOC, 0 already indexed, 157 untranslated placeholders, 74 duplicate language twins, 0 without text, 37 unreadable scans, 0 failed).`
 and took about 30 minutes at one request per second (exit status 0).
 
 ### Keeping the index current
 
-- **New documents and new translations**: run `import_echr --skip-existing` (no
-  `--since`) regularly, e.g. weekly. It reads the full list (two requests per
-  1,000 documents, and one for the id check) and downloads only what is not
-  indexed: new judgments and decisions, and translations published since
+- **New documents and new translations**: run
+  `import_echr --scope leading --skip-existing` (no `--since`) regularly, e.g.
+  weekly (`import_echr --skip-existing` while the index holds only the Swiss
+  cases). It reads the full lists (two requests per 1,000 documents, and one for
+  the id check: about 50 requests for the leading scope) and downloads only what
+  is not indexed: new judgments and decisions, and translations published since
   (placeholders are never indexed, so they are picked up as soon as HUDOC serves
   their text). `--since` alone is not enough: HUDOC dates a translation or a
   correction with the judgment's date, so a translation of a 2019 judgment
   published this year is outside `--since 2026-01-01`.
+- **Importance changes**: the Court grades some judgments, or selects them as
+  key cases, after their delivery. `--skip-existing` keeps the indexed
+  `importance`; a judgment graded into the scope later is found by the next run.
+  A full run without `--skip-existing` (five to seven hours) refreshes every
+  document's metadata.
 - **Corrected texts**: HUDOC occasionally corrects a published text (rectified
   judgments, better scans) without any visible signal in the metadata.
   `--skip-existing` keeps the indexed version; a plain full run (without
@@ -441,6 +549,21 @@ and took about 30 minutes at one request per second (exit status 0).
   a `language: en` count) and bases `can_cluster` on the documents the pipeline
   can process; the search page says how many matches are in English and will be
   left out. The research assistant searches both languages.
+- The research assistant's search of the international level
+  (`literev.libs.research.case_law`, `AUTHORITY_FACTORS`) multiplies a
+  document's score by the largest of: 2 for a case against Switzerland
+  (`respondents.keyword` = `CHE`), 1.5 for a Grand Chamber judgment or decision
+  (`grand_chamber`) and for a key case (`importance` 1), 1.25 for a level 1 case
+  (`importance` 2); 1 otherwise. For the same text match a Swiss case comes
+  first, then the Grand Chamber and key cases, then level 1 cases, then an
+  ordinary judgment against another State, which outranks a Swiss case only when
+  its text matches more than twice as well. It is a ranking signal, not a
+  filter; the federal and cantonal sub-searches are not changed, and the
+  cross-encoder (when `RERANK_ENABLED`) gets the same factors. The research
+  engine already treats Grand Chamber judgments of any State as leading
+  decisions.
+- A project over `echr` now also finds the leading cases against other States;
+  their citation names the State (`Salduz c. Turquie [GC]`).
 - Boolean queries and date filters work unchanged (`document_text`,
   `decision_date`).
 - The document viewer lists `standards` as written (`art. 5 § 1 let. e CEDH`)
@@ -453,7 +576,8 @@ app already installs through `rago`):
 
 | Module     | Contents                                                                                                                                                                                  |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `query`    | `HudocQuery` (validated filters), `build_query`, `build_itemid_query`, `build_params`, endpoint URLs                                                                                      |
+| `query`    | `HudocQuery` (validated filters, `importance` included), `IMPORTANCE_LEVELS`, `build_query`, `build_itemid_query`, `build_params`, endpoint URLs                                          |
+| `scope`    | `ScopePart`, `leading_scope` (the searches of `--scope leading`)                                                                                                                          |
 | `client`   | `HudocClient` (`count`, `search_page`, `iter_records`, `list_itemids`, `iter_records_by_ids`, `fetch_html`, `fetch_pdf`, `fetch_text` → `DocumentText`), `HudocError`, `HudocUnavailable` |
 | `records`  | `HudocRecord.from_columns` (typed row: kind, formation, dates, placeholder, Commission, publication, translation)                                                                         |
 | `text`     | `html_to_text`, `pdf_to_text`, `is_readable`, `detect_language`, `ends_mid_sentence`, `reflow`                                                                                            |
@@ -469,7 +593,11 @@ decision, a typewritten Commission decision, the scanned Article 5 § 5 decision
 K.W. c. Suisse with its OCR layer, and one page of the `~` scan 001-82146), plus
 synthetic rows for the cases the fixtures do not cover (several respondents,
 titles without applicant, bilingual twins, translations, official reports, HUDOC
-refusing requests, documents lost in paging). They never touch the network.
+refusing requests, documents lost in paging). `other_states_page.json` is
+hand-made in the same shape: ten rows against other States (Salduz and Ibrahim
+and Others with their real names, numbers and dates; the others invented) that
+the scope tests sort into the parts of `--scope leading` and the rows it leaves
+out. They never touch the network.
 
 ```bash
 pytest libs/lr-echr/tests                                   # makim tests.lib --lib lr-echr

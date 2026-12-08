@@ -60,11 +60,13 @@ Importers should also set these optional fields when the source provides them
 | `unofficial_translation` | `true`                                                                       | ECHR text not translated by the Court |
 | `dockets`                | `["6B_478/2016"]`                                                            | Docket(s) a leading decision (ATF) was published from |
 
-ECHR documents also carry `ecli`, `importance` (1 = key case), `articles`
-(Convention articles, e.g. `5-5`; filter with `articles.keyword`),
-`application_numbers` and `respondents`. They exist in French and English
-(separate documents, many cases in only one language), so research queries the
-`echr` source in both.
+ECHR documents also carry `ecli`, `importance` (1 = key case, 2 to 4 = levels 1
+to 3), `grand_chamber`, `articles` (Convention articles, e.g. `5-5`; filter with
+`articles.keyword`), `application_numbers` and `respondents`. The `echr` index
+holds every case against Switzerland and the Court's leading case law against
+every State (`docs/echr-integration.md`, « Scope »). They exist in French and
+English (separate documents, many cases in only one language), so research
+queries the `echr` source in both.
 
 `dockets` is read at import from the line of an ATF's header that names the
 judgment it was published from (`6B_478/2016 du 8 juin 2017`,
@@ -169,6 +171,20 @@ decisions containing most of their terms
 adapter sets `minimum_should_match` 75 %), which read more relevant decisions
 on every plan measured (`docs/rag-evaluation.md`); the ECHR queries, not
 measured, match on any term.
+
+The international sub-search ranks by authority as well as by text: the
+Elasticsearch adapter wraps its query in a `function_score` that multiplies the
+score by the largest of 2 for a case against Switzerland
+(`respondents.keyword` = `CHE`), 1.5 for a Grand Chamber case (`grand_chamber`)
+or a key case (`importance` 1), 1.25 for a level 1 case (`importance` 2), and 1
+otherwise (`case_law.AUTHORITY_FACTORS`, `score_mode` max, `boost_mode`
+multiply). For the same text match a Swiss case ranks first, then the Grand
+Chamber and key cases, then level 1 cases, then an ordinary judgment against
+another State, which needs a text score more than twice a Swiss case's to
+outrank it; the order of the Swiss cases among themselves is unchanged. It is a
+signal, not a filter. Reranked scores (`RERANK_ENABLED`) are multiplied by the
+same factors. The federal and cantonal sub-searches, the forum searches (which
+only touch cantonal courts) and the per-level interleaving are unchanged.
 
 Results are fused by rank within each court level. An ATF and the decision it
 was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The

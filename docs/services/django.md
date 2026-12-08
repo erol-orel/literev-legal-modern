@@ -375,9 +375,13 @@ account is named, but the question and the comment are copied verbatim and may
 hold client facts: treat the export as confidential.
 
 `import_echr` (`makim echr.import`) imports European Court of Human Rights
-judgments, decisions and Commission reports from HUDOC into the `echr` index; it
-exits with an error when a document fails, when documents HUDOC lists were not
-read, or when HUDOC keeps refusing requests. The search preview reports
+judgments, decisions and Commission reports from HUDOC into the `echr` index:
+by default every Swiss case; with `--scope leading` also the Court's leading
+case law against every State (`--count-only` prints HUDOC's counts first,
+`--skip-existing` resumes). A failing document or search does not stop the
+run; the command exits with an error at the end when a document or a search
+failed, when documents HUDOC lists were not read, or as soon as HUDOC keeps
+refusing requests. The search preview reports
 `unsupported_language_documents` (English matches the project pipeline
 discards); see [../echr-integration.md](../echr-integration.md).
 

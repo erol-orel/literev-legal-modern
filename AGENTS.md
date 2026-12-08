@@ -563,7 +563,7 @@ makim federal.import            # import court decisions (federal and cantonal) 
 makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX
 makim django.fedlex-status      # list statute versions that expired or expire soon
 makim django.purge-research    # delete research and access logs past retention (cron-safe)
-makim echr.import               # import ECtHR judgments and decisions (HUDOC)
+makim echr.import               # import ECtHR judgments and decisions (HUDOC; --scope leading adds every State's leading cases)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim django.import-geneva-export --export F  # rebuild the Geneva chambers from the court export
 makim elasticsearch.index-json  # index documents
