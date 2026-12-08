@@ -32,22 +32,24 @@ The build reproduces the layout the Django template tag
   served at `/static/` by Django and by `npm run dev`. The fonts (Inter and Lora,
   `@fontsource-variable/*`) are imported at the top of `src/index.css` and
   bundled under `build/static/media/`; no font is fetched from a CDN.
-- The server-rendered account pages (allauth templates under
-  `src/backend/literev/templates/`) use `main.css` too: `src/index.css` scans
-  them with `@source`, so their Tailwind classes are part of the build.
 
 Django injects the bootstrap context into `#context-data` and the CSRF token
 into `<meta name="csrf-token">`; `src/lib/context.ts` and `src/lib/api-client.ts`
-read them. The context holds the API endpoints, the user, the sign-in/sign-out
-and account-security links, the case-law sources and the Django messages to
-show once; the app's own page paths are in `src/lib/routes.ts`, and
-`literev/urls.py` serves the same paths so a reload or a shared link works.
+read them. The context holds the API endpoints (django-allauth's headless API
+among them, `api.authBase`), the user, whether sign-up is open
+(`auth.signupOpen`), the case-law sources and the Django messages to show
+once; the app's own page paths are in `src/lib/routes.ts`, the account pages
+included, and `literev/urls.py` serves the same paths so a reload or a shared
+link works. The account pages (sign-in with the two-factor step, sign-up,
+password reset, e-mail confirmation, and `/accounts/` for e-mail addresses,
+password and two-factor authentication) call allauth's headless API through
+`src/api/auth.ts`.
 
 ## Commands
 
 ```bash
 npm install        # install dependencies
-npm run dev        # Vite dev server (proxies /api and /accounts to :8000)
+npm run dev        # Vite dev server (proxies /api and /_allauth to :8000)
 npm run build      # typecheck + production build into build/
 npm run lint       # ESLint
 npm test           # Vitest
@@ -77,6 +79,6 @@ src/
 ## Development against a running backend
 
 Run Django on `:8000`, then `npm run dev`. The Vite dev server proxies `/api`,
-`/accounts`, and `/status` to the backend. When no Django-injected context is
+`/_allauth` (sign-in and account requests) and `/status` to the backend. When no Django-injected context is
 present, `getAppContext()` falls back to sensible defaults so the app still
 renders.

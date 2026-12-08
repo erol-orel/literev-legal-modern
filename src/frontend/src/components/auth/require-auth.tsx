@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 import { useAppContext } from "@/hooks/use-app-context";
+import { assignLocation, currentPath } from "@/lib/navigation";
+import { routes } from "@/lib/routes";
 
 /**
  * Client-side mirror of Django's `LoginRequiredMixin`. Django remains the
@@ -8,11 +10,10 @@ import { useAppContext } from "@/hooks/use-app-context";
  * authenticated shell before the server redirect completes.
  */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, urls } = useAppContext();
+  const { user } = useAppContext();
 
   if (!user.isAuthenticated) {
-    const next = window.location.pathname + window.location.search;
-    window.location.assign(`${urls.login}?next=${encodeURIComponent(next)}`);
+    assignLocation(routes.login(currentPath()));
     return null;
   }
 

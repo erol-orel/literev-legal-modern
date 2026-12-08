@@ -218,28 +218,34 @@ deleted research keeps its memo and loses its `parent` link.
 | Variable                      | Default             | Description                                                                                                         |
 | ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `SIGNUP_SECRET_CODE`          | empty (sign-up off) | code a new user types to create an account; while it is unset or empty the sign-up page says sign-up is closed      |
-| `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); without "Remember me" also ends at browser close |
+| `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); it also ends when the browser closes |
 | `SENTRY_DSN`                  | empty (Sentry off)  | Sentry project DSN, read by `config.settings.prod` only                                                             |
 | `SENTRY_TRACES_SAMPLE_RATE`   | `0.1`               | share of requests and tasks traced (0 to 1; empty or invalid uses the default)                                      |
 | `SENTRY_PROFILES_SAMPLE_RATE` | `0`                 | share of traced transactions profiled (0 to 1)                                                                      |
 
 Production sets `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE`; every settings
-module sets `SESSION_COOKIE_HTTPONLY`.
+module sets `SESSION_COOKIE_HTTPONLY` and `SESSION_EXPIRE_AT_BROWSER_CLOSE`
+(there is no "Remember me").
 
 `SIGNUP_SECRET_CODE` has no default: a deployment that should accept new
 accounts sets it in `.env`, and anyone who knows it can create one, so treat it
 like a password and rotate it when it leaks. The code is checked in
-`literev/signup_forms.py`; the sign-in page links to sign-up only while it is
-open.
+`literev/signup_forms.py`; the bootstrap context tells the React pages whether
+sign-up is open (`auth.signupOpen`), and the sign-in page links to sign-up only
+while it is.
 
+The account pages are React pages on django-allauth's headless API
+(`HEADLESS_ONLY`, `HEADLESS_CLIENTS = ("browser",)`, `HEADLESS_FRONTEND_URLS`
+for the links allauth e-mails; see [django.md](django.md#account-pages)).
 Two-factor authentication is django-allauth's MFA app (`allauth.mfa`, TOTP plus
-recovery codes) at `/accounts/2fa/`, linked from the account menu. It is
-optional per user. Nothing forces it yet: allauth has no setting for that, so
-enforcing it would take a small middleware that sends signed-in users without
-an authenticator to `/accounts/2fa/` (see HANDOFF.md). The Django admin signs
-in through the allauth login (`secure_admin_login`), so it asks for the second
-factor too, and the REST API accepts session authentication only (HTTP Basic,
-DRF's other default, would skip the second factor).
+recovery codes), set up on the account page (`/accounts/`, linked from the
+account menu) once the account's e-mail address is confirmed. It is optional
+per user. Nothing forces it yet: allauth has no setting for that, so enforcing
+it would take a small middleware that sends signed-in users without an
+authenticator to `/accounts/` (see HANDOFF.md). The Django admin signs in
+through the same sign-in page (`LOGIN_URL`, `secure_admin_login`), so it asks
+for the second factor too, and the REST API accepts session authentication only
+(HTTP Basic, DRF's other default, would skip the second factor).
 
 Sentry gets errors only (unhandled exceptions and log records at ERROR); INFO
 and WARNING records become breadcrumbs. `config/sentry.py` sends no request

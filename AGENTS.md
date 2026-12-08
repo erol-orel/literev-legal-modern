@@ -38,40 +38,40 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 
 ## 2. Technology Stack
 
-| Layer            | Technology                                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Web framework    | Django ≥5.0.3 + Django REST Framework; WhiteNoise serves `/static`                                                               |
-| Frontend         | Vite 8 + React 19 + TypeScript 6 (strict), React Router 7, Tailwind CSS 4, Radix UI (`radix-ui`), TanStack Query 5; Node ≥22.22  |
-| Fonts            | Inter and Lora, self-hosted (`@fontsource-variable/inter`, `@fontsource-variable/lora`)                                          |
-| Language         | Python 3.11 (strict — do not target 3.10 or 3.12)                                                                                |
-| Async tasks      | Celery ≥5.3.6 + Redis (broker + result backend)                                                                                  |
-| Primary DB       | PostgreSQL (psycopg2-binary)                                                                                                     |
-| Search           | Elasticsearch 8.x (Python client ≥8.12.1,<9; server version from `ES_STACK_VERSION`), basic license — no RRF                     |
-| Vector store     | ChromaDB 1.3.4 for section embeddings, being replaced by Elasticsearch `<source>_sections` dense-vector indexes                  |
-| Research engine  | `lr-research` (framework-free): plan → statutes → case law → read → write → verify, over ports in `lr_contracts.research`        |
-| Statutes         | `lr-fedlex`: Fedlex SPARQL + Akoma Ntoso parser, article-level index `fedlex_articles` (alias), citation parser                  |
-| ECtHR case law   | `lr-echr`: HUDOC client and mapper into the `echr` index (judgments and decisions, fr/en)                                        |
-| PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                      |
-| Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                        |
-| NLP              | spacy 3.8 (FR/DE/IT models), scikit-learn ≥1.5, lingua-language-detector 2                                                       |
-| Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2, Optuna ≥3.6                                                                                      |
-| LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4, rago ≥0.14.3,<0.14.5 (0.14.5 broke `generate()`) |
-| Hactar LLM       | UNIGE-hosted Ollama gateway (ollama ≥0.4.7) for generation, boolean-query conversion and embeddings                              |
-| RAG evaluation   | ragas ≥0.2.14, plus the offline harness `scripts/eval_rag.py`                                                                    |
-| Fuzzy matching   | rapidfuzz ≥3.14.3                                                                                                                |
-| Report export    | python-docx (Word memo, imported lazily)                                                                                         |
-| Deep learning    | PyTorch ≥2.5.1                                                                                                                   |
-| Visualization    | matplotlib ≥3.9, bokeh 3.8 (cluster map; pinned to the vendored BokehJS)                                                         |
-| Authentication   | django-allauth with MFA (TOTP + recovery codes; qrcode, fido2), session login only                                               |
-| Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                 |
-| Task automation  | makim 1.29.0 (replaces Make); sugar for Docker Compose profiles                                                                  |
-| Linter/formatter | ruff (Python), ESLint with zero warnings + prettier (frontend)                                                                   |
-| Type checker     | mypy + django-stubs; `tsc` for the frontend                                                                                      |
-| Security scan    | bandit, gitleaks                                                                                                                 |
-| Dead code        | vulture                                                                                                                          |
-| Template lint    | djlint                                                                                                                           |
-| Git hooks        | pre-commit                                                                                                                       |
-| Testing          | pytest + pytest-django + pytest-cov; Vitest + Testing Library (frontend)                                                         |
+| Layer            | Technology                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Web framework    | Django ≥5.0.3 + Django REST Framework; WhiteNoise serves `/static`                                                                 |
+| Frontend         | Vite 8 + React 19 + TypeScript 6 (strict), React Router 7, Tailwind CSS 4, Radix UI (`radix-ui`), TanStack Query 5; Node ≥22.22    |
+| Fonts            | Inter and Lora, self-hosted (`@fontsource-variable/inter`, `@fontsource-variable/lora`)                                            |
+| Language         | Python 3.11 (strict — do not target 3.10 or 3.12)                                                                                  |
+| Async tasks      | Celery ≥5.3.6 + Redis (broker + result backend)                                                                                    |
+| Primary DB       | PostgreSQL (psycopg2-binary)                                                                                                       |
+| Search           | Elasticsearch 8.x (Python client ≥8.12.1,<9; server version from `ES_STACK_VERSION`), basic license — no RRF                       |
+| Vector store     | ChromaDB 1.3.4 for section embeddings, being replaced by Elasticsearch `<source>_sections` dense-vector indexes                    |
+| Research engine  | `lr-research` (framework-free): plan → statutes → case law → read → write → verify, over ports in `lr_contracts.research`          |
+| Statutes         | `lr-fedlex`: Fedlex SPARQL + Akoma Ntoso parser, article-level index `fedlex_articles` (alias), citation parser                    |
+| ECtHR case law   | `lr-echr`: HUDOC client and mapper into the `echr` index (judgments and decisions, fr/en)                                          |
+| PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                        |
+| Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                          |
+| NLP              | spacy 3.8 (FR/DE/IT models), scikit-learn ≥1.5, lingua-language-detector 2                                                         |
+| Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2, Optuna ≥3.6                                                                                        |
+| LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4, rago ≥0.14.3,<0.14.5 (0.14.5 broke `generate()`)   |
+| Hactar LLM       | UNIGE-hosted Ollama gateway (ollama ≥0.4.7) for generation, boolean-query conversion and embeddings                                |
+| RAG evaluation   | ragas ≥0.2.14, plus the offline harness `scripts/eval_rag.py`                                                                      |
+| Fuzzy matching   | rapidfuzz ≥3.14.3                                                                                                                  |
+| Report export    | python-docx (Word memo, imported lazily)                                                                                           |
+| Deep learning    | PyTorch ≥2.5.1                                                                                                                     |
+| Visualization    | matplotlib ≥3.9, bokeh 3.8 (cluster map; pinned to the vendored BokehJS)                                                           |
+| Authentication   | django-allauth headless API under the React account pages, MFA (TOTP + recovery codes; QR code drawn by `uqr`), session login only |
+| Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                   |
+| Task automation  | makim 1.29.0 (replaces Make); sugar for Docker Compose profiles                                                                    |
+| Linter/formatter | ruff (Python), ESLint with zero warnings + prettier (frontend)                                                                     |
+| Type checker     | mypy + django-stubs; `tsc` for the frontend                                                                                        |
+| Security scan    | bandit, gitleaks                                                                                                                   |
+| Dead code        | vulture                                                                                                                            |
+| Template lint    | djlint                                                                                                                             |
+| Git hooks        | pre-commit                                                                                                                         |
+| Testing          | pytest + pytest-django + pytest-cov; Vitest + Testing Library (frontend)                                                           |
 
 ---
 
@@ -92,7 +92,7 @@ src/
     literev/               Main Django application
       models.py            All 13 Django models
       views_public.py      React shell views and the bootstrap context (no page paths: see routes.ts)
-      templates/generic.html Minimal Django template that mounts the shared React shell; migrated workflow templates have been retired
+      templates/generic.html The only page template: the React shell (with head.html); allauth serves no page
       api/
         views.py           DRF ViewSets for ProjectRAG / ProjectDocumentRAG, plus RAG create/status per project
         search.py          DRF endpoints for search validation, preview, and project creation
@@ -113,6 +113,7 @@ src/
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
+        account_emails.py  Records User.email as an allauth address at sign-in (users made outside allauth)
         research/          Legal research assistant: ES case-law port, LLM port (OpenAI/Hactar),
                            statute port, Celery runner, service layer, feedback, Word memo
         etl.py             Loading documents into Elasticsearch
@@ -162,15 +163,18 @@ src/
     index.html
     src/
       app/                 App root, router, and providers
-      api/                 Typed API modules, one per backend domain
-      components/          ui/, layout/, auth/, common/, project/, rag/, research/, search/,
+      api/                 Typed API modules, one per backend domain (auth.ts: allauth's headless API)
+      components/          ui/, layout/, auth/ (sign-in page layout, form fields), account/
+                           (account page sections), common/, project/, rag/, research/, search/,
                            decision/ (decision viewer: text links, « Cited by », sections)
       hooks/               Theme, toast, and app-context hooks
       lib/                 api-client, context, routes (every page path), query client,
                            markdown renderer, utils
-      pages/               Route pages (research-page, research-detail-page and decision-page
-                           are the research assistant; search, running, projects, project,
-                           selection, ask and document pages the corpus workflow)
+      pages/               Route pages (login, signup, password-reset, password-reset-key,
+                           confirm-email and account pages the account; research-page,
+                           research-detail-page and decision-page the research assistant;
+                           search, running, projects, project, selection, ask and document
+                           pages the corpus workflow)
       test/                Vitest setup and tests
 
 libs/                      Framework-free packages (no Django imports), installed as a uv workspace
@@ -319,15 +323,17 @@ All models live in
 - ViewSets (`ModelViewSet`) and class-based `APIView`
 - Every React page is served by Django as a thin shell adapter at the paths
   [src/frontend/src/lib/routes.ts](src/frontend/src/lib/routes.ts) lists
-  (`literev/urls.py` serves the same: `/`, `/research/`, `/research/<id>/`,
-  `/decision/<source>/<record_key>/`, `/search/`, `/running/`, `/projects/`,
-  `/project/<id>/`,
+  (`literev/urls.py` serves the same: `/`, the account pages `/accounts/login/`,
+  `/accounts/signup/`, `/accounts/password/reset/[key/<key>/]`,
+  `/accounts/confirm-email/<key>/` and `/accounts/`, `/research/`,
+  `/research/<id>/`, `/decision/<source>/<record_key>/`, `/search/`,
+  `/running/`, `/projects/`, `/project/<id>/`,
   `/project/<id>/selection/<refinement_id>/?iteration=&page=&sort=`,
   `/project/<id>/ask/[<rag_id>/]`, `/document/<id>/[?answer=<id>]`); keep page
   data/build wiring outside the view functions. The bootstrap context
   (`views_public.build_frontend_context`) carries `appVersion`, `messages`
-  (shown once as toasts), `user`, `urls` (only the server-rendered `login`,
-  `logout`, `accountSecurity`), the `api` endpoint map and `search.sources`
+  (shown once as toasts), `user`, `auth.signupOpen`, the `api` endpoint map
+  (with `authBase`, allauth's headless API) and `search.sources`
 - React pages share a React-owned layout and navbar; keep route-specific
   navigation behavior in React components/hooks instead of inline template JS
 - All endpoints require `IsAuthenticated`
@@ -383,16 +389,26 @@ All models live in
 
 ### Authentication
 
-- Django built-in `User` + `django-allauth` (social auth ready)
+- Django built-in `User` + `django-allauth` in headless mode (`HEADLESS_ONLY`):
+  the account pages are React pages
+  ([src/frontend/src/api/auth.ts](src/frontend/src/api/auth.ts)) calling
+  allauth's JSON API at `/_allauth/browser/v1/`; allauth serves no HTML page,
+  and the links it e-mails (password reset, e-mail confirmation) open the React
+  pages (`HEADLESS_FRONTEND_URLS`); see
+  [docs/adr/0003-account-pages-in-react.md](docs/adr/0003-account-pages-in-react.md)
 - Optional two-factor authentication per user (`allauth.mfa`: TOTP + recovery
-  codes) at `/accounts/2fa/`, linked from the React account menu; the Django
-  admin signs in through the allauth login (`secure_admin_login`)
-- Session-based authentication with CSRF protection; DRF accepts sessions only
-  (no HTTP Basic, which would skip the second factor); sessions expire
-  `SESSION_COOKIE_AGE` (8 hours by default) after their last save
-- Django/allauth pages remain server-rendered; the React router mirrors login
-  redirects for migrated authenticated routes, but Django remains the source of
-  truth for access control
+  codes) on the account page `/accounts/`, linked from the React account menu;
+  setting it up needs every e-mail address of the account confirmed and the
+  password typed again (allauth's reauthentication); users created outside
+  allauth get their `User.email` recorded as an address at sign-in
+  (`libs/account_emails.py`); the Django admin signs in through the same sign-in
+  page (`LOGIN_URL`, `secure_admin_login`)
+- Session-based authentication with CSRF protection (the token of the React
+  shell, for allauth's API too); DRF accepts sessions only (no HTTP Basic, which
+  would skip the second factor); sessions expire `SESSION_COOKIE_AGE` (8 hours
+  by default) after their last save, and when the browser closes
+- The React router mirrors login redirects for authenticated routes, but Django
+  remains the source of truth for access control
 - Per-object ownership enforced at permission layer (not just queryset)
 
 ### Celery Tasks
@@ -824,6 +840,7 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/views_public.py](src/backend/literev/views_public.py)                                                         | Generic frontend entry views and bootstrap context                |
 | [src/backend/literev/templatetags/frontend.py](src/backend/literev/templatetags/frontend.py)                                       | Frontend asset lookup template tags                               |
 | [src/backend/literev/templates/generic.html](src/backend/literev/templates/generic.html)                                           | Generic Django template that mounts React                         |
+| [src/frontend/src/api/auth.ts](src/frontend/src/api/auth.ts)                                                                       | Client of allauth's headless API (sign-in, account pages)         |
 | [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)                                                   | DRF serializers                                                   |
 | [src/backend/literev/api/permissions.py](src/backend/literev/api/permissions.py)                                                   | Custom permission classes                                         |
 | [src/backend/literev/libs/collectors.py](src/backend/literev/libs/collectors.py)                                                   | Elasticsearch query and document collection                       |

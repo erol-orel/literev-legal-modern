@@ -11,6 +11,7 @@ from django.views.generic import TemplateView
 
 from config import __version__
 from literev.libs.search import get_search_source_options
+from literev.signup_forms import signup_open
 from literev.templatetags.frontend import frontend_bundle_available
 
 
@@ -38,8 +39,7 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
     """Build the bootstrap context Django passes to the React app.
 
     Page paths are not part of it: the app lists them itself
-    (``src/frontend/src/lib/routes.ts``). Only the server-rendered pages
-    (sign-in, sign-out, account security) are sent as links.
+    (``src/frontend/src/lib/routes.ts``), the account pages included.
 
     Parameters
     ----------
@@ -51,7 +51,8 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
     dict[str, Any]
         ``appVersion``, ``messages`` (the pending Django messages, each
         ``{"level", "text"}`` with ``level`` the message's level tag, read
-        once), ``user``, ``urls``, ``api`` (the API endpoints and bases) and
+        once), ``user``, ``auth`` (whether sign-up is open), ``api`` (the API
+        endpoints and bases, allauth's headless API among them) and
         ``search`` (the case-law sources).
     """
     return {
@@ -64,12 +65,12 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
             "isAuthenticated": bool(request.user.is_authenticated),
             "email": getattr(request.user, "email", ""),
         },
-        "urls": {
-            "login": reverse("account_login"),
-            "logout": reverse("account_logout"),
-            "accountSecurity": reverse("mfa_index"),
-        },
+        "auth": {"signupOpen": signup_open()},
         "api": {
+            # allauth's headless API for browsers (session and CSRF).
+            "authBase": reverse("headless:browser:account:login").removesuffix(
+                "auth/login"
+            ),
             "searchConvertQuery": reverse("api-search-convert-query"),
             "searchPreview": reverse("api-search-preview"),
             "searchProjects": reverse("api-search-projects"),
@@ -141,10 +142,13 @@ class HomeFrontendView(FrontendView):
 
 
 class AuthenticatedFrontendView(LoginRequiredMixin, FrontendView):
-    """Serve the generic frontend shell for authenticated routes."""
+    """Serve the generic frontend shell for authenticated routes.
 
-    login_url = "/accounts/login/"
+    Signed-out visitors go to the sign-in page (``settings.LOGIN_URL``) with
+    ``?next=`` set to the page they asked for.
+    """
 
 
 home_frontend_app = HomeFrontendView.as_view()
+public_frontend_app = FrontendView.as_view()
 authenticated_frontend_app = AuthenticatedFrontendView.as_view()

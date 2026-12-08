@@ -6,10 +6,6 @@
 @import "@fontsource-variable/lora";
 @import "@fontsource-variable/lora/wght-italic.css";
 
-/* The server-rendered account pages (sign-in, sign-up, two-factor) use
-   Tailwind classes too, from the allauth templates. */
-@source "../../backend/literev/templates";
-
 @custom-variant dark (&:where(.dark, .dark *));
 
 @utility container {

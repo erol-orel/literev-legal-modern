@@ -58,32 +58,19 @@ class ListMessageStorage(BaseStorage):
 
 
 class PublicReactPageRouteTests(SimpleTestCase):
-    def test_only_generic_and_auth_templates_remain_for_backend_pages(
-        self,
-    ) -> None:
-        """Migrated workflow templates should be retired from the Django app.
+    def test_only_the_react_shell_template_remains(self) -> None:
+        """Every page is a React page: Django renders only the shell.
 
-        What remains is the React shell (with the head and logo it shares
-        with the account pages) and the allauth account and two-factor pages.
+        The account pages (sign-in, sign-up, password reset, two-factor)
+        are React pages too, on allauth's headless API.
         """
-        templates = Path("src/backend/literev/templates")
+        templates = Path(__file__).resolve().parents[1] / "templates"
         template_names = sorted(
             str(path.relative_to(templates))
             for path in templates.rglob("*.html")
         )
-        shell = ["generic.html", "head.html", "logo.html"]
 
-        self.assertEqual(
-            [
-                name
-                for name in template_names
-                if name not in shell
-                and not name.startswith(("account/", "allauth/", "mfa/"))
-            ],
-            [],
-        )
-        for name in shell:
-            self.assertIn(name, template_names)
+        self.assertEqual(template_names, ["generic.html", "head.html"])
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -132,13 +119,10 @@ class PublicReactPageRouteTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "generic.html")
+        self.assertNotIn("urls", response.context["context"])
         self.assertEqual(
-            response.context["context"]["urls"],
-            {
-                "login": "/accounts/login/",
-                "logout": "/accounts/logout/",
-                "accountSecurity": "/accounts/2fa/",
-            },
+            response.context["context"]["api"]["authBase"],
+            "/_allauth/browser/v1/",
         )
         self.assertEqual(
             response.context["context"]["appVersion"], __version__

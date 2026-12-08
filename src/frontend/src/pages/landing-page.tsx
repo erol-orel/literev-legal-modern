@@ -22,11 +22,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 import { Logo, LogoMark } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { useAppContext } from "@/hooks/use-app-context";
+import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 const SECTIONS = [
@@ -352,7 +353,7 @@ function VerificationIllustration() {
   );
 }
 
-function Hero({ loginUrl }: { loginUrl: string }) {
+function Hero() {
   return (
     <section
       aria-labelledby="hero-heading"
@@ -388,9 +389,9 @@ function Hero({ loginUrl }: { loginUrl: string }) {
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <Button asChild size="lg">
-              <a href={loginUrl}>
+              <Link to={routes.login()}>
                 Sign in <ArrowRight aria-hidden />
-              </a>
+              </Link>
             </Button>
             <Button asChild size="lg" variant="outline">
               <a href="#how-it-works">How it works</a>
@@ -626,7 +627,7 @@ function CorpusReview() {
   );
 }
 
-function FinalCallToAction({ loginUrl }: { loginUrl: string }) {
+function FinalCallToAction() {
   return (
     <section aria-labelledby="cta-heading" className="px-4 pb-24 sm:px-6">
       <div className="relative isolate mx-auto max-w-6xl overflow-hidden rounded-3xl bg-[hsl(224_32%_8%)] px-6 py-16 text-center shadow-elevated sm:px-12">
@@ -649,9 +650,9 @@ function FinalCallToAction({ loginUrl }: { loginUrl: string }) {
           Sign in and ask it the way you would ask a colleague.
         </p>
         <Button asChild size="lg" className="mt-8">
-          <a href={loginUrl}>
+          <Link to={routes.login()}>
             Sign in <ArrowRight aria-hidden />
-          </a>
+          </Link>
         </Button>
       </div>
     </section>
@@ -660,8 +661,6 @@ function FinalCallToAction({ loginUrl }: { loginUrl: string }) {
 
 /** Public product page for Swiss lawyers; signed-in users land on research. */
 export function LandingPage() {
-  const { urls } = useAppContext();
-
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
       <header className="sticky top-0 z-30 border-b border-transparent bg-background/75 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/60">
@@ -686,20 +685,20 @@ export function LandingPage() {
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
             <Button asChild size="sm" className="h-9 px-4">
-              <a href={urls.login}>Sign in</a>
+              <Link to={routes.login()}>Sign in</Link>
             </Button>
           </div>
         </div>
       </header>
 
       <main id="top">
-        <Hero loginUrl={urls.login} />
+        <Hero />
         <SourcesStrip />
         <HowItWorks />
         <Verification />
         <Practice />
         <CorpusReview />
-        <FinalCallToAction loginUrl={urls.login} />
+        <FinalCallToAction />
       </main>
 
       <footer className="border-t">

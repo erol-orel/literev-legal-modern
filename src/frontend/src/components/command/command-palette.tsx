@@ -27,10 +27,8 @@ import {
 } from "@/components/layout/nav-items";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
 import { Spinner } from "@/components/ui/spinner";
-import { useAppContext } from "@/hooks/use-app-context";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useTheme } from "@/hooks/use-theme";
-import { assignLocation } from "@/lib/navigation";
 import { QUESTION_MAX_LENGTH } from "@/lib/question";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { routes } from "@/lib/routes";
@@ -119,7 +117,6 @@ function Kbd({ children }: { children: ReactNode }) {
  */
 function PaletteBody({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
-  const { urls } = useAppContext();
   const { theme, toggleTheme } = useTheme();
   const ids = useId();
   const [query, setQuery] = useState("");
@@ -148,16 +145,13 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       }),
     ),
     {
-      id: "page-account-security",
+      id: "page-account",
       group: "pages",
-      label: "Account security",
-      hint: "Two-factor authentication",
+      label: "Account",
+      hint: "E-mail, password, two-factor authentication",
       icon: ShieldCheck,
-      keywords: ["2fa", "mfa", "password", "account"],
-      run: () => {
-        onClose();
-        assignLocation(urls.accountSecurity);
-      },
+      keywords: ["2fa", "mfa", "password", "account", "email", "security"],
+      run: () => go(routes.account),
     },
   ];
 

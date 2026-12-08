@@ -180,10 +180,13 @@ the question.
   grows wide enough for the rail. The top bar is sticky and translucent:
   where the page sits ("Research › Memo"), the palette button, the theme
   switch and the account menu. A "Skip to content" link leads to `<main>`.
-- **Account menu.** "Account security" opens the server-rendered two-factor
-  settings; "Sign out" posts a real form to Django's logout URL with the CSRF
-  token (`getCsrfToken()` from `lib/api-client.ts`), so the session ends
-  without an intermediate confirmation page.
+- **Account menu.** "Account" opens `/accounts/` (e-mail addresses, password,
+  two-factor authentication with its QR code and recovery codes); "Sign out"
+  ends the session through allauth's headless API
+  (`DELETE /_allauth/browser/v1/auth/session`) and reloads the landing page.
+  The sign-in, sign-up and password-reset pages are React pages too (no app
+  shell: a brand panel beside the form), see
+  [ADR 0003](adr/0003-account-pages-in-react.md).
 - **Command palette** (`components/command/command-palette.tsx`, ⌘K / Ctrl+K
   or the top bar's button, loaded on first use). One box to jump to any page,
   open a recent research (the list API, filtered on the server and accent-

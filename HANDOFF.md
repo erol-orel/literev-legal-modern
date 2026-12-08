@@ -269,9 +269,18 @@ On the server, after the normal deploy:
 9. Sign-up: set `SIGNUP_SECRET_CODE` in `.env` to a new code. It no longer has a
    default, and the old default was committed to the repository, so it must be
    treated as known; while the variable is unset, the sign-up page says sign-up
-   is closed. The account pages now load the Vite stylesheet, fonts and favicon,
-   so build the frontend and run `collectstatic` as usual (Bootstrap, Font
-   Awesome and `static/css/main.css` are gone).
+   is closed. The account pages are React pages now (ADR 0003): build the
+   frontend and run `collectstatic` as usual (Bootstrap, Font Awesome and
+   `static/css/main.css` are gone).
+10. Account pages on allauth's headless API: no migration is needed
+    (`allauth.headless` has no tables). The reverse proxy must pass `/_allauth/`
+    to Django like `/api/` (the nginx config proxies every path but `/static/`,
+    so nothing changes there). Sessions now end when the browser closes, so
+    everyone signs in again after the deployment. Users whose e-mail address was
+    never confirmed must confirm it (account page, « Send link again ») before
+    they can set up two-factor authentication; users who already have it keep
+    it. Users created with `createsuperuser` or the admin get their address
+    recorded, unconfirmed, at their next sign-in.
 
 ## Confidentiality hardening
 
@@ -295,9 +304,10 @@ for users):
 - **Retention**: `RESEARCH_RETENTION_DAYS` (unset = forever) and
   `RESEARCH_ACCESS_LOG_RETENTION_DAYS` (730), applied by `purge_research`.
 - **Sign-in**: sessions expire 8 hours after their last save
-  (`SESSION_COOKIE_AGE`), optional TOTP 2FA with recovery codes at
-  `/accounts/2fa/` (account menu), admin login through allauth (signed-in
-  non-staff are sent to `/research/`), DRF session auth only.
+  (`SESSION_COOKIE_AGE`) and when the browser closes, optional TOTP 2FA with
+  recovery codes on the React account page `/accounts/` (account menu), admin
+  login through the same sign-in page (signed-in non-staff are sent to
+  `/research/`), DRF session auth only.
 - **Project access** (December 2026 audit): a project is shared with every user
   only when it is a corpus project, the `PROCESS_ALL_CORPUS_QUERY` query started
   by a staff member (`libs/utils.is_corpus_project`); the search API answers 400
@@ -340,9 +350,11 @@ add a daily cron line running `manage.py purge_research` (or
    Tailwind with `!important`); the gold brand now comes from the theme tokens.
    Pages are slightly more compact, gold replaces the leftover navy accents, and
    the sidebar accent stays blue (a one-token change if you want it gold). The
-   server-rendered account pages (sign-in, sign-up, password reset, two-factor)
-   share that look, with the same light/dark setting; no page loads Bootstrap,
-   Font Awesome or Google Fonts any more (Inter and Lora are self-hosted).
+   account pages (sign-in, sign-up, password reset, two-factor) are React pages
+   on django-allauth's headless API
+   ([ADR 0003](docs/adr/0003-account-pages-in-react.md)), with the same look and
+   light/dark setting; no page loads Bootstrap, Font Awesome or Google Fonts any
+   more (Inter and Lora are self-hosted).
 
 ## Deployment state the repo cannot tell you
 
@@ -445,12 +457,10 @@ add a daily cron line running `manage.py purge_research` (or
     killed a prefork worker ("fork() called from a process already using GNU
     OpenMP"); the thread pool worked. Check the production worker pool if
     clustering jobs die.
-14. **Account settings wording**: the sign-in, sign-up, password reset and
-    two-factor code pages use our own sentence-case copy, but the account
-    settings pages (`/accounts/2fa/…`, password confirmation and change) keep
-    allauth's Title Case headings ("Two-Factor Authentication", "Recovery
-    Codes"). Override those `mfa/` and `account/` templates the way
-    `templates/mfa/authenticate.html` does if the wording should match.
+14. **Account pages are in English only**, like the rest of the interface;
+    allauth's e-mails (password reset, e-mail confirmation) keep allauth's own
+    text templates, in English too. A French or German interface would cover
+    both.
 15. **Section RAG for multi-source projects**: a project over several sources
     now uses the generic RAG pipeline for all its decisions (before, decisions
     from all but one source silently got answers without context). Running the
@@ -511,8 +521,9 @@ add a daily cron line running `manage.py purge_research` (or
     separately from the system that processes the data: today it sits in the
     same PostgreSQL database as the research.
 23. **2FA is optional.** Forcing it needs a small middleware that sends
-    signed-in users without an authenticator to `/accounts/2fa/` (allauth has no
-    setting for it), switched on by a new env flag such as `MFA_REQUIRED`.
+    signed-in users without an authenticator to the account page `/accounts/`
+    (allauth has no setting for it), switched on by a new env flag such as
+    `MFA_REQUIRED`.
 24. **The default cache is per-process (`LocMemCache`)**, so allauth's login
     rate limits and its "TOTP code already used" marker hold per gunicorn
     worker, not globally. A Redis default cache would make them global.
@@ -661,10 +672,11 @@ plugin that writes a Create-React-App-style `build/asset-manifest.json`, so the
 plugin, the `build/static/` output layout and the slash-terminated client routes
 intact when changing the build. Every page path is in
 `src/frontend/src/lib/routes.ts`, and `literev/urls.py` serves the same ones:
-change both together. The bootstrap context sends no page paths, only the
-server-rendered `urls.login`, `urls.logout` and `urls.accountSecurity`.
-Commands, from `src/frontend/`: `npm run dev`, `npm run build`,
-`npm run typecheck`, `npm run lint` (zero warnings), `npm test`.
+change both together. The bootstrap context sends no page paths; the account
+pages are among them and call allauth's headless API (`api.authBase`,
+`src/api/auth.ts`). Commands, from `src/frontend/`: `npm run dev`,
+`npm run build`, `npm run typecheck`, `npm run lint` (zero warnings),
+`npm test`.
 
 ## Working in a fresh cloud session
 
