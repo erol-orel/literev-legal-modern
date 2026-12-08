@@ -256,6 +256,78 @@ def planning_messages(
     return system, "\n".join(parts)
 
 
+# Choosing the decisions to read ----------------------------------------------
+
+CHOOSING_SYSTEM = """\
+You choose which court decisions a Swiss litigator should read in full to \
+answer a client's question. The candidates below were found by keyword \
+searches: many only share words with the question. For each, you see its \
+citation, court level, date, title and the passages that matched.
+
+Choose the {count} candidates most worth reading, best first:
+- decisions that decide the same legal issue in a comparable situation, and \
+the leading decisions (ATF / BGE / DTF, Grand Chamber) on that issue;
+- for every issue listed, at least one decision on it, when there is one;
+- decisions that refused or reduced such claims, so the memo can face the \
+other side's authority;
+- the decisions of the forum canton's courts on the point, if any.
+Leave out decisions that only share a statute or a topic but decide \
+another issue, however famous. Do not prefer a decision for its language.
+
+Reply with JSON only: {"pick": ["c3", "c0", ...]} with exactly the ids of \
+the decisions you chose (at most {count}), best first."""
+
+CHOOSING_PASSAGES = 2
+CHOOSING_PASSAGE_CHARS = 300
+CHOOSING_TITLE_CHARS = 150
+
+
+def choosing_messages(
+    question: str, plan: Plan, candidates: list[Candidate], count: int
+) -> tuple[str, str]:
+    """Build the prompts that choose the decisions to read.
+
+    Parameters
+    ----------
+    question
+        The lawyer's question.
+    plan
+        The planner's analysis (its issues and forum canton).
+    candidates
+        The decisions to choose from, best keyword rank first; each is named
+        ``c<index>`` in the prompt.
+    count
+        How many to choose.
+
+    Returns
+    -------
+    tuple[str, str]
+        ``(system, user)``.
+    """
+    system = fill(CHOOSING_SYSTEM, count=str(count))
+    parts = ["CLIENT MATTER", question.strip(), "", "ISSUES"]
+    parts += [f"- {issue.id}: {issue.question}" for issue in plan.issues]
+    if plan.forum_canton:
+        parts += ["", "FORUM CANTON", plan.forum_canton]
+    parts += ["", "CANDIDATES"]
+    for index, candidate in enumerate(candidates):
+        hit = candidate.hit
+        passages = " … ".join(
+            clip(passage, CHOOSING_PASSAGE_CHARS)
+            for passage in (candidate.passages or list(hit.passages))[
+                :CHOOSING_PASSAGES
+            ]
+        )
+        parts.append(
+            f"[c{index}] {candidate.display} ({hit.level}, "
+            f"{hit.decision_date or 'no date'}) "
+            f"{clip(hit.title or '', CHOOSING_TITLE_CHARS)}"
+        )
+        if passages:
+            parts.append(f"    {passages}")
+    return system, "\n".join(parts)
+
+
 # Reading ---------------------------------------------------------------------
 
 READING_SYSTEM = """\

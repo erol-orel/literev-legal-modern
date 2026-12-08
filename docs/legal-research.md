@@ -138,7 +138,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian. |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28, the issues taking turns so each keeps its first references.                                                                                             |
-| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; keep the best decisions per level (federal, cantonal, international) so the memo is not all one court, and up to 2 of the forum's courts. |
+| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search`; fuse the results by rank; the model chooses the decisions to read among the best 60 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts). |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
@@ -192,13 +192,37 @@ keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
 as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
 score (without the leading and issue bonuses).
 
+The fused ranking orders decisions by their keyword scores, which cannot tell
+a decision on the same legal issue from one that only shares its words. So
+the model then chooses the reading set (`lr_research.choosing`): it is shown
+the best `CHOOSING_POOL` (60) candidates — citation, court level, date, title
+and two matched passages each — with the question, the issues and the forum
+canton, and returns the ids of the `max_decisions` worth reading, best first
+(`{"pick": ["c3", "c0", …]}`), favouring decisions on the same issue, the
+leading decisions on it, at least one per issue, the adverse ones and the
+forum's. A short pick is completed from the quota selection above. An
+unusable reply is retried once; if the model still fails, or there are no
+more candidates than slots, the quota selection is kept unchanged. Setting
+`CHOOSING_POOL` to 0 turns the step off.
+
+Replayed on the eight gold questions (their recorded searches, 12 slots), the
+quota selection read 6 of the 30 gold decisions; the model's choice read 13
+with `gpt-4.1-mini` and with `gpt-6.1-terra`, and 9 to 10 when its order was
+fed back into the quotas. A pool of 100 read 12. Raising the slots to 20 with
+the quotas read 11. The other levers measured did not help: no ECHR searches
+(6), a larger share of decisions in another language (6), fusing on one or
+five contributions (4, 6), and no leading bonus (3). Nine gold decisions are
+found by no search at all, although all but one are indexed: the planner's
+queries are the next lever.
+
 `scripts/replay_retrieval.py` replays this stage without the model and scores
 the gold set's expected decisions: rank per level and whether each is read. A
 stored research runs again the searches its `search_trace` records, exactly as
 they ran (`lr_research.case_law.run_searches`); a hand-written plan
 (`scripts/retrieval_plans/`) is searched as a planner's would be, so changes to
 how the searches are built are measured on such plans. Measure retrieval
-changes with it.
+changes with it. Being model-free, it scores the quota selection, not the
+model's choice.
 
 The engine must never invent a source: anything the LLM cites that was not
 retrieved is dropped and reported in `verification.warnings`. When the corpus
