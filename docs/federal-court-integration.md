@@ -31,7 +31,7 @@ courts, canton, `section_rag`). Everything else derives from it:
   failure is remembered for 30 seconds).
 - The search page offers the available sources in a searchable picker grouped
   into federal courts, cantonal courts by canton, international courts and then,
-  apart, « Pratique administrative » (authorities) and « Arbitrage », each
+  apart, "Administrative practice" (authorities) and "Arbitration", each
   group with a tri-state "select all" box; the filter matches the court label,
   the key and the canton's French, German, Italian and Romansh names ("Basel",
   "Genf", "Wallis", "Grigioni"…). Sources that are not imported are hidden, with
@@ -582,8 +582,8 @@ registered as sources of two levels that are not court levels,
 Their labels say what they are, federal ones as « Confédération — … », the
 sports tribunals as « Arbitrage — … »; research treats their decisions as
 practice, never as case law (see [legal-research.md](legal-research.md),
-"Practice"), and the source picker lists them apart, under « Pratique
-administrative » and « Arbitrage ». None has section embeddings
+"Practice"), and the source picker lists them apart, under "Administrative
+practice" and "Arbitration". None has section embeddings
 (`section_rag=False`).
 
 | Level            | `hierarchy`                           | Source key | Label                                                                                                                     | Citation                            | Decisions |

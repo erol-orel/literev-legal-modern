@@ -209,7 +209,7 @@ describe("SourcePicker", () => {
       name: "Administrative practice",
     });
     expect(
-      within(practice).getByText("Pratique administrative"),
+      within(practice).getByText("Administrative practice"),
     ).toBeInTheDocument();
     expect(within(practice).getByText(/not courts/)).toBeInTheDocument();
     expect(within(practice).getByText(/Conseil fédéral/)).toBeInTheDocument();
@@ -217,7 +217,7 @@ describe("SourcePicker", () => {
     const arbitration = screen.getByRole("region", {
       name: "Arbitral tribunals",
     });
-    expect(within(arbitration).getByText("Arbitrage")).toBeInTheDocument();
+    expect(within(arbitration).getByText("Arbitration")).toBeInTheDocument();
     expect(
       within(arbitration).getByText(/Tribunal du sport/),
     ).toBeInTheDocument();

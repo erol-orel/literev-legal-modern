@@ -42,8 +42,8 @@ interface SourcePickerProps {
 /**
  * Searchable, grouped multi-select over the sources: federal courts, cantonal
  * courts by canton, international courts, then the bodies that are not
- * courts: « Pratique administrative » (governments and administrative
- * authorities) and « Arbitrage » (private tribunals). Every group has a
+ * courts: "Administrative practice" (governments and administrative
+ * authorities) and "Arbitration" (private tribunals). Every group has a
  * tri-state "select all" box; while a filter is active the group boxes and
  * "Select all" only act on the matching sources. Sources whose index does not
  * exist in this deployment (`available: false`) are not offered.
@@ -285,7 +285,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
         )}
         {groups.administrative.length > 0 && (
           <SourceGroup
-            title="Pratique administrative"
+            title="Administrative practice"
             label="Administrative practice"
             selectAllLabel="Select all administrative authorities"
             note="Governments and administrative authorities, not courts: their decisions are practice, not case law."
@@ -303,7 +303,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
         )}
         {groups.arbitration.length > 0 && (
           <SourceGroup
-            title="Arbitrage"
+            title="Arbitration"
             label="Arbitral tribunals"
             selectAllLabel="Select all arbitral tribunals"
             note="Private sports tribunals, not state courts."
