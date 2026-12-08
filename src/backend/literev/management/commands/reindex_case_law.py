@@ -169,14 +169,14 @@ class Command(BaseCommand):
         return wanted or [source.key for source in SOURCES]
 
     def _plan(self, client: Any, source: str, replace_concrete: bool) -> Plan:
-        state = alias_state(client, source)
+        alias = self._alias(source)
+        state = alias_state(client, alias)
         if not state.exists:
             return Plan(source=source, state=state, current=False)
         current = all(
-            case_law_mapping_version(entry.get("mappings", {}))
-            >= CASE_LAW_MAPPING_VERSION
+            self._is_current(entry.get("mappings", {}))
             for entry in _body(
-                client.indices.get_mapping(index=source)
+                client.indices.get_mapping(index=alias)
             ).values()
         )
         refusal = swap_refusal(state, replace_concrete=replace_concrete)
@@ -188,6 +188,46 @@ class Command(BaseCommand):
         return Plan(
             source=source, state=state, current=current, refusal=refusal
         )
+
+    # -- what is rebuilt (reindex_sections overrides these) ---------------
+
+    def _alias(self, source: str) -> str:
+        """The alias (or concrete index) holding ``source``'s documents."""
+        return source
+
+    def _is_current(self, mappings: dict[str, Any]) -> bool:
+        """Whether an index with ``mappings`` needs no rebuild."""
+        return case_law_mapping_version(mappings) >= CASE_LAW_MAPPING_VERSION
+
+    def _index_body(self, client: Any, plan: Plan) -> dict[str, Any]:
+        """Keyword arguments of ``indices.create`` for the copy."""
+        return case_law_index_body(
+            self._properties(client, list(plan.state.indices))
+        )
+
+    def _copy_source(self, indices: list[str]) -> dict[str, Any]:
+        """The ``source`` of the ``_reindex`` request."""
+        return {"index": indices}
+
+    def _finish_copy(self, client: Any, plan: Plan, new_index: str) -> None:
+        """Make the complete copy ready to be counted and swapped in."""
+        client.indices.refresh(index=new_index)
+
+    def _order(self, client: Any, plans: list[Plan]) -> list[Plan]:
+        """The order in which the sources are rebuilt."""
+        return plans
+
+    def _dry_run_report(self, client: Any, plans: list[Plan]) -> list[str]:
+        """What ``--dry-run`` prints."""
+        lines = []
+        for plan in plans:
+            indices = ", ".join(plan.state.indices)
+            lines.append(
+                f"{plan.state.alias}: would be refused: {plan.refusal}"
+                if plan.refusal
+                else f"{plan.state.alias}: would rebuild {indices}."
+            )
+        return lines
 
     # -- one source ------------------------------------------------------
 
@@ -258,18 +298,17 @@ class Command(BaseCommand):
         return True
 
     def _rebuild(self, client: Any, plan: Plan, replace_concrete: bool) -> str:
-        source = plan.source
+        alias = plan.state.alias
         indices = list(plan.state.indices)
-        new_index = versioned_index_name(source)
+        new_index = versioned_index_name(alias)
         client.indices.create(
-            index=new_index,
-            **case_law_index_body(self._properties(client, indices)),
+            index=new_index, **self._index_body(client, plan)
         )
         task_id = ""
         try:
             started = _body(
                 client.reindex(
-                    source={"index": indices},
+                    source=self._copy_source(indices),
                     dest={"index": new_index},
                     wait_for_completion=False,
                 )
@@ -283,13 +322,13 @@ class Command(BaseCommand):
                 raise RebuildFailed(
                     f"the copy failed: {task.get('error') or failures[0]}"
                 )
-            client.indices.refresh(index=new_index)
+            self._finish_copy(client, plan, new_index)
             # An import that swapped the source meanwhile wins: swapping now
             # would replace its fresh version with this older copy.
-            now = alias_state(client, source)
+            now = alias_state(client, alias)
             if now != plan.state:
                 raise RebuildFailed(
-                    f"{source} changed during the copy (it now names "
+                    f"{alias} changed during the copy (it now names "
                     f"{', '.join(now.indices) or 'nothing'}, not "
                     f"{', '.join(indices)}); run the command again"
                 )
@@ -300,14 +339,14 @@ class Command(BaseCommand):
                     f"{copied} of {expected} documents were copied"
                 )
             removed = swap_alias(
-                client, source, new_index, replace_concrete=replace_concrete
+                client, alias, new_index, replace_concrete=replace_concrete
             )
         except BaseException:
             if not task_id or self._stop(client, task_id, new_index):
                 client.indices.delete(index=new_index, ignore_unavailable=True)
             raise
         return (
-            f"{source}: {copied} documents, alias now points to {new_index}"
+            f"{alias}: {copied} documents, alias now points to {new_index}"
             + (f" (removed {', '.join(removed)})" if removed else "")
             + "."
         )
@@ -325,26 +364,23 @@ class Command(BaseCommand):
         plans: list[Plan] = []
         for source in sources:
             plan = self._plan(client, source, replace_concrete)
+            alias = plan.state.alias
             if not plan.state.exists:
                 if not options["all"]:
-                    self.stdout.write(f"{source}: no index, skipped.")
+                    self.stdout.write(f"{alias}: no index, skipped.")
                 continue
             if plan.current and not options["force"]:
-                self.stdout.write(f"{source}: already up to date, skipped.")
+                self.stdout.write(f"{alias}: already up to date, skipped.")
                 continue
             plans.append(plan)
         if not plans:
             self.stdout.write("Nothing to rebuild.")
             return
+        plans = self._order(client, plans)
 
         if options["dry_run"]:
-            for plan in plans:
-                indices = ", ".join(plan.state.indices)
-                self.stdout.write(
-                    f"{plan.source}: would be refused: {plan.refusal}"
-                    if plan.refusal
-                    else f"{plan.source}: would rebuild {indices}."
-                )
+            for line in self._dry_run_report(client, plans):
+                self.stdout.write(line)
             return
         # Refuse before copying anything rather than after the first source.
         refusals = [plan.refusal for plan in plans if plan.refusal]
@@ -353,15 +389,16 @@ class Command(BaseCommand):
 
         failures: list[str] = []
         for plan in plans:
-            self.stdout.write(f"{plan.source}: rebuilding…")
+            alias = plan.state.alias
+            self.stdout.write(f"{alias}: rebuilding…")
             try:
                 self.stdout.write(
                     self._rebuild(client, plan, replace_concrete)
                 )
             except Exception as error:
-                failures.append(f"{plan.source}: {error}")
+                failures.append(f"{alias}: {error}")
                 self.stderr.write(
-                    f"{plan.source}: rebuild failed, left unchanged: {error}"
+                    f"{alias}: rebuild failed, left unchanged: {error}"
                 )
         if failures:
             raise CommandError(

@@ -22,15 +22,16 @@ from .hybrid import DEFAULT_VECTOR_FIELD
 
 T = TypeVar("T")
 
-# The section index is one physical index per source, named off the source key
-# (``chambre_civile`` -> ``chambre_civile_sections``). Keeping the sources in
-# separate indices mirrors the per-source Chroma collections they replace and
-# lets a source be re-embedded or dropped without touching the others.
+# The section index is one index per source, named off the source key
+# (``chambre_civile`` -> ``chambre_civile_sections``): an alias over one
+# version ``<name>-<timestamp>`` (``lr_search.aliases``). Keeping the sources
+# in separate indices mirrors the per-source Chroma collections they replace
+# and lets a source be re-embedded or dropped without touching the others.
 SECTION_INDEX_SUFFIX = "_sections"
 
 
 def section_index_name(source: str) -> str:
-    """Elasticsearch index name holding ``source``'s section vectors."""
+    """Name (alias) of the index holding ``source``'s section vectors."""
     cleaned = source.strip()
     if not cleaned:
         raise ValueError("source must be a non-empty string")

@@ -562,6 +562,7 @@ makim reactjs.install           # install frontend dependencies
 makim reactjs.build             # build frontend assets
 makim django.collectstatic      # build frontend then collect Django static files
 makim django.embed-sections     # build the ES <source>_sections indexes
+makim django.reindex-sections   # compact them: vector out of _source, then merge
 makim federal.import            # import court decisions (federal and cantonal) from entscheidsuche
 makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX
 makim django.fedlex-status      # list statute versions that expired or expire soon

@@ -149,7 +149,14 @@ merge before the re-index has run on a given environment.
 `lr_search.hybrid` holds the mapping builders: pure dict transforms,
 unit-tested without a cluster. `section_index_mapping(dims)` puts the BM25
 `text` _and_ the quantized (`int8_hnsw`) `section_vector` on one document, so
-lexical and dense retrieval can hit one store. There is no fused query builder:
+lexical and dense retrieval can hit one store. The vector is indexed but left
+out of the stored `_source` (`_source.excludes`), and `_meta.lr_section_mapping`
+records `SECTION_MAPPING_VERSION` (1); see
+[Compact section indexes](#compact-section-indexes-reindex_sections).
+`section_copy_mapping` turns an older index's mapping into that one (same
+fields, same vector `dims`, similarity and index options) and
+`vectors_in_source` tells whether an index still stores its vectors in
+`_source`. There is no fused query builder:
 the `rrf` retriever returns 403 on the VM's basic license, so the planned
 candidate generation fuses client-side (see the rollout above).
 
@@ -183,8 +190,12 @@ section source it:
 2. **Re-embeds the text** with `settings.HYBRID_EMBED_ENGINE` (default `openai`:
    `text-embedding-3-large`, 3072-dim). `--engine openai|hactar` overrides it
    for one run.
-3. **Bulk-indexes** `text` + `section_vector` into `<source>_sections`, creating
-   the index on the first write with the dims of the embedded vectors.
+3. **Bulk-indexes** `text` + `section_vector` into `<source>_sections`. On the
+   first write it creates `<source>_sections-<timestamp>` with the dims of the
+   embedded vectors and points the alias `<source>_sections` at it; writes,
+   `--skip-existing` and every reader go through the alias. An index built
+   before aliases were used (a concrete `<source>_sections`) is written to as
+   it is.
 
 Each chunk's id is derived from its decision, its section and its position in
 that section, so a re-run overwrites in place instead of duplicating. A plain
@@ -200,6 +211,24 @@ The other options are `--source` (comma-separated keys; default all section
 sources), `--batch-size` (default 128), `--limit` (max chunks per source),
 `--recreate` (drop and rebuild the index) and `--dry-run` (read and count only).
 A source that fails is reported and skipped; the others still run.
+
+`--recreate` deletes the index(es) behind the alias by their own names
+(Elasticsearch refuses to delete through an alias), or the concrete
+`<source>_sections` of an older build, then creates a new version behind the
+alias. The source has no section index until the rebuild has written its chunks
+again, so run it in a maintenance window or with `HYBRID_RETRIEVAL_ENABLED` off.
+Building the new version beside the old one and swapping at the end was not
+chosen: it needs disk for both, and an interrupted build could not be resumed
+with `--skip-existing`, which reads the index the alias names. `--recreate`
+refuses, before anything is read or embedded, when the alias names an index
+that is not one of its versions (`<source>_sections-<digits>`).
+
+Once a build is complete, merge the index:
+`python manage.py reindex_sections --source <source>` (the command prints it at
+the end). Until then each chunk written may also keep its whole source, vector
+included, as Elasticsearch's recovery source (see
+[Compact section indexes](#compact-section-indexes-reindex_sections)), up to
+about three times the merged size.
 
 ### Section RAG retrieval on Elasticsearch
 
@@ -275,6 +304,219 @@ fixed when it is created, so switching engines means rebuilding with
 `--recreate`. The per-source `SECTION_EMBED_ENGINE` split (OpenAI for the Geneva
 chambers, `FEDERAL_EMBED_ENGINE` for the federal courts) lives only in the
 Chroma path and is removed when Chroma is retired, not as a separate step.
+
+## Compact section indexes (`reindex_sections`)
+
+### Why
+
+The section indexes built before mapping version 1 store each chunk's vector
+twice: indexed (what `knn` reads) and as JSON text in `_source`. On production
+(December 2026), with 3,072-dim `int8_hnsw` vectors:
+
+| Index                             | Chunks    | Store   | Per chunk | Compact, estimated |
+| --------------------------------- | --------- | ------- | --------- | ------------------ |
+| `atf_sections`                    | 350,278   | 16.0 GB | 45.7 KB   | about 5.7 GB       |
+| `chambre_penale_sections`         | 542,594   | 24.2 GB | 44.6 KB   | about 8.9 GB       |
+| `chambre_civile_sections`         | 1,400,230 | 62.4 GB | 44.6 KB   | about 22.9 GB      |
+| `chambre_administrative_sections` | 2,205,569 | 99.7 GB | 45.2 KB   | about 36.1 GB      |
+| total                             | 4,498,671 | 202 GB  |           | about 74 GB        |
+
+What a compact chunk keeps, measured on a local index of 30,000 random
+3,072-dim chunks (Elasticsearch 8.14, the production version):
+
+- the raw float32 vector, 12,288 bytes (4 per dimension), which `int8_hnsw`
+  keeps on disk to quantize again at each merge;
+- its int8 copy, 3,072 bytes plus a correction per vector, which the HNSW
+  search reads;
+- the HNSW graph, under 100 bytes per chunk;
+- in all 15.4 KB of vector data per chunk, plus the text, ids and doc values
+  (about 0.5 to 1.5 KB per chunk for these sections).
+
+The estimate the command prints is 5 bytes per dimension plus 1 KB per chunk
+(16.4 KB at 3,072 dims), a little above what was measured. The rest of today's
+45 KB, about 29 KB, is the vector's JSON text in `_source`, compressed. Nothing
+about the vectors changes: the copy indexes the same float32 values, read from
+the old `_source`, with the same `dims`, similarity and index options. No
+dimension is cut and nothing is embedded again. The int8 quantiles are computed
+again per segment, as on every merge of the old index, so kNN scores may move in
+the last decimals.
+
+Building `bundesgericht` (180,248 decisions) compact from the start: at the ATF
+rate of about 17 chunks per decision, about 3.1 million chunks, so about 50 GB
+once merged (about 140 GB in the old format).
+
+### What `reindex_sections` does
+
+For each `<source>_sections`, smallest first:
+
+1. **Copy.** `_reindex` inside Elasticsearch into
+   `<source>_sections-<timestamp>`, created with `section_copy_mapping` (the
+   vector out of `_source`), the old index's number of shards, **no replica and
+   no refresh** (replicas indexed with the primary would build every HNSW graph
+   twice and need their disk from the start), in batches of 250 chunks.
+2. **Finish.** Give the copy the old index's `number_of_replicas` and
+   `refresh_interval` (the replicas are then copied from the primary as
+   files), refresh it, check that **every chunk of the copy has a vector** (an
+   `exists` count equal to the old count), and wait until the copy is as
+   healthy as the old index (green, or yellow on a one-node cluster with
+   replicas; it gives up after an hour).
+3. **Swap.** The `reindex_case_law` checks (the alias still names the index it
+   copied, the copy holds as many chunks), then one `_aliases` call points the
+   alias at the copy and **deletes the old index**. Any failure up to here,
+   Ctrl-C included, cancels the copy and deletes it: the source is left as it
+   was.
+4. **Merge.** Wait until every shard copy's retention lease has passed the
+   copy's last operation (Elasticsearch syncs them every 30 s; it gives up after
+   10 minutes), flush, and force-merge the copy into one segment per shard.
+
+Step 4 is what frees the disk. When `_source` is filtered, Elasticsearch keeps
+each newly written document's whole original source as `_recovery_source`, for
+replicas and peer recoveries, until a merge rewrites the document after every
+retention lease has passed it. Right after the copy, the copy is as large as the
+old index (measured: 62.5 KB per chunk against 63.7 KB); after the merge, 15.4
+KB. Merging before the swap would need the old index, the copy and the merged
+copy at once; after it, the peak stays at one extra copy of the index. A merge
+that fails leaves the copy swapped in, complete and searchable, only large: the
+command exits with an error, and running it again for that source merges it.
+
+Indexes already compact are never copied, even with `--force`: their `_source`
+has no vector, so the copy would have none (the command refuses). They are
+merged when they have more than one segment per shard (one built by
+`embed_sections_to_es`, or one whose merge failed), and skipped otherwise. A
+merge to one segment does not rewrite a shard that is already one segment, so a
+small index whose copy ends in one segment per shard keeps its recovery source;
+the production indexes are far too large for that.
+
+**Never `_reindex` or `_update_by_query` a compact index, nor change its
+documents with the `_update` API**: these read `_source`, so the result has no
+vectors. The command refuses to copy one, and no code path does it. Move a
+compact index to another cluster with a snapshot (not with the remote
+`_reindex` of [deployment-hetzner.md](deployment-hetzner.md), which suits the
+case-law indexes only), or rebuild it with `embed_sections_to_es --recreate`.
+
+### Runbook: compacting production
+
+Production is one Elasticsearch node on the Hetzner VM (8.14.3, 294 GB disk,
+222 GB used, no replicas; see [infrastructure.md](infrastructure.md)). A node's
+default disk watermarks apply unless set otherwise: low 85 %, high 90 %, flood
+stage 95 %. At the flood stage Elasticsearch blocks writes to every index on the
+node (it lifts the block itself below the high watermark): a copy that reaches
+it fails and is deleted, but imports fail meanwhile too. A copy needs room for a
+second copy of its index until the swap deletes the old one, so work one source
+at a time, smallest first: each one frees room for the next.
+
+Run the commands from `src/backend/` in the app container (or
+`makim django.reindex-sections …` with the same options).
+
+**0. Before you start.**
+
+- Pause the writers of these section indexes: no `embed_sections_to_es` run for
+  these sources. RAG questions keep working: the alias always names a complete
+  index (a search running at the moment of a swap may fail).
+- Rollback after a swap means rebuilding the index with
+  `embed_sections_to_es --recreate`, which embeds every chunk again and is
+  billed. To avoid that, snapshot the four indexes first if a repository on
+  **another disk** is registered (`GET _snapshot`); one on the same disk would
+  take the room the compaction needs. A failure before the swap needs no
+  rollback: the copy is deleted and the source left as it was.
+- Note what step 3 compares: the chunk counts
+  (`GET _cat/indices/*_sections*?v&h=index,docs.count,pri.store.size,store.size`)
+  and one probe vector per source, read while `_source` still holds it:
+
+  ```bash
+  # $ES: however you reach Elasticsearch on the VM, with its credentials.
+  for s in atf chambre_penale chambre_civile chambre_administrative; do
+    curl -s "$ES/${s}_sections/_search?size=1" -H 'Content-Type: application/json' \
+      -d '{"_source":["record_key","section_vector"]}' > "/tmp/${s}_probe.json"
+  done
+  ```
+
+**1. Plan.**
+
+```bash
+python manage.py reindex_sections --all --dry-run --migrate-concrete-index
+```
+
+It lists the sources smallest first with their chunks, dims, replicas, store
+size (primaries and total) and estimated size once compacted, and the disk used
+at each one's peak and after it (summed over the data nodes, counting the
+sources before it as compacted), then each node's free disk and the watermarks
+in force. With the figures above:
+
+| Source                            | Peak used       | After           |
+| --------------------------------- | --------------- | --------------- |
+| (start)                           |                 | 222.0 GB (76 %) |
+| `atf_sections`                    | 238.0 GB (81 %) | 211.7 GB (72 %) |
+| `chambre_penale_sections`         | 235.9 GB (80 %) | 196.4 GB (67 %) |
+| `chambre_civile_sections`         | 258.8 GB (88 %) | 156.9 GB (53 %) |
+| `chambre_administrative_sections` | 256.6 GB (87 %) | 93.3 GB (32 %)  |
+
+Keep a margin of about 10 GB above the peak for the copy's translog and for
+merges, which write a merged segment (up to 5 GB) before deleting its parts. Do
+not start a source whose peak plus that margin reaches the flood stage (279 GB
+here); stay below the high watermark (265 GB) where you can. Anything else
+written to the disk meanwhile counts too. The indexes built before aliases are
+concrete, hence `--migrate-concrete-index`.
+
+**2. Compact, one source at a time.**
+
+```bash
+python manage.py reindex_sections --source atf --migrate-concrete-index
+python manage.py reindex_sections --source chambre_penale --migrate-concrete-index
+python manage.py reindex_sections --source chambre_civile --migrate-concrete-index
+python manage.py reindex_sections --source chambre_administrative --migrate-concrete-index
+```
+
+Run them in `tmux` or `screen`: the copy and the merge of
+`chambre_administrative` take hours each (locally, about 250 chunks per second
+copied and 320 per second merged). Between two sources, check the disk
+(`GET _cat/allocation?v`) and the previous source (step 3). `--all` does the
+same in one run, smallest first, without stopping for those checks.
+
+The command prints the copy's progress, then
+`atf_sections: N documents, alias now points to atf_sections-<timestamp> (removed atf_sections). atf_sections-<timestamp> merged into 1 segment(s): store … primaries, … total.`
+Ctrl-C during the copy cancels the copy and deletes it; during the merge, the
+merge goes on in Elasticsearch (run the command again later: it merges an index
+left unmerged).
+
+**3. Verify each source.**
+
+```bash
+# The alias names one version, with as many chunks as before, near the estimate.
+curl -s "$ES/_cat/aliases/atf_sections?v"
+curl -s "$ES/_cat/indices/atf_sections*?v&h=index,docs.count,pri.store.size,store.size"
+# Mapping version 1 with the vector out of _source; one segment per shard.
+curl -s "$ES/atf_sections/_mapping" | jq '.[].mappings | {_meta, _source}'
+curl -s "$ES/atf_sections/_stats/segments" | jq '._all.primaries.segments.count'
+# Every chunk has a vector: the same number as docs.count.
+curl -s "$ES/atf_sections/_count" -H 'Content-Type: application/json' \
+  -d '{"query":{"exists":{"field":"section_vector"}}}'
+# A chunk's _source has no vector.
+curl -s "$ES/atf_sections/_doc/$(jq -r '.hits.hits[0]._id' /tmp/atf_probe.json)" | jq '._source | keys'
+# kNN with the probe vector finds the probe chunk first, with a score near 1.
+jq '{knn: {field: "section_vector", k: 5, num_candidates: 100,
+           query_vector: .hits.hits[0]._source.section_vector,
+           filter: [{term: {record_key: .hits.hits[0]._source.record_key}}]},
+     _source: ["section"]}' /tmp/atf_probe.json \
+  | curl -s "$ES/atf_sections/_search" -H 'Content-Type: application/json' -d @- \
+  | jq '.hits.hits[] | {_id, _score}'
+jq '.hits.hits[0]._id' /tmp/atf_probe.json
+```
+
+Then `python manage.py rag_section_status` (the source's chunk count) and, with
+`HYBRID_RETRIEVAL_ENABLED` on, a RAG question on a project of that source.
+
+**4. Afterwards.** Take a new snapshot if you keep them: one taken before holds
+the old format. Merge `bundesgericht_sections` once its build is complete:
+`python manage.py reindex_sections --source bundesgericht` (`--dry-run` shows
+its segments and the size it should reach).
+
+**Rollback.** A failure before the swap needs none. After the swap the old index
+is gone, and the copy holds the same vectors, so there is normally nothing to
+roll back. To return to the old index anyway, delete the version the alias
+names (which removes the alias) and restore `<source>_sections` from the
+snapshot of step 0, or rebuild it with
+`embed_sections_to_es --source <source> --recreate`.
 
 ## Measuring it on the VM
 

@@ -10,6 +10,19 @@ store that serves BM25 also serves dense kNN, so section retrieval can read
 Elasticsearch (``HYBRID_RETRIEVAL_ENABLED``) and the separate Chroma store can
 be retired.
 
+``<source>_sections`` is an alias over one version
+``<source>_sections-<timestamp>`` (:mod:`lr_search.aliases`), created with
+:func:`lr_search.section_index_mapping`, whose ``_source`` leaves the vector
+out. Writes and ``--skip-existing`` go through the alias. ``--recreate``
+deletes the index(es) behind the alias (or the concrete index of that name
+built before aliases were used) and builds a new version behind the alias:
+the source has no section index until the rebuild has written its chunks
+again, so run it in a maintenance window or with
+``HYBRID_RETRIEVAL_ENABLED`` off for the source's projects. Building the
+new version beside the old one and swapping at the end would need twice
+the disk and could not be resumed with ``--skip-existing``. It refuses to
+delete an index behind the alias that is not a version of it.
+
 It is the read-side counterpart to :mod:`lr_search.hybrid`/:mod:`lr_search.indexing`
 (the mapping and document builders, which are pure and unit-tested). This command
 is the thin I/O orchestration that only runs on the VM, where Chroma, Hactar and
@@ -44,12 +57,17 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandParser
 
 from lr_search import (
+    AliasState,
+    alias_state,
     bulk_index_action,
     iter_batches,
     section_doc_id,
     section_document,
     section_index_mapping,
     section_index_name,
+    swap_alias,
+    swap_refusal,
+    versioned_index_name,
 )
 
 # Chroma page size for reading chunks; ES batch size for embed + bulk write.
@@ -112,7 +130,10 @@ class Command(BaseCommand):
         parser.add_argument(
             "--recreate",
             action="store_true",
-            help="Drop and recreate the section index before indexing.",
+            help=(
+                "Drop the section index (the indexes behind its alias) and "
+                "build a new version behind the alias."
+            ),
         )
         parser.add_argument(
             "--skip-existing",
@@ -143,15 +164,38 @@ class Command(BaseCommand):
             verify_certs=bool(getattr(settings, "ES_SSL_CERTS", False)),
         )
 
+    @staticmethod
+    def _recreate_refusal(state: AliasState) -> str:
+        """Why ``--recreate`` must not delete what ``state`` names."""
+        # A concrete index named like the alias is the section index built
+        # before aliases were used: --recreate has always replaced it.
+        return swap_refusal(state, replace_concrete=True)
+
     def _ensure_index(
-        self, client: Any, index: str, dims: int, recreate: bool
+        self, client: Any, alias: str, dims: int, recreate: bool
     ) -> None:
-        if recreate and client.indices.exists(index=index):
-            client.indices.delete(index=index)
-            self.stdout.write(f"  dropped existing index {index}")
-        if not client.indices.exists(index=index):
-            client.indices.create(index=index, **section_index_mapping(dims))
-            self.stdout.write(f"  created index {index} (dims={dims})")
+        """Make ``alias`` name a section index for ``dims``-dim vectors.
+
+        With ``recreate``, the indexes it names are deleted first (by their
+        concrete names: Elasticsearch refuses to delete through an alias).
+        A missing index is created as a new version behind the alias.
+        """
+        state = alias_state(client, alias)
+        if recreate and state.exists:
+            refusal = self._recreate_refusal(state)
+            if refusal:
+                raise ValueError(refusal)
+            client.indices.delete(index=list(state.indices))
+            self.stdout.write(f"  dropped {', '.join(state.indices)}")
+            state = alias_state(client, alias)
+        if state.exists:
+            return
+        index = versioned_index_name(alias)
+        client.indices.create(index=index, **section_index_mapping(dims))
+        swap_alias(client, alias, index)
+        self.stdout.write(
+            f"  created index {index} behind the alias {alias} (dims={dims})"
+        )
 
     # -- Chroma source -----------------------------------------------------
     def _iter_chunks(
@@ -367,7 +411,11 @@ class Command(BaseCommand):
     def _existing_ids(
         self, client: Any, index: str, ids: list[str]
     ) -> set[str]:
-        """Return which of ``ids`` already exist in ``index`` (via mget)."""
+        """Return which of ``ids`` already exist in ``index``.
+
+        One ``mget`` without ``_source``: it works through the alias and
+        needs nothing a compact index leaves out of ``_source``.
+        """
         resp = client.mget(index=index, ids=ids, _source=False)
         return {doc["_id"] for doc in resp.get("docs", []) if doc.get("found")}
 
@@ -400,6 +448,11 @@ class Command(BaseCommand):
                 recreate = False
             else:
                 skip_existing = False
+        # Refuse before anything is read or embedded (and paid for).
+        if recreate and not dry_run:
+            refusal = self._recreate_refusal(alias_state(client, index))
+            if refusal:
+                raise ValueError(refusal)
 
         index_ready = False
         written = 0
@@ -483,6 +536,7 @@ class Command(BaseCommand):
         dry_run = bool(options["dry_run"])
 
         total = 0
+        written: list[str] = []
         for source in self._sources(str(options["source"])):
             self.stdout.write(
                 f"{source} → {section_index_name(source)} "
@@ -506,6 +560,8 @@ class Command(BaseCommand):
                 )
                 continue
             total += count
+            if count and not dry_run:
+                written.append(source)
             verb = "would index" if dry_run else "indexed"
             self.stdout.write(self.style.SUCCESS(f"  {verb} {count} chunks"))
 
@@ -514,3 +570,12 @@ class Command(BaseCommand):
                 f"Done: {total} chunks across the selected sources."
             )
         )
+        if written:
+            # Each chunk's whole source (its vector as JSON) stays on disk
+            # as _recovery_source until a merge after its retention lease.
+            self.stdout.write(
+                "Once these sources are complete, merge their section "
+                "indexes to drop Elasticsearch's recovery copy of each "
+                "chunk's source: python manage.py reindex_sections "
+                f"--source {','.join(written)}"
+            )
