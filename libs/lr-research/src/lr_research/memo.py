@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from lr_contracts.research import COURT_LEVELS
+
 from .case_law import CaseLawResult, canton_of, search_record
 from .i18n import t
 from .markers import MARKER_RE
@@ -163,7 +165,9 @@ def search_trace(
 
     ``levels`` counts, per court level, how many decisions the searches
     ``found``, how many were ``read`` and how many were ``retained`` in the
-    memo; ``sources_without_results`` lists the searched sources that
+    memo; a practice level (administrative authorities, private tribunals)
+    is listed only when the searches found decisions of it.
+    ``sources_without_results`` lists the searched sources that
     returned nothing. ``queries`` (the searches run, with their kind and
     issues), ``dropped`` (those the cap left out), ``forum_canton`` and
     ``regime_changes`` let the retrieval be replayed without the model
@@ -178,6 +182,11 @@ def search_trace(
             ),
         }
         for level in LEVELS
+    }
+    levels = {
+        level: counts
+        for level, counts in levels.items()
+        if level in COURT_LEVELS or counts["found"]
     }
     return {
         "forum_canton": plan.forum_canton,

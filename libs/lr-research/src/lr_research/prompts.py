@@ -37,6 +37,24 @@ def fill(template: str, **values: str) -> str:
     return template
 
 
+# How the prompts name the levels that are not courts: the model must see
+# at every step that their decisions are not case law.
+_PRACTICE_LABELS: dict[str, str] = {
+    "administrative": "ADMINISTRATIVE PRACTICE (not a court)",
+    "arbitration": "ARBITRATION (private tribunal, not a state court)",
+}
+
+
+def level_label(level: str) -> str:
+    """The level of a decision as the prompts write it.
+
+    A court level as is (``federal``, ``cantonal``, ``international``); a
+    practice level spelled out so the model cannot take the decision for
+    case law: ``ADMINISTRATIVE PRACTICE (not a court)``.
+    """
+    return _PRACTICE_LABELS.get(level, level)
+
+
 # Planning --------------------------------------------------------------------
 
 PLANNING_SYSTEM = """\
@@ -272,7 +290,11 @@ the leading decisions (ATF / BGE / DTF, Grand Chamber) on that issue;
 other side's authority;
 - the decisions of the forum canton's courts on the point, if any.
 Leave out decisions that only share a statute or a topic but decide \
-another issue, however famous. Do not prefer a decision for its language.
+another issue, however famous. Do not prefer a decision for its language. \
+Candidates marked ADMINISTRATIVE PRACTICE or ARBITRATION were not decided \
+by a court: choose them only where they bear on the issue (an authority's \
+practice in the same matter), never in place of a court decision on the \
+same point, and at most {practice} of them.
 
 Reply with JSON only: {"pick": ["c3", "c0", ...]} with exactly the ids of \
 the decisions you chose (at most {count}), best first."""
@@ -283,7 +305,12 @@ CHOOSING_TITLE_CHARS = 150
 
 
 def choosing_messages(
-    question: str, plan: Plan, candidates: list[Candidate], count: int
+    question: str,
+    plan: Plan,
+    candidates: list[Candidate],
+    count: int,
+    *,
+    practice: int = 0,
 ) -> tuple[str, str]:
     """Build the prompts that choose the decisions to read.
 
@@ -298,13 +325,16 @@ def choosing_messages(
         ``c<index>`` in the prompt.
     count
         How many to choose.
+    practice
+        How many of them may be practice decisions (administrative
+        authorities, private tribunals).
 
     Returns
     -------
     tuple[str, str]
         ``(system, user)``.
     """
-    system = fill(CHOOSING_SYSTEM, count=str(count))
+    system = fill(CHOOSING_SYSTEM, count=str(count), practice=str(practice))
     parts = ["CLIENT MATTER", question.strip(), "", "ISSUES"]
     parts += [f"- {issue.id}: {issue.question}" for issue in plan.issues]
     if plan.forum_canton:
@@ -319,7 +349,7 @@ def choosing_messages(
             ]
         )
         parts.append(
-            f"[c{index}] {candidate.display} ({hit.level}, "
+            f"[c{index}] {candidate.display} ({level_label(hit.level)}, "
             f"{hit.decision_date or 'no date'}) "
             f"{clip(hit.title or '', CHOOSING_TITLE_CHARS)}"
         )
@@ -342,6 +372,10 @@ Rules:
 - Rely only on the excerpts. Do not complete them from memory or from what \
 such decisions usually say. If the excerpts do not show what the court \
 decided on the issue, say so in "holding".
+- When the decision's level is ADMINISTRATIVE PRACTICE or ARBITRATION, no \
+court decided it: name the body that did (the Federal Council, the \
+department, the commission, the arbitral tribunal) wherever this prompt \
+says "the court", and never call its decision case law.
 - Write "holding", "relevance", each point's "rule" and each amount's \
 "context" in {language}. Keep every "quote" in the original language of the \
 decision.
@@ -473,7 +507,7 @@ def reading_messages(
         f"Court: {hit.court}",
         f"Citation: {hit.citation or hit.record_key}",
         f"Date: {hit.decision_date or 'unknown'}",
-        f"Level: {hit.level}",
+        f"Level: {level_label(hit.level)}",
         f"Language of the decision: {hit.language or 'unknown'}",
     ]
     if hit.title:
@@ -525,6 +559,16 @@ marker: "ATF 143 IV 339 consid. 3.1 [S1]". When several sources make the \
 same point, lead with the leading decisions (ATF / BGE / DTF, Grand Chamber \
 judgments). A decision marked "FORMER LAW" applied law that no longer \
 governs: rely on it only for what still holds, and say so.
+- A decision marked "ADMINISTRATIVE PRACTICE" was taken by a government or \
+an administrative authority (the Federal Council, a federal office or \
+commission, a cantonal government or department), one marked "ARBITRATION" \
+by a private arbitral or sports tribunal. Neither is a court decision: call \
+it administrative practice (pratique administrative, Verwaltungspraxis, \
+prassi amministrativa) or an arbitral award (sentence arbitrale, \
+Schiedsspruch, lodo arbitrale), never case law (jurisprudence, \
+Rechtsprechung, giurisprudenza) or a court; it does not bind the courts, so \
+give it less weight than the court decisions and say when it is the only \
+source for a point.
 - Quotations: you may reproduce only the verbatim quotes given in the brief, \
 in their original language, between « » and followed by the marker. Use \
 quotation marks for nothing else. No links or URLs.
@@ -744,7 +788,7 @@ def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
     head = f"[{decision.id}] {hit.court} — {hit.citation or hit.record_key}"
     if hit.decision_date:
         head += f" — {hit.decision_date}"
-    head += f" — {hit.level} — language {hit.language or '?'}"
+    head += f" — {level_label(hit.level)} — language {hit.language or '?'}"
     if decision.candidate.leading:
         head += " — LEADING DECISION"
     if decision.former_law:

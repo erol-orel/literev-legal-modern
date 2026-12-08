@@ -461,6 +461,20 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Sentence removed because no retrieved decision supports it: "
         '"{excerpt}".',
     },
+    "warn.practice_relabelled": {
+        "fr": "Le mémo qualifiait de jurisprudence des décisions qui "
+        "n'émanent pas d'un tribunal (autorités administratives, tribunaux "
+        "arbitraux privés) : terme corrigé {count} fois.",
+        "de": "Das Memo bezeichnete Entscheide, die nicht von einem Gericht "
+        "stammen (Verwaltungsbehörden, private Schiedsgerichte), als "
+        "Rechtsprechung: Begriff {count}-mal berichtigt.",
+        "it": "Il memo qualificava come giurisprudenza decisioni che non "
+        "provengono da un tribunale (autorità amministrative, tribunali "
+        "arbitrali privati): termine corretto {count} volte.",
+        "en": "The memo called decisions that no court took (administrative "
+        "authorities, private arbitral tribunals) case law: term corrected "
+        "{count} times.",
+    },
     "warn.links_removed": {
         "fr": "Liens externes retirés du texte rédigé : {count}.",
         "de": "Aus dem Text entfernte externe Links: {count}.",
