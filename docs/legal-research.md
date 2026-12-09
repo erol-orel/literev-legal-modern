@@ -261,12 +261,17 @@ One decision held by two sources is one candidate too. The Geneva ATAS are in
 (entscheidsuche.ch), with different record keys. Before fusing,
 `case_law.merge_hits` calls `duplicates.merge_duplicates`, which matches hits
 of one court level by `lr_legal.identity_keys` over their `citation`: the
-decision number (`ATAS/1030/2014`), else the case number on the decision date;
-two different decision numbers never match, nor two hits of one source. Every
-copy becomes the richer hit (most of summary, title, URL, language and date,
+decision number (`ATAS/1030/2014`). A case number counts only within the
+series of the court that decided, which a hit gives only through a decision
+number, so a copy cited by its case number is not merged (shown twice rather
+than merged with another instance's decision in the same case); two different
+decision numbers never match, nor two hits of one source. Every copy becomes
+the richer hit (one with its whole text before one whose text is cut,
+`CaseLawHit.truncated`; then most of summary, title, URL, language and date,
 those it lacks filled from the other); a decision found twice in one search
-keeps its first place, the better score and the passages of both. The indexes
-are not changed. See
+keeps its first place, the better score and the passages of both. A source
+whose copy was merged into another's still counts as having results
+(`sources_without_results`). The indexes are not changed. See
 [Duplicates across sources](federal-court-integration.md#duplicates-across-sources).
 
 The forum-scoped search does not raise a decision's rank among all decisions:

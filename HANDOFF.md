@@ -449,15 +449,25 @@ October 2025; entscheidsuche.ch publishes the same court chamber by chamber.
   decisions the chambers do not hold yet: nine entscheidsuche chambers mapped to
   the export's collections (`libs/geneva_update.GENEVA_FEEDS`), a decision
   skipped when its chamber holds its decision number, else its case number on
-  its date, in the export's document shape (decision number in `decision_type`,
-  case number in `procedure_type`). Incremental (default: newest decision less
-  60 days), resumable, safe weekly; it lifts the chambers' write block for the
-  writing only
+  its date in the same court's series, in the export's document shape (decision
+  number in `decision_type`, case number in `procedure_type`). Incremental by
+  scrape date (default: the newest scrape date of the records it wrote, before
+  the first run the newest decision, less 14 days), so undated and
+  late-published decisions are read too; a record it wrote with a cut text or
+  another decision number is written again. Resumable, safe weekly; it lifts the
+  chambers' write block for the writing only
   ([docs/geneva-corpus.md](docs/geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech)).
+- **Section RAG on the added decisions**: they are in neither the chambers'
+  Chroma collections nor `<source>_sections`; a single-chamber project answers
+  them from their own text cut into sections
+  (`lr_legal.question_section_chunks`, in `rag_pdf.get_answer_document_worker`).
 - **One decision per source**: research (`lr_research.duplicates`, one call in
   `merge_hits`) and project collections (`libs/project_documents.py`) merge the
-  copies of one decision two sources hold, by `lr_legal.decision_identity`,
-  keeping the richer record; nothing is deleted from an index
+  copies of one decision two sources hold, by `lr_legal.decision_identity`
+  (decision number, else case number and date within one court's series, so the
+  TAPI's judgment and the ATA in one case stay two), keeping the richer record
+  (in research, the whole text before a cut one); nothing is deleted from an
+  index
   ([federal-court-integration.md](docs/federal-court-integration.md#duplicates-across-sources)).
 - **Geneva citations**: `ge_cj_014`, `ge_cj_015`, `ge_tapi` and `ge_capj` cite a
   decision by the number of its header (`citation_style="geneva"`:
@@ -474,15 +484,17 @@ container:
    `dcso`, `009` in `parp`, `011` in `pcpr`, `013` in `ata`. Many decisions
    "without decision number" in a chamber, or present decisions in an unexpected
    collection, mean stop and look. It refuses a chamber whose alias names
-   several indexes or which maps `record_key` as a number.
+   several indexes or which maps `record_key` as a number. `--since` is a scrape
+   date: the run reads every record scraped since, which can be most of a
+   chamber (entscheidsuche re-scrapes old records), so it takes a while.
 2. `python manage.py update_geneva_chambers --since 2025-01-01`: expect about
    2,800 decisions added to `chambre_civile`, 1,650 to `chambre_penale` and
    1,080 to `chambre_administrative` (entscheidsuche's counts since October
    2025, December 2026), fewer by those without text.
 3. `python manage.py import_entscheidsuche --source ge_cj_014,ge_cj_015,ge_tapi,ge_capj`
    (about 31,000 records, hours at the default delay): re-imports them in place
-   so their `citation` carries the decision number, which research needs to
-   merge them with `chambre_administrative`.
+   so their `citation` carries the decision number, which research and projects
+   need to merge them with `chambre_administrative`.
 4. Check each chamber, then the source list:
 
    ```text
@@ -505,10 +517,17 @@ container:
 6. Add the weekly cron line of
    [docs/geneva-corpus.md](docs/geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech)
    (Geneva entscheidsuche sources, then `makim django.update-geneva`).
+7. After any `import_geneva_export` rebuild (it drops what the updates wrote),
+   run `update_geneva_chambers --since <a date before the new export's end>`
+   once.
 
-Open: a case number decided twice on one day, where one record has no decision
-number, is taken for one decision (rare; the dry run counts records without a
-number). The chamber of `GE_CJ_005` (legal aid, DAAJ) is in no source.
+Open: a case number decided twice by one court on one day, where one record has
+no decision number, is taken for one decision (rare; the dry run counts records
+without a number). The chamber of `GE_CJ_005` (legal aid, DAAJ) is in no source.
+Section indexes are not built for the added decisions (the section RAG cuts
+their text at question time): `embed_sections_to_es --reader es --skip-existing`
+over a chamber would cut the export's decisions again too, and add chunks beside
+those migrated from Chroma wherever the two cuttings differ.
 
 ## Open items
 

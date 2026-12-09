@@ -712,13 +712,23 @@ merged where results are shown, by the decision's identity
 
 - its **decision number**, a series of three to six capitals, the number and
   the year, normalised (`ATAS/1030/2014`; `DCSO/868/26` = `DCSO/868/2026`);
-- else its **case number on its date** (`A/1951/2013` on 2014-09-29);
+- else its **case number on its date within the series of its court**
+  (`A/1951/2013` on 2014-09-29 in the `ATAS`). A case number follows the case
+  through its instances (the TAPI's `JTAPI` and the Chambre administrative's
+  `ATA`, the Tribunal pénal's judgment and the `ACPR`), so it counts only with
+  the series of the court that decided: the record's own decision number's,
+  else the series its source numbers in
+  ([`geneva_update.document_series`](../src/backend/literev/libs/geneva_update.py):
+  per collection in a chamber source, `entscheidsuche.source_series` for the
+  courts cited by number). A record with neither (`ge_tp`, whose judgments
+  carry no number) is matched by decision number only;
 - two records with different decision numbers are never one decision (a
   merits ruling and a costs ruling in one case on one day), two records of one
   source neither, and only records of one court level and canton meet.
 
-The richest record of a decision is kept: in research, the hit with most of
-summary, title, URL, language and date, filled with the others' (one call in
+The richest record of a decision is kept: in research, a hit with its whole
+text before a `truncated` one, then the hit with most of summary, title, URL,
+language and date, filled with the others' (one call in
 `lr_research.case_law.merge_hits`, see
 [legal-research.md](legal-research.md)); in a project, the document with most
 of HTML, summary, descriptors, provisions, outcome, language and date (the
@@ -726,10 +736,12 @@ export's), the others deleted from the project once every index is collected
 ([`project_documents.py`](../src/backend/literev/libs/project_documents.py)).
 
 In a project the export's documents (decision number in `decision_type`, case
-number in `procedure_type`) meet the entscheidsuche documents by case number
-and date, so the ATAS and ACST are merged at once. Research hits carry only
-their `citation`: they meet once `ge_cj_014`, `ge_cj_015` and `ge_tapi` are
-re-imported with the `geneva` citation style (HANDOFF.md).
+number in `procedure_type`) meet the entscheidsuche documents by the decision
+number of their `citation` (`ATAS/1030/2014`, read by the collector), else by
+case number and date in the source's series. Research hits carry only their
+`citation`, so research merges by decision number: a copy cited by its case
+number (no number in its header) is shown beside the other rather than risk
+merging two instances' decisions. Both use `lr_legal.identity_keys`.
 
 ---
 

@@ -103,10 +103,15 @@ do not hold yet:
   (`GE_CJ_014`) and ACST (`GE_CJ_015`) stay the sources `ge_cj_014` and
   `ge_cj_015`, kept current by `import_entscheidsuche`.
 - **Only what is missing.** A decision is skipped when its chamber holds a
-  record with its decision number (read from the header of the published text:
-  `ACJC/1352/2025`, `DCSO/868/26`), else with its case number on its date, or
-  the entscheidsuche record from an earlier run. Two upstream records of one
-  decision are added once.
+  record with its decision number (read from the header line of its case
+  number: `ACJC/1352/2025`, `DCSO/868/26`; a number the text cites, such as the
+  « Vu l'arrêt AARP/98/2022 » of an ordinance, is not taken), else with its
+  case number on its date in the same court's series (the collection's: the
+  case number follows a case to the next instance), or the entscheidsuche
+  record from an earlier run. Two upstream records of one decision are added
+  once. A record an earlier run wrote with a cut text or another decision
+  number is written again (with the original's full text when it can be
+  downloaded).
 - **The chamber's shape.** `decision_type` is the decision number (empty when
   the header has none), `procedure_type` the case number, `collector_name` the
   collection, `descriptors` the abstract's keywords
@@ -117,23 +122,38 @@ do not hold yet:
   `language`, `url` (the published PDF) and `title` like the other sources. Its
   `record_key` is entscheidsuche's id (`GE_CJ_011_P-19546-2024_2025-10-07`),
   which cannot meet the export's numeric `cle_fiche`.
-- **Incremental and resumable.** Each chamber is read from `--since`, by default
-  its newest decision minus `--overlap-days` (60, for decisions published late),
-  oldest first: an interrupted run resumes when run again, and a run with
-  nothing new writes nothing.
+- **Incremental and resumable.** Each chamber is read by scrape date
+  (entscheidsuche's `scrapedate`), from `--since`, by default the newest
+  `scraped_at` of the records earlier runs wrote minus `--overlap-days` (14), so
+  a decision published months after it was taken, undated or with the
+  placeholder date is read the week it is scraped. Before the first run the
+  default is the chamber's newest decision minus the overlap (a decision is
+  scraped after it is taken). Oldest scraped first: an interrupted run resumes
+  when run again, and a run with nothing new writes nothing.
+- **Section RAG.** The chambers' section indexes (Chroma collections copied with
+  the data, `<source>_sections` migrated from them) hold the export's decisions
+  only. A project question over one chamber answers an added decision from its
+  own text, cut into the four sections (`lr_legal.question_section_chunks`, the
+  chunks sharing most words with the question). No section build is scheduled:
+  `embed_sections_to_es --reader es --skip-existing` over a chamber would cut
+  the export's decisions again too and add chunks beside the migrated ones
+  wherever the two cuttings differ.
 - **Writing.** Through the chamber's alias, which must point at one index (the
   command refuses otherwise, and refuses an index that maps `record_key` as a
   number). The write block that `es-legal-setup` puts on the chambers is lifted
   for the writing and put back afterwards, also on failure. A rebuild from a new
-  export (`import_geneva_export`) replaces these records with the court's own;
-  the next run adds back those taken after the new export's end.
+  export (`import_geneva_export`) replaces these records with the court's own:
+  run `update_geneva_chambers --since <a date before the new export's end>`
+  once after it, so the decisions the new export lacks are read again (the
+  default window starts from the records the updates wrote, which the rebuild
+  dropped).
 
 ```bash
 # What a run would add, per chamber, and which collection holds the decisions
 # already present (checks the mapping on the production indexes)
 python manage.py update_geneva_chambers --dry-run
-# First run after the export: start before its end; the presence check skips
-# what the export holds
+# First run after the export: start before its end (a scrape date: every
+# record scraped since is read); the presence check skips what the export holds
 python manage.py update_geneva_chambers --since 2025-01-01
 # Then weekly (or: makim django.update-geneva)
 python manage.py update_geneva_chambers

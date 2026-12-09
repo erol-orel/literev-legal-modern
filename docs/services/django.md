@@ -441,18 +441,21 @@ aliases only when every chamber loaded completely and kept at least
 [elasticsearch.md](elasticsearch.md#rebuilding-the-geneva-chambers) and
 [../geneva-corpus.md](../geneva-corpus.md).
 
-`update_geneva_chambers [--chamber a,b] [--since YYYY-MM-DD] [--overlap-days 60] [--limit N] [--dry-run]`
+`update_geneva_chambers [--chamber a,b] [--since YYYY-MM-DD] [--overlap-days 14] [--limit N] [--dry-run]`
 (`makim django.update-geneva`, weekly) adds to the Geneva chambers the Cour de
 justice decisions published on entscheidsuche.ch since the export
 (`libs/geneva_update.GENEVA_FEEDS`: nine entscheidsuche chambers, each with the
-export's collection). It reads each chamber from `--since` (default: its newest
-decision less `--overlap-days`), oldest first, skips a decision the chamber
-holds already (same decision number, else same case number on the same date,
-else the same entscheidsuche record), fetches the full text of truncated
-records, and writes the rest in the chamber's document shape through its alias,
-lifting the write block for the writing only. `--dry-run` prints, per
-entscheidsuche chamber, what is present (and in which collection), what would be
-added and how many lack a decision number. `--batch-size`, `--delay`,
+export's collection). It reads each chamber by scrape date from `--since`
+(default: the newest `scraped_at` of the records it wrote, before the first run
+the chamber's newest decision, less `--overlap-days`), oldest scraped first, so
+undated and late-published decisions are read too; skips a decision the chamber
+holds already (same decision number, else same case number on the same date in
+the same court's series, else the same entscheidsuche record), writes again a
+record it wrote with a cut text or another decision number, fetches the full
+text of truncated records, and writes the rest in the chamber's document shape
+through its alias, lifting the write block for the writing only. `--dry-run`
+prints, per entscheidsuche chamber, what is present (and in which collection),
+what would be added or refreshed and how many lack a decision number. `--batch-size`, `--delay`,
 `--max-failures` and `--source-url` work as in `import_entscheidsuche`. See
 [../geneva-corpus.md](../geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech).
 
