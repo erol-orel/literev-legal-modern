@@ -208,7 +208,9 @@ first.
 **Recall levers.** Replayed on the server (9 plans, 41 gold decisions, the
 production indexes), gold decisions read by the quotas (the replay runs no
 model: the quota selection, not the model's choice), in the chooser's pool and
-found by some search. Runs of the same code differ by 1 or 2 decisions read.
+found by some search. Until the third round, runs of the same code differed by
+1 or 2 decisions read; since every sub-search carries a stable `preference`,
+repeated runs give the same decisions.
 
 | Code                                                    | Read | Pool | Found | MRR  | Time  |
 | ------------------------------------------------------- | ---- | ---- | ----- | ---- | ----- |
@@ -220,6 +222,10 @@ found by some search. Runs of the same code differ by 1 or 2 decisions read.
 | + `BEST_SHARE`, floors, seats, chooser signals (4d2c1c9) | 16   |      |       | 0.25 |       |
 | + `LONG_QUERY_TERMS` 5, first form                      | 17   | 28   |       |      |       |
 | 4d2c1c9 without co-citation (`AUTHORITY_POOL=0`)        | 7    |      |       |      |       |
+| After review, `MAX_SEARCHES` 60 (third round, ef1a823)  | 11   | 22   | 32    | 0.22 | 313 s |
+| The same without the long-query match                   | 13   | 21   | 32    | 0.23 | 363 s |
+| The same with `MAX_SEARCHES` 96 (kept)                  | 12   | 23   | 35    | 0.24 | 594 s |
+| `MAX_SEARCHES` 96 without the long-query match          | 12   | 23   | 34    | 0.20 | 550 s |
 
 In the second round no lever moved beyond the noise: the first long-query form
 (the article and act required of every decision found, those holding 75 % of
@@ -230,8 +236,16 @@ of the gain rests on. After review the seats were removed (under a tight budget
 they took the places of the forum's and of recent leading decisions),
 `MAX_SEARCHES` went back to 60, and the long-query match became the strict match
 or the looser one with the article and act (their scores summed; a long query
-without an article and act matches as a short one since the second review):
-both are to be measured again, over repeated runs. On the local G1 plan (7 of 11 gold decisions indexed), read /
+without an article and act matches as a short one since the second review).
+The third round, repeatable, measured them: with 60 searches the cap left 430
+of the gold set's searches out, three of them ranking a gold decision first to
+eighth, and the gold read fell from 16 to 11; 96 leaves 174 out and finds,
+pools and ranks the most (35 / 23 / 0.24), for about twice the search time, so
+`MAX_SEARCHES` is 96 again. The long-query match pays only with that cap (found
+35 against 34, MRR 0.24 against 0.20; with 60 it read 2 fewer), so it stays on.
+The decisions read differ by one between the variants, which the quotas tip
+either way: found and MRR are the steadier signals, and the model chooses from
+the pool in production. The seats of the most cited decisions stay removed. On the local G1 plan (7 of 11 gold decisions indexed), read /
 pool / MRR: origin 3 / – / 0.17; 4d2c1c9 5 / 6 / 0.21; `BEST_SHARE` 0 (the
 plain mean) 5 / 6 / 0.22, 0.5 4 / 6 / 0.22; `SEARCH_SIZE` 20 4 / 6 / 0.18; no
 seats 4 / 6 / 0.22 (ATF 149 IV 289 read in place of ATF 143 IV 339);

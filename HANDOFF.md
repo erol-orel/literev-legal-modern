@@ -1083,39 +1083,30 @@ those migrated from Chroma wherever the two cuttings differ.
     and an eighth after a merge into 10. How much a production copy keeps, and
     the kNN latency with 10 segments, are to be read on the VM. See
     `docs/hybrid-retrieval.md` (Choosing the merge).
-55. **Recall levers: measure the reviewed branch on the server; the model's
-    choice is not measured.** Replayed on the server (9 plans, 41 gold
-    decisions, the quota selection: the replay runs no model; runs of the same
-    code differ by 1 or 2 decisions read), main read 8 gold decisions (MRR 0.11)
-    and this branch at 4d2c1c9 16 (MRR 0.25): co-citation authority, the search
-    budget by language, two forum searches per issue, `SEARCH_SIZE` 40, fusion
-    on a quarter of the best contribution (`BEST_SHARE`), the quotas' floors
-    without the co-citation bonus, and the chooser shown each decision's best
-    rank in a search, the forum and the issues; without co-citation it read 7.
-    No other lever moved beyond the noise. After review: the seats of the 3 most
-    cited decisions are gone (under a tight budget they took the places of the
-    forum's and of recent leading decisions), `MAX_SEARCHES` is 60 again (shared
-    by language), an authority added by a lookup no longer stands in for several
-    issues, the co-citation bonus takes the language, practice and former-law
-    factors, lookups of an ATF or a federal docket search the federal courts
-    only and are never reranked, practice sub-searches ask for the quarter kept,
-    and every sub-search of a query has a stable `preference`. The long-query
-    match (`LONG_QUERY_TERMS` 5, on) is now the strict 75 % match or 60 % with
-    the article and act, their scores summed (a 75 % match holding the article
-    and act scores about 1.5 times one without them); its first form read 17
-    (within the noise) and lowered the local G1 MRR. After the second review a
-    long query without an article and act needs 75 %, as a short one (at ed5c94e
-    it needed 60 % with no condition), an added authority takes only the issues
-    its citers rank high for, and `keep_forum` replaces a pick whose issues the
-    others still cover. Whether to keep the summed scores or take the better of
-    the two matches (`dis_max`) waits on the replay of ed5c94e with and without
-    the lever. To do: replay the new head on the server, with and without
-    `LONG_QUERY_TERMS` (the commands are under « Recall levers » in
-    `docs/rag-evaluation.md`), several runs each, and keep the lever only if it
-    reads more than without it; then what the model's choice reads from the
-    larger pool (`scripts/eval_research.py` on the gold set), and the time: the
-    case-law stage took about twice as long as on main in the replay (about 60 s
-    per plan against 26 s). An ATF and its docket are still counted as two
+55. **Recall levers: what the model's choice reads is not measured.** Replayed
+    on the server (9 plans, 41 gold decisions, the quota selection: the replay
+    runs no model), main read 8 gold decisions (MRR 0.11) and this branch at
+    4d2c1c9 16 (MRR 0.25): co-citation authority, the search budget by language,
+    two forum searches per issue, `SEARCH_SIZE` 40, fusion on a quarter of the
+    best contribution (`BEST_SHARE`), the quotas' floors without the co-citation
+    bonus, and the chooser shown each decision's best rank in a search, the
+    forum and the issues; without co-citation it read 7. After two reviews: the
+    seats of the 3 most cited decisions are gone (under a tight budget they took
+    the places of the forum's and of recent leading decisions), an authority
+    added by a lookup takes only the issues its citers rank high for, the
+    co-citation bonus takes the language, practice and former-law factors,
+    lookups of an ATF or a federal docket search the federal courts only and are
+    never reranked, practice sub-searches ask for the quarter kept, every
+    sub-search of a query has a stable `preference` (repeated replays now give
+    the same decisions), and a long query (`LONG_QUERY_TERMS` 5) matches 75 % of
+    its words, or 60 % with its article and act, the two scores summed. The
+    third round (`docs/rag-evaluation.md`) showed that `MAX_SEARCHES` 60 dropped
+    430 searches and read 11: at 96 the branch finds 35 gold decisions, pools 23
+    (MRR 0.24) and reads 12, for about a minute of searches per question against
+    35 s; the long-query match pays only with 96 and stays on. To do: what the
+    model's choice reads from the pool (`scripts/eval_research.py` on the gold
+    set), and the 6 gold decisions no search finds (the diagnosis lists them as
+    `depth` and `terms`). An ATF and its docket are still counted as two
     citations when neither is found and the ATF's index entry has no `aliases`.
 
 ## Frontend contract (still applies)

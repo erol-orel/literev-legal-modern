@@ -95,9 +95,11 @@ SEARCH_SIZE = 40
 # Keyword searches run at most, shared by language
 # (``search_budget.budget_searches``); the forum searches (``FORUM_QUERIES``
 # per issue at most) come on top. The keyword searches beyond the cap are
-# reported as dropped. On the server, 96 against 60 changed the gold
-# decisions read by no more than the 1 or 2 of noise between runs.
-MAX_SEARCHES = 60
+# reported as dropped. On the server (9 plans, 41 gold decisions, runs
+# repeatable), 96 against 60 found 35 gold decisions against 32, pooled 23
+# against 22 (MRR 0.24 against 0.22) and dropped 174 searches against 430,
+# for about twice the search time.
+MAX_SEARCHES = 96
 # An issue's first queries in a language of the forum's courts, each also
 # run on those courts alone.
 FORUM_QUERIES = 2

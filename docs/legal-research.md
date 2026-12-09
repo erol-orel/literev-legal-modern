@@ -253,7 +253,7 @@ The forum searches are never cut. The keyword searches go through a budget
   same decisions, so the later one is left out and its issues join the
   earlier one's. No other stemming: « Untersuchungshaft » and
   « Untersuchungsrichter » stay apart;
-- **each language keeps its share** of `MAX_SEARCHES` (60): the Swiss searches
+- **each language keeps its share** of `MAX_SEARCHES` (96): the Swiss searches
   of each query language form one queue and the ECHR searches another; the
   queues give one search each in turn (the question's language first, the
   ECHR last, at most `MAX_ECHR_SEARCHES`, 12), so a French question keeps its
@@ -263,10 +263,12 @@ The forum searches are never cut. The keyword searches go through a budget
   Within a queue the order above holds, so the searches left out are each
   language's last (third and fourth queries, second adverse ones).
 
-The same 60 searches as a single queue left 12 to 89 of a plan's searches out,
-the fact-specific angles and the other languages first. A cap of 96 changed the
-gold decisions read on the server by no more than the 1 or 2 of noise between
-runs, for up to 60 % more searches. The searches left out are counted in the log
+A cap of 60 as a single queue left 12 to 89 of a plan's searches out, the
+fact-specific angles and the other languages first. Shared by language, 60
+still left 430 of the gold set's searches out, among them the searches ranking
+three gold decisions first to eighth; 96 leaves 174 out, finds 35 gold
+decisions against 32 and puts 23 in the chooser's pool against 22, for about
+twice the search time (about a minute per question). The searches left out are counted in the log
 and in `verification.warnings` and listed in `search_trace.dropped` (the merged
 near duplicates are in neither). Neither the log nor the warnings ever carry a
 query: the queries restate the client's facts, so they appear only in
