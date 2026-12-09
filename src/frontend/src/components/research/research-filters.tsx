@@ -2,7 +2,10 @@ import { useId } from "react";
 
 import { SourcePicker } from "@/components/search/source-picker";
 import type { Source } from "@/lib/context";
-import { LANGUAGE_NAMES, QUERY_LANGUAGES } from "@/lib/research-labels";
+import { languageName } from "@/i18n/format";
+import { researchMessages } from "@/i18n/messages/research";
+import { useT } from "@/i18n/use-t";
+import { QUERY_LANGUAGES } from "@/lib/research-labels";
 
 /**
  * Optional research filters: the query languages and the case-law sources
@@ -22,13 +25,14 @@ export function ResearchFilters({
   selectedLanguages: string[];
   onLanguagesChange: (next: string[]) => void;
 }) {
+  const t = useT(researchMessages);
   const baseId = useId();
 
   return (
     <div className="space-y-5">
       <fieldset className="space-y-2">
         <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Search in
+          {t("searchIn")}
         </legend>
         <div className="flex flex-wrap gap-x-5 gap-y-2">
           {QUERY_LANGUAGES.map((language) => {
@@ -50,7 +54,7 @@ export function ResearchFilters({
                   className="size-4 shrink-0 cursor-pointer rounded border-input accent-primary"
                 />
                 <label htmlFor={id} className="cursor-pointer text-sm">
-                  {LANGUAGE_NAMES[language]}
+                  {languageName(language, { capitalized: true })}
                 </label>
               </div>
             );
@@ -61,7 +65,7 @@ export function ResearchFilters({
       {sources.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Courts
+            {t("courts")}
           </p>
           <SourcePicker
             sources={sources}

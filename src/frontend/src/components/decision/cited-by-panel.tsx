@@ -17,6 +17,10 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { TextKey } from "@/i18n/catalog";
+import { formatList } from "@/i18n/format";
+import { decisionMessages } from "@/i18n/messages/decision";
+import { useT, type Translator } from "@/i18n/use-t";
 import {
   citedText,
   codePointToUtf16,
@@ -24,10 +28,12 @@ import {
 } from "@/lib/decision-text";
 import { errorMessage } from "@/lib/errors";
 import { scrollToElement } from "@/lib/scroll";
-import { cn, formatDate, formatNumber } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
 /** Pages stop after this many citing decisions (the server's window). */
 const MAX_LISTED = 1000;
+
+type DecisionKey = TextKey<typeof decisionMessages>;
 
 /**
  * The badge of each treatment and, for the inferred ones, the explanation
@@ -36,72 +42,50 @@ const MAX_LISTED = 1000;
  */
 const TREATMENTS: Record<
   CitationTreatment,
-  { label: string; variant: BadgeProps["variant"]; explanation: string }
+  {
+    label: DecisionKey;
+    variant: BadgeProps["variant"];
+    explanation: DecisionKey | null;
+  }
 > = {
-  cited: { label: "Cited", variant: "muted", explanation: "" },
+  cited: { label: "treatmentCited", variant: "muted", explanation: null },
   distinguished: {
-    label: "Distinguished?",
+    label: "treatmentDistinguished",
     variant: "secondary",
-    explanation:
-      "The wording suggests this case was distinguished from the cited one. Read the passage.",
+    explanation: "treatmentDistinguishedHint",
   },
   criticized: {
-    label: "Criticized?",
+    label: "treatmentCriticized",
     variant: "warning",
-    explanation:
-      "The wording suggests criticism of the cited decision. Read the passage.",
+    explanation: "treatmentCriticizedHint",
   },
   overruled: {
-    label: "Overruled?",
+    label: "treatmentOverruled",
     variant: "destructive",
-    explanation:
-      "The wording suggests a change of case law. Read the passage before relying on the cited decision.",
+    explanation: "treatmentOverruledHint",
   },
 };
 
 /** A citing decision that rules on an appeal against the cited one. */
 const APPEALS: Record<
   AppealOutcome,
-  { label: string; variant: BadgeProps["variant"] }
+  { label: DecisionKey; variant: BadgeProps["variant"] }
 > = {
-  set_aside: { label: "Appeal allowed", variant: "destructive" },
-  partly_set_aside: { label: "Appeal partly allowed", variant: "warning" },
-  dismissed: { label: "Appeal dismissed", variant: "secondary" },
+  set_aside: { label: "appealAllowed", variant: "destructive" },
+  partly_set_aside: { label: "appealPartlyAllowed", variant: "warning" },
+  dismissed: { label: "appealDismissed", variant: "secondary" },
 };
 
-const STRINGS = {
-  heading: "Cited by",
-  loading: "Loading the decisions that cite this one",
-  failedTitle: "Could not search the citing decisions",
-  failed: "The citing decisions could not be loaded.",
-  retry: "Retry",
-  emptyTitle: "No citing decision found",
-  empty: (phrases: string[]) =>
-    `No decision in this deployment's case law cites ${quoted(phrases)}.`,
-  noPhrase:
-    "This decision's number is too generic to search for in other decisions.",
-  summary: (total: number, phrases: string[]) =>
-    `${formatNumber(total)} ${total === 1 ? "decision cites" : "decisions cite"} ${quoted(phrases)}, the most recent first.`,
-  method:
-    "“Distinguished?”, “Criticized?” and “Overruled?” are read from the wording around the citation, with rules checked by hand on this case law; anything else stays “Cited”. They are hints, not verdicts.",
-  appeal: "Ruling on an appeal against this decision:",
-  window: `Only the ${formatNumber(MAX_LISTED)} most recent are listed.`,
-  publishedTitle: (citation: string) => `Published as ${citation}`,
-  published:
-    "Most decisions cite the published version: see the decisions that cite it.",
-  publishedLink: (citation: string) => `Decisions citing ${citation}`,
-  signalsTitle: "To check: wording that may question this decision",
-  signals:
-    "These passages cite this decision near words of criticism or of a change of case law. It is a signal from the text, not a verdict: read them.",
-  range: (from: number, to: number, total: number) =>
-    `${formatNumber(from)}–${formatNumber(to)} of ${formatNumber(Math.min(total, MAX_LISTED))}`,
-  previous: "Previous",
-  next: "Next",
-  pages: "Pages of citing decisions",
-};
-
-function quoted(phrases: string[]): string {
-  return phrases.map((phrase) => `“${phrase}”`).join(" or ");
+/** `« a » ou « b »`: the phrases searched for, quoted. */
+function quotedPhrases(
+  phrases: string[],
+  t: Translator<typeof decisionMessages>,
+): string {
+  return formatList(
+    phrases.map((text) => t("quoted", { text })),
+    undefined,
+    "disjunction",
+  );
 }
 
 function TreatmentBadge({
@@ -111,6 +95,7 @@ function TreatmentBadge({
   treatment: CitationTreatment;
   describedBy?: string;
 }) {
+  const t = useT(decisionMessages);
   const { label, variant } = TREATMENTS[treatment];
   return (
     <Badge
@@ -118,7 +103,7 @@ function TreatmentBadge({
       data-treatment={treatment}
       aria-describedby={describedBy}
     >
-      {label}
+      {t(label)}
     </Badge>
   );
 }
@@ -159,6 +144,7 @@ export function Passage({
 }
 
 function CitingItem({ item }: { item: CitingDecision }) {
+  const t = useT(decisionMessages);
   const explanationId = useId();
   const { explanation } = TREATMENTS[item.treatment];
   const appeal = item.appeal ? APPEALS[item.appeal.outcome] : null;
@@ -178,7 +164,7 @@ function CitingItem({ item }: { item: CitingDecision }) {
         />
         {appeal ? (
           <Badge variant={appeal.variant} data-appeal={item.appeal?.outcome}>
-            {appeal.label}
+            {t(appeal.label)}
           </Badge>
         ) : (
           <OutcomeBadge outcome={item.outcome} language={item.language} />
@@ -186,7 +172,7 @@ function CitingItem({ item }: { item: CitingDecision }) {
       </div>
       {explanation && (
         <p id={explanationId} className="text-xs text-muted-foreground">
-          {explanation}
+          {t(explanation)}
         </p>
       )}
       <p className="text-xs text-muted-foreground">
@@ -200,7 +186,7 @@ function CitingItem({ item }: { item: CitingDecision }) {
       </p>
       {item.appeal?.passage && (
         <p className="text-sm">
-          <span className="text-muted-foreground">{STRINGS.appeal}</span>{" "}
+          <span className="text-muted-foreground">{t("appealRuling")}</span>{" "}
           <q lang={item.language || undefined} className="font-serif">
             {item.appeal.passage}
           </q>
@@ -214,13 +200,14 @@ function CitingItem({ item }: { item: CitingDecision }) {
 }
 
 function Signals({ signals }: { signals: CitingDecision[] }) {
+  const t = useT(decisionMessages);
   if (!signals.length) return null;
   return (
     <Alert variant="warning">
       <AlertTriangle aria-hidden />
-      <AlertTitle>{STRINGS.signalsTitle}</AlertTitle>
+      <AlertTitle>{t("signalsTitle")}</AlertTitle>
       <AlertDescription className="space-y-3">
-        <p>{STRINGS.signals}</p>
+        <p>{t("signalsBody")}</p>
         <ul className="space-y-3">
           {signals.map((item) => (
             <CitingItem key={`${item.source}/${item.record_key}`} item={item} />
@@ -232,19 +219,22 @@ function Signals({ signals }: { signals: CitingDecision[] }) {
 }
 
 function Published({ published }: { published: CitedBy["published_as"] }) {
+  const t = useT(decisionMessages);
   if (!published) return null;
   return (
     <Alert variant="info">
       <BookMarked aria-hidden />
-      <AlertTitle>{STRINGS.publishedTitle(published.citation)}</AlertTitle>
+      <AlertTitle>
+        {t("publishedTitle", { citation: published.citation })}
+      </AlertTitle>
       <AlertDescription>
-        {STRINGS.published}{" "}
+        {t("publishedBody")}{" "}
         <Link
           to={`${decisionPath(published.source, published.record_key)}?view=cited-by`}
           state={DECISION_LINK_STATE}
           className="font-medium text-primary-text hover:underline"
         >
-          {STRINGS.publishedLink(published.citation)}
+          {t("publishedLink", { citation: published.citation })}
         </Link>
       </AlertDescription>
     </Alert>
@@ -265,6 +255,7 @@ export function CitedByPanel({
   query: UseQueryResult<CitedBy>;
   onPageChange: (page: number) => void;
 }) {
+  const t = useT(decisionMessages);
   const top = useRef<HTMLDivElement>(null);
   const goTo = (page: number) => {
     onPageChange(page);
@@ -273,7 +264,11 @@ export function CitedByPanel({
 
   if (query.isLoading) {
     return (
-      <div className="space-y-3" aria-busy="true" aria-label={STRINGS.loading}>
+      <div
+        className="space-y-3"
+        aria-busy="true"
+        aria-label={t("citedByLoading")}
+      >
         {Array.from({ length: 3 }, (_, row) => (
           <div key={row} className="space-y-2 rounded-lg border p-4">
             <Skeleton className="h-5 w-1/3" />
@@ -288,11 +283,11 @@ export function CitedByPanel({
   if (!query.data) {
     return (
       <Alert variant="destructive">
-        <AlertTitle>{STRINGS.failedTitle}</AlertTitle>
+        <AlertTitle>{t("citedByFailedTitle")}</AlertTitle>
         <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-          <span>{errorMessage(query.error, STRINGS.failed)}</span>
+          <span>{errorMessage(query.error, t("citedByFailed"))}</span>
           <Button variant="outline" size="sm" onClick={() => query.refetch()}>
-            {STRINGS.retry}
+            {t("retry")}
           </Button>
         </AlertDescription>
       </Alert>
@@ -317,23 +312,29 @@ export function CitedByPanel({
       {data.total === 0 ? (
         <EmptyState
           icon={Quote}
-          title={STRINGS.emptyTitle}
+          title={t("citedByEmptyTitle")}
           description={
-            data.phrases.length ? STRINGS.empty(data.phrases) : STRINGS.noPhrase
+            data.phrases.length
+              ? t("noCitingDecision", { cited: quotedPhrases(data.phrases, t) })
+              : t("noPhrase")
           }
         />
       ) : (
         <>
           <div className="space-y-1">
             <p className="text-sm">
-              {STRINGS.summary(data.total, data.phrases)}
+              {t("citedBySummary", {
+                count: data.total,
+                cited: quotedPhrases(data.phrases, t),
+              })}
             </p>
             <p className="text-xs text-muted-foreground">
-              {STRINGS.method}
-              {data.total > MAX_LISTED && ` ${STRINGS.window}`}
+              {t("citedByMethod")}
+              {data.total > MAX_LISTED &&
+                ` ${t("citedByWindow", { max: MAX_LISTED })}`}
             </p>
           </div>
-          <ol className="space-y-3" aria-label={STRINGS.heading}>
+          <ol className="space-y-3" aria-label={t("citedByTab")}>
             {data.results.map((item) => (
               <CitingItem
                 key={`${item.source}/${item.record_key}`}
@@ -343,7 +344,7 @@ export function CitedByPanel({
           </ol>
           {(data.page > 1 || data.has_more) && (
             <nav
-              aria-label={STRINGS.pages}
+              aria-label={t("citedByPages")}
               className="flex flex-wrap items-center justify-between gap-2"
             >
               <Button
@@ -352,10 +353,14 @@ export function CitedByPanel({
                 disabled={data.page <= 1 || query.isFetching}
                 onClick={() => goTo(data.page - 1)}
               >
-                {STRINGS.previous}
+                {t("previous")}
               </Button>
               <span className="text-xs tabular-nums text-muted-foreground">
-                {STRINGS.range(first, last, data.total)}
+                {t("citedByRange", {
+                  from: first,
+                  to: last,
+                  total: Math.min(data.total, MAX_LISTED),
+                })}
               </span>
               <Button
                 variant="outline"
@@ -363,7 +368,7 @@ export function CitedByPanel({
                 disabled={!data.has_more || query.isFetching}
                 onClick={() => goTo(data.page + 1)}
               >
-                {STRINGS.next}
+                {t("next")}
               </Button>
             </nav>
           )}

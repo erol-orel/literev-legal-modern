@@ -24,22 +24,10 @@ import {
   type ClusterSummaryItem,
   type ProjectOverview,
 } from "@/api/project-overview";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { routes } from "@/lib/routes";
-import { formatNumber } from "@/lib/utils";
-
-/** UI copy of the cluster card, in one place for translation. */
-const TEXT = {
-  fallbackTitle: "Cluster",
-  documents: "documents",
-  keywords: "Keywords",
-  generateSummary: "Generate summary",
-  summaryGenerated: "Summary generated",
-  summaryUnavailable: "Summary unavailable",
-  error: "Error.",
-  representativeDocument: "Representative document",
-  openRepresentativeDocument: "Open representative document",
-};
 
 /**
  * One cluster of the project overview: its label (or, for clusters described
@@ -53,6 +41,7 @@ export function ClusterCard({
   projectId: string;
   cluster: ClusterSummaryItem;
 }) {
+  const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -73,14 +62,16 @@ export function ClusterCard({
               }
             : prev,
       );
-      toast({ variant: "success", title: TEXT.summaryGenerated });
+      toast({ variant: "success", title: t("summaryGenerated") });
     },
     onError: (error) =>
       toast({
         variant: "destructive",
-        title: TEXT.summaryUnavailable,
+        title: t("summaryUnavailable"),
         description:
-          error instanceof ApiError ? error.messages.join(" ") : TEXT.error,
+          error instanceof ApiError
+            ? error.messages.join(" ")
+            : t("unexpectedError"),
       }),
   });
 
@@ -100,16 +91,16 @@ export function ClusterCard({
           />
           <div className="min-w-0 flex-1">
             <CardTitle className="text-sm font-semibold leading-snug">
-              {cluster.topic_label || TEXT.fallbackTitle}
+              {cluster.topic_label || t("cluster")}
             </CardTitle>
             {showKeywords && (
               <p className="mt-1 text-xs leading-snug text-muted-foreground">
-                <span className="font-medium">{TEXT.keywords}:</span>{" "}
+                <span className="font-medium">{t("keywordsLabel")}</span>{" "}
                 {cluster.keywords}
               </p>
             )}
             <CardDescription className="mt-1">
-              {formatNumber(cluster.total_documents)} {TEXT.documents}
+              {t("documentCount", { count: cluster.total_documents })}
             </CardDescription>
           </div>
         </div>
@@ -131,7 +122,7 @@ export function ClusterCard({
             ) : (
               <Sparkles className="size-4 text-primary-text" />
             )}
-            {TEXT.generateSummary}
+            {t("generateSummary")}
           </Button>
         )}
 
@@ -150,11 +141,11 @@ export function ClusterCard({
                 )}
                 <span className="truncate">
                   {[rep.decision_type, rep.result].filter(Boolean).join(" · ") ||
-                    (rep.procedure_type ? "" : TEXT.representativeDocument)}
+                    (rep.procedure_type ? "" : t("representativeDocument"))}
                 </span>
               </Link>
             </TooltipTrigger>
-            <TooltipContent>{TEXT.openRepresentativeDocument}</TooltipContent>
+            <TooltipContent>{t("openRepresentativeDocument")}</TooltipContent>
           </Tooltip>
         )}
       </CardContent>

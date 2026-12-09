@@ -3,6 +3,8 @@ import {
   type DecisionSections,
   type SectionKey,
 } from "@/api/decisions";
+import { decisionMessages } from "@/i18n/messages/decision";
+import { useT } from "@/i18n/use-t";
 
 /** Section names in the decision's language, as lawyers refer to them. */
 const SECTION_LABELS: Record<string, Record<SectionKey, string>> = {
@@ -14,11 +16,6 @@ const SECTION_LABELS: Record<string, Record<SectionKey, string>> = {
   },
   it: { facts: "Fatti", reasoning: "Considerandi", operative: "Dispositivo" },
   en: { facts: "Facts", reasoning: "Reasoning", operative: "Operative part" },
-};
-
-const STRINGS = {
-  nav: "Sections of the decision",
-  jump: "Jump to",
 };
 
 function sectionLabels(language: string): Record<SectionKey, string> {
@@ -39,6 +36,7 @@ export function SectionNav({
   language: string;
   onJump: (key: SectionKey) => void;
 }) {
+  const t = useT(decisionMessages);
   const known = SECTION_KEYS.filter((key) => sections?.[key]).sort(
     (a, b) => (sections?.[a]?.[0] ?? 0) - (sections?.[b]?.[0] ?? 0),
   );
@@ -46,10 +44,10 @@ export function SectionNav({
   const labels = sectionLabels(language);
   return (
     <nav
-      aria-label={STRINGS.nav}
+      aria-label={t("sectionsNav")}
       className="flex flex-wrap items-center gap-1.5 text-xs"
     >
-      <span className="mr-0.5 text-muted-foreground">{STRINGS.jump}</span>
+      <span className="mr-0.5 text-muted-foreground">{t("jumpTo")}</span>
       {known.map((key) => (
         <button
           key={key}

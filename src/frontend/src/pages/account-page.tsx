@@ -8,10 +8,14 @@ import { TwoFactor } from "@/components/account/two-factor";
 import { PageHeader } from "@/components/common/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { rich } from "@/i18n/catalog";
+import { accountMessages } from "@/i18n/messages/account";
+import { useT } from "@/i18n/use-t";
 
 /** The signed-in user's account: e-mail addresses, password, two-factor authentication. */
 export function AccountPage() {
-  useDocumentTitle("Account");
+  const t = useT(accountMessages);
+  useDocumentTitle(t("accountTitle"));
   const session = useQuery({
     queryKey: ["account", "session"],
     queryFn: () => whileSignedIn(getSessionUser()),
@@ -20,18 +24,21 @@ export function AccountPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title="Account"
+        title={t("accountTitle")}
         description={
           session.data ? (
             <>
-              Signed in as{" "}
-              <span className="font-medium text-foreground">
-                {session.data.username || session.data.display}
-              </span>
+              {rich(t("accountSignedInAs"), {
+                user: (
+                  <span className="font-medium text-foreground">
+                    {session.data.username || session.data.display}
+                  </span>
+                ),
+              })}
               {session.data.email ? ` · ${session.data.email}` : null}
             </>
           ) : (
-            "Your e-mail addresses, password and two-factor authentication."
+            t("accountDescription")
           )
         }
       />

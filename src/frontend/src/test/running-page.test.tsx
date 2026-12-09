@@ -31,9 +31,9 @@ describe("RunningPage", () => {
     renderRunning();
 
     expect(
-      await screen.findByText("Could not load the running projects"),
+      await screen.findByText("Impossible de charger les projets en cours"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Nothing running")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rien en cours")).not.toBeInTheDocument();
   });
 
   it("shows the empty state when no project is running", async () => {
@@ -41,11 +41,11 @@ describe("RunningPage", () => {
 
     renderRunning();
 
-    expect(await screen.findByText("Nothing running")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New project" })).toHaveAttribute(
+    expect(await screen.findByText("Rien en cours")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nouveau projet" })).toHaveAttribute(
       "href",
       "/search/",
     );
-    expect(document.title).toBe("Running projects · LiteRev Legal");
+    expect(document.title).toBe("Projets en cours · LiteRev Legal");
   });
 });

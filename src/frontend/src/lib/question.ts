@@ -5,6 +5,11 @@
  * space, trim, then count characters (Unicode code points, as Python does).
  */
 
+import { researchMessages } from "@/i18n/messages/research";
+import { translator } from "@/i18n/use-t";
+
+const t = translator(researchMessages);
+
 export const QUESTION_MIN_LENGTH = 10;
 export const QUESTION_MAX_LENGTH = 2000;
 
@@ -37,14 +42,12 @@ export function questionLength(question: string): number {
 /** A user-facing problem with a research question, or null when it is fine. */
 export function validateQuestion(question: string): string | null {
   const length = questionLength(question);
-  if (length === 0) return "Type your legal question first.";
+  if (length === 0) return t("questionEmpty");
   if (length < QUESTION_MIN_LENGTH) {
-    return `Describe the question in a few more words (at least ${QUESTION_MIN_LENGTH} characters).`;
+    return t("questionTooShort", { min: QUESTION_MIN_LENGTH });
   }
   if (length > QUESTION_MAX_LENGTH) {
-    return `Keep the question to ${QUESTION_MAX_LENGTH.toLocaleString(
-      "en-US",
-    )} characters or fewer (currently ${length.toLocaleString("en-US")}).`;
+    return t("questionTooLong", { max: QUESTION_MAX_LENGTH, length });
   }
   return null;
 }

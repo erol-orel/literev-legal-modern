@@ -9,11 +9,14 @@ import { useAuthForm } from "@/components/auth/use-auth-form";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
+import { accountMessages } from "@/i18n/messages/account";
+import { useT } from "@/i18n/use-t";
 
 const FIELDS = ["current_password", "new_password"] as const;
 
 /** Change the password (or set one, for an account without). */
 export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
+  const t = useT(accountMessages);
   const { toast } = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -35,8 +38,8 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
       setConfirmation("");
       toast({
         variant: "success",
-        title: hasPassword ? "Password changed" : "Password set",
-        description: "Use it the next time you sign in.",
+        title: t(hasPassword ? "passwordChanged" : "passwordSet"),
+        description: t("useNextTime"),
       });
     });
   };
@@ -45,14 +48,14 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
     <AccountSection
       id="password"
       icon={KeyRound}
-      title="Password"
-      description="At least 8 characters, not only digits, not a common password. Changing it signs you out of your other browsers and devices."
+      title={t("password")}
+      description={t("passwordDescription")}
     >
       <form onSubmit={onSubmit} noValidate className="max-w-sm space-y-4">
         <FormErrors messages={form.formErrors} />
         {hasPassword ? (
           <FormField
-            label="Current password"
+            label={t("currentPassword")}
             name="current_password"
             password
             autoComplete="current-password"
@@ -63,7 +66,7 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
           />
         ) : null}
         <FormField
-          label="New password"
+          label={t("newPassword")}
           name="new_password"
           password
           autoComplete="new-password"
@@ -73,14 +76,14 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
           errors={form.fieldErrors("new_password")}
         />
         <FormField
-          label="New password (again)"
+          label={t("newPasswordAgain")}
           name="new_password2"
           password
           autoComplete="new-password"
           required
           value={confirmation}
           onChange={(event) => setConfirmation(event.target.value)}
-          errors={mismatch ? ["The two passwords differ."] : []}
+          errors={mismatch ? [t("passwordsDiffer")] : []}
         />
         <Button
           type="submit"
@@ -89,7 +92,7 @@ export function PasswordForm({ hasPassword }: { hasPassword: boolean }) {
           }
         >
           {form.pending ? <Spinner className="size-4" /> : null}
-          {hasPassword ? "Change password" : "Set password"}
+          {t(hasPassword ? "changePassword" : "setPassword")}
         </Button>
       </form>
     </AccountSection>

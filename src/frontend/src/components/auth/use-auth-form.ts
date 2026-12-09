@@ -1,10 +1,11 @@
 import { useCallback, useState } from "react";
 
 import { AuthError, ReauthenticationCancelled } from "@/api/auth";
+import { authMessages } from "@/i18n/messages/auth";
+import { translator } from "@/i18n/use-t";
 import { assignLocation } from "@/lib/navigation";
 
-const OFFLINE =
-  "Could not reach the server. Check your connection, then try again.";
+const t = translator(authMessages);
 
 /**
  * Submission state of an account form: whether a request is under way, and
@@ -53,7 +54,7 @@ export function useAuthForm<Field extends string>(fields: readonly Field[]) {
       ? []
       : error instanceof AuthError
         ? error.otherMessages(fields)
-        : [OFFLINE];
+        : [t("errorNetwork")];
 
   return { pending, error, reset, run, fieldErrors, formErrors };
 }

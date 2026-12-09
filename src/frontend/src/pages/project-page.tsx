@@ -32,18 +32,22 @@ import { useAppContext } from "@/hooks/use-app-context";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useToast } from "@/hooks/use-toast";
 import {
+  ALL_DOCUMENTS_NAME,
   askTopDocuments,
   createProjectRefinement,
   fetchProjectOverview,
   isOverviewRedirect,
   type ProjectOverview,
 } from "@/api/project-overview";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { routes } from "@/lib/routes";
 import { formatDate, formatNumber } from "@/lib/utils";
 
 /** A project: its progress, cluster map and clusters, and refinements. */
 export function ProjectPage() {
+  const t = useT(corpusMessages);
   const { projectId = "" } = useParams();
   const { api: apiUrls } = useAppContext();
   const navigate = useNavigate();
@@ -69,7 +73,7 @@ export function ProjectPage() {
 
   const loaded =
     overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
-  useDocumentTitle(loaded?.project.name ?? "Project");
+  useDocumentTitle(loaded?.project.name ?? t("project"));
 
   if (overview.isLoading) {
     return <ProjectSkeleton />;
@@ -78,12 +82,10 @@ export function ProjectPage() {
   if (overview.isError || !loaded) {
     return (
       <>
-        <PageHeader title="Project" />
+        <PageHeader title={t("project")} />
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            {redirect
-              ? "This project is still collecting documents…"
-              : "This project could not be loaded."}
+            {t(redirect ? "stillCollecting" : "projectLoadFailed")}
           </CardContent>
         </Card>
       </>
@@ -99,7 +101,7 @@ export function ProjectPage() {
         breadcrumb={
           <Button asChild variant="ghost" size="sm" className="-ml-2 h-7">
             <Link to={routes.projects}>
-              <ArrowLeft className="size-4" /> Back to projects
+              <ArrowLeft className="size-4" /> {t("backToProjects")}
             </Link>
           </Button>
         }
@@ -130,24 +132,24 @@ export function ProjectPage() {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
-          label="Documents"
+          label={t("documents")}
           value={formatNumber(project.total_documents)}
           icon={FileText}
         />
         <Stat
-          label="Processed"
+          label={t("processed")}
           value={formatNumber(project.processed_documents)}
           icon={Target}
         />
         <Stat
-          label="Clusters"
+          label={t("clusters")}
           value={data.no_clusters ? "—" : formatNumber(data.cluster_summaries.length)}
           icon={Layers}
         />
         <Stat
-          label="Date range"
-          value={`${formatDate(project.range_begin_date)}`}
-          hint={`to ${formatDate(project.range_end_date)}`}
+          label={t("dateRange")}
+          value={formatDate(project.range_begin_date)}
+          hint={t("dateTo", { date: formatDate(project.range_end_date) })}
         />
       </div>
 
@@ -155,11 +157,9 @@ export function ProjectPage() {
         <Card className="mb-6">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Layers className="size-4 text-primary-text" /> Cluster map
+              <Layers className="size-4 text-primary-text" /> {t("clusterMap")}
             </CardTitle>
-            <CardDescription>
-              Topical landscape of the retrieved decisions.
-            </CardDescription>
+            <CardDescription>{t("clusterMapDescription")}</CardDescription>
           </CardHeader>
           <CardContent>
             <BokehPlot plot={data.plot} />
@@ -169,11 +169,13 @@ export function ProjectPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <section className="space-y-4">
-          <h2 className="text-lg font-semibold text-foreground">Clusters</h2>
+          <h2 className="text-lg font-semibold text-foreground">
+            {t("clusters")}
+          </h2>
           {data.no_clusters || data.cluster_summaries.length === 0 ? (
             <Card>
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                This project has no clusters.
+                {t("noClusters")}
               </CardContent>
             </Card>
           ) : (
@@ -212,6 +214,7 @@ function SeeAllDocumentsButton({
   projectId: string;
   overview: ProjectOverview;
 }) {
+  const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -224,14 +227,16 @@ function SeeAllDocumentsButton({
 
   const open = useMutation({
     mutationFn: () =>
-      createProjectRefinement(apiUrls, projectId, "All documents", {}),
+      createProjectRefinement(apiUrls, projectId, ALL_DOCUMENTS_NAME, {}),
     onSuccess: (result) => navigate(result.url),
     onError: (error) =>
       toast({
         variant: "destructive",
-        title: "Could not open documents",
+        title: t("openDocumentsFailed"),
         description:
-          error instanceof ApiError ? error.messages.join(" ") : "Error.",
+          error instanceof ApiError
+            ? error.messages.join(" ")
+            : t("unexpectedError"),
       }),
   });
 
@@ -239,7 +244,7 @@ function SeeAllDocumentsButton({
     return (
       <Button asChild variant="outline">
         <Link to={existing.open_url}>
-          <Files className="size-4" /> See all documents
+          <Files className="size-4" /> {t("seeAllDocuments")}
         </Link>
       </Button>
     );
@@ -250,31 +255,34 @@ function SeeAllDocumentsButton({
       variant="outline"
       onClick={() => open.mutate()}
       disabled={open.isPending || atLimit}
-      title={atLimit ? "Refinement limit reached" : undefined}
+      title={atLimit ? t("refinementLimitReached") : undefined}
     >
       {open.isPending ? <Spinner className="size-4" /> : <Files className="size-4" />}
-      See all documents
+      {t("seeAllDocuments")}
     </Button>
   );
 }
 
 /** Select the project's best-ranked decisions and open the questions page. */
 function AskTopDocsButton({ projectId }: { projectId: string }) {
+  const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const navigate = useNavigate();
   const ask = useMutation({
     mutationFn: () => askTopDocuments(apiUrls, projectId),
     onSuccess: (result) => {
-      toast({ variant: "success", title: "Top documents prepared" });
+      toast({ variant: "success", title: t("topDocumentsPrepared") });
       navigate(result.urls.rag);
     },
     onError: (error) =>
       toast({
         variant: "destructive",
-        title: "Could not prepare documents",
+        title: t("prepareDocumentsFailed"),
         description:
-          error instanceof ApiError ? error.messages.join(" ") : "Error.",
+          error instanceof ApiError
+            ? error.messages.join(" ")
+            : t("unexpectedError"),
       }),
   });
 
@@ -285,7 +293,7 @@ function AskTopDocsButton({ projectId }: { projectId: string }) {
       ) : (
         <MessagesSquare className="size-4" />
       )}
-      Ask top documents
+      {t("askTopDocuments")}
     </Button>
   );
 }

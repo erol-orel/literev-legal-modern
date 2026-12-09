@@ -6,12 +6,12 @@ import { ResearchProgress } from "@/components/research/research-progress";
 import { researchFixture } from "@/test/fixtures/research-memo";
 
 const STAGE_LABELS = [
-  "Planning",
-  "Statutes",
-  "Case law",
-  "Reading",
-  "Writing",
-  "Verifying",
+  "Planification",
+  "Lois",
+  "Jurisprudence",
+  "Lecture",
+  "Rédaction",
+  "Vérification",
 ];
 
 function renderProgress(
@@ -30,7 +30,7 @@ function renderProgress(
       })}
     />,
   );
-  return screen.getByRole("list", { name: "Research stages" });
+  return screen.getByRole("list", { name: "Étapes de la recherche" });
 }
 
 describe("ResearchProgress", () => {
@@ -69,12 +69,12 @@ describe("ResearchProgress", () => {
       />,
     );
     const steps = within(
-      screen.getByRole("list", { name: "Research stages" }),
+      screen.getByRole("list", { name: "Étapes de la recherche" }),
     ).getAllByRole("listitem");
     expect(
       steps.every((step) => step.getAttribute("data-state") === "upcoming"),
     ).toBe(true);
-    expect(screen.getByRole("status")).toHaveTextContent(/Queued/);
+    expect(screen.getByRole("status")).toHaveTextContent(/En file d’attente/);
   });
 
   it("clamps the progress value", () => {
@@ -84,7 +84,7 @@ describe("ResearchProgress", () => {
 
   it("exposes the percentage to assistive technology", () => {
     renderProgress("reading", 55, "Lecture…");
-    const bar = screen.getByRole("progressbar", { name: "Research progress" });
+    const bar = screen.getByRole("progressbar", { name: "Avancement de la recherche" });
     expect(bar).toHaveAttribute("aria-valuenow", "55");
     expect(bar).toHaveAttribute("data-state", "loading");
   });
@@ -101,7 +101,7 @@ describe("ResearchProgress with an unknown stage", () => {
     });
     const { rerender } = render(<ResearchProgress research={running} />);
     const current = () =>
-      within(screen.getByRole("list", { name: "Research stages" }))
+      within(screen.getByRole("list", { name: "Étapes de la recherche" }))
         .getAllByRole("listitem")
         .findIndex((step) => step.getAttribute("aria-current") === "step");
     expect(current()).toBe(3);
@@ -123,7 +123,7 @@ describe("ResearchProgress with an unknown stage", () => {
       />,
     );
     const steps = within(
-      screen.getByRole("list", { name: "Research stages" }),
+      screen.getByRole("list", { name: "Étapes de la recherche" }),
     ).getAllByRole("listitem");
     expect(steps[4]).toHaveAttribute("aria-current", "step");
   });

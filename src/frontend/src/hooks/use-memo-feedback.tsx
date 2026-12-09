@@ -16,6 +16,8 @@ import {
   type ResearchFeedbackInput,
 } from "@/api/research";
 import { useToast } from "@/hooks/use-toast";
+import { researchMessages } from "@/i18n/messages/research";
+import { useT } from "@/i18n/use-t";
 import { errorMessage } from "@/lib/errors";
 
 interface MemoFeedback {
@@ -42,6 +44,7 @@ export function MemoFeedbackProvider({
   researchId: number;
   children: ReactNode;
 }) {
+  const t = useT(researchMessages);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const query = useResearchFeedback(researchId);
@@ -67,13 +70,13 @@ export function MemoFeedbackProvider({
       } catch (error) {
         toast({
           variant: "destructive",
-          title: "Feedback not saved",
-          description: errorMessage(error, "Please try again."),
+          title: t("feedbackNotSaved"),
+          description: errorMessage(error, t("pleaseRetry")),
         });
         return false;
       }
     },
-    [mutateAsync, queryClient, researchId, toast],
+    [mutateAsync, queryClient, researchId, t, toast],
   );
 
   const feedback = query.data;

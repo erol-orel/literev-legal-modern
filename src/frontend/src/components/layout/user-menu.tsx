@@ -2,7 +2,6 @@ import { LogOut, ShieldCheck, User } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { signOut } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,19 +14,10 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
 import { toast } from "@/hooks/use-toast";
+import { shellMessages } from "@/i18n/messages/shell";
+import { useT } from "@/i18n/use-t";
 import { assignLocation } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
-
-/** UI copy of the account menu. */
-const COPY = {
-  trigger: "Account menu",
-  fallbackName: "Account",
-  signedIn: "Signed in as",
-  account: "Account",
-  accountHint: "E-mail, password, two-factor",
-  signOut: "Sign out",
-  signOutFailed: "Could not sign out. Try again.",
-};
 
 function initials(email: string): string {
   const name = email.split("@")[0] ?? "";
@@ -43,16 +33,19 @@ function initials(email: string): string {
  */
 export function UserMenu() {
   const { user } = useAppContext();
+  const t = useT(shellMessages);
   const [signingOut, setSigningOut] = useState(false);
 
   const onSignOut = async () => {
     setSigningOut(true);
     try {
+      // The account API is loaded on demand, outside the main bundle.
+      const { signOut } = await import("@/api/auth");
       await signOut();
       assignLocation(routes.home);
     } catch {
       setSigningOut(false);
-      toast({ variant: "destructive", description: COPY.signOutFailed });
+      toast({ variant: "destructive", description: t("signOutFailed") });
     }
   };
 
@@ -62,23 +55,23 @@ export function UserMenu() {
         <Button
           variant="ghost"
           className="h-9 gap-2 rounded-full pl-1 pr-1 sm:pr-3"
-          aria-label={COPY.trigger}
+          aria-label={t("accountMenu")}
         >
           <span className="flex size-7 items-center justify-center rounded-full bg-linear-to-br from-primary/30 to-primary/10 text-[0.7rem] font-semibold text-primary-text ring-1 ring-inset ring-primary/30">
             {user.email ? initials(user.email) : <User className="size-4" />}
           </span>
           <span className="hidden max-w-44 truncate text-sm font-normal text-muted-foreground sm:block">
-            {user.email || COPY.fallbackName}
+            {user.email || t("navAccount")}
           </span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="space-y-0.5 font-normal">
           <span className="block text-xs text-muted-foreground">
-            {COPY.signedIn}
+            {t("signedInAs")}
           </span>
           <span className="block truncate text-sm font-medium text-foreground">
-            {user.email || COPY.fallbackName}
+            {user.email || t("navAccount")}
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -86,9 +79,9 @@ export function UserMenu() {
           <Link to={routes.account} className="cursor-pointer">
             <ShieldCheck className="size-4 text-muted-foreground" aria-hidden />
             <span className="flex flex-col">
-              <span>{COPY.account}</span>
+              <span>{t("navAccount")}</span>
               <span className="text-xs text-muted-foreground">
-                {COPY.accountHint}
+                {t("accountHint")}
               </span>
             </span>
           </Link>
@@ -104,7 +97,7 @@ export function UserMenu() {
           ) : (
             <LogOut className="size-4" aria-hidden />
           )}
-          {COPY.signOut}
+          {t("signOut")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

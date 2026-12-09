@@ -1076,6 +1076,23 @@ those migrated from Chroma wherever the two cuttings differ.
     and an eighth after a merge into 10. How much a production copy keeps, and
     the kNN latency with 10 segments, are to be read on the VM. See
     `docs/hybrid-retrieval.md` (Choosing the merge).
+55. **Interface languages: the backend still speaks English (or French).** The
+    React interface is in French by default, German, Italian or English
+    ([ADR 0004](docs/adr/0004-interface-languages.md)), but the strings the
+    backend writes are shown as sent: API `detail` and error messages ("The
+    case-law search service is unavailable.", the table-selection toasts such as
+    "Iteration loaded."), project `step_label`, `progress.message` and
+    `status_display`, iteration names, the refinement filter types and
+    placeholders (`project_overview.py`: "Keyword Search", "Decision Year",
+    "Chamber" …), the selection page's sort options and criteria labels, a
+    research's `error` and `message`, allauth's form errors and e-mails, and
+    Django `messages` toasts. Translating them needs the backend to know the
+    language: send it as `Accept-Language` from the API client and enable
+    `LocaleMiddleware` with Django translation catalogs, or store the choice on
+    the user (a profile field, so e-mails follow it too). The choice is per
+    browser until then. Item 20 (French RAG Word export headings and Fedlex
+    links) belongs with that work. The German and Italian wording of the
+    catalogs needs a native reader's pass.
 
 ## Frontend contract (still applies)
 
@@ -1088,9 +1105,11 @@ intact when changing the build. Every page path is in
 `src/frontend/src/lib/routes.ts`, and `literev/urls.py` serves the same ones:
 change both together. The bootstrap context sends no page paths; the account
 pages are among them and call allauth's headless API (`api.authBase`,
-`src/api/auth.ts`). Commands, from `src/frontend/`: `npm run dev`,
-`npm run build`, `npm run typecheck`, `npm run lint` (zero warnings),
-`npm test`.
+`src/api/auth.ts`). A user-visible string goes in a catalog under
+`src/i18n/messages/` in all four languages (`tsc` refuses one missing), read
+with `useT`; the tests run in French. Commands, from `src/frontend/`:
+`npm run dev`, `npm run build`, `npm run typecheck`, `npm run lint` (zero
+warnings), `npm test`.
 
 ## Working in a fresh cloud session
 

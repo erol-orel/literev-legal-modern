@@ -2,14 +2,17 @@ import { Check, Copy, Download } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { accountMessages } from "@/i18n/messages/account";
+import { useT } from "@/i18n/use-t";
 
 /**
  * Recovery codes, each good for one sign-in when the authenticator app is
  * not at hand, with buttons to copy or download them.
  */
 export function RecoveryCodeList({ codes }: { codes: string[] }) {
+  const t = useT(accountMessages);
   const [copied, setCopied] = useState(false);
-  const text = `LiteRev Legal recovery codes\n\n${codes.join("\n")}\n`;
+  const text = `${t("recoveryFileHeader")}\n\n${codes.join("\n")}\n`;
 
   const copy = async () => {
     try {
@@ -33,7 +36,7 @@ export function RecoveryCodeList({ codes }: { codes: string[] }) {
   return (
     <div className="space-y-3">
       <ul
-        aria-label="Recovery codes"
+        aria-label={t("recoveryCodes")}
         className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border bg-muted/40 px-4 py-3 font-mono text-sm tracking-wider sm:grid-cols-3"
       >
         {codes.map((code) => (
@@ -43,11 +46,11 @@ export function RecoveryCodeList({ codes }: { codes: string[] }) {
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={() => void copy()}>
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-          {copied ? "Copied" : "Copy"}
+          {t(copied ? "copied" : "copy")}
         </Button>
         <Button variant="outline" size="sm" onClick={download}>
           <Download aria-hidden />
-          Download
+          {t("download")}
         </Button>
       </div>
     </div>

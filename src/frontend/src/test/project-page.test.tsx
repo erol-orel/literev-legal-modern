@@ -99,7 +99,7 @@ describe("ProjectPage cluster cards", () => {
       await screen.findByText("Congé abusif du bailleur"),
     ).toBeInTheDocument();
     expect(screen.getByText(KEYWORDS)).toHaveTextContent(
-      `Keywords: ${KEYWORDS}`,
+      `Mots-clés : ${KEYWORDS}`,
     );
     expect(
       screen.getByText("Les décisions examinent la validité du congé."),
@@ -113,7 +113,7 @@ describe("ProjectPage cluster cards", () => {
 
     expect(await screen.findByText(KEYWORDS)).toBeInTheDocument();
     expect(screen.getAllByText(KEYWORDS)).toHaveLength(1);
-    expect(screen.queryByText("Keywords:")).not.toBeInTheDocument();
+    expect(screen.queryByText("Mots-clés :")).not.toBeInTheDocument();
   });
 
   it("shows the label generated with the summary", async () => {
@@ -136,7 +136,7 @@ describe("ProjectPage cluster cards", () => {
 
     renderProject();
     await user.click(
-      await screen.findByRole("button", { name: /Generate summary/ }),
+      await screen.findByRole("button", { name: /Générer le résumé/ }),
     );
 
     expect(
@@ -182,13 +182,13 @@ describe("ProjectPage topic filter", () => {
     await user.click(
       await screen.findByRole("option", { name: "1: Congé abusif du bailleur" }),
     );
-    await user.click(screen.getByRole("button", { name: /Add to group/ }));
+    await user.click(screen.getByRole("button", { name: /Ajouter au groupe/ }));
 
     expect(
       screen.getByText("Topic: 1: Congé abusif du bailleur"),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Preview" }));
+    await user.click(screen.getByRole("button", { name: "Aperçu" }));
     expect(await screen.findByText("4")).toBeInTheDocument();
     const previewIndex = fetchCalls(fetchMock).findIndex((call) =>
       call.endsWith("/filters/preview/"),
@@ -217,7 +217,7 @@ describe("ProjectPage header", () => {
     renderProject();
 
     expect(
-      await screen.findByRole("link", { name: /Back to projects/ }),
+      await screen.findByRole("link", { name: /Retour aux projets/ }),
     ).toHaveAttribute("href", "/projects/");
     expect(screen.getByText("Finished")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /ACJC\/12\/2024/ })).toHaveAttribute(
@@ -245,11 +245,73 @@ describe("ProjectPage header", () => {
 
     renderProject();
     await user.click(
-      await screen.findByRole("button", { name: /Ask top documents/ }),
+      await screen.findByRole("button", { name: /Interroger les meilleurs documents/ }),
     );
 
     expect(await screen.findByTestId("location")).toHaveTextContent(
       "/project/7/ask/",
     );
+  });
+});
+
+describe("ProjectPage refinements", () => {
+  it("stores the unfiltered refinement under its fixed name", async () => {
+    const fetchMock = mockFetch((url, init) =>
+      init?.method === "POST" && url.endsWith("/refinements/")
+        ? { body: { url: "/project/7/selection/3/" } }
+        : { body: overview([cluster({})]) },
+    );
+    const user = userEvent.setup();
+
+    renderProject();
+    await user.click(
+      await screen.findByRole("button", { name: /Voir tous les documents/ }),
+    );
+
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      "/project/7/selection/3/",
+    );
+    const postIndex = fetchCalls(fetchMock).findIndex((call) =>
+      call.startsWith("POST"),
+    );
+    expect(fetchBody(fetchMock, postIndex)).toEqual({
+      refinement_name: "All documents",
+      filters: {},
+    });
+  });
+
+  it("lists the unfiltered refinement in the viewer's language", async () => {
+    mockFetch(() => ({
+      body: {
+        ...overview([cluster({})]),
+        refinements: [
+          {
+            id: 3,
+            name: "All documents",
+            owner_name: "Me Rossi",
+            can_delete: true,
+            filters: {},
+            open_url: "/project/7/selection/3/",
+          },
+          {
+            id: 4,
+            name: "Congés 2024",
+            owner_name: "Me Rossi",
+            can_delete: true,
+            filters: { "filter-union-0": { Topic: ["1"] } },
+            open_url: "/project/7/selection/4/",
+          },
+        ],
+      },
+    }));
+
+    renderProject();
+
+    expect(await screen.findByText("Tous les documents")).toBeInTheDocument();
+    expect(screen.queryByText("All documents")).not.toBeInTheDocument();
+    expect(screen.getByText("Congés 2024")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Supprimer Tous les documents" }),
+    ).toBeInTheDocument();
   });
 });

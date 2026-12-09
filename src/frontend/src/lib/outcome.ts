@@ -1,4 +1,6 @@
 import type { DecisionOutcome, OutcomeValue } from "@/api/decisions";
+import { decisionMessages } from "@/i18n/messages/decision";
+import { translator } from "@/i18n/use-t";
 import { memoLanguage, type MemoLanguage } from "@/lib/research-labels";
 
 /**
@@ -41,12 +43,17 @@ export function outcomeLabel(value: OutcomeValue, language: string): string {
   return OUTCOME_LABELS[memoLanguage(language)][value];
 }
 
-/** Where the outcome was read: the operative words, or the court's label. */
+const t = translator(decisionMessages);
+
+/**
+ * Where the outcome was read, in the interface language: the operative
+ * words (quoted as they stand), or the court's own label.
+ */
 export function outcomeExplanation(outcome: DecisionOutcome): string {
-  if (outcome.basis === "court") {
-    return "The court's own classification of the decision.";
-  }
+  if (outcome.basis === "court") return t("outcomeByCourt");
   return outcome.passage
-    ? `Read from the operative part: “${outcome.passage}”`
-    : "Read from the operative part.";
+    ? t("outcomeFromPassage", {
+        passage: t("quoted", { text: outcome.passage }),
+      })
+    : t("outcomeFromOperative");
 }

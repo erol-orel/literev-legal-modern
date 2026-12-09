@@ -19,6 +19,8 @@ import {
 } from "@/api/research";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { researchMessages } from "@/i18n/messages/research";
+import { useLocale, useT } from "@/i18n/use-t";
 import {
   formatMemoDate,
   memoLabels,
@@ -29,25 +31,6 @@ import {
   practiceLevel,
   verifiedPassage,
 } from "@/lib/research-memo";
-
-const TEXT = {
-  title: "Found so far",
-  note: "Provisional: the memo will confirm, complete or leave out these items.",
-  plan: "Research plan",
-  planNote:
-    "Planned by the assistant from your question; not checked against the sources.",
-  decisionsNote:
-    "Citations, quotations and amounts in each holding are checked against the decision and the provisions found as soon as it is read, as in the memo.",
-  keywordMatch: "keyword match",
-  decisionsRead: (read: number, total: number) => `${read} of ${total} read`,
-  decisionsFound: (count: number) => `${count} found by the searches`,
-  waiting: "Waiting to be read",
-  failed: "Could not be read",
-  openAtPassage: "Open at passage",
-  openDecision: "Open decision",
-  fedlex: "Fedlex",
-  newTab: " (opens in a new tab)",
-};
 
 function PreviewSection({
   id,
@@ -88,6 +71,8 @@ function DecisionRow({
   decision: PreviewDecision;
   labels: MemoLabels;
 }) {
+  const t = useT(researchMessages);
+  const locale = useLocale();
   const passage = decision.status === "read" ? verifiedPassage(decision) : null;
   const canOpen = Boolean(decision.source && decision.record_key);
   const practice = practiceLevel(decision.level);
@@ -126,15 +111,21 @@ function DecisionRow({
           <Badge variant="warning">{labels.formerLaw}</Badge>
         )}
         {decision.status === "pending" && (
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <span
+            lang={locale}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+          >
             <Hourglass className="size-3" aria-hidden />
-            {TEXT.waiting}
+            {t("waitingToBeRead")}
           </span>
         )}
         {decision.status === "failed" && (
-          <span className="inline-flex items-center gap-1 text-xs text-warning">
+          <span
+            lang={locale}
+            className="inline-flex items-center gap-1 text-xs text-warning"
+          >
             <TriangleAlert className="size-3" aria-hidden />
-            {TEXT.failed}
+            {t("couldNotBeRead")}
           </span>
         )}
       </div>
@@ -171,13 +162,15 @@ function DecisionRow({
             passage?.quote,
           )}
           state={DECISION_LINK_STATE}
-          aria-label={`${passage ? TEXT.openAtPassage : TEXT.openDecision}: ${
-            decision.citation || decision.record_key
-          }`}
+          aria-label={t("labelled", {
+            label: t(passage ? "openAtPassage" : "openDecision"),
+            text: decision.citation || decision.record_key,
+          })}
+          lang={locale}
           className="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
         >
           <FileText className="size-3.5" aria-hidden />
-          {passage ? TEXT.openAtPassage : TEXT.openDecision}
+          {t(passage ? "openAtPassage" : "openDecision")}
         </Link>
       )}
     </li>
@@ -192,6 +185,8 @@ function DecisionRow({
  * the language of the question.
  */
 export function ResearchPreview({ preview }: { preview: Preview }) {
+  const t = useT(researchMessages);
+  const locale = useLocale();
   const labels = memoLabels(preview.language);
   const read = preview.decisions.filter((d) => d.status === "read").length;
   // Read decisions first, in reading order; the rest keep the search order.
@@ -209,13 +204,13 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
         <div className="space-y-1">
           <h2
             id="research-preview-title"
-            lang="en"
+            lang={locale}
             className="text-base font-semibold text-foreground"
           >
-            {TEXT.title}
+            {t("previewTitle")}
           </h2>
-          <p lang="en" className="text-xs text-muted-foreground">
-            {TEXT.note}
+          <p lang={locale} className="text-xs text-muted-foreground">
+            {t("previewNote")}
           </p>
         </div>
 
@@ -224,14 +219,16 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
             aria-labelledby="research-preview-plan"
             className="space-y-3 rounded-lg border border-dashed p-3"
           >
-            <div lang="en" className="space-y-0.5">
+            <div lang={locale} className="space-y-0.5">
               <h3
                 id="research-preview-plan"
                 className="text-sm font-semibold text-foreground"
               >
-                {TEXT.plan}
+                {t("previewPlan")}
               </h3>
-              <p className="text-xs text-muted-foreground">{TEXT.planNote}</p>
+              <p className="text-xs text-muted-foreground">
+                {t("previewPlanNote")}
+              </p>
             </div>
             {preview.issues.length > 0 && (
               <PreviewSection
@@ -283,8 +280,11 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
                     </span>
                   )}
                   {!statute.from_plan && (
-                    <span lang="en" className="text-xs text-muted-foreground">
-                      ({TEXT.keywordMatch})
+                    <span
+                      lang={locale}
+                      className="text-xs text-muted-foreground"
+                    >
+                      ({t("keywordMatch")})
                     </span>
                   )}
                   {statute.url && (
@@ -292,14 +292,14 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
                       href={statute.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      lang="en"
+                      lang={locale}
                       className="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
                     >
                       <ExternalLink className="size-3" aria-hidden />
-                      {TEXT.fedlex}
+                      Fedlex
                       <span className="sr-only">
                         {statute.label}
-                        {TEXT.newTab}
+                        {t("newTab")}
                       </span>
                     </a>
                   )}
@@ -315,15 +315,18 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
             title={caseLawTitle(preview.decisions, labels)}
             icon={Gavel}
             aside={
-              <span lang="en">
-                {TEXT.decisionsRead(read, preview.decisions.length)}
+              <span lang={locale}>
+                {t("decisionsRead", {
+                  count: read,
+                  total: preview.decisions.length,
+                })}
                 {" · "}
-                {TEXT.decisionsFound(preview.decisions_found)}
+                {t("decisionsFound", { count: preview.decisions_found })}
               </span>
             }
           >
-            <p lang="en" className="text-xs text-muted-foreground">
-              {TEXT.decisionsNote}
+            <p lang={locale} className="text-xs text-muted-foreground">
+              {t("previewDecisionsNote")}
             </p>
             {decisions.length > 0 ? (
               <ul className="space-y-2">

@@ -3,16 +3,18 @@ import { ConfidenceMeter } from "@/components/rag/confidence";
 import { meanConfidence } from "@/lib/confidence";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
+import { cn, formatNumber, formatPercent } from "@/lib/utils";
 
 type VerdictKey = "oui" | "non" | "peut_etre" | "mixte";
 
-const VERDICT_LABEL: Record<VerdictKey, string> = {
-  oui: "Yes",
-  non: "No",
-  peut_etre: "Maybe",
-  mixte: "Mixed",
-};
+const VERDICT_LABEL = {
+  oui: "yes",
+  non: "no",
+  peut_etre: "maybe",
+  mixte: "mixed",
+} as const satisfies Record<VerdictKey, string>;
 
 const VERDICT_BAR: Record<VerdictKey, string> = {
   oui: "bg-success",
@@ -36,6 +38,7 @@ export function AnswerVerdict({
   context: RagContext;
   answers: RagDocumentAnswer[];
 }) {
+  const t = useT(corpusMessages);
   const current = context.current;
   if (!current) return null;
 
@@ -53,7 +56,7 @@ export function AnswerVerdict({
       <CardContent className="space-y-5 pt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            General summary
+            {t("generalSummary")}
           </p>
           {dominant && (
             <Badge
@@ -68,7 +71,8 @@ export function AnswerVerdict({
               }
               className="text-sm"
             >
-              {VERDICT_LABEL[dominant]} · {current.percentages[dominant]}%
+              {t(VERDICT_LABEL[dominant])} ·{" "}
+              {formatPercent(current.percentages[dominant], 2)}
             </Badge>
           )}
         </div>
@@ -79,7 +83,7 @@ export function AnswerVerdict({
           </p>
         ) : (
           <p className="text-sm text-muted-foreground">
-            No general summary was produced for this question.
+            {t("noGeneralSummary")}
           </p>
         )}
 
@@ -92,7 +96,7 @@ export function AnswerVerdict({
                     key={key}
                     className={cn("h-full", VERDICT_BAR[key])}
                     style={{ width: `${current.percentages[key]}%` }}
-                    title={`${VERDICT_LABEL[key]} — ${current.counts[key]} (${current.percentages[key]}%)`}
+                    title={`${t(VERDICT_LABEL[key])} — ${formatNumber(current.counts[key])} (${formatPercent(current.percentages[key], 2)})`}
                   />
                 ) : null,
               )}
@@ -105,10 +109,11 @@ export function AnswerVerdict({
                     aria-hidden
                   />
                   <span className="text-muted-foreground">
-                    {VERDICT_LABEL[key]}
+                    {t(VERDICT_LABEL[key])}
                   </span>
                   <span className="font-medium tabular-nums text-foreground">
-                    {current.counts[key]} ({current.percentages[key]}%)
+                    {formatNumber(current.counts[key])} (
+                    {formatPercent(current.percentages[key], 2)})
                   </span>
                 </div>
               ))}
@@ -120,10 +125,10 @@ export function AnswerVerdict({
           <div className="space-y-1.5 rounded-lg border bg-muted/30 p-3">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Answer confidence
+                {t("answerConfidence")}
               </p>
               <span className="text-xs text-muted-foreground">
-                mean faithfulness across cited decisions
+                {t("meanFaithfulness")}
               </span>
             </div>
             <ConfidenceMeter score={confidence} />
@@ -133,7 +138,7 @@ export function AnswerVerdict({
         {current.considerations.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Key considerations
+              {t("keyConsiderations")}
             </p>
             <ul className="space-y-2">
               {current.considerations.slice(0, 8).map((consideration, index) => (
@@ -143,7 +148,7 @@ export function AnswerVerdict({
                       {consideration.text}
                     </span>
                     <Badge variant="muted" className="shrink-0 tabular-nums">
-                      {Math.round(consideration.percent)}%
+                      {formatPercent(consideration.percent)}
                     </Badge>
                   </div>
                   {consideration.procedure_types.length > 0 && (
@@ -170,7 +175,7 @@ export function AnswerVerdict({
         {current.regle_droit && (
           <div className="rounded-lg border-l-2 border-primary bg-muted/30 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Rule of law
+              {t("ruleOfLaw")}
             </p>
             <p className="mt-1 text-sm leading-relaxed text-foreground/90">
               {current.regle_droit}

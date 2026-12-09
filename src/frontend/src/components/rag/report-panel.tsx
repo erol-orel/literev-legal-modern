@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAppContext } from "@/hooks/use-app-context";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 
 /**
  * The extractable report: the "key elements" and "statutes" tables the
@@ -19,6 +21,7 @@ import { useAppContext } from "@/hooks/use-app-context";
  * rule of law and every cited decision) a jurist can drop into a memo.
  */
 export function ReportPanel({ context }: { context: RagContext }) {
+  const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
   const current = context.current;
   if (!current) return null;
@@ -38,8 +41,8 @@ export function ReportPanel({ context }: { context: RagContext }) {
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <CardTitle className="text-base">Report</CardTitle>
-            <CardDescription>Extract the analysis for your memo.</CardDescription>
+            <CardTitle className="text-base">{t("report")}</CardTitle>
+            <CardDescription>{t("reportDescription")}</CardDescription>
           </div>
           <Button asChild variant="default" size="sm">
             <a href={docxUrl} download>
@@ -53,8 +56,8 @@ export function ReportPanel({ context }: { context: RagContext }) {
           {showKeyElements && showLawArticles ? (
             <Tabs defaultValue="key-elements">
               <TabsList>
-                <TabsTrigger value="key-elements">Key elements</TabsTrigger>
-                <TabsTrigger value="law-articles">Statutes</TabsTrigger>
+                <TabsTrigger value="key-elements">{t("keyElements")}</TabsTrigger>
+                <TabsTrigger value="law-articles">{t("statutes")}</TabsTrigger>
               </TabsList>
               <TabsContent value="key-elements" className="pt-3">
                 <RagFactsTable rows={current.key_elements} />
@@ -64,9 +67,12 @@ export function ReportPanel({ context }: { context: RagContext }) {
               </TabsContent>
             </Tabs>
           ) : showKeyElements ? (
-            <RagFactsTable title="Key elements" rows={current.key_elements} />
+            <RagFactsTable
+              title={t("keyElements")}
+              rows={current.key_elements}
+            />
           ) : (
-            <RagFactsTable title="Statutes" rows={current.law_articles} />
+            <RagFactsTable title={t("statutes")} rows={current.law_articles} />
           )}
         </CardContent>
       )}

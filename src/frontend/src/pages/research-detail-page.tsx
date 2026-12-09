@@ -40,6 +40,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { researchMessages } from "@/i18n/messages/research";
+import { useT } from "@/i18n/use-t";
 import { MemoFeedbackProvider } from "@/hooks/use-memo-feedback";
 import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { ApiError } from "@/lib/api-client";
@@ -55,6 +57,7 @@ function parseId(raw: string | undefined): number | null {
 }
 
 function BackLink() {
+  const t = useT(researchMessages);
   return (
     <Button
       asChild
@@ -63,7 +66,7 @@ function BackLink() {
       className="-ml-2.5 h-7 text-muted-foreground hover:text-foreground print:hidden"
     >
       <Link to={routes.research}>
-        <ArrowLeft className="size-4" aria-hidden /> All research
+        <ArrowLeft className="size-4" aria-hidden /> {t("allResearch")}
       </Link>
     </Button>
   );
@@ -75,6 +78,7 @@ function BackLink() {
  * so it asks first.
  */
 function RerunButton({ research }: { research: Research }) {
+  const t = useT(researchMessages);
   const navigate = useNavigate();
   const rerun = useRerunResearch();
   const [confirming, setConfirming] = useState(false);
@@ -91,26 +95,22 @@ function RerunButton({ research }: { research: Research }) {
         className="print:hidden"
         onClick={() => setConfirming(true)}
       >
-        <RefreshCw aria-hidden /> Update
+        <RefreshCw aria-hidden /> {t("update")}
       </Button>
       <ConfirmDialog
         open={confirming}
-        title="Run this research again?"
+        title={t("rerunTitle")}
         description={
           <>
-            A new research starts with the same question, sources and languages,
-            so the memo takes in the latest case law. This memo stays as it is.
+            {t("rerunBody")}
             {rerun.error != null && (
               <span className="mt-2 block font-medium text-destructive-text">
-                {errorMessage(
-                  rerun.error,
-                  "The research could not be started.",
-                )}
+                {errorMessage(rerun.error, t("rerunFailed"))}
               </span>
             )}
           </>
         }
-        confirmLabel="Run again"
+        confirmLabel={t("runAgain")}
         loading={rerun.isPending}
         onCancel={cancel}
         onConfirm={() =>
@@ -161,6 +161,7 @@ function MemoHeaderFacts({
 
 /** The question, its status and context, plus the actions for the memo. */
 function QuestionHeader({ research }: { research: Research }) {
+  const t = useT(researchMessages);
   const queryClient = useQueryClient();
   const memo = research.result;
   const title = memo?.title || research.title || research.question;
@@ -193,10 +194,11 @@ function QuestionHeader({ research }: { research: Research }) {
             >
               <CornerDownRight className="size-3 shrink-0" aria-hidden />
               <span className="truncate">
-                Follow-up to{" "}
                 {parentTitle
-                  ? `“${parentTitle.title || parentTitle.question}”`
-                  : "an earlier research"}
+                  ? t("followUpTo", {
+                      title: parentTitle.title || parentTitle.question,
+                    })
+                  : t("followUpToEarlier")}
               </span>
             </Link>
           )}
@@ -211,7 +213,7 @@ function QuestionHeader({ research }: { research: Research }) {
           title !== research.question && (
             <div className="max-w-3xl border-l-2 border-primary/60 pl-3.5">
               <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                Question
+                {t("question")}
               </p>
               <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
                 {research.question}
@@ -229,7 +231,7 @@ function QuestionHeader({ research }: { research: Research }) {
             )}
             <Button asChild size="sm">
               <Link to={routes.research}>
-                <Plus aria-hidden /> New research
+                <Plus aria-hidden /> {t("newResearch")}
               </Link>
             </Button>
           </div>
@@ -240,21 +242,21 @@ function QuestionHeader({ research }: { research: Research }) {
 }
 
 function FailedState({ research }: { research: Research }) {
+  const t = useT(researchMessages);
   const navigate = useNavigate();
   const retry = useRerunResearch();
   const editParams = new URLSearchParams({ q: research.question });
 
   return (
     <Alert variant="destructive" className="space-y-3">
-      <AlertTitle>The research failed</AlertTitle>
+      <AlertTitle>{t("failedTitle")}</AlertTitle>
       <AlertDescription className="space-y-3">
         <p>
-          {research.error ||
-            "The memo could not be produced. Running the same question again usually works."}
+          {research.error || t("failedBody")}
         </p>
         {retry.error != null && (
           <p className="font-medium text-destructive-text">
-            {errorMessage(retry.error, "The retry could not be started.")}
+            {errorMessage(retry.error, t("retryFailed"))}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
@@ -272,11 +274,11 @@ function FailedState({ research }: { research: Research }) {
             ) : (
               <RotateCcw aria-hidden />
             )}
-            Retry
+            {t("retry")}
           </Button>
           <Button asChild variant="outline" size="sm">
             <Link to={`${routes.research}?${editParams.toString()}`}>
-              <Pencil aria-hidden /> Edit the question
+              <Pencil aria-hidden /> {t("editQuestion")}
             </Link>
           </Button>
         </div>
@@ -286,6 +288,7 @@ function FailedState({ research }: { research: Research }) {
 }
 
 function CompletedState({ research }: { research: Research }) {
+  const t = useT(researchMessages);
   const navigate = useNavigate();
   const followUp = useCreateResearch();
   const memo = research.result;
@@ -293,10 +296,8 @@ function CompletedState({ research }: { research: Research }) {
   if (!memo) {
     return (
       <Alert variant="warning">
-        <AlertTitle>No memo was produced</AlertTitle>
-        <AlertDescription>
-          The research finished without a memo. Try asking the question again.
-        </AlertDescription>
+        <AlertTitle>{t("noMemoTitle")}</AlertTitle>
+        <AlertDescription>{t("noMemoBody")}</AlertDescription>
       </Alert>
     );
   }
@@ -330,8 +331,9 @@ function CompletedState({ research }: { research: Research }) {
 }
 
 function PageSkeleton() {
+  const t = useT(researchMessages);
   return (
-    <div aria-busy="true" aria-label="Loading research">
+    <div aria-busy="true" aria-label={t("loadingResearch")}>
       <div className="mb-8 space-y-5">
         <Skeleton className="h-7 w-28" />
         <div className="space-y-3">
@@ -359,6 +361,7 @@ export function ResearchDetailPage() {
 }
 
 function ResearchDetail() {
+  const t = useT(researchMessages);
   const { researchId } = useParams();
   const id = parseId(researchId);
   const research = useResearch(id);
@@ -398,11 +401,11 @@ function ResearchDetail() {
         <BackLink />
         <EmptyState
           icon={SearchX}
-          title="Invalid link"
-          description="This research link is malformed. Open your research from the list instead."
+          title={t("invalidLink")}
+          description={t("invalidLinkBody")}
           action={
             <Button asChild>
-              <Link to={routes.research}>Go to research</Link>
+              <Link to={routes.research}>{t("goToResearch")}</Link>
             </Button>
           }
           className="mt-4"
@@ -418,7 +421,7 @@ function ResearchDetail() {
     // The API layer already sent the browser to the login page.
     return (
       <p className="py-10 text-center text-sm text-muted-foreground">
-        Your session has expired. Redirecting to the login page…
+        {t("sessionExpired")}
       </p>
     );
   }
@@ -431,11 +434,11 @@ function ResearchDetail() {
         <BackLink />
         <EmptyState
           icon={SearchX}
-          title="Research not found"
-          description="It may have been deleted, or it belongs to another account."
+          title={t("notFound")}
+          description={t("notFoundBody")}
           action={
             <Button asChild>
-              <Link to={routes.research}>Go to research</Link>
+              <Link to={routes.research}>{t("goToResearch")}</Link>
             </Button>
           }
           className="mt-4"
@@ -456,7 +459,7 @@ function ResearchDetail() {
       ) : (
         <RotateCcw className="size-3.5" aria-hidden />
       )}
-      Try again
+      {t("retry")}
     </Button>
   );
 
@@ -465,10 +468,10 @@ function ResearchDetail() {
       <>
         <BackLink />
         <Alert variant="destructive" className="mt-4">
-          <AlertTitle>Could not load the research</AlertTitle>
+          <AlertTitle>{t("loadFailedTitle")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              {errorMessage(error, "The research could not be loaded.")}
+              {errorMessage(error, t("loadFailed"))}
             </span>
             {retryButton}
           </AlertDescription>
@@ -484,12 +487,11 @@ function ResearchDetail() {
       <QuestionHeader research={data} />
       {error != null && (
         <Alert variant="warning" className="mb-6">
-          <AlertTitle>Connection problem</AlertTitle>
+          <AlertTitle>{t("connectionProblem")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              {errorMessage(error, "The status could not be refreshed.")}{" "}
-              {isResearchActive(data.status) &&
-                "The progress below may be out of date."}
+              {errorMessage(error, t("refreshFailed"))}{" "}
+              {isResearchActive(data.status) && t("progressStale")}
             </span>
             {retryButton}
           </AlertDescription>

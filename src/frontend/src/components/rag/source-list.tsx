@@ -14,6 +14,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 
 type SortKey = "date_desc" | "date_asc" | "confidence";
 
@@ -31,6 +33,7 @@ export function SourceList({
   loading: boolean;
   hasConfidence: boolean;
 }) {
+  const t = useT(corpusMessages);
   const [sort, setSort] = useState<SortKey>(
     hasConfidence ? "confidence" : "date_desc",
   );
@@ -107,8 +110,8 @@ export function SourceList({
     return (
       <EmptyState
         icon={MessagesSquare}
-        title="No cited decisions"
-        description="No valid per-document answers were produced for this question."
+        title={t("noCitedDecisions")}
+        description={t("noCitedDecisionsBody")}
       />
     );
   }
@@ -117,7 +120,7 @@ export function SourceList({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-foreground">
-          Cited decisions{" "}
+          {t("citedDecisions")}{" "}
           <span className="text-muted-foreground">
             ({visible.length}
             {visible.length !== valid.length ? ` / ${valid.length}` : ""})
@@ -129,18 +132,18 @@ export function SourceList({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter decisions…"
+              placeholder={t("filterDecisions")}
               className="h-9 w-44 pl-8"
-              aria-label="Filter cited decisions"
+              aria-label={t("filterCitedDecisions")}
             />
           </div>
           {procedureTypes.length > 1 && (
             <Select value={procedure} onValueChange={setProcedure}>
-              <SelectTrigger className="h-9 w-44" aria-label="Procedure type">
+              <SelectTrigger className="h-9 w-44" aria-label={t("procedureType")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All procedure types</SelectItem>
+                <SelectItem value="all">{t("allProcedureTypes")}</SelectItem>
                 {procedureTypes.map((type) => (
                   <SelectItem key={type} value={type}>
                     {type}
@@ -151,11 +154,11 @@ export function SourceList({
           )}
           {languages.length > 1 && (
             <Select value={language} onValueChange={setLanguage}>
-              <SelectTrigger className="h-9 w-32" aria-label="Language">
+              <SelectTrigger className="h-9 w-32" aria-label={t("language")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All languages</SelectItem>
+                <SelectItem value="all">{t("allLanguages")}</SelectItem>
                 {languages.map((lang) => (
                   <SelectItem key={lang} value={lang}>
                     {lang.toUpperCase()}
@@ -165,14 +168,16 @@ export function SourceList({
             </Select>
           )}
           <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-            <SelectTrigger className="h-9 w-44" aria-label="Sort order">
+            <SelectTrigger className="h-9 w-44" aria-label={t("sortOrder")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="date_desc">Newest first</SelectItem>
-              <SelectItem value="date_asc">Oldest first</SelectItem>
+              <SelectItem value="date_desc">{t("newestFirst")}</SelectItem>
+              <SelectItem value="date_asc">{t("oldestFirst")}</SelectItem>
               {hasConfidence && (
-                <SelectItem value="confidence">Highest confidence</SelectItem>
+                <SelectItem value="confidence">
+                  {t("highestConfidence")}
+                </SelectItem>
               )}
             </SelectContent>
           </Select>
@@ -181,7 +186,7 @@ export function SourceList({
       {visible.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            No decisions match your filters.
+            {t("noDecisionsMatchFilters")}
           </CardContent>
         </Card>
       ) : (

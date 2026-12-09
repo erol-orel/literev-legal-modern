@@ -68,14 +68,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { useToast } from "@/hooks/use-toast";
+import type { TextKey } from "@/i18n/catalog";
+import { languageName } from "@/i18n/format";
+import { decisionMessages } from "@/i18n/messages/decision";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { errorMessage, isSessionError } from "@/lib/errors";
-import {
-  COURT_LEVEL_NAMES,
-  formatMemoDate,
-  LANGUAGE_NAMES,
-  memoLabels,
-} from "@/lib/research-labels";
+import { formatMemoDate, memoLabels } from "@/lib/research-labels";
 import { textMarkers } from "@/lib/decision-text";
 import { QUESTION_MAX_LENGTH } from "@/lib/question";
 import { routes } from "@/lib/routes";
@@ -84,28 +83,38 @@ import { scrollToElement } from "@/lib/scroll";
 import { bestQuoteQuery, findMatches, foldText } from "@/lib/text-search";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
 
-const STRINGS = {
-  research: "Research from this decision",
-  textTab: "Text",
-  citedByTab: "Cited by",
-  toCheck: ", with passages to check",
-  historyNote:
-    "Read from the ruling's operative part. Open it before relying on this decision.",
-  historyRuling: (court: string, citation: string, date: string | null) =>
-    [court, citation, date ? formatDate(date) : ""].filter(Boolean).join(", "),
+type DecisionKey = TextKey<typeof decisionMessages>;
+
+function historyRuling(
+  court: string,
+  citation: string,
+  date: string | null,
+): string {
+  return [court, citation, date ? formatDate(date) : ""]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The court level of a decision, as its badge names it. */
+const LEVEL_NAMES: Partial<Record<string, DecisionKey>> = {
+  federal: "levelFederal",
+  cantonal: "levelCantonal",
+  international: "levelInternational",
+  administrative: "levelAdministrative",
+  arbitration: "levelArbitration",
 };
 
 /** Subsequent history: what a ruling on an appeal did to this decision. */
 const APPEAL_HISTORY: Record<
   AppealOutcome,
-  { title: string; variant: "destructive" | "warning" | "info" }
+  { title: DecisionKey; variant: "destructive" | "warning" | "info" }
 > = {
-  set_aside: { title: "Set aside on appeal", variant: "destructive" },
+  set_aside: { title: "setAsideOnAppeal", variant: "destructive" },
   partly_set_aside: {
-    title: "Partly set aside on appeal",
+    title: "partlySetAsideOnAppeal",
     variant: "warning",
   },
-  dismissed: { title: "Appeal dismissed", variant: "info" },
+  dismissed: { title: "appealDismissed", variant: "info" },
 };
 
 /** Longest title carried into the research composer. */
@@ -136,6 +145,7 @@ function citedByPage(value: string | null): number {
 }
 
 function BackButton() {
+  const t = useT(decisionMessages);
   const location = useLocation();
   const navigate = useNavigate();
   // Opened from a link in the app: go back to where the lawyer was (the memo,
@@ -150,7 +160,7 @@ function BackButton() {
         className="-ml-2.5 h-7 text-muted-foreground hover:text-foreground print:hidden"
         onClick={() => navigate(-1)}
       >
-        <ArrowLeft className="size-4" aria-hidden /> Back
+        <ArrowLeft className="size-4" aria-hidden /> {t("back")}
       </Button>
     );
   }
@@ -162,13 +172,14 @@ function BackButton() {
       className="-ml-2.5 h-7 text-muted-foreground hover:text-foreground print:hidden"
     >
       <Link to={routes.research}>
-        <ArrowLeft className="size-4" aria-hidden /> Research
+        <ArrowLeft className="size-4" aria-hidden /> {t("backToResearch")}
       </Link>
     </Button>
   );
 }
 
 function CopyCitationButton({ decision }: { decision: Decision }) {
+  const t = useT(decisionMessages);
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -178,12 +189,12 @@ function CopyCitationButton({ decision }: { decision: Decision }) {
       );
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
-      toast({ variant: "success", title: "Citation copied" });
+      toast({ variant: "success", title: t("citationCopied") });
     } catch {
       toast({
         variant: "destructive",
-        title: "Copy failed",
-        description: "The clipboard is unavailable in this browser.",
+        title: t("copyFailed"),
+        description: t("clipboardUnavailable"),
       });
     }
   };
@@ -199,7 +210,7 @@ function CopyCitationButton({ decision }: { decision: Decision }) {
       ) : (
         <Copy aria-hidden />
       )}
-      Copy citation
+      {t("copyCitation")}
     </Button>
   );
 }
@@ -211,9 +222,10 @@ function DecisionHeader({
   decision: Decision;
   rulings: SubsequentDecision[];
 }) {
+  const t = useT(decisionMessages);
   const labels = memoLabels(decision.language);
-  const levelName =
-    COURT_LEVEL_NAMES[decision.level as keyof typeof COURT_LEVEL_NAMES];
+  const levelKey = LEVEL_NAMES[decision.level];
+  const levelName = levelKey ? t(levelKey) : "";
   const heading = decision.citation || decision.title || decision.record_key;
   const meta = [decision.court, formatMemoDate(decision.decision_date, labels)]
     .filter(Boolean)
@@ -238,7 +250,7 @@ function DecisionHeader({
           {decision.language && (
             <Badge
               variant="secondary"
-              title={LANGUAGE_NAMES[decision.language]}
+              title={languageName(decision.language, { capitalized: true })}
             >
               {decision.language.toUpperCase()}
             </Badge>
@@ -269,7 +281,7 @@ function DecisionHeader({
       <div
         className="flex flex-wrap items-center gap-0.5 rounded-xl border bg-card/70 p-1.5 shadow-xs backdrop-blur print:hidden"
         role="toolbar"
-        aria-label="Decision actions"
+        aria-label={t("decisionActions")}
       >
         <CopyCitationButton decision={decision} />
         <Button
@@ -279,7 +291,7 @@ function DecisionHeader({
           className="text-muted-foreground hover:text-foreground"
         >
           <Link to={researchFromDecision(decision)}>
-            <MessageSquarePlus aria-hidden /> {STRINGS.research}
+            <MessageSquarePlus aria-hidden /> {t("researchFromDecision")}
           </Link>
         </Button>
         {decision.url && (
@@ -290,8 +302,8 @@ function DecisionHeader({
             className="text-muted-foreground hover:text-foreground"
           >
             <a href={decision.url} target="_blank" rel="noopener noreferrer">
-              <ExternalLink aria-hidden /> Original
-              <span className="sr-only"> (opens in a new tab)</span>
+              <ExternalLink aria-hidden /> {t("original")}
+              <span className="sr-only">{t("newTab")}</span>
             </a>
           </Button>
         )}
@@ -305,6 +317,7 @@ function DecisionHeader({
  * (« © ECHR-CEDH » for the European Court, with a link to HUDOC).
  */
 function DecisionCredit({ decision }: { decision: Decision }) {
+  const t = useT(decisionMessages);
   const credit = decisionCredit(decision);
   if (!credit) return null;
   return (
@@ -320,7 +333,7 @@ function DecisionCredit({ decision }: { decision: Decision }) {
             className="underline underline-offset-2 hover:text-foreground"
           >
             HUDOC
-            <span className="sr-only"> (opens in a new tab)</span>
+            <span className="sr-only">{t("newTab")}</span>
           </a>
         </>
       )}
@@ -333,6 +346,7 @@ function DecisionCredit({ decision }: { decision: Decision }) {
  * what it did to the decision, with its operative words and a link to it.
  */
 function SubsequentHistory({ rulings }: { rulings: SubsequentDecision[] }) {
+  const t = useT(decisionMessages);
   if (!rulings.length) return null;
   return (
     <div className="space-y-2" data-testid="subsequent-history">
@@ -341,7 +355,7 @@ function SubsequentHistory({ rulings }: { rulings: SubsequentDecision[] }) {
         return (
           <Alert key={`${ruling.source}/${ruling.record_key}`} variant={variant}>
             <Gavel aria-hidden />
-            <AlertTitle>{title}</AlertTitle>
+            <AlertTitle>{t(title)}</AlertTitle>
             <AlertDescription className="space-y-1">
               <p>
                 <Link
@@ -349,7 +363,7 @@ function SubsequentHistory({ rulings }: { rulings: SubsequentDecision[] }) {
                   state={DECISION_LINK_STATE}
                   className="font-medium text-primary-text hover:underline"
                 >
-                  {STRINGS.historyRuling(
+                  {historyRuling(
                     ruling.court,
                     ruling.citation,
                     ruling.decision_date,
@@ -364,7 +378,7 @@ function SubsequentHistory({ rulings }: { rulings: SubsequentDecision[] }) {
                 </p>
               )}
               <p className="text-xs text-muted-foreground">
-                {STRINGS.historyNote}
+                {t("historyNote")}
               </p>
             </AlertDescription>
           </Alert>
@@ -376,18 +390,19 @@ function SubsequentHistory({ rulings }: { rulings: SubsequentDecision[] }) {
 
 /** Warnings about the text itself: OCR of a scan, unofficial translation. */
 /** What a decision of a body that is not a court is, and how to cite it. */
-const PRACTICE_NOTES = {
+const PRACTICE_NOTES: Record<
+  "administrative" | "arbitration",
+  { title: DecisionKey; text: DecisionKey }
+> = {
   administrative: {
-    title: "Administrative practice, not case law",
-    text: "Decided by a government or an administrative authority, not by a court. Cite it as administrative practice, not as case law.",
+    title: "administrativeTitle",
+    text: "administrativeText",
   },
-  arbitration: {
-    title: "Arbitral award, not a state court",
-    text: "Decided by a private arbitral tribunal, not by a state court. Cite it as an award, not as case law.",
-  },
+  arbitration: { title: "arbitrationTitle", text: "arbitrationText" },
 };
 
 function ProvenanceNotes({ decision }: { decision: Decision }) {
+  const t = useT(decisionMessages);
   const practice = practiceLevel(decision.level);
   if (!decision.ocr && !decision.unofficial_translation && !practice) {
     return null;
@@ -397,29 +412,22 @@ function ProvenanceNotes({ decision }: { decision: Decision }) {
       {practice && (
         <Alert variant="info" data-testid="decision-practice">
           <Landmark aria-hidden />
-          <AlertTitle>{PRACTICE_NOTES[practice].title}</AlertTitle>
-          <AlertDescription>{PRACTICE_NOTES[practice].text}</AlertDescription>
+          <AlertTitle>{t(PRACTICE_NOTES[practice].title)}</AlertTitle>
+          <AlertDescription>{t(PRACTICE_NOTES[practice].text)}</AlertDescription>
         </Alert>
       )}
       {decision.ocr && (
         <Alert variant="warning">
           <ScanText aria-hidden />
-          <AlertTitle>Text from a scanned document</AlertTitle>
-          <AlertDescription>
-            This text was produced by OCR (optical character recognition) of a
-            scanned document and may contain errors. Check quotes against the
-            original before relying on them.
-          </AlertDescription>
+          <AlertTitle>{t("ocrTitle")}</AlertTitle>
+          <AlertDescription>{t("ocrText")}</AlertDescription>
         </Alert>
       )}
       {decision.unofficial_translation && (
         <Alert variant="info">
           <Languages aria-hidden />
-          <AlertTitle>Unofficial translation</AlertTitle>
-          <AlertDescription>
-            This translation was not made by the Court; only the official
-            language versions are authentic.
-          </AlertDescription>
+          <AlertTitle>{t("unofficialTitle")}</AlertTitle>
+          <AlertDescription>{t("unofficialText")}</AlertDescription>
         </Alert>
       )}
     </div>
@@ -440,6 +448,7 @@ function DecisionText({
   initialQuery: string;
   onQueryChange: (query: string) => void;
 }) {
+  const t = useT(decisionMessages);
   const inputId = useId();
   const statusId = useId();
   const articleRef = useRef<HTMLElement>(null);
@@ -498,17 +507,20 @@ function DecisionText({
 
   const searching = deferredQuery.trim().length >= 2;
   const status = !searching
-    ? "Type at least two characters"
+    ? t("findTooShort")
     : matches.length === 0
-    ? "No matches"
-    : `${current + 1} of ${matches.length}${matches.length >= 1000 ? "+" : ""}`;
+      ? t("noMatches")
+      : t("matchPosition", {
+          current: current + 1,
+          total: `${formatNumber(matches.length)}${matches.length >= 1000 ? "+" : ""}`,
+        });
 
   return (
     <>
       <div className="sticky top-[4.25rem] z-20 mb-4 rounded-xl border bg-background/85 p-2 shadow-soft backdrop-blur-xl backdrop-saturate-150 sm:p-2.5 print:hidden">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={inputId} className="sr-only">
-            Find in text
+            {t("findInText")}
           </label>
           <div className="relative min-w-0 flex-1">
             <Search
@@ -521,7 +533,7 @@ function DecisionText({
               value={query}
               onChange={(event) => update(event.target.value)}
               onKeyDown={onKeyDown}
-              placeholder="Find in text (accents and case ignored)"
+              placeholder={t("findPlaceholder")}
               aria-describedby={statusId}
               className="pl-8 pr-8"
               autoComplete="off"
@@ -532,7 +544,7 @@ function DecisionText({
                 type="button"
                 onClick={() => update("")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-                aria-label="Clear search"
+                aria-label={t("clearSearch")}
               >
                 <X className="size-4" />
               </button>
@@ -557,7 +569,7 @@ function DecisionText({
               className="size-9"
               onClick={() => step(-1)}
               disabled={matches.length === 0}
-              aria-label="Previous match"
+              aria-label={t("previousMatch")}
             >
               <ChevronUp className="size-4" />
             </Button>
@@ -567,7 +579,7 @@ function DecisionText({
               className="size-9"
               onClick={() => step(1)}
               disabled={matches.length === 0}
-              aria-label="Next match"
+              aria-label={t("nextMatch")}
             >
               <ChevronDown className="size-4" />
             </Button>
@@ -623,6 +635,7 @@ export function DecisionPage() {
 }
 
 function DecisionView() {
+  const t = useT(decisionMessages);
   const location = useLocation();
   // Read from the raw path and decode each segment exactly once: the router's
   // own splat decoding would turn a literal "%2F" in a record key into "/".
@@ -678,8 +691,8 @@ function DecisionView() {
         <BackButton />
         <EmptyState
           icon={SearchX}
-          title="Invalid link"
-          description="A decision link needs a source and a record key."
+          title={t("invalidLink")}
+          description={t("invalidLinkBody")}
           className="mt-4"
         />
       </>
@@ -688,7 +701,7 @@ function DecisionView() {
 
   if (decision.isLoading) {
     return (
-      <div aria-busy="true" aria-label="Loading decision">
+      <div aria-busy="true" aria-label={t("loadingDecision")}>
         <div className="mb-4 space-y-3">
           <Skeleton className="h-7 w-20" />
           <Skeleton className="h-5 w-40" />
@@ -716,7 +729,7 @@ function DecisionView() {
     if (isSessionError(decision.error)) {
       return (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          Your session has expired. Redirecting to the login page…
+          {t("sessionExpired")}
         </p>
       );
     }
@@ -726,26 +739,23 @@ function DecisionView() {
         {notFound ? (
           <EmptyState
             icon={SearchX}
-            title="Decision not found"
-            description="This decision is not in the case-law index (it may not have been imported yet)."
+            title={t("notFound")}
+            description={t("notFoundBody")}
             className="mt-4"
           />
         ) : (
           <Alert variant="destructive" className="mt-4">
-            <AlertTitle>Could not load the decision</AlertTitle>
+            <AlertTitle>{t("loadFailedTitle")}</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                {errorMessage(
-                  decision.error,
-                  "The decision could not be loaded.",
-                )}
+                {errorMessage(decision.error, t("loadFailed"))}
               </span>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => decision.refetch()}
               >
-                Retry
+                {t("retry")}
               </Button>
             </AlertDescription>
           </Alert>
@@ -766,13 +776,13 @@ function DecisionView() {
       />
       <Tabs value={view} onValueChange={setView}>
         <TabsList className="print:hidden">
-          <TabsTrigger value="text">{STRINGS.textTab}</TabsTrigger>
+          <TabsTrigger value="text">{t("textTab")}</TabsTrigger>
           <TabsTrigger value="cited-by">
-            {STRINGS.citedByTab}
+            {t("citedByTab")}
             {citedTotal !== undefined && ` (${formatNumber(citedTotal)})`}
             {signals > 0 && (
               <>
-                <span className="sr-only">{STRINGS.toCheck}</span>
+                <span className="sr-only">{t("withPassagesToCheck")}</span>
                 <AlertTriangle className="size-3.5 text-warning" aria-hidden />
               </>
             )}
@@ -794,12 +804,8 @@ function DecisionView() {
           ) : (
             <EmptyState
               icon={FileText}
-              title="No text available"
-              description={
-                data.url
-                  ? "The full text of this decision is not indexed. Open the original instead."
-                  : "The full text of this decision is not indexed."
-              }
+              title={t("noText")}
+              description={t(data.url ? "noTextOpenOriginal" : "noTextBody")}
               action={
                 data.url ? (
                   <Button asChild variant="outline">
@@ -808,7 +814,7 @@ function DecisionView() {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      <ExternalLink aria-hidden /> Original
+                      <ExternalLink aria-hidden /> {t("original")}
                     </a>
                   </Button>
                 ) : undefined

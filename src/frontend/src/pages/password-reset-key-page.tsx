@@ -9,6 +9,9 @@ import { FormErrors, FormField } from "@/components/auth/form-field";
 import { useAuthForm } from "@/components/auth/use-auth-form";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { rich } from "@/i18n/catalog";
+import { authMessages } from "@/i18n/messages/auth";
+import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 
 const FIELDS = ["password"] as const;
@@ -16,6 +19,7 @@ const FIELDS = ["password"] as const;
 /** Choose a new password from the link of a password-reset e-mail. */
 export function PasswordResetKeyPage() {
   const { key = "" } = useParams();
+  const t = useT(authMessages);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [mismatch, setMismatch] = useState(false);
@@ -32,14 +36,14 @@ export function PasswordResetKeyPage() {
   if (done) {
     return (
       <AuthLayout
-        title="Your password has changed"
-        description="Sign in with your new password."
+        title={t("passwordChangedTitle")}
+        description={t("passwordChangedDescription")}
       >
         <div className="flex size-12 items-center justify-center rounded-xl bg-success/10 text-success">
           <CircleCheck className="size-6" aria-hidden />
         </div>
         <Button asChild size="lg" className="mt-6 w-full">
-          <Link to={routes.login()}>Sign in</Link>
+          <Link to={routes.login()}>{t("signIn")}</Link>
         </Button>
       </AuthLayout>
     );
@@ -47,13 +51,13 @@ export function PasswordResetKeyPage() {
 
   if (link.isPending) {
     return (
-      <AuthLayout title="Choose a new password">
+      <AuthLayout title={t("chooseNewPassword")}>
         <div
           className="flex items-center gap-3 text-sm text-muted-foreground"
           role="status"
         >
           <Spinner className="size-4" />
-          Checking the link…
+          {t("checkingLink")}
         </div>
       </AuthLayout>
     );
@@ -62,14 +66,14 @@ export function PasswordResetKeyPage() {
   if (link.isError) {
     return (
       <AuthLayout
-        title="This link has expired"
-        description="The password reset link is invalid or has already been used. Ask for a new one."
+        title={t("linkExpired")}
+        description={t("resetLinkInvalid")}
       >
         <div className="flex size-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">
           <LinkIcon className="size-6" aria-hidden />
         </div>
         <Button asChild size="lg" className="mt-6 w-full">
-          <Link to={routes.passwordReset}>Send a new link</Link>
+          <Link to={routes.passwordReset}>{t("sendNewLink")}</Link>
         </Button>
       </AuthLayout>
     );
@@ -92,39 +96,40 @@ export function PasswordResetKeyPage() {
 
   return (
     <AuthLayout
-      title="Choose a new password"
+      title={t("chooseNewPassword")}
       description={
-        account ? (
-          <>
-            For the account{" "}
-            <span className="font-medium text-foreground">{account}</span>.
-          </>
-        ) : undefined
+        account
+          ? rich(t("forAccount"), {
+              account: (
+                <span className="font-medium text-foreground">{account}</span>
+              ),
+            })
+          : undefined
       }
     >
       <form className="space-y-5" onSubmit={onSubmit} noValidate>
         <FormErrors messages={form.formErrors} />
         <FormField
-          label="New password"
+          label={t("newPassword")}
           name="password"
           password
           autoComplete="new-password"
           required
           autoFocus
-          hint="At least 8 characters, not only digits, not a common password."
+          hint={t("passwordHint")}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           errors={form.fieldErrors("password")}
         />
         <FormField
-          label="New password (again)"
+          label={t("newPasswordAgain")}
           name="password2"
           password
           autoComplete="new-password"
           required
           value={confirmation}
           onChange={(event) => setConfirmation(event.target.value)}
-          errors={mismatch ? ["The two passwords differ."] : []}
+          errors={mismatch ? [t("passwordsDiffer")] : []}
         />
         <Button
           type="submit"
@@ -133,7 +138,7 @@ export function PasswordResetKeyPage() {
           disabled={form.pending || !password || !confirmation}
         >
           {form.pending ? <Spinner className="size-4" /> : null}
-          Change password
+          {t("changePassword")}
         </Button>
       </form>
     </AuthLayout>

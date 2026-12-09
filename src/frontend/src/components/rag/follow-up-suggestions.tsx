@@ -6,6 +6,8 @@ import {
   type CurrentRag,
   type RagDocumentAnswer,
 } from "@/api/rag";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 
 interface Phrases {
   conditions: string;
@@ -61,6 +63,7 @@ export function FollowUpSuggestions({
   answers: RagDocumentAnswer[];
   onPick: (question: string) => void;
 }) {
+  const t = useT(corpusMessages);
   const language = answersLanguage(answers);
   if (!current.query || language === null) return null;
 
@@ -69,7 +72,7 @@ export function FollowUpSuggestions({
   return (
     <div className="mt-3 space-y-1.5">
       <p className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        <CornerDownRight className="size-3" /> Follow up
+        <CornerDownRight className="size-3" /> {t("followUp")}
       </p>
       <div className="flex flex-wrap gap-1.5" lang={language}>
         {suggestions.map((question) => (
