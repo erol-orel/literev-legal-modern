@@ -85,13 +85,15 @@ per-decision detail) is item 3, beneath the answer, where support belongs.
 
 ## Terminology
 
-The interface is English throughout, labels included: the lawyers'
-*éléments clés* and *articles de loi* are the **Key elements** and
-**Statutes** tables, and the *considérations générales* map to the
-`AnswerVerdict` hero (general summary + key considerations). The *answer
-content* speaks the language of the decisions (French, German or Italian), as
-do the follow-up suggestions; a fr/de/it localization of the chrome is a
-separate piece of work.
+The interface speaks French by default, or German, Italian or English as the
+user chooses ([ADR 0004](adr/0004-interface-languages.md)): the lawyers'
+*éléments clés* and *articles de loi* are the « Éléments clés » and
+« Dispositions légales » tables (**Key elements** and **Statutes** in English),
+and the *considérations générales* map to the `AnswerVerdict` hero (general
+summary + key considerations). The *answer content* speaks the language of the
+decisions (French, German or Italian), as do the follow-up suggestions; the
+labels around it (Faits, Subsomption, Conclusion, the copied citation's labels)
+follow the interface.
 
 ## Status
 
@@ -181,8 +183,10 @@ the question.
   choice is kept in `localStorage`, read and written defensively); on small
   screens it is a modal drawer that closes on navigation and when the window
   grows wide enough for the rail. The top bar is sticky and translucent:
-  where the page sits ("Research › Memo"), the palette button, the theme
-  switch and the account menu. A "Skip to content" link leads to `<main>`.
+  where the page sits ("Research › Memo"), the palette button, the language
+  menu, the theme switch and the account menu. A "Skip to content" link leads
+  to `<main>`. (Labels are quoted here in English; the interface shows them in
+  the chosen language.)
 - **Account menu.** "Account" opens `/accounts/` (e-mail addresses, password,
   two-factor authentication with its QR code and recovery codes); "Sign out"
   ends the session through allauth's headless API
@@ -213,6 +217,18 @@ the question.
   and decision pages open with a status line, a serif title, the question as
   a quote, and one toolbar for their actions; the decision's find-in-text bar
   floats under the top bar, and its text is set at a reading width.
+- **Languages** (`src/i18n/`, [ADR 0004](adr/0004-interface-languages.md)).
+  Every string of the interface (pages, toasts, empty states, errors,
+  `aria-label`s, page titles, form validation) comes from a typed catalog in
+  `src/i18n/messages/`, in French, German, Italian and English; an entry
+  missing a language fails `tsc`. Components call `useT(catalog)`, helpers
+  `translator(catalog)`; dates, numbers, percentages and lists follow `fr-CH`,
+  `de-CH`, `it-CH` or `en-GB`. The language menu sits in the top bar, on the
+  landing page and on the sign-in pages (the command palette lists the
+  languages too); the choice is kept in `localStorage` and set on
+  `<html lang>`, and a first visit starts from the browser's language among the
+  four, else French. Memos, their labels and their Word export keep the memo's
+  language; messages written by the backend are shown as sent.
 - **Design tokens** (`src/index.css`, Tailwind 4 `@theme`). The gold brand
   primary stays `42 91% 61%`, with `text-primary-text` for gold text. Red
   text uses `text-destructive-text` (the red fill stays `destructive`), which

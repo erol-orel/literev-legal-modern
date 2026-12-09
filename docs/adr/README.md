@@ -11,3 +11,4 @@ gets its own ADR that supersedes the earlier one.
 | [0001](0001-consolidate-retrieval-and-inference.md)                            | Proposed | Collapse to a single hybrid store (Elasticsearch) and self-hosted inference; retire Chroma |
 | [0002](0002-case-law-elision-analyzer-and-aliases.md)                          | Proposed | Elision analyzer on case-law text fields; every case-law source behind a versioned alias  |
 | [0003](0003-account-pages-in-react.md)                                         | Accepted | Account pages in React on django-allauth's headless API; allauth serves no HTML           |
+| [0004](0004-interface-languages.md)                                            | Accepted | Interface in French (default), German, Italian and English from typed catalogs; no library |

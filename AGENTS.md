@@ -175,6 +175,9 @@ src/
                            (account page sections), common/, project/, rag/, research/, search/,
                            decision/ (decision viewer: text links, « Cited by », sections)
       hooks/               Theme, toast, and app-context hooks
+      i18n/                Interface languages (French default, German, Italian, English): locale
+                           store (localStorage, <html lang>), typed catalogs in messages/ (tsc checks
+                           all four languages), useT/translator, list and language-name formats
       lib/                 api-client, context, routes (every page path), query client,
                            markdown renderer, utils
       pages/               Route pages (login, signup, password-reset, password-reset-key,

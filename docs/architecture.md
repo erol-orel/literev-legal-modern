@@ -17,9 +17,11 @@ corpus review workflow (`/search/` new project, `/running/`, `/projects/`,
 `src/backend/literev/urls.py` serves the same ones through a minimal Django
 generic template, so a reload or a shared link opens the page. The pages share
 a React-owned navbar, shell, and client-side auth guard that mirrors Django
-login boundaries. Django renders only that shell, and the core
-reusable algorithms live in standalone libraries under repo-root `libs/` so
-they can be tested without importing Django.
+login boundaries. The interface is in French by default, or German, Italian or
+English, chosen in the browser (`src/frontend/src/i18n/`, see
+[ADR 0004](adr/0004-interface-languages.md)). Django renders only that shell,
+and the core reusable algorithms live in standalone libraries under repo-root
+`libs/` so they can be tested without importing Django.
 
 ## Source Roots
 
