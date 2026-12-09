@@ -105,7 +105,6 @@ class DocumentContentApiTests(APITestCase):
             "This is a sentence. <mark>Another sentence.</mark>",
         )
 
-
     def test_highlighting_marks_sentences_of_a_long_section_chunk(
         self,
     ) -> None:
