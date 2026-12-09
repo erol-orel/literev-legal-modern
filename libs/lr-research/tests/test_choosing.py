@@ -12,6 +12,7 @@ from lr_research.case_law import FORUM_MIN
 from lr_research.choosing import (
     choose_decisions,
     chooser_pool,
+    keep_authorities,
     keep_forum,
     parse_pick,
 )
@@ -335,3 +336,61 @@ def test_the_prompt_shows_what_the_searches_say() -> None:
     assert (
         "(cantonal GE, 2021-01-01; #7 in a search, forum court, issues I1)"
     ) in user
+
+
+def _authority(index: int, cited_by: int) -> Candidate:
+    candidate = _candidate(index)
+    candidate.cited_by, candidate.authority = cited_by, 0.5
+    return candidate
+
+
+def test_the_most_cited_authorities_are_read() -> None:
+    # Research 32: ATF 143 IV 339, cited by five decisions found, was in
+    # the pool and the model left it out.
+    picks = [_candidate(i) for i in range(1, 5)]
+    for pick in picks:
+        pick.strong_issues = ["I1"]
+    most, second, third = _authority(7, 5), _authority(8, 3), _authority(9, 4)
+    pool = [*picks, second, most, third]
+
+    kept = keep_authorities(picks, pool, "GE", max_decisions=4)
+
+    # The two most cited replace the model's last picks (their issue
+    # stays covered); the third most cited stays out.
+    assert kept == [picks[0], picks[1], most, third]
+    # Already read: nothing changes; a free slot takes it without a swap.
+    assert keep_authorities([most, third], pool, "GE", 4) == [most, third]
+    assert keep_authorities(picks[:3], pool, "GE", 4) == [
+        *picks[:2],
+        most,
+        third,
+    ]
+
+
+def test_an_authority_never_takes_an_issues_only_pick_or_the_forum() -> None:
+    first, second = _candidate(1), _candidate(2)
+    first.strong_issues, second.strong_issues = ["I1"], ["I2"]
+    local = _local(1, 0.5)
+    local.issues = ["I3"]
+    cited = _authority(7, 6)
+    cited.strong_issues = ["I1"]
+
+    # The first pick's issue is the authority's: it goes; the second is
+    # the only one for I2, and the forum's decision stays.
+    assert keep_authorities([first, second, local], [cited], "GE", 3) == [
+        second,
+        local,
+        cited,
+    ]
+    cited.strong_issues = ["I4"]
+    assert keep_authorities([first, second, local], [cited], "GE", 3) == [
+        first,
+        second,
+        local,
+    ]
+
+
+def test_authority_reads_can_be_turned_off(monkeypatch: Any) -> None:
+    monkeypatch.setattr(choosing, "AUTHORITY_READS", 0)
+    picks = [_candidate(1), _candidate(2)]
+    assert keep_authorities(picks, [_authority(7, 5)], "", 2) == picks

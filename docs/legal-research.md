@@ -514,7 +514,14 @@ grants, its interest rules) is what the lawyer pleads before it; no more than
 one whose issues (those the model is shown for it) the other decisions read
 still cover, the forum's included, so the model's only pick for an issue
 stays; when every pick is the only one for one of its issues, the last pick
-goes. An unusable reply is retried once; if the model still fails, or there
+goes. Then the `AUTHORITY_READS` (2) most cited authorities of the pool (an
+authority bonus: cited by at least `COCITED_MIN` decisions found; no practice
+decision) are read whatever the model picked (`choosing.keep_authorities`): in
+research 32 the model left out ATF 143 IV 339, cited by five decisions found.
+Each missing one fills a free slot, else takes the place of the last pick that
+is neither the forum's nor an authority and whose issues the other decisions
+still cover; with no such pick it stays out. An unusable reply is retried
+once; if the model still fails, or there
 are no more candidates than slots, the quota selection is kept unchanged.
 Setting `CHOOSING_POOL` to 0 turns the step off.
 
