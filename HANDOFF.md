@@ -1065,25 +1065,24 @@ those migrated from Chroma wherever the two cuttings differ.
     on a quarter of the best contribution (`BEST_SHARE`), the quotas' floors
     without the co-citation bonus, and the chooser shown each decision's best
     rank in a search, the forum and the issues; without co-citation it read 7.
-    No other lever moved beyond the noise. After review: the seats of the 3
-    most cited decisions are gone (under a tight budget they took the places of
-    the forum's and of recent leading decisions), `MAX_SEARCHES` is 60 again
-    (shared by language), an authority added by a lookup no longer stands in
-    for several issues, the co-citation bonus takes the language, practice and
-    former-law factors, lookups of an ATF or a federal docket search the
-    federal courts only and are never reranked, practice sub-searches ask for
-    the quarter kept, and every sub-search of a query has a stable
-    `preference`. The long-query match (`LONG_QUERY_TERMS` 5, on) is now the
-    strict 75 % match or 60 % with the article and act; its first form read 17
-    (within the noise) and lowered the local G1 MRR. To do: replay the new head
-    on the server, with and without `LONG_QUERY_TERMS` (commands in
-    `docs/rag-evaluation.md`, « Recall levers »), several runs each, and keep
-    the lever only if it reads more than without it; then what the model's
-    choice reads from the larger pool (`scripts/eval_research.py` on the gold
-    set), and the time: the case-law stage took about twice as long as on main
-    in the replay (about 60 s per plan against 26 s). An ATF and its docket are
-    still counted as two citations when neither is found and the ATF's index
-    entry has no `aliases`.
+    No other lever moved beyond the noise. After review: the seats of the 3 most
+    cited decisions are gone (under a tight budget they took the places of the
+    forum's and of recent leading decisions), `MAX_SEARCHES` is 60 again (shared
+    by language), an authority added by a lookup no longer stands in for several
+    issues, the co-citation bonus takes the language, practice and former-law
+    factors, lookups of an ATF or a federal docket search the federal courts
+    only and are never reranked, practice sub-searches ask for the quarter kept,
+    and every sub-search of a query has a stable `preference`. The long-query
+    match (`LONG_QUERY_TERMS` 5, on) is now the strict 75 % match or 60 % with
+    the article and act; its first form read 17 (within the noise) and lowered
+    the local G1 MRR. To do: replay the new head on the server, with and without
+    `LONG_QUERY_TERMS` (the commands are under « Recall levers » in
+    `docs/rag-evaluation.md`), several runs each, and keep the lever only if it
+    reads more than without it; then what the model's choice reads from the
+    larger pool (`scripts/eval_research.py` on the gold set), and the time: the
+    case-law stage took about twice as long as on main in the replay (about 60 s
+    per plan against 26 s). An ATF and its docket are still counted as two
+    citations when neither is found and the ATF's index entry has no `aliases`.
 
 ## Frontend contract (still applies)
 
