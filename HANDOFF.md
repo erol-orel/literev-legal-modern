@@ -770,7 +770,7 @@ add a daily cron line running `manage.py purge_research` (or
     the unresolved acts of those decisions and extend
     `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
     without their canton.
-49. **The memo layout needs the v2 engine and a lawyer's read.** The page and
+48. **The memo layout needs the v2 engine and a lawyer's read.** The page and
     the Word export render the v2 memo fields (calculation components,
     `next_steps` with `forfeiture`, `conclusions`, amount kinds, `facts` and
     `former_law_note` of a decision, `verification.removed`/`unverified`) and
