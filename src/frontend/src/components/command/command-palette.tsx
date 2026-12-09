@@ -37,7 +37,7 @@ import {
   LOCALES,
   setLocale,
 } from "@/i18n/locale";
-import { shellMessages } from "@/i18n/messages/shell";
+import { paletteMessages } from "@/i18n/messages/palette";
 import { useLocale, useT, type Translator } from "@/i18n/use-t";
 import { QUESTION_MAX_LENGTH } from "@/lib/question";
 import { formatRelativeTime } from "@/lib/relative-time";
@@ -59,7 +59,7 @@ const GROUP_LABELS = {
   actions: "paletteGroupActions",
 } as const satisfies Record<GroupKey, string>;
 
-type ShellTranslate = Translator<typeof shellMessages>;
+type PaletteTranslate = Translator<typeof paletteMessages>;
 
 /**
  * Commands that match what is typed come first, then "Ask" (the typed text as
@@ -96,7 +96,7 @@ function matches(command: Command, query: string): boolean {
 function researchCommand(
   entry: ResearchSummary,
   go: (to: string) => void,
-  t: ShellTranslate,
+  t: PaletteTranslate,
 ): Command {
   return {
     id: `research-${entry.id}`,
@@ -130,7 +130,7 @@ function Kbd({ children }: { children: ReactNode }) {
  */
 function PaletteBody({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
-  const t = useT(shellMessages);
+  const t = useT(paletteMessages);
   const locale = useLocale();
   const { theme, toggleTheme } = useTheme();
   const ids = useId();
@@ -445,7 +445,7 @@ export function CommandPalette({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const t = useT(shellMessages);
+  const t = useT(paletteMessages);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>

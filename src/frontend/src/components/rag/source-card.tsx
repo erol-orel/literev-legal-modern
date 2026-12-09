@@ -13,7 +13,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
-import { buildAnswerCitation } from "@/lib/citation";
+import { buildAnswerCitation, decisionLocale } from "@/lib/citation";
 import { cn, formatDate } from "@/lib/utils";
 
 /** One reasoning section (facts / subsumption / conclusion) of an answer. */
@@ -51,6 +51,8 @@ export function SourceCard({
   const [copied, setCopied] = useState(false);
   const { document } = answer;
   const section = parseSectionAnswers(answer.answer);
+  // The reasoning is written in the decision's language: its labels follow.
+  const lang = decisionLocale(document.language);
 
   const meta = [document.procedure_type, document.decision_type, document.result]
     .filter(Boolean)
@@ -128,10 +130,16 @@ export function SourceCard({
       {open && (
         <div className="space-y-3 border-t px-4 py-3">
           {section ? (
-            <div className="space-y-3">
-              <Section label={t("facts")} text={section.facts} />
-              <Section label={t("subsumption")} text={section.subsumption} />
-              <Section label={t("conclusion")} text={section.conclusion} />
+            <div className="space-y-3" lang={document.language || undefined}>
+              <Section label={t("facts", undefined, lang)} text={section.facts} />
+              <Section
+                label={t("subsumption", undefined, lang)}
+                text={section.subsumption}
+              />
+              <Section
+                label={t("conclusion", undefined, lang)}
+                text={section.conclusion}
+              />
             </div>
           ) : (
             <p className="whitespace-pre-line text-sm leading-relaxed text-foreground/90">

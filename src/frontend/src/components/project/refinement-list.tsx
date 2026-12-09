@@ -17,6 +17,13 @@ import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 
+/** The unfiltered refinement shows in each viewer's language, not its creator's. */
+function isUnfiltered(refinement: RefinementItem): boolean {
+  return (
+    Boolean(refinement.filters) && Object.keys(refinement.filters).length === 0
+  );
+}
+
 export function RefinementList({
   projectId,
   refinements,
@@ -29,6 +36,8 @@ export function RefinementList({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<RefinementItem | null>(null);
+  const nameOf = (refinement: RefinementItem) =>
+    isUnfiltered(refinement) ? t("allDocuments") : refinement.name;
 
   const remove = useMutation({
     mutationFn: (id: number) =>
@@ -78,7 +87,7 @@ export function RefinementList({
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-foreground">
-                    {refinement.name}
+                    {nameOf(refinement)}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
                     {t("byOwner", { owner: refinement.owner_name })}
@@ -93,7 +102,7 @@ export function RefinementList({
                     size="icon"
                     className="size-8 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                     onClick={() => setPending(refinement)}
-                    aria-label={t("deleteNamed", { name: refinement.name })}
+                    aria-label={t("deleteNamed", { name: nameOf(refinement) })}
                   >
                     <Trash2 className="size-4" />
                   </Button>
@@ -108,7 +117,9 @@ export function RefinementList({
         open={pending !== null}
         title={t("deleteRefinementTitle")}
         description={
-          pending ? t("refinementWillBeRemoved", { name: pending.name }) : ""
+          pending
+            ? t("refinementWillBeRemoved", { name: nameOf(pending) })
+            : ""
         }
         confirmLabel={t("delete")}
         destructive

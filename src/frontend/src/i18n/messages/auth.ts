@@ -78,34 +78,8 @@ export const authMessages = defineMessages({
   confirmEmailTitle: {
     fr: "Confirmez votre adresse e-mail",
     de: "Bestätigen Sie Ihre E-Mail-Adresse",
-    it: "Confermate il vostro indirizzo e-mail",
+    it: "Conferma dell’indirizzo e-mail",
     en: "Confirm your e-mail address",
-  },
-
-  // Errors of the account API
-  offline: {
-    fr: "Le serveur est injoignable. Vérifiez votre connexion, puis réessayez.",
-    de: "Der Server ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-    it: "Il server non è raggiungibile. Verificate la connessione, poi riprovate.",
-    en: "Could not reach the server. Check your connection, then try again.",
-  },
-  genericError: {
-    fr: "Une erreur s’est produite. Réessayez.",
-    de: "Es ist ein Fehler aufgetreten. Versuchen Sie es erneut.",
-    it: "Si è verificato un errore. Riprovate.",
-    en: "Something went wrong. Try again.",
-  },
-  tooManyAttempts: {
-    fr: "Trop de tentatives. Patientez quelques minutes, puis réessayez.",
-    de: "Zu viele Versuche. Warten Sie einige Minuten und versuchen Sie es dann erneut.",
-    it: "Troppi tentativi. Attendete qualche minuto, poi riprovate.",
-    en: "Too many attempts. Wait a few minutes, then try again.",
-  },
-  pageExpired: {
-    fr: "Cette page a expiré. Rechargez-la, puis réessayez.",
-    de: "Diese Seite ist abgelaufen. Laden Sie sie neu und versuchen Sie es dann erneut.",
-    it: "Questa pagina è scaduta. Ricaricatela, poi riprovate.",
-    en: "This page has expired. Reload it, then try again.",
   },
 
   // Sign-in
@@ -137,7 +111,7 @@ export const authMessages = defineMessages({
   verifyEmailDescription: {
     fr: "L’adresse e-mail de ce compte n’est pas encore confirmée. Nous lui avons envoyé un lien de confirmation : ouvrez-le, puis connectez-vous.",
     de: "Die E-Mail-Adresse dieses Kontos ist noch nicht bestätigt. Wir haben ihr einen Bestätigungslink gesandt: Öffnen Sie ihn und melden Sie sich dann an.",
-    it: "L’indirizzo e-mail di questo account non è ancora confermato. Vi abbiamo inviato un link di conferma: apritelo, poi accedete.",
+    it: "L’indirizzo e-mail di questo account non è ancora confermato. Le abbiamo inviato un link di conferma: lo apra, poi acceda.",
     en: "This account's e-mail address is not confirmed yet. We have sent it a confirmation link: open it, then sign in.",
   },
   twoFactorTitle: {
@@ -149,7 +123,7 @@ export const authMessages = defineMessages({
   twoFactorDescription: {
     fr: "Saisissez le code à 6 chiffres de votre application d’authentification, ou l’un de vos codes de récupération.",
     de: "Geben Sie den 6-stelligen Code Ihrer Authenticator-App oder einen Ihrer Wiederherstellungscodes ein.",
-    it: "Inserite il codice a 6 cifre della vostra app di autenticazione, o uno dei vostri codici di recupero.",
+    it: "Inserisca il codice a 6 cifre della sua app di autenticazione, o uno dei suoi codici di recupero.",
     en: "Enter the 6-digit code from your authenticator app, or one of your recovery codes.",
   },
   authenticationCode: {
@@ -181,20 +155,20 @@ export const authMessages = defineMessages({
   signupClosedDescription: {
     fr: "Un nouveau compte nécessite un code d’inscription fourni par votre administrateur, et aucun n’est disponible pour le moment. Demandez un accès à votre administrateur.",
     de: "Für ein neues Konto braucht es einen Registrierungscode Ihres Administrators, und derzeit ist keiner verfügbar. Bitten Sie Ihren Administrator um Zugang.",
-    it: "Un nuovo account richiede un codice di registrazione fornito dal vostro amministratore, e al momento non ne è disponibile nessuno. Chiedete l’accesso al vostro amministratore.",
+    it: "Un nuovo account richiede un codice di registrazione fornito dal suo amministratore, e al momento non ne è disponibile nessuno. Chieda l’accesso al suo amministratore.",
     en: "New accounts need a sign-up code from your administrator, and none is available at the moment. Ask your administrator for access.",
   },
   accountCreatedConfirm: {
     fr: "Votre compte est créé. Nous avons envoyé un lien de confirmation à {email} : ouvrez-le, puis connectez-vous.",
     de: "Ihr Konto ist erstellt. Wir haben einen Bestätigungslink an {email} gesandt: Öffnen Sie ihn und melden Sie sich dann an.",
-    it: "Il vostro account è stato creato. Abbiamo inviato un link di conferma a {email}: apritelo, poi accedete.",
+    it: "Il suo account è stato creato. Abbiamo inviato un link di conferma a {email}: lo apra, poi acceda.",
     en: "Your account is created. We have sent a confirmation link to {email}: open it, then sign in.",
   },
   signupTitle: { fr: "Créer un compte", de: "Konto erstellen", it: "Crea un account", en: "Create an account" },
   alreadyHaveAccount: {
     fr: "Vous avez déjà un compte ?",
     de: "Sie haben bereits ein Konto?",
-    it: "Avete già un account?",
+    it: "Ha già un account?",
     en: "Already have an account?",
   },
   passwordAgain: {
@@ -207,7 +181,7 @@ export const authMessages = defineMessages({
   signupCodeHint: {
     fr: "Le code que votre administrateur vous a remis.",
     de: "Der Code, den Ihnen Ihr Administrator gegeben hat.",
-    it: "Il codice che vi ha fornito il vostro amministratore.",
+    it: "Il codice che Le ha fornito il suo amministratore.",
     en: "The code your administrator gave you.",
   },
   createAccount: { fr: "Créer le compte", de: "Konto erstellen", it: "Crea l’account", en: "Create account" },
@@ -216,25 +190,25 @@ export const authMessages = defineMessages({
   checkEmailTitle: {
     fr: "Consultez vos e-mails",
     de: "Prüfen Sie Ihre E-Mails",
-    it: "Controllate la vostra e-mail",
+    it: "Controllo della casella di posta",
     en: "Check your e-mail",
   },
   resetSent: {
     fr: "Si {email} correspond à un compte, nous lui avons envoyé un lien pour choisir un nouveau mot de passe. S’il n’arrive pas d’ici quelques minutes, vérifiez vos courriers indésirables.",
     de: "Gehört {email} zu einem Konto, haben wir dorthin einen Link zum Festlegen eines neuen Passworts gesandt. Trifft er nicht innert einiger Minuten ein, prüfen Sie Ihren Spam-Ordner.",
-    it: "Se {email} corrisponde a un account, vi abbiamo inviato un link per scegliere una nuova password. Se non arriva entro qualche minuto, controllate la cartella della posta indesiderata.",
+    it: "Se {email} corrisponde a un account, Le abbiamo inviato un link per scegliere una nuova password. Se non arriva entro qualche minuto, controlli la cartella della posta indesiderata.",
     en: "If {email} belongs to an account, we have sent it a link to choose a new password. If it does not arrive within a few minutes, check your spam folder.",
   },
   resetTitle: {
     fr: "Réinitialiser votre mot de passe",
     de: "Passwort zurücksetzen",
-    it: "Reimpostate la password",
+    it: "Reimpostazione della password",
     en: "Reset your password",
   },
   resetDescription: {
     fr: "Saisissez l’adresse e-mail de votre compte : nous vous enverrons un lien pour choisir un nouveau mot de passe.",
     de: "Geben Sie die E-Mail-Adresse Ihres Kontos ein: Wir senden Ihnen einen Link zum Festlegen eines neuen Passworts.",
-    it: "Inserite l’indirizzo e-mail del vostro account: vi invieremo un link per scegliere una nuova password.",
+    it: "Inserisca l’indirizzo e-mail del suo account: Le invieremo un link per scegliere una nuova password.",
     en: "Enter the e-mail address of your account and we will send you a link to choose a new password.",
   },
   sendResetLink: {
@@ -246,25 +220,25 @@ export const authMessages = defineMessages({
   passwordChangedTitle: {
     fr: "Votre mot de passe a été modifié",
     de: "Ihr Passwort wurde geändert",
-    it: "La vostra password è stata modificata",
+    it: "Password modificata",
     en: "Your password has changed",
   },
   passwordChangedDescription: {
     fr: "Connectez-vous avec votre nouveau mot de passe.",
     de: "Melden Sie sich mit Ihrem neuen Passwort an.",
-    it: "Accedete con la nuova password.",
+    it: "Acceda con la nuova password.",
     en: "Sign in with your new password.",
   },
   chooseNewPassword: {
     fr: "Choisir un nouveau mot de passe",
     de: "Neues Passwort festlegen",
-    it: "Scegliete una nuova password",
+    it: "Nuova password",
     en: "Choose a new password",
   },
   resetLinkInvalid: {
     fr: "Le lien de réinitialisation est invalide ou a déjà été utilisé. Demandez-en un nouveau.",
     de: "Der Link zum Zurücksetzen ist ungültig oder wurde bereits verwendet. Fordern Sie einen neuen an.",
-    it: "Il link di reimpostazione non è valido o è già stato usato. Chiedetene uno nuovo.",
+    it: "Il link di reimpostazione non è valido o è già stato usato. Ne chieda uno nuovo.",
     en: "The password reset link is invalid or has already been used. Ask for a new one.",
   },
   sendNewLink: {
@@ -297,7 +271,7 @@ export const authMessages = defineMessages({
   goToAccount: {
     fr: "Aller à votre compte",
     de: "Zu Ihrem Konto",
-    it: "Vai al vostro account",
+    it: "Vai all’account",
     en: "Go to your account",
   },
   emailConfirmedTitle: {
@@ -315,19 +289,19 @@ export const authMessages = defineMessages({
   confirmLinkInvalidSignedIn: {
     fr: "Le lien de confirmation est invalide, a expiré ou a déjà été utilisé. Envoyez-en un nouveau depuis la page de votre compte.",
     de: "Der Bestätigungslink ist ungültig, abgelaufen oder wurde bereits verwendet. Senden Sie auf Ihrer Kontoseite einen neuen.",
-    it: "Il link di conferma non è valido, è scaduto o è già stato usato. Inviatene uno nuovo dalla pagina del vostro account.",
+    it: "Il link di conferma non è valido, è scaduto o è già stato usato. Ne invii uno nuovo dalla pagina del suo account.",
     en: "The confirmation link is invalid, has expired or has already been used. Send a new one from your account page.",
   },
   confirmLinkInvalidSignedOut: {
     fr: "Le lien de confirmation est invalide, a expiré ou a déjà été utilisé. Connectez-vous, puis envoyez-en un nouveau depuis la page de votre compte.",
     de: "Der Bestätigungslink ist ungültig, abgelaufen oder wurde bereits verwendet. Melden Sie sich an und senden Sie dann auf Ihrer Kontoseite einen neuen.",
-    it: "Il link di conferma non è valido, è scaduto o è già stato usato. Accedete, poi inviatene uno nuovo dalla pagina del vostro account.",
+    it: "Il link di conferma non è valido, è scaduto o è già stato usato. Acceda, poi ne invii uno nuovo dalla pagina del suo account.",
     en: "The confirmation link is invalid, has expired or has already been used. Sign in, then send a new one from your account page.",
   },
   confirmThatEmail: {
     fr: "Confirmez que {email} est votre adresse e-mail.",
     de: "Bestätigen Sie, dass {email} Ihre E-Mail-Adresse ist.",
-    it: "Confermate che {email} è il vostro indirizzo e-mail.",
+    it: "Confermi che {email} è il suo indirizzo e-mail.",
     en: "Confirm that {email} is your e-mail address.",
   },
 });

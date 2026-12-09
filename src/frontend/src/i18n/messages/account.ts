@@ -21,7 +21,7 @@ export const accountMessages = defineMessages({
   accountDescription: {
     fr: "Vos adresses e-mail, votre mot de passe et l’authentification à deux facteurs.",
     de: "Ihre E-Mail-Adressen, Ihr Passwort und die Zwei-Faktor-Authentifizierung.",
-    it: "I vostri indirizzi e-mail, la password e l’autenticazione a due fattori.",
+    it: "I suoi indirizzi e-mail, la password e l’autenticazione a due fattori.",
     en: "Your e-mail addresses, password and two-factor authentication.",
   },
 
@@ -35,19 +35,19 @@ export const accountMessages = defineMessages({
   emailsDescription: {
     fr: "Les e-mails de connexion et de réinitialisation du mot de passe sont envoyés à votre adresse principale. Une adresse doit être confirmée avant de pouvoir devenir principale.",
     de: "E-Mails zur Anmeldung und zum Zurücksetzen des Passworts gehen an Ihre Hauptadresse. Eine Adresse muss bestätigt sein, bevor sie Hauptadresse werden kann.",
-    it: "Le e-mail di accesso e di reimpostazione della password vanno al vostro indirizzo principale. Un indirizzo deve essere confermato prima di poter diventare principale.",
+    it: "Le e-mail di accesso e di reimpostazione della password vanno al suo indirizzo principale. Un indirizzo deve essere confermato prima di poter diventare principale.",
     en: "Sign-in and password-reset e-mails go to your primary address. An address must be confirmed before it can be primary.",
   },
   emailsFailed: {
     fr: "Vos adresses e-mail n’ont pas pu être chargées.",
     de: "Ihre E-Mail-Adressen konnten nicht geladen werden.",
-    it: "Non è stato possibile caricare i vostri indirizzi e-mail.",
+    it: "Non è stato possibile caricare i suoi indirizzi e-mail.",
     en: "Your e-mail addresses could not be loaded.",
   },
   noAddress: {
     fr: "Aucune adresse sur ce compte pour l’instant. Ajoutez-en une ci-dessous, puis ouvrez le lien envoyé pour la confirmer.",
     de: "Für dieses Konto ist noch keine Adresse hinterlegt. Fügen Sie unten eine hinzu und öffnen Sie dann den zugesandten Link, um sie zu bestätigen.",
-    it: "Ancora nessun indirizzo per questo account. Aggiungetene uno qui sotto, poi aprite il link inviato per confermarlo.",
+    it: "Ancora nessun indirizzo per questo account. Ne aggiunga uno qui sotto, poi apra il link inviato per confermarlo.",
     en: "No address on this account yet. Add one below, then open the link we send to confirm it.",
   },
   primary: {
@@ -115,13 +115,13 @@ export const accountMessages = defineMessages({
   linkSentRecently: {
     fr: "Un lien a été envoyé à cette adresse il y a un instant. Attendez quelques minutes avant d’en demander un autre.",
     de: "Vor einem Moment wurde ein Link an diese Adresse gesendet. Warten Sie einige Minuten, bevor Sie einen weiteren anfordern.",
-    it: "Un link è stato inviato a questo indirizzo poco fa. Attendete qualche minuto prima di chiederne un altro.",
+    it: "Un link è stato inviato a questo indirizzo poco fa. Attenda qualche minuto prima di chiederne un altro.",
     en: "A link went to this address a moment ago. Wait a few minutes before asking for another.",
   },
   somethingWrong: {
     fr: "Une erreur est survenue. Réessayez.",
     de: "Etwas ist schiefgelaufen. Versuchen Sie es erneut.",
-    it: "Si è verificato un errore. Riprovate.",
+    it: "Si è verificato un errore. Riprovi.",
     en: "Something went wrong. Try again.",
   },
   linkSent: {
@@ -133,7 +133,7 @@ export const accountMessages = defineMessages({
   openLinkSent: {
     fr: "Ouvrez le lien envoyé à {email} pour la confirmer.",
     de: "Öffnen Sie den an {email} gesendeten Link, um sie zu bestätigen.",
-    it: "Aprite il link inviato a {email} per confermarlo.",
+    it: "Apra il link inviato a {email} per confermarlo.",
     en: "Open the link sent to {email} to confirm it.",
   },
   primaryChanged: {
@@ -159,7 +159,7 @@ export const accountMessages = defineMessages({
   passwordDescription: {
     fr: "Au moins 8 caractères, pas uniquement des chiffres, pas un mot de passe courant. Le modifier vous déconnecte de vos autres navigateurs et appareils.",
     de: "Mindestens 8 Zeichen, nicht nur Ziffern, kein gängiges Passwort. Eine Änderung meldet Sie in Ihren anderen Browsern und auf Ihren anderen Geräten ab.",
-    it: "Almeno 8 caratteri, non solo cifre, non una password comune. Modificarla vi disconnette dagli altri browser e dispositivi.",
+    it: "Almeno 8 caratteri, non solo cifre, non una password comune. Modificarla La disconnette dagli altri browser e dispositivi.",
     en: "At least 8 characters, not only digits, not a common password. Changing it signs you out of your other browsers and devices.",
   },
   currentPassword: {
@@ -189,7 +189,7 @@ export const accountMessages = defineMessages({
   useNextTime: {
     fr: "Utilisez-le lors de votre prochaine connexion.",
     de: "Verwenden Sie es bei der nächsten Anmeldung.",
-    it: "Usatela al prossimo accesso.",
+    it: "La usi al prossimo accesso.",
     en: "Use it the next time you sign in.",
   },
 
@@ -197,13 +197,13 @@ export const accountMessages = defineMessages({
   confirmItsYou: {
     fr: "Confirmez votre identité",
     de: "Bestätigen Sie Ihre Identität",
-    it: "Confermate la vostra identità",
+    it: "Conferma dell’identità",
     en: "Confirm it’s you",
   },
   reauthDescription: {
     fr: "Saisissez votre mot de passe pour effectuer cette modification. Il ne vous sera plus demandé pendant les prochaines minutes.",
     de: "Geben Sie Ihr Passwort ein, um diese Änderung vorzunehmen. In den nächsten Minuten werden Sie nicht erneut danach gefragt.",
-    it: "Digitate la password per effettuare questa modifica. Non vi sarà richiesta di nuovo nei prossimi minuti.",
+    it: "Digiti la password per effettuare questa modifica. Non Le sarà richiesta di nuovo nei prossimi minuti.",
     en: "Type your password to make this change. You will not be asked again for the next few minutes.",
   },
 
@@ -217,7 +217,7 @@ export const accountMessages = defineMessages({
   twoFactorDescription: {
     fr: "À chaque connexion, un code à 6 chiffres provenant d’une application d’authentification sur votre téléphone (1Password, Google ou Microsoft Authenticator, …) est demandé après votre mot de passe. Une personne qui apprendrait votre mot de passe ne pourrait toujours pas se connecter.",
     de: "Bei jeder Anmeldung wird nach dem Passwort ein 6-stelliger Code aus einer Authenticator-App auf Ihrem Telefon (1Password, Google oder Microsoft Authenticator, …) verlangt. Wer Ihr Passwort kennt, kann sich trotzdem nicht anmelden.",
-    it: "A ogni accesso, dopo la password viene chiesto un codice di 6 cifre generato da un’app di autenticazione sul vostro telefono (1Password, Google o Microsoft Authenticator, …). Chi scopre la vostra password non può comunque accedere.",
+    it: "A ogni accesso, dopo la password viene chiesto un codice di 6 cifre generato da un’app di autenticazione sul suo telefono (1Password, Google o Microsoft Authenticator, …). Chi scopre la sua password non può comunque accedere.",
     en: "At each sign-in, a 6-digit code from an authenticator app on your phone (1Password, Google or Microsoft Authenticator, …) is asked after your password. Someone who learns your password still cannot sign in.",
   },
   on: { fr: "Activée", de: "Ein", it: "Attiva", en: "On" },
@@ -255,13 +255,13 @@ export const accountMessages = defineMessages({
   saveCodesTitle: {
     fr: "Enregistrez vos codes de récupération",
     de: "Speichern Sie Ihre Wiederherstellungscodes",
-    it: "Salvate i vostri codici di recupero",
+    it: "Codici di recupero da conservare",
     en: "Save your recovery codes",
   },
   saveCodesBody: {
     fr: "Si vous perdez votre téléphone, chaque code vous permet de vous connecter une fois. Conservez-les en lieu sûr, ailleurs que sur votre téléphone : ils ne seront plus affichés en entier, sauf si vous le demandez.",
     de: "Wenn Sie Ihr Telefon verlieren, erlaubt jeder Code eine einmalige Anmeldung. Bewahren Sie die Codes an einem sicheren Ort getrennt von Ihrem Telefon auf: Sie werden nur auf Anfrage wieder vollständig angezeigt.",
-    it: "Se perdete il telefono, ogni codice vi permette di accedere una volta. Conservateli in un luogo sicuro, lontano dal telefono: non saranno più mostrati per intero, a meno che non lo chiediate.",
+    it: "Se perde il telefono, ogni codice Le permette di accedere una volta. Li conservi in un luogo sicuro, lontano dal telefono: non saranno più mostrati per intero, a meno che non lo chieda.",
     en: "If you lose your phone, each code lets you sign in once. Keep them somewhere safe, apart from your phone: they are not shown in full again unless you ask.",
   },
   hideCodes: {
@@ -330,7 +330,7 @@ export const accountMessages = defineMessages({
   turnOffBody: {
     fr: "La connexion ne demandera plus que votre mot de passe, et vos codes de récupération ne fonctionneront plus.",
     de: "Für die Anmeldung genügt dann Ihr Passwort, und Ihre Wiederherstellungscodes werden ungültig.",
-    it: "Per accedere basterà la password e i vostri codici di recupero non funzioneranno più.",
+    it: "Per accedere basterà la password e i suoi codici di recupero non funzioneranno più.",
     en: "Signing in will need your password only, and your recovery codes stop working.",
   },
   regenerateTitle: {
@@ -342,7 +342,7 @@ export const accountMessages = defineMessages({
   regenerateBody: {
     fr: "Vos codes de récupération actuels ne fonctionneront plus. Enregistrez les nouveaux.",
     de: "Ihre aktuellen Wiederherstellungscodes werden ungültig. Speichern Sie die neuen.",
-    it: "I codici di recupero attuali non funzioneranno più. Salvate quelli nuovi.",
+    it: "I codici di recupero attuali non funzioneranno più. Salvi quelli nuovi.",
     en: "Your current recovery codes stop working. Save the new ones.",
   },
   createNewCodes: {
@@ -354,7 +354,7 @@ export const accountMessages = defineMessages({
   scanStep: {
     fr: "Scannez ce code avec l’application",
     de: "Scannen Sie diesen Code mit der App",
-    it: "Scansionate questo codice con l’app",
+    it: "Scansioni questo codice con l’app",
     en: "Scan this code with the app",
   },
   qrLabel: {
@@ -366,7 +366,7 @@ export const accountMessages = defineMessages({
   cannotScan: {
     fr: "Impossible de le scanner ? Saisissez cette clé dans l’application :",
     de: "Scannen nicht möglich? Geben Sie diesen Schlüssel in der App ein:",
-    it: "Non riuscite a scansionarlo? Digitate questa chiave nell’app:",
+    it: "Non riesce a scansionarlo? Digiti questa chiave nell’app:",
     en: "Cannot scan it? Type this key in the app:",
   },
   keyCopied: {
@@ -384,7 +384,7 @@ export const accountMessages = defineMessages({
   typeCodeStep: {
     fr: "Saisissez le code affiché",
     de: "Geben Sie den angezeigten Code ein",
-    it: "Digitate il codice visualizzato",
+    it: "Digiti il codice visualizzato",
     en: "Type the code it shows",
   },
   sixDigitCode: {

@@ -317,7 +317,7 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
             aside={
               <span lang={locale}>
                 {t("decisionsRead", {
-                  read,
+                  count: read,
                   total: preview.decisions.length,
                 })}
                 {" · "}

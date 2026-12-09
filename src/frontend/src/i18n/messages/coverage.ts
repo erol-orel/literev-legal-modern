@@ -11,7 +11,7 @@ export const coverageMessages = defineMessages({
   description: {
     fr: "Les tribunaux et autorités consultés par la recherche, avec le nombre de décisions indexées et les dates de la plus ancienne et de la plus récente, ainsi que les lois fédérales. Une décision postérieure à la date la plus récente de sa source ne peut pas encore figurer dans les résultats.",
     de: "Die von der Suche erfassten Gerichte und Behörden mit der Zahl der indexierten Entscheide und den Daten des ältesten und des neuesten, sowie die Bundeserlasse. Ein Entscheid, der neuer ist als das neueste Datum seiner Quelle, kann noch nicht in den Ergebnissen sein.",
-    it: "I tribunali e le autorità consultati dalla ricerca, con il numero di decisioni indicizzate e le date della più vecchia e della più recente, nonché le leggi federali. Una decisione più recente dell’ultima data della sua fonte non può ancora figurare nei risultati.",
+    it: "I tribunali e le autorità consultati dalla ricerca, con il numero di decisioni indicizzate e le date della meno recente e della più recente, nonché le leggi federali. Una decisione più recente dell’ultima data della sua fonte non può ancora figurare nei risultati.",
     en: "The courts and authorities the search reads, with the number of decisions indexed and the dates of the oldest and the newest, and the federal statutes. A decision newer than its source's newest date cannot be in the results yet.",
   },
   decisions: {
@@ -47,7 +47,7 @@ export const coverageMessages = defineMessages({
   oldestColumn: {
     fr: "Plus ancienne",
     de: "Ältester",
-    it: "Più vecchia",
+    it: "Meno recente",
     en: "Oldest",
   },
   newestColumn: {

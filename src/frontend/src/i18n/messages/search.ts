@@ -150,9 +150,9 @@ export const searchMessages = defineMessages({
     en: "Private sports tribunals, not state courts.",
   },
   selectCanton: {
-    fr: "Sélectionner tous les tribunaux du canton {name}",
+    fr: "Sélectionner tous les tribunaux : {name}",
     de: "Alle Gerichte des Kantons {name} auswählen",
-    it: "Seleziona tutti i tribunali del cantone {name}",
+    it: "Seleziona tutti i tribunali: {name}",
     en: "Select all courts of {name}",
   },
   cantonSummary: {
@@ -191,19 +191,19 @@ export const searchMessages = defineMessages({
   pageDescription: {
     fr: "Interrogez les décisions des tribunaux suisses, puis regroupez et interrogez les résultats.",
     de: "Durchsuchen Sie Entscheide Schweizer Gerichte und gruppieren und befragen Sie dann die Ergebnisse.",
-    it: "Interrogate le decisioni dei tribunali svizzeri, poi raggruppate e interrogate i risultati.",
+    it: "Interroghi le decisioni dei tribunali svizzeri, poi raggruppi e interroghi i risultati.",
     en: "Query Swiss court decisions, then cluster and interrogate the results.",
   },
   defineSearch: {
     fr: "Définir la recherche",
     de: "Suche festlegen",
-    it: "Definite la ricerca",
+    it: "Definizione della ricerca",
     en: "Define your search",
   },
   defineSearchHint: {
     fr: "Nommez le projet, choisissez les tribunaux à interroger et décrivez ce que vous cherchez.",
     de: "Benennen Sie das Projekt, wählen Sie die zu durchsuchenden Gerichte und beschreiben Sie, was Sie suchen.",
-    it: "Date un nome al progetto, scegliete i tribunali da consultare e descrivete ciò che cercate.",
+    it: "Dia un nome al progetto, scelga i tribunali da consultare e descriva ciò che cerca.",
     en: "Name the project, choose the courts to search, and describe what you are looking for.",
   },
   projectName: { fr: "Nom du projet", de: "Projektname", it: "Nome del progetto", en: "Project name" },
@@ -235,13 +235,13 @@ export const searchMessages = defineMessages({
   chooseSourcesFirst: {
     fr: "Choisissez d’abord les sources : la requête booléenne est rédigée dans les langues de leurs décisions.",
     de: "Wählen Sie zuerst die Quellen: Die boolesche Abfrage wird in den Sprachen ihrer Entscheide verfasst.",
-    it: "Scegliete prima le fonti: la query booleana è redatta nelle lingue delle loro decisioni.",
+    it: "Scelga prima le fonti: la query booleana è redatta nelle lingue delle loro decisioni.",
     en: "Choose the sources first: the Boolean query is written in the languages of their decisions.",
   },
   draftHint: {
     fr: "Décrivez votre question en langage courant et laissez l’assistant rédiger la requête booléenne, ou écrivez-la directement ci-dessous.",
     de: "Beschreiben Sie Ihre Frage in Alltagssprache und lassen Sie den Assistenten die boolesche Abfrage entwerfen – oder schreiben Sie sie direkt unten.",
-    it: "Descrivete la vostra domanda in linguaggio corrente e lasciate che l’assistente rediga la query booleana, o scrivetela direttamente qui sotto.",
+    it: "Descriva la sua domanda in linguaggio corrente e lasci che l’assistente rediga la query booleana, o la scriva direttamente qui sotto.",
     en: "Describe your question in plain language and let the assistant draft the Boolean query — or write one directly below.",
   },
   languagesCovered: {
@@ -253,7 +253,7 @@ export const searchMessages = defineMessages({
   languagesMissing: {
     fr: "Les sources sélectionnées rendent aussi des décisions en {languages}. Générez à nouveau la requête pour ajouter des termes en {languages}.",
     de: "Die ausgewählten Quellen entscheiden auch auf {languages}. Erstellen Sie die Abfrage erneut, um Begriffe auf {languages} hinzuzufügen.",
-    it: "Le fonti selezionate decidono anche in {languages}. Generate di nuovo la query per aggiungere termini in {languages}.",
+    it: "Le fonti selezionate decidono anche in {languages}. Generi di nuovo la query per aggiungere termini in {languages}.",
     en: "The selected sources also decide in {languages}. Generate the query again to add {languages} terms.",
   },
   booleanQuery: { fr: "Requête booléenne", de: "Boolesche Abfrage", it: "Query booleana", en: "Boolean query" },
@@ -294,7 +294,7 @@ export const searchMessages = defineMessages({
   previewHint: {
     fr: "Lancez {evaluate} pour estimer le nombre de décisions correspondantes avant de créer un projet.",
     de: "Starten Sie {evaluate}, um vor dem Erstellen eines Projekts die Zahl der passenden Entscheide zu schätzen.",
-    it: "Avviate {evaluate} per stimare quante decisioni corrispondono prima di creare un progetto.",
+    it: "Avvii {evaluate} per stimare quante decisioni corrispondono prima di creare un progetto.",
     en: "Run {evaluate} to estimate how many decisions match before creating a project.",
   },
   estimatedMatches: {
@@ -306,7 +306,7 @@ export const searchMessages = defineMessages({
   noDocuments: {
     fr: "Aucun document – affinez votre requête",
     de: "Keine Dokumente – verfeinern Sie Ihre Abfrage",
-    it: "Nessun documento – affinate la query",
+    it: "Nessun documento – affini la query",
     en: "No documents — refine your query",
   },
   belowClusteringMinimum: {
@@ -339,7 +339,7 @@ export const searchMessages = defineMessages({
   largeSelectionBody: {
     fr: "{count} décisions correspondent. Les collecter et les regrouper prend du temps et donne des groupes très larges ; resserrez d’abord la requête, les tribunaux ou les dates.",
     de: "{count} Entscheide passen. Sie zu sammeln und zu gruppieren dauert lange und ergibt sehr breite Gruppen; grenzen Sie zuerst die Abfrage, die Gerichte oder die Daten ein.",
-    it: "{count} decisioni corrispondono. Raccoglierle e raggrupparle richiede tempo e dà gruppi molto ampi; restringete prima la query, i tribunali o le date.",
+    it: "{count} decisioni corrispondono. Raccoglierle e raggrupparle richiede tempo e dà gruppi molto ampi; restringa prima la query, i tribunali o le date.",
     en: "{count} decisions match. Collecting and clustering that many takes long and gives broad clusters; narrow the query, the courts or the dates first.",
   },
   confirmTitle: {
@@ -351,7 +351,7 @@ export const searchMessages = defineMessages({
   confirmNone: {
     fr: "Aucun document ne correspond à cette requête. Modifiez-la avant de continuer.",
     de: "Kein Dokument passt zu dieser Abfrage. Passen Sie sie an, bevor Sie fortfahren.",
-    it: "Nessun documento corrisponde a questa query. Modificatela prima di continuare.",
+    it: "Nessun documento corrisponde a questa query. La modifichi prima di continuare.",
     en: "No documents match this query. Adjust it before continuing.",
   },
   confirmBody: {

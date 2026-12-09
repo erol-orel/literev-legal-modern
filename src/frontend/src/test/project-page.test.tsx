@@ -253,3 +253,65 @@ describe("ProjectPage header", () => {
     );
   });
 });
+
+describe("ProjectPage refinements", () => {
+  it("stores the unfiltered refinement under its fixed name", async () => {
+    const fetchMock = mockFetch((url, init) =>
+      init?.method === "POST" && url.endsWith("/refinements/")
+        ? { body: { url: "/project/7/selection/3/" } }
+        : { body: overview([cluster({})]) },
+    );
+    const user = userEvent.setup();
+
+    renderProject();
+    await user.click(
+      await screen.findByRole("button", { name: /Voir tous les documents/ }),
+    );
+
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      "/project/7/selection/3/",
+    );
+    const postIndex = fetchCalls(fetchMock).findIndex((call) =>
+      call.startsWith("POST"),
+    );
+    expect(fetchBody(fetchMock, postIndex)).toEqual({
+      refinement_name: "All documents",
+      filters: {},
+    });
+  });
+
+  it("lists the unfiltered refinement in the viewer's language", async () => {
+    mockFetch(() => ({
+      body: {
+        ...overview([cluster({})]),
+        refinements: [
+          {
+            id: 3,
+            name: "All documents",
+            owner_name: "Me Rossi",
+            can_delete: true,
+            filters: {},
+            open_url: "/project/7/selection/3/",
+          },
+          {
+            id: 4,
+            name: "Congés 2024",
+            owner_name: "Me Rossi",
+            can_delete: true,
+            filters: { "filter-union-0": { Topic: ["1"] } },
+            open_url: "/project/7/selection/4/",
+          },
+        ],
+      },
+    }));
+
+    renderProject();
+
+    expect(await screen.findByText("Tous les documents")).toBeInTheDocument();
+    expect(screen.queryByText("All documents")).not.toBeInTheDocument();
+    expect(screen.getByText("Congés 2024")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Supprimer Tous les documents" }),
+    ).toBeInTheDocument();
+  });
+});

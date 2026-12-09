@@ -54,7 +54,7 @@ export function useAuthForm<Field extends string>(fields: readonly Field[]) {
       ? []
       : error instanceof AuthError
         ? error.otherMessages(fields)
-        : [t("offline")];
+        : [t("errorNetwork")];
 
   return { pending, error, reset, run, fieldErrors, formErrors };
 }

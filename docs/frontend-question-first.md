@@ -91,9 +91,10 @@ user chooses ([ADR 0004](adr/0004-interface-languages.md)): the lawyers'
 « Dispositions légales » tables (**Key elements** and **Statutes** in English),
 and the *considérations générales* map to the `AnswerVerdict` hero (general
 summary + key considerations). The *answer content* speaks the language of the
-decisions (French, German or Italian), as do the follow-up suggestions; the
-labels around it (Faits, Subsomption, Conclusion, the copied citation's labels)
-follow the interface.
+decisions (French, German or Italian), as do the follow-up suggestions, the
+labels of its reasoning (Faits, Subsomption, Conclusion) and the copied
+citation (labels, date, quotation marks); the chrome around it follows the
+interface.
 
 ## Status
 

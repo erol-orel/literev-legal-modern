@@ -22,7 +22,7 @@ export const researchMessages = defineMessages({
   pageLead: {
     fr: "Posez une question en langage courant. Vous recevez un mémo avec les dispositions légales, la jurisprudence fédérale, cantonale et de la CourEDH, les montants, la procédure et des références vérifiées.",
     de: "Stellen Sie eine Frage in Alltagssprache. Sie erhalten ein Memo mit den Gesetzesbestimmungen, der Rechtsprechung des Bundes, der Kantone und des EGMR, Beträgen, dem Verfahren und geprüften Verweisen.",
-    it: "Ponete una domanda in linguaggio corrente. Ricevete un memo con le disposizioni di legge, la giurisprudenza federale, cantonale e della CorteEDU, gli importi, la procedura e riferimenti verificati.",
+    it: "Ponga una domanda in linguaggio corrente. Riceva un memo con le disposizioni di legge, la giurisprudenza federale, cantonale e della CorteEDU, gli importi, la procedura e riferimenti verificati.",
     en: "Ask a question in plain language. You get a memo with the statutes, federal, cantonal and ECtHR case law, amounts, procedure and verified citations.",
   },
   coverageFooter: {
@@ -42,19 +42,19 @@ export const researchMessages = defineMessages({
   questionEmpty: {
     fr: "Saisissez d’abord votre question juridique.",
     de: "Geben Sie zuerst Ihre Rechtsfrage ein.",
-    it: "Inserite prima la vostra domanda giuridica.",
+    it: "Inserisca prima la sua domanda giuridica.",
     en: "Type your legal question first.",
   },
   questionTooShort: {
     fr: "Décrivez la question en quelques mots de plus (au moins {min} caractères).",
     de: "Beschreiben Sie die Frage mit einigen Worten mehr (mindestens {min} Zeichen).",
-    it: "Descrivete la domanda con qualche parola in più (almeno {min} caratteri).",
+    it: "Descriva la domanda con qualche parola in più (almeno {min} caratteri).",
     en: "Describe the question in a few more words (at least {min} characters).",
   },
   questionTooLong: {
     fr: "Limitez la question à {max} caractères (actuellement {length}).",
     de: "Kürzen Sie die Frage auf höchstens {max} Zeichen (derzeit {length}).",
-    it: "Limitate la domanda a {max} caratteri (attualmente {length}).",
+    it: "Limiti la domanda a {max} caratteri (attualmente {length}).",
     en: "Keep the question to {max} characters or fewer (currently {length}).",
   },
 
@@ -62,7 +62,7 @@ export const researchMessages = defineMessages({
   yourQuestion: {
     fr: "Votre question juridique",
     de: "Ihre Rechtsfrage",
-    it: "La vostra domanda giuridica",
+    it: "La sua domanda giuridica",
     en: "Your legal question",
   },
   characterCount: {
@@ -74,7 +74,7 @@ export const researchMessages = defineMessages({
   questionPlaceholder: {
     fr: "Décrivez la situation et la question juridique, p. ex. « Le locataire peut-il obtenir une baisse de loyer pour des travaux dans l’immeuble ? »",
     de: "Beschreiben Sie den Sachverhalt und die Rechtsfrage, z. B. «Kann der Mieter wegen Bauarbeiten im Haus eine Mietzinsherabsetzung verlangen?»",
-    it: "Descrivete la situazione e la questione giuridica, p. es. «Il conduttore può ottenere una riduzione della pigione per lavori nell’immobile?»",
+    it: "Descriva la situazione e la questione giuridica, p. es. «Il conduttore può ottenere una riduzione della pigione per lavori nell’immobile?»",
     en: "Describe the situation and the legal question, e.g. “Can the tenant obtain a rent reduction for building works?”",
   },
   filters: { fr: "Filtres", de: "Filter", it: "Filtri", en: "Filters" },
@@ -89,13 +89,13 @@ export const researchMessages = defineMessages({
   chooseLanguage: {
     fr: "Choisissez au moins une langue de recherche.",
     de: "Wählen Sie mindestens eine Suchsprache.",
-    it: "Scegliete almeno una lingua di ricerca.",
+    it: "Scelga almeno una lingua di ricerca.",
     en: "Choose at least one search language.",
   },
   chooseSource: {
     fr: "Choisissez au moins une source.",
     de: "Wählen Sie mindestens eine Quelle.",
-    it: "Scegliete almeno una fonte.",
+    it: "Scelga almeno una fonte.",
     en: "Choose at least one source.",
   },
   starting: { fr: "Lancement…", de: "Wird gestartet…", it: "Avvio…", en: "Starting…" },
@@ -110,7 +110,7 @@ export const researchMessages = defineMessages({
   questionLanguages: {
     fr: "Français, allemand, italien ou anglais. Le mémo est rédigé dans la langue de votre question.",
     de: "Französisch, Deutsch, Italienisch oder Englisch. Das Memo wird in der Sprache Ihrer Frage verfasst.",
-    it: "Francese, tedesco, italiano o inglese. Il memo è redatto nella lingua della vostra domanda.",
+    it: "Francese, tedesco, italiano o inglese. Il memo è redatto nella lingua della sua domanda.",
     en: "French, German, Italian or English. The memo is written in the language of your question.",
   },
   startFailed: {
@@ -119,7 +119,7 @@ export const researchMessages = defineMessages({
     it: "Non è stato possibile avviare la ricerca",
     en: "The research could not be started",
   },
-  tryExample: { fr: "Essayer un exemple", de: "Beispiel ausprobieren", it: "Provate un esempio", en: "Try an example" },
+  tryExample: { fr: "Essayer un exemple", de: "Beispiel ausprobieren", it: "Provi un esempio", en: "Try an example" },
   searchIn: { fr: "Rechercher en", de: "Suchen auf", it: "Cercare in", en: "Search in" },
   courts: { fr: "Tribunaux", de: "Gerichte", it: "Tribunali", en: "Courts" },
 
@@ -137,7 +137,7 @@ export const researchMessages = defineMessages({
     en: "Queued — the research will start in a moment…",
   },
   working: { fr: "Traitement en cours…", de: "In Bearbeitung…", it: "Elaborazione in corso…", en: "Working…" },
-  elapsed: { fr: "Écoulé {time}", de: "Verstrichen {time}", it: "Trascorso {time}", en: "Elapsed {time}" },
+  elapsed: { fr: "Écoulé {time}", de: "Verstrichene Zeit: {time}", it: "Trascorso {time}", en: "Elapsed {time}" },
   progressLabel: {
     fr: "Avancement de la recherche",
     de: "Fortschritt der Recherche",
@@ -156,7 +156,7 @@ export const researchMessages = defineMessages({
   stagePlanning: { fr: "Planification", de: "Planung", it: "Pianificazione", en: "Planning" },
   stagePlanningHint: {
     fr: "Lecture de la question : faits, questions juridiques et recherches",
-    de: "Lesen der Frage: Sachverhalt, Rechtsfragen und Suchen",
+    de: "Lesen der Frage: Sachverhalt, Rechtsfragen und Suchanfragen",
     it: "Lettura della domanda: fatti, questioni giuridiche e ricerche",
     en: "Reading the question: facts, legal issues and searches",
   },
@@ -174,14 +174,14 @@ export const researchMessages = defineMessages({
     it: "Ricerca di decisioni federali, cantonali e della CorteEDU",
     en: "Searching federal, cantonal and ECHR decisions",
   },
-  stageReading: { fr: "Lecture", de: "Lektüre", it: "Lettura", en: "Reading" },
+  stageReading: { fr: "Lecture", de: "Auswertung", it: "Lettura", en: "Reading" },
   stageReadingHint: {
     fr: "Extraction des considérants clés, des extraits et des montants",
-    de: "Auszug von Kernaussagen, Zitaten und Beträgen",
+    de: "Herausarbeiten der Kernaussagen, Zitate und Beträge",
     it: "Estrazione dei principi, degli estratti e degli importi",
     en: "Extracting holdings, quotes and amounts",
   },
-  stageWriting: { fr: "Rédaction", de: "Redaktion", it: "Redazione", en: "Writing" },
+  stageWriting: { fr: "Rédaction", de: "Abfassung", it: "Redazione", en: "Writing" },
   stageWritingHint: {
     fr: "Rédaction du mémo",
     de: "Verfassen des Memos",
@@ -208,7 +208,7 @@ export const researchMessages = defineMessages({
   previewPlanNote: {
     fr: "Établi par l’assistant à partir de votre question ; non vérifié dans les sources.",
     de: "Vom Assistenten aus Ihrer Frage erstellt; nicht an den Quellen geprüft.",
-    it: "Elaborato dall’assistente a partire dalla vostra domanda; non verificato nelle fonti.",
+    it: "Elaborato dall’assistente a partire dalla sua domanda; non verificato nelle fonti.",
     en: "Planned by the assistant from your question; not checked against the sources.",
   },
   previewDecisionsNote: {
@@ -224,10 +224,22 @@ export const researchMessages = defineMessages({
     en: "keyword match",
   },
   decisionsRead: {
-    fr: "{read} sur {total} lues",
-    de: "{read} von {total} gelesen",
-    it: "{read} su {total} lette",
-    en: "{read} of {total} read",
+    fr: {
+      one: "{count} sur {total} lue",
+      other: "{count} sur {total} lues",
+    },
+    de: {
+      one: "{count} von {total} gelesen",
+      other: "{count} von {total} gelesen",
+    },
+    it: {
+      one: "{count} su {total} letta",
+      other: "{count} su {total} lette",
+    },
+    en: {
+      one: "{count} of {total} read",
+      other: "{count} of {total} read",
+    },
   },
   decisionsFound: {
     fr: {
@@ -249,7 +261,7 @@ export const researchMessages = defineMessages({
   },
   waitingToBeRead: {
     fr: "En attente de lecture",
-    de: "Wartet auf Lektüre",
+    de: "Wartet auf Auswertung",
     it: "In attesa di lettura",
     en: "Waiting to be read",
   },
@@ -303,7 +315,7 @@ export const researchMessages = defineMessages({
   historyFailed: {
     fr: "Vos recherches précédentes n’ont pas pu être chargées.",
     de: "Ihre bisherigen Recherchen konnten nicht geladen werden.",
-    it: "Non è stato possibile caricare le vostre ricerche precedenti.",
+    it: "Non è stato possibile caricare le sue ricerche precedenti.",
     en: "Your previous research could not be loaded.",
   },
   noMatch: {
@@ -315,7 +327,7 @@ export const researchMessages = defineMessages({
   noMatchHint: {
     fr: "Essayez un autre mot de la question ou de son titre.",
     de: "Versuchen Sie ein anderes Wort aus der Frage oder ihrem Titel.",
-    it: "Provate un’altra parola della domanda o del suo titolo.",
+    it: "Provi un’altra parola della domanda o del suo titolo.",
     en: "Try another word from the question or its title.",
   },
   noResearch: {
@@ -327,7 +339,7 @@ export const researchMessages = defineMessages({
   noResearchHint: {
     fr: "Vos recherches seront listées ici. Posez votre première question ci-dessus.",
     de: "Ihre Recherchen werden hier aufgeführt. Stellen Sie oben Ihre erste Frage.",
-    it: "Le vostre ricerche saranno elencate qui. Ponete la vostra prima domanda qui sopra.",
+    it: "Le sue ricerche saranno elencate qui. Ponga la sua prima domanda qui sopra.",
     en: "Your research will be listed here. Ask your first question above.",
   },
   olderFailed: {
@@ -338,10 +350,22 @@ export const researchMessages = defineMessages({
   },
   showMore: { fr: "Afficher plus", de: "Mehr anzeigen", it: "Mostra altro", en: "Show more" },
   olderCount: {
-    fr: " ({count} plus anciennes)",
-    de: " ({count} ältere)",
-    it: " ({count} meno recenti)",
-    en: " ({count} older)",
+    fr: {
+      one: " ({count} plus ancienne)",
+      other: " ({count} plus anciennes)",
+    },
+    de: {
+      one: " ({count} ältere)",
+      other: " ({count} ältere)",
+    },
+    it: {
+      one: " ({count} meno recente)",
+      other: " ({count} meno recenti)",
+    },
+    en: {
+      one: " ({count} older)",
+      other: " ({count} older)",
+    },
   },
   deleteTitle: {
     fr: "Supprimer cette recherche ?",
@@ -365,7 +389,7 @@ export const researchMessages = defineMessages({
   pleaseRetry: {
     fr: "Veuillez réessayer.",
     de: "Bitte versuchen Sie es erneut.",
-    it: "Riprovate.",
+    it: "Riprovi.",
     en: "Please try again.",
   },
 
@@ -375,14 +399,14 @@ export const researchMessages = defineMessages({
   rerunTitle: {
     fr: "Relancer cette recherche ?",
     de: "Diese Recherche erneut ausführen?",
-    it: "Rilanciare questa ricerca?",
+    it: "Eseguire di nuovo questa ricerca?",
     en: "Run this research again?",
   },
   rerunBody: {
     fr: "Une nouvelle recherche démarre avec la même question, les mêmes sources et les mêmes langues, afin que le mémo intègre la jurisprudence la plus récente. Ce mémo reste tel quel.",
     de: "Eine neue Recherche startet mit derselben Frage, denselben Quellen und Sprachen, damit das Memo die neueste Rechtsprechung berücksichtigt. Dieses Memo bleibt unverändert.",
     it: "Una nuova ricerca parte con la stessa domanda, le stesse fonti e le stesse lingue, così che il memo tenga conto della giurisprudenza più recente. Questo memo resta invariato.",
-    en: "A new research starts with the same question, sources and languages, so the memo takes in the latest case law. This memo stays as it is.",
+    en: "A new research run starts with the same question, sources and languages, so the memo takes in the latest case law. This memo stays as it is.",
   },
   rerunFailed: {
     fr: "La recherche n’a pas pu être lancée.",
@@ -390,18 +414,18 @@ export const researchMessages = defineMessages({
     it: "Non è stato possibile avviare la ricerca.",
     en: "The research could not be started.",
   },
-  runAgain: { fr: "Relancer", de: "Erneut ausführen", it: "Rilancia", en: "Run again" },
+  runAgain: { fr: "Relancer", de: "Erneut ausführen", it: "Esegui di nuovo", en: "Run again" },
   followUpTo: {
     fr: "Complément à « {title} »",
     de: "Folgefrage zu «{title}»",
-    it: "Seguito di «{title}»",
+    it: "Domanda complementare a «{title}»",
     en: "Follow-up to “{title}”",
   },
   followUpToEarlier: {
     fr: "Complément à une recherche antérieure",
     de: "Folgefrage zu einer früheren Recherche",
-    it: "Seguito di una ricerca precedente",
-    en: "Follow-up to an earlier research",
+    it: "Domanda complementare a una ricerca precedente",
+    en: "Follow-up to earlier research",
   },
   question: { fr: "Question", de: "Frage", it: "Domanda", en: "Question" },
   newResearch: { fr: "Nouvelle recherche", de: "Neue Recherche", it: "Nuova ricerca", en: "New research" },
@@ -414,7 +438,7 @@ export const researchMessages = defineMessages({
   failedBody: {
     fr: "Le mémo n’a pas pu être produit. Relancer la même question fonctionne généralement.",
     de: "Das Memo konnte nicht erstellt werden. Dieselbe Frage erneut zu stellen, funktioniert in der Regel.",
-    it: "Non è stato possibile produrre il memo. Rilanciare la stessa domanda di solito funziona.",
+    it: "Non è stato possibile produrre il memo. Riproporre la stessa domanda di solito funziona.",
     en: "The memo could not be produced. Running the same question again usually works.",
   },
   retryFailed: {
@@ -433,7 +457,7 @@ export const researchMessages = defineMessages({
   noMemoBody: {
     fr: "La recherche s’est terminée sans mémo. Posez à nouveau la question.",
     de: "Die Recherche endete ohne Memo. Stellen Sie die Frage erneut.",
-    it: "La ricerca si è conclusa senza memo. Ponete di nuovo la domanda.",
+    it: "La ricerca si è conclusa senza memo. Ponga di nuovo la domanda.",
     en: "The research finished without a memo. Try asking the question again.",
   },
   loadingResearch: {
@@ -446,7 +470,7 @@ export const researchMessages = defineMessages({
   invalidLinkBody: {
     fr: "Ce lien de recherche est mal formé. Ouvrez plutôt votre recherche depuis la liste.",
     de: "Dieser Recherche-Link ist fehlerhaft. Öffnen Sie Ihre Recherche stattdessen aus der Liste.",
-    it: "Questo link di ricerca non è valido. Aprite invece la vostra ricerca dall’elenco.",
+    it: "Questo link di ricerca non è valido. Apra invece la sua ricerca dall’elenco.",
     en: "This research link is malformed. Open your research from the list instead.",
   },
   goToResearch: { fr: "Aller aux recherches", de: "Zu den Recherchen", it: "Vai alle ricerche", en: "Go to research" },
@@ -515,19 +539,19 @@ export const researchMessages = defineMessages({
   askFollowUp: {
     fr: "Poser une question complémentaire",
     de: "Eine Folgefrage stellen",
-    it: "Ponete una domanda complementare",
+    it: "Domanda complementare",
     en: "Ask a follow-up question",
   },
   followUpPlaceholder: {
     fr: "Précisez la question, ajoutez un fait ou explorez un autre angle…",
     de: "Präzisieren Sie die Frage, ergänzen Sie eine Tatsache oder prüfen Sie einen anderen Aspekt…",
-    it: "Precisate la domanda, aggiungete un fatto o esplorate un altro aspetto…",
+    it: "Precisi la domanda, aggiunga un fatto o esplori un altro aspetto…",
     en: "Refine the question, add a fact, or explore another angle…",
   },
   followUpFailed: {
     fr: "La question complémentaire n’a pas pu être lancée. Veuillez réessayer.",
     de: "Die Folgefrage konnte nicht gestartet werden. Bitte versuchen Sie es erneut.",
-    it: "Non è stato possibile avviare la domanda complementare. Riprovate.",
+    it: "Non è stato possibile avviare la domanda complementare. Riprovi.",
     en: "The follow-up could not be started. Please try again.",
   },
   followUpNote: {
@@ -547,7 +571,7 @@ export const researchMessages = defineMessages({
   feedbackQuestion: {
     fr: "Ce mémo vous a-t-il été utile ?",
     de: "War dieses Memo hilfreich?",
-    it: "Questo memo vi è stato utile?",
+    it: "Questo memo Le è stato utile?",
     en: "Was this memo useful?",
   },
   useful: { fr: "Utile", de: "Hilfreich", it: "Utile", en: "Useful" },
@@ -569,7 +593,7 @@ export const researchMessages = defineMessages({
   feedbackDisclosure: {
     fr: "L’équipe LiteRev lit votre appréciation, votre commentaire et les décisions signalées comme non pertinentes, avec la question, pour améliorer l’assistant.",
     de: "Das LiteRev-Team liest Ihre Bewertung, Ihren Kommentar und die als nicht einschlägig markierten Entscheide samt Frage, um den Assistenten zu verbessern.",
-    it: "Il team LiteRev legge la vostra valutazione, il vostro commento e le decisioni segnalate come non pertinenti, con la domanda, per migliorare l’assistente.",
+    it: "Il team LiteRev legge la sua valutazione, il suo commento e le decisioni segnalate come non pertinenti, con la domanda, per migliorare l’assistente.",
     en: "The LiteRev team reads your rating, comment and decisions marked as not relevant, with the question, to improve the assistant.",
   },
   saveComment: {
@@ -582,7 +606,7 @@ export const researchMessages = defineMessages({
   feedbackSaved: {
     fr: "Merci : votre retour aide à améliorer la recherche.",
     de: "Vielen Dank: Ihre Rückmeldung hilft, die Recherche zu verbessern.",
-    it: "Grazie: il vostro riscontro aiuta a migliorare la ricerca.",
+    it: "Grazie: il suo riscontro aiuta a migliorare la ricerca.",
     en: "Thank you: your feedback helps improve the research.",
   },
   notRelevant: { fr: "Non pertinent", de: "Nicht einschlägig", it: "Non pertinente", en: "Not relevant" },

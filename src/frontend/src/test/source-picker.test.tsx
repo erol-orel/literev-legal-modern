@@ -182,7 +182,7 @@ describe("SourcePicker", () => {
     ).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText(/Obergericht/)).not.toBeVisible();
     expect(
-      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux du canton Genève" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux : Genève" }),
     ).toBePartiallyChecked();
   });
 
@@ -287,7 +287,7 @@ describe("SourcePicker", () => {
     const user = userEvent.setup();
     renderPicker(<Harness />);
     await user.click(
-      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux du canton Zurich" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux : Zurich" }),
     );
     expect(summary()).toBe("2 sur 9 sources sélectionnées");
     await user.click(screen.getByRole("button", { name: /^Zurich \(ZH\)/ }));
@@ -297,7 +297,7 @@ describe("SourcePicker", () => {
     expect(court).toBeChecked();
     await user.click(court);
     expect(
-      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux du canton Zurich" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux : Zurich" }),
     ).toBePartiallyChecked();
     expect(
       screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux cantonaux" }),

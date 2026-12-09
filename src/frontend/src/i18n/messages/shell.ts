@@ -1,13 +1,13 @@
 import { defineMessages } from "@/i18n/catalog";
 
-/** The application shell: navigation, top bar, account menu, palette. */
+/** The application shell: navigation, top bar, account menu. */
 export const shellMessages = defineMessages({
   // Pages, as the sidebar, the top bar and the palette name them
   navResearch: { fr: "Recherche", de: "Recherche", it: "Ricerca", en: "Research" },
   navResearchHint: {
     fr: "Posez une question juridique, obtenez un mémo vérifié",
     de: "Rechtsfrage stellen, geprüftes Memo erhalten",
-    it: "Ponete una domanda giuridica, ottenete un memo verificato",
+    it: "Ponga una domanda giuridica, ottenga un memo verificato",
     en: "Ask a legal question, get a verified memo",
   },
   navNewProject: { fr: "Nouveau projet", de: "Neues Projekt", it: "Nuovo progetto", en: "New project" },
@@ -17,10 +17,10 @@ export const shellMessages = defineMessages({
     it: "Ricerca booleana nella giurisprudenza",
     en: "Boolean search over the case law",
   },
-  navRunning: { fr: "En cours", de: "Laufend", it: "In corso", en: "Running" },
+  navRunning: { fr: "En cours", de: "In Bearbeitung", it: "In corso", en: "Running" },
   navRunningHint: {
     fr: "Projets en cours de traitement",
-    de: "Projekte in Bearbeitung",
+    de: "Projekte, die gerade verarbeitet werden",
     it: "Progetti in elaborazione",
     en: "Projects being processed",
   },
@@ -28,7 +28,7 @@ export const shellMessages = defineMessages({
   navProjectsHint: {
     fr: "Vos analyses de corpus",
     de: "Ihre Korpusanalysen",
-    it: "Le vostre analisi di corpus",
+    it: "Le sue analisi di corpus",
     en: "Your corpus reviews",
   },
   navCorpusGroup: {
@@ -50,12 +50,6 @@ export const shellMessages = defineMessages({
     en: "Courts, decision dates and statutes indexed",
   },
   navAccount: { fr: "Compte", de: "Konto", it: "Account", en: "Account" },
-  navAccountHint: {
-    fr: "E-mail, mot de passe, authentification à deux facteurs",
-    de: "E-Mail, Passwort, Zwei-Faktor-Authentifizierung",
-    it: "E-mail, password, autenticazione a due fattori",
-    en: "E-mail, password, two-factor authentication",
-  },
   trailDecision: { fr: "Décision", de: "Entscheid", it: "Decisione", en: "Decision" },
   trailMemo: { fr: "Mémo", de: "Memo", it: "Memo", en: "Memo" },
   trailDocument: { fr: "Document", de: "Dokument", it: "Documento", en: "Document" },
@@ -128,7 +122,7 @@ export const shellMessages = defineMessages({
   crashBody: {
     fr: "Vos données ne sont pas touchées. Réessayez, ou rechargez la page si le problème persiste.",
     de: "Ihre Daten sind sicher. Versuchen Sie es erneut oder laden Sie die Seite neu, wenn das Problem bestehen bleibt.",
-    it: "I vostri dati sono al sicuro. Riprovate, o ricaricate la pagina se il problema persiste.",
+    it: "I suoi dati sono al sicuro. Riprovi, o ricarichi la pagina se il problema persiste.",
     en: "Your data is safe. Try again, or reload the page if the problem persists.",
   },
   reloadPage: {
@@ -165,71 +159,7 @@ export const shellMessages = defineMessages({
   signOutFailed: {
     fr: "La déconnexion a échoué. Réessayez.",
     de: "Abmelden fehlgeschlagen. Versuchen Sie es erneut.",
-    it: "Disconnessione non riuscita. Riprovate.",
+    it: "Disconnessione non riuscita. Riprovi.",
     en: "Could not sign out. Try again.",
   },
-
-  // Command palette
-  paletteTitle: {
-    fr: "Palette de commandes",
-    de: "Befehlspalette",
-    it: "Palette dei comandi",
-    en: "Command palette",
-  },
-  paletteDescription: {
-    fr: "Accédez à une page ou à une recherche récente, posez une nouvelle question ou changez de thème.",
-    de: "Zu einer Seite oder einer neueren Recherche springen, eine neue Frage stellen oder das Design wechseln.",
-    it: "Andate a una pagina o a una ricerca recente, ponete una nuova domanda o cambiate tema.",
-    en: "Jump to a page or a recent research, ask a new question, or change the theme.",
-  },
-  paletteGroupPages: { fr: "Aller à", de: "Gehe zu", it: "Vai a", en: "Go to" },
-  paletteGroupAsk: {
-    fr: "Demander à l’assistant",
-    de: "Den Assistenten fragen",
-    it: "Chiedi all’assistente",
-    en: "Ask the assistant",
-  },
-  paletteGroupResearch: {
-    fr: "Recherches récentes",
-    de: "Neuere Recherchen",
-    it: "Ricerche recenti",
-    en: "Recent research",
-  },
-  paletteGroupActions: { fr: "Actions", de: "Aktionen", it: "Azioni", en: "Actions" },
-  paletteFollowUp: { fr: "Question complémentaire", de: "Folgefrage", it: "Domanda complementare", en: "Follow-up" },
-  paletteAsk: { fr: "Demander : « {question} »", de: "Fragen: «{question}»", it: "Chiedi: «{question}»", en: "Ask: “{question}”" },
-  paletteAskHint: {
-    fr: "Ouvre le formulaire avec cette question",
-    de: "Öffnet das Eingabefeld mit dieser Frage",
-    it: "Apre il modulo con questa domanda",
-    en: "Opens the composer with this question",
-  },
-  paletteInput: {
-    fr: "Rechercher des pages et des recherches, ou poser une question",
-    de: "Seiten und Recherchen suchen oder eine Frage stellen",
-    it: "Cerca pagine e ricerche, o poni una domanda",
-    en: "Search pages and research, or ask a question",
-  },
-  palettePlaceholder: {
-    fr: "Aller à une page ou une recherche, ou taper une question…",
-    de: "Zu einer Seite oder Recherche springen oder eine Frage eingeben…",
-    it: "Vai a una pagina o a una ricerca, o digita una domanda…",
-    en: "Jump to a page or research, or type a question…",
-  },
-  paletteResults: { fr: "Résultats", de: "Ergebnisse", it: "Risultati", en: "Results" },
-  paletteLoadingResearch: {
-    fr: "Chargement des recherches récentes…",
-    de: "Neuere Recherchen werden geladen…",
-    it: "Caricamento delle ricerche recenti…",
-    en: "Loading recent research…",
-  },
-  paletteNothing: {
-    fr: "Aucun résultat. Tapez une question pour interroger l’assistant.",
-    de: "Keine Treffer. Geben Sie eine Frage ein, um den Assistenten zu fragen.",
-    it: "Nessun risultato. Digitate una domanda per interrogare l’assistente.",
-    en: "Nothing matches. Type a question to ask the assistant.",
-  },
-  paletteMove: { fr: "{keys} pour naviguer", de: "{keys} zum Navigieren", it: "{keys} per spostarsi", en: "{keys} to move" },
-  paletteOpen: { fr: "{key} pour ouvrir", de: "{key} zum Öffnen", it: "{key} per aprire", en: "{key} to open" },
-  paletteClose: { fr: "{key} pour fermer", de: "{key} zum Schliessen", it: "{key} per chiudere", en: "{key} to close" },
 });

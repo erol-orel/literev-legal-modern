@@ -16,7 +16,7 @@ export const common = defineMessages({
   copied: { fr: "Copié", de: "Kopiert", it: "Copiato", en: "Copied" },
   previous: { fr: "Précédent", de: "Zurück", it: "Precedente", en: "Previous" },
   next: { fr: "Suivant", de: "Weiter", it: "Successivo", en: "Next" },
-  justNow: { fr: "à l’instant", de: "gerade eben", it: "proprio ora", en: "just now" },
+  justNow: { fr: "à l’instant", de: "gerade eben", it: "poco fa", en: "just now" },
   language: { fr: "Langue", de: "Sprache", it: "Lingua", en: "Language" },
   interfaceLanguage: {
     fr: "Langue de l’interface",
@@ -27,7 +27,7 @@ export const common = defineMessages({
   errorGeneric: {
     fr: "Une erreur s’est produite. Veuillez réessayer.",
     de: "Es ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.",
-    it: "Si è verificato un errore. Riprovate.",
+    it: "Si è verificato un errore. Riprovi.",
     en: "Something went wrong. Please try again.",
   },
   errorWithStatus: {
@@ -39,14 +39,27 @@ export const common = defineMessages({
   errorServer: {
     fr: "Le serveur ne répond pas pour le moment (erreur {status}). Veuillez réessayer dans un instant.",
     de: "Der Server antwortet im Moment nicht (Fehler {status}). Bitte versuchen Sie es gleich noch einmal.",
-    it: "Il server non risponde al momento (errore {status}). Riprovate tra un istante.",
+    it: "Il server non risponde al momento (errore {status}). Riprovi tra un istante.",
     en: "The server is not responding right now (error {status}). Please try again in a moment.",
   },
   errorNetwork: {
     fr: "Le serveur est injoignable. Vérifiez votre connexion et réessayez.",
     de: "Der Server ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-    it: "Il server non è raggiungibile. Verificate la connessione e riprovate.",
+    it: "Il server non è raggiungibile. Verifichi la connessione e riprovi.",
     en: "The server could not be reached. Check your connection and try again.",
+  },
+  // Errors of the account API (`api/auth.ts`, loaded with every page).
+  tooManyAttempts: {
+    fr: "Trop de tentatives. Patientez quelques minutes, puis réessayez.",
+    de: "Zu viele Versuche. Warten Sie einige Minuten und versuchen Sie es dann erneut.",
+    it: "Troppi tentativi. Attenda qualche minuto, poi riprovi.",
+    en: "Too many attempts. Wait a few minutes, then try again.",
+  },
+  pageExpired: {
+    fr: "Cette page a expiré. Rechargez-la, puis réessayez.",
+    de: "Diese Seite ist abgelaufen. Laden Sie sie neu und versuchen Sie es dann erneut.",
+    it: "Questa pagina è scaduta. La ricarichi, poi riprovi.",
+    en: "This page has expired. Reload it, then try again.",
   },
   requestFailed: {
     fr: "La requête a échoué",
@@ -69,7 +82,7 @@ export const common = defineMessages({
   },
   newTab: {
     fr: " (s’ouvre dans un nouvel onglet)",
-    de: " (öffnet in einem neuen Tab)",
+    de: " (öffnet sich in einem neuen Tab)",
     it: " (si apre in una nuova scheda)",
     en: " (opens in a new tab)",
   },
@@ -94,7 +107,7 @@ export const common = defineMessages({
   sessionExpired: {
     fr: "Votre session a expiré. Redirection vers la page de connexion…",
     de: "Ihre Sitzung ist abgelaufen. Weiterleitung zur Anmeldeseite…",
-    it: "La vostra sessione è scaduta. Reindirizzamento alla pagina di accesso…",
+    it: "La sua sessione è scaduta. Reindirizzamento alla pagina di accesso…",
     en: "Your session has expired. Redirecting to the login page…",
   },
 });

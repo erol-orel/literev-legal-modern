@@ -354,7 +354,7 @@ describe("research routes", () => {
       name: /Jurisprudence/,
     });
     expect(decisions).toHaveTextContent(
-      "1 sur 3 lues · 87 trouvées par les recherches",
+      "1 sur 3 lue · 87 trouvées par les recherches",
     );
     expect(decisions).toHaveTextContent("En attente de lecture");
     expect(decisions).toHaveTextContent("Lecture impossible");

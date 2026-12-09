@@ -102,7 +102,7 @@ export const corpusMessages = defineMessages({
   projectsDescription: {
     fr: "Retrouvez les analyses terminées. Cherchez par nom ou par requête et rouvrez n’importe quel projet.",
     de: "Rufen Sie abgeschlossene Analysen wieder auf. Suchen Sie nach Name oder Abfrage und öffnen Sie jedes Projekt erneut.",
-    it: "Ritrovate le analisi concluse. Cercate per nome o per query e riaprite qualsiasi progetto.",
+    it: "Ritrovi le analisi concluse. Cerchi per nome o per query e riapra qualsiasi progetto.",
     en: "Revisit completed analyses. Search by name or query and reopen any project.",
   },
   deleteAll: {
@@ -120,13 +120,13 @@ export const corpusMessages = defineMessages({
   mostDocumentsFirst: {
     fr: "Plus de documents d’abord",
     de: "Meiste Dokumente zuerst",
-    it: "Prima i più documentati",
+    it: "Prima quelli con più documenti",
     en: "Most documents first",
   },
   fewestDocumentsFirst: {
     fr: "Moins de documents d’abord",
     de: "Wenigste Dokumente zuerst",
-    it: "Prima i meno documentati",
+    it: "Prima quelli con meno documenti",
     en: "Fewest documents first",
   },
   noMatchingProjects: {
@@ -144,7 +144,7 @@ export const corpusMessages = defineMessages({
   tryDifferentSearch: {
     fr: "Essayez un autre terme de recherche.",
     de: "Versuchen Sie einen anderen Suchbegriff.",
-    it: "Provate un altro termine di ricerca.",
+    it: "Provi un altro termine di ricerca.",
     en: "Try a different search term.",
   },
   completedArchived: {
@@ -189,7 +189,7 @@ export const corpusMessages = defineMessages({
   deleteAllBody: {
     fr: "Tous vos projets terminés seront définitivement supprimés. Cette action est irréversible.",
     de: "Alle Ihre abgeschlossenen Projekte werden endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
-    it: "Tutti i vostri progetti conclusi saranno eliminati definitivamente. L’operazione è irreversibile.",
+    it: "Tutti i suoi progetti conclusi saranno eliminati definitivamente. L’operazione è irreversibile.",
     en: "Every completed project you own will be permanently removed. This cannot be undone.",
   },
   runningTitle: {
@@ -219,7 +219,7 @@ export const corpusMessages = defineMessages({
   nothingRunningBody: {
     fr: "Créez un nouveau projet pour lancer une analyse. Les traitements en cours apparaîtront ici.",
     de: "Erstellen Sie ein neues Projekt, um eine Analyse zu starten. Laufende Aufträge erscheinen hier.",
-    it: "Create un nuovo progetto per avviare un’analisi. Le elaborazioni in corso appariranno qui.",
+    it: "Crei un nuovo progetto per avviare un’analisi. Le elaborazioni in corso appariranno qui.",
     en: "Start a new project to launch an analysis. Running jobs will appear here.",
   },
   processedOf: {
@@ -392,7 +392,7 @@ export const corpusMessages = defineMessages({
   },
   topicScore: {
     fr: "Score thématique {score}",
-    de: "Themenwert {score}",
+    de: "Themenzugehörigkeit {score}",
     it: "Punteggio tematico {score}",
     en: "Topic score {score}",
   },
@@ -499,7 +499,7 @@ export const corpusMessages = defineMessages({
   noRefinements: {
     fr: "Aucun affinage pour l’instant. Créez-en un pour restreindre le corpus et l’ouvrir dans l’espace de sélection.",
     de: "Noch keine Verfeinerungen. Erstellen Sie eine, um das Korpus einzugrenzen und im Auswahlbereich zu öffnen.",
-    it: "Ancora nessun affinamento. Createne uno per restringere il corpus e aprirlo nello spazio di selezione.",
+    it: "Ancora nessun affinamento. Ne crei uno per restringere il corpus e aprirlo nello spazio di selezione.",
     en: "No refinements yet. Build one to narrow the corpus and open it in the selection workspace.",
   },
   byOwner: { fr: "par {owner}", de: "von {owner}", it: "di {owner}", en: "by {owner}" },
@@ -526,7 +526,7 @@ export const corpusMessages = defineMessages({
   resultsDescription: {
     fr: "Triez les décisions trouvées, puis itérez sur les voisines ou interrogez votre sélection.",
     de: "Sichten Sie die gefundenen Entscheide, iterieren Sie dann über die Nachbarn oder befragen Sie Ihre Auswahl.",
-    it: "Esaminate le decisioni trovate, poi iterate sulle vicine o interrogate la vostra selezione.",
+    it: "Esamini le decisioni trovate, poi iteri sulle vicine o interroghi la sua selezione.",
     en: "Triage the retrieved decisions, then iterate on the neighbours or ask your selection.",
   },
   selection: {
@@ -544,7 +544,7 @@ export const corpusMessages = defineMessages({
   invalidSelectionLink: {
     fr: "Ce lien de sélection est mal formé. Rouvrez-le depuis les affinages de votre projet.",
     de: "Dieser Auswahl-Link ist fehlerhaft. Öffnen Sie ihn erneut über die Verfeinerungen Ihres Projekts.",
-    it: "Questo link di selezione non è valido. Riapritelo dagli affinamenti del vostro progetto.",
+    it: "Questo link di selezione non è valido. Lo riapra dagli affinamenti del suo progetto.",
     en: "This selection link is malformed. Open it again from your project's refinements.",
   },
   resultsLoadFailed: {
@@ -655,7 +655,7 @@ export const corpusMessages = defineMessages({
   query: { fr: "Requête", de: "Abfrage", it: "Query", en: "Query" },
   initial: {
     fr: "Initiaux",
-    de: "Ursprünglich",
+    de: "Ursprüngliche",
     it: "Iniziali",
     en: "Initial",
   },
@@ -808,8 +808,8 @@ export const corpusMessages = defineMessages({
   },
   alreadyAnsweringBody: {
     fr: "Ses réponses s’afficheront ici une fois le traitement terminé.",
-    de: "Ihre Antworten erscheinen hier, sobald sie fertig ist.",
-    it: "Le sue risposte appariranno qui al termine.",
+    de: "Die Antworten erscheinen hier, sobald die Bearbeitung abgeschlossen ist.",
+    it: "Le risposte appariranno qui al termine.",
     en: "Its answers will appear here when it finishes.",
   },
   questionRemoved: {
@@ -833,7 +833,7 @@ export const corpusMessages = defineMessages({
   noDocumentsSelected: {
     fr: "Aucun document sélectionné — sélectionnez d’abord des documents.",
     de: "Keine Dokumente ausgewählt – wählen Sie zuerst Dokumente aus.",
-    it: "Nessun documento selezionato — selezionate prima dei documenti.",
+    it: "Nessun documento selezionato — selezioni prima dei documenti.",
     en: "No documents selected — select documents first.",
   },
   runsAcross: {
@@ -842,8 +842,8 @@ export const corpusMessages = defineMessages({
       other: "Porte sur {count} documents. ⌘/Ctrl + Entrée pour envoyer.",
     },
     de: {
-      one: "Läuft über {count} Dokument. ⌘/Strg + Enter zum Senden.",
-      other: "Läuft über {count} Dokumente. ⌘/Strg + Enter zum Senden.",
+      one: "Betrifft {count} Dokument. ⌘/Strg + Enter zum Senden.",
+      other: "Betrifft {count} Dokumente. ⌘/Strg + Enter zum Senden.",
     },
     it: {
       one: "Riguarda {count} documento. ⌘/Ctrl + Invio per inviare.",
@@ -893,26 +893,26 @@ export const corpusMessages = defineMessages({
   yourQuestion: {
     fr: "Votre question",
     de: "Ihre Frage",
-    it: "La vostra domanda",
+    it: "La sua domanda",
     en: "Your question",
   },
   yourQuestionHint: {
     fr: "Posez une question ouverte ou fermée. Les réponses citent les décisions sources.",
     de: "Stellen Sie eine offene oder geschlossene Frage. Die Antworten zitieren die Quellentscheide.",
-    it: "Ponete una domanda aperta o chiusa. Le risposte citano le decisioni di origine.",
+    it: "Ponga una domanda aperta o chiusa. Le risposte citano le decisioni di origine.",
     en: "Ask an open or closed-ended question. Answers cite the source decisions.",
   },
   askFirstQuestion: {
     fr: "Posez votre première question",
     de: "Stellen Sie Ihre erste Frage",
-    it: "Ponete la vostra prima domanda",
+    it: "La sua prima domanda",
     en: "Ask your first question",
   },
   askFirstQuestionBody: {
     fr: "Le résumé général et les réponses par document s’afficheront ici dès que votre question aura été analysée.",
     de: "Die allgemeine Zusammenfassung und die Antworten pro Dokument erscheinen hier, sobald Ihre Frage analysiert ist.",
-    it: "Il riassunto generale e le risposte per documento appariranno qui non appena la vostra domanda sarà analizzata.",
-    en: "The general summary and per-document answers will appear here as soon as your question is analyzed.",
+    it: "Il riassunto generale e le risposte per documento appariranno qui non appena la sua domanda sarà analizzata.",
+    en: "The general summary and per-document answers will appear here as soon as your question is analysed.",
   },
   removeQuestionTitle: {
     fr: "Supprimer cette question ?",
@@ -940,8 +940,8 @@ export const corpusMessages = defineMessages({
       other: "Analisi di {count} documenti…",
     },
     en: {
-      one: "Analyzing {count} document…",
-      other: "Analyzing {count} documents…",
+      one: "Analysing {count} document…",
+      other: "Analysing {count} documents…",
     },
   },
   analyzingHint: {
@@ -959,7 +959,7 @@ export const corpusMessages = defineMessages({
   runFailedBody: {
     fr: "Aucune réponse n’a été générée. Posez la question à nouveau.",
     de: "Es wurden keine Antworten erzeugt. Stellen Sie die Frage erneut.",
-    it: "Non è stata generata alcuna risposta. Riprovate a porre la domanda.",
+    it: "Non è stata generata alcuna risposta. Riprovi a porre la domanda.",
     en: "No answers were generated. Try asking again.",
   },
   previousQuestions: {
@@ -990,7 +990,7 @@ export const corpusMessages = defineMessages({
   },
   answerConfidence: {
     fr: "Fiabilité de la réponse",
-    de: "Verlässlichkeit der Antwort",
+    de: "Zuverlässigkeit der Antwort",
     it: "Affidabilità della risposta",
     en: "Answer confidence",
   },
@@ -1002,7 +1002,7 @@ export const corpusMessages = defineMessages({
   },
   confidencePercent: {
     fr: "Fiabilité {percent}",
-    de: "Verlässlichkeit {percent}",
+    de: "Zuverlässigkeit {percent}",
     it: "Affidabilità {percent}",
     en: "{percent} confidence",
   },
@@ -1020,20 +1020,20 @@ export const corpusMessages = defineMessages({
   },
   followUp: {
     fr: "Pour aller plus loin",
-    de: "Weiterfragen",
-    it: "Approfondire",
+    de: "Weiterführende Fragen",
+    it: "Per approfondire",
     en: "Follow up",
   },
   report: { fr: "Rapport", de: "Bericht", it: "Rapporto", en: "Report" },
   reportDescription: {
     fr: "Reprenez l’analyse dans votre mémo.",
     de: "Übernehmen Sie die Analyse in Ihr Memo.",
-    it: "Riprendete l’analisi nel vostro memo.",
+    it: "Riprenda l’analisi nel suo memo.",
     en: "Extract the analysis for your memo.",
   },
   keyElements: {
     fr: "Éléments clés",
-    de: "Kernelemente",
+    de: "Kernpunkte",
     it: "Elementi chiave",
     en: "Key elements",
   },
@@ -1077,7 +1077,7 @@ export const corpusMessages = defineMessages({
   faithfulnessHint: {
     fr: "Fidélité : dans quelle mesure cette réponse s’appuie sur le texte même de la décision (plus elle est élevée, moins il y a de place pour l’invention). Ouvrez la décision pour vérifier les passages cités.",
     de: "Quellentreue: wie gut diese Antwort im Text des Entscheids selbst verankert ist (je höher, desto weniger Raum für Erfundenes). Öffnen Sie den Entscheid, um die zitierten Stellen zu prüfen.",
-    it: "Fedeltà: quanto questa risposta si fonda sul testo stesso della decisione (più è alta, meno spazio c’è per invenzioni). Aprite la decisione per verificare i passaggi citati.",
+    it: "Fedeltà: quanto questa risposta si fonda sul testo stesso della decisione (più è alta, meno spazio c’è per invenzioni). Apra la decisione per verificare i passaggi citati.",
     en: "Faithfulness: how well this answer is grounded in the decision's own text (higher = less room for hallucination). Open the decision to verify the cited passages.",
   },
   openHighlighted: {
@@ -1166,14 +1166,14 @@ export const corpusMessages = defineMessages({
   },
   highestConfidence: {
     fr: "Fiabilité la plus élevée",
-    de: "Höchste Verlässlichkeit",
+    de: "Höchste Zuverlässigkeit",
     it: "Affidabilità più alta",
     en: "Highest confidence",
   },
   noDecisionsMatchFilters: {
     fr: "Aucune décision ne correspond à vos filtres.",
     de: "Keine Entscheide entsprechen Ihren Filtern.",
-    it: "Nessuna decisione corrisponde ai vostri filtri.",
+    it: "Nessuna decisione corrisponde ai suoi filtri.",
     en: "No decisions match your filters.",
   },
 });

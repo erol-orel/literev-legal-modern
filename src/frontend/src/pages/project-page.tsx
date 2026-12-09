@@ -32,6 +32,7 @@ import { useAppContext } from "@/hooks/use-app-context";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useToast } from "@/hooks/use-toast";
 import {
+  ALL_DOCUMENTS_NAME,
   askTopDocuments,
   createProjectRefinement,
   fetchProjectOverview,
@@ -226,7 +227,7 @@ function SeeAllDocumentsButton({
 
   const open = useMutation({
     mutationFn: () =>
-      createProjectRefinement(apiUrls, projectId, t("allDocuments"), {}),
+      createProjectRefinement(apiUrls, projectId, ALL_DOCUMENTS_NAME, {}),
     onSuccess: (result) => navigate(result.url),
     onError: (error) =>
       toast({

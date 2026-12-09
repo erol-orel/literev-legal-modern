@@ -52,13 +52,13 @@ export const landingMessages = defineMessages({
   heroTitle: {
     fr: "Posez une question juridique.",
     de: "Stellen Sie eine Rechtsfrage.",
-    it: "Ponete una domanda giuridica.",
+    it: "Ponga una domanda giuridica.",
     en: "Ask a legal question.",
   },
   heroTitleAccent: {
     fr: "Recevez un mémo de recherche vérifié.",
     de: "Erhalten Sie ein geprüftes Recherche-Memo.",
-    it: "Ricevete un memo di ricerca verificato.",
+    it: "Riceva un memo di ricerca verificato.",
     en: "Get a verified research memo.",
   },
   heroLead: {
@@ -70,7 +70,7 @@ export const landingMessages = defineMessages({
   heroLanguageNote: {
     fr: "Le mémo est rédigé dans la langue de votre question.",
     de: "Das Memo wird in der Sprache Ihrer Frage verfasst.",
-    it: "Il memo è redatto nella lingua della vostra domanda.",
+    it: "Il memo è redatto nella lingua della sua domanda.",
     en: "The memo is written in the language of your question.",
   },
   researchMemo: {
@@ -118,13 +118,13 @@ export const landingMessages = defineMessages({
     fr: "Une seule question lance une recherche complète : les bases légales et leur texte, puis les décisions qui les appliquent — fédérales, cantonales et internationales — lues et vérifiées comme le ferait un confrère.",
     de: "Eine Frage löst eine ganze Recherche aus: die Rechtsgrundlagen und ihr Wortlaut, dann die Entscheide, die sie anwenden – eidgenössisch, kantonal und international –, gelesen und geprüft, wie es eine Kollegin oder ein Kollege täte.",
     it: "Una sola domanda avvia una ricerca completa: le basi legali e il loro testo, poi le decisioni che le applicano — federali, cantonali e internazionali — lette e verificate come farebbe un collega.",
-    en: "One question runs a whole research: the legal bases and their text, then the decisions that apply them — federal, cantonal and international — read and checked like a colleague would.",
+    en: "One question runs the whole research: the legal bases and their text, then the decisions that apply them — federal, cantonal and international — read and checked like a colleague would.",
   },
   stepAsk: { fr: "Question", de: "Frage", it: "Domanda", en: "Ask" },
   stepAskBody: {
     fr: "Décrivez la situation et la question en langage courant — en français, en allemand, en italien ou en anglais.",
     de: "Beschreiben Sie den Sachverhalt und die Frage in Alltagssprache – auf Französisch, Deutsch, Italienisch oder Englisch.",
-    it: "Descrivete la situazione e la domanda in linguaggio corrente — in francese, tedesco, italiano o inglese.",
+    it: "Descriva la situazione e la domanda in linguaggio corrente — in francese, tedesco, italiano o inglese.",
     en: "Describe the situation and the question in plain language — in French, German, Italian or English.",
   },
   stepSearch: { fr: "Recherche", de: "Suche", it: "Ricerca", en: "Search" },
@@ -134,7 +134,7 @@ export const landingMessages = defineMessages({
     it: "L’assistente individua le questioni giuridiche, poi cerca nelle leggi federali e nella giurisprudenza di ogni grado di giudizio, in ciascuna lingua.",
     en: "The assistant sets out the issues, then searches the federal statutes and the case law of every court level, in each language.",
   },
-  stepRead: { fr: "Lecture", de: "Lektüre", it: "Lettura", en: "Read" },
+  stepRead: { fr: "Lecture", de: "Auswertung", it: "Lettura", en: "Read" },
   stepReadBody: {
     fr: "Il lit intégralement les décisions pertinentes et en extrait les principes, les citations précises et les montants.",
     de: "Er liest die einschlägigen Entscheide vollständig und zieht ihre Kernaussagen, genauen Zitate und Beträge heraus.",
@@ -150,7 +150,7 @@ export const landingMessages = defineMessages({
   stepVerifyBody: {
     fr: "Chaque référence, citation et chiffre est vérifié dans les sources avant que le mémo ne vous soit présenté.",
     de: "Jeder Verweis, jedes Zitat und jede Zahl wird an den Quellen geprüft, bevor Ihnen das Memo angezeigt wird.",
-    it: "Ogni riferimento, citazione e cifra è verificato sulle fonti prima che il memo vi sia mostrato.",
+    it: "Ogni riferimento, citazione e cifra è verificato sulle fonti prima che il memo Le sia mostrato.",
     en: "Each citation, quote and figure is checked against the sources before the memo is shown to you.",
   },
   tileStatutes: {
@@ -200,7 +200,7 @@ export const landingMessages = defineMessages({
   verificationLead: {
     fr: "Un mémo de recherche n’est utile que si l’on peut s’y fier. Avant que vous ne voyiez le mémo, l’assistant vérifie ce qu’il affirme dans les sources trouvées, et le mémo indique ce qui a été vérifié.",
     de: "Ein Recherche-Memo nützt nur, wenn man sich darauf verlassen kann. Bevor Sie das Memo sehen, prüft der Assistent seine Aussagen an den gefundenen Quellen, und das Memo weist aus, was geprüft wurde.",
-    it: "Un memo di ricerca è utile solo se ci si può fidare. Prima che vediate il memo, l’assistente verifica ciò che afferma sulle fonti trovate, e il memo indica ciò che è stato verificato.",
+    it: "Un memo di ricerca è utile solo se ci si può fidare. Prima che Lei veda il memo, l’assistente verifica ciò che afferma sulle fonti trovate, e il memo indica ciò che è stato verificato.",
     en: "A research memo is only useful if you can rely on it. Before you see the memo, the assistant checks what it says against the sources it retrieved, and the memo reports what was checked.",
   },
   verificationPoint1: {
@@ -224,7 +224,7 @@ export const landingMessages = defineMessages({
   verificationPoint4: {
     fr: "Les délais sont signalés pour que vous les confirmiez avant de vous y fier.",
     de: "Fristen werden markiert, damit Sie sie bestätigen, bevor Sie sich darauf verlassen.",
-    it: "I termini sono segnalati affinché li confermiate prima di farvi affidamento.",
+    it: "I termini sono segnalati affinché Lei li confermi prima di farvi affidamento.",
     en: "Deadlines are flagged for you to confirm before you rely on them.",
   },
   checkCitations: {
@@ -272,7 +272,7 @@ export const landingMessages = defineMessages({
   checkDeadlinesDetail: {
     fr: "Signalés pour que vous les confirmiez",
     de: "Zur Bestätigung markiert",
-    it: "Segnalati perché li confermiate",
+    it: "Segnalati perché Lei li confermi",
     en: "Flagged for you to confirm",
   },
 
@@ -346,7 +346,7 @@ export const landingMessages = defineMessages({
   draftOutlineBody: {
     fr: "Un plan numéroté de l’écriture, prêt à copier dans votre projet.",
     de: "Eine nummerierte Gliederung der Rechtsschrift, bereit zum Kopieren in Ihren Entwurf.",
-    it: "Uno schema numerato dell’atto, pronto da copiare nella vostra bozza.",
+    it: "Uno schema numerato dell’atto, pronto da copiare nella sua bozza.",
     en: "A numbered outline of the filing, ready to copy into your draft.",
   },
   wordExport: {
@@ -358,7 +358,7 @@ export const landingMessages = defineMessages({
   wordExportBody: {
     fr: "Exportez le mémo dans Word, copiez-le en texte ou imprimez-le, avec les références en toutes lettres.",
     de: "Exportieren Sie das Memo nach Word, kopieren Sie es als Text oder drucken Sie es, mit ausgeschriebenen Verweisen.",
-    it: "Esportate il memo in Word, copiatelo come testo o stampatelo, con i riferimenti per esteso.",
+    it: "Esporti il memo in Word, lo copi come testo o lo stampi, con i riferimenti per esteso.",
     en: "Export the memo to Word, copy it as text or print it, with the citations spelled out.",
   },
 
@@ -372,7 +372,7 @@ export const landingMessages = defineMessages({
   corpusLead: {
     fr: "Quand une question appelle tout un ensemble de jurisprudence plutôt qu’un mémo, passez-le en revue décision par décision.",
     de: "Wenn eine Frage eine ganze Rechtsprechung statt eines Memos erfordert, prüfen Sie sie Entscheid für Entscheid.",
-    it: "Quando una domanda richiede un intero insieme di giurisprudenza anziché un memo, esaminatelo decisione per decisione.",
+    it: "Quando una domanda richiede un intero insieme di giurisprudenza anziché un memo, lo esamini decisione per decisione.",
     en: "When a question calls for a whole body of case law rather than a memo, review it decision by decision.",
   },
   booleanSearch: {
@@ -384,7 +384,7 @@ export const landingMessages = defineMessages({
   booleanSearchBody: {
     fr: "Construisez une requête précise sur les décisions des tribunaux que vous choisissez.",
     de: "Erstellen Sie eine präzise Abfrage über die Entscheide der von Ihnen gewählten Gerichte.",
-    it: "Costruite una query precisa sulle decisioni dei tribunali che scegliete.",
+    it: "Costruisca una query precisa sulle decisioni dei tribunali che sceglie.",
     en: "Build a precise query over the decisions of the courts you choose.",
   },
   clustering: {
@@ -408,7 +408,7 @@ export const landingMessages = defineMessages({
   selectionQuestionsBody: {
     fr: "Conservez les décisions pertinentes et posez une question : une réponse sourcée par décision.",
     de: "Behalten Sie die relevanten Entscheide und stellen Sie eine Frage: eine belegte Antwort pro Entscheid.",
-    it: "Tenete le decisioni rilevanti e ponete una domanda: una risposta con citazioni per decisione.",
+    it: "Tenga le decisioni rilevanti e ponga una domanda: una risposta con citazioni per decisione.",
     en: "Keep the decisions that matter and ask a question: one cited answer per decision.",
   },
 
@@ -416,19 +416,19 @@ export const landingMessages = defineMessages({
   ctaTitle: {
     fr: "Commencez par une question.",
     de: "Beginnen Sie mit einer Frage.",
-    it: "Iniziate con una domanda.",
+    it: "Inizi con una domanda.",
     en: "Start with a question.",
   },
   ctaBody: {
     fr: "Connectez-vous et posez-la comme vous la poseriez à un confrère.",
     de: "Melden Sie sich an und stellen Sie sie so, wie Sie eine Kollegin oder einen Kollegen fragen würden.",
-    it: "Accedete e ponetela come la porreste a un collega.",
+    it: "Acceda e la ponga come la porrebbe a un collega.",
     en: "Sign in and ask it the way you would ask a colleague.",
   },
   footer: {
     fr: "Un outil de recherche pour les professionnels du droit. Il ne remplace pas un conseil juridique : vérifiez les sources avant de vous y fier.",
     de: "Ein Recherchewerkzeug für Juristinnen und Juristen. Es ersetzt keine Rechtsberatung: Prüfen Sie die Quellen, bevor Sie sich darauf verlassen.",
-    it: "Uno strumento di ricerca per i professionisti del diritto. Non sostituisce una consulenza legale: verificate le fonti prima di farvi affidamento.",
+    it: "Uno strumento di ricerca per i professionisti del diritto. Non sostituisce una consulenza legale: verifichi le fonti prima di farvi affidamento.",
     en: "A research tool for legal professionals. It does not replace legal advice: check the sources before relying on them.",
   },
 });

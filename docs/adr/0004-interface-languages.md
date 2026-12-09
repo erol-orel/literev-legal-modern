@@ -25,8 +25,11 @@ platforms, lazy-loaded locale bundles or ICU message syntax beyond plurals.
    (`src/frontend/src/i18n/locale.ts`).
 2. **Typed catalogs, no library.** Messages live in
    `src/frontend/src/i18n/messages/*.ts`, one catalog per area (`common`,
-   `shell`, `auth`, `account`, `landing`, `research`, `decision`, `search`,
-   `coverage`, `corpus`). Each is declared with `defineMessages`, whose
+   `shell`, `palette`, `auth`, `account`, `landing`, `research`, `decision`,
+   `search`, `coverage`, `corpus`). An area catalog is imported only by the
+   code of its area, so a lazily loaded page or the command palette brings its
+   messages with it; `common` and `shell` are the only ones in the main bundle.
+   Each is declared with `defineMessages`, whose
    constraint makes every entry carry all four languages: an entry missing one
    fails `tsc`. A counted entry carries `{ one, other }` forms per language,
    chosen by `Intl.PluralRules`, and its key only accepts a call with
@@ -50,8 +53,10 @@ platforms, lazy-loaded locale bundles or ICU message syntax beyond plurals.
    four languages too. The server does not know it.
 6. **Content keeps its own language.** A research memo, its section labels
    (`lib/research-labels.ts`, `memo-labels.json`) and its Word export follow
-   the memo's language; a RAG answer and its follow-up suggestions follow the
-   decision's; a decision's outcome, section names and the headings that come
+   the memo's language; a RAG answer, its follow-up suggestions, its
+   Faits/Subsomption/Conclusion labels and its copied citation (labels, date,
+   quotation marks) follow the decision's; a decision's outcome, section names
+   and the headings that come
    from the decision or article language stay in that language. Only the
    chrome around them follows the interface. Messages written by the backend
    (API errors, Django `messages`, project step labels) are shown as sent.
@@ -63,6 +68,11 @@ platforms, lazy-loaded locale bundles or ICU message syntax beyond plurals.
   cannot: every language of an entry has the same placeholders and is not
   empty, German uses « ss » (never « ß »), and no area catalog redefines a
   `common` key.
+- The reader is addressed formally in every language: « vous », « Sie » and,
+  in Italian, « Lei » (Verifichi, Riprovi, la sua domanda). Italian headings
+  are nouns (« Reimpostazione della password »), short button and menu labels
+  imperatives (« Seleziona », « Riprova »). English uses British spelling
+  (analysed, criticised), and « research » is uncountable.
 - The Vitest suite runs in French (`test/setup.ts` resets the language before
   each test), so tests assert the strings users see by default.
 - German and Italian wording needs a native reader's check before it is

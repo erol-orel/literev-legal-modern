@@ -2,7 +2,6 @@ import { LogOut, ShieldCheck, User } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { signOut } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -40,6 +39,8 @@ export function UserMenu() {
   const onSignOut = async () => {
     setSigningOut(true);
     try {
+      // The account API is loaded on demand, outside the main bundle.
+      const { signOut } = await import("@/api/auth");
       await signOut();
       assignLocation(routes.home);
     } catch {

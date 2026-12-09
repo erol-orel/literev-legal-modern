@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { RagDocumentAnswer } from "@/api/rag";
 import { DocumentTopic } from "@/components/project/document-topic";
+import { SourceCard } from "@/components/rag/source-card";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { rich, translate, type Catalog } from "@/i18n/catalog";
@@ -19,6 +21,7 @@ import {
 } from "@/i18n/locale";
 import { common } from "@/i18n/messages/common";
 import { corpusMessages } from "@/i18n/messages/corpus";
+import { researchMessages } from "@/i18n/messages/research";
 import { __setAppContextForTests } from "@/lib/context";
 import { formatDate, formatNumber, formatPercent } from "@/lib/utils";
 import { LandingPage } from "@/pages/landing-page";
@@ -170,6 +173,16 @@ describe("translate", () => {
     expect(count(3, "de")).toBe("3 Dokumente");
     expect(count(1, "it")).toBe("1 documento");
     expect(count(3, "it")).toBe("3 documenti");
+    // Participles agree with the count they follow.
+    const read = (n: number, locale: Locale) =>
+      translate(researchMessages, "decisionsRead", { count: n, total: 3 }, locale);
+    expect(read(1, "fr")).toBe("1 sur 3 lue");
+    expect(read(2, "fr")).toBe("2 sur 3 lues");
+    expect(read(1, "it")).toBe("1 su 3 letta");
+    expect(read(2, "it")).toBe("2 su 3 lette");
+    expect(
+      translate(researchMessages, "olderCount", { count: 1 }, "fr"),
+    ).toBe(" (1 plus ancienne)");
   });
 
   it("places elements in a message with rich()", () => {
@@ -214,7 +227,7 @@ describe("switching the interface language", () => {
   const HEADINGS: Record<Locale, RegExp> = {
     fr: /^Posez une question juridique\./,
     de: /^Stellen Sie eine Rechtsfrage\./,
-    it: /^Ponete una domanda giuridica\./,
+    it: /^Ponga una domanda giuridica\./,
     en: /^Ask a legal question\./,
   };
 
@@ -281,5 +294,49 @@ describe("switching the interface language", () => {
       ).toBeInTheDocument();
     }
     expect(screen.getByText("Topic score 87.3%")).toBeInTheDocument();
+  });
+});
+
+describe("content in its own language", () => {
+  const answer: RagDocumentAnswer = {
+    id: 1,
+    project_rag: 1,
+    citation: "Die Kündigung ist gültig.",
+    answer: JSON.stringify({
+      Faits: "Der Mieter bestreitet die Kündigung.",
+      Subsomption: "Art. 271 OR ist anwendbar.",
+      Conclusion: "Die Kündigung ist gültig.",
+    }),
+    confidence_score: 0.82,
+    document: {
+      id: 7,
+      procedure_type: "4A_12/2024",
+      decision_type: "Urteil",
+      decision_date: "2024-05-12",
+      result: "",
+      standards: "",
+      language: "de",
+      procedure_year: "2024",
+      url_document: "",
+    },
+  };
+
+  it("labels an answer's reasoning in the decision's language", () => {
+    setLocale("en");
+    render(
+      <TooltipProvider>
+        <SourceCard answer={answer} defaultOpen />
+      </TooltipProvider>,
+    );
+
+    const facts = screen.getByText("Sachverhalt");
+    expect(facts.closest("[lang]")).toHaveAttribute("lang", "de");
+    expect(screen.getByText("Subsumtion")).toBeInTheDocument();
+    expect(screen.getByText("Schlussfolgerung")).toBeInTheDocument();
+    expect(screen.queryByText("Facts")).not.toBeInTheDocument();
+    // The chrome around it stays in the interface language.
+    expect(
+      screen.getByRole("button", { name: "Copy citation" }),
+    ).toBeInTheDocument();
   });
 });
