@@ -41,8 +41,10 @@ class Supplement:
     provisions: tuple[tuple[str, str], ...]
     why: str  # i18n key: the articles' relevance in the memo
     # A plan showing that these provisions do not govern (public-law
-    # employment is not heard under the CPC).
+    # employment is not heard under the CPC): searched in the folded text,
+    # and ``excluded_by_written`` in the text as written (case kept).
     excluded_by: re.Pattern[str] | None = None
+    excluded_by_written: re.Pattern[str] | None = None
 
 
 SUPPLEMENTS: tuple[Supplement, ...] = (
@@ -85,13 +87,18 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
         ),
         why="procedure.why.employment",
         excluded_by=re.compile(
-            r"\b(?:LPers|BPG|LPAC|(?<=\d )PG|personalgesetz\w*"
+            r"\b(?:LPers|BPG|LPAC|personalgesetz\w*"
             r"|personalrecht\w*|personalverordnung|loi sur le personnel"
             r"|statut du personnel|legge sul personale|LORD|fonctionnaires?"
             r"|beamt\w*|staatspersonal|offentlich-rechtlich\w*"
             r"|impiegat\w* pubblic\w*|dipendent\w* pubblic\w*"
             r"|(?:public|civil) servants?)\b",
             re.IGNORECASE,
+        ),
+        # « § 18 PG », « Art. 12 lit. a PG », « nach dem PG »: the staff
+        # act, written in capitals, not a company (« PG AG »).
+        excluded_by_written=re.compile(
+            r"\bPG\b(?!\s*(?:AG|SA|GmbH|S[aà]rl|Ltd|Inc|KG|Holding|&))"
         ),
     ),
 )
@@ -176,8 +183,12 @@ def add_procedural_bases(plan: Plan) -> list[str]:
     for supplement in SUPPLEMENTS:
         if not any(_shows_area(i, supplement) for i in plan.issues):
             continue
-        if supplement.excluded_by and supplement.excluded_by.search(
-            fold(told)
+        if (
+            supplement.excluded_by
+            and supplement.excluded_by.search(fold(told))
+        ) or (
+            supplement.excluded_by_written
+            and supplement.excluded_by_written.search(told)
         ):
             continue
         target = _target(plan)

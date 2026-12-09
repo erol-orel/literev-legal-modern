@@ -1171,6 +1171,13 @@ _CURRENCY_END_RE = re.compile(
     r"|€|\beuros?)\s*$"
 )
 _GROUPED_RE = re.compile(r"\d['\N{RIGHT SINGLE QUOTATION MARK}\s]\d{3}")
+# « auf das Ende eines Monats », « pour la fin d'un mois », « per la fine
+# di un mese »: a point in time, not a duration of one month.
+_POINT_IN_TIME_RE = re.compile(
+    r"\b(?:ende|anfang|mitte|fin|debut|milieu|fine|inizio|meta|end"
+    r"|beginning|middle)\s*(?:d['\N{RIGHT SINGLE QUOTATION MARK}]|de\s|di\s"
+    r"|of\s)?\s*$"
+)
 # A monthly wage followed by its sum is the salary, not a duration: « einen
 # Monatslohn von CHF 5'600 ».
 _WAGE_UNIT_RE = re.compile(r"monatsl|monatsgehalt")
@@ -1259,13 +1266,18 @@ def find_durations(text: str) -> list[Duration]:
     A sum of money is no duration (« CHF 5'600 Monatslohn »), nor is a
     number grouped in thousands of anything but days (« 5'600
     Monatslöhne »), nor a monthly wage followed by its sum (« einen
-    Monatslohn von CHF 5'600 »).
+    Monatslohn von CHF 5'600 »), nor the end of a month (« auf das Ende
+    eines Monats », « pour la fin d'un mois »).
     """
     folded = fold(text or "")
     found: list[Duration] = []
     for match in _DURATION_RE.finditer(folded):
         family = _unit_family(match.group("unit"))
         if _CURRENCY_END_RE.search(folded, 0, match.start()):
+            continue
+        if match.group("n") in _ONE_WORDS and _POINT_IN_TIME_RE.search(
+            folded, 0, match.start()
+        ):
             continue
         if family != "day" and _GROUPED_RE.search(match.group("n")):
             continue

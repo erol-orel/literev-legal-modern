@@ -26,7 +26,7 @@ import calendar
 import re
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -48,6 +48,7 @@ from .text import (
     money_ranges,
     money_values,
     number_values,
+    number_word_values,
     range_opening,
     sentence_spans,
 )
@@ -203,21 +204,17 @@ class CalculationSources:
 
     ``rate_texts`` gives, per source id, the texts a rate may be read in:
     the verified quotes, points and awards of a decision, the text of a
-    statute. ``question`` is the lawyer's question and ``facts`` the facts
-    as stated. ``known_money`` holds the other sums the sources ground (the
-    sums the decisions read write or award): a figure equal to one is never
-    rewritten.
+    statute. ``question`` is the lawyer's question, the only facts a
+    quantity, a rate or a protected sum may come from (the facts the writer
+    adds never do). ``amounts`` gives, per decision id, the sums the
+    reading checked in its text and found awarded or claimed: a figure in
+    a sentence citing that decision and equal to one of them is not the
+    calculation's.
     """
 
     rate_texts: dict[str, list[str]]
     question: str
-    facts: str = ""
-    known_money: frozenset[float] = frozenset()
-
-    @property
-    def told(self) -> str:
-        """The question and the facts."""
-        return f"{self.question}\n{self.facts}"
+    amounts: dict[str, frozenset[float]] = field(default_factory=dict)
 
 
 _EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
@@ -258,9 +255,9 @@ def salary_values(text: str) -> set[float]:
 
 
 def _told_money(sources: CalculationSources, currency: str) -> set[float]:
-    """The sums of the question and the facts in ``currency``, with the
-    salaries they write without a currency when they name no other one."""
-    figures = find_money(sources.told)
+    """The sums of the question in ``currency``, with the salaries it
+    writes without a currency when it names no other one."""
+    figures = find_money(sources.question)
     values = {
         value
         for figure in figures
@@ -269,7 +266,7 @@ def _told_money(sources: CalculationSources, currency: str) -> set[float]:
         for value in end
     }
     if all(_currency(figure.label) == currency for figure in figures):
-        values |= salary_values(sources.told)
+        values |= salary_values(sources.question)
     return values
 
 
@@ -280,8 +277,8 @@ def _rate_ok(
     currency: str,
 ) -> bool:
     """Whether the rate is written in a cited source (a verified quote,
-    point or award, a statute's text) or in the question or the facts (a
-    salary, with or without its currency), in the calculation's currency."""
+    point or award, a statute's text) or in the question (a salary, with
+    or without its currency), in the calculation's currency."""
     if not rate:
         return True
     if (rate.get("currency") or currency) != currency:
@@ -329,24 +326,204 @@ def _in_unit(duration: Duration, unit: str) -> set[float]:
     return set(duration.values) if duration.unit == "day" else set()
 
 
+# Years of service, on folded text: the noun (« Dienstjahr », « année de
+# service », « anno di servizio », « year of service ») and the words for
+# what follows the last tier (« nachher », « ultérieurement »).
+_SERVICE_YEAR_RE = re.compile(
+    r"\w*dienstjahr\w*|\b(?:ans?|annees?)\s+de\s+service\b"
+    r"|\bann[io]\s+di\s+servizio\b|\byears?\s+of\s+service\b"
+)
+_LATER_RE = re.compile(
+    r"\b(?:nachher|danach|darauf|ensuite|ulterieurement|par la suite"
+    r"|in seguito|successivamente|thereafter|afterwards)\b"
+)
+_ORDINAL_STEMS = {
+    1: ("premier", "premiere", "primo", "prima", "first"),
+    2: ("deuxieme", "seconde", "secondo", "seconda", "second"),
+    3: ("troisieme", "terzo", "terza", "third"),
+    4: ("quatrieme", "quarto", "quarta", "fourth"),
+    5: ("cinquieme", "quinto", "quinta", "fifth"),
+    6: ("sixieme", "sesto", "sesta", "sixth"),
+    7: ("septieme", "settimo", "settima", "seventh"),
+    8: ("huitieme", "ottavo", "ottava", "eighth"),
+    9: ("neuvieme", "nono", "nona", "ninth"),
+    10: ("dixieme", "decimo", "decima", "tenth"),
+    11: ("onzieme", "undicesimo", "undicesima", "eleventh"),
+    12: ("douzieme", "dodicesimo", "dodicesima", "twelfth"),
+}
+_GERMAN_ORDINALS = {
+    1: "erst",
+    2: "zweit",
+    3: "dritt",
+    4: "viert",
+    5: "funft",
+    6: "sechst",
+    7: "siebt|siebent",
+    8: "acht",
+    9: "neunt",
+    10: "zehnt",
+    11: "elft",
+    12: "zwolft",
+}
+_ORDINAL_VALUES = {
+    word: value for value, words in _ORDINAL_STEMS.items() for word in words
+}
+_ORDINAL_RE = re.compile(
+    r"\b(?:(?P<word>"
+    + "|".join(sorted(_ORDINAL_VALUES, key=len, reverse=True))
+    + r")\b|(?P<de>"
+    + "|".join(_GERMAN_ORDINALS.values())
+    + r")e[mnrs]?\b|(?P<n>\d{1,2})(?:\.|e|er|re|eme|st|nd|rd|th)(?=\s))"
+)
+_GERMAN_STEMS = {
+    stem: value
+    for value, stems in _GERMAN_ORDINALS.items()
+    for stem in stems.split("|")
+}
+# « ab sechstem Dienstjahr », « à partir de la sixième année », « dal
+# sesto anno »: from that year on.
+_FROM_RE = re.compile(
+    r"(?:\bab|\ba partir d[eu]|\bdes|\bdal|\bdall|\bfrom|\bafter)"
+    r"\s*(?:la\s+|l'|the\s+|dem\s+)?$"
+)
+# A number of years of service in the question: « 8 Dienstjahre », « huit
+# ans de service », « seit 8 Jahren angestellt », « employée depuis 8 ans ».
+_YEARS_OF_SERVICE_RE = re.compile(
+    r"\b(?P<n>\d{1,2}|[a-z]+)\s+(?:volle\s+|complete?s?\s+)?"
+    r"(?:dienstjahr\w*|(?:ans?|annees?)\s+de\s+service"
+    r"|anni\s+di\s+servizio|years?\s+of\s+service)"
+    r"|\b(?:seit|depuis|da|for)\s+(?P<m>\d{1,2}|[a-z]+)\s+"
+    r"(?:jahren|ans|annees|anni|years)\b"
+)
+_EMPLOYMENT_RE = re.compile(
+    r"angestellt|beschaftigt|tatig|arbeit|anstellung|employ|travail|engag"
+    r"|lavor|impieg|assunt|\bwork"
+)
+
+Tier = tuple[float, float]
+
+
+def _ordinal(match: re.Match[str]) -> int:
+    if match.group("word"):
+        return _ORDINAL_VALUES[match.group("word")]
+    if match.group("de"):
+        return _GERMAN_STEMS[match.group("de")]
+    return int(match.group("n"))
+
+
+def _tiers(folded: str, start: int, end: int) -> list[Tier]:
+    """The years of service each tier of ``folded[start:end]`` covers, in
+    order: « im zweiten bis und mit dem neunten Dienstjahr » is (2, 9),
+    « ab sechstem Dienstjahr » (6, ∞), « nachher » the years after the
+    tier before."""
+    tiers: list[Tier] = []
+    anchors = sorted(
+        [
+            *_SERVICE_YEAR_RE.finditer(folded, start, end),
+            *_LATER_RE.finditer(folded, start, end),
+        ],
+        key=lambda match: match.start(),
+    )
+    previous = start
+    for anchor in anchors:
+        if _LATER_RE.fullmatch(anchor.group(0)):
+            if tiers:
+                tiers.append((tiers[-1][1] + 1, float("inf")))
+            previous = anchor.end()
+            continue
+        ordinals = list(_ORDINAL_RE.finditer(folded, previous, anchor.start()))
+        previous = anchor.end()
+        if not ordinals:
+            continue
+        values = [float(_ordinal(match)) for match in ordinals]
+        if len(values) > 1:
+            tiers.append((min(values), max(values)))
+        elif _FROM_RE.search(folded, start, ordinals[0].start()):
+            tiers.append((values[0], float("inf")))
+        else:
+            tiers.append((values[0], values[0]))
+    return tiers
+
+
+def service_years(question: str) -> set[float]:
+    """The year of service the question puts the client in: « im ersten
+    Dienstjahr » is 1; « 8 Dienstjahre », « depuis 8 ans » (employed) 8
+    or 9, the year completed or the one begun."""
+    folded = fold(question or "")
+    years: set[float] = set()
+    for anchor in _SERVICE_YEAR_RE.finditer(folded):
+        ordinal = None
+        for ordinal in _ORDINAL_RE.finditer(
+            folded, max(0, anchor.start() - 25), anchor.start()
+        ):
+            pass
+        if ordinal is not None:
+            years.add(float(_ordinal(ordinal)))
+    for match in _YEARS_OF_SERVICE_RE.finditer(folded):
+        if match.group("m") and not _EMPLOYMENT_RE.search(
+            folded, max(0, match.start() - 40), match.end() + 40
+        ):
+            continue
+        word = match.group("n") or match.group("m")
+        values = {float(word)} if word.isdigit() else number_word_values(word)
+        for value in values:
+            years |= {value, value + 1}
+    return years
+
+
+def _statute_durations(
+    text: str, unit: str, years: set[float]
+) -> tuple[set[float], set[float]]:
+    """The durations in ``unit`` a statute's ``text`` sets, and its bounds.
+
+    A duration counts only when the provision sets one (all its durations
+    in ``unit`` are the same), or when its tiers (« ein Monat im ersten
+    Dienstjahr, zwei Monate im zweiten bis neunten ») are paired with its
+    durations one for one and one tier covers every year of service the
+    question allows (``years``)."""
+    folded = fold(text)
+    bounds: set[float] = set()
+    durations = []
+    for duration in find_durations(text):
+        if _bound(folded, duration):
+            bounds |= _in_unit(duration, unit)
+        elif duration.unit != "year":
+            durations.append(duration)
+    values = {value for d in durations for value in _in_unit(d, unit)}
+    if len(values) <= 1:
+        return values, bounds
+    fixed: set[float] = set()
+    cuts = [0, *(m.end() for m in re.finditer(r"[;\n]|\.\s", folded))]
+    for start, end in zip(cuts, [*cuts[1:], len(folded)]):
+        inside = [d for d in durations if start <= d.start < end]
+        tiers = _tiers(folded, start, end)
+        if not tiers or len(tiers) != len(inside) or not years:
+            continue
+        for (low, high), duration in zip(tiers, inside):
+            if all(low <= year <= high for year in years):
+                fixed |= _in_unit(duration, unit)
+    return fixed, bounds
+
+
 def _source_durations(
     unit: str, ids: list[str], sources: CalculationSources
 ) -> tuple[set[float], set[float]]:
     """The durations in ``unit`` the sources ``ids`` write: those a statute
-    sets (« Kündigungsfrist von zwei Monaten »), and those that may only
-    end a range (a statute's bound, any duration a decision writes)."""
+    sets for the client (:func:`_statute_durations`), and those that may
+    only end a range (a statute's bound, any duration a decision
+    writes)."""
     fixed: set[float] = set()
     ends: set[float] = set()
+    years = service_years(sources.question)
     for source_id in ids:
-        statute = source_id.startswith("L")
         for text in sources.rate_texts.get(source_id, []):
-            folded = fold(text)
-            for duration in find_durations(text):
-                values = _in_unit(duration, unit)
-                if statute and not _bound(folded, duration):
-                    fixed |= values
-                else:
-                    ends |= values
+            if source_id.startswith("L"):
+                found, bounds = _statute_durations(text, unit, years)
+                fixed |= found
+                ends |= bounds
+            else:
+                for duration in find_durations(text):
+                    ends |= _in_unit(duration, unit)
     return fixed, ends
 
 
@@ -360,17 +537,18 @@ def _quantities(
     """The days or months a quantity of a line citing ``ids`` may be.
 
     Only durations count, never a bare number (a year, a salary, the day
-    of a date). A single quantity is a duration of the question or the
-    facts (for days, also a span between two of their dates; for months,
-    also plus the rest of the month a date leaves: 2 months + 28/31 of
-    March), or a duration a statute the line cites sets (« Kündigungsfrist
-    von zwei Monaten »). The end of a range (``end``) may also be 0, a
+    of a date). A single quantity is a duration of the question (for days,
+    also a span between two of its dates; for months, also plus the rest
+    of the month a date leaves: 2 months + 28/31 of March), or a duration
+    a statute the line cites sets for the client (« Kündigungsfrist von
+    zwei Monaten », the tier of art. 335c OR the question's years of
+    service fall in). The end of a range (``end``) may also be 0, a
     bound a statute the line cites sets (« darf den Lohn für sechs Monate
     nicht übersteigen ») or a duration a decision the line cites writes
     (« zwei bis drei Monatslöhne »). A decision's own duration (the 274
     days its appellant spent in detention) is never alone the client's.
     """
-    told = sources.told
+    told = sources.question
     fixed, ends = _source_durations(unit, ids, sources)
     if unit == "month":
         months = durations_by_unit(told).get("month", set()) | fixed
@@ -412,8 +590,9 @@ def check_component(
     """Check and recompute one line of the calculation, in place.
 
     The rate may rest on the rate's own citations, else the line's and the
-    calculation's; the quantity only on what the line itself cites.
-    Returns the reason it is not determined, or ``""``.
+    calculation's; the quantity only on what the line itself cites. A range
+    whose two ends are the same is a single quantity. Returns the reason it
+    is not determined, or ``""``.
     """
     rate = component.get("rate")
     low_rate = component.get("low_rate")
@@ -431,10 +610,13 @@ def check_component(
             return t("calculation.no_rate", language)
     unit = component.get("unit", "day")
     high_quantity = component.get("quantity_high")
-    ranged = high_quantity is not None
+    # Two ends within the tolerance (274 and 274) are one quantity.
+    ranged = high_quantity is not None and abs(
+        float(high_quantity) - float(quantity)
+    ) > QUANTITY_TOLERANCE.get(unit, QUANTITY_TOLERANCE["day"])
     if not (
         _quantity_ok(quantity, unit, ids, sources, end=ranged)
-        and _quantity_ok(high_quantity, unit, ids, sources, end=True)
+        and _quantity_ok(high_quantity, unit, ids, sources, end=ranged)
     ):
         component.update(low=None, high=None)
         return t("calculation.no_days", language)
@@ -510,12 +692,14 @@ def _among(value: float, values: Iterable[float]) -> bool:
 
 
 # Approximation words written before a figure (« environ CHF 27'000 »).
+# A threshold (« plus de », « über », « mehr als », « oltre », « over »)
+# is no approximation: « Streitwert über CHF 30'000 » states a bound.
 _APPROX_RE = re.compile(
     r"\b(?:environ|env\."
-    r"|approximativement|quelque|plus\s+de|pr[eè]s\s+de"
-    r"|rund|ungef[äa]hr|etwa|circa|ca\.|zirka|knapp|[üu]ber|mehr\s+als"
-    r"|approssimativamente|oltre|quasi|about|approximately|approx\."
-    r"|around|roughly|some|over|more\s+than)\s*$",
+    r"|approximativement|quelque|pr[eè]s\s+de"
+    r"|rund|ungef[äa]hr|etwa|circa|ca\.|zirka|knapp"
+    r"|approssimativamente|quasi|about|approximately|approx\."
+    r"|around|roughly|some)\s*$",
     re.IGNORECASE,
 )
 # The « .-- » after a sum (« Fr. 27'400.-- »).
@@ -674,12 +858,19 @@ def _amount_fields(memo: dict[str, Any]) -> Iterable[_Text]:
 
 # A finite verb of claiming, on folded text: « la cliente réclame CHF
 # 30'000 » is her claim, whatever the calculation finds. The infinitive of
-# an action (« Réclamer CHF 27'400 ») is the memo's own figure.
+# an action (« Réclamer CHF 27'400 », « … geltend zu machen ») and the
+# noun (« une demande en paiement », « la demande est fondée ») are the
+# memo's own figure.
 _CLAIM_RE = re.compile(
-    r"\b(?:reclam(?:e|es|ent|ait|aient|ee|ees)|demand(?:e|es|ent|ait|aient)"
-    r"|conclu(?:t|ent|ait)|pretend(?:ent)?|verlangt|verlangen|fordert|fordern"
-    r"|beantragt|beantragen|geltend|chied(?:e|ono|eva)|rivendic\w+"
-    r"|claims?|claimed|seeks|sought|demands?|demanded)\b"
+    r"\b(?:reclam(?:e|es|ent|ait|aient|ee|ees)"
+    r"|(?<!\bune )(?<!\bla )(?<!\bsa )(?<!\bles )(?<!\bdes )(?<!\bses )"
+    r"(?<!\bcette )(?<!\bvotre )(?<!\bnotre )(?<!\bleur )(?<!\bde )"
+    r"(?<!\bd')(?<!\bl')(?<!\ben )(?<!\bnouvelle )demandes?"
+    r"|demand(?:ent|ait|aient)|conclu(?:t|ent|ait)|pretend(?:ent)?"
+    r"|verlangt|fordert|beantragt|geltend(?!\s+(?:zu\s+)?machen)"
+    r"|chied(?:e|ono|eva)|rivendica(?:no|va|to)?|claimed|seeks|sought"
+    r"|demanded|(?<!\bthe )(?<!\bher )(?<!\bhis )(?<!\btheir )(?<!\bits )"
+    r"(?:claims|demands))\b"
 )
 
 
@@ -705,16 +896,25 @@ def _clause(text: str, start: int, end: int, figure: Figure) -> str:
 class _Guard:
     """What protects a figure from being rewritten or blanked.
 
-    A figure is left as written when it equals a sum of the question, the
-    facts or a source (``known``); when its sentence cites a decision the
-    calculation does not rest on, or a source that writes it; when its
-    clause states a claim. Leaving a figure the calculation does not
-    confirm is reported (``warn.calculation_figure_kept``).
+    A figure is left as written when it equals a sum of the question
+    (``question``: its sums and salaries, the client's own figures). When
+    the calculation is determined (``determined``), also when it equals a
+    sum a source cited next to it holds (a decision cited in its clause,
+    its sentence or, without a marker, by its item: the texts it may
+    ground a rate in and the sums the reading found it awarded or claimed;
+    a statute only when its marker stands in the figure's sentence), when
+    its citations are all other decisions than the calculation's, or when
+    its clause states a claim with a finite verb. An undetermined
+    calculation's figure leaves page 1 whatever it cites: a decision's own
+    award (54'800 for its 274 days) is not the client's. Leaving a figure
+    the calculation does not confirm is reported
+    (``warn.calculation_figure_kept``).
     """
 
     sources: CalculationSources
     calculation_ids: frozenset[str]
-    known: frozenset[float]
+    question: frozenset[float]
+    determined: bool
     warn: Callable[..., None]
 
     def protects(
@@ -731,27 +931,34 @@ class _Guard:
             )
             clause = _clause(text, start, end, figure)
             # The markers of the figure's clause, else of its sentence,
-            # else the item's citations.
-            ids = (
-                tuple(MARKER_RE.findall(clause))
-                or tuple(MARKER_RE.findall(text[start:end]))
-                or citations
+            # else the item's decisions.
+            markers = tuple(MARKER_RE.findall(clause)) or tuple(
+                MARKER_RE.findall(text[start:end])
+            )
+            ids = markers or tuple(
+                source_id
+                for source_id in citations
+                if source_id.startswith("S")
             )
             values = [value for found in figure.values for value in found]
-            kept = (
-                any(_among(value, self.known) for value in values)
-                or any(
-                    source_id.startswith("S")
-                    and source_id not in self.calculation_ids
-                    for source_id in ids
+            kept = any(_among(value, self.question) for value in values)
+            if self.determined and not kept:
+                kept = (
+                    any(
+                        _among(value, self._numbers(source_id))
+                        for source_id in ids
+                        for value in values
+                    )
+                    or bool(
+                        ids
+                        and all(
+                            source_id.startswith("S")
+                            and source_id not in self.calculation_ids
+                            for source_id in ids
+                        )
+                    )
+                    or bool(_CLAIM_RE.search(fold(clause)))
                 )
-                or any(
-                    _among(value, self._numbers(source_id))
-                    for source_id in ids
-                    for value in values
-                )
-                or bool(_CLAIM_RE.search(fold(clause)))
-            )
             if kept:
                 self.report(figure)
             return kept
@@ -764,7 +971,7 @@ class _Guard:
         self.warn("warn.calculation_figure_kept", figure=figure.label)
 
     def _numbers(self, source_id: str) -> set[float]:
-        numbers: set[float] = set()
+        numbers: set[float] = set(self.sources.amounts.get(source_id, ()))
         for text in self.sources.rate_texts.get(source_id, []):
             numbers |= money_values(text) | extract_numbers(text)
         return numbers
@@ -774,6 +981,8 @@ def _guard(
     calculation: dict[str, Any],
     sources: CalculationSources,
     warn: Callable[..., None],
+    *,
+    determined: bool,
 ) -> _Guard:
     ids = set(calculation.get("citations", []))
     for component in calculation.get("components", []):
@@ -781,14 +990,13 @@ def _guard(
         for rate in (component.get("rate"), component.get("low_rate")):
             if rate:
                 ids |= set(rate.get("citations", []))
-    known = money_values(sources.told) | salary_values(sources.told)
-    for texts in sources.rate_texts.values():
-        for text in texts:
-            known |= money_values(text)
     return _Guard(
         sources=sources,
         calculation_ids=frozenset(ids),
-        known=frozenset(known | sources.known_money),
+        question=frozenset(
+            money_values(sources.question) | salary_values(sources.question)
+        ),
+        determined=determined,
         warn=warn,
     )
 
@@ -830,12 +1038,24 @@ def _scrub_undetermined(
             field_.put(new)
 
 
+# The word joining the two ends of a range (« et », « und », « à », « - »).
+_RANGE_JOIN_RE = re.compile(
+    r"\s*(?:[-\N{EN DASH}\N{EM DASH}]|\b(?:à|a|bis|to|und|et|e|and)\b)\s*",
+    re.IGNORECASE,
+)
+
+
 def _corrected(
-    figure: Figure, corrections: dict[float, float], ranges: dict[Pair, Pair]
+    text: str,
+    figure: Figure,
+    corrections: dict[float, float],
+    ranges: dict[Pair, Pair],
 ) -> list[tuple[int, int, str]] | None:
-    """The edits writing ``figure`` as recomputed: a range whose two ends
-    are a wrong pair (both ends rewritten, the words around them kept), a
-    single sum equal to a wrong figure; ``None`` for anything else."""
+    """The edits writing ``figure`` of ``text`` as recomputed: a range
+    whose two ends are a wrong pair (both ends rewritten, the words around
+    them kept; a range recomputed to one sum loses its opening and joining
+    words: « entre CHF 20'000 et 30'000 » becomes « CHF 27'400 »), a single
+    sum equal to a wrong figure; ``None`` for anything else."""
     if len(figure.spans) == 2:
         right = next(
             (
@@ -850,7 +1070,19 @@ def _corrected(
             return None
         (low_start, low_end), (high_start, high_end) = figure.spans
         if _equal(*right):
-            return [(low_start, high_end, format_number(right[0]))]
+            # « zwischen 20'000 und CHF 30'000 »: the currency written
+            # between the ends stays, unless one is written before them.
+            number = format_number(right[0])
+            between = _RANGE_JOIN_RE.sub(
+                "", text[low_end:high_start], count=1
+            ).strip()
+            if between and not text[figure.start : low_start].strip():
+                number = f"{between} {number}"
+            edits = [(low_start, high_end, number)]
+            opening = range_opening(text, figure)
+            if opening < figure.start:
+                edits.append((opening, figure.start, ""))
+            return edits
         return [
             (low_start, low_end, format_number(right[0])),
             (high_start, high_end, format_number(right[1])),
@@ -886,7 +1118,7 @@ def _correct_figures(
         if _currency(figure.label) != currency:
             continue
         new = (
-            _corrected(figure, corrections.singles, corrections.ranges)
+            _corrected(text, figure, corrections.singles, corrections.ranges)
             if figure.spans
             else None
         )
@@ -989,21 +1221,22 @@ def check_calculation(
     on page 1, in the conclusions, in ``amounts`` and in the calculation's
     text, only where it is exactly the model's wrong figure (a range only
     when both ends are). When a line is not, the calculation is not
-    determined: ``low`` and ``high`` become ``None``, ``text`` says why, and
+    determined: ``low`` and ``high`` become ``None``, ``text`` says why; a
+    determined line's wrong figure is written as recomputed, as above, and
     each figure exactly equal to the model's total or to an undetermined
     line's figure (or rounding one after « environ ») is replaced by a
-    placeholder there, the short answer saying why; a determined line's
-    figure stays. A figure equal to a sum of the question, the facts or a
-    source, in a sentence citing a decision the calculation does not rest
-    on or a source writing it, in a claim, or in another currency, is never
-    touched.
+    placeholder there, the short answer saying why. A figure in another
+    currency is never touched, nor one :class:`_Guard` protects: a sum of
+    the question, or a sum a source cited next to it holds; when the
+    calculation is determined, also a figure citing only other decisions
+    or stated as a claim.
     """
     calculation = (memo.get("amounts") or {}).get("calculation")
     if not calculation:
         return set()
     currency = calculation.get("currency") or "CHF"
     stated = _stated(calculation)
-    guard = _guard(calculation, sources, warn)
+    guard = _guard(calculation, sources, warn, determined=True)
     components = calculation.get("components", [])
     reasons = [
         check_component(
@@ -1030,10 +1263,27 @@ def check_calculation(
         statement = t("calculation.undetermined", language, reason=reason)
         calculation["text"] = statement
         warn("warn.calculation_undetermined", reason=reason)
+        lines = [
+            (stated.lines[index], (float(c["low"]), float(c["high"])))
+            for index, (c, found) in enumerate(zip(components, reasons))
+            if not found
+        ]
+        fixes = _corrections(stated, lines)
+        if fixes.wrongs or fixes.ranges:
+            for written, right in lines:
+                if written and not (
+                    _equal(written[0], right[0])
+                    and _equal(written[1], right[1])
+                ):
+                    warn(
+                        "warn.calculation_recomputed",
+                        result=_money(calculation, *right),
+                    )
+            _rewrite_recomputed(memo, fixes, guard, currency)
         _scrub_undetermined(
             memo,
             _undetermined(stated, reasons, good),
-            guard,
+            _guard(calculation, sources, warn, determined=False),
             currency,
             statement,
             language,

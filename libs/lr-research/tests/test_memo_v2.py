@@ -776,7 +776,7 @@ def test_an_undetermined_figure_leaves_page_one_and_the_conclusions(
 
 def test_a_figure_in_words_leaves_page_one() -> None:
     memo = _page_one(
-        "L'indemnité s'élève à plus de 27 mille francs [S3].", "27'400"
+        "L'indemnité s'élève à environ 27 mille francs [S3].", "27'400"
     )
     check_calculation(
         memo,
@@ -1188,9 +1188,12 @@ def test_a_decisions_own_duration_is_not_the_clients() -> None:
         "fr",
     )
     assert memo["amounts"]["calculation"]["determined"] is False
-    # S4's own award stays, reported as not confirmed by the calculation.
-    assert memo["short_answer"] == "Elle peut obtenir CHF 54'800 [S4]."
-    assert "warn.calculation_figure_kept" in warnings
+    # Review 3: S4's own award is not the client's figure; it leaves page
+    # 1 although S4 writes it.
+    assert memo["short_answer"].startswith(
+        "Elle peut obtenir [montant à chiffrer] [S4]."
+    )
+    assert "warn.calculation_figure_kept" not in warnings
 
 
 @pytest.mark.parametrize("months", [1 + 28 / 31, 1.0])

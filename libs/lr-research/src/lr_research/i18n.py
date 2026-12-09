@@ -676,13 +676,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
     },
     "calculation.no_days": {
         "fr": "la durée retenue ne correspond à aucune durée indiquée dans "
-        "la question ou les faits",
+        "la question ni fixée pour ce cas par une disposition citée",
         "de": "Die angenommene Dauer entspricht keiner Dauer aus der Frage "
-        "oder dem Sachverhalt",
+        "und keiner, die eine zitierte Bestimmung für diesen Fall festlegt",
         "it": "la durata adottata non corrisponde ad alcuna durata indicata "
-        "nella domanda o nei fatti",
+        "nella domanda né fissata per questo caso da una disposizione citata",
         "en": "the duration used matches no duration given in the question "
-        "or the facts",
+        "or set for this case by a cited provision",
     },
     "calculation.incomplete": {
         "fr": "le calcul n'indique pas la durée et le taux qui le fondent",

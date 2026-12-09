@@ -124,27 +124,43 @@ _UNITS = {
     "%": "percent",
 }
 # What a sum stated in a decision is, when its context says so whatever the
-# reader answered: court and party costs, fees and VAT are never an award
-# for the client's head of claim (« frais médicaux » are, so « frais » alone
-# does not count, and neither do « Heilungskosten » or
-# « Lebenshaltungskosten »). Folded text (lower case, no accents).
-_DAMAGE_COSTS = (
-    r"heilungs|lebenshaltungs|behandlungs|arzt|spital|pflege|unterhalts|miet"
-    r"|wohn|reise|transport|umzugs|bestattungs|beerdigungs|kranken|therapie"
-    r"|mehr|zusatz|lohn|personal|betriebs|neben|fahr|heim|anschaffungs"
-    r"|reparatur|lebens"
+# reader answered: the costs of a proceeding (court and party costs, fees,
+# VAT) are never an award for the client's head of claim. Only the costs of
+# a proceeding count: « frais médicaux », « Medikamentenkosten », « Kosten
+# der Heilbehandlung » are damage heads, so neither « frais » nor
+# « Kosten » followed by what they are for counts. Folded text (lower case,
+# no accents).
+_PROCEDURE_COSTS = (
+    r"gerichts|verfahrens|prozess|partei|anwalts|vertretungs|verteidigungs"
+    r"|beschwerde|berufungs|rekurs|revisions|rechtsmittel|einsprache"
+    r"|schlichtungs|entscheid"
 )
 _COSTS_RE = re.compile(
     r"\b(?:frais (?:de (?:la )?)?(?:procedure|justice|defense|recours"
     r"|d'avocat|judiciaires?|de premiere instance)|frais et depens|depens"
     r"|emoluments?|honoraires?|debours|tva"
-    rf"|kosten|(?!(?:{_DAMAGE_COSTS})kosten)\w+kosten"
+    rf"|\w*(?:{_PROCEDURE_COSTS})kosten\w*"
+    r"|kosten (?:des|der) (?:\w+ )?(?:\w*verfahrens|prozesses|instanz"
+    r"|untersuchung)|kosten(?!\s+(?:der|des|fur|von|im|in|einer?|eines|zur"
+    r"|zum|bei|wegen)\b)"
     r"|kostenvorschuss|parteientschadigung\w*|prozessentschadigung\w*"
     r"|\w*gebuhr\w*|mwst|mehrwertsteuer"
     r"|anwaltshonorar\w*|honorar(?:e|note)?|spese (?:giudiziarie"
     r"|processuali|di procedura|legali)|ripetibili|tassa di giustizia|iva"
     r"|onorari\w*|court costs|legal (?:costs|fees)|costs of the proceedings"
     r"|vat)\b"
+)
+# An indemnity under art. 429 CPP (the acquitted person's defence costs,
+# economic loss and moral harm) is an award, whatever costs it names.
+_CRIMINAL_INDEMNITY_RE = re.compile(
+    r"\bart\.?\s*429\b[^;)]{0,40}?\b(?:cpp|stpo)\b"
+)
+# A clause that only says who bears the costs (« die Kosten des
+# Verfahrens trägt der Staat; Genugtuung CHF 5'000 »), before the clause of
+# the sum.
+_COSTS_BORNE_RE = re.compile(
+    r"\b(?:tragt|tragen|ubernimmt|auferlegt|zu lasten|a la charge|laisses?"
+    r"|a carico|borne by|charged to)\b"
 )
 # A sum that is neither an award nor costs, whatever the reader answered:
 # a day-fine rate, a fine, a restitution, a confiscation, a compensatory
@@ -168,8 +184,8 @@ _AWARD_HEAD_RE = re.compile(
 # bundesgerichtliche Verfahren », « indennità per ripetibili ».
 _COSTS_QUALIFIER_RE = re.compile(
     r"\s*(?:de procedure|(?:a titre |au titre )?(?:de |des |pour (?:les )?)"
-    r"depens|fur (?:das|den|die) (?:\w+ )?\w*verfahren\b|(?:per|di) "
-    r"(?:le )?ripetibili|for the proceedings)"
+    r"depens|fur (?:das|den|die) (?:\w+ )?(?!\w*strafverfahren)\w*verfahren\b"
+    r"|(?:per|di) (?:le )?ripetibili|for the proceedings)"
 )
 # A term negated next to it: « Busse nicht ausgesprochen », « aucune
 # amende », « keine Kosten ».
@@ -487,16 +503,21 @@ def _amounts(value: object) -> list[dict[str, Any]]:
 def amount_kind(value: object, context: str) -> str:
     """What a sum is: the reader's ``kind``, corrected by its context.
 
-    The first term of the context decides. Court or party costs, fees or
-    VAT (« Gerichtskosten », « Kosten des Verfahrens », « Gebühr », « à
-    titre de dépens ») make the sum ``costs`` whatever the reader said; a
-    day-fine rate, a fine, a restitution or a confiscation make it
-    ``other``. An award head first (« indemnité pour frais de défense »,
-    an award under art. 429 al. 1 let. a CPP; « Genugtuung …, reduziert
-    wegen Lebenshaltungskosten ») keeps the reader's kind, unless it names
-    the costs of a proceeding (« indemnité de procédure », « Entschädigung
-    für das bundesgerichtliche Verfahren »). A negated term (« Busse nicht
-    ausgesprochen ») does not count. Without a valid kind, a context naming
+    The first term of the context decides. The costs of a proceeding
+    (« Gerichtskosten », « Kosten des Verfahrens », « Gebühr », « à titre
+    de dépens ») make the sum ``costs`` whatever the reader said, unless
+    the context cites art. 429 CPP (the defence costs of an acquitted
+    person are an award to the client); a damage head is no such cost
+    (« Medikamentenkosten », « Kosten der Heilbehandlung »). A day-fine
+    rate, a fine, a restitution or a confiscation make the sum ``other``.
+    An award head first (« indemnité pour frais de défense »,
+    « Entschädigung für das eingestellte Strafverfahren »; « Genugtuung …,
+    reduziert wegen Lebenshaltungskosten ») keeps the reader's kind, unless
+    it names the costs of a proceeding (« indemnité de procédure »,
+    « Entschädigung für das bundesgerichtliche Verfahren »). A negated term
+    (« Busse nicht ausgesprochen »), or a clause saying who bears the
+    costs before the sum's own clause (« die Kosten trägt der Staat;
+    Genugtuung … »), does not count. Without a valid kind, a context naming
     a claim makes the sum ``claimed``, and anything else ``awarded`` (the
     reader is asked for the sums the court awarded).
     """
@@ -508,6 +529,8 @@ def amount_kind(value: object, context: str) -> str:
         if name == "head":
             if _COSTS_QUALIFIER_RE.match(folded, match.end()):
                 return "costs"
+        elif name == "costs" and _CRIMINAL_INDEMNITY_RE.search(folded):
+            return kind if kind in AMOUNT_KINDS else "awarded"
         else:
             return name
     if kind in AMOUNT_KINDS:
@@ -531,6 +554,13 @@ def _first_term(folded: str) -> tuple[str, re.Match[str]] | None:
                 folded, 0, match.start()
             ) or _NEGATED_AFTER_RE.match(folded[match.end() :])
             if name != "head" and negated:
+                continue
+            clause_end = folded.find(";", match.end())
+            if (
+                name == "costs"
+                and clause_end >= 0
+                and _COSTS_BORNE_RE.search(folded, match.end(), clause_end)
+            ):
                 continue
             found.append((match.start(), name, match))
             break
