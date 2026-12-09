@@ -884,49 +884,21 @@ class ElasticsearchCaseLawSearch:
         """
         text = (query or "").strip()
         size = max(1, min(int(size), MAX_SIZE))
-        selected = resolve_sources(
-            sources if sources is not None else self._default_sources
-        )
-        if cantons is not None:
-            wanted = {str(code).strip().upper() for code in cantons}
-            selected = [
-                source
-                for source in selected
-                if source.level == "cantonal" and source.canton in wanted
-            ]
-        if not text or not selected:
-            return []
-
         rerank = bool(getattr(settings, "RERANK_ENABLED", False))
         pool = size
         if rerank:
             top_k = int(getattr(settings, "RERANK_TOP_K", 50))
             pool = max(size, min(top_k, MAX_RERANK_POOL))
-
-        body = build_search_body(
+        plan = self.level_searches(
             text,
             languages=languages,
+            sources=sources,
             size=pool,
+            cantons=cantons,
             require_most_terms=require_most_terms,
         )
-        plan: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
-            (
-                level,
-                {
-                    "index": ",".join(
-                        source.key
-                        for source in selected
-                        if source.level == level
-                    ),
-                    "ignore_unavailable": True,
-                    "allow_no_indices": True,
-                    "search_type": SEARCH_TYPE,
-                },
-                authority_ranked(body) if level == "international" else body,
-            )
-            for level in LEVEL_ORDER
-            if any(source.level == level for source in selected)
-        ]
+        if not plan:
+            return []
         results = self._msearch(plan)
 
         failed = {
@@ -983,6 +955,77 @@ class ElasticsearchCaseLawSearch:
         if rerank:
             groups = _rerank_by_level(text, groups, factors)
         return interleave_levels(groups, size)
+
+    def level_searches(
+        self,
+        query: str,
+        *,
+        languages: Sequence[str] = (),
+        sources: Sequence[str] | None = None,
+        size: int = 20,
+        cantons: Sequence[str] | None = None,
+        require_most_terms: bool = False,
+    ) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
+        """The ``msearch`` sub-searches :meth:`search` runs for ``query``.
+
+        ``scripts/diagnose_gold.py`` runs the same bodies to explain why a
+        decision is found or not.
+
+        Parameters
+        ----------
+        query
+            The query text (stripped).
+        languages, sources, cantons, require_most_terms
+            As for :meth:`search`.
+        size
+            Hits each sub-search returns (the reranker's pool when it is
+            on).
+
+        Returns
+        -------
+        list[tuple[str, dict, dict]]
+            One ``(level, header, body)`` per level holding a selected
+            source, in ``LEVEL_ORDER``: the header names the level's indexes
+            and asks for ``SEARCH_TYPE``; the international body is ranked
+            by authority (:func:`authority_ranked`). Empty without a query
+            or a source.
+        """
+        selected = resolve_sources(
+            sources if sources is not None else self._default_sources
+        )
+        if cantons is not None:
+            wanted = {str(code).strip().upper() for code in cantons}
+            selected = [
+                source
+                for source in selected
+                if source.level == "cantonal" and source.canton in wanted
+            ]
+        if not query or not selected:
+            return []
+        body = build_search_body(
+            query,
+            languages=languages,
+            size=size,
+            require_most_terms=require_most_terms,
+        )
+        return [
+            (
+                level,
+                {
+                    "index": ",".join(
+                        source.key
+                        for source in selected
+                        if source.level == level
+                    ),
+                    "ignore_unavailable": True,
+                    "allow_no_indices": True,
+                    "search_type": SEARCH_TYPE,
+                },
+                authority_ranked(body) if level == "international" else body,
+            )
+            for level in LEVEL_ORDER
+            if any(source.level == level for source in selected)
+        ]
 
     def _msearch(
         self, plan: list[tuple[str, dict[str, Any], dict[str, Any]]]
