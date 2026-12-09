@@ -8,8 +8,9 @@ wird teilweise gutgeheissen … Im Übrigen wird die Beschwerde abgewiesen »,
 reads those clauses and gives one of five outcomes:
 
 - ``admitted``: « admis », « gutgeheissen », « accolto »;
-- ``partly_admitted``: « partiellement admis », « teilweise gutgeheissen »,
-  « parzialmente accolto », or admitted and dismissed for the rest
+- ``partly_admitted``: « partiellement admis », « admis en partie »,
+  « teilweise » or « zum Teil gutgeheissen », « parzialmente accolto »,
+  « accolto limitatamente », or admitted and dismissed for the rest
   (« pour le surplus », « im Übrigen », « per il resto »);
 - ``dismissed``: « rejeté », « abgewiesen », « respinto » (also when part
   of the appeal is inadmissible: « rejeté dans la mesure où il est
@@ -18,21 +19,48 @@ reads those clauses and gives one of five outcomes:
   « inammissibile », « irricevibile »;
 - ``moot``: « sans objet », « gegenstandslos », « privo d'oggetto ».
 
-It is strict on purpose: a wrong badge is worse than none. Only the
-operative part :func:`lr_legal.split_decision` finds is read (published
-ATF/BGE extracts have none), only clauses about the appeal itself count
-(« La demande d'assistance judiciaire est rejetée » does not), the reading
-stops where the court restates a dispositif (« comme suit : », « wie
-folgt », « statuant à nouveau »), and several appeals ruled differently
-(« L'appello di AP 1 è respinto. L'appello del procuratore pubblico è
-accolto. ») give no outcome. First-instance judgments (convictions,
-acquittals), ECtHR judgments on the merits (violation or not) and
-admissibility rulings that only declare an application admissible have no
-outcome either.
+It fails closed: no outcome is better than a wrong one. Only the operative
+part :func:`lr_legal.split_decision` finds is read (published ATF/BGE
+extracts have none), accents and mojibake (« rejetÃ© ») are undone before
+the clauses are matched, and once the appeal has been named:
 
-A court that classifies its own decisions (the Geneva chambers' « résultat »
-field: ``ADMIS``, ``PARTIELMNT ADMIS``, ``REJETE``, ``IRRECEVABLE``, ``SANS
-OBJET``) is read with :func:`outcome_from_label` instead.
+- every clause that rules without naming anything else (« Au fond, il est
+  rejeté. », « Per il resto è respinto. », « rejette celui de B ; ») counts;
+  only a clause about costs or a side request (« La demande d'assistance
+  judiciaire est rejetée ») is left out;
+- a clause naming the appeal that says nothing the rules know (« prend acte
+  du retrait du recours ») gives no outcome;
+- « admis en la forme », « accolto in ordine », « déclare recevable »,
+  « Auf die Berufung wird eingetreten » rule on admissibility, not on the
+  merits, and what the court only records (« Es wird festgestellt, dass
+  … », « prend acte ») rules on nothing;
+- several appeals ruled differently (« Le recours de A est admis. Le
+  recours de B est rejeté. », « Die Berufung wird abgewiesen. Die
+  Anschlussberufung wird gutgeheissen. ») give no outcome, except the
+  ordinary appeal and the subsidiary constitutional appeal of one party,
+  one of them inadmissible: the other one decides;
+- the reading stops where the court restates a dispositif (« comme suit »,
+  « en ce sens que », « wie folgt », « come segue », « statuant à
+  nouveau », « Di conseguenza, … »), but a later « Confirme le jugement
+  pour le surplus » is read;
+- « admis » beside a judgment « confirmé pour le surplus » gives none (the
+  appeal may have attacked only the points amended), « Annule le chiffre 5
+  … Confirme le jugement pour le surplus » is ``partly_admitted`` and
+  « Annule le chiffre 5 » alone gives none;
+- an operative part longer than the window read gives none unless its
+  closing (instructions on appeal, communication) is reached.
+
+First-instance judgments (convictions, acquittals), ECtHR judgments on the
+merits (violation or not) and admissibility rulings that only declare an
+application admissible have no outcome either.
+
+:func:`decision_outcome` tells the two kinds of « no outcome » apart: no
+operative part or no clause ruling on an appeal (``None``), or clauses that
+rule but give no single outcome (an :class:`OutcomeRuling` whose
+``outcome`` is ``None``). A court that classifies its own decisions (the
+Geneva chambers' « résultat » field: ``ADMIS``, ``PARTIELMNT ADMIS``,
+``REJETE``, ``IRRECEVABLE``, ``SANS OBJET``) is read with
+:func:`outcome_from_label`, which only the first kind may fall back on.
 
 Pure Python, unit-tested on trimmed real decisions.
 """
@@ -40,6 +68,7 @@ Pure Python, unit-tested on trimmed real decisions.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from dataclasses import dataclass
 from enum import Enum
@@ -67,80 +96,134 @@ class DecisionOutcome(str, Enum):
 
 @dataclass(frozen=True)
 class OutcomeRuling:
-    """An outcome and the operative words it was read from.
+    """What an operative part rules on the appeal, and its words.
 
     Parameters
     ----------
     outcome
-        The decision's outcome.
+        The decision's outcome; ``None`` when the operative part rules on
+        an appeal but gives no single outcome (appeals ruled differently,
+        a clause naming the appeal the rules cannot classify, an operative
+        part cut off before its end).
     passage
-        The operative clauses that decide it (empty when the outcome comes
-        from the court's own classification).
+        The operative clauses read, with the clause naming the appeal when
+        a ruling only refers to it (« Reçoit l'appel … Le rejette. »).
     """
 
-    outcome: DecisionOutcome
+    outcome: DecisionOutcome | None
     passage: str
 
 
-def _words(*alternatives: str, before: str = r"\w") -> re.Pattern[str]:
+# Accents are undone before matching, one character for one, so that the
+# positions found in the folded text are those of the clause as written.
+_FOLDED = {
+    code: decomposed[0]
+    for code in range(0xC0, 0x250)
+    if len(decomposed := unicodedata.normalize("NFD", chr(code))) > 1
+}
+# UTF-8 read as Latin-1 (« rejetÃ© »).
+_MOJIBAKE_RE = re.compile("[ÂÃ][\u0080-¿]")
+
+
+def _fold(text: str) -> str:
+    """``text`` without accents (« rejeté » → « rejete »), same length."""
+    return text.translate(_FOLDED)
+
+
+# A word cut at a line break of the PDF (« Beschwerde- führerin »), not
+# « Haupt- und Nebenpunkte ».
+_LINE_BREAK_HYPHEN_RE = re.compile(
+    r"(?<=[a-zäöüßàâçéèêëîïôûù])-\s+(?!(?:und|oder|bzw|sowie|et|ou|e|o)\b)"
+    r"(?=[a-zäöüßàâçéèêëîïôûù])"
+)
+
+
+def _prepare(text: str) -> str:
+    """The operative part with mojibake and line-break hyphens undone.
+
+    UTF-8 read as Latin-1 is decoded again (« Ã© » → « é »), and words cut
+    at a line break are joined (« Kläge- rin » → « Klägerin »).
+    """
+
+    def decode(match: re.Match[str]) -> str:
+        try:
+            return match[0].encode("latin-1").decode("utf-8")
+        except UnicodeError:
+            return match[0]
+
+    return _LINE_BREAK_HYPHEN_RE.sub("", _MOJIBAKE_RE.sub(decode, text))
+
+
+def _words(*alternatives: str) -> re.Pattern[str]:
+    """Whole words or phrases, matched on folded text, any case."""
     return re.compile(
-        rf"(?<![{before}])(?:" + "|".join(alternatives) + r")(?!\w)",
+        r"(?<![\w-])(?:" + "|".join(alternatives) + r")(?![\w-])",
         re.IGNORECASE,
     )
 
 
-# What the clause is about: the appeal, the claim, an ECtHR application.
-# Not « Beschwerdeführer », « recourant », « SchKG-Klagen », « la demande
+# What the clause is about: the appeal, the claim, an ECtHR application,
+# German compounds included (« Verfassungsbeschwerde », « Anschluss-
+# berufung »). Not « Beschwerdeführer », « Beschwerdeverfahren »,
+# « recourant », « SchKG-Klagen », « Einberufung », « la demande
 # d'assistance judiciaire » or « la requête de mesures provisionnelles ».
 _SUBJECT_RE = _words(
     r"recours",
     r"appels?",
-    r"Beschwerden?",
-    r"Berufung(?:en)?",
-    r"Rekurse?",
+    r"\w*beschwerden?",
+    r"(?!(?:ein|ab)berufung)\w*berufung(?:en)?",
+    r"\w*rekurse?",
     r"ricors[oi]",
     r"appell[oi]",
     r"reclam[oi]",
-    r"Revisionsgesuche?",
-    r"Klagen?",
+    r"revisionsgesuche?",
+    r"klagen?",
     r"petizion[ei]",
-    r"demandes? de révision",
+    r"demandes? de revision",
     r"domand[ae] di revisione",
-    r"requ[êeé]tes?(?!\s+(?:d['\u2019]|de\s|des\s|du\s|en\s|tendant|pour\s))",
+    r"requetes?(?!\s+(?:d['\u2019]|de\s|des\s|du\s|en\s|tendant|pour\s))",
     r"(?:the|this) applications?",
-    before=r"\w-",
 )
 # Only « sans objet » applies to the whole proceedings.
 _MOOT_SUBJECT_RE = _words(
     r"cause",
-    r"procédure",
-    r"Verfahren",
-    r"Beschwerdeverfahren",
-    r"Berufungsverfahren",
+    r"procedure",
+    r"verfahren",
+    r"beschwerdeverfahren",
+    r"berufungsverfahren",
     r"caus[ae]",
     r"procedur[ae]",
     r"procediment[oi]",
 )
-# Instructions on appeal mention the « recours » without ruling on it.
+# Words naming an appeal that is not the subject: the instructions on
+# appeal, the stage of proceedings, the court's name (« la Chambre des
+# recours civile », « l'Autorité de recours en matière pénale », « la
+# Chambre pénale d'appel et de révision », « la Corte dei reclami
+# penali »), the third-party notice (« appel en cause »).
 _NOT_SUBJECT_RE = re.compile(
-    r"(?:voies?|mémoire|délai|acte)\s+de\s+recours|"
-    r"recours\s+(?:au|auprès du)\s+Tribunal\s+fédéral|"
-    # The court's name: « la Chambre des recours civile », « l'Autorité de
-    # recours en matière pénale », « la Chambre pénale d'appel et de
-    # révision », « la Corte dei reclami penali », « la Corte di appello ».
-    r"(?:Chambre|Cour|Autorité|Commission|Instance|Section)\s+(?:\w+\s+)?"
-    r"(?:de\s+|des\s+|d['\u2019]\s*)(?:recours|appel)|"
-    r"Corte\s+(?:dei\s+(?:reclami|ricorsi)|d['\u2019]\s*appello|di\s+appello)",
+    r"(?:voies?|memoire|delai|acte|declaration|procedure|instance|stade|"
+    r"annonces?)\s+"
+    r"(?:de\s+|d['\u2019]\s*)(?:recours|appel)|"
+    r"recours\s+(?:au|aupres du)\s+Tribunal\s+federal|"
+    r"(?:Chambre|Cour|Autorite|Commission|Instance|Section|Tribunal)\s+"
+    r"(?:\w+\s+)?(?:de\s+|des\s+|d['\u2019]\s*)(?:recours|appel)|"
+    r"Corte\s+(?:dei\s+(?:reclami|ricorsi)|d['\u2019]\s*appello|"
+    r"di\s+appello)|"
+    r"(?:procedur[ae]|procediment[oi]|sede|fase|grado|oneri\s+processuali|"
+    r"termine|esito|oggetto)\s+"
+    r"(?:d['\u2019]\s*|di\s+|dell['\u2019]\s*|del\s+)(?:appello|ricorso|reclamo)|"
+    r"appels?\s+en\s+cause",
     re.IGNORECASE,
 )
-# A clause about costs or a side request names the appeal after them
-# (« La richiesta di rifusione delle spese … del ricorso è respinta »,
-# « Rejette les exceptions préliminaires … de la requête »).
+# A clause about costs or a side request: « La richiesta di rifusione delle
+# spese … del ricorso è respinta », « Rejette les exceptions
+# préliminaires … de la requête », « Le recourant est admis au bénéfice de
+# l'assistance judiciaire ».
 _ANCILLARY_RE = _words(
     r"frais",
-    r"dépens",
-    r"émoluments?",
-    r"indemnités?",
+    r"depens",
+    r"emoluments?",
+    r"indemnites?",
     r"assistance (?:judiciaire|juridique)",
     r"effet suspensif",
     r"mesures? (?:provisionnelles?|superprovisionnelles?)",
@@ -148,16 +231,29 @@ _ANCILLARY_RE = _words(
     r"conclusions?",
     r"exceptions?",
     r"griefs?",
+    r"requetes? (?:d['\u2019]\w+|de|des|du|en|tendant|pour)",
+    r"oppositions?",
+    r"einsprachen?",
+    r"opposizion[ei]",
     r"\w*kosten",
-    r"\w*gebühr(?:en)?",
-    r"Entschädigung(?:en)?",
-    r"Genugtuung",
+    r"\w*gebuhr(?:en)?",
+    r"entschadigung(?:en)?",
+    r"genugtuung",
     r"\w*gesuche?s?",
-    r"\w*anträge?n?",
+    r"\w*antrage?n?",
     r"\w*begehren?s?",
     r"unentgeltliche",
     r"aufschiebende",
     r"spese",
+    r"oneri",
+    r"pretes[ae]",
+    r"pretentions?",
+    r"risarcimento",
+    r"\w*forderung(?:en)?",
+    r"zivilklagen?",
+    # An amount: the costs of the appeal (« appel : 1800 fr.) »).
+    r"(?:chf|fr\.)\s*\d[\d'\u2019.,]*",
+    r"\d[\d'\u2019.,]*\s*(?:chf|fr|francs)",
     r"ripetibili",
     r"tass[ae]",
     r"richiest[ae]",
@@ -170,74 +266,75 @@ _ANCILLARY_RE = _words(
     r"objections?",
     r"complaints?",
 )
-
-
-def _names_subject(clause: str) -> bool:
-    """Whether ``clause`` is about the appeal, not a side matter."""
-    subject = _SUBJECT_RE.search(clause)
-    if subject is None:
-        return False
-    side = _ANCILLARY_RE.search(clause, 0, subject.start())
-    return side is None
-
-
-# A clause without the subject, about it: « au fond : l'admet
-# partiellement ; », « le rejette ; », « Im Übrigen wird sie abgewiesen ».
-_PRONOUN_RE = re.compile(
-    r"^(?:\W*(?:au fond|sur le fond|nel merito|im übrigen|im Übrigen|"
-    r"pour le surplus|per il resto)\W*)?"
-    r"(?:(?:[IVX]{1,4}|\d{1,2}|[a-h])[.)]\s*)*"
-    r"(?:(?:l['\u2019]\s*|les?\s+|la\s+)(?:admet|rejette|déclare)|"
-    r"(?:lo|la|li|le)\s+(?:accoglie|respinge|dichiara))|"
-    r"(?<!\w)(?:(?:wird|werden)\s+sie|sie\s+(?:wird|werden))(?!\w)",
-    re.IGNORECASE,
-)
-_ADMITTED_RE = _words(
+_ADMIT = (
     r"admise?s?",
     r"admet(?:tent)?",
     r"admettant",
     r"gutgeheissen",
     r"gutgeheißen",
-    r"Gutheissung",
-    r"Gutheißung",
+    r"gutzuheissen",
+    r"gutheissung",
+    r"gutheißung",
     r"accolt[oiae]",
     r"accoglie",
     r"accoglimento",
 )
-_PARTLY_RE = _words(
-    r"partiellement",
+_ADMITTED_RE = _words(*_ADMIT)
+_PARTLY_WORDS = (
+    r"(?:tres\s+)?partiellement",
     r"teilweise[rn]?",
+    r"zum\s+teil",
     r"parzialmente",
     r"parziale",
-    r"in parte",
+    r"in\s+parte",
+    r"en\s+partie",
+    r"limitatamente",
+    r"dans\s+une\s+(?:tres\s+|trop\s+)?(?:faible|petite|moindre|large|"
+    r"certaine)\s+mesure",
+    r"im\s+kostenpunkt",
+    r"(?:s['\u2019]agissant|en\s+ce\s+qui\s+concerne|quant)\s+"
+    r"(?:aux?|des?|du|les?)\s+(?:frais|depens)",
 )
+
+
+def _near(words: tuple[str, ...], others: tuple[str, ...]) -> re.Pattern[str]:
+    """One of ``words`` next to one of ``others``, in either order.
+
+    « partiellement » next to the admission it limits, not « admis, les
+    frais étant mis en partie à la charge … ».
+    """
+    first, second = "|".join(words), "|".join(others)
+    return re.compile(
+        rf"(?<![\w-])(?:{first})(?!\w)[^.;,:]{{0,30}}?(?<![\w-])(?:{second})"
+        rf"(?!\w)|(?<![\w-])(?:{second})(?!\w)[^.;,:]{{0,30}}?(?<![\w-])"
+        rf"(?:{first})(?!\w)",
+        re.IGNORECASE,
+    )
+
+
+_PARTLY_ADMITTED_RE = _near(_PARTLY_WORDS, _ADMIT)
 _DISMISSED_RE = _words(
-    r"rejetée?s?",
+    r"rejetee?s?",
     r"rejette(?:nt)?",
     r"abgewiesen",
-    r"Abweisung",
+    r"abzuweisen",
+    r"abweisung",
     r"respint[oiae]",
     r"respinge",
     r"reiett[oiae]",
 )
 _INADMISSIBLE_RE = _words(
     r"irrecevables?",
-    r"n['\u2019]entre pas en matière",
+    r"n['\u2019]entre pas en matiere",
+    r"pas entree?s? en matiere",
     r"nicht eingetreten",
-    r"Nichteintreten",
+    r"nicht einzutreten",
+    r"nichteintreten",
     r"inammissibil[ei]",
     r"irricevibil[ei]",
     r"non (?:si )?entra nel merito",
     r"inadmissible",
-)
-# « recevable » / « zulässig » / « admissible » next to « irrecevable pour
-# le surplus » is a ruling on admissibility, the merits are elsewhere.
-_ADMISSIBLE_RE = _words(
-    r"(?<!ir)recevables?",
-    r"(?<!un)zulässig",
-    r"(?<!ir)ricevibil[ei]",
-    r"(?<!in)ammissibil[ei]",
-    r"(?<!in)admissible",
+    r"unzulassig",
 )
 _MOOT_RE = _words(
     r"sans objet",
@@ -245,26 +342,95 @@ _MOOT_RE = _words(
     r"priv[oaie] (?:d['\u2019]\s*|di )oggetto",
     r"senza oggetto",
 )
+# Admissibility: « admis en la forme », « accolto in ordine », « déclare
+# recevable », « Reçoit l'appel », « zulässig »; the merits are elsewhere.
+# « recevable » beside « irrecevable pour le surplus » too.
+_FORMAL_RE = _words(
+    r"(?:admise?s?|accolt[oiae]|recevables?|ricevibil[ei]|ammissibil[ei])"
+    r"\s+(?:(?:en|a|quant a)\s+la\s+forme|in\s+ordine|formellement)",
+    r"(?:en|a|quant a)\s+la\s+forme",
+    r"in\s+ordine",
+    r"in\s+formeller\s+hinsicht",
+)
+_ADMISSIBLE_RE = _words(
+    r"(?<!ir)recevables?",
+    r"(?<!un)zulassig",
+    r"(?<!ir)ricevibil[ei]",
+    r"(?<!in)ammissibil[ei]",
+    r"(?<!in)admissible",
+    r"(?<!nicht )eingetreten",
+    r"(?<!pas )entree?s? en matiere",
+    r"(?<!non )si entra nel merito",
+)
+# Procedural clauses naming the appeal: received, joined, a civil claim
+# referred to the civil courts.
+_PROCEDURAL_RE = _words(
+    r"auf den zivilweg verwiesen",
+    r"renvoyee?s? (?:a agir )?(?:devant le|au) (?:juge|for) civil",
+    r"(?:rinviat[oiae]|rinvio) al (?:foro|giudice) civile",
+    r"transmise?s?",
+    r"transmet",
+    r"trasmess[oiae]",
+    r"uberwiesen",
+    r"weitergeleitet",
+    r"recoit",
+    r"recoivent",
+    r"joint",
+    r"jointe?s",
+    r"joindre",
+    r"jonction",
+    r"vereinigt",
+    r"congiunt[oiae]",
+    r"riunit[oiae]",
+)
+# What the court only records (« Es wird festgestellt, dass das Urteil …
+# bezüglich Dispositivziffern 4 und 5 (Abweisung der Schadenersatz-
+# forderung) in Rechtskraft erwachsen ist », « prend acte du retrait »):
+# no ruling on the appeal, even with a ruling word in it.
+_RECORDED_RE = _words(
+    r"es wird (?:festgestellt|vorgemerkt|davon vormerk genommen)",
+    r"(?:il est )?(?:constate|pris acte)",
+    r"(?:prend|prenant) acte",
+    r"si (?:accerta|prende atto)",
+    r"(?:e )?(?:accertato|preso atto)",
+)
 # The decision under appeal set aside, amended or upheld (counted only
 # once the appeal has been named).
-_AMENDED_RE = _words(
-    r"annulée?s?",
+_AMEND = (
+    r"annulee?s?",
     r"annule",
     r"aufgehoben",
     r"annullat[oiae]",
     r"annulla",
-    r"réformée?s?",
-    r"réforme",
+    r"reformee?s?",
+    r"reforme",
     r"reformiert",
     r"riformat[oiae]",
-    r"modifiée?s?",
-    r"abgeändert",
+    r"modifiee?s?",
+    r"abgeandert",
     r"modificat[oiae]",
 )
+_AMENDED_RE = _words(*_AMEND)
+_PARTLY_AMENDED_RE = _near(_PARTLY_WORDS, _AMEND)
+# Only some points of it: « Annule le chiffre 5 du dispositif ».
+_SOME_POINTS_RE = _words(
+    r"chiffres?",
+    r"(?:dispositiv-)?ziffern?",
+    r"cifr[ae]",
+    r"punt[oi]",
+    r"points?",
+    r"(?:tres\s+)?partiellement",
+    r"teilweise",
+    r"parzialmente",
+    r"en tant qu(?:e|['\u2019]\w+)",
+    r"dans la mesure ou",
+    r"soweit",
+    r"in quanto",
+)
 _CONFIRMED_RE = _words(
-    r"confirmée?s?",
+    r"confirmee?s?",
     r"confirme",
-    r"bestätigt",
+    r"bestatigt",
     r"confermat[oiae]",
     r"conferma",
 )
@@ -272,7 +438,7 @@ _CONFIRMED_RE = _words(
 _RESIDUAL_RE = _words(
     r"pour le surplus",
     r"au surplus",
-    r"im übrigen",
+    r"im ubrigen",
     r"weitergehend",
     r"per il resto",
     r"per il rimanente",
@@ -281,42 +447,95 @@ _RESIDUAL_RE = _words(
 )
 # The court restates a dispositif: what follows is not its ruling on the
 # appeal (« statuant à nouveau : 1. … rejette les conclusions », « wird …
-# bestätigt: "1. Die Klage wird teilweise gutgeheissen" »).
+# bestätigt: "1. Die Klage wird teilweise gutgeheissen" », « réformée en
+# ce sens que le recours est partiellement admis »).
 _RESTATED_RE = re.compile(
-    r"comme (?:il )?suit|suivante?s?\s*:|wie folgt|Folgendes|"
-    r"statuant (?:à|de) nouveau|nuovamente statuendo|statuendo nuovamente|"
-    r"neu gefasst|:\s*(?=[\"«„“])",
+    r"comme (?:il )?suit|suivante?s?\s*:|wie folgt|Folgendes|come segue|"
+    r"en ce sens que|dans le sens que|nel senso che|in dem Sinne,? dass|"
+    r"im Sinne,? dass|dahin ?gehend|teneur suivante|folgende Fassung|"
+    r"(?:seguente|nuovo) tenore|tenore seguente|"
+    r"statuant (?:a|de) nouveau|nuovamente statuendo|statuendo nuovamente|"
+    r"neu gefasst|dispositif suivant|desormais (?:le|la) suivante?|"
+    r"di conseguenza|:\s*(?=[\"«„“])",
     re.IGNORECASE,
 )
-# The instructions on appeal close the operative part (« Gegen dieses
-# Urteil kann innert 10 Tagen … Berufung angemeldet werden. … wird auf
-# die Berufung … nicht eingetreten »).
-_INSTRUCTIONS_RE = re.compile(
-    r"Rechtsmittel|Gegen (?:diesen|dieses|den vorliegenden) \w+ kann|"
-    r"kann innert|peut (?:être porté|faire l['\u2019]objet)|"
+# What closes the rulings: the instructions on appeal (« Gegen dieses
+# Urteil kann innert 10 Tagen … Berufung angemeldet werden. … wird auf die
+# Berufung … nicht eingetreten ») and the communication of the decision
+# (« Le présent arrêt est communiqué … dont le recours a été admis »).
+_CLOSER_RE = re.compile(
+    r"Rechtsmittel(?!verfahren|instanz)|(?-i:Gegen) [^.;]{0,100}?\bkann\b|"
+    r"kann innert|peut (?:etre (?:porte|depose|forme|interjete|attaque)|"
+    r"faire l['\u2019]objet)|(?:peut|peuvent) (?:recourir|deposer|interjeter)|"
     r"(?:former|faire l['\u2019]objet d['\u2019]un) recours|"
-    r"voies? de recours (?:contre|ouvertes?)|délai de recours|"
+    r"voies? de recours (?:contre|ouvertes?)|delai de recours|"
     r"Rimedi giuridici|"
-    r"(?:può|possono) essere impugnat|"
-    r"conformément aux art(?:icles|\.) 82|"
-    r"(?:Contro|Avverso) (?:la presente|questa|il presente) ",
+    r"(?:puo|possono) essere impugnat|"
+    r"conformement aux art(?:icles|\.) 82|"
+    r"(?:Contro|Avverso) (?:la presente|questa|queste|questo|il presente) |"
+    r"e dat[oa] (?:reclamo|ricorso)|"
+    r"(?:le present|cet|la presente|ce) (?:arret|jugement|prononce|"
+    r"decision|ordonnance)\s+(?:est|sera)\s+(?:communique|notifie)|"
+    r"(?:communique|notifie) (?:le present|la presente|cet)|"
+    r"(?:dieses?|der|das) (?:Urteil|Entscheid|Beschluss|Verfugung|"
+    r"Dispositiv)\s+(?:wird|geht)\b[^.;]{0,200}?(?:mitgeteilt|"
+    r"eroffnet|zugestellt|an\s*:)|"
+    r"(?:Mitteilung|Zustellung|Versand) an|(?:zu eroffnen|mitzuteilen) an|"
+    r"(?:Comunicazione|Intimazione) (?:a|al|alle|ai|agli)\b|"
+    r"(?:comunica|intima) (?:la presente|il presente|questa)|"
+    r"Siegeant\s*:|connait,? comme juridiction|"
+    r"pour (?:interjeter|former|deposer) (?:un )?recours|"
+    # The instructions' heading, alone: « Beschwerde in öffentlich-
+    # rechtlichen Angelegenheiten », « Recours en matière civile ».
+    r"^\W*(?:Beschwerde in (?:offentlich-rechtlichen Angelegenheiten|"
+    r"Zivilsachen|Strafsachen)|recours en matiere (?:civile|penale|"
+    r"de droit public)|ricorso in materia (?:civile|penale|"
+    r"di diritto pubblico))\W*$",
     re.IGNORECASE,
+)
+# How the ECtHR votes, between its verb and the object (« Rejette, à
+# l'unanimité, la demande de satisfaction équitable »).
+_VOTES_RE = re.compile(
+    r",?\s*(?:a l['\u2019]unanimite|a la majorite|"
+    r"par \w+ voix contre \w+|unanimously|by \w+ votes to \w+)\s*,?",
+    re.IGNORECASE,
+)
+# The formula in capitals before a ruling without a colon (« PAR CES
+# MOTIFS LA CHAMBRE ADMINISTRATIVE rejette … »), left out of the passage.
+_FORMULA_RE = re.compile(
+    r"\W*(?:PAR CES MOTIFS|AUS DIESEN GRUNDEN|PER QUESTI MOTIVI|"
+    r"FOR THESE REASONS)(?:[\s,]+[A-Z'\u2019-]+)*\s*"
 )
 # Numbering before a ruling, left out of the passage (« 1. », « II. »).
 _NUMBERING_RE = re.compile(r"^(?:(?:[IVX]{1,4}|\d{1,2}|[a-h])[.)]\s*)+")
 # « déclare sans objet le recours en tant qu'il porte sur … »: part of it.
 _PARTIAL_RE = _words(
     r"en tant qu(?:e|['\u2019]\w+)",
-    r"dans la mesure où",
+    r"dans la mesure ou",
     r"soweit",
     r"in quanto",
     r"nella misura",
     r"pour le surplus",
-    r"im übrigen",
+    r"im ubrigen",
     r"per il resto",
 )
-_WINDOW_CHARS = 2500
+# The appeal under the ordinary remedy and under the subsidiary
+# constitutional appeal (art. 113 LTF): one is admissible, the other not.
+_ORDINARY_RE = re.compile(
+    r"beschwerde in (?:zivilsachen|strafsachen|"
+    r"offentlich-rechtlichen angelegenheiten)|"
+    r"recours en matiere (?:civile|penale|de droit public)|"
+    r"ricors[oi] in materia (?:civile|penale|di diritto pubblico)",
+    re.IGNORECASE,
+)
+_SUBSIDIARY_RE = re.compile(
+    r"verfassungsbeschwerde|recours constitutionnel|"
+    r"ricors[oi] (?:sussidiari[oi] in materia )?costituzional[ei]",
+    re.IGNORECASE,
+)
+_WINDOW_CHARS = 20000
 _PASSAGE_CHARS = 500
+_CONTEXT_CHARS = 160
 
 # The court's own classification (Geneva « résultat »).
 _LABELS = {
@@ -336,9 +555,16 @@ _ADMITTED, _PARTLY, _DISMISSED, _INADMISSIBLE = (
     "dismissed",
     "inadmissible",
 )
-_MOOT, _AMENDED, _CONFIRMED, _MIXED = "moot", "amended", "confirmed", "mixed"
+_MOOT, _AMENDED, _AMENDED_PART, _CONFIRMED = (
+    "moot",
+    "amended",
+    "amended_part",
+    "confirmed",
+)
+_MIXED, _FORMAL = "mixed", "formal"
 _POSITIVE = {_ADMITTED, _PARTLY}
 _NEGATIVE = {_DISMISSED, _INADMISSIBLE}
+_ON_THE_DECISION = {_AMENDED, _AMENDED_PART, _CONFIRMED}
 
 
 def outcome_from_label(label: str | None) -> DecisionOutcome | None:
@@ -359,81 +585,50 @@ def outcome_from_label(label: str | None) -> DecisionOutcome | None:
     return _LABELS.get(" ".join((label or "").split()).casefold())
 
 
-def _kind(clause: str, subject_seen: bool) -> str | None:
-    """What one operative clause says about the appeal, if anything."""
-    admitted = bool(_ADMITTED_RE.search(clause))
-    partly = bool(_PARTLY_RE.search(clause))
-    dismissed = bool(_DISMISSED_RE.search(clause))
-    inadmissible = bool(_INADMISSIBLE_RE.search(clause))
-    if admitted and partly:
-        return _PARTLY
+@dataclass(frozen=True)
+class _Clause:
+    """One operative clause read as a ruling."""
+
+    kind: str
+    ruling: str  # the clause as written, from its ruling on
+    folded: str  # the same, folded, for the rules
+    named: bool  # names the appeal (not « Le rejette », « il est rejeté »)
+    residual: bool  # « pour le surplus », « im Übrigen », « per il resto »
+
+
+def _kind(ruling: str, subject_seen: bool) -> str | None:
+    """What one folded operative clause says about the appeal, if anything."""
+    admitted = bool(_ADMITTED_RE.search(ruling))
+    dismissed = bool(_DISMISSED_RE.search(ruling))
+    inadmissible = bool(_INADMISSIBLE_RE.search(ruling))
     if admitted and (dismissed or inadmissible):
-        return _PARTLY if _RESIDUAL_RE.search(clause) else _MIXED
+        return _PARTLY if _RESIDUAL_RE.search(ruling) else _MIXED
     if admitted:
-        return _ADMITTED
+        return _PARTLY if _PARTLY_ADMITTED_RE.search(ruling) else _ADMITTED
     if dismissed:
         return _DISMISSED
     if inadmissible:
-        if _ADMISSIBLE_RE.search(clause):
-            return None
+        if _ADMISSIBLE_RE.search(ruling):
+            return _FORMAL  # « recevable …, irrecevable pour le surplus »
         return _INADMISSIBLE
-    if _MOOT_RE.search(clause):
+    if _MOOT_RE.search(ruling):
         return _MOOT
-    if subject_seen and _AMENDED_RE.search(clause):
-        return _PARTLY if partly else _AMENDED
-    if subject_seen and _CONFIRMED_RE.search(clause):
+    if subject_seen and _AMENDED_RE.search(ruling):
+        if _PARTLY_AMENDED_RE.search(ruling):
+            return (
+                _PARTLY  # « Le jugement dont appel est partiellement réformé »
+            )
+        return _AMENDED_PART if _SOME_POINTS_RE.search(ruling) else _AMENDED
+    if subject_seen and _CONFIRMED_RE.search(ruling):
         return _CONFIRMED
     return None
 
 
-def _combine(kinds: list[tuple[str, str]]) -> DecisionOutcome | None:
-    """One outcome for the clauses' kinds, ``None`` when they disagree."""
-    found = [kind for kind, _ in kinds]
-    if _MIXED in found:
-        return None
-    if _MOOT in found and set(found) != {_MOOT}:
-        # Moot in part (« en tant qu'il porte sur … ») beside the ruling on
-        # the rest; moot for one appeal and ruled for another: no outcome.
-        if any(k == _MOOT and not _PARTIAL_RE.search(c) for k, c in kinds):
-            return None
-        kinds = [(k, c) for k, c in kinds if k != _MOOT]
-        found = [kind for kind, _ in kinds]
-    main = [kind for kind in found if kind not in (_AMENDED, _CONFIRMED)]
-    if _MOOT in main:
-        return DecisionOutcome.MOOT
-    positive = [kind for kind in main if kind in _POSITIVE]
-    if positive:
-        first = found.index(positive[0])
-        for index, (kind, clause) in enumerate(kinds):
-            if kind in _NEGATIVE and (
-                index < first or not _RESIDUAL_RE.search(clause)
-            ):
-                return None  # another appeal, ruled the other way
-        if _PARTLY in positive or any(k in _NEGATIVE for k in main):
-            return DecisionOutcome.PARTLY_ADMITTED
-        return DecisionOutcome.ADMITTED
-    if main:
-        if all(_RESIDUAL_RE.search(clause) for _, clause in kinds):
-            return None  # only the rest of an appeal ruled elsewhere
-        if set(main) == {_INADMISSIBLE}:
-            return DecisionOutcome.INADMISSIBLE
-        return DecisionOutcome.DISMISSED
-    # Only the decision under appeal: set aside, amended, upheld.
-    amended, confirmed = _AMENDED in found, _CONFIRMED in found
-    if amended and confirmed:
-        return DecisionOutcome.PARTLY_ADMITTED
-    if amended:
-        return DecisionOutcome.ADMITTED
-    if confirmed:
-        return DecisionOutcome.DISMISSED
-    return None
-
-
-def _ruling(clause: str) -> str:
-    """A clause without the formula and numbering that lead its ruling.
+def _ruling_start(masked: str) -> int:
+    """Where the ruling of a folded clause starts, after its formula.
 
     « Par ces motifs, le Tribunal fédéral prononce : 1. Le recours est
-    rejeté. » gives « Le recours est rejeté. ».
+    rejeté. » rules from « 1. Le recours ».
     """
     words = (
         _SUBJECT_RE,
@@ -444,14 +639,290 @@ def _ruling(clause: str) -> str:
         _AMENDED_RE,
         _CONFIRMED_RE,
     )
-    # The court's name is no ruling word (« LA CHAMBRE PÉNALE D'APPEL »).
-    masked = _NOT_SUBJECT_RE.sub(lambda name: " " * len(name[0]), clause)
     first = min(
         (match.start() for word in words if (match := word.search(masked))),
         default=0,
     )
-    ruling = clause[clause.rfind(":", 0, first) + 1 :].strip()
-    return _NUMBERING_RE.sub("", ruling).rstrip(" :") or clause
+    colon = masked.rfind(":", 0, first) + 1
+    formula = _FORMULA_RE.match(masked, colon, max(colon, first))
+    return formula.end() if formula is not None else colon
+
+
+def _ruling_text(clause: str) -> str:
+    """A clause without its leading numbering and trailing colon."""
+    ruling = _NUMBERING_RE.sub("", clause.strip()).rstrip(" :")
+    return ruling or clause.strip()
+
+
+def _side_matter(masked: str) -> bool:
+    """Whether a clause not naming the appeal rules on a side matter.
+
+    The side matter stands before the ruling word (« La demande
+    d'assistance judiciaire est rejetée ») or is its object (« Rejette les
+    conclusions », « est admis au bénéfice de l'assistance judiciaire »),
+    not after a conjunction (« Le rejette et condamne A aux frais »).
+    """
+    verb = min(
+        (
+            match
+            for word in (
+                _ADMITTED_RE,
+                _DISMISSED_RE,
+                _INADMISSIBLE_RE,
+                _MOOT_RE,
+            )
+            if (match := word.search(masked))
+        ),
+        key=lambda match: match.start(),
+        default=None,
+    )
+    if verb is None:
+        verb = min(
+            (
+                match
+                for word in (_AMENDED_RE, _CONFIRMED_RE)
+                if (match := word.search(masked))
+            ),
+            key=lambda match: match.start(),
+            default=None,
+        )
+    if verb is None:
+        return bool(_ANCILLARY_RE.search(masked))
+    if _ANCILLARY_RE.search(masked, 0, verb.start()):
+        return True
+    rest = masked[verb.end() :]
+    object_end = re.search(r",|;|\s(?:et|und|e|and)\s", rest)
+    scope = rest[: object_end.start()] if object_end else rest
+    return bool(_ANCILLARY_RE.search(scope))
+
+
+def _named_remedy(clause: _Clause, own: re.Pattern[str]) -> bool:
+    return clause.named and bool(own.search(clause.folded))
+
+
+def _decided_remedy(clauses: list[_Clause]) -> list[_Clause]:
+    """Leave out the inadmissible one of the ordinary and subsidiary appeal.
+
+    « Auf die Beschwerde in Zivilsachen wird nicht eingetreten. Die
+    subsidiäre Verfassungsbeschwerde wird gutgeheissen. »: the appeal the
+    court entered into decides.
+    """
+    kept = []
+    for clause in clauses:
+        if clause.kind == _INADMISSIBLE and any(
+            _named_remedy(clause, own)
+            and any(
+                other.kind not in (_INADMISSIBLE, *_ON_THE_DECISION)
+                and _named_remedy(other, partner)
+                for other in clauses
+            )
+            for own, partner in (
+                (_ORDINARY_RE, _SUBSIDIARY_RE),
+                (_SUBSIDIARY_RE, _ORDINARY_RE),
+            )
+        ):
+            continue
+        kept.append(clause)
+    return kept
+
+
+def _combine(clauses: list[_Clause]) -> DecisionOutcome | None:
+    """One outcome for the clauses read, ``None`` when they disagree."""
+    clauses = _decided_remedy(clauses)
+    found = [clause.kind for clause in clauses]
+    if _MIXED in found:
+        return None
+    if _MOOT in found and set(found) != {_MOOT}:
+        # The appeal moot in part (« déclare sans objet le recours en tant
+        # qu'il porte sur … ») beside the ruling on the rest; moot for one
+        # appeal or cause and ruled for another: no outcome.
+        if any(
+            clause.kind == _MOOT
+            and not (clause.named and _PARTIAL_RE.search(clause.folded))
+            for clause in clauses
+        ):
+            return None
+        clauses = [clause for clause in clauses if clause.kind != _MOOT]
+        found = [clause.kind for clause in clauses]
+    main = [kind for kind in found if kind not in _ON_THE_DECISION]
+    if _MOOT in main:
+        return DecisionOutcome.MOOT
+    upheld_for_the_rest = any(
+        clause.kind == _CONFIRMED and clause.residual for clause in clauses
+    )
+    positive = [kind for kind in main if kind in _POSITIVE]
+    if positive:
+        first = found.index(positive[0])
+        for index, clause in enumerate(clauses):
+            if clause.kind in _NEGATIVE and (
+                index < first or not clause.residual
+            ):
+                return None  # another appeal, ruled the other way
+        if _PARTLY in positive or any(kind in _NEGATIVE for kind in main):
+            return DecisionOutcome.PARTLY_ADMITTED
+        if upheld_for_the_rest:
+            # « Le recours est admis. Le jugement est confirmé pour le
+            # surplus. »: admitted, or only in part? Not said.
+            return None
+        return DecisionOutcome.ADMITTED
+    if main:
+        if _AMENDED in found or _AMENDED_PART in found:
+            return None  # dismissed, yet the decision is amended
+        if all(clause.residual for clause in clauses):
+            return None  # only the rest of an appeal ruled elsewhere
+        if set(main) == {_INADMISSIBLE}:
+            return DecisionOutcome.INADMISSIBLE
+        return DecisionOutcome.DISMISSED
+    # Only the decision under appeal: set aside, amended, upheld.
+    amended = _AMENDED in found or _AMENDED_PART in found
+    if amended and _CONFIRMED in found:
+        return DecisionOutcome.PARTLY_ADMITTED
+    if _AMENDED_PART in found:
+        return None  # some points set aside; the others? Not said.
+    if amended:
+        return DecisionOutcome.ADMITTED
+    if _CONFIRMED in found:
+        return DecisionOutcome.DISMISSED
+    return None
+
+
+# A party's initial ending a clause too early (« L'appel de X. » « est
+# partiellement admis. »).
+_INITIAL_END_RE = re.compile(r"(?<![\w.])[A-Z]\.$")
+
+
+def _rulings(operative: str) -> list[str]:
+    """The clauses of an operative part, not cut after a party's initial."""
+    joined: list[str] = []
+    for clause in _clauses(operative):
+        if (
+            joined
+            and clause[:1].islower()
+            and _INITIAL_END_RE.search(joined[-1])
+        ):
+            joined[-1] = f"{joined[-1]} {clause}"
+        else:
+            joined.append(clause)
+    return joined
+
+
+@dataclass
+class _Reading:
+    """What the clauses of an operative part say, read in order."""
+
+    clauses: list[_Clause]
+    evidence: list[str]
+    undetermined: str = ""  # why no single outcome can be given
+
+
+def _read(operative: str, cut: bool) -> _Reading:
+    """Read the clauses of an operative part, failing closed.
+
+    ``cut`` tells that the operative part goes on past ``operative``.
+    """
+    reading = _Reading(clauses=[], evidence=[])
+    subject_clause = ""  # the last clause naming the appeal
+    subject_seen = restated = closed = False
+    for clause in _rulings(operative):
+        folded = _fold(clause)
+        closer = _CLOSER_RE.search(folded)
+        if closer is not None:
+            clause, folded = clause[: closer.start()], folded[: closer.start()]
+            closed = True
+        restatement = None if restated else _RESTATED_RE.search(folded)
+        if restatement is not None:
+            clause = clause[: restatement.end()]
+            folded = folded[: restatement.end()]
+        merits = _FORMAL_RE.sub(lambda match: " " * len(match[0]), folded)
+        masked = _NOT_SUBJECT_RE.sub(lambda name: " " * len(name[0]), merits)
+        masked = _VOTES_RE.sub(lambda votes: " " * len(votes[0]), masked)
+        start = _ruling_start(masked)
+        ruling, masked = clause[start:], masked[start:]
+        subject = _SUBJECT_RE.search(masked)
+        side = subject is not None and bool(
+            _ANCILLARY_RE.search(masked, 0, subject.start())
+        )
+        named = subject is not None and not side
+        kind = _kind(masked, subject_seen or named)
+        if restated:
+            # Within a restated dispositif only the court's own « Confirme
+            # le jugement pour le surplus » is read again.
+            if kind == _CONFIRMED and _RESIDUAL_RE.search(masked):
+                reading.clauses.append(
+                    _Clause(kind, _ruling_text(ruling), masked, False, True)
+                )
+                reading.evidence.append(_ruling_text(ruling))
+            if closed:
+                break
+            continue
+        recorded = bool(
+            _RECORDED_RE.match(_NUMBERING_RE.sub("", masked.strip(" -\u2013")))
+        )
+        if recorded and not named:
+            kind = None  # « Es wird festgestellt, dass … (Abweisung …) »
+        formal = (
+            merits != folded
+            or kind == _FORMAL
+            or recorded
+            or bool(_ADMISSIBLE_RE.search(masked))
+            or bool(_PROCEDURAL_RE.search(masked))
+        )
+        moot_named = kind == _MOOT and bool(_MOOT_SUBJECT_RE.search(folded))
+        if named:
+            about = True
+        elif side:
+            about = False
+        else:
+            about = moot_named or (subject_seen and not _side_matter(masked))
+        if (
+            named
+            and kind is None
+            and not formal
+            and closer is None
+            and not _ANCILLARY_RE.search(masked)
+        ):
+            # It names the appeal and says what the rules cannot read (not
+            # the heading of the instructions on appeal before a closer,
+            # not the costs of the appeal).
+            reading.undetermined = "a clause on the appeal is not read"
+            reading.evidence.append(_ruling_text(ruling))
+        if about and kind is not None and kind != _FORMAL:
+            if not named and not moot_named and subject_clause:
+                if subject_clause not in reading.evidence:
+                    reading.evidence.append(subject_clause)
+            reading.clauses.append(
+                _Clause(
+                    kind,
+                    _ruling_text(ruling),
+                    masked,
+                    named,
+                    bool(_RESIDUAL_RE.search(masked)),
+                )
+            )
+            reading.evidence.append(_ruling_text(ruling))
+        if named:
+            subject_seen = True
+            subject_clause = _ruling_text(ruling)
+            if len(subject_clause) > _CONTEXT_CHARS:
+                subject_clause = (
+                    subject_clause[: _CONTEXT_CHARS - 1].rstrip() + "…"
+                )
+        restated = restatement is not None
+        if closed:
+            break
+    if (
+        cut
+        and not closed
+        and (reading.clauses or reading.undetermined)
+        # Past a restated dispositif only « confirmé pour le surplus » is
+        # read, which changes nothing but an admission.
+        and (
+            not restated
+            or _combine(reading.clauses) in (None, DecisionOutcome.ADMITTED)
+        )
+    ):
+        reading.undetermined = "the rulings may go on past the window read"
+    return reading
 
 
 def decision_outcome(
@@ -470,44 +941,24 @@ def decision_outcome(
     Returns
     -------
     OutcomeRuling | None
-        The outcome and the clauses it was read from; ``None`` when the
-        decision has no operative part, its operative part does not rule
-        on an appeal, or it rules on several appeals differently.
+        ``None`` when the decision has no operative part or no clause of it
+        rules on an appeal (a court's own label may then say the outcome).
+        Otherwise the clauses read and their outcome, ``None`` when they
+        give no single one: appeals ruled differently, a clause naming the
+        appeal that the rules cannot classify, an operative part cut off
+        before its end.
     """
     if parts is None:
         parts = split_decision(text or "")
     if parts is None or parts.operative is None:
         return None
     start, end = parts.operative
-    operative = text[start : min(end, start + _WINDOW_CHARS)]
-    kinds: list[tuple[str, str]] = []
-    subject_seen = False
-    for clause in _clauses(operative):
-        if _INSTRUCTIONS_RE.search(clause):
-            break
-        restated = _RESTATED_RE.search(clause)
-        if restated is not None:
-            clause = clause[: restated.end()]
-        cleaned = _NOT_SUBJECT_RE.sub(" ", clause)
-        has_subject = _names_subject(_ruling(cleaned))
-        about = (
-            has_subject
-            or (subject_seen and bool(_PRONOUN_RE.search(clause)))
-            or (
-                bool(_MOOT_RE.search(clause))
-                and bool(_MOOT_SUBJECT_RE.search(cleaned))
-            )
-        )
-        subject_seen = subject_seen or has_subject
-        kind = _kind(clause, subject_seen)
-        if kind is not None and (about or kind in (_AMENDED, _CONFIRMED)):
-            kinds.append((kind, clause))
-        if restated is not None:
-            break
-    outcome = _combine(kinds)
-    if outcome is None:
+    window_end = min(end, start + _WINDOW_CHARS)
+    reading = _read(_prepare(text[start:window_end]), cut=end > window_end)
+    if not reading.clauses and not reading.undetermined:
         return None
-    passage = " ".join(_ruling(clause) for _, clause in kinds)
+    outcome = None if reading.undetermined else _combine(reading.clauses)
+    passage = " ".join(reading.evidence)
     if len(passage) > _PASSAGE_CHARS:
         passage = passage[: _PASSAGE_CHARS - 1].rstrip() + "…"
     return OutcomeRuling(outcome=outcome, passage=passage)

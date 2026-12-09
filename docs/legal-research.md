@@ -825,14 +825,39 @@ abgewiesen / nicht eingetreten / gegenstandslos », « accolto / parzialmente
 accolto / respinto / inammissibile / privo d'oggetto »). It is read at request
 time from the operative part `lr_legal.split_decision` finds
 (`lr_legal.decision_outcome`, `basis` `"operative"`, `passage` the clauses it
-was read from); without one, from the court's own `result` label when it
-publishes one (the Geneva chambers: `basis` `"court"`, empty `passage`). It is
-`null` when neither says it, and never guessed: published ATF/BGE extracts
-(no operative part), first-instance convictions and acquittals, ECtHR
-judgments on the merits, an operative part ruling several appeals differently
-and one restating the lower court's dispositif give none. « Rejeté dans la
-mesure où il est recevable » is `dismissed`; admitted and dismissed for the
-rest is `partly_admitted`.
+was read from). Only when there is no operative part, or none of its clauses
+rules on an appeal, is the court's own `result` label read, when it publishes
+one (the Geneva chambers: `basis` `"court"`, empty `passage`). It is `null`
+when neither says it, and never guessed: the reader fails closed, no badge
+being better than a wrong one. Published ATF/BGE extracts (no operative part),
+first-instance convictions and acquittals, ECtHR judgments on the merits give
+none; so do operative parts whose rulings give no single outcome, and the
+label is not read then (Geneva ATA/337/2023 is labelled `REJETE` after one of
+its two appeals): several appeals ruled differently (« Le recours de A est
+admis. Le recours de B est rejeté. », « Die Berufung wird abgewiesen. Die
+Anschlussberufung wird gutgeheissen. »), a clause naming the appeal that the
+rules cannot read, « admis » beside a judgment « confirmé pour le surplus »
+(admitted in full or in part is not said), « Annule le chiffre 5 » alone, a
+dismissal beside a judgment amended, and an operative part longer than the
+window read (20,000 characters) whose closing (instructions on appeal,
+communication) is not reached. Accents and mojibake (« rejetÃ© ») are undone
+first. « Admis en la forme », « accolto in ordine », « Auf die Berufung wird
+eingetreten » rule on admissibility only: « 1. Le recours est admis en la
+forme. 2. Au fond, il est rejeté. » is `dismissed`. Once the appeal is named,
+a clause ruling without naming anything else counts (« Il est rejeté pour le
+surplus », « Per il resto è respinto », « rejette celui de B »). The restated
+dispositif of the lower court (« comme suit », « en ce sens que », « wie
+folgt », « come segue », « statuant à nouveau », « Di conseguenza ») is not
+read, except a later « Confirme le jugement pour le surplus » (« Annule le
+chiffre 5 … Confirme le jugement pour le surplus » is `partly_admitted`). Of
+the ordinary appeal and the subsidiary constitutional appeal of one party, one
+inadmissible, the other decides. « Rejeté dans la mesure où il est recevable »
+is `dismissed`; admitted and dismissed for the rest, « admis en partie »,
+« zum Teil gutgeheissen », « accolto limitatamente » and « admis dans une
+faible mesure » are `partly_admitted`. On 188 Geneva decisions labelled by the
+court, the reading agrees with the label 180 times, gives none 7 times and
+differs once (ATA/1133/2022, labelled `REJETE`, whose operative part declares
+the appeal inadmissible).
 
 `credit` is the attribution the viewer must display with the text
 (`© ECHR-CEDH` for ECHR documents, or the translator's credit of an unofficial

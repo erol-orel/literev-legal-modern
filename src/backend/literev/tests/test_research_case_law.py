@@ -1085,6 +1085,17 @@ class TestDocumentLookup:
         )
         assert outcome == {"value": expected, "basis": "court", "passage": ""}
 
+    def test_the_label_never_overrides_rulings_that_disagree(self) -> None:
+        # Geneva ATA/337/2023: two appeals ruled differently, labelled
+        # « REJETE » after one of them.
+        assert "Rejette l'appel." in SECTIONED_TEXT
+        text = SECTIONED_TEXT.replace(
+            "Rejette l'appel.", "Admet l'appel de A. Rejette l'appel de B."
+        )
+        document = {"document_text": text, "result": "REJETE"}
+
+        assert case_law.outcome_of(document) is None
+
     @pytest.mark.parametrize("result", ["", "REFUSE", "ACCORDE", None])
     def test_no_outcome_without_a_ruling_or_a_known_label(
         self, result: str | None

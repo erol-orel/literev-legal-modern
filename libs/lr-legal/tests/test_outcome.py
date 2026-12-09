@@ -5,7 +5,10 @@ their reasoning and the region of their operative part: federal judgments
 (1C, 4A, 5A, 6B in French, German and Italian), the Geneva administrative
 chamber (with the court's own result label), the Geneva social insurance
 chamber, Zurich, Vaud, Ticino and the ECtHR. The decisions of
-``structure_cases.json`` are read too.
+``structure_cases.json`` are read too. ``outcome_formulas.json`` holds
+operative parts alone (French, German, Italian), set in a decision by
+``TEMPLATES``: the review's adversarial formulas and the regressions found
+on a sample of every source.
 """
 
 from __future__ import annotations
@@ -31,6 +34,9 @@ CASES: list[dict[str, Any]] = json.loads(
 STRUCTURE_CASES: list[dict[str, Any]] = json.loads(
     (FIXTURES / "structure_cases.json").read_text(encoding="utf-8")
 )
+FORMULAS: list[dict[str, Any]] = json.loads(
+    (FIXTURES / "outcome_formulas.json").read_text(encoding="utf-8")
+)
 # What the operative part of each structure fixture says.
 STRUCTURE_OUTCOMES: dict[str, str | None] = {
     "bger_fr": "dismissed",  # rejeté dans la mesure où il est recevable
@@ -43,7 +49,7 @@ STRUCTURE_OUTCOMES: dict[str, str | None] = {
     "ju_tc": None,
     "ju_tpi": None,
     "ne_tc": "partly_admitted",  # three appeals, all (partly) admitted
-    "vs_tc": None,
+    "vs_tc": "dismissed",  # « Les appels … [dispositif quoted] … sont rejetés »
     "zh_og": None,  # « Es wird festgestellt … wie folgt in Rechtskraft »
     "so_og": None,
     "sz_kg": "admitted",  # In Gutheissung der Berufung
@@ -73,11 +79,30 @@ FR = (
     "Le présent arrêt est communiqué aux parties.\n\n"
     "Au nom de la Cour\n"
 )
+DE = (
+    "Sachverhalt:\n\nA. Der Beschwerdeführer focht den Entscheid an. "
+    + "Er erhob rechtzeitig Beschwerde. " * 5
+    + "\n\nErwägungen:\n\n1. Die Beschwerde ist zulässig. "
+    + "Das Bundesgericht prüft den Entscheid frei. " * 12
+    + "\n\nDemnach erkennt das Bundesgericht:\n\n{ruling}\n\n"
+    "Dieses Urteil wird den Parteien mitgeteilt.\n\n"
+    "Lausanne, 1. Januar 2024\n"
+)
+IT = (
+    "Fatti:\n\nA. Il ricorrente ha impugnato la decisione. "
+    + "Ha interposto ricorso tempestivamente. " * 5
+    + "\n\nDiritto:\n\n1. Il ricorso è ammissibile. "
+    + "Il Tribunale esamina liberamente la decisione. " * 12
+    + "\n\nPer questi motivi, il Tribunale federale pronuncia:\n\n"
+    "{ruling}\n\nComunicazione alle parti.\n\n"
+    "Losanna, 1° gennaio 2024\n"
+)
+TEMPLATES = {"fr": FR, "de": DE, "it": IT}
 
 
 def _outcome(text: str) -> str | None:
     ruling = decision_outcome(text)
-    return ruling.outcome.value if ruling else None
+    return ruling.outcome.value if ruling and ruling.outcome else None
 
 
 def test_the_structure_fixtures_are_all_listed() -> None:
@@ -110,6 +135,81 @@ def test_geneva_label_agrees_when_an_outcome_is_read(
     read = _outcome(case["text"])
     label = outcome_from_label(case["label"])
     assert read is None or (label is not None and read == label.value)
+
+
+@pytest.mark.parametrize(
+    "case", FORMULAS, ids=[case["name"] for case in FORMULAS]
+)
+def test_outcome_formulas(case: dict[str, Any]) -> None:
+    text = TEMPLATES[case["lang"]].format(ruling=case["ruling"])
+    assert _outcome(text) == case["expected"], case["note"]
+
+
+def test_rulings_that_disagree_are_told_from_no_ruling() -> None:
+    """Appeals ruled differently: a reading, no outcome (no label either)."""
+    ruling = decision_outcome(
+        FR.format(
+            ruling="au fond :\n\nadmet le recours de A ;\n\n"
+            "rejette celui de B ;"
+        )
+    )
+    assert ruling is not None
+    assert ruling.outcome is None
+    assert "rejette celui de B" in ruling.passage
+    assert (
+        decision_outcome(
+            FR.format(ruling="1. Les frais sont mis à la charge de l'État.")
+        )
+        is None
+    )
+
+
+def test_an_operative_part_cut_before_its_end_gives_no_outcome() -> None:
+    """Past the window read, a later clause may rule on another appeal."""
+    ruling = "1. Le recours de A est admis.\n\n" + "".join(
+        f"{n}. X{n} est condamné à verser 1'000 fr. à Y{n}.\n\n"
+        for n in range(2, 600)
+    )
+    text = (
+        FR.format(ruling=ruling)
+        .replace("Le présent arrêt est communiqué aux parties.", "")
+        .replace(
+            "1. Le recours est recevable. ",
+            "1. Le recours est recevable. "
+            + "La Cour examine librement. " * 1500,
+        )
+    )
+    read = decision_outcome(text)
+    assert read is not None
+    assert read.outcome is None
+    closed = decision_outcome(
+        FR.format(ruling="1. Le recours de A est admis.")
+    )
+    assert closed is not None
+    assert closed.outcome is DecisionOutcome.ADMITTED
+
+
+def test_the_passage_stops_at_the_ruling() -> None:
+    """« … limitatamente al punto 3. Comunicazione alle parti. »: not past."""
+    ruling = decision_outcome(
+        IT.format(ruling="1. Il ricorso è accolto limitatamente al punto 3.")
+    )
+    assert ruling is not None
+    assert ruling.outcome is DecisionOutcome.PARTLY_ADMITTED
+    assert ruling.passage == "Il ricorso è accolto limitatamente al punto 3."
+
+
+def test_a_bare_ruling_comes_with_the_clause_naming_the_appeal() -> None:
+    ruling = decision_outcome(
+        FR.format(
+            ruling="Reçoit l'appel formé par A contre le jugement JTCO/12/2023."
+            "\n\nLe rejette."
+        )
+    )
+    assert ruling is not None
+    assert ruling.outcome is DecisionOutcome.DISMISSED
+    assert ruling.passage.startswith("Reçoit l'appel formé par A")
+    assert ruling.passage.endswith("Le rejette.")
 
 
 def test_passage_starts_at_the_ruling() -> None:

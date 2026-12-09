@@ -806,13 +806,20 @@ def outcome_of(
         operative part (``basis`` ``"operative"``, ``passage`` its words;
         ``lr_legal.decision_outcome``), else the court's own result label
         (``basis`` ``"court"``, empty ``passage``;
-        ``lr_legal.outcome_from_label``); ``None`` when neither says.
+        ``lr_legal.outcome_from_label``) when the text has no operative
+        part or none of its clauses rules on an appeal; ``None`` when
+        neither says, and when the operative part rules but gives no
+        single outcome (appeals ruled differently, a clause not read, an
+        operative part cut off): the label is not asked then, a Geneva
+        « REJETE » being only one of the appeals (ATA/337/2023).
     """
     if text is None:
         text = _text(document.get("document_text"))
     parts = split(text) if text else None
     ruling = decision_outcome(text, parts) if parts is not None else None
     if ruling is not None:
+        if ruling.outcome is None:
+            return None  # the rulings disagree: no label overrides them
         return {
             "value": ruling.outcome.value,
             "basis": "operative",

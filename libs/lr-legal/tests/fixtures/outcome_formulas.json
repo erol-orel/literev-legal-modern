@@ -1,0 +1,1059 @@
+[
+  {
+    "name": "fr admet partiellement",
+    "lang": "fr",
+    "ruling": "1. Le Tribunal fédéral admet partiellement le recours.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "fr partiellement admis",
+    "lang": "fr",
+    "ruling": "1. Le recours est partiellement admis.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "fr admis dans la mesure recevable",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis dans la mesure où il est recevable.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "fr rejeté dans la mesure recevable",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté dans la mesure où il est recevable.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr admis, arret annule renvoie",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis, l'arrêt attaqué est annulé et la cause est renvoyée à l'autorité cantonale pour nouvelle décision.\n\n2. Il n'est pas perçu de frais judiciaires.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "fr admis en partie",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis en partie.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "fr admis partiellement, arret annule",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis partiellement, l'arrêt attaqué annulé et la cause renvoyée à l'autorité précédente pour nouvelle décision. Pour le surplus, le recours est rejeté dans la mesure où il est recevable.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "fr admis; rejete pour le surplus separate",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis.\n\n2. L'arrêt attaqué est annulé en tant qu'il concerne la peine.\n\n3. Pour le surplus, le recours est rejeté.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "fr rejeté then admis later point",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. Le recours est admis en tant qu'il porte sur les dépens.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr rejeté, frais costs-only paragraph",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. Les frais judiciaires, arrêtés à 3'000 fr., sont mis à la charge du recourant.\n\n3. Le présent arrêt est communiqué aux parties.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr admis then demande AJ rejetée",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis.\n\n2. La demande d'assistance judiciaire est sans objet.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "fr rejeté + demande AJ admise",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. La demande d'assistance judiciaire est admise.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr rejeté, AJ admise et Me X désigné",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. La requête d'assistance judiciaire est admise et Me X est désigné comme avocat d'office.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr rejeté; requête d'effet suspensif admise",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. La requête est admise.",
+    "expected": null,
+    "note": "fails closed: « La requête est admise » may be the appeal itself (a « requête » is the remedy before some courts)"
+  },
+  {
+    "name": "fr two appeals both admitted",
+    "lang": "fr",
+    "ruling": "1. Les recours sont admis.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "fr joint, recours 6B_1 admis, 6B_2 rejeté",
+    "lang": "fr",
+    "ruling": "1. Les causes 6B_1/2023 et 6B_2/2023 sont jointes.\n\n2. Le recours de X (6B_1/2023) est admis.\n\n3. Le recours de Y (6B_2/2023) est rejeté.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr joint, 6B_1 rejeté first then 6B_2 admis",
+    "lang": "fr",
+    "ruling": "1. Les causes sont jointes.\n\n2. Le recours 6B_1/2023 est rejeté.\n\n3. Le recours 6B_2/2023 est partiellement admis.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr recours MP admis, recours prévenu rejeté pour le surplus",
+    "lang": "fr",
+    "ruling": "1. Le recours du Ministère public est admis.\n\n2. Le recours de A est rejeté.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE caps REJETTE",
+    "lang": "fr",
+    "ruling": "A la forme :\n\nDÉCLARE recevable le recours interjeté le 1er mai 2023 par A contre la décision du 1er avril 2023.\n\nAu fond :\n\nLE REJETTE.\n\nMET à la charge de A un émolument de CHF 500.-.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "GE caps REJETE",
+    "lang": "fr",
+    "ruling": "LE RECOURS EST REJETÉ.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "GE caps ADMET",
+    "lang": "fr",
+    "ruling": "à la forme :\n\ndéclare recevable le recours interjeté le 1er mai 2023 par A contre la décision du 1er avril 2023 ;\n\nau fond :\n\nl'ADMET ;\n\nannule la décision du 1er avril 2023 ;\n\nrenvoie la cause à l'autorité pour nouvelle décision au sens des considérants ;",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "GE ATA admet partiellement then annule",
+    "lang": "fr",
+    "ruling": "à la forme :\n\ndéclare recevable le recours interjeté le 1er mai 2023 ;\n\nau fond :\n\nl'admet partiellement ;\n\nannule la décision en tant qu'elle ... ;\n\nla confirme pour le surplus ;",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "GE ATA rejette, en tant qu'il est recevable",
+    "lang": "fr",
+    "ruling": "à la forme :\n\ndéclare recevable le recours ;\n\nau fond :\n\nle rejette en tant qu'il est recevable ;",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "GE ATA declares irrecevable",
+    "lang": "fr",
+    "ruling": "déclare irrecevable le recours interjeté le 1er mai 2023 par A contre la décision du 1er avril 2023 ;",
+    "expected": "inadmissible",
+    "note": ""
+  },
+  {
+    "name": "GE ACJC Annule, renvoie",
+    "lang": "fr",
+    "ruling": "A la forme :\n\nDéclare recevable l'appel interjeté le 6 mai 2022 par A contre le jugement JTPI/5000/2022.\n\nAu fond :\n\nAnnule ce jugement et renvoie la cause au Tribunal de première instance pour nouvelle décision dans le sens des considérants.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "GE ACJC annule chiffre 3, confirme pour le surplus",
+    "lang": "fr",
+    "ruling": "A la forme :\n\nDéclare recevable l'appel interjeté par A contre le jugement JTPI/5000/2022.\n\nAu fond :\n\nAnnule le chiffre 3 du dispositif de ce jugement.\n\nConfirme ce jugement pour le surplus.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "GE ACJC two appeals: annule chiffre on B's appeal",
+    "lang": "fr",
+    "ruling": "A la forme :\n\nDéclare recevables l'appel interjeté par A et l'appel joint interjeté par B contre le jugement JTPI/5000/2022.\n\nAu fond :\n\nAnnule le chiffre 3 du dispositif de ce jugement.\n\nConfirme ce jugement pour le surplus.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "GE ACPR rejette",
+    "lang": "fr",
+    "ruling": "Rejette le recours.\n\nCondamne A aux frais de la procédure de recours, arrêtés à CHF 1'000.-.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "GE ACPR rejette dans la mesure recevable",
+    "lang": "fr",
+    "ruling": "Rejette le recours dans la mesure de sa recevabilité.\n\nCondamne A aux frais.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "GE ACPR Déclare le recours irrecevable",
+    "lang": "fr",
+    "ruling": "Déclare le recours irrecevable.\n\nCondamne A aux frais.",
+    "expected": "inadmissible",
+    "note": ""
+  },
+  {
+    "name": "GE ACPR admet le recours",
+    "lang": "fr",
+    "ruling": "Admet le recours.\n\nAnnule l'ordonnance querellée et renvoie la cause au Ministère public pour qu'il procède au sens des considérants.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "GE AARP Admet partiellement l'appel",
+    "lang": "fr",
+    "ruling": "Reçoit l'appel formé par A contre le jugement JTCO/12/2023.\n\nL'admet très partiellement.\n\nAnnule ce jugement.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "GE AARP rejette l'appel de A, admet l'appel du MP",
+    "lang": "fr",
+    "ruling": "Reçoit les appels formés par A et le Ministère public contre le jugement JTCO/12/2023.\n\nRejette l'appel de A.\n\nAdmet l'appel du Ministère public.\n\nAnnule ce jugement.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE AARP admet appel du MP, rejette appel de A",
+    "lang": "fr",
+    "ruling": "Reçoit les appels formés par A et le Ministère public contre le jugement JTCO/12/2023.\n\nAdmet l'appel du Ministère public.\n\nRejette l'appel de A.\n\nAnnule ce jugement.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE AARP rejette appel principal, admet appel joint",
+    "lang": "fr",
+    "ruling": "Reçoit l'appel formé par A et l'appel joint formé par B.\n\nRejette l'appel principal.\n\nAdmet partiellement l'appel joint.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE AARP rejette appel A; rejette appel joint; annule chiffre? no",
+    "lang": "fr",
+    "ruling": "Reçoit l'appel formé par A.\n\nLe rejette.\n\nConfirme le jugement entrepris.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "de abgewiesen soweit einzutreten",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird abgewiesen, soweit darauf einzutreten ist.\n\n2. Die Gerichtskosten von Fr. 2'000.-- werden dem Beschwerdeführer auferlegt.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "de teilweise gutgeheissen, im Übrigen abgewiesen",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird teilweise gutgeheissen, das Urteil des Obergerichts vom 1. Januar 2023 aufgehoben und die Sache zu neuer Entscheidung an die Vorinstanz zurückgewiesen. Im Übrigen wird die Beschwerde abgewiesen, soweit darauf einzutreten ist.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "de gutgeheissen, soweit darauf einzutreten",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen, soweit darauf einzutreten ist.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "de gutgeheissen + aufgehoben + zurückgewiesen",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen und das Urteil des Obergerichts vom 1. Januar 2023 wird aufgehoben. Die Sache wird zu neuer Entscheidung an die Vorinstanz zurückgewiesen.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "de nicht eingetreten",
+    "lang": "de",
+    "ruling": "1. Auf die Beschwerde wird nicht eingetreten.",
+    "expected": "inadmissible",
+    "note": ""
+  },
+  {
+    "name": "de Verfassungsbeschwerde nicht eingetreten, Beschwerde abgewiesen",
+    "lang": "de",
+    "ruling": "1. Auf die subsidiäre Verfassungsbeschwerde wird nicht eingetreten.\n\n2. Die Beschwerde in Zivilsachen wird abgewiesen.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "de Verfassungsbeschwerde nicht eingetreten, Beschwerde gutgeheissen",
+    "lang": "de",
+    "ruling": "1. Auf die subsidiäre Verfassungsbeschwerde wird nicht eingetreten.\n\n2. Die Beschwerde in Zivilsachen wird gutgeheissen.",
+    "expected": "admitted",
+    "note": "the ordinary and the subsidiary appeal of one party (art. 113 LTF), one inadmissible: the other decides (review H2: « … wird gutgeheissen und das Urteil aufgehoben » → admitted)"
+  },
+  {
+    "name": "de Gesuch um unentgeltliche Rechtspflege abgewiesen, Beschwerde gutgeheissen",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen.\n\n2. Das Gesuch um unentgeltliche Rechtspflege wird abgewiesen.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "de Beschwerden vereinigt, 1 gutgeheissen 2 abgewiesen",
+    "lang": "de",
+    "ruling": "1. Die Verfahren 6B_1/2023 und 6B_2/2023 werden vereinigt.\n\n2. Die Beschwerde von A wird gutgeheissen.\n\n3. Die Beschwerde von B wird abgewiesen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "de In teilweiser Gutheissung",
+    "lang": "de",
+    "ruling": "1. In teilweiser Gutheissung der Beschwerde wird das Urteil des Obergerichts aufgehoben und die Sache zur neuen Beurteilung zurückgewiesen. Im Übrigen wird die Beschwerde abgewiesen.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "de In Gutheissung",
+    "lang": "de",
+    "ruling": "1. In Gutheissung der Beschwerde wird das Urteil des Obergerichts aufgehoben.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "de Berufung teilweise gutgeheissen",
+    "lang": "de",
+    "ruling": "1. Die Berufung wird teilweise gutgeheissen.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "de Beschwerde abgewiesen; Kosten; Gesuch gegenstandslos",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird abgewiesen.\n\n2. Das Gesuch um aufschiebende Wirkung wird als gegenstandslos abgeschrieben.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "de Beschwerde gegenstandslos abgeschrieben",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird als gegenstandslos abgeschrieben.",
+    "expected": "moot",
+    "note": ""
+  },
+  {
+    "name": "de Verfahren abgeschrieben (Rückzug)",
+    "lang": "de",
+    "ruling": "1. Das Verfahren wird zufolge Rückzugs der Beschwerde abgeschrieben.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "de Beschwerde abgewiesen; Dispositiv-Ziffer 2 aufgehoben",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird abgewiesen.\n\n2. Dispositiv-Ziffer 2 des Urteils des Obergerichts wird aufgehoben.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "de Kostenbeschwerde: gutgeheissen in Kostenpunkt",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird im Kostenpunkt gutgeheissen.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "it parzialmente accolto",
+    "lang": "it",
+    "ruling": "1. Il ricorso è parzialmente accolto.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "it accolto, annullata, rinviata",
+    "lang": "it",
+    "ruling": "1. Il ricorso è accolto, la sentenza impugnata è annullata e la causa è rinviata all'autorità cantonale per nuovo giudizio.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "it respinto nella misura ammissibile",
+    "lang": "it",
+    "ruling": "1. Nella misura in cui è ammissibile, il ricorso è respinto.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "it inammissibile",
+    "lang": "it",
+    "ruling": "1. Il ricorso è inammissibile.",
+    "expected": "inadmissible",
+    "note": ""
+  },
+  {
+    "name": "it accolto in parte",
+    "lang": "it",
+    "ruling": "1. Il ricorso è accolto in parte.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "it accolto, per il resto respinto",
+    "lang": "it",
+    "ruling": "1. Il ricorso è accolto. Per il resto è respinto.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "it parzialmente accolto, in quanto ammissibile",
+    "lang": "it",
+    "ruling": "1. In quanto ammissibile, il ricorso è parzialmente accolto.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "it privo d'oggetto",
+    "lang": "it",
+    "ruling": "1. Il ricorso è stralciato dai ruoli in quanto privo d'oggetto.",
+    "expected": "moot",
+    "note": ""
+  },
+  {
+    "name": "fr confirme then quote",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté et le jugement du 1er mars 2023 est confirmé en ce sens que : « 1. Le recours est admis. »",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr réforme: statuant à nouveau, admet la demande",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. Le jugement est réformé en ce sens que la demande est admise.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr réformé comme suit, rejet claim",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis.\n\n2. Le jugement attaqué est réformé comme suit :\n\n« 1. La demande est rejetée. »",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "fr frais only",
+    "lang": "fr",
+    "ruling": "1. Les frais judiciaires sont mis à la charge du recourant.\n\n2. Le présent arrêt est communiqué.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE TP condamne",
+    "lang": "fr",
+    "ruling": "Déclare A coupable de vol (art. 139 ch. 1 CP).\n\nCondamne A à une peine privative de liberté de 6 mois.\n\nRejette les conclusions en indemnisation de A (art. 429 CPP).",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE TP acquitte, rejette conclusions civiles",
+    "lang": "fr",
+    "ruling": "Acquitte A de vol (art. 139 CP).\n\nRejette les conclusions civiles de B.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE TPI admet la demande",
+    "lang": "fr",
+    "ruling": "Condamne B à payer à A la somme de 10'000 fr.\n\nDéboute les parties de toutes autres conclusions.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE TAPI admet partiellement recours (first instance admin)",
+    "lang": "fr",
+    "ruling": "déclare recevable le recours interjeté le 1er mai 2023 par A contre la décision de l'office cantonal de la population ;\n\nle rejette ;",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "de Klage teilweise gutgeheissen (first instance)",
+    "lang": "de",
+    "ruling": "1. Die Klage wird teilweise gutgeheissen.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "fr la demande est rejetée (first instance civil)",
+    "lang": "fr",
+    "ruling": "1. La demande est rejetée.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr recours MP rejeté, recours A admis order reversed",
+    "lang": "fr",
+    "ruling": "1. Le recours de A est admis.\n\n2. Le recours du Ministère public est rejeté.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "echr déclare la requête recevable; violation",
+    "lang": "fr",
+    "ruling": "1. Déclare la requête recevable ;\n\n2. Dit qu'il y a eu violation de l'article 6 § 1 de la Convention ;",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "echr déclare la requête irrecevable",
+    "lang": "fr",
+    "ruling": "Déclare la requête irrecevable.",
+    "expected": "inadmissible",
+    "note": ""
+  },
+  {
+    "name": "fr rejeté; en admettant que",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté, en admettant que la décision attaquée était justifiée.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr recours rejeté; recourant admis au bénéfice AJ",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. Le recourant est admis au bénéfice de l'assistance judiciaire.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr AJ: le recourant est mis au bénéfice; requête AJ admise; recours rejeté",
+    "lang": "fr",
+    "ruling": "1. La requête d'assistance judiciaire est admise.\n\n2. Le recours est rejeté.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "de Gesuch gutgeheissen; Beschwerde abgewiesen",
+    "lang": "de",
+    "ruling": "1. Das Gesuch um unentgeltliche Rechtspflege wird gutgeheissen.\n\n2. Die Beschwerde wird abgewiesen.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "it domanda di assistenza accolta; ricorso respinto",
+    "lang": "it",
+    "ruling": "1. La domanda di assistenza giudiziaria è accolta.\n\n2. Il ricorso è respinto.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr: le recours est admis; la requête d'effet suspensif est sans objet",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis.\n\n2. La requête d'effet suspensif est sans objet.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "fr: requête rejetée (révision)",
+    "lang": "fr",
+    "ruling": "1. La demande de révision est rejetée.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr: annule l'arrêt & renvoie, no 'admis'",
+    "lang": "fr",
+    "ruling": "1. L'arrêt attaqué est annulé et la cause renvoyée à l'autorité cantonale pour nouvelle décision.",
+    "expected": null,
+    "note": "fails closed: no clause names the appeal"
+  },
+  {
+    "name": "fr: recours rejeté; jugement réformé sur frais",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. Le chiffre 4 du dispositif du jugement est annulé.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr: recevable partly, rejected",
+    "lang": "fr",
+    "ruling": "1. Dans la mesure où il est recevable, le recours est rejeté.\n\n2. Pour le surplus, il est irrecevable.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr: recours irrecevable; recours constit rejeté",
+    "lang": "fr",
+    "ruling": "1. Le recours en matière civile est irrecevable.\n\n2. Le recours constitutionnel subsidiaire est rejeté.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr: recours constit irrecevable; recours admis",
+    "lang": "fr",
+    "ruling": "1. Le recours constitutionnel subsidiaire est irrecevable.\n\n2. Le recours en matière civile est admis.",
+    "expected": "admitted",
+    "note": "the ordinary and the subsidiary appeal of one party (art. 113 LTF), one inadmissible: the other decides (review H2: « … wird gutgeheissen und das Urteil aufgehoben » → admitted)"
+  },
+  {
+    "name": "ACJC annule chiffre, statuant a nouveau, confirme pour le surplus",
+    "lang": "fr",
+    "ruling": "A la forme :\n\nDéclare recevable l'appel interjeté le 6 mai 2022 par A contre le jugement JTPI/5000/2022 rendu le 4 avril 2022.\n\nAu fond :\n\nAnnule le chiffre 5 du dispositif de ce jugement et, statuant à nouveau sur ce point :\n\nCondamne B à verser 1'000 fr. à A.\n\nConfirme le jugement pour le surplus.\n\nDéboute les parties de toutes autres conclusions.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "ACJC annule chiffres; Statuant à nouveau (own line); confirme",
+    "lang": "fr",
+    "ruling": "A la forme :\n\nDéclare recevable l'appel interjeté par A contre le jugement JTPI/5000/2022.\n\nAu fond :\n\nAnnule les chiffres 3 et 4 du dispositif de ce jugement.\n\nStatuant à nouveau sur ces points :\n\nCondamne B à verser 1'000 fr. à A.\n\nConfirme ce jugement pour le surplus.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "AARP admet partiellement l'appel de A; rejette appel du MP",
+    "lang": "fr",
+    "ruling": "Reçoit l'appel formé par A et l'appel joint du Ministère public contre le jugement JTCO/12/2023.\n\nAdmet partiellement l'appel de A.\n\nRejette l'appel joint du Ministère public.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "AARP rejette l'appel; admet l'appel joint",
+    "lang": "fr",
+    "ruling": "Reçoit l'appel et l'appel joint.\n\nRejette l'appel.\n\nAdmet l'appel joint.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "ZH Berufung abgewiesen, Anschlussberufung gutgeheissen",
+    "lang": "de",
+    "ruling": "1. Die Berufung wird abgewiesen.\n\n2. Die Anschlussberufung wird gutgeheissen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "ZH Anschlussberufung abgewiesen, Berufung teilweise gutgeheissen",
+    "lang": "de",
+    "ruling": "1. Die Anschlussberufung wird abgewiesen.\n\n2. Die Berufung wird teilweise gutgeheissen.",
+    "expected": null,
+    "note": "fails closed: two appeals ruled differently"
+  },
+  {
+    "name": "BGer Beschwerde in Zivilsachen nicht eingetreten; Verfassungsbeschwerde gutgeheissen",
+    "lang": "de",
+    "ruling": "1. Auf die Beschwerde in Zivilsachen wird nicht eingetreten.\n\n2. Die subsidiäre Verfassungsbeschwerde wird gutgeheissen und das Urteil des Obergerichts aufgehoben.",
+    "expected": "admitted",
+    "note": "the ordinary and the subsidiary appeal of one party (art. 113 LTF), one inadmissible: the other decides (review H2: « … wird gutgeheissen und das Urteil aufgehoben » → admitted)"
+  },
+  {
+    "name": "BGer Beschwerde in Zivilsachen nicht eingetreten; Verfassungsbeschwerde abgewiesen",
+    "lang": "de",
+    "ruling": "1. Auf die Beschwerde in Zivilsachen wird nicht eingetreten.\n\n2. Die subsidiäre Verfassungsbeschwerde wird abgewiesen.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "BGer FR: recours en matiere civile irrecevable; recours constitutionnel admis",
+    "lang": "fr",
+    "ruling": "1. Le recours en matière civile est irrecevable.\n\n2. Le recours constitutionnel subsidiaire est admis.",
+    "expected": "admitted",
+    "note": "the ordinary and the subsidiary appeal of one party (art. 113 LTF), one inadmissible: the other decides (review H2: « … wird gutgeheissen und das Urteil aufgehoben » → admitted)"
+  },
+  {
+    "name": "BGer FR: admis; pour le surplus il est rejeté",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis, l'arrêt attaqué est annulé en tant qu'il porte sur la peine et la cause est renvoyée à l'autorité cantonale pour nouvelle décision. Pour le surplus, il est rejeté dans la mesure où il est recevable.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "BGer FR: admis 1.; 2. Il est rejeté pour le surplus",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis.\n\n2. Il est rejeté pour le surplus.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "BGer IT: accolto; per il resto, in quanto ammissibile, respinto",
+    "lang": "it",
+    "ruling": "1. Il ricorso è accolto, la sentenza impugnata annullata e la causa rinviata alla Corte cantonale per nuovo giudizio. Per il resto, nella misura in cui è ammissibile, è respinto.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "BGer DE: gutgeheissen; im Übrigen abgewiesen (no sie)",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen, das Urteil aufgehoben und die Sache zurückgewiesen. Im Übrigen wird sie abgewiesen, soweit darauf einzutreten ist.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "BGer DE: gutgeheissen; Im Übrigen abgewiesen (no subject at all)",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen und das Urteil aufgehoben.\n\n2. Im Übrigen wird die Beschwerde abgewiesen.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "BGer DE: Beschwerde teilweise gutgeheissen, Dispositiv-Ziffer ... (lower quoted)",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird teilweise gutgeheissen und Ziffer 2 des Urteils des Obergerichts vom 1. Mai 2023 wird wie folgt abgeändert: \"2. Die Klage wird abgewiesen.\" Im Übrigen wird die Beschwerde abgewiesen.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "TI: ricorso accolto; decisione riformata come segue: 1. Il ricorso è parzialmente accolto",
+    "lang": "it",
+    "ruling": "1. Il ricorso è accolto e la decisione del Consiglio di Stato è riformata come segue: 1. Il ricorso è parzialmente accolto. 2. Le spese sono a carico dello Stato.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "FR: admis; décision réformée en ce sens que le recours est rejeté (lower instance's ruling)",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis.\n\n2. La décision sur recours du Département est réformée en ce sens que le recours est partiellement admis.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "VD: appel admis, jugement réformé, dispositif: I. L'action est admise...",
+    "lang": "fr",
+    "ruling": "I. L'appel est partiellement admis.\n\nII. Le jugement est réformé au chiffre I de son dispositif en ce sens que : I. Le recours de A est admis.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "TF reviewing cantonal: lower ruled recours admis, TF rejects",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. Les frais judiciaires sont mis à la charge de la recourante.\n\n3. Le présent arrêt est communiqué aux mandataires des parties et à la Cour de justice du canton de Genève, Chambre administrative, dont le recours a été admis le 1er mai 2023.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "BGer DE: Revisionsgesuch abgewiesen",
+    "lang": "de",
+    "ruling": "1. Das Revisionsgesuch wird abgewiesen.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "GE TAPI admet partiellement le recours; renvoie",
+    "lang": "fr",
+    "ruling": "déclare recevable le recours interjeté le 1er mai 2023 par A ;\n\nl'admet partiellement ;",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "GE: rejette le recours en tant qu'il est recevable, déclare irrecevable pour le surplus",
+    "lang": "fr",
+    "ruling": "rejette, en tant qu'il est recevable, le recours interjeté le 1er mai 2023 ;",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "DE BVGer: Die Beschwerde wird gutgeheissen, soweit sie nicht gegenstandslos geworden ist",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen, soweit sie nicht gegenstandslos geworden ist.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "DE BVGer: Die Beschwerde wird abgewiesen, soweit sie nicht gegenstandslos geworden ist",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird abgewiesen, soweit sie nicht gegenstandslos geworden ist.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "FR: recours admis; requérant AJ: La requête d'assistance judiciaire est rejetée",
+    "lang": "fr",
+    "ruling": "1. La requête d'assistance judiciaire est rejetée.\n\n2. Le recours est admis.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "FR: recours irrecevable (recours) & 'Le recours de B est rejeté' ",
+    "lang": "fr",
+    "ruling": "1. Le recours de A est irrecevable.\n\n2. Le recours de B est rejeté.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "DE ZH OG: Die Berufung wird teilweise gutgeheissen... (Rechtsmittelbelehrung later)",
+    "lang": "de",
+    "ruling": "1. Die Berufung wird teilweise gutgeheissen.\n\n2. Die Gerichtsgebühr wird festgesetzt.\n\n3. Rechtsmittel: Gegen diesen Entscheid kann Beschwerde erhoben werden.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "FR: Le recours est admis. pour le surplus confirme",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis.\n\n2. Le jugement attaqué est confirmé pour le surplus.",
+    "expected": null,
+    "note": "fails closed (review M1): admitted beside a judgment « confirmé pour le surplus », in full or in part is not said"
+  },
+  {
+    "name": "FR: AJ admise (requête d'assistance judiciaire est admise)",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. La requête d'assistance judiciaire est admise.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "FR: L'appel est admis en partie (Vaud)",
+    "lang": "fr",
+    "ruling": "I. L'appel est admis en partie.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "FR: Le recours est admis dans une très faible mesure",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis dans une très faible mesure.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "DE: Die Beschwerde wird zum Teil gutgeheissen",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird zum Teil gutgeheissen.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "DE: Die Beschwerde wird gutgeheissen, soweit darauf einzutreten ist, und im Übrigen abgewiesen",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen.\n\n2. Im Übrigen wird die Beschwerde abgewiesen, soweit darauf einzutreten ist.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "IT: Il ricorso è accolto limitatamente",
+    "lang": "it",
+    "ruling": "1. Il ricorso è accolto limitatamente al punto 3.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "FR: Le recours est admis sur la question des dépens",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis s'agissant des dépens.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "FR: Le recours est admis; Les conclusions de A sont rejetées (merits)",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis.\n\n2. L'arrêt est réformé en ce sens que les conclusions de A sont rejetées.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "GE ATA two recours joined: admet celui de A; rejette celui de B",
+    "lang": "fr",
+    "ruling": "à la forme :\n\ndéclare recevables les recours interjetés par A et B ;\n\nau fond :\n\nadmet le recours de A ;\n\nrejette celui de B ;",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE ATA two recours: rejette le recours de A; admet celui de B",
+    "lang": "fr",
+    "ruling": "à la forme :\n\ndéclare recevables les recours interjetés par A et B ;\n\nau fond :\n\nrejette le recours de A ;\n\nadmet celui de B ;",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "GE ATA: les rejette",
+    "lang": "fr",
+    "ruling": "à la forme :\n\ndéclare recevables les recours ;\n\nau fond :\n\nles rejette ;",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "GE: rejette le recours; condamne A ; admet la demande d'indemnité?",
+    "lang": "fr",
+    "ruling": "au fond :\n\nle rejette ;\n\nalloue à A une indemnité de procédure de CHF 1'000.- ;",
+    "expected": null,
+    "note": "fails closed: « le rejette » with no appeal named before it"
+  },
+  {
+    "name": "IT: ricorso respinto; la domanda di effetto sospensivo è divenuta priva d'oggetto",
+    "lang": "it",
+    "ruling": "1. Il ricorso è respinto.\n\n2. La domanda di effetto sospensivo è priva d'oggetto.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "IT: Il ricorso è accolto. 2. La causa è priva d'oggetto?",
+    "lang": "it",
+    "ruling": "1. In quanto ammissibile, il ricorso è respinto.\n\n2. La causa 6B_2 è stralciata in quanto priva di oggetto.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "caps unaccented: A admis, B REJETE",
+    "lang": "fr",
+    "ruling": "1. LE RECOURS DE A EST ADMIS.\n\n2. LE RECOURS DE B EST REJETE.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "caps unaccented REJETE alone",
+    "lang": "fr",
+    "ruling": "LE RECOURS EST REJETE.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "mojibake: A admis, B rejetÃ©",
+    "lang": "fr",
+    "ruling": "1. Le recours de A est admis.\n\n2. Le recours de B est rejetÃ©.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "admis en la forme; au fond il est rejeté",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis en la forme.\n\n2. Au fond, il est rejeté.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "admis en la forme; au fond rejeté (subject)",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis en la forme.\n\n2. Au fond, le recours est rejeté.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "admis en la forme et rejeté au fond",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis en la forme et rejeté au fond.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "appel admis en la forme; rejeté au fond (pronoun)",
+    "lang": "fr",
+    "ruling": "I. L'appel est admis en la forme.\n\nII. Il est rejeté au fond.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "Recevable en la forme; rejeté",
+    "lang": "fr",
+    "ruling": "1. Le recours est recevable en la forme.\n\n2. Il est rejeté au fond.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "IT: ricevibile in ordine, respinto nel merito",
+    "lang": "it",
+    "ruling": "1. Il ricorso è accolto in ordine.\n\n2. Nel merito, è respinto.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "DE: Beschwerde wird gutgeheissen. Die Anschlussbeschwerde wird abgewiesen",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen.\n\n2. Die Anschlussbeschwerde wird abgewiesen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "DE: long first clause pushes ruling past 2500",
+    "lang": "de",
+    "ruling": "1. Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; Der Beschwerdeführer A, vertreten durch Rechtsanwalt X, und die Beschwerdeführerin B, vertreten durch Rechtsanwältin Y, haben gegen das Urteil vom 1. Januar 2023 Beschwerde erhoben; \n\n2. Die Beschwerde von A wird abgewiesen.\n\n3. Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens Hinsichtlich der weiteren Punkte gilt Folgendes zur Kostenverteilung zwischen den Parteien des Verfahrens \n\n4. Die Beschwerde von B wird gutgeheissen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "bstger: entered into, then dismissed",
+    "lang": "de",
+    "ruling": "I.\n\nAuf die Berufung gegen das Urteil der Strafkammer vom 13. Januar 2021 wird eingetreten.\n\nII.\n\nDie Berufung gegen das Urteil der Strafkammer vom 13. Januar 2021 wird abgewiesen.",
+    "expected": "dismissed",
+    "note": "« wird eingetreten » rules on admissibility only"
+  },
+  {
+    "name": "bstger: il est entré en matière, then rejected",
+    "lang": "fr",
+    "ruling": "I.\n\nIl est entré en matière sur l'appel du Ministère public.\n\nII.\n\nL'appel du Ministère public est rejeté.",
+    "expected": "dismissed",
+    "note": "« Il est entré en matière » rules on admissibility only"
+  },
+  {
+    "name": "bstger: il n'est pas entré en matière",
+    "lang": "fr",
+    "ruling": "1. Il n'est pas entré en matière sur la demande de révision du 13 juin 2024.",
+    "expected": "inadmissible",
+    "note": ""
+  },
+  {
+    "name": "zh: not entered into, the rest recorded as final",
+    "lang": "de",
+    "ruling": "1. Auf die Berufung der Privatklägerin wird nicht eingetreten.\n\n2. Es wird festgestellt, dass das Urteil des Bezirksgerichts bezüglich Dispositivziffern 4 und 5 (Abweisung der Schadenersatzforderung) in Rechtskraft erwachsen ist.",
+    "expected": "inadmissible",
+    "note": "what the court only records is no ruling"
+  },
+  {
+    "name": "zh: instructions « Gegen die Ziffern 1 und 2 … kann »",
+    "lang": "de",
+    "ruling": "1. Auf die Berufung der Staatsanwaltschaft wird nicht eingetreten.\n\n2. Gegen die Ziffern 1 und 2 dieses Beschlusses kann bundesrechtliche Beschwerde in Strafsachen erhoben werden.",
+    "expected": "inadmissible",
+    "note": "the instructions on appeal close the rulings"
+  },
+  {
+    "name": "ne: an opposition declared inadmissible is a side matter",
+    "lang": "fr",
+    "ruling": "1. L'appel du ministère public est admis.\n\n2. Le jugement du 24 juillet 2019 est annulé.\n\n3. L'opposition de X du 26 mars 2018 est déclarée irrecevable.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "vd: a side request moot",
+    "lang": "fr",
+    "ruling": "I. Le recours est admis.\n\nII. L'ordonnance du 10 novembre 2023 est annulée.\n\nIII. La requête de désignation d'un défenseur d'office est sans objet.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "ne: « a désormais le dispositif suivant »",
+    "lang": "fr",
+    "ruling": "1. L'appel de X. est partiellement admis.\n\n2. Le jugement du 5 juin 2014 est modifié et a désormais le dispositif suivant\n\n1. X. est condamné à une peine pécuniaire.\n\n2. Le recours est rejeté.",
+    "expected": "partly_admitted",
+    "note": "the restated dispositif is not read"
+  },
+  {
+    "name": "ne: « annonce d'appel » names no appeal",
+    "lang": "fr",
+    "ruling": "1. La procédure est classée en ce qui concerne l'annonce d'appel du ministère public.\n\n2. L'appel est rejeté.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "ti: « Di conseguenza » restates the judgment",
+    "lang": "it",
+    "ruling": "1. L'appello è parzialmente accolto.\n\nDi conseguenza, preso atto che il dispositivo n. 4 della sentenza è passato in giudicato, non essendo stato oggetto d'appello, 1.1. AP 1 è prosciolto da ogni imputazione.\n\n1.2. La domanda di risarcimento è respinta.",
+    "expected": "partly_admitted",
+    "note": "the restated judgment is not read"
+  },
+  {
+    "name": "ti: « Contro queste decisioni è dato reclamo »",
+    "lang": "it",
+    "ruling": "1. Gli appelli presentati dal procuratore pubblico e dall'accusatore privato sono respinti.\n\n2. Contro queste decisioni è dato reclamo entro 10 giorni al Tribunale penale federale.",
+    "expected": "dismissed",
+    "note": "the instructions on appeal close the rulings"
+  },
+  {
+    "name": "ti: « esito dell'appello » names no appeal",
+    "lang": "it",
+    "ruling": "1. L'appello è accolto ai sensi dei considerandi.\n\n2. Visto l'esito dell'appello, gli oneri processuali sono posti a carico dello Stato.",
+    "expected": "admitted",
+    "note": ""
+  }
+]
