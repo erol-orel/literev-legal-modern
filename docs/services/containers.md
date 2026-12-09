@@ -25,6 +25,14 @@ makim django.migrate
 sugar compose-ext restart
 ```
 
+The `literev` image builds the frontend itself: a Node stage of
+`containers/literev/Dockerfile` runs `npm ci` and `npm run build` on the
+commit's `src/frontend`, and the image keeps that build (`src/frontend/build`
+on the host is never copied, see `.dockerignore`). The container collects it
+at start (`start.sh`). So rebuilding the image is what ships a new frontend;
+restarting a container does not. In dev, `compose.dev.yaml` mounts `src/`
+over the image's, so the host's own build (`makim reactjs.build`) is served.
+
 To start in detached mode (non-blocking):
 
 ```bash
