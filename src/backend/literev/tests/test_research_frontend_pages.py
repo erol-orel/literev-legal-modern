@@ -60,6 +60,7 @@ class ResearchFrontendRouteTests(TestCase):
             ),
             # Record keys may contain slashes (``<path:record_key>``).
             reverse("decision-page", args=["echr", "001-12345/fr"]),
+            reverse("coverage-page"),
         ]
 
     def test_research_routes_use_the_authenticated_frontend_view(
@@ -80,6 +81,7 @@ class ResearchFrontendRouteTests(TestCase):
                 "/research/12/",
                 "/decision/bundesgericht/CH_BGer_006_6B-1234-2020_2021-03-01/",
                 "/decision/echr/001-12345/fr/",
+                "/coverage/",
             ],
         )
 

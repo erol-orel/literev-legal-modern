@@ -23,6 +23,7 @@ import { useResearchList, type ResearchSummary } from "@/api/research";
 import {
   CORPUS_GROUP_LABEL,
   CORPUS_NAV,
+  COVERAGE_NAV,
   RESEARCH_NAV,
 } from "@/components/layout/nav-items";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
@@ -130,13 +131,13 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   };
 
   const pages: Command[] = [
-    ...[RESEARCH_NAV, ...CORPUS_NAV].map(
+    ...[RESEARCH_NAV, ...CORPUS_NAV, COVERAGE_NAV].map(
       (item): Command => ({
         id: `page-${item.to}`,
         group: "pages",
         label: item.label,
         hint:
-          item === RESEARCH_NAV
+          item === RESEARCH_NAV || item === COVERAGE_NAV
             ? item.description
             : `${CORPUS_GROUP_LABEL} · ${item.description}`,
         icon: item.icon,

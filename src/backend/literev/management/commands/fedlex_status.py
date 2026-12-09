@@ -9,7 +9,10 @@ and language, the indexed version and its end date. It exits with an error
 when the catalogue file is unusable, a version has expired, an act is
 missing or incomplete (fewer documents than the version has articles: an
 interrupted import), or the index holds acts that left the catalogue, so it
-can run from cron next to ``import_fedlex`` (see docs/statutes.md).
+can run from cron next to ``import_fedlex`` (see docs/statutes.md). An act
+and language that is not indexed because the last import found that Fedlex
+publishes no Akoma Ntoso version of it (recorded in the index's mapping) is
+"not published", not missing: counted, listed with ``-v 2``, no error.
 
 Examples
 --------
@@ -34,7 +37,11 @@ from django.core.management.base import (
 )
 from elasticsearch import ApiError, TransportError
 
-from literev.libs.statutes import describe_catalogue, elasticsearch_client
+from literev.libs.statutes import (
+    describe_catalogue,
+    elasticsearch_client,
+    unpublished_versions,
+)
 from lr_fedlex import (
     LANGUAGES,
     catalogue_source,
@@ -95,6 +102,7 @@ class Command(BaseCommand):
         try:
             exists = alias_state(es, alias).exists
             versions = list(indexed_versions(es, alias)) if exists else []
+            unpublished = unpublished_versions(es, alias) if exists else {}
         except (ApiError, TransportError) as exc:
             raise CommandError(
                 f"statute index '{alias}' failed: {exc}"
@@ -112,6 +120,15 @@ class Command(BaseCommand):
             for lang in languages:
                 label = f"{act.label(lang)} {lang}"
                 found = by_act.get((act.sr, lang), [])
+                if not found and (act.sr, lang) in unpublished:
+                    counts["not published"] += 1
+                    if options["verbosity"] > 1:
+                        latest = unpublished[(act.sr, lang)] or "unknown"
+                        self.stdout.write(
+                            f"{label}: not published (no Akoma Ntoso version "
+                            f"on Fedlex; latest version {latest})"
+                        )
+                    continue
                 if not found:
                     counts["missing"] += 1
                     problems.append(f"{label}: not indexed")
@@ -154,6 +171,7 @@ class Command(BaseCommand):
                 "expired",
                 "incomplete",
                 "missing",
+                "not published",
             )
         )
         self.stdout.write(

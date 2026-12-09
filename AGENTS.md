@@ -105,7 +105,8 @@ src/
         document_content.py DRF endpoints for raw and RAG-highlighted document text
         research.py        DRF endpoints for the legal research assistant and the case-law decision viewer
         decisions.py       DRF endpoint for « Cited by »: the decisions citing a decision
-        statutes.py        DRF endpoint serving one statute article from the Fedlex index
+        statutes.py        DRF endpoints for one statute article, the decisions applying it, and the
+                           statute index's coverage
         serializers.py     DRF serializers
         permissions.py     Custom permission classes
       libs/                App-local helper modules and core business logic
@@ -115,6 +116,7 @@ src/
         geneva_update.py   Geneva chambers kept current from entscheidsuche: feeds, chamber shape, presence check
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
+        coverage.py        Statute index size and build date for the coverage page (cached an hour)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
         account_emails.py  Records User.email as an allauth address at sign-in (users made outside allauth)
         research/          Legal research assistant: ES case-law port, similar-decision (dense) port,
@@ -178,6 +180,7 @@ src/
       pages/               Route pages (login, signup, password-reset, password-reset-key,
                            confirm-email and account pages the account; research-page,
                            research-detail-page and decision-page the research assistant;
+                           coverage-page the courts, dates and statutes indexed;
                            search, running, projects, project, selection, ask and document
                            pages the corpus workflow)
       test/                Vitest setup and tests
@@ -192,11 +195,13 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna, cluster label/summary prompts
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
-  lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), minor/major
-                           extraction, legal references and Fedlex links, decision identity (duplicates)
+  lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), a decision's
+                           outcome from its operative part, minor/major extraction, legal references and
+                           Fedlex links, decision identity (duplicates)
   lr-research/             Legal research engine (framework-free, testable with fake ports)
   lr-fedlex/               Fedlex act catalogue (curated acts + every act in force, read from a catalogue
-                           file), SPARQL client and act inventory, parser, citation parser, statute store
+                           file), SPARQL client and act inventory, parser, citation parser (and the forms an
+                           article is cited in), statute store
   lr-echr/                 HUDOC (ECtHR) client, text extraction, citations, mapping
 tests/import_boundaries/   Checks that libs/ and src/backend/ import only in the allowed direction
 
@@ -341,8 +346,8 @@ All models live in
   (`literev/urls.py` serves the same: `/`, the account pages `/accounts/login/`,
   `/accounts/signup/`, `/accounts/password/reset/[key/<key>/]`,
   `/accounts/confirm-email/<key>/` and `/accounts/`, `/research/`,
-  `/research/<id>/`, `/decision/<source>/<record_key>/`, `/search/`,
-  `/running/`, `/projects/`, `/project/<id>/`,
+  `/research/<id>/`, `/decision/<source>/<record_key>/`, `/coverage/`,
+  `/search/`, `/running/`, `/projects/`, `/project/<id>/`,
   `/project/<id>/selection/<refinement_id>/?iteration=&page=&sort=`,
   `/project/<id>/ask/[<rag_id>/]`, `/document/<id>/[?answer=<id>]`); keep page
   data/build wiring outside the view functions. The bootstrap context
@@ -360,7 +365,8 @@ All models live in
 - Endpoints namespaced under `/api/project/`
 - Search workflow endpoints live under `/api/project/search/` for preview,
   NL→boolean conversion, project creation, and `sources/` (each source's
-  decision count and latest decision date, cached an hour)
+  decision count and oldest and latest decision dates, cached an hour; the
+  `/coverage/` page lists them with the statute index)
 - Running/historical workflow endpoints live under `/api/project/running/`,
   `/api/project/historical/`, and `/api/project/projects/<id>/`
 - Project overview/refinement endpoints live under
@@ -391,13 +397,18 @@ All models live in
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
   decisions citing it, paginated),
   `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings
-  and cited-by count) and `/api/project/statutes/<act>/<article>/?lang=` (one
-  Fedlex article). Research is owner-only (another user's id answers 404) and
-  capped per user (429); see [docs/legal-research.md](docs/legal-research.md)
-  for shapes and status codes. Each create, list, view, export, feedback and
-  re-run is written to `ResearchAccessLog` by a
-  `record_access(user, research_id, action)` call, and every deletion (API,
-  admin, account deletion, purge) by a `pre_delete` signal
+  and cited-by count), `/api/project/statutes/<act>/<article>/?lang=` (one
+  Fedlex article), `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`
+  (« Décisions qui appliquent cet article »: the decisions citing it, paginated,
+  `count=1` for the count) and `/api/project/statutes/coverage/` (acts, articles
+  and build date of the statute index). Decisions, citing decisions and the
+  decisions applying an article carry their `outcome` (admitted … moot), read at
+  request time from the operative part (`lr_legal.decision_outcome`). Research
+  is owner-only (another user's id answers 404) and capped per user (429); see
+  [docs/legal-research.md](docs/legal-research.md) for shapes and status codes.
+  Each create, list, view, export, feedback and re-run is written to
+  `ResearchAccessLog` by a `record_access(user, research_id, action)` call, and
+  every deletion (API, admin, account deletion, purge) by a `pre_delete` signal
   ([libs/research/access_log.py](src/backend/literev/libs/research/access_log.py))
 - Serializers: `ProjectRAGSerializer`, `ProjectDocumentRAGSerializer` — see
   [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)

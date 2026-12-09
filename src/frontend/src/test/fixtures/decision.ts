@@ -1,5 +1,6 @@
 import type { CitedBy, DecisionHistory } from "@/api/decisions";
 import type { Decision, StatuteArticle } from "@/api/research";
+import type { StatuteCitedBy } from "@/api/statutes";
 import type { MockHandler } from "@/test/mock-fetch";
 
 import { decisionFixture } from "./research-memo";
@@ -53,6 +54,11 @@ export const linkedDecisionFixture: Decision = {
       codePointAt(LINKED_TEXT, "Par ces motifs"),
     ],
   },
+  outcome: {
+    value: "admitted",
+    basis: "operative",
+    passage: "Le recours est admis.",
+  },
 };
 
 export const statuteFixture: StatuteArticle = {
@@ -66,6 +72,54 @@ export const statuteFixture: StatuteArticle = {
   url: "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_429",
   version_date: "2024-01-01",
   paragraphs: [],
+};
+
+const APPLIES =
+  "L'indemnité au sens de l'art. 429 al. 1 let. c CPP est due dès le premier jour de détention.";
+
+/** Page 1 of the decisions applying art. 429 CPP. */
+export const statuteCitedByFixture: StatuteCitedBy = {
+  sr: "312.0",
+  act: "CPP",
+  article: "429",
+  lang: "fr",
+  citation: "art. 429 CPP",
+  phrases: ["art. 429 CPP", "art. 429 al. 1 CPP"],
+  since: "2011-01-01",
+  page: 1,
+  page_size: 20,
+  total: 12878,
+  timed_out: false,
+  unconfirmed: 0,
+  has_more: true,
+  results: [
+    {
+      source: "vd_tc",
+      record_key: "VD_TC_FIXTURE_429",
+      court: "Tribunal cantonal (VD)",
+      level: "cantonal",
+      canton: "VD",
+      citation: "CAPE 10 novembre 2026/725",
+      decision_date: "2026-11-10",
+      language: "fr",
+      title: "",
+      url: "",
+      treatment: "cited",
+      passages: [
+        {
+          text: APPLIES,
+          highlights: [codePointSpan(APPLIES, "art. 429 al. 1 let. c CPP")],
+          treatment: "cited",
+        },
+      ],
+      appeal: null,
+      outcome: {
+        value: "partly_admitted",
+        basis: "operative",
+        passage: "L'appel est partiellement admis.",
+      },
+    },
+  ],
 };
 
 const MENTION =
@@ -106,6 +160,11 @@ export const citedByFixture: CitedBy = {
         },
       ],
       appeal: null,
+      outcome: {
+        value: "dismissed",
+        basis: "operative",
+        passage: "L'appel est rejeté.",
+      },
     },
     {
       source: "ju_tpi",
@@ -127,6 +186,7 @@ export const citedByFixture: CitedBy = {
         },
       ],
       appeal: null,
+      outcome: null,
     },
   ],
   signals: [
@@ -150,6 +210,7 @@ export const citedByFixture: CitedBy = {
         },
       ],
       appeal: null,
+      outcome: null,
     },
   ],
   published_as: {
@@ -229,6 +290,11 @@ export const appealCitedByFixture: CitedBy = {
         },
       ],
       appeal: { outcome: "partly_set_aside", passage: APPEAL_RULING },
+      outcome: {
+        value: "partly_admitted",
+        basis: "operative",
+        passage: "Le recours est partiellement admis.",
+      },
     },
   ],
   signals: [],
@@ -262,7 +328,8 @@ export function decisionBackend(
     citedBy?: (page: number) => CitedBy;
     citedByStatus?: number;
     history?: DecisionHistory;
-    statutes?: Record<string, StatuteArticle>;
+    /** Statute endpoint bodies (articles, their « cited by »), by URL. */
+    statutes?: Record<string, StatuteArticle | StatuteCitedBy>;
   } = {},
 ): MockHandler {
   return (url) => {

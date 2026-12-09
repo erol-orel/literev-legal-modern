@@ -39,12 +39,13 @@ A research tool for **Swiss law**:
 Two ways to work:
 
 1. **Research assistant** (`/research/`, the landing page for signed-in users):
-   a question in plain language → a verified memo (bottom line, chances, next
-   step and deadline, scenarios, calculation with comparable awards, analysis,
-   arguments, procedure, court preparation, draft outline, statutes with their
-   text, case law with pinpoint quotes, gaps, verification). Word export and
-   follow-up questions. Contract:
-   [docs/legal-research.md](docs/legal-research.md).
+   a question in plain language → a verified memo: page 1 (answer, scenarios,
+   amount, what to do with its deadline, main risk, chances, what the checks
+   found), the body (client questions, quantum, analysis by issue, risks,
+   procedure, documents, limits, draft prayers for relief) and the appendix
+   (case law with pinpoint quotes, statutes with their text, all amounts, method
+   and verification). Word export in the same order and follow-up questions.
+   Contract: [docs/legal-research.md](docs/legal-research.md).
 2. **Projects** (`/search/` …): boolean query → Elasticsearch BM25 → optional
    rerank → clustering → refinement → section-based RAG over a selected set.
 
@@ -485,6 +486,52 @@ add a daily cron line running `manage.py purge_research` (or
   found no decision in the entscheidsuche indexes.
 - Open: a decision cited only under another form (a cantonal number written
   differently, a generic number such as `2020/12`) shows no citing decision.
+- **Outcome badge** (from the old app): the decision object, « Cited by » and
+  the decisions applying an article carry `outcome` (admitted, partly admitted,
+  dismissed, inadmissible, moot), read at request time from the operative part
+  (`lr_legal.decision_outcome`), else, only when the operative part has no
+  ruling, from the Geneva chambers' own `result` label. It fails closed: `null`
+  rather than a guess (published ATF extracts, first-instance judgments, ECtHR
+  merits, appeals ruled differently, a clause naming the appeal the rules cannot
+  read, « admis » beside « confirmé pour le surplus », an operative part cut
+  before its closing), and the label never overrides rulings that disagree
+  (ATA/337/2023). After the review of PR #121 (adversarial probes in
+  `libs/lr-legal/tests/fixtures/outcome_formulas.json`): on the 188 labelled
+  Geneva decisions of `json_sample_data_200.json` the reading agrees with the
+  court's label 180 times, gives none 7 times and differs once (ATA/1133/2022,
+  `REJETE`, whose operative part declares the appeal inadmissible); on 200
+  random local decisions per source (16 sources, 3,046 decisions) it gives an
+  outcome for 2,159, against 2,193 before the review (`vd_tc` 184 → 175,
+  `ti_carp` 168 → 163, `ne_tc` 176 → 170, `fr_tc` 177 → 171, `zh_og` 61 → 57,
+  `bundesgericht` 186 → 189, `ge_cj_014` 178 → 178). The second review added the
+  Zurich « Beschluss » + « Urteil » (a second set of rulings after a decree
+  formula, read like the first; a ruling after the closing without one, or a
+  judgment announced and not read, gives none), the same-party check of the
+  ordinary and subsidiary appeals, the causal « in quanto », the claim of an
+  appeal or criminal judgment (not the outcome) and party-scoped moot appeals:
+  107 more probes (258 in all), the 188 Geneva decisions unchanged, and on 200
+  random local decisions of 35 sources (5,081 decisions) 3,187 → 3,188 outcomes
+  without any changed to another (Zurich: `zh_og` 57 → 54 and `zh_hg` 30 → 28,
+  each loss a « Mehrbetrag » residual, a claim in an appeal, a counterclaim, a
+  request moot in part or a Beschluss whose Urteil is not read; `bl_kg` 101 →
+  103, `sz_vg` 111 → 113). The viewer labels it in the decision's language; the
+  badge takes the focus and is described by its operative words.
+- **« Décisions qui appliquent cet article »** (from the old app):
+  `GET /api/project/statutes/<act>/<article>/cited-by/` lists the decisions
+  citing a federal article (one `intervals` query of the catalogue's citation
+  forms, cantonal homonyms excluded, the ECtHR left out for Swiss acts,
+  decisions before a renumbering left out, each passage confirmed by the
+  citation parser; `total` an upper bound, `unconfirmed` the hits a page left
+  out; counts cached ten minutes, a 10 s search without retries, a search cut
+  short flagged `timed_out`, never cached and shown as « — »), shown in the
+  statute popover of the viewer and under each article of the memo's appendix B
+  (counted there once opened). Local ES (one node, ~55k decisions): art. 429
+  CPP, 12,878 decisions, count 63–161 ms warm (about 1.1 s cold), page with
+  outcomes 445–465 ms end to end warm (1.2 s cold); Cst. 29, 6,885 decisions,
+  count ~30 ms, page ~350 ms.
+- **Coverage page** `/coverage/`: each source's decisions and oldest and newest
+  decision dates (`search/sources/` now gives the oldest too) and the statute
+  index's acts, articles and build date (`statutes/coverage/`).
 
 ## Geneva chambers kept current, one decision per source
 
@@ -931,27 +978,112 @@ those migrated from Chroma wherever the two cuttings differ.
     the lawyers' critique (4A_353/2024 on time recording, Geneva CPAR practice,
     ATF 140 I 125) and court labels from the importer metadata (AN240008-L shown
     as Obergericht, an Arbeitsgericht Zürich judgment).
-
-<!-- 49 is left to the memo v2 renderers' item. -->
-
-50. **Recall levers measured on the server; the model's choice is not.**
-    Replayed on the server (9 plans, 41 gold decisions, the quota selection: the
-    replay runs no model; runs of the same code differ by 1 or 2 decisions
-    read), main read 8 gold decisions (MRR 0.11) and this branch 16 (MRR 0.25):
-    co-citation authority, the search budget by language (`MAX_SEARCHES` 96),
-    two forum searches per issue, `SEARCH_SIZE` 40, fusion on a quarter of the
-    best contribution (`BEST_SHARE`), the quotas' floors without the co-citation
-    bonus, seats for the 3 most cited decisions (`AUTHORITY_SEATS`) and the
-    forum's 2, and the chooser shown each decision's best rank in a search, the
-    forum and the issues. The long-query match (`LONG_QUERY_TERMS` 5, now on)
-    read 17 and put 28 in the chooser's pool at no measurable cost; without
-    co-citation the branch read 7. `BEST_SHARE`, `MAX_SEARCHES` 60 and the seats
-    stayed within the noise: they can be tuned or dropped later. Still open:
-    what the model's choice reads from the larger pool (run
-    `scripts/eval_research.py` on the gold set), and the time: the case-law
-    stage takes about twice as long as on main (more searches, 40 hits; about 60
-    s per plan in the replay against 26 s). Details and commands in
-    `docs/rag-evaluation.md` (« Recall levers »).
+49. **The memo layout needs a lawyer's read.** The page and the Word export
+    render the v2 memo fields (calculation components, `next_steps` with
+    `forfeiture`, `conclusions`, amount kinds, `facts` and `former_law_note` of
+    a decision, `verification.removed`/`unverified`) and still render older
+    memos; the order and labels are shared through
+    `src/frontend/src/lib/memo-labels.json`. An older memo's comparables carry
+    no `kind`, so they are shown only in the appendix, not as awarded amounts.
+    On the two real eval memos (older engine) page 1 is still 937 and 1,275
+    words in Word: their short answers run to 10–11 sentences and they have six
+    scenarios, where the v2 engine asks for 3–6 sentences and at most three
+    scenarios. Check page 1 on new memos.
+50. **Acts Fedlex does not publish in Akoma Ntoso**: the first production
+    `import_fedlex --recreate` (2,641 acts) indexed 2,136 acts and counted 1,515
+    of 7,923 act/language pairs as failures ("no Akoma Ntoso version"), so it
+    needed `--max-failures 20`, which also hides real failures. Such a pair is
+    now "not published": confirmed by a second SPARQL query
+    (`FedlexClient.published_formats`, every file format of the act in force per
+    language) that must answer, list the act and no `xml` file in that language;
+    a failed query, an act Fedlex no longer lists in force or two answers that
+    disagree stay failures
+    ([docs/statutes.md](docs/statutes.md#acts-not-published-in-akoma-ntoso)).
+    Not published pairs count neither as failures nor in the total, are listed
+    apart in the summary, recorded in the index's `_meta.lr_fedlex_unpublished`
+    (shown as `not published` by `fedlex_status`) and skipped by `--stale` until
+    Fedlex has a newer version of the act. The formats query was run on the
+    server against the real endpoint (10 calls, 1.6 to 8.3 s, no error): the CC,
+    CPP, LPD and CO list `xml` in fr, de and it; of six acts the rebuild logged
+    without Akoma Ntoso, five have a version in force and no file in any format
+    (`no file in fr`), one PDF only (`only pdf-a`). The tests use answers shaped
+    like those (`sparql_formats_no_file.json`). On the next full run (the weekly
+    cron run, or `manage.py import_fedlex` by hand) with the default
+    `--max-failures 5`: check that about 1,500 pairs are reported
+    `not published` and almost none fail; failures reading
+    `checking what Fedlex publishes failed` are Fedlex outages and count as
+    such. Then `fedlex_status` should show them as `not published` and no longer
+    as `missing`, and drop `--max-failures 20` from any cron entry or script
+    that carries it.
+51. **Article cited-by on the production indexes**: measured on the local
+    single-node index only (about 55k decisions, the 30 curated acts). On the
+    server, time one count and one page of a busy article and check a generated
+    act (only the curated acts are indexed locally):
+    `manage.py shell -c "import time; from literev.libs.research.statute_cited_by import statute_cited_by as f; t=time.monotonic(); r=f('CPP','429'); print(r['total'], len(r['results']), time.monotonic()-t)"`,
+    then `curl …/api/project/statutes/CPP/429/cited-by/?lang=fr&count=1` and the
+    same for an act of the generated catalogue (e.g. `LPers` SR 172.220.1) in a
+    federal and a cantonal decision. The first query of an article is slower
+    (about 1 s locally) until Elasticsearch caches the `intervals` terms. Canton
+    codes that are common words (`NE`, `SO`, `AI`, `LU`, `FR`, `BE`, `UR`) are
+    left to the parser, which drops such a hit from the page (`unconfirmed`) but
+    not from `total`, labelled an upper bound; if lawyers see totals well above
+    the listed decisions, sample the `unconfirmed` ones. An article cited only
+    in a list or a range (« art. 426 et 429 CPP ») is not found, and
+    `RENUMBERED` holds the revisions of whole parts of the CP (1992, 1995,
+    2007), CC (1988, 2000, 2013) and CO (2008, 2013, 2021) only: an article an
+    amendment moved on its own is still counted before its revision. If
+    `timed_out` answers show up in the logs of a busy article, raise
+    `SEARCH_TIMEOUT_S` or cache the count longer. Like « Cited by », the list
+    does not merge a decision two sources hold (`ge_cj_014` and `ge_cj_015`
+    duplicate `chambre_administrative` until October 2025): it can show it
+    twice, and `total` counts both; research and projects merge them, these
+    lists do not.
+52. **Outcome badge coverage**: the operative-part rules were tuned on Geneva,
+    federal, Vaud and Ticino texts and fail closed; check a sample of other
+    cantons (Zurich, Bern, Basel German operative parts) on the server and widen
+    the rules only where a probe finds them right, adding the probe to
+    `outcome_formulas.json`. Deliberate choices: the ordinary and the subsidiary
+    constitutional appeal of the same party, one inadmissible, take the other's
+    outcome; « Le recours est admis. Le jugement est confirmé pour le surplus »
+    gives none; a Zurich « Beschluss » whose « Urteil » is not read gives none,
+    and so does a partial award « im Mehrbetrag » (the claim's other part is
+    admitted). ECtHR judgments (violation / no violation) have no outcome by
+    design.
+53. **Coverage page on production**: the oldest dates come from the same
+    `msearch` as the source picker's (cached an hour); a source with misdated
+    decisions before 1848 or in the future no longer sets them. Check
+    `curl …/api/project/search/sources/` and `…/api/project/statutes/coverage/`
+    once deployed (`built_on` is the creation date of the index the
+    `FEDLEX_INDEX` alias points to; `manage.py fedlex_status` lists the
+    versions).
+54. **Recall levers: measure the reviewed branch on the server; the model's
+    choice is not measured.** Replayed on the server (9 plans, 41 gold
+    decisions, the quota selection: the replay runs no model; runs of the same
+    code differ by 1 or 2 decisions read), main read 8 gold decisions (MRR 0.11)
+    and this branch at 4d2c1c9 16 (MRR 0.25): co-citation authority, the search
+    budget by language, two forum searches per issue, `SEARCH_SIZE` 40, fusion
+    on a quarter of the best contribution (`BEST_SHARE`), the quotas' floors
+    without the co-citation bonus, and the chooser shown each decision's best
+    rank in a search, the forum and the issues; without co-citation it read 7.
+    No other lever moved beyond the noise. After review: the seats of the 3
+    most cited decisions are gone (under a tight budget they took the places of
+    the forum's and of recent leading decisions), `MAX_SEARCHES` is 60 again
+    (shared by language), an authority added by a lookup no longer stands in
+    for several issues, the co-citation bonus takes the language, practice and
+    former-law factors, lookups of an ATF or a federal docket search the
+    federal courts only and are never reranked, practice sub-searches ask for
+    the quarter kept, and every sub-search of a query has a stable
+    `preference`. The long-query match (`LONG_QUERY_TERMS` 5, on) is now the
+    strict 75 % match or 60 % with the article and act; its first form read 17
+    (within the noise) and lowered the local G1 MRR. To do: replay the new head
+    on the server, with and without `LONG_QUERY_TERMS` (commands in
+    `docs/rag-evaluation.md`, « Recall levers »), several runs each, and keep
+    the lever only if it reads more than without it; then what the model's
+    choice reads from the larger pool (`scripts/eval_research.py` on the gold
+    set), and the time: the case-law stage took about twice as long as on main
+    in the replay (about 60 s per plan against 26 s). An ATF and its docket are
+    still counted as two citations when neither is found and the ATF's index
+    entry has no `aliases`.
 
 ## Frontend contract (still applies)
 

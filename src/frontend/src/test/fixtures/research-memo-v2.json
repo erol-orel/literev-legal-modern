@@ -1,0 +1,501 @@
+{
+  "_comment": "TEST FIXTURE: not legal advice and not real case law. A memo with every field of the v2 layout (docs/legal-research.md); decisions and quotes are FICTITIOUS (record keys start with FIXTURE_). Read by src/frontend/src/test/research-memo.test.tsx and src/backend/literev/tests/test_research_report.py.",
+  "language": "fr",
+  "title": "Indemnité pour 137 jours de détention provisoire injustifiée",
+  "short_answer": "Acquittée, la cliente a droit à une réparation du tort moral pour 137 jours de détention [L1]. Sur la base de CHF 200 par jour, réduite pour une longue détention [S1], l'indemnité se situe entre CHF 13'700 et CHF 27'400, avec intérêt à 5 % [L3]. La prétention doit être chiffrée dans le délai fixé par le Ministère public, faute de quoi elle est perdue [L2].",
+  "assessment": {
+    "scenarios": [],
+    "chances": {
+      "rating": "good",
+      "reason": "L'acquittement ouvre le droit à l'indemnité [L1] ; seul le taux journalier se discute [S1]."
+    },
+    "confidence": {
+      "level": "medium",
+      "reason": "La pratique genevoise récente n'a pas été trouvée ; le taux repose sur la jurisprudence fédérale."
+    },
+    "next_action": null
+  },
+  "next_steps": [
+    {
+      "action": "Recourir contre une indemnité insuffisante",
+      "deadline": "10 jours",
+      "trigger": "notification de l'ordonnance",
+      "authority": "Chambre pénale de recours",
+      "citations": ["L4"],
+      "forfeiture": false
+    },
+    {
+      "action": "Chiffrer et documenter les prétentions",
+      "deadline": "dans le délai fixé par le Ministère public",
+      "trigger": "invitation du Ministère public (art. 429 al. 2 CPP)",
+      "authority": "Ministère public du canton de Genève",
+      "citations": ["L2"],
+      "forfeiture": true
+    }
+  ],
+  "facts": {
+    "summary": "La cliente a été détenue 137 jours puis acquittée.",
+    "missing_facts": ["Les dates exactes d'arrestation et de libération."],
+    "assumptions": ["La détention n'a pas été imputée sur une autre peine."]
+  },
+  "issues": [
+    {
+      "id": "I1",
+      "question": "Montant du tort moral",
+      "analysis": "Le Tribunal fédéral retient CHF 200 par jour pour une courte détention et réduit ce taux pour une longue détention [S1]. Pour 137 jours, la fourchette va de CHF 100 à CHF 200 par jour, comme l'a retenu la pratique cantonale pour une durée voisine (voir la question I1) [S2].",
+      "conclusion": "CHF 13'700 à CHF 27'400, intérêt à 5 % en sus [L3].",
+      "confidence": "medium",
+      "citations": ["S1", "S2", "L1"]
+    }
+  ],
+  "legal_bases": [
+    {
+      "id": "L1",
+      "label": "Art. 429 al. 1 let. c CPP",
+      "act": "CPP",
+      "article": "429",
+      "paragraph": "1",
+      "letter": "c",
+      "heading": "Prétentions",
+      "text": "1 Si le prévenu est acquitté totalement ou en partie ou s'il bénéficie d'une ordonnance de classement, il a droit à:\na. une indemnité pour les dépenses occasionnées par l'exercice raisonnable de ses droits de procédure;\nb. une indemnité pour le dommage économique résultant de sa participation obligatoire à la procédure pénale;\nc. une réparation du tort moral subi en raison d'une atteinte particulièrement grave à sa personnalité, notamment en cas de privation de liberté.",
+      "url": "https://www.fedlex.admin.ch/eli/cc/2010/267/fr?version=20240101#art_429",
+      "relevance": "Fonde la réparation du tort moral."
+    },
+    {
+      "id": "L2",
+      "label": "Art. 429 al. 2 CPP",
+      "act": "CPP",
+      "article": "429",
+      "paragraph": "2",
+      "letter": "",
+      "heading": "Prétentions",
+      "text": "2 L'autorité pénale examine d'office les prétentions du prévenu. Elle peut enjoindre à celui-ci de les chiffrer et de les justifier.",
+      "url": "https://www.fedlex.admin.ch/eli/cc/2010/267/fr?version=20240101#art_429",
+      "relevance": "Devoir de chiffrer les prétentions."
+    },
+    {
+      "id": "L3",
+      "label": "Art. 73 al. 1 CO",
+      "act": "CO",
+      "article": "73",
+      "paragraph": "1",
+      "letter": "",
+      "heading": "Intérêts",
+      "text": "1 Lorsque l'obligation consiste à payer des intérêts et que le taux n'en est fixé ni par la convention, ni par la loi ou l'usage, l'intérêt est dû au taux annuel de 5 %.",
+      "url": "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr?version=20230101#art_73",
+      "relevance": "Taux de l'intérêt."
+    },
+    {
+      "id": "L4",
+      "label": "Art. 396 al. 1 CPP",
+      "act": "CPP",
+      "article": "396",
+      "paragraph": "1",
+      "letter": "",
+      "heading": "Forme et délai",
+      "text": "1 Le recours contre les décisions notifiées par écrit ou oralement est motivé et adressé par écrit, dans le délai de dix jours, à l'autorité de recours.",
+      "url": "https://www.fedlex.admin.ch/eli/cc/2010/267/fr?version=20240101#art_396",
+      "relevance": "Délai de recours."
+    },
+    {
+      "id": "L5",
+      "label": "Art. 431 al. 2 CPP",
+      "act": "CPP",
+      "article": "431",
+      "paragraph": "2",
+      "letter": "",
+      "heading": "Mesures de contrainte illicites",
+      "text": "",
+      "url": "",
+      "relevance": "Non cité dans le mémo."
+    }
+  ],
+  "case_law": [
+    {
+      "id": "S1",
+      "source": "bundesgericht",
+      "record_key": "FIXTURE_V2_6B-1111-2022",
+      "court": "Tribunal fédéral",
+      "level": "federal",
+      "canton": "CH",
+      "citation": "6B_1111/2022",
+      "decision_date": "2023-02-01",
+      "language": "fr",
+      "url": "https://example.test/fixture/6B_1111_2022",
+      "outcome": "recours partiellement admis",
+      "holding": "CHF 200 par jour pour une courte détention ; le taux diminue pour une longue détention.",
+      "relevance": "Fixe le taux journalier.",
+      "pinpoint": "consid. 2.1",
+      "quote": "un montant de 200 francs par jour",
+      "quote_verified": true,
+      "points": [
+        {
+          "rule": "CHF 200 par jour pour une courte détention.",
+          "quote": "un montant de 200 francs par jour",
+          "pinpoint": "consid. 2.1",
+          "quote_verified": true
+        },
+        {
+          "rule": "Le taux diminue pour une longue détention.",
+          "quote": "le montant journalier peut être réduit",
+          "pinpoint": "consid. 2.3",
+          "quote_verified": false
+        }
+      ],
+      "cited": [],
+      "amounts": [
+        {
+          "amount": 200,
+          "currency": "CHF",
+          "unit": "per_day",
+          "kind": "awarded",
+          "context": "tort moral, détention de 30 jours",
+          "days": 30,
+          "basis": "art. 429 al. 1 let. c CPP"
+        }
+      ],
+      "stance": "favourable",
+      "relevance_level": "high",
+      "issues": ["I1"],
+      "leading": true,
+      "former_law": false,
+      "cited_in_body": true,
+      "former_law_note": "",
+      "facts": "30 jours de détention provisoire, acquittement."
+    },
+    {
+      "id": "S2",
+      "source": "chambre_penale",
+      "record_key": "FIXTURE_V2_AARP-222-2021",
+      "court": "Chambre pénale d'appel et de révision (GE)",
+      "level": "cantonal",
+      "canton": "GE",
+      "citation": "AARP/222/2021",
+      "decision_date": "2021-06-01",
+      "language": "fr",
+      "url": "",
+      "outcome": "appel rejeté",
+      "holding": "Pour 150 jours, CHF 100 par jour.",
+      "relevance": "Pratique genevoise.",
+      "pinpoint": "consid. 4",
+      "quote": "",
+      "quote_verified": false,
+      "points": [],
+      "cited": [],
+      "amounts": [
+        {
+          "amount": 15000,
+          "currency": "CHF",
+          "unit": "total",
+          "kind": "awarded",
+          "context": "tort moral, 150 jours",
+          "days": 150,
+          "basis": "art. 429 al. 1 let. c CPP"
+        },
+        {
+          "amount": 30000,
+          "currency": "CHF",
+          "unit": "total",
+          "kind": "claimed",
+          "context": "tort moral demandé",
+          "days": 150,
+          "basis": ""
+        },
+        {
+          "amount": 2500,
+          "currency": "CHF",
+          "unit": "total",
+          "kind": "costs",
+          "context": "frais de la procédure d'appel",
+          "days": null,
+          "basis": ""
+        }
+      ],
+      "stance": "mixed",
+      "relevance_level": "medium",
+      "issues": ["I1"],
+      "leading": false,
+      "former_law": true,
+      "cited_in_body": true,
+      "former_law_note": "art. 429 CPP, modifié le 1.1.2024",
+      "facts": ""
+    },
+    {
+      "id": "S3",
+      "source": "bundesgericht",
+      "record_key": "FIXTURE_V2_6B-3333-2019",
+      "court": "Tribunal fédéral",
+      "level": "federal",
+      "canton": "CH",
+      "citation": "6B_3333/2019",
+      "decision_date": "2019-09-10",
+      "language": "fr",
+      "url": "",
+      "outcome": "recours rejeté",
+      "holding": "L'indemnité pour tort moral suppose une atteinte d'une certaine gravité ; une détention de quelques jours n'y suffit pas sans circonstances particulières, telles qu'une large diffusion de l'arrestation dans la presse locale.",
+      "relevance": "Principe.",
+      "pinpoint": "",
+      "quote": "",
+      "quote_verified": false,
+      "points": [],
+      "cited": [],
+      "amounts": [],
+      "stance": "adverse",
+      "relevance_level": "low",
+      "issues": [],
+      "leading": false,
+      "former_law": true,
+      "cited_in_body": false,
+      "former_law_note": "art. 429 CPP, modifié le 1.1.2024",
+      "facts": "Dix jours de détention, procédure classée."
+    }
+  ],
+  "amounts": {
+    "summary": "Fourchette de CHF 13'700 à CHF 27'400 [S1] [S2].",
+    "calculation": {
+      "text": "137 jours × CHF 100 à 200 par jour, réduction pour une longue détention [S1].",
+      "basis": "art. 429 al. 1 let. c CPP",
+      "components": [
+        {
+          "label": "Tort moral",
+          "basis": "art. 429 al. 1 let. c CPP",
+          "quantity": 137,
+          "quantity_high": null,
+          "unit": "day",
+          "rate": {
+            "amount": 200,
+            "currency": "CHF",
+            "unit": "per_day",
+            "citations": ["S1"]
+          },
+          "low_rate": {
+            "amount": 100,
+            "currency": "CHF",
+            "unit": "per_day",
+            "citations": ["S2"]
+          },
+          "low": 13700,
+          "high": 27400,
+          "citations": ["L1", "S1"]
+        }
+      ],
+      "days": 137,
+      "rate": {
+        "amount": 200,
+        "currency": "CHF",
+        "unit": "per_day",
+        "citations": ["S1"]
+      },
+      "low_rate": {
+        "amount": 100,
+        "currency": "CHF",
+        "citations": ["S2"]
+      },
+      "low": 13700,
+      "high": 27400,
+      "currency": "CHF",
+      "interest": "5 % dès la date moyenne de la détention [L3]",
+      "citations": ["L1", "S1", "S2"],
+      "determined": true,
+      "reason": ""
+    },
+    "items": [
+      {
+        "label": "Tort moral",
+        "value": "CHF 13'700 – 27'400",
+        "basis": "art. 429 al. 1 let. c CPP",
+        "days": 137,
+        "citations": ["S1", "S2"]
+      },
+      {
+        "label": "Intérêts moratoires",
+        "value": "5 % l'an",
+        "basis": "art. 73 al. 1 CO",
+        "days": null,
+        "citations": ["L3"]
+      }
+    ],
+    "comparables": [
+      {
+        "source_id": "S1",
+        "court": "Tribunal fédéral",
+        "year": 2023,
+        "amount": 200,
+        "currency": "CHF",
+        "unit": "per_day",
+        "kind": "awarded",
+        "days": 30,
+        "daily_rate": 200,
+        "basis": "art. 429 al. 1 let. c CPP",
+        "context": "tort moral, détention de 30 jours",
+        "canton": "CH",
+        "months": null
+      },
+      {
+        "source_id": "S2",
+        "court": "Chambre pénale d'appel et de révision (GE)",
+        "year": 2021,
+        "amount": 15000,
+        "currency": "CHF",
+        "unit": "total",
+        "kind": "awarded",
+        "days": 150,
+        "daily_rate": 100,
+        "basis": "art. 429 al. 1 let. c CPP",
+        "context": "tort moral, 150 jours",
+        "canton": "GE",
+        "months": null
+      },
+      {
+        "source_id": "S2",
+        "court": "Chambre pénale d'appel et de révision (GE)",
+        "year": 2021,
+        "amount": 30000,
+        "currency": "CHF",
+        "unit": "total",
+        "kind": "claimed",
+        "days": 150,
+        "daily_rate": null,
+        "basis": "",
+        "context": "tort moral demandé",
+        "canton": "GE",
+        "months": null
+      },
+      {
+        "source_id": "S2",
+        "court": "Chambre pénale d'appel et de révision (GE)",
+        "year": 2021,
+        "amount": 2500,
+        "currency": "CHF",
+        "unit": "total",
+        "kind": "costs",
+        "days": null,
+        "daily_rate": null,
+        "basis": "",
+        "context": "frais de la procédure d'appel",
+        "canton": "GE",
+        "months": null
+      },
+      {
+        "source_id": "S2",
+        "court": "Chambre pénale d'appel et de révision (GE)",
+        "canton": "GE",
+        "year": 2021,
+        "amount": 30,
+        "currency": "CHF",
+        "unit": "per_day",
+        "kind": "other",
+        "days": 60,
+        "months": null,
+        "daily_rate": null,
+        "basis": "",
+        "context": "jours-amende"
+      }
+    ]
+  },
+  "arguments": {
+    "for": [
+      {
+        "text": "Détention longue et acquittement complet.",
+        "citations": ["L1"]
+      }
+    ],
+    "against": [
+      {
+        "text": "Le taux journalier est réduit pour une longue détention.",
+        "citations": ["S1"]
+      }
+    ]
+  },
+  "procedure": [
+    {
+      "step": "1. Chiffrer et documenter les prétentions",
+      "details": "Déposer les prétentions chiffrées, pièces à l'appui.",
+      "deadline": "dans le délai fixé par le Ministère public",
+      "trigger": "invitation du Ministère public",
+      "authority": "Ministère public du canton de Genève",
+      "citations": ["L2"]
+    }
+  ],
+  "court_preparation": {
+    "checklist": ["Réunir l'ordonnance d'acquittement"],
+    "evidence": ["Décisions de mise en détention et de libération"],
+    "client_questions": [
+      "Quelles sont les dates exactes d'arrestation et de libération ?"
+    ],
+    "pleading_outline": [
+      "Rappeler l'acquittement et la durée de la détention [L1].",
+      "Plaider le taux de CHF 200 par jour pour une courte détention [S1]."
+    ]
+  },
+  "risks": [
+    "Prétention perdue si elle n'est pas chiffrée dans le délai fixé [L2].",
+    "Réduction du taux pour une longue détention [S1]."
+  ],
+  "draft": null,
+  "conclusions": [
+    "Allouer à la prévenue CHF 27'400 à titre de réparation du tort moral, avec intérêt à 5 % dès le 15 mars 2024.",
+    "Mettre les frais à la charge de l'État."
+  ],
+  "gaps": [
+    "La pratique genevoise récente (depuis 2022) n'a pas été trouvée.",
+    "Aucune décision trouvée dans : vd_tc, chambre_penale, bundesgericht."
+  ],
+  "follow_up_questions": ["Comment prouver la perte de gain ?"],
+  "verification": {
+    "citations_total": 9,
+    "citations_verified": 9,
+    "quotes_total": 1,
+    "quotes_verified": 1,
+    "unsupported_statements": [],
+    "warnings": [
+      "Montant CHF 40'000 attribué à 6B_1111/2022 introuvable dans le texte de la décision : supprimé."
+    ],
+    "removed": 1,
+    "unverified": 0
+  },
+  "search_trace": {
+    "forum_canton": "GE",
+    "queries": [
+      {
+        "language": "fr",
+        "query": "indemnité détention provisoire injustifiée tort moral",
+        "kind": "rule",
+        "issues": ["I1"]
+      }
+    ],
+    "dropped": [
+      {
+        "language": "de",
+        "query": "Genugtuung Untersuchungshaft Tagessatz",
+        "kind": "forum",
+        "issues": ["I1"]
+      }
+    ],
+    "similar": [
+      {
+        "language": "fr",
+        "query": "Indemnité pour 137 jours de détention provisoire après un acquittement",
+        "kind": "similar",
+        "issues": []
+      }
+    ],
+    "sources_searched": ["bundesgericht", "chambre_penale", "vd_tc"],
+    "levels": {
+      "federal": {
+        "found": 20,
+        "read": 2,
+        "retained": 2
+      },
+      "cantonal": {
+        "found": 8,
+        "read": 1,
+        "retained": 1
+      }
+    },
+    "decisions_considered": 28,
+    "statutes_considered": 5,
+    "sources_without_results": ["vd_tc"]
+  },
+  "disclaimer": ""
+}

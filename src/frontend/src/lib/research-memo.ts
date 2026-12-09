@@ -1,28 +1,54 @@
 import type {
+  AmountCalculation,
+  AmountComparable,
+  AmountKind,
+  AmountUnit,
+  AssessmentScenario,
+  CalculationComponent,
   CourtLevel,
   DecisionStance,
+  IssueConfidence,
   MemoCaseLaw,
   MemoDraft,
+  MemoIssue,
+  MemoLegalBasis,
   MemoVerification,
   PracticeLevel,
   ResearchMemo,
+  SearchTraceQuery,
 } from "@/api/research";
 import { decisionPath, ECHR_CREDIT, ECHR_SOURCE } from "@/api/research";
 import { markdownToText } from "@/lib/markdown";
 import {
+  cantonName,
+  fill,
   formatAmount,
   formatMemoDate,
+  formatMemoNumber,
+  formatRange,
   issueNumbersLabel,
+  MEMO_ANNEX_SECTIONS,
+  MEMO_SECTIONS,
   memoLabels,
+  memoLanguage,
+  plural,
+  VERIFIER_REMOVALS,
+  VERIFIER_UNVERIFIED,
   type MemoLabels,
 } from "@/lib/research-labels";
+
+/*
+ * What the memo page and its plain-text copy show, section by section, in
+ * the order of docs/legal-research.md (« L'essentiel », body, appendix). The
+ * Word export (`literev/libs/research/report.py`) applies the same rules to
+ * the same fields: change one, change the other.
+ */
 
 export type VerificationState = "unavailable" | "verified" | "incomplete";
 
 /**
- * The one rule for "is this memo verified?", shared by the hero and the
- * verification panel: green only when the verifier reported at least one
- * citation, matched every citation and quote, and found nothing to flag.
+ * Whether the verifier vouches for the memo: at least one citation, every
+ * citation and quote matched, nothing flagged.
  */
 export function verificationState(
   verification: MemoVerification | null,
@@ -42,7 +68,7 @@ export function verificationState(
 export interface CitationTarget {
   id: string;
   kind: "statute" | "decision";
-  /** Short label: `Art. 429 al. 1 let. c CPP`, `6B_1234/2020`. */
+  /** Readable reference: `Art. 429 al. 1 let. c CPP`, `ATF 143 IV 339`. */
   label: string;
   /** Accessible name: label plus heading, or court and date. */
   detail: string;
@@ -57,6 +83,9 @@ export interface CitationTarget {
   /** The Fedlex article, or the decision's original. */
   url: string;
   stance: DecisionStance | null;
+  /** Article number and act of a statute ("" for a decision). */
+  article: string;
+  act: string;
 }
 
 /** Preview excerpts stop after about this many characters. */
@@ -87,6 +116,21 @@ export function verifiedPassage(
     : null;
 }
 
+/** The readable reference of a statute: its label, else `article act`. */
+export function statuteLabel(basis: MemoLegalBasis): string {
+  return (
+    basis.label ||
+    [basis.article && `Art. ${basis.article}`, basis.act]
+      .filter(Boolean)
+      .join(" ")
+  );
+}
+
+/** The readable reference of a decision: its citation, else its key. */
+export function decisionLabel(decision: MemoCaseLaw): string {
+  return decision.citation || decision.record_key || decision.court;
+}
+
 /** Index every statute and decision the memo cites by its id. */
 export function buildCitationIndex(
   memo: ResearchMemo,
@@ -95,8 +139,7 @@ export function buildCitationIndex(
   const index = new Map<string, CitationTarget>();
   for (const basis of memo.legal_bases) {
     if (!basis.id) continue;
-    const label =
-      basis.label || [basis.article, basis.act].filter(Boolean).join(" ");
+    const label = statuteLabel(basis);
     index.set(basis.id, {
       id: basis.id,
       kind: "statute",
@@ -108,11 +151,13 @@ export function buildCitationIndex(
       passagePath: "",
       url: basis.url,
       stance: null,
+      article: basis.article,
+      act: basis.act,
     });
   }
   for (const decision of memo.case_law) {
     if (!decision.id) continue;
-    const label = decision.citation || decision.court || decision.record_key;
+    const label = decisionLabel(decision);
     const meta = [
       decision.court,
       formatMemoDate(decision.decision_date, labels),
@@ -134,12 +179,78 @@ export function buildCitationIndex(
         : "",
       url: decision.url,
       stance: decision.stance,
+      article: "",
+      act: "",
     });
   }
   return index;
 }
 
-/** Issue id (`I2`) → its number in the memo, as the issue cards show it. */
+/** How far back a sentence is searched for the reference a marker repeats. */
+const REDUNDANT_WINDOW = 120;
+
+function normalizeReference(text: string): string {
+  return text
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/\b(?:BGE|DTF)\b/g, "ATF")
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .trim();
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Whether the sentence already names what the marker cites, just before it
+ * (« ATF 142 IV 245 [S3] », « art. 429 CPP [L2] »): the marker then adds
+ * nothing to read, and the Word file and the copied text leave it out.
+ */
+export function citationIsRedundant(
+  target: Pick<CitationTarget, "kind" | "label" | "article" | "act">,
+  before: string,
+): boolean {
+  const window = normalizeReference(before.slice(-REDUNDANT_WINDOW));
+  if (!window) return false;
+  if (target.kind === "statute" && target.article) {
+    const act = target.act
+      ? `[^;]{0,40}?\\b${escapeRegExp(target.act.toLowerCase())}(?![\\w])`
+      : "";
+    return new RegExp(
+      `\\bart\\.?\\s*${escapeRegExp(target.article.toLowerCase())}(?![\\w])${act}`,
+    ).test(window);
+  }
+  const label = normalizeReference(target.label);
+  return label.length > 0 && window.includes(label);
+}
+
+/**
+ * A marker in plain text: the references it cites, in parentheses, minus
+ * those the sentence already names (« … ATF 142 IV 245 » — not « ATF 142 IV
+ * 245 [ATF 142 IV 245] »). Unknown ids are left out.
+ */
+export function citationText(
+  ids: string[],
+  before: string,
+  index: ReadonlyMap<string, CitationTarget>,
+): string {
+  const labels = [
+    ...new Set(
+      ids
+        .map((id) => index.get(id))
+        .filter((target): target is CitationTarget => target !== undefined)
+        .filter((target) => !citationIsRedundant(target, before))
+        .map((target) => target.label),
+    ),
+  ];
+  if (!labels.length) return "";
+  // The space before the marker, if any, stays in the text.
+  const space = before === "" || /\s$/.test(before) ? "" : " ";
+  return `${space}(${labels.join("; ")})`;
+}
+
+/** Issue id (`I2`) → its number in the memo, as the analysis shows it. */
 export function issueNumberMap(memo: ResearchMemo): Map<string, number> {
   const numbers = new Map<string, number>();
   memo.issues.forEach((issue, position) => {
@@ -148,17 +259,994 @@ export function issueNumberMap(memo: ResearchMemo): Map<string, number> {
   return numbers;
 }
 
+/** `[L1] [L2]`: two markers side by side, merged into one. */
+const ADJACENT_MARKERS =
+  /(\[\s*[LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\]\s*\[\s*(?=[LS]\d+(?:\s*[,;]\s*[LS]\d+)*\s*\])/g;
+
+/**
+ * Text written for the engine, put in a lawyer's words: source keys
+ * (`chambre_penale`) become court names, issue ids (`I3`) « question 3 »,
+ * and doubled guillemets are merged. URLs are left as they are.
+ */
+export function cleanMemoText(
+  text: string,
+  sourceLabels: ReadonlyMap<string, string>,
+  issueNumbers: ReadonlyMap<string, number>,
+  labels: MemoLabels,
+): string {
+  if (!text) return text;
+  let out = text.replace(/«\s*«/g, "«").replace(/»\s*»/g, "»");
+  // `[S1] [S2]` → `[S1, S2]`: one parenthesis, not two.
+  for (let previous = ""; previous !== out; ) {
+    previous = out;
+    out = out.replace(ADJACENT_MARKERS, "$1, ");
+  }
+  out = out.replace(
+    /(https?:\/\/\S+)|(?<![\w/.-])([a-z][a-z0-9]*(?:_[a-z0-9]+)*)(?![\w/-])/g,
+    (match, url: string | undefined, key: string | undefined) =>
+      url || !key ? match : (sourceLabels.get(key) ?? match),
+  );
+  if (issueNumbers.size === 0) return out;
+  const number = (id: string) => issueNumbers.get(id);
+  if (labels.locale.startsWith("fr")) {
+    out = out.replace(/\bl['’]issue\s+(I\d+)\b/g, (match, id: string) =>
+      number(id) ? `la question ${number(id)}` : match,
+    );
+  }
+  out = out.replace(
+    /\b(questions?|issues?|Fragen?|Rechtsfragen?|questioni|questione)\s+(I\d+)\b/gi,
+    (match, word: string, id: string) =>
+      number(id) ? `${word} ${number(id)}` : match,
+  );
+  return out.replace(/\b(I\d+)\b/g, (match, id: string) =>
+    number(id) ? fill(labels.issueInText, { n: number(id) ?? "" }) : match,
+  );
+}
+
+/** A note that lists source keys (« Aucune décision trouvée dans : a, b, … »). */
+export interface SourceListNote {
+  prefix: string;
+  keys: string[];
+}
+
+/** The note's prefix and keys, or null when the text is not such a list. */
+export function sourceListNote(text: string): SourceListNote | null {
+  const match = /^([\s\S]*?)\s*:\s*([\s\S]+?)\.?\s*$/.exec(text);
+  if (!match) return null;
+  const tokens = match[2].split(/\s*,\s*/).filter(Boolean);
+  const keys = tokens.filter((token) => /^[a-z][a-z0-9_]*$/.test(token));
+  if (tokens.length < 3 || keys.length < tokens.length * 0.8) return null;
+  return { prefix: match[1], keys };
+}
+
+/**
+ * Leading numbering the engine sometimes writes itself (« 1. … »), dropped
+ * where the page and the Word file number the items (no « 1. 1. »).
+ */
+export function stripNumbering(text: string): string {
+  return text.replace(/^\s*\d{1,2}[.)]\s+/, "");
+}
+
+/** Normalised text for de-duplicating items written twice. */
+function dedupeKey(text: string): string {
+  return text
+    .replace(/\[[^\]]*\]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/** Items in order, those already listed (same words) left out. */
+export function dedupe<T>(items: T[], text: (item: T) => string): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = dedupeKey(text(item));
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+const MARKERS = /\[\s*([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\](?!\()/g;
+
+/** Ids cited by `[L1]` / `[S1]` markers in a text. */
+export function markerIds(text: string): string[] {
+  const ids: string[] = [];
+  for (const match of text.matchAll(MARKERS)) {
+    ids.push(...match[1].split(/\s*[,;]\s*/).map((id) => id.trim()));
+  }
+  return ids;
+}
+
+/** Citations of an item that its text does not already mark. */
+export function extraCitations(ids: string[], ...texts: string[]): string[] {
+  const marked = new Set(texts.flatMap(markerIds));
+  return ids.filter((id) => !marked.has(id));
+}
+
+/**
+ * Every text of the memo's body (page 1 and sections 8–15), for the marker
+ * counts of the verification line and the citations of the body.
+ */
+export function bodyTexts(memo: ResearchMemo): string[] {
+  const a = memo.assessment;
+  const calc = memo.amounts.calculation;
+  const prep = memo.court_preparation;
+  return [
+    memo.short_answer,
+    ...(a?.scenarios ?? []).flatMap((s) => [
+      s.condition,
+      s.outcome,
+      s.amount_range,
+    ]),
+    a?.chances?.reason ?? "",
+    a?.confidence?.reason ?? "",
+    a?.next_action?.action ?? "",
+    a?.next_action?.deadline ?? "",
+    ...memo.next_steps.flatMap((s) => [
+      s.action,
+      s.deadline,
+      s.trigger,
+      s.authority,
+    ]),
+    calc?.text ?? "",
+    calc?.reason ?? "",
+    ...(calc?.components ?? []).flatMap((c) => [c.label, c.basis]),
+    calc?.interest ?? "",
+    memo.amounts.summary,
+    ...memo.amounts.items.flatMap((i) => [i.label, i.value, i.basis]),
+    memo.facts.summary,
+    ...memo.facts.assumptions,
+    ...memo.facts.missing_facts,
+    ...memo.issues.flatMap((i) => [i.question, i.analysis, i.conclusion]),
+    ...memo.arguments.for.map((arg) => arg.text),
+    ...memo.arguments.against.map((arg) => arg.text),
+    ...memo.risks,
+    ...memo.procedure.flatMap((s) => [
+      s.step,
+      s.details,
+      s.deadline,
+      s.trigger,
+      s.authority,
+    ]),
+    ...prep.evidence,
+    ...prep.checklist,
+    ...prep.client_questions,
+    ...prep.pleading_outline,
+    ...memo.conclusions,
+    memo.draft?.title ?? "",
+    ...(memo.draft?.outline ?? []),
+    ...memo.gaps,
+  ].filter(Boolean);
+}
+
+/** Every source the calculation cites: its own, its components', its rates'. */
+function calculationCitations(calc: AmountCalculation | null): string[] {
+  if (!calc) return [];
+  const rates = [calc.rate, calc.low_rate];
+  return [
+    ...calc.citations,
+    ...calc.components.flatMap((c) => {
+      rates.push(c.rate, c.low_rate);
+      return c.citations;
+    }),
+    ...rates.flatMap((rate) => rate?.citations ?? []),
+  ];
+}
+
+/** Ids the memo's body cites, by marker or in a `citations` list. */
+export function bodyCitationIds(memo: ResearchMemo): Set<string> {
+  const a = memo.assessment;
+  return new Set([
+    ...bodyTexts(memo).flatMap(markerIds),
+    ...(a?.scenarios ?? []).flatMap((s) => s.citations),
+    ...(a?.next_action?.citations ?? []),
+    ...memo.next_steps.flatMap((s) => s.citations),
+    ...calculationCitations(memo.amounts.calculation),
+    ...memo.amounts.items.flatMap((i) => i.citations),
+    ...memo.issues.flatMap((i) => i.citations),
+    ...memo.arguments.for.flatMap((arg) => arg.citations),
+    ...memo.arguments.against.flatMap((arg) => arg.citations),
+    ...memo.procedure.flatMap((s) => s.citations),
+  ]);
+}
+
+/**
+ * The newest statute version the memo's articles were read in
+ * (`?version=20250401` on their Fedlex links), as `2025-04-01`; "" if none.
+ */
+export function lawAsOf(memo: ResearchMemo): string {
+  const versions = memo.legal_bases
+    .map((basis) => /[?&]version=(\d{8})\b/.exec(basis.url)?.[1] ?? "")
+    .filter(Boolean)
+    .sort();
+  const latest = versions[versions.length - 1];
+  return latest
+    ? `${latest.slice(0, 4)}-${latest.slice(4, 6)}-${latest.slice(6, 8)}`
+    : "";
+}
+
+/** Everything the sections need: labels, citations, text cleaning. */
+export interface MemoContext {
+  memo: ResearchMemo;
+  labels: MemoLabels;
+  index: Map<string, CitationTarget>;
+  issueNumbers: Map<string, number>;
+  sourceLabels: ReadonlyMap<string, string>;
+  /** {@link cleanMemoText} with this memo's sources and issues. */
+  clean: (text: string) => string;
+}
+
+export function memoContext(
+  memo: ResearchMemo,
+  sourceLabels: ReadonlyMap<string, string> = new Map(),
+): MemoContext {
+  const labels = memoLabels(memo.language);
+  const issueNumbers = issueNumberMap(memo);
+  return {
+    memo,
+    labels,
+    index: buildCitationIndex(memo),
+    issueNumbers,
+    sourceLabels,
+    clean: (text) => cleanMemoText(text, sourceLabels, issueNumbers, labels),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Header                                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The header line under the title: forum canton, date of the research, law
+ * in force at (in the memo language).
+ */
+export function headerFacts(
+  memo: ResearchMemo,
+  createdAt: string | null | undefined,
+): string[] {
+  const labels = memoLabels(memo.language);
+  const canton = memo.search_trace.forum_canton;
+  const asOf = lawAsOf(memo);
+  return [
+    canton
+      ? `${labels.forumCanton}${labels.colon}${cantonName(canton, labels)}`
+      : "",
+    createdAt
+      ? fill(labels.researchDate, { date: formatMemoDate(createdAt, labels) })
+      : "",
+    asOf ? fill(labels.lawAsOf, { date: formatMemoDate(asOf, labels) }) : "",
+  ].filter(Boolean);
+}
+
+/* ------------------------------------------------------------------ */
+/* Page 1 — L'essentiel                                                 */
+/* ------------------------------------------------------------------ */
+
+/** At most this many scenarios and to-do rows show before « show all ». */
+export const ESSENTIAL_SCENARIOS = 3;
+export const ESSENTIAL_TODO = 5;
+
+/** One row of « À faire » (next steps, or the older single next action). */
+export interface TodoRow {
+  action: string;
+  deadline: string;
+  trigger: string;
+  authority: string;
+  /** Missing the deadline loses a right: the row comes first and stands out. */
+  forfeiture: boolean;
+  citations: string[];
+}
+
+/**
+ * « À faire »: the memo's next steps, those whose deadline forfeits a right
+ * first. Older memos have a single next action: it comes first, followed by
+ * the procedure steps that carry a deadline, so a deadline that forfeits a
+ * right still shows on page 1.
+ */
+export function todoRows(memo: ResearchMemo): TodoRow[] {
+  if (memo.next_steps.length) {
+    return [...memo.next_steps].sort(
+      (a, b) => Number(b.forfeiture) - Number(a.forfeiture),
+    );
+  }
+  const next = memo.assessment?.next_action;
+  const rows: TodoRow[] = next?.action
+    ? [{ ...next, trigger: "", authority: "", forfeiture: false }]
+    : [];
+  const same = (a: string, b: string) =>
+    dedupeKey(stripNumbering(a)) === dedupeKey(stripNumbering(b));
+  for (const step of memo.procedure) {
+    if (rows.length >= ESSENTIAL_TODO) break;
+    if (!step.deadline || !step.step) continue;
+    if (rows.some((row) => same(row.action, step.step))) continue;
+    rows.push({
+      action: stripNumbering(step.step),
+      deadline: step.deadline,
+      trigger: step.trigger,
+      authority: step.authority,
+      forfeiture: false,
+      citations: step.citations,
+    });
+  }
+  return rows;
+}
+
+/** Amount items page 1 shows when the memo has no checked calculation. */
+export const ESSENTIAL_AMOUNT_ITEMS = 3;
+
+/**
+ * « Montant » on page 1: the checked calculation; for older memos, the
+ * first lines of the calculation table (each with its basis and sources).
+ */
+export function essentialAmount(
+  memo: ResearchMemo,
+):
+  | { kind: "calculation"; calculation: AmountCalculation }
+  | { kind: "items"; items: ResearchMemo["amounts"]["items"] }
+  | null {
+  if (memo.amounts.calculation) {
+    return { kind: "calculation", calculation: memo.amounts.calculation };
+  }
+  const items = memo.amounts.items
+    .filter((item) => item.value)
+    .slice(0, ESSENTIAL_AMOUNT_ITEMS);
+  return items.length ? { kind: "items", items } : null;
+}
+
+/** The verification line of page 1, and whether it may show as all clear. */
+export interface VerificationLine {
+  state: "unavailable" | "verified" | "attention" | "incomplete";
+  parts: string[];
+}
+
+/** The number (or range) a figure ends with: `11'200`, `0–33'600`. */
+const FIGURE_TAIL = /(\d[\d'’.,]*(?:\s*[–-]\s*\d[\d'’.,]*)?)$/;
+
+/** What a marked figure is: its last number, else its last three words. */
+function figureKey(before: string): string {
+  const text = before
+    .replace(/(\s*\[[^\]]*\])+\s*$/, "")
+    .replace(/[*_]/g, "")
+    .trim();
+  const tail = FIGURE_TAIL.exec(text)?.[1];
+  if (tail) {
+    return tail
+      .replace(/[\s'’]/g, "")
+      .replace(/–/g, "-")
+      .replace(/[.,]$/, "");
+  }
+  return text.toLowerCase().split(/\s+/).slice(-3).join(" ");
+}
+
+/**
+ * How many distinct figures a marker flags (older memos): an amount the
+ * answer, the calculation and a scenario all repeat is one figure to check.
+ */
+function countFigures(texts: string[], marker: string): number {
+  const keys = new Set<string>();
+  for (const text of texts) {
+    let at = text.indexOf(marker);
+    while (at !== -1) {
+      keys.add(figureKey(text.slice(Math.max(0, at - 80), at)));
+      at = text.indexOf(marker, at + marker.length);
+    }
+  }
+  return keys.size;
+}
+
+type RemovalKind = keyof MemoLabels["removedKinds"];
+type UnverifiedKind = "figure" | "deadline" | "calculation";
+
+/** The verifier's messages of one table as patterns, per kind. */
+function messagePatterns<K extends string>(
+  messages: typeof VERIFIER_REMOVALS,
+  language: string,
+): Array<{ kind: K; pattern: RegExp }> {
+  const code = memoLanguage(language);
+  return Object.entries(messages).flatMap(([kind, templates]) =>
+    Object.values(templates).map((byLanguage) => ({
+      kind: kind as K,
+      pattern: new RegExp(
+        `^${byLanguage[code]
+          .split(/\{\w+\}/)
+          .map(escapeRegExp)
+          .join("[\\s\\S]+?")}$`,
+      ),
+    })),
+  );
+}
+
+function countWarnings<K extends string>(
+  memo: ResearchMemo,
+  messages: typeof VERIFIER_REMOVALS,
+): Partial<Record<K, number>> {
+  const patterns = messagePatterns<K>(messages, memo.language);
+  const counts: Partial<Record<K, number>> = {};
+  for (const warning of memo.verification?.warnings ?? []) {
+    const match = patterns.find(({ pattern }) => pattern.test(warning.trim()));
+    if (match) counts[match.kind] = (counts[match.kind] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** How many amounts, pinpoints, quotes… the verifier removed (from its warnings). */
+export function removalCounts(
+  memo: ResearchMemo,
+): Partial<Record<RemovalKind, number>> {
+  return countWarnings<RemovalKind>(memo, VERIFIER_REMOVALS);
+}
+
+function sum(values: Array<number | undefined>): number {
+  return values.reduce<number>((total, value) => total + (value ?? 0), 0);
+}
+
+/**
+ * Page 1's line on verification, in plain words: what was found word for
+ * word, what the verifier removed because the source did not contain it, and
+ * what is left to check (figures marked unverified, references not found,
+ * sentences without a source). It may show as all clear only when nothing
+ * was removed and nothing is left to check.
+ */
+export function verificationLine(memo: ResearchMemo): VerificationLine {
+  const labels = memoLabels(memo.language);
+  const v = memo.verification;
+  if (!v)
+    return { state: "unavailable", parts: [labels.verificationUnavailable] };
+  const texts = bodyTexts(memo);
+  const quotes =
+    v.quotes_total === 0
+      ? labels.noQuotes
+      : v.quotes_verified >= v.quotes_total
+        ? plural(labels.quotesFound, v.quotes_verified, labels)
+        : fill(labels.quotesPartial, {
+            verified: v.quotes_verified,
+            total: v.quotes_total,
+          });
+  const removedCounts = removalCounts(memo);
+  const removed = (Object.keys(labels.removedKinds) as RemovalKind[])
+    .filter((kind) => removedCounts[kind])
+    .map((kind) =>
+      plural(labels.removedKinds[kind], removedCounts[kind] ?? 0, labels),
+    );
+  // The engine's count (v2 memos) covers what the messages do not name.
+  const removedRest = (v.removed ?? 0) - sum(Object.values(removedCounts));
+  if (removedRest > 0) {
+    removed.push(
+      plural(
+        removed.length ? labels.removedOther : labels.removedItems,
+        removedRest,
+        labels,
+      ),
+    );
+  }
+  const toVerifyCounts: Partial<
+    Record<keyof MemoLabels["toVerifyKinds"], number>
+  > = {};
+  if (v.unverified === null) {
+    // Older memos marked unverified figures in the text itself.
+    toVerifyCounts.amount = countFigures(
+      texts,
+      labels.unverifiedMarkers.amount,
+    );
+    toVerifyCounts.duration = countFigures(
+      texts,
+      labels.unverifiedMarkers.duration,
+    );
+    toVerifyCounts.deadline = countFigures(
+      texts,
+      labels.unverifiedMarkers.deadline,
+    );
+  } else {
+    const found = countWarnings<UnverifiedKind>(memo, VERIFIER_UNVERIFIED);
+    toVerifyCounts.figure = found.figure ?? 0;
+    toVerifyCounts.deadline = found.deadline ?? 0;
+    // An undetermined calculation is said on the « Montant » line itself.
+    const rest = v.unverified - sum(Object.values(found));
+    if (rest > 0)
+      toVerifyCounts[sum(Object.values(found)) ? "other" : "point"] = rest;
+  }
+  toVerifyCounts.citation = Math.max(
+    0,
+    v.citations_total - v.citations_verified,
+  );
+  toVerifyCounts.unsupported = v.unsupported_statements.length;
+  const toVerify = (
+    Object.keys(toVerifyCounts) as Array<keyof typeof toVerifyCounts>
+  )
+    .filter((kind) => (toVerifyCounts[kind] ?? 0) > 0)
+    .map((kind) =>
+      plural(labels.toVerifyKinds[kind], toVerifyCounts[kind] ?? 0, labels),
+    );
+  const parts = [
+    quotes,
+    removed.length
+      ? `${labels.removedLead}${labels.colon}${removed.join(", ")}`
+      : "",
+    toVerify.length
+      ? `${labels.toVerifyLead}${labels.colon}${toVerify.join(", ")}`
+      : "",
+  ].filter(Boolean);
+  const state =
+    removed.length || toVerify.length || (v.unverified ?? 0) > 0
+      ? "attention"
+      : verificationState(v) === "verified"
+        ? "verified"
+        : "incomplete";
+  return { state, parts };
+}
+
+/* ------------------------------------------------------------------ */
+/* Body                                                                 */
+/* ------------------------------------------------------------------ */
+
+/** Share of a summary's words a question must contain to make it redundant. */
+const SUMMARY_OVERLAP = 0.5;
+
+function words(text: string): string[] {
+  return (text.toLowerCase().match(/\p{L}{4,}/gu) ?? []) as string[];
+}
+
+/**
+ * « À demander au client »: missing facts and client questions without
+ * repeats, the assumptions, and the facts summary only when it adds facts
+ * the question did not state.
+ */
+export function clientSection(memo: ResearchMemo, question: string) {
+  const summaryWords = words(memo.facts.summary);
+  const questionWords = new Set(words(question));
+  const known = summaryWords.filter((word) => questionWords.has(word)).length;
+  const addsFacts =
+    summaryWords.length > 0 &&
+    (!question || known / summaryWords.length < SUMMARY_OVERLAP);
+  return {
+    questions: dedupe(
+      [...memo.facts.missing_facts, ...memo.court_preparation.client_questions],
+      (item) => item,
+    ),
+    assumptions: memo.facts.assumptions,
+    factsSummary: addsFacts ? memo.facts.summary : "",
+  };
+}
+
+/** Comparables shown in the body (the rest are in the appendix). */
+export const BODY_COMPARABLES = 5;
+
+/** A decision's court with its canton when the name does not say it. */
+export function courtWithCanton(
+  court: string,
+  canton: string,
+  labels: MemoLabels,
+): string {
+  if (!canton || canton.toUpperCase() === "CH") return court;
+  const name = cantonName(canton, labels);
+  if (!court) return name;
+  const named =
+    court.includes(name) || court.includes(`(${canton.toUpperCase()})`);
+  return named ? court : `${court}, ${name}`;
+}
+
+/**
+ * The comparables of « Chiffrage »: awarded amounts only — claims, costs,
+ * fees, VAT and percentages never are comparables. The forum canton's
+ * decisions first, then those with a daily rate or a duration; at most
+ * five. Older memos do not say which amounts were awarded: their amounts
+ * stay in the appendix (`unclassified` counts them) rather than show court
+ * costs or claims as comparables.
+ */
+export function bodyComparables(memo: ResearchMemo): {
+  rows: AmountComparable[];
+  /** Amounts of unknown kind, listed in the appendix only. */
+  unclassified: number;
+  /** Other amounts in the appendix. */
+  more: number;
+} {
+  const all = memo.amounts.comparables;
+  const total = annexAmounts(memo).length;
+  if (!all.some((row) => row.kind !== null)) {
+    return { rows: [], unclassified: total, more: 0 };
+  }
+  const forum = memo.search_trace.forum_canton.toUpperCase();
+  const cantons = new Map(memo.case_law.map((d) => [d.id, d.canton]));
+  const canton = (row: AmountComparable) =>
+    (row.canton || cantons.get(row.source_id) || "").toUpperCase();
+  const rank = (row: AmountComparable) =>
+    (forum && canton(row) === forum ? 0 : 4) +
+    (row.daily_rate !== null || row.months !== null ? 0 : 2) +
+    (row.days !== null || row.months !== null ? 0 : 1);
+  const rows = all
+    .map((row, position) => ({ row, position }))
+    .filter(({ row }) => row.unit !== "percent" && row.kind === "awarded")
+    .sort((a, b) => rank(a.row) - rank(b.row) || a.position - b.position)
+    .slice(0, BODY_COMPARABLES)
+    .map(({ row }) => row);
+  return { rows, unclassified: 0, more: total - rows.length };
+}
+
+/** The statutes an issue cites that no earlier issue quoted. */
+export function issueStatutes(
+  memo: ResearchMemo,
+): Map<MemoIssue, MemoLegalBasis[]> {
+  const bases = new Map(memo.legal_bases.map((basis) => [basis.id, basis]));
+  const shown = new Set<string>();
+  const result = new Map<MemoIssue, MemoLegalBasis[]>();
+  for (const issue of memo.issues) {
+    const ids = [
+      ...issue.citations,
+      ...markerIds(`${issue.analysis}\n${issue.conclusion}`),
+    ];
+    const list: MemoLegalBasis[] = [];
+    for (const id of ids) {
+      const basis = bases.get(id);
+      if (!basis || shown.has(id) || !basis.text) continue;
+      shown.add(id);
+      list.push(basis);
+    }
+    result.set(issue, list);
+  }
+  return result;
+}
+
+/** « Risques et arguments adverses »: the other risks, then the adverse arguments. */
+export function risksSection(
+  memo: ResearchMemo,
+): Array<{ text: string; citations: string[] }> {
+  return dedupe(
+    [
+      ...memo.risks.slice(1).map((text) => ({ text, citations: [] })),
+      ...memo.arguments.against,
+    ],
+    (item) => item.text,
+  );
+}
+
+/** « Pièces à réunir »: evidence, then the checklist, without repeats. */
+export function evidenceSection(memo: ResearchMemo): string[] {
+  return dedupe(
+    [...memo.court_preparation.evidence, ...memo.court_preparation.checklist],
+    (item) => item,
+  );
+}
+
+/**
+ * « Limites de la recherche »: the gaps a lawyer acts on (forum practice
+ * missing, cantonal law not covered, an issue left unanalysed), in a
+ * lawyer's words. The list of courts that returned nothing is method, not
+ * advice: it goes to the method appendix.
+ */
+export function limitsSection(memo: ResearchMemo): string[] {
+  return memo.gaps.filter((gap) => sourceListNote(gap) === null);
+}
+
+/**
+ * « Projet d'acte »: the drafted conclusions (older memos: the draft
+ * outline), and beside them the pleading outline, whichever the memo has.
+ */
+export function conclusionsSection(
+  memo: ResearchMemo,
+):
+  | { kind: "conclusions"; items: string[]; pleading: string[] }
+  | { kind: "draft"; draft: MemoDraft | null; pleading: string[] }
+  | null {
+  const pleading = memo.court_preparation.pleading_outline;
+  if (memo.conclusions.length) {
+    return {
+      kind: "conclusions",
+      items: memo.conclusions.map(stripNumbering),
+      pleading,
+    };
+  }
+  if (!memo.draft?.outline.length && !memo.draft?.title && !pleading.length) {
+    return null;
+  }
+  return { kind: "draft", draft: memo.draft, pleading };
+}
+
+/**
+ * Heading of section 15: « Projet de conclusions » when the conclusions are
+ * all it holds, else « Projet d'acte » (conclusions or draft outline, and
+ * the pleading outline).
+ */
+export function conclusionsTitle(
+  memo: ResearchMemo,
+  labels: MemoLabels,
+): string {
+  return memo.conclusions.length &&
+    !memo.court_preparation.pleading_outline.length
+    ? labels.sections.conclusions
+    : labels.sections.draft;
+}
+
+/** Body sections that have something to show, in order. */
+export function presentSections(
+  memo: ResearchMemo,
+  question: string,
+): Array<(typeof MEMO_SECTIONS)[number]> {
+  const client = clientSection(memo, question);
+  const has: Record<(typeof MEMO_SECTIONS)[number], boolean> = {
+    essentials: true,
+    client:
+      client.questions.length > 0 ||
+      client.assumptions.length > 0 ||
+      Boolean(client.factsSummary),
+    amounts:
+      Boolean(memo.amounts.summary) ||
+      memo.amounts.calculation !== null ||
+      memo.amounts.items.length > 0 ||
+      bodyComparables(memo).rows.length > 0,
+    analysis: memo.issues.length > 0 || memo.arguments.for.length > 0,
+    risks: risksSection(memo).length > 0,
+    procedure: memo.procedure.length > 0,
+    evidence: evidenceSection(memo).length > 0,
+    limits: limitsSection(memo).length > 0,
+    conclusions: conclusionsSection(memo) !== null,
+  };
+  return MEMO_SECTIONS.filter((key) => has[key]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Appendix                                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Decisions the body cites (cards) and the others consulted (a table). The
+ * engine's `cited_in_body` decides when the memo has it.
+ */
+export function caseLawAnnex(memo: ResearchMemo): {
+  cited: MemoCaseLaw[];
+  others: MemoCaseLaw[];
+} {
+  const flagged = memo.case_law.some((d) => d.cited_in_body !== null);
+  const ids = flagged ? null : bodyCitationIds(memo);
+  const isCited = (d: MemoCaseLaw) =>
+    ids ? ids.has(d.id) : d.cited_in_body === true;
+  return {
+    cited: memo.case_law.filter(isCited),
+    others: memo.case_law.filter((d) => !isCited(d)),
+  };
+}
+
+/**
+ * Appendix B: the articles the body cites, in memo order, then the ones the
+ * memo lists without citing them (older memos kept what the search found).
+ */
+export function statutesAnnex(memo: ResearchMemo): {
+  cited: MemoLegalBasis[];
+  uncited: MemoLegalBasis[];
+} {
+  const ids = bodyCitationIds(memo);
+  return {
+    cited: memo.legal_bases.filter((basis) => ids.has(basis.id)),
+    uncited: memo.legal_bases.filter((basis) => !ids.has(basis.id)),
+  };
+}
+
+/**
+ * The cited part of an article: the paragraph (and letter) the reference
+ * names, the whole text when it names none; `partial` when the article
+ * holds more than that.
+ */
+export function statuteExcerpt(
+  basis: Pick<MemoLegalBasis, "text" | "paragraph" | "letter">,
+): {
+  cited: string;
+  partial: boolean;
+} {
+  const text = basis.text.trim();
+  if (!text || !basis.paragraph) return { cited: text, partial: false };
+  const paragraphs: Array<{ number: string; text: string }> = [];
+  for (const line of text.split(/\n+/)) {
+    const match = /^(\d+[a-z]{0,8})\s+/.exec(line.trim());
+    if (match || paragraphs.length === 0) {
+      paragraphs.push({ number: match?.[1] ?? "", text: line.trim() });
+    } else {
+      paragraphs[paragraphs.length - 1].text += `\n${line.trim()}`;
+    }
+  }
+  const paragraph = paragraphs.find((p) => p.number === basis.paragraph);
+  if (!paragraph) return { cited: text, partial: false };
+  let cited = paragraph.text;
+  if (basis.letter) cited = letterExcerpt(cited, basis.letter);
+  return { cited, partial: cited !== text };
+}
+
+/** The paragraph's opening words and the named letter (`c. …`) only. */
+function letterExcerpt(paragraph: string, letter: string): string {
+  const markers = [...paragraph.matchAll(/(^|[\s:;])([a-z])\.\s/g)].map(
+    (m) => ({
+      letter: m[2],
+      start: (m.index ?? 0) + m[1].length,
+    }),
+  );
+  const first = markers.find((m) => m.letter === "a");
+  const own = markers.find((m) => m.letter === letter);
+  if (!first || !own) return paragraph;
+  const next = markers.find(
+    (m) =>
+      m.start > own.start &&
+      m.letter === String.fromCharCode(letter.charCodeAt(0) + 1),
+  );
+  const intro = paragraph.slice(0, first.start).trim();
+  const body = paragraph.slice(own.start, next ? next.start : undefined).trim();
+  return own === first ? `${intro} ${body}` : `${intro} […] ${body}`;
+}
+
+/** One row of the complete amounts table. */
+export interface AnnexAmountRow {
+  sourceId: string;
+  court: string;
+  year: number | null;
+  amount: number;
+  currency: string;
+  unit: AmountUnit;
+  kind: AmountKind | null;
+  days: number | null;
+  months: number | null;
+  dailyRate: number | null;
+  basis: string;
+  context: string;
+}
+
+/**
+ * Every amount the memo extracted: the comparables, then the decisions'
+ * amounts the comparables do not already list.
+ */
+export function annexAmounts(memo: ResearchMemo): AnnexAmountRow[] {
+  const key = (id: string, amount: number, unit: string, days: number | null) =>
+    `${id}|${amount}|${unit}|${days ?? ""}`;
+  const rows: AnnexAmountRow[] = memo.amounts.comparables.map((row) => ({
+    sourceId: row.source_id,
+    court: row.court,
+    year: row.year,
+    amount: row.amount,
+    currency: row.currency,
+    unit: row.unit,
+    kind: row.kind,
+    days: row.days,
+    months: row.months,
+    dailyRate: row.daily_rate,
+    basis: row.basis,
+    context: row.context,
+  }));
+  const listed = new Set(
+    rows.map((row) => key(row.sourceId, row.amount, row.unit, row.days)),
+  );
+  for (const decision of memo.case_law) {
+    for (const amount of decision.amounts) {
+      const id = key(decision.id, amount.amount, amount.unit, amount.days);
+      if (listed.has(id)) continue;
+      listed.add(id);
+      rows.push({
+        sourceId: decision.id,
+        court: decision.court,
+        year: decision.decision_date
+          ? Number(decision.decision_date.slice(0, 4)) || null
+          : null,
+        amount: amount.amount,
+        currency: amount.currency,
+        unit: amount.unit,
+        kind: amount.kind,
+        days: amount.days,
+        months: amount.months,
+        dailyRate: amount.unit === "per_day" ? amount.amount : null,
+        basis: amount.basis,
+        context: amount.context,
+      });
+    }
+  }
+  return rows;
+}
+
+/** The kind of an amount in the memo language (« non précisé » if unknown). */
+export function amountKindLabel(
+  kind: AmountKind | null,
+  labels: MemoLabels,
+): string {
+  return labels.amountKinds[kind ?? "unknown"];
+}
+
+/** Sources searched and those without results, as court names. */
+export function methodSources(ctx: MemoContext): {
+  searched: string[];
+  withoutResults: string[];
+} {
+  const trace = ctx.memo.search_trace;
+  const name = (key: string) => ctx.sourceLabels.get(key) ?? key;
+  const fromGaps = ctx.memo.gaps
+    .map(sourceListNote)
+    .flatMap((note) => note?.keys ?? []);
+  return {
+    searched: trace.sources_searched.map(name),
+    withoutResults: [
+      ...new Set([...trace.sources_without_results, ...fromGaps]),
+    ].map(name),
+  };
+}
+
+/**
+ * The searches of appendix D, in groups: those run, the semantic searches
+ * of the dense leg, those the cap left out.
+ */
+export function searchQueryGroups(
+  memo: ResearchMemo,
+  labels: MemoLabels,
+): Array<{ label: string; queries: SearchTraceQuery[] }> {
+  const trace = memo.search_trace;
+  return [
+    { label: labels.queries, queries: trace.queries },
+    { label: labels.similarSearches, queries: trace.similar },
+    { label: labels.droppedQueries, queries: trace.dropped },
+  ].filter((group) => group.queries.length > 0);
+}
+
+/** One search on one line: `FR · Règle · indemnité détention · question 1`. */
+export function searchQueryLine(
+  query: SearchTraceQuery,
+  labels: MemoLabels,
+  issueNumbers: ReadonlyMap<string, number>,
+): string {
+  return [
+    query.language.toUpperCase(),
+    query.kind ? labels.searchKinds[query.kind] : "",
+    query.query,
+    issueNumbersLabel(query.issues, issueNumbers, labels),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Appendix sections that have something to show, with their letter. */
+export function presentAnnexes(
+  memo: ResearchMemo,
+): Array<{ key: (typeof MEMO_ANNEX_SECTIONS)[number]; letter: string }> {
+  const trace = memo.search_trace;
+  const has: Record<(typeof MEMO_ANNEX_SECTIONS)[number], boolean> = {
+    caseLaw: memo.case_law.length > 0,
+    statutes: memo.legal_bases.length > 0,
+    amounts: annexAmounts(memo).length > 0,
+    method:
+      memo.verification !== null ||
+      trace.queries.length > 0 ||
+      trace.similar.length > 0 ||
+      trace.dropped.length > 0 ||
+      trace.sources_searched.length > 0 ||
+      memo.gaps.some((gap) => sourceListNote(gap) !== null),
+  };
+  return MEMO_ANNEX_SECTIONS.filter((key) => has[key]).map((key, position) => ({
+    key,
+    letter: String.fromCharCode(65 + position),
+  }));
+}
+
+/** `A. Jurisprudence`: an appendix heading with its letter. */
+export function annexTitle(
+  key: (typeof MEMO_ANNEX_SECTIONS)[number],
+  letter: string,
+  memo: ResearchMemo,
+  labels: MemoLabels,
+): string {
+  const title =
+    key === "caseLaw"
+      ? caseLawTitle(memo.case_law, labels)
+      : labels.annexSections[key];
+  return `${letter}. ${title}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Case law                                                             */
+/* ------------------------------------------------------------------ */
+
 /**
  * The reader's assessment of a decision as short labels, in the memo
- * language, in the order of the Word export: stance, relevance, the issues
- * it addresses, leading case, former law. Empty for memos written before
- * the assessment was recorded.
+ * language: stance, relevance, the issues it addresses, leading case,
+ * former law. Empty for memos written before the assessment was recorded.
  */
 export function assessmentLabels(
   decision: Pick<
     MemoCaseLaw,
     "stance" | "relevance_level" | "issues" | "leading" | "former_law"
-  >,
+  > &
+    Partial<Pick<MemoCaseLaw, "former_law_note">>,
   labels: MemoLabels,
   issueNumbers: ReadonlyMap<string, number>,
 ): string[] {
@@ -169,8 +1257,40 @@ export function assessmentLabels(
       : "",
     issueNumbersLabel(decision.issues, issueNumbers, labels),
     decision.leading ? labels.leading : "",
-    decision.former_law ? labels.formerLaw : "",
+    formerLawLabel(decision, labels),
   ].filter(Boolean);
+}
+
+/**
+ * « ancien droit : art. 429 CPP, modifié le 1.1.2024 » — the flag with the
+ * provision that changed; the bare flag only in the appendix, for older
+ * memos that do not name it.
+ */
+export function formerLawLabel(
+  decision: { former_law: boolean; former_law_note?: string },
+  labels: MemoLabels,
+): string {
+  if (!decision.former_law) return "";
+  return decision.former_law_note
+    ? fill(labels.formerLawBecause, { note: decision.former_law_note })
+    : labels.formerLaw;
+}
+
+/**
+ * The assessment column of the other decisions' table, as text: the
+ * reader's stance and the former law the court applied (« défavorable ·
+ * ancien droit : art. 429 CPP, modifié le 1.1.2024 »).
+ */
+export function otherDecisionAssessment(
+  decision: MemoCaseLaw,
+  labels: MemoLabels,
+): string {
+  return [
+    decision.stance ? labels.stances[decision.stance] : "",
+    formerLawLabel(decision, labels),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Court levels in reading order. */
@@ -201,9 +1321,9 @@ export function practiceLevel(level: string): PracticeLevel | null {
  * Decisions grouped Federal → Cantonal → International, then the practice
  * of the authorities and the arbitral tribunals; memo order kept.
  */
-export function groupCaseLaw(
-  caseLaw: MemoCaseLaw[],
-): Array<{ level: CourtLevel; decisions: MemoCaseLaw[] }> {
+export function groupCaseLaw<T extends { level: string }>(
+  caseLaw: T[],
+): Array<{ level: CourtLevel; decisions: T[] }> {
   return DECISION_LEVELS.map((level) => ({
     level,
     decisions: caseLaw.filter((decision) => decision.level === level),
@@ -211,16 +1331,16 @@ export function groupCaseLaw(
 }
 
 /**
- * Heading of the case-law section: practice is not case law, so a memo
- * citing any is headed "case law and practice".
+ * Heading of the case-law appendix: practice is not case law, so a memo
+ * citing any is headed « jurisprudence et pratique ».
  */
 export function caseLawTitle(
   decisions: Array<{ level: string }>,
   labels: MemoLabels,
 ): string {
   return decisions.some((decision) => practiceLevel(decision.level))
-    ? labels.caseLawAndPractice
-    : labels.caseLaw;
+    ? labels.annexSections.caseLawAndPractice
+    : labels.annexSections.caseLaw;
 }
 
 /** `Tribunal fédéral, 6B_1234/2020, 1 mars 2021, consid. 2.3`. */
@@ -230,336 +1350,675 @@ export function decisionReference(
   },
   labels: MemoLabels,
 ): string {
+  // ECHR citations carry their date already (« …, 12.1.2021 »).
+  const [year, month, day] = (decision.decision_date ?? "")
+    .split("-")
+    .map(Number);
+  const dated =
+    Boolean(year) && decision.citation.includes(`${day}.${month}.${year}`);
   return [
     decision.court,
     decision.citation,
-    formatMemoDate(decision.decision_date, labels),
+    dated ? "" : formatMemoDate(decision.decision_date, labels),
     decision.pinpoint ?? "",
   ]
     .filter(Boolean)
     .join(", ");
 }
 
-function bulletList(items: string[], render: (item: string) => string): string {
-  return items
-    .map((item) => `- ${render(item).replace(/\n/g, "\n  ")}`)
-    .join("\n");
-}
-
-/** The draft outline as numbered plain text, citations spelled out. */
-export function draftToText(
-  draft: MemoDraft,
-  index: Map<string, CitationTarget>,
+/**
+ * A decision's holding on one line, markers left out (the compact table),
+ * whole unless `max` cuts it.
+ */
+export function holdingLine(
+  holding: string,
+  max = Number.POSITIVE_INFINITY,
 ): string {
-  const md = (source: string) =>
-    markdownToText(source, (id) => index.get(id)?.label ?? null);
-  return [
-    draft.title,
-    ...draft.outline.map((part, position) => `${position + 1}. ${md(part)}`),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  return shorten(
+    markdownToText(
+      holding,
+      () => null,
+      () => "",
+    ).replace(/[ \t]+([.,;:])/g, "$1"),
+    max,
+  );
 }
 
 /**
- * The whole memo as plain text, ready to paste into an e-mail or a brief, in
- * the same order as on screen. Section headings follow the memo language;
- * citation markers are replaced by the cited article or decision.
+ * The decision's points beyond its main passage: every rule the reader
+ * recorded, with its quote unless the card already quotes it as the main
+ * passage (the rule stays).
  */
-export function memoToText(memo: ResearchMemo, question: string): string {
-  const labels = memoLabels(memo.language);
-  const index = buildCitationIndex(memo);
-  const issueNumbers = issueNumberMap(memo);
-  const c = labels.colon;
-  const md = (source: string) =>
-    markdownToText(source, (id) => index.get(id)?.label ?? null);
-  const refs = (ids: string[]) =>
-    ids.length
-      ? ` [${ids.map((id) => index.get(id)?.label ?? id).join("; ")}]`
-      : "";
-  const number = new Intl.NumberFormat(labels.locale, {
-    maximumFractionDigits: 2,
+export function otherPoints(decision: MemoCaseLaw): MemoCaseLaw["points"] {
+  const passage = verifiedPassage(decision);
+  return decision.points.flatMap((point) => {
+    const quote = passage && point.quote === passage.quote ? "" : point.quote;
+    if (!point.rule && !quote) return [];
+    return [
+      {
+        ...point,
+        quote,
+        quote_verified: quote ? point.quote_verified : false,
+      },
+    ];
   });
+}
 
-  const sections: string[] = [];
-  const add = (heading: string, body: string) => {
-    if (body.trim())
-      sections.push(`${heading.toUpperCase()}\n\n${body.trim()}`);
+/* ------------------------------------------------------------------ */
+/* Plain text                                                           */
+/* ------------------------------------------------------------------ */
+
+/** `137 jours × CHF 100 – 200 par jour`: a component's quantity × rate. */
+export function componentFormula(
+  component: Pick<
+    CalculationComponent,
+    "quantity" | "quantity_high" | "unit" | "rate" | "low_rate"
+  >,
+  labels: MemoLabels,
+): string {
+  const unit = component.unit === "month" ? labels.monthsUnit : labels.daysUnit;
+  const quantities = [
+    ...new Set(
+      [component.quantity, component.quantity_high]
+        .filter((value): value is number => value !== null)
+        .map((value) => formatMemoNumber(value, labels)),
+    ),
+  ];
+  const quantity = quantities.length ? `${quantities.join(" – ")} ${unit}` : "";
+  const { rate, low_rate: lowRate } = component;
+  const rateText = !rate
+    ? ""
+    : lowRate && lowRate.amount !== rate.amount
+      ? `${formatRange(lowRate.amount, rate.amount, rate.currency, labels)} ${
+          labels.amountUnits[rate.unit]
+        }`
+      : formatAmount(rate, labels);
+  return [quantity, rateText].filter(Boolean).join(" × ");
+}
+
+/** One row of the « Chiffrage » table. */
+export interface QuantumRow {
+  label: string;
+  basis: string;
+  /** Markdown: the component's formula, or the amount item's value. */
+  calculation: string;
+  days: number | null;
+  low: number | null;
+  high: number | null;
+  currency: string;
+  citations: string[];
+}
+
+/**
+ * The row of a calculation written on one line (`days` × `rate`, no
+ * components): its formula, or its text once determined; an undetermined
+ * one says so and why, never with a figure.
+ */
+function singleLineRow(calc: AmountCalculation, labels: MemoLabels): QuantumRow {
+  const formula = componentFormula(
+    {
+      quantity: calc.days,
+      quantity_high: null,
+      unit: "day",
+      rate: calc.rate,
+      low_rate: calc.low_rate,
+    },
+    labels,
+  );
+  const undetermined = [labels.amountUndetermined, calc.reason]
+    .filter(Boolean)
+    .join(labels.colon);
+  return {
+    label: labels.amount,
+    basis: calc.basis,
+    calculation: calc.determined
+      ? formula || calc.text
+      : [formula, undetermined].filter(Boolean).join(" — "),
+    days: null,
+    low: calc.low,
+    high: calc.high,
+    currency: calc.rate?.currency || calc.currency,
+    citations: [
+      ...new Set([
+        ...calc.citations,
+        ...(calc.rate?.citations ?? []),
+        ...(calc.low_rate?.citations ?? []),
+      ]),
+    ],
   };
+}
+
+/**
+ * « Chiffrage »: one row per head of claim of the checked calculation (one
+ * row for a calculation on one line), then the amount items it does not
+ * already cover (older memos: the items only).
+ */
+export function quantumRows(
+  memo: ResearchMemo,
+  labels: MemoLabels,
+): QuantumRow[] {
+  const calc = memo.amounts.calculation;
+  const components = calc?.components ?? [];
+  if (calc && components.length === 0) {
+    return [
+      singleLineRow(calc, labels),
+      ...amountItemRows(memo.amounts.items, new Set()),
+    ];
+  }
+  const rows: QuantumRow[] = components.map((component) => ({
+    label: component.label,
+    basis: component.basis,
+    calculation: componentFormula(component, labels),
+    days: null,
+    low: component.low,
+    high: component.high,
+    currency: component.rate?.currency || calc?.currency || "",
+    citations: [
+      ...new Set([
+        ...component.citations,
+        ...(component.rate?.citations ?? []),
+        ...(component.low_rate?.citations ?? []),
+      ]),
+    ],
+  }));
+  const covered = new Set(components.map((c) => dedupeKey(c.label)));
+  return [...rows, ...amountItemRows(memo.amounts.items, covered)];
+}
+
+/** The amount items whose label no component already covers. */
+function amountItemRows(
+  items: ResearchMemo["amounts"]["items"],
+  covered: ReadonlySet<string>,
+): QuantumRow[] {
+  return items
+    .filter((item) => !covered.has(dedupeKey(item.label)))
+    .map((item) => ({
+      label: item.label,
+      basis: item.basis,
+      calculation: item.value,
+      days: item.days,
+      low: null,
+      high: null,
+      currency: "",
+      citations: item.citations,
+    }));
+}
+
+/**
+ * Why an undetermined calculation has no figure: its `reason` only. Its text
+ * may carry a figure the engine did not confirm, so it never stands in for
+ * the reason.
+ */
+export function undeterminedReason(calc: AmountCalculation): string {
+  return calc.determined ? "" : calc.reason;
+}
+
+/** `CHF 13 700 – 27 400`: the calculation's range ("" when none). */
+export function calculationRange(
+  calculation: AmountCalculation,
+  labels: MemoLabels,
+): string {
+  return formatRange(
+    calculation.low,
+    calculation.high,
+    calculation.currency,
+    labels,
+  );
+}
+
+/**
+ * A memo text field as plain text: a lawyer's words, citation markers
+ * spelled out unless the sentence already names them.
+ */
+export function plainText(ctx: MemoContext, source: string): string {
+  return (
+    markdownToText(
+      ctx.clean(source),
+      (id) => ctx.index.get(id)?.label ?? null,
+      (ids, before) => citationText(ids, before, ctx.index),
+    )
+      // A marker left out leaves its space before the punctuation; French
+      // keeps a space before « : » and « ; ».
+      .replace(
+        ctx.labels.locale.startsWith("fr")
+          ? /[ \t]+([.,])/g
+          : /[ \t]+([.,;:])/g,
+        "$1",
+      )
+      .replace(/(?<=\S) {2,}(?=\S)/g, " ")
+      .trim()
+  );
+}
+
+/** Sentences on one line: « A. B. », or « a; b » when they are fragments. */
+export function joinSentences(items: string[]): string {
+  return items.every((item) => /[.!?…»]$/.test(item.trim()))
+    ? items.join(" ")
+    : items.map((item) => item.replace(/[;.]\s*$/, "")).join("; ");
+}
+
+function bullets(items: string[]): string {
+  return items.map((item) => `- ${item.replace(/\n/g, "\n  ")}`).join("\n");
+}
+
+/**
+ * The whole memo as plain text, ready to paste into an e-mail or a brief,
+ * in the order of the page and the Word file. Citation markers become the
+ * references they cite, unless the sentence already names them.
+ */
+export function memoToText(
+  memo: ResearchMemo,
+  question: string,
+  options: {
+    sourceLabels?: ReadonlyMap<string, string>;
+    createdAt?: string | null;
+  } = {},
+): string {
+  const ctx = memoContext(memo, options.sourceLabels);
+  const { labels, index, issueNumbers } = ctx;
+  const c = labels.colon;
+  const md = (source: string) => plainText(ctx, source);
+  const refs = (ids: string[]) => citationText(ids, "", index).trim();
+  // Citations the text does not already carry as markers.
+  const withRefs = (text: string, ids: string[]) =>
+    [md(text), refs(ids.filter((id) => !markerIds(text).includes(id)))]
+      .filter(Boolean)
+      .join(" ");
   const lines = (...parts: Array<string | false | null | undefined>) =>
     parts.filter(Boolean).join("\n");
+  const blocks: string[] = [];
+  const add = (heading: string, body: string) => {
+    if (body.trim()) blocks.push(`${heading.toUpperCase()}\n\n${body.trim()}`);
+  };
 
-  if (memo.title) sections.push(memo.title);
-  if (question) sections.push(`${labels.question}${c}${question}`);
+  blocks.push(
+    lines(
+      memo.title,
+      question && `${labels.question}${c}${question}`,
+      headerFacts(memo, options.createdAt).join(" · "),
+    ),
+  );
 
-  // 1. Bottom line.
+  // Page 1.
   const assessment = memo.assessment;
-  add(
-    labels.shortAnswer,
+  const amount = essentialAmount(memo);
+  const calc = amount?.kind === "calculation" ? amount.calculation : null;
+  const itemLine = (item: ResearchMemo["amounts"]["items"][number]) =>
     [
-      md(memo.short_answer),
+      `${md(item.label)}${c}${md(item.value)}`,
+      item.basis && `(${md(item.basis)})`,
+      refs(item.citations),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  const todo = todoRows(memo);
+  const check = verificationLine(memo);
+  add(
+    labels.sections.essentials,
+    [
+      memo.short_answer && `${labels.answer}\n${md(memo.short_answer)}`,
+      assessment?.scenarios.length &&
+        `${labels.scenarios}\n${bullets(
+          assessment.scenarios.map((s: AssessmentScenario) =>
+            [
+              md(s.condition),
+              `→ ${withRefs(s.outcome, s.citations)}`,
+              s.amount_range && `(${md(s.amount_range)})`,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          ),
+        )}`,
+      calc &&
+        `${labels.amount}${c}${
+          calc.determined
+            ? [calculationRange(calc, labels), md(calc.text)]
+                .filter(Boolean)
+                .join(" — ")
+            : [labels.amountUndetermined, md(undeterminedReason(calc))]
+                .filter(Boolean)
+                .join(labels.colon)
+        }${calc.interest ? `\n${labels.interest}${c}${md(calc.interest)}` : ""}`,
+      amount?.kind === "items" &&
+        `${labels.amount}\n${bullets(amount.items.map(itemLine))}`,
+      todo.length &&
+        `${labels.todo}\n${bullets(
+          todo.map((row) =>
+            [
+              withRefs(row.action, row.citations),
+              row.deadline
+                ? `${labels.columnDeadline}${c}${md(row.deadline)}${
+                    row.forfeiture ? ` (${labels.forfeiture})` : ""
+                  }`
+                : row.forfeiture && labels.forfeiture,
+              row.trigger && `${labels.columnTrigger}${c}${md(row.trigger)}`,
+              row.authority &&
+                `${labels.columnAuthority}${c}${md(row.authority)}`,
+            ]
+              .filter(Boolean)
+              .join(" — "),
+          ),
+        )}`,
+      memo.risks[0] && `${labels.mainRisk}${c}${md(memo.risks[0])}`,
       assessment?.chances &&
-        lines(
-          `${labels.chances}${c}${
-            labels.chancesRatings[assessment.chances.rating]
-          }`,
-          md(assessment.chances.reason),
-          `(${labels.chancesNote})`,
-        ),
-      assessment?.next_action &&
-        lines(
-          `${labels.nextAction}${c}${assessment.next_action.action}${refs(
-            assessment.next_action.citations,
-          )}`,
-          assessment.next_action.deadline &&
-            `${labels.deadline}${c}${md(assessment.next_action.deadline)}`,
-        ),
+        `${labels.chances}${c}${labels.chancesRatings[assessment.chances.rating]} — ${md(
+          assessment.chances.reason,
+        )} (${labels.chancesNote})`,
+      assessment?.confidence &&
+        `${labels.reliability}${c}${
+          labels.reliabilityLevels[
+            assessment.confidence.level as IssueConfidence
+          ]
+        } — ${md(assessment.confidence.reason)}`,
+      check.parts.join(" · "),
     ]
       .filter(Boolean)
       .join("\n\n"),
   );
 
-  // 2. Scenarios.
+  // Body.
+  const client = clientSection(memo, question);
   add(
-    labels.scenarios,
-    (assessment?.scenarios ?? [])
-      .map((scenario, position) =>
-        lines(
-          `${scenario.id || position + 1}. ${labels.scenarioIf} ${
-            scenario.condition
-          }`,
-          scenario.outcome &&
-            `${labels.scenarioThen}${c}${md(scenario.outcome)}`,
-          scenario.amount_range &&
-            `${labels.amountRange}${c}${scenario.amount_range}`,
-          scenario.citations.length > 0 && refs(scenario.citations).trim(),
-        ),
-      )
-      .join("\n\n"),
-  );
-
-  // 3. Facts, missing facts first.
-  add(
-    labels.facts,
+    labels.sections.client,
     [
-      memo.facts.missing_facts.length &&
-        `${labels.missingFacts}\n${bulletList(memo.facts.missing_facts, md)}`,
-      md(memo.facts.summary),
-      memo.facts.assumptions.length &&
-        `${labels.assumptions}\n${bulletList(memo.facts.assumptions, md)}`,
+      bullets(client.questions.map(md)),
+      client.assumptions.length &&
+        `${labels.assumptions}${c}${joinSentences(client.assumptions.map(md))}`,
+      client.factsSummary &&
+        `${labels.factsSummary}${c}${md(client.factsSummary)}`,
     ]
       .filter(Boolean)
       .join("\n\n"),
   );
 
-  // 4. Calculation.
+  const comparables = bodyComparables(memo);
   add(
-    labels.calculation,
+    labels.sections.amounts,
     [
       md(memo.amounts.summary),
-      memo.amounts.items
-        .map((item) =>
+      bullets(
+        quantumRows(memo, labels).map((row) =>
           [
-            `- ${item.label}${c}${item.value}`,
-            item.days !== null ? ` (${item.days} ${labels.daysUnit})` : "",
-            item.basis ? `, ${item.basis}` : "",
-            refs(item.citations),
-          ].join(""),
-        )
-        .join("\n"),
-      memo.amounts.comparables.length > 0 &&
-        `${labels.comparables}\n${memo.amounts.comparables
-          .map((row) =>
+            `${md(row.label)}${c}${md(row.calculation)}`,
+            row.days !== null && `(${row.days} ${labels.daysUnit})`,
+            (row.low !== null || row.high !== null) &&
+              `= ${formatRange(row.low, row.high, row.currency, labels)}`,
+            row.basis && `— ${md(row.basis)}`,
+            refs(row.citations),
+          ]
+            .filter(Boolean)
+            .join(" "),
+        ),
+      ),
+      comparables.rows.length &&
+        `${labels.comparables}\n${bullets(
+          comparables.rows.map((row) =>
             [
-              `- ${index.get(row.source_id)?.label ?? row.court}`,
+              index.get(row.source_id)?.label ?? row.court,
               row.year,
               formatAmount(row, labels),
               row.days !== null && `${row.days} ${labels.daysUnit}`,
-              row.daily_rate !== null &&
-                `${labels.columnDailyRate.toLowerCase()} ${
-                  row.currency
-                } ${number.format(row.daily_rate)}`,
               row.basis,
             ]
               .filter((part) => part !== null && part !== false && part !== "")
               .join(", "),
-          )
-          .join("\n")}`,
+          ),
+        )}`,
+      comparables.more > 0 &&
+        plural(labels.moreAmountsInAnnex, comparables.more, labels),
+      comparables.unclassified > 0 &&
+        plural(labels.comparablesInAnnex, comparables.unclassified, labels),
     ]
       .filter(Boolean)
       .join("\n\n"),
   );
 
-  // 5. Analysis by issue.
+  const statutes = issueStatutes(memo);
   add(
-    labels.issues,
-    memo.issues
-      .map((issue, position) =>
+    labels.sections.analysis,
+    [
+      ...memo.issues.map((issue, position) =>
         [
-          `${position + 1}. ${issue.question}`,
+          `${position + 1}. ${md(stripNumbering(issue.question))}`,
           md(issue.analysis),
+          ...(statutes.get(issue) ?? []).map(
+            (basis) =>
+              `${statuteLabel(basis)}${c}« ${shorten(statuteExcerpt(basis).cited)} »`,
+          ),
           issue.conclusion && `${labels.conclusion}${c}${md(issue.conclusion)}`,
-          `${labels.confidence}${c}${
-            labels.confidenceLevels[issue.confidence]
-          }`,
+          `${labels.confidence}${c}${labels.confidenceLevels[issue.confidence]}`,
         ]
           .filter(Boolean)
           .join("\n\n"),
-      )
-      .join("\n\n"),
-  );
-
-  // 6. Arguments.
-  add(
-    labels.arguments,
-    [
+      ),
       memo.arguments.for.length &&
-        `${labels.argumentsFor}\n${memo.arguments.for
-          .map((arg) => `- ${md(arg.text)}${refs(arg.citations)}`)
-          .join("\n")}`,
-      memo.arguments.against.length &&
-        `${labels.argumentsAgainst}\n${memo.arguments.against
-          .map((arg) => `- ${md(arg.text)}${refs(arg.citations)}`)
-          .join("\n")}`,
+        `${labels.argumentsFor}\n${bullets(
+          memo.arguments.for.map((arg) => withRefs(arg.text, arg.citations)),
+        )}`,
     ]
       .filter(Boolean)
       .join("\n\n"),
   );
 
-  // 7. Procedure.
   add(
-    labels.procedure,
+    labels.sections.risks,
+    bullets(
+      risksSection(memo).map((risk) => withRefs(risk.text, risk.citations)),
+    ),
+  );
+
+  add(
+    labels.sections.procedure,
     memo.procedure
       .map((step, position) =>
         lines(
-          `${position + 1}. ${step.step}${refs(step.citations)}`,
-          step.deadline && `${labels.deadline}${c}${step.deadline}`,
-          md(step.details),
+          `${position + 1}. ${withRefs(stripNumbering(step.step), step.citations)}`,
+          step.deadline && `${labels.columnDeadline}${c}${md(step.deadline)}`,
+          step.trigger && `${labels.columnTrigger}${c}${md(step.trigger)}`,
+          step.authority &&
+            `${labels.columnAuthority}${c}${md(step.authority)}`,
+          step.details && md(step.details),
         ),
       )
       .join("\n\n"),
   );
 
-  // 8. Court preparation.
-  const prep = memo.court_preparation;
-  add(
-    labels.courtPreparation,
-    (
+  add(labels.sections.evidence, bullets(evidenceSection(memo).map(md)));
+  add(labels.sections.limits, bullets(limitsSection(memo).map(md)));
+
+  const conclusions = conclusionsSection(memo);
+  if (conclusions) {
+    const numbered = (items: string[]) =>
+      items.map((item, i) => `${i + 1}. ${md(stripNumbering(item))}`);
+    add(
+      conclusionsTitle(memo, labels),
       [
-        [labels.pleadingOutline, prep.pleading_outline],
-        [labels.evidence, prep.evidence],
-        [labels.clientQuestions, prep.client_questions],
-        [labels.checklist, prep.checklist],
-      ] as const
-    )
-      .filter(([, items]) => items.length > 0)
-      .map(([heading, items]) => `${heading}\n${bulletList(items, md)}`)
-      .join("\n\n"),
-  );
+        conclusions.kind === "conclusions"
+          ? lines(
+              conclusions.pleading.length > 0 && labels.sections.conclusions,
+              ...numbered(conclusions.items),
+            )
+          : conclusions.draft &&
+            lines(conclusions.draft.title, ...numbered(conclusions.draft.outline)),
+        conclusions.pleading.length &&
+          `${labels.pleadingOutline}\n${bullets(conclusions.pleading.map(md))}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    );
+  }
 
-  // 9. Draft outline.
-  if (memo.draft) add(labels.draft, draftToText(memo.draft, index));
-
-  // 10. Legal bases.
-  add(
-    labels.legalBases,
-    memo.legal_bases
-      .map((basis) =>
-        lines(
-          `${basis.label}${basis.heading ? ` — ${basis.heading}` : ""}`,
-          basis.text,
-          basis.relevance && `${labels.relevance}${c}${md(basis.relevance)}`,
-          basis.url,
-        ),
-      )
-      .join("\n\n"),
-  );
-
-  // 11. Case law by level, then practice.
-  const quote = (text: string, verified: boolean) =>
-    `« ${text} »${verified ? "" : ` (${labels.quoteUnverified})`}`;
-  add(
-    caseLawTitle(memo.case_law, labels),
-    groupCaseLaw(memo.case_law)
-      .map(({ level, decisions }) =>
+  // Appendix.
+  const annexes = presentAnnexes(memo);
+  if (annexes.length) blocks.push(labels.sections.annex.toUpperCase());
+  for (const { key, letter } of annexes) {
+    const title = annexTitle(key, letter, memo, labels);
+    if (key === "caseLaw") {
+      const { cited, others } = caseLawAnnex(memo);
+      const card = (decision: MemoCaseLaw) => {
+        const passage = verifiedPassage(decision);
+        const flags = assessmentLabels(decision, labels, issueNumbers);
+        // Every point the reader recorded, as the page shows it.
+        const points = otherPoints(decision).map((point) =>
+          lines(
+            [md(point.rule), point.pinpoint && `(${point.pinpoint})`]
+              .filter(Boolean)
+              .join(" "),
+            point.quote &&
+              `« ${point.quote} » — ${
+                point.quote_verified
+                  ? labels.quoteVerified
+                  : labels.quoteUnverified
+              }`,
+          ),
+        );
+        return lines(
+          decisionReference(decision, labels),
+          decision.outcome && `${labels.outcome}${c}${md(decision.outcome)}`,
+          decision.facts && `${labels.decisionFacts}${c}${md(decision.facts)}`,
+          decision.holding && `${labels.holding}${c}${md(decision.holding)}`,
+          passage &&
+            `« ${passage.quote} »${passage.pinpoint ? ` (${passage.pinpoint})` : ""}`,
+          points.length > 0 && `${labels.otherPassages}\n${bullets(points)}`,
+          flags.length > 0 && `${labels.assessment}${c}${flags.join(" · ")}`,
+          decision.relevance &&
+            `${labels.relevance}${c}${md(decision.relevance)}`,
+          decision.cited.length > 0 &&
+            `${labels.cited}${c}${decision.cited.join(" ; ")}`,
+          decision.url,
+          decision.source === ECHR_SOURCE && ECHR_CREDIT,
+        );
+      };
+      add(
+        title,
         [
-          labels.levels[level],
-          ...decisions.map((decision) => {
-            const assessment = assessmentLabels(decision, labels, issueNumbers);
-            return lines(
-              decisionReference(decision, labels),
-              assessment.length > 0 &&
-                `${labels.assessment}${c}${assessment.join(" · ")}`,
-              decision.holding &&
-                `${labels.holding}${c}${md(decision.holding)}`,
-              decision.relevance &&
-                `${labels.relevance}${c}${md(decision.relevance)}`,
-              decision.quote && quote(decision.quote, decision.quote_verified),
-              ...decision.points.map((point) =>
-                lines(
-                  `- ${point.rule}${
-                    point.pinpoint ? ` (${point.pinpoint})` : ""
-                  }`,
-                  point.quote &&
-                    `  ${quote(point.quote, point.quote_verified)}`,
-                ),
-              ),
-              decision.cited.length > 0 &&
-                `${labels.cited}${c}${decision.cited.join(" ; ")}`,
-              decision.amounts.length > 0 &&
-                `${labels.amountsAwarded}${c}${decision.amounts
-                  .map((amount) =>
+          cited.length &&
+            `${labels.citedDecisions}\n\n${groupCaseLaw(cited)
+              .map(({ level, decisions }) =>
+                [labels.levels[level], ...decisions.map(card)].join("\n\n"),
+              )
+              .join("\n\n")}`,
+          others.length &&
+            lines(
+              `${labels.otherDecisions}\n${bullets(
+                others.map((decision) => {
+                  const appraisal = otherDecisionAssessment(decision, labels);
+                  return lines(
                     [
-                      formatAmount(amount, labels),
-                      amount.days !== null &&
-                        `${amount.days} ${labels.daysUnit}`,
-                      amount.basis,
-                      amount.context,
+                      decisionReference(decision, labels),
+                      decision.outcome && md(decision.outcome),
                     ]
                       .filter(Boolean)
-                      .join(", "),
-                  )
-                  .join("; ")}`,
-              decision.url,
-              decision.source === ECHR_SOURCE && ECHR_CREDIT,
+                      .join(" — "),
+                    decision.holding && holdingLine(ctx.clean(decision.holding)),
+                    decision.facts &&
+                      `${labels.decisionFacts}${c}${md(decision.facts)}`,
+                    appraisal && `${labels.columnAssessment}${c}${appraisal}`,
+                  );
+                }),
+              )}`,
+              others.some((decision) => decision.source === ECHR_SOURCE) &&
+                ECHR_CREDIT,
+            ),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      );
+    } else if (key === "statutes") {
+      const { cited, uncited } = statutesAnnex(memo);
+      add(
+        title,
+        [
+          ...cited.map((basis) => {
+            const excerpt = statuteExcerpt(basis);
+            return lines(
+              `${statuteLabel(basis)}${basis.heading ? ` — ${basis.heading}` : ""}`,
+              excerpt.cited,
+              excerpt.partial && `${labels.fullArticle}\n${basis.text}`,
+              basis.relevance &&
+                `${labels.relevance}${c}${md(basis.relevance)}`,
+              basis.url,
             );
           }),
-        ].join("\n\n"),
-      )
-      .join("\n\n"),
-  );
-
-  // 12. Risks and gaps.
-  add(
-    labels.risksAndGaps,
-    [
-      memo.risks.length && `${labels.risks}\n${bulletList(memo.risks, md)}`,
-      memo.gaps.length && `${labels.gaps}\n${bulletList(memo.gaps, md)}`,
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
-  );
-
-  // 13. Verification.
-  const v = memo.verification;
-  add(
-    labels.verification,
-    v === null
-      ? labels.verificationUnavailableDetail
-      : lines(
-          `${labels.citationsVerified}${c}${v.citations_verified}/${v.citations_total}`,
-          `${labels.quotesVerified}${c}${v.quotes_verified}/${v.quotes_total}`,
-          v.unsupported_statements.length > 0 &&
-            `${labels.unsupportedStatements}\n${bulletList(
-              v.unsupported_statements,
-              md,
+          uncited.length > 0 &&
+            `${labels.uncitedStatutes}\n${bullets(
+              uncited.map((basis) =>
+                [
+                  statuteLabel(basis),
+                  basis.heading,
+                  basis.relevance && md(basis.relevance),
+                ]
+                  .filter(Boolean)
+                  .join(" — "),
+              ),
             )}`,
-          v.warnings.length > 0 &&
-            `${labels.warnings}\n${bulletList(v.warnings, (w) => w)}`,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      );
+    } else if (key === "amounts") {
+      add(
+        title,
+        bullets(
+          annexAmounts(memo).map((row) =>
+            [
+              index.get(row.sourceId)?.label ?? row.court,
+              row.year,
+              formatAmount(row, labels),
+              amountKindLabel(row.kind, labels),
+              row.days !== null && `${row.days} ${labels.daysUnit}`,
+              row.basis,
+              row.context && md(row.context),
+            ]
+              .filter((part) => part !== null && part !== false && part !== "")
+              .join(", "),
+          ),
         ),
-  );
+      );
+    } else {
+      const v = memo.verification;
+      const sources = methodSources(ctx);
+      add(
+        title,
+        [
+          sources.searched.length &&
+            `${labels.sourcesSearched}${c}${sources.searched.join(", ")}`,
+          sources.withoutResults.length &&
+            `${labels.noResultsFrom}${c}${sources.withoutResults.join(", ")}`,
+          v
+            ? lines(
+                fill(labels.citationsChecked, {
+                  verified: v.citations_verified,
+                  total: v.citations_total,
+                }),
+                fill(labels.quotesChecked, {
+                  verified: v.quotes_verified,
+                  total: v.quotes_total,
+                }),
+                labels.verificationExplain,
+              )
+            : labels.verificationUnavailable,
+          v?.unsupported_statements.length &&
+            `${labels.unsupportedStatements}\n${bullets(v.unsupported_statements.map(md))}`,
+          v?.warnings.length &&
+            `${labels.warnings}\n${bullets(v.warnings.map(ctx.clean))}`,
+          ...searchQueryGroups(memo, labels).map(
+            (group) =>
+              `${group.label} (${group.queries.length})\n${bullets(
+                group.queries.map((query) =>
+                  searchQueryLine(query, labels, issueNumbers),
+                ),
+              )}`,
+          ),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      );
+    }
+  }
 
-  if (memo.disclaimer) sections.push(md(memo.disclaimer));
+  add(labels.sections.followUp, bullets(memo.follow_up_questions.map(md)));
+  blocks.push(md(memo.disclaimer || labels.disclaimer));
 
-  return sections.join("\n\n———\n\n");
+  return blocks.filter(Boolean).join("\n\n———\n\n");
 }

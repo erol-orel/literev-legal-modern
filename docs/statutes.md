@@ -20,6 +20,8 @@ the team contract in
 | Import command            | `manage.py import_fedlex` (`makim django.import-fedlex`)                   |
 | Staleness check           | `manage.py fedlex_status` (`makim django.fedlex-status`)                   |
 | API                       | `GET /api/project/statutes/<act>/<article>/?lang=fr`                       |
+| Decisions citing an article | `lr_fedlex.article_citation_forms`, `lr_search.article_citing_query`, `literev/libs/research/statute_cited_by.py` |
+| Coverage                  | `GET /api/project/statutes/coverage/` (`literev/libs/coverage.py`)          |
 | Settings                  | `FEDLEX_INDEX` (alias, default `fedlex_articles`), `FEDLEX_CATALOGUE_PATH` |
 
 ## Catalogue
@@ -307,6 +309,47 @@ back to its most recent version and the import prints a warning; the
 only accept the public filestore host, and every request has a timeout and
 retries with exponential backoff on network errors, 429 and 5xx.
 
+### Acts not published in Akoma Ntoso
+
+Fedlex has no Akoma Ntoso file for every act and language: some acts in force
+have a consolidated version but no public file at all, others PDF (or HTML)
+files only, in some or all languages (1,515 of the 7,923 act and language pairs
+of the first production rebuild, 2,641 acts; of six such acts checked on the
+server, five had no file in any format and one PDF only). Such an act and
+language is **not published**, not a failure: there is nothing to import. When
+the query above lists no `xml` file in a language, the import asks a second
+query, `FedlexClient.published_formats(sr)` (`build_formats_query`): for the
+same act in force, every format of a public file of every version applicable
+on the date, per language, plus the latest applicability date (a version
+without any file still gives a row, so an act in force always has one). The
+language is not published only when that query **answered**, lists a version of
+the act in force, and no `xml` file in that language
+(`ActImport.unpublished`, with the formats it has: `no file in fr` when the
+version has no file in that language, `only pdf-a`). Every other outcome is an
+error that counts as a failure:
+
+- the versions query failed (HTTP error, timeout, retries exhausted, an answer
+  that is not JSON): every language fails, the second query is not sent;
+- the second query failed the same way: "checking what Fedlex publishes
+  failed";
+- it lists no version of an act in force (repealed since the catalogue was
+  built, or an empty answer);
+- it lists an `xml` file the versions query did not return (two answers that
+  disagree).
+
+So a Fedlex outage, a truncated or empty answer is never taken for an act that
+is not published: that needs a successful answer that names the act and its
+other files. A curated act must be published: one that is not fails like an
+error (`curated act(s) failed`).
+
+The catalogue does not record which acts have an Akoma Ntoso version. The
+catalogue build would need a per-language check over every version's files in
+its already heavy inventory queries (the ones `--fine` splits when Fedlex times
+out), and it is rebuilt monthly, so the flag would be stale for weeks when
+Fedlex adds a version with Akoma Ntoso. Instead the import records what it
+found in the index (below) and the daily `--stale` run skips those pairs until
+Fedlex lists a newer version of the act.
+
 ## Parsing
 
 `lr_fedlex.parse_act(xml)` reads the Akoma Ntoso file. It was checked on all
@@ -407,7 +450,18 @@ abbreviations, titles, aliases, kind), so the import rewrites an act a new
 catalogue renamed although its version did not change. The mapping carries
 `_meta.lr_fedlex_mapping` (`MAPPING_VERSION`, 3 since `act_kind`,
 `version_articles` and `act_entry`); an index of an older mapping must be
-rebuilt with `--recreate`.
+rebuilt with `--recreate`. `_meta.lr_fedlex_unpublished` records the act and
+language pairs the import found [not published](#acts-not-published-in-akoma-ntoso)
+(`{"172.010.1": {"fr": "2006-01-01", ...}}`: the act's latest version on Fedlex
+then), written by `literev.libs.statutes.write_unpublished_versions` at the end
+of each import that wrote to the index (a rebuild writes it into its new index)
+and read by `fedlex_status` and `import_fedlex --stale`. A run updates the pairs
+it asked Fedlex about: a pair found with an Akoma Ntoso version leaves the
+record, a pair that failed keeps its entry, and a run over the whole catalogue
+drops the acts that left it. Elasticsearch replaces `_meta` as a whole, so the
+writers of the rebuild lock and of this record read it, change their entry and
+write it back. A record that cannot be written only warns: `fedlex_status` then
+reports those pairs as missing and the next run asks Fedlex again.
 
 Document ids are `{sr}:{lang}:{article}` (`312.0:fr:429`), so an import
 overwrites in place.
@@ -432,11 +486,14 @@ art. 1 Tit. fin. CC (checked on the rendered pages; the path form
 - `import_fedlex --recreate` imports the whole catalogue into a new index and
   swaps the alias in one atomic `_aliases` call at the end; the same call
   deletes the previous index (`remove_index`). With thousands of acts some
-  ordinance will fail in some language (not published, a file that does not
-  parse), and refusing the whole rebuild for it would keep the expired versions
-  of the served index in service, so the swap happens when every curated act
-  imported in every language and at most `--max-failures` percent (default 5) of
-  the act/language imports failed (`lr_fedlex.rebuild_refusal`). Before the
+  ordinance will fail in some language (a file that does not parse, a download
+  that keeps failing), and refusing the whole rebuild for it would keep the
+  expired versions of the served index in service, so the swap happens when
+  every curated act imported in every language and at most `--max-failures`
+  percent (default 5) of the act/language imports failed
+  (`lr_fedlex.rebuild_refusal`). The pairs
+  [not published](#acts-not-published-in-akoma-ntoso) on Fedlex are not imports:
+  they count neither as failures nor in the total. Before the
   swap the new index must also have the current mapping version
   (`check_mapping`), still be this run's rebuild (its lock, below), and hold at
   least 90% of the acts and of the articles of the served index
@@ -620,21 +677,27 @@ acts first, then the generated acts by SR number.
 The command prints one line per act and language, prefixed with its position
 (`[i/n] OAMal (SR 832.102) fr: indexed ...`: articles indexed,
 version date and end date, repealed articles left out, words repaired from the
-HTML, stale documents removed), then a summary (`N act versions imported, M up
-to date, K failed.`) and the failures (the first 50). The exit status:
+HTML, stale documents removed; `... fr: not published: no Akoma Ntoso version in
+fr on Fedlex (only pdf-a)` for a pair
+[not published](#acts-not-published-in-akoma-ntoso)), then a summary
+(`N act versions imported, M up to date, U not published, K failed.`), when
+there are any a line on the pairs not published (their count, the number of
+acts, the first five acts with their languages, and how many `--stale` did not
+ask again), and the failures (the first 50). The exit status:
 
 - an `--acts` run fails when any act or language could not be imported or was
-  refused;
+  refused (a pair not published is neither);
 - a whole-catalogue run (incremental, `--stale` or `--recreate`) fails only
   when a curated act failed in some language or more than `--max-failures`
   percent (default 5) of the act/language pairs it considered failed
-  (`lr_fedlex.rebuild_refusal`). With `--stale` the pairs found up to date
-  count too: an ordinance that never imports is due every day, and would
-  otherwise be the whole daily run. Within that threshold it succeeds and prints
-  the failures on stderr as a warning (`N import(s) failed: ... (within
-  --max-failures 5%: the run succeeds)`): with thousands of acts some ordinance
-  is always unpublished in a language or does not parse, and a cron run that
-  fails every day would hide the failures that matter;
+  (`lr_fedlex.rebuild_refusal`); the pairs not published on Fedlex count
+  neither as failures nor in the pairs considered. With `--stale` the pairs
+  found up to date count too: an ordinance that never imports is due every day,
+  and would otherwise be the whole daily run. Within that threshold it succeeds
+  and prints the failures on stderr as a warning (`N import(s) failed: ...
+  (within --max-failures 5%: the run succeeds)`): with thousands of acts some
+  ordinance does not parse in some language, and a cron run that fails every
+  day would hide the failures that matter;
 - a refused rebuild swap (above) and acts not pruned (below) fail the run.
 
 `--dry-run` downloads and parses without connecting to Elasticsearch and prints
@@ -670,12 +733,16 @@ A run is incremental and resumable:
   (`lr_fedlex.latest_versions`, the latest applicable version date of every act
   in force) finds them without asking Fedlex about each act. When that query
   fails the run warns and imports the missing, incomplete and expired versions
-  only. This is the daily cron run.
+  only. A missing pair the index records as not published is not asked again
+  until that query gives the act a version newer than the one recorded (when the
+  query fails, it is not asked); the weekly full run checks every such pair
+  again. This is the daily cron run.
 
 `--recreate` is needed whenever the mapping version changes (an index built
 before `act_kind` and `version_articles` has version 2); see
 [Alias and versioned indexes](#alias-and-versioned-indexes).
-A first full rebuild sends about one SPARQL query and up to six downloads (XML
+A first full rebuild sends about one SPARQL query (two for an act missing a
+language) and up to six downloads (XML
 and HTML in three languages) per act, one after the other: with several thousand
 acts it takes hours (the 30 curated acts take a few minutes), so run it in
 `tmux` or with `nohup`, and continue it with `--recreate --resume` if it stops.
@@ -688,7 +755,13 @@ sets the end date of the current one (`valid_until`). `fedlex_status` lists, for
 every catalogue act and language, the indexed version and its end date, warns
 about versions ending within `--days` (default 30) and exits non-zero when a
 version has expired, an act is missing or incomplete, or the index holds acts
-that left the catalogue (problems listed, the first 50 in the error):
+that left the catalogue (problems listed, the first 50 in the error). An act
+and language that is not indexed because the last import found it
+[not published](#acts-not-published-in-akoma-ntoso) (the index's
+`_meta.lr_fedlex_unpublished`) is counted as `not published`, not `missing`,
+and is no error (`-v 2` lists each with the act's latest version on Fedlex); the
+summary reads
+`N current, N expiring, N expired, N incomplete, N missing, N not published, N obsolete.`:
 
 ```bash
 python manage.py fedlex_status              # or: makim django.fedlex-status --days 60
@@ -735,6 +808,58 @@ and may contain a slash; `lang` defaults to `fr` and must be `fr`, `de` or `it`
 `LPA/GE`, repealed article, act not imported); 503 when the statute index is
 missing or failing. The view uses one cached Elasticsearch client.
 
+`GET /api/project/statutes/<act>/<article>/cited-by/?lang=fr&page=1`
+(authenticated) lists « Décisions qui appliquent cet article »: the case-law
+decisions citing the article, newest first, 20 per page (pages 1–50), each with
+its outcome and the passages citing the article; `count=1` only counts them.
+`lr_fedlex.article_citation_forms` gives the words of those citations from the
+catalogue and the indexed article (its own paragraphs and letters, every
+abbreviation of the act in fr/de/it, withheld ones left out, and the date from
+which the citation means the article, before which decisions are not
+searched: the date the act replaced an earlier one, or the date a revision
+gave the number to this provision, from the `RENUMBERED` table of
+`lr_fedlex.article_citations`);
+`lr_search.article_citing_query` turns them into one `intervals` query of
+phrases with no gap (`art. 42 CPP` never matches art. 429), excluding a form
+followed by a canton (`CANTONAL_SUFFIXES`: `Cst./VD`, `Cst-GE`, `Cst.
+genevoise`; each form of the act is filtered on itself, so a form of several
+words such as `Cst. féd.` does not lift the filter of the others), the ECtHR's
+decisions for an act that is no treaty, and, for a generated act outside the
+federal sources, a decision whose text does not give the act's SR number or
+title. Every highlighted passage is then confirmed by
+`extract_references` (`lr_fedlex.article_references`); a decision without a
+confirmed passage is not shown and counted in `unconfirmed`. The canton codes
+that are common words (`NE`, `SO`, `AI`, `LU`, `FR` for francs, `BE` and `UR`
+in hyphenated words) are left to the parser: the search engine sees neither
+case nor punctuation, so `total` is an upper bound. Counts are cached ten
+minutes; a search stops after 10 seconds, without retries, and one Elasticsearch
+stopped there says so (`timed_out`): it is not cached and the page shows no
+number for it. The shapes are in [legal-research.md](legal-research.md#rest-api).
+
+| Act (SR)                 | Articles       | Meaning from | Before                                                    | Source       |
+| ------------------------ | -------------- | ------------ | --------------------------------------------------------- | ------------ |
+| CP / StGB (311.0)        | 1–110, 333–392 | 2007-01-01   | the general part and third book before their revision     | RO 2006 3459 |
+| CP / StGB (311.0)        | 137–172        | 1995-01-01   | the property offences before their revision               | RO 1994 2290 |
+| CP / StGB (311.0)        | 187–200        | 1992-10-01   | the offences against morals, replaced by sexual integrity | RO 1992 1670 |
+| CC / ZGB (210)           | 111–134        | 2000-01-01   | the celebration and nullity of marriage, now divorce      | RO 1999 1118 |
+| CC / ZGB (210)           | 159–251        | 1988-01-01   | the effects of marriage and matrimonial property of 1907  | RO 1986 122  |
+| CC / ZGB (210)           | 360–456        | 2013-01-01   | guardianship, replaced by adult protection                | RO 2011 725  |
+| CO / OR (220)            | 727–731a       | 2008-01-01   | the audit before its revision                             | RO 2007 4791 |
+| CO / OR (220)            | 772–827        | 2008-01-01   | the limited liability company before its revision         | RO 2007 4791 |
+| CO / OR (220)            | 927–943        | 2021-01-01   | the commercial register before its revision               | RO 2020 957  |
+| CO / OR (220)            | 957–964        | 2013-01-01   | the bookkeeping before the accounting law                 | RO 2012 6679 |
+| CPP, CPC, LTF, Cst., LEI | all            | in force     | the act the abbreviation named before                     | catalogue    |
+
+Each date is the revision's entry into force, read from its RO/AS reference;
+where a part was revised more than once, the date is the revision that gave the
+numbers their present meaning, the later one when in doubt (a decision left out
+is better than one citing another provision).
+
+`GET /api/project/statutes/coverage/` gives the coverage page the number of
+acts and articles of the index in use, its build date (the creation date of
+the index the alias points to), its newest version date and the catalogue's
+reference date, cached an hour (`{"statutes": null}` when the index is missing).
+
 ## Limitations
 
 - One version per act: the version in force at import time. `version_date` and
@@ -742,6 +867,10 @@ missing or failing. The view uses one cached Elasticsearch client.
   (for example with `{sr}:{lang}:{article}@{version_date}` ids).
 - Separately numbered transitional blocks other than the Civil Code's final
   title are not indexed.
+- An act Fedlex publishes without Akoma Ntoso (no file, or PDF only, in some or
+  all languages) is not indexed in those languages: the parser reads Akoma
+  Ntoso only. The import reports it as
+  [not published](#acts-not-published-in-akoma-ntoso).
 - Search is lexical (BM25 with language stemming and a few synonyms); see
   [Store](#store-statuteport) for what it does not find.
 - The parser was checked against the HTML rendering on the curated acts only;
@@ -754,6 +883,12 @@ missing or failing. The view uses one cached Elasticsearch client.
 - The kind of a generated act is read from its title; titles that start
   otherwise (a federal decree, an agreement, a regulation) are `other`, ranked
   like departmental ordinances.
+- « Décisions qui appliquent cet article » misses an article cited only in a
+  list or a range (« art. 426 et 429 CPP », « art. 429-431 CPP »); `RENUMBERED`
+  lists the revisions that renumbered or rewrote whole parts of the CP, CC and
+  CO, not every article an amendment moved.
+- Curated abbreviations of two capitals (`OR`, `CO`, `CC`, `CP`, `PA`) are read
+  only in capitals: a decision writing « art. 41 co » is missed.
 - Cantonal acts are withheld by name (`WITHHELD_ABBREVIATIONS`) only where the
   corpus showed a collision. Outside federal sources a generated abbreviation
   needs its SR number or title in the same text, but a federal decision (or the

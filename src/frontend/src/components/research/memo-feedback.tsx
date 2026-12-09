@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useMemoFeedback } from "@/hooks/use-memo-feedback";
+import type { MemoLabels } from "@/lib/research-labels";
 
 /** Must match the server's limit (docs/legal-research.md, feedback). */
 export const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
@@ -37,23 +38,27 @@ const TEXT = {
 export function NotRelevantToggle({
   decisionId,
   citation,
+  labels,
 }: {
   decisionId: string;
   citation: string;
+  /** The memo's labels: the toggle sits inside the memo, in its language. */
+  labels?: MemoLabels;
 }) {
   const context = useMemoFeedback();
   if (!context || !decisionId) return null;
   const { feedback, save } = context;
   const flagged = feedback.not_relevant.includes(decisionId);
+  const name = labels?.notRelevant ?? TEXT.notRelevant;
   return (
     <Button
       variant="ghost"
       size="sm"
       aria-pressed={flagged}
       aria-label={
-        citation ? `${TEXT.notRelevant}: ${citation}` : TEXT.notRelevant
+        citation ? `${name}${labels?.colon ?? ": "}${citation}` : name
       }
-      title={TEXT.notRelevantHint}
+      title={labels?.notRelevantHint ?? TEXT.notRelevantHint}
       onClick={() =>
         void save({
           not_relevant: flagged
@@ -64,7 +69,7 @@ export function NotRelevantToggle({
       className={flagged ? "text-warning hover:text-warning" : undefined}
     >
       <Flag className={flagged ? "fill-current" : undefined} aria-hidden />
-      {TEXT.notRelevant}
+      {name}
     </Button>
   );
 }

@@ -8,6 +8,8 @@
   generated part.
 * :mod:`lr_fedlex.references` - parse ``art. 429 al. 1 let. c CPP`` and the
   German/Italian forms into structured references.
+* :mod:`lr_fedlex.article_citations` - the words of the citations of one
+  article, to find the decisions that apply it.
 * :mod:`lr_fedlex.client` - find the current consolidated version of an act
   through the Fedlex SPARQL endpoint and download its Akoma Ntoso XML.
 * :mod:`lr_fedlex.parser` - split an act into articles and paragraphs.
@@ -19,6 +21,12 @@
 * :mod:`lr_fedlex.status` - indexed versions that expired or will expire.
 """
 
+from .article_citations import (
+    CANTONAL_SUFFIXES,
+    ArticleCitationForms,
+    article_citation_forms,
+    article_references,
+)
 from .articles import (
     FINAL_TITLE,
     article_sort_key,
@@ -45,7 +53,10 @@ from .client import (
     FedlexClient,
     FedlexError,
     FedlexManifestation,
+    PublishedFormats,
+    build_formats_query,
     build_versions_query,
+    published_formats,
     select_current,
 )
 from .htmlcheck import html_article_words, repair_articles
@@ -98,6 +109,7 @@ from .status import (
     MIN_KEPT,
     IndexedVersion,
     IndexSize,
+    article_count,
     index_size,
     indexed_versions,
     obsolete_srs,
@@ -118,6 +130,7 @@ from .store import (
 __all__ = [
     "ACT_KINDS",
     "ACT_KIND_WEIGHTS",
+    "CANTONAL_SUFFIXES",
     "CATALOGUE",
     "CATALOGUE_RECHECK_S",
     "FINAL_TITLE",
@@ -133,6 +146,7 @@ __all__ = [
     "VERSION_PREFIXES",
     "ActCatalogue",
     "ActImport",
+    "ArticleCitationForms",
     "CatalogueBuild",
     "CatalogueRefusal",
     "CatalogueSource",
@@ -146,16 +160,21 @@ __all__ = [
     "IndexedVersion",
     "ParsedAct",
     "ParsedArticle",
+    "PublishedFormats",
     "StatuteIndexError",
     "StatuteReference",
     "act_entry",
     "acts_from_rows",
     "ambiguous_abbreviation",
+    "article_citation_forms",
+    "article_count",
     "article_doc_id",
     "article_document",
+    "article_references",
     "article_sort_key",
     "article_text",
     "build_catalogue",
+    "build_formats_query",
     "build_inventory_query",
     "build_latest_versions_query",
     "build_versions_query",
@@ -183,6 +202,7 @@ __all__ = [
     "parse_act",
     "parse_reference",
     "prune_refusal",
+    "published_formats",
     "rebuild_refusal",
     "repair_articles",
     "resolve_acts",

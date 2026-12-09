@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping, Sequence
 
 from .catalogue import ActCatalogue, FedlexAct, default_catalogue
-from .client import FedlexClient, FedlexError
+from .client import FedlexClient, FedlexError, PublishedFormats
 from .htmlcheck import repair_articles
 from .index import act_entry, article_doc_id, article_document
 from .parser import FedlexParseError, parse_act
@@ -34,6 +34,9 @@ class ActImport:
     again from the HTML. ``error`` is set when nothing could be imported.
     ``unchanged`` is set, without documents, when the index already holds
     the current version (see ``indexed`` in :func:`import_act`).
+    ``unpublished`` says why, when Fedlex publishes no Akoma Ntoso version
+    of the act in that language (a fact, not a failure: there is nothing to
+    import); ``version_date`` is then the act's latest version on Fedlex.
     """
 
     act: FedlexAct
@@ -48,11 +51,12 @@ class ActImport:
     valid_until: str = ""
     repairs: tuple[str, ...] = ()
     unchanged: bool = False
+    unpublished: str = ""
 
     @property
     def ok(self) -> bool:
-        """Whether the act was imported."""
-        return not self.error
+        """Whether the act was imported (or found up to date)."""
+        return not self.error and not self.unpublished
 
     @property
     def doc_ids(self) -> list[str]:
@@ -114,19 +118,22 @@ def rebuild_refusal(
 ) -> str:
     """Why a rebuilt index must not replace the served one, or ``""``.
 
-    A rebuild of the whole catalogue meets acts Fedlex cannot serve in a
-    language or that do not parse; refusing the whole index for one such
-    ordinance would keep the served index, and its expired versions, in
-    service. The rebuilt index replaces the served one unless a curated act
-    (``kind == "core"``) failed, or more than ``max_share`` of the
-    ``attempted`` act/language imports failed.
+    A rebuild of the whole catalogue meets acts whose file cannot be
+    downloaded or does not parse in some language; refusing the whole index
+    for one such ordinance would keep the served index, and its expired
+    versions, in service. The rebuilt index replaces the served one unless a
+    curated act (``kind == "core"``) failed, or more than ``max_share`` of
+    the ``attempted`` act/language imports failed.
 
     Parameters
     ----------
     failed
         ``(act, lang)`` of each failed import.
     attempted
-        Number of act/language imports of the run, failed ones included.
+        Number of act/language imports of the run, failed ones included. A
+        pair Fedlex publishes no Akoma Ntoso version of
+        (:attr:`ActImport.unpublished`) is not an import: it counts neither
+        here nor in ``failed``.
     max_share
         Share of failed imports above which the rebuild is refused.
 
@@ -152,6 +159,49 @@ def rebuild_refusal(
     return ""
 
 
+def _without_akn(
+    act: FedlexAct, lang: str, published: PublishedFormats | str
+) -> ActImport:
+    """The outcome for a language the versions query listed no Akoma Ntoso
+    file in, given the answer of the formats query (or why it failed)."""
+    if isinstance(published, str):
+        return ActImport(
+            act=act,
+            lang=lang,
+            error=(
+                f"no Akoma Ntoso file listed in {lang}; checking what Fedlex "
+                f"publishes failed: {published}"
+            ),
+        )
+    if not published.found:
+        return ActImport(
+            act=act,
+            lang=lang,
+            error=(
+                f"Fedlex lists no version of SR {act.sr} in force (repealed "
+                "since the catalogue was built?)"
+            ),
+        )
+    formats = published.formats.get(lang, ())
+    if "xml" in formats:
+        return ActImport(
+            act=act,
+            lang=lang,
+            version_date=published.version_date,
+            error=(
+                f"Fedlex lists an Akoma Ntoso file in {lang} that the "
+                "versions query did not return"
+            ),
+        )
+    files = f"only {', '.join(formats)}" if formats else f"no file in {lang}"
+    return ActImport(
+        act=act,
+        lang=lang,
+        version_date=published.version_date,
+        unpublished=f"no Akoma Ntoso version in {lang} on Fedlex ({files})",
+    )
+
+
 def import_act(
     client: FedlexClient,
     act: FedlexAct,
@@ -170,18 +220,27 @@ def import_act(
     produces a warning). Failures are reported per language in
     :attr:`ActImport.error`, never raised.
 
+    A language the versions query lists no Akoma Ntoso file in is checked
+    with a second query (:meth:`FedlexClient.published_formats`): it comes
+    back :attr:`ActImport.unpublished` only when that query answered, lists
+    a version of the act in force and no ``xml`` file in that language;
+    otherwise (the query failed, no version of the act, or an ``xml`` file
+    after all) it is an :attr:`ActImport.error`. A Fedlex outage is
+    therefore never taken for an act that is not published.
+
     ``indexed`` maps a language to the ``(version_date, valid_until)`` the
     index holds for the act: a language whose current version has the same
     dates is not downloaded and comes back :attr:`ActImport.unchanged`.
 
     ``before_request`` is called before each request to Fedlex (the SPARQL
-    query, each download): a caller renews a lock there, since one act can
+    queries, each download): a caller renews a lock there, since one act can
     take many minutes when Fedlex needs retries. What it raises propagates.
     """
     ready = before_request or (lambda: None)
+    day = on or dt.date.today()
     ready()
     try:
-        files = client.current_files(act.sr, on=on)
+        files = client.current_files(act.sr, on=day)
     except FedlexError as exc:
         return [
             ActImport(act=act, lang=lang, error=str(exc)) for lang in languages
@@ -191,18 +250,19 @@ def import_act(
         for lang, formats in files.items()
         if "xml" in formats
     }
+    published: PublishedFormats | str = ""
+    if any(lang not in versions for lang in languages):
+        ready()
+        try:
+            published = client.published_formats(act.sr, on=day)
+        except FedlexError as exc:
+            published = str(exc)
     latest = max((v.version_date for v in versions.values()), default="")
     results = []
     for lang in languages:
         manifestation = versions.get(lang)
         if manifestation is None:
-            results.append(
-                ActImport(
-                    act=act,
-                    lang=lang,
-                    error=f"no Akoma Ntoso version in {lang} on Fedlex",
-                )
-            )
+            results.append(_without_akn(act, lang, published))
             continue
         held = (indexed or {}).get(lang)
         if held == (manifestation.version_date, manifestation.valid_until):

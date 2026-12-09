@@ -52,7 +52,7 @@ afterEach(() => {
 });
 
 describe("App shell", () => {
-  it("lists Research first, then the corpus-review pages, and marks the current one", async () => {
+  it("lists Research first, then the corpus-review pages and the coverage, and marks the current one", async () => {
     renderApp();
     const nav = await mainNav();
     const links = within(nav).getAllByRole("link");
@@ -68,6 +68,7 @@ describe("App shell", () => {
       ["New project", routes.newProject],
       ["Running", routes.running],
       ["Projects", routes.projects],
+      ["Source coverage", routes.coverage],
     ]);
     expect(links[0]).toHaveAttribute("aria-current", "page");
     expect(
