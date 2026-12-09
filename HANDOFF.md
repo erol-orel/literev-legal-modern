@@ -478,6 +478,28 @@ add a daily cron line running `manage.py purge_research` (or
   found no decision in the entscheidsuche indexes.
 - Open: a decision cited only under another form (a cantonal number written
   differently, a generic number such as `2020/12`) shows no citing decision.
+- **Outcome badge** (from the old app): the decision object, « Cited by » and
+  the decisions applying an article carry `outcome` (admitted, partly admitted,
+  dismissed, inadmissible, moot), read at request time from the operative part
+  (`lr_legal.decision_outcome`), else from the Geneva chambers' own `result`
+  label; `null` rather than a guess (published ATF extracts, first-instance
+  judgments, ECtHR merits, several appeals ruled differently). On the 188
+  labelled Geneva decisions of `json_sample_data_200.json` the operative reading
+  agrees with the court's label 180 times, gives none 7 times and differs once
+  (`REJETE` read as inadmissible); on 200 local decisions each of `ge_cj_014`,
+  `ti_carp` and `vd_tc` it gives an outcome for 178, 168 and 184. The viewer
+  labels it in the decision's language.
+- **« Décisions qui appliquent cet article »** (from the old app):
+  `GET /api/project/statutes/<act>/<article>/cited-by/` lists the decisions
+  citing a federal article (one `intervals` query of the catalogue's citation
+  forms, cantonal homonyms excluded, each passage confirmed by the citation
+  parser), shown in the statute popover of the viewer and under the memo's legal
+  bases. Local ES (one node, ~55k decisions): art. 429 CPP, 12,878 decisions,
+  count 63–161 ms warm (about 1.1 s cold), page with outcomes 445–465 ms end to
+  end warm (1.2 s cold); Cst. 29, 6,885 decisions, count ~30 ms, page ~350 ms.
+- **Coverage page** `/coverage/`: each source's decisions and oldest and newest
+  decision dates (`search/sources/` now gives the oldest too) and the statute
+  index's acts, articles and build date (`statutes/coverage/`).
 
 ## Geneva chambers kept current, one decision per source
 
@@ -858,6 +880,30 @@ those migrated from Chroma wherever the two cuttings differ.
     the unresolved acts of those decisions and extend
     `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
     without their canton.
+48. **Article cited-by on the production indexes**: measured on the local
+    single-node index only (about 55k decisions, the 30 curated acts). On the
+    server, time one count and one page of a busy article and check a generated
+    act (only the curated acts are indexed locally):
+    `manage.py shell -c "import time; from literev.libs.research.statute_cited_by import statute_cited_by as f; t=time.monotonic(); r=f('CPP','429'); print(r['total'], len(r['results']), time.monotonic()-t)"`,
+    then `curl …/api/project/statutes/CPP/429/cited-by/?lang=fr&count=1` and the
+    same for an act of the generated catalogue (e.g. `LPers` SR 172.220.1) in a
+    federal and a cantonal decision. The first query of an article is slower
+    (about 1 s locally) until Elasticsearch caches the `intervals` terms. Canton
+    codes that are also words (`NE`, `SO`, `FR`, `GE` …) are left to the parser,
+    which drops such a hit from the page but not from `total`; if lawyers see
+    totals well above the listed decisions, sample them.
+49. **Outcome badge coverage**: the operative-part rules were tuned on Geneva,
+    federal, Vaud and Ticino texts; check a sample of other cantons (Zurich,
+    Bern, Basel German operative parts) on the server and widen the rules only
+    where a probe finds them right, as for the treatment labels. ECtHR judgments
+    (violation / no violation) have no outcome by design.
+50. **Coverage page on production**: the oldest dates come from the same
+    `msearch` as the source picker's (cached an hour); a source with misdated
+    decisions before 1848 or in the future no longer sets them. Check
+    `curl …/api/project/search/sources/` and `…/api/project/statutes/coverage/`
+    once deployed (`built_on` is the creation date of the index the
+    `FEDLEX_INDEX` alias points to; `manage.py fedlex_status` lists the
+    versions).
 
 ## Frontend contract (still applies)
 

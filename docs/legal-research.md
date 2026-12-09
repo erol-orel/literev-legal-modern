@@ -653,6 +653,8 @@ its creator can read or delete it.
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/` | `?page=1` (1–50)                                                            | cited-by object                          |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`  | —                                                                           | history object                           |
 | GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                         |
+| GET    | `/api/project/statutes/<act>/<article>/cited-by/`    | `?lang=fr&page=1` (1–50), or `?lang=fr&count=1`                             | statute cited-by object                          |
+| GET    | `/api/project/statutes/coverage/`                    | —                                                                           | `{"statutes": statute coverage object \| null}` |
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
@@ -690,8 +692,9 @@ Validation and status codes:
   must be registered source keys; `languages` must be among `fr`, `de`, `it`;
   `parent` must be one of the user's own completed research. For the list,
   `before` and `page_size` must be positive integers (`page_size` at most 100)
-  and `q` must not contain a NUL character. The cited-by `page` must be an
-  integer from 1 to 50.
+  and `q` must not contain a NUL character. The cited-by `page` (of a
+  decision or of an article) must be an integer from 1 to 50, the statute
+  `lang` one of `fr`, `de`, `it`.
 - `400` for invalid feedback: `rating` must be `1`, `-1` or `null`, `comment`
   at most 2,000 characters, `not_relevant` ids of the memo's `case_law`.
 - `404` for another user's research, an unknown source or a missing decision or
@@ -702,7 +705,8 @@ Validation and status codes:
   pending or running, or the app `RESEARCH_MAX_RUNNING_GLOBAL` (also for
   `rerun`).
 - `503` from the decisions, cited-by and history endpoints when
-  Elasticsearch is unreachable.
+  Elasticsearch is unreachable, and from the statute endpoints when the
+  statute index or the case-law search is.
 
 While a research is pending, `stage` is `planning`; `title` is derived from the
 question until the memo provides one.
@@ -804,9 +808,31 @@ Decision object:
       "sr": "312.0",
       "article": "429"
     }
-  ]
+  ],
+  "outcome": {
+    "value": "admitted",
+    "basis": "operative",
+    "passage": "1. Le recours est admis."
+  }
 }
 ```
+
+`outcome` is what the decision did with the appeal or claim before it:
+`admitted`, `partly_admitted`, `dismissed`, `inadmissible` or `moot` (the
+viewer labels them in the decision's language: « admis / partiellement admis /
+rejeté / irrecevable / sans objet », « gutgeheissen / teilweise gutgeheissen /
+abgewiesen / nicht eingetreten / gegenstandslos », « accolto / parzialmente
+accolto / respinto / inammissibile / privo d'oggetto »). It is read at request
+time from the operative part `lr_legal.split_decision` finds
+(`lr_legal.decision_outcome`, `basis` `"operative"`, `passage` the clauses it
+was read from); without one, from the court's own `result` label when it
+publishes one (the Geneva chambers: `basis` `"court"`, empty `passage`). It is
+`null` when neither says it, and never guessed: published ATF/BGE extracts
+(no operative part), first-instance convictions and acquittals, ECtHR
+judgments on the merits, an operative part ruling several appeals differently
+and one restating the lower court's dispositif give none. « Rejeté dans la
+mesure où il est recevable » is `dismissed`; admitted and dismissed for the
+rest is `partly_admitted`.
 
 `credit` is the attribution the viewer must display with the text
 (`© ECHR-CEDH` for ECHR documents, or the translator's credit of an unofficial
@@ -878,7 +904,12 @@ most recent first, 20 per page:
           "treatment": "cited"
         }
       ],
-      "appeal": null
+      "appeal": null,
+      "outcome": {
+        "value": "dismissed",
+        "basis": "operative",
+        "passage": "L'appel est rejeté."
+      }
     }
   ],
   "signals": [],
@@ -919,6 +950,9 @@ most recent first, 20 per page:
 - `appeal` is set when the citing decision rules on an appeal against this
   one: `{"outcome": "set_aside" | "partly_set_aside" | "dismissed",
   "passage": "..."}` (see the history object).
+- `outcome` is the citing decision's own outcome, as in the decision object
+  (read from the text the search already returns, so no extra request), and
+  in `signals` too.
 - `total` counts every citing decision; pages stop after the first 1,000
   (`has_more` is false on page 50). The page, the signals, the appeal rulings
   and the published version come from one `msearch`.
@@ -959,6 +993,106 @@ viewer (one count and one search, in one `msearch`):
   it. A ruling whose operative part has no recognised formula is left out, not
   guessed. Empty for ECHR judgments and leading decisions (no appeal lies).
 - `cited_by_total` is the cited-by object's `total`, from a count query.
+
+Statute cited-by object (`GET /api/project/statutes/<act>/<article>/cited-by/
+?lang=fr&page=1`), « Décisions qui appliquent cet article »: the decisions
+citing a federal article, the most recent first, 20 per page. `act` and
+`article` are as for the article endpoint (an abbreviation in any language or
+the SR number); `lang` picks the language of `citation`:
+
+```json
+{
+  "sr": "312.0",
+  "act": "CPP",
+  "article": "429",
+  "lang": "fr",
+  "citation": "art. 429 CPP",
+  "phrases": ["art. 429 CPP", "art. 429 StPO"],
+  "since": "2011-01-01",
+  "page": 1,
+  "page_size": 20,
+  "total": 12878,
+  "has_more": true,
+  "results": [
+    {
+      "source": "vd_tc",
+      "record_key": "...",
+      "court": "...",
+      "level": "cantonal",
+      "canton": "VD",
+      "citation": "CAPE 10 novembre 2026/725",
+      "decision_date": "2026-11-10",
+      "language": "fr",
+      "title": "...",
+      "url": "...",
+      "outcome": {
+        "value": "partly_admitted",
+        "basis": "operative",
+        "passage": "..."
+      },
+      "passages": [
+        {
+          "text": "... l'indemnité selon l'art. 429 al. 1 let. a CPP ...",
+          "highlights": [[18, 43]]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- The forms come from the Fedlex catalogue (`lr_fedlex.article_citation_forms`):
+  « art. / article / Art. / Artikel / articolo » and the number (`bis`, `1er`
+  too), optionally one of the article's own paragraphs (« al. / alinéa /
+  Abs. / cpv. / ch. / Ziff. », « par. / § / n. » for treaties) and letters
+  (« let. / lit. / Bst. / lett. »), or « ss / ff. / segg. », then any
+  abbreviation of the act in fr, de or it (withheld ones left out), whatever
+  the decision's language. They are searched as phrases with no gap in one
+  `intervals` query, so « art. 42 CPP » never matches art. 429. `phrases`
+  gives the simplest form with each abbreviation.
+- A cantonal homonym never counts: a form followed by a canton
+  (« art. 27 Cst./VD », « Cst. genevoise »: `lr_fedlex.CANTONAL_SUFFIXES`)
+  is excluded in the query; an act generated from Fedlex (not one of the
+  curated acts) only counts in a decision of a source that is not federal
+  (a cantonal court or authority, a sports tribunal, the ECtHR) when its
+  text also gives the act's SR number or title, as for `links`; and every
+  passage is confirmed by the citation parser (`lr_fedlex.extract_references`)
+  on the highlighted fragment: a decision without a confirmed passage is
+  dropped from the page. `highlights` are the confirmed citations.
+- `since` (when set) is the date the act came into force replacing an earlier
+  one (CPP: 2011-01-01, Cst.: 2000-01-01): older decisions cite the article of
+  the act it replaced and are not searched.
+- `outcome` is each decision's own outcome, as in the decision object.
+- `total` counts every matching decision (before the parser's confirmation,
+  which only drops the rare false hit of a page); pages stop after the first
+  1,000. `?count=1` returns the object with `total` only (empty `results`),
+  for a link's count. Each request is one search in one `msearch`, with the
+  cited-by timeouts. `404` when the article is not in the statute index.
+
+Statute coverage object (`GET /api/project/statutes/coverage/`, cached an
+hour; `{"statutes": null}` when the index is missing or unreachable):
+
+```json
+{
+  "statutes": {
+    "acts": 30,
+    "articles": 7053,
+    "built_on": "2026-12-01",
+    "latest_version_date": "2026-11-01",
+    "catalogue_in_force_on": null
+  }
+}
+```
+
+`acts` counts the acts of the index in use (the alias), `articles` each
+article once (the largest count across its languages and versions),
+`built_on` is the creation date of the index the alias points to,
+`latest_version_date` the newest version of a text in it, and
+`catalogue_in_force_on` the reference date of the catalogue file of acts in
+force (`null` with the packaged catalogue of curated acts). The coverage page
+`/coverage/` shows them with `GET /api/project/search/sources/`: per source,
+`documents`, `earliest_decision_date` and `latest_decision_date` (dates from
+1848 to today only).
 
 ## Memo (`result`)
 
@@ -1300,14 +1434,20 @@ included (read-only, each opening logged); keep that group small.
   decision).
 - `/decision/:source/*` — full-text viewer for any case-law index document:
   find in text (`?q=`), cited decisions and federal statute articles clickable
-  (`links`; an article opens its text in a popover), jump links to the facts,
+  (`links`; an article opens its text in a popover, with « Décisions qui
+  appliquent cet article (N) »: N from `?count=1`, the decisions listed with
+  their outcome badge and citing passage once it is opened), the decision's
+  outcome badge in the header (labelled in its language, the operative words
+  in the tooltip; none when `outcome` is `null`), jump links to the facts,
   reasoning and operative part when the decision carries its sections (the
   focus moves to the section), the subsequent history at the top ("Set aside
   on appeal", "Partly set aside on appeal", "Appeal dismissed", with the
   operative words and a link), a « Cited by (N) » tab (`?view=cited-by&page=`;
   N from the history object, the citing decisions fetched only once the tab is
   open) with the citing passages, treatment badges whose explanation is
-  visible text, appeal rulings marked, and the negative signals as things to
+  visible text, each citing decision's outcome badge (an appeal ruling
+  against the decision shows its appeal badge instead), appeal rulings marked,
+  and the negative signals as things to
   check, and "Research from this decision" (the composer prefilled with its
   reference and title). A decision of an administrative authority or an
   arbitral tribunal is badged « not a court » and carries a note to cite it as
@@ -1316,3 +1456,13 @@ included (read-only, each opening logged); keep that group small.
   number of decisions and latest decision date from
   `GET /api/project/search/sources/`, and lists the bodies that are not courts
   apart, after the courts: « Pratique administrative » and « Arbitrage ».
+- The memo's legal bases: opening an article's text also counts and lists the
+  decisions applying it (« Décisions qui appliquent cet article (N) », the
+  label in the memo's language).
+- `/coverage/` — « Couverture des sources », linked from the navigation and
+  the research page's footer: per court or authority, grouped like the source
+  picker (federal, cantonal by canton, international, administrative practice,
+  arbitration), the number of decisions and the dates of the oldest and newest
+  (`search/sources/`), and the statute index's acts, articles and build date
+  (`statutes/coverage/`). Lawyers check there whether a recent decision can
+  be in the results yet.

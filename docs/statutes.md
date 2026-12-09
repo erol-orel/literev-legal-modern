@@ -20,6 +20,8 @@ the team contract in
 | Import command            | `manage.py import_fedlex` (`makim django.import-fedlex`)                   |
 | Staleness check           | `manage.py fedlex_status` (`makim django.fedlex-status`)                   |
 | API                       | `GET /api/project/statutes/<act>/<article>/?lang=fr`                       |
+| Decisions citing an article | `lr_fedlex.article_citation_forms`, `lr_search.article_citing_query`, `literev/libs/research/statute_cited_by.py` |
+| Coverage                  | `GET /api/project/statutes/coverage/` (`literev/libs/coverage.py`)          |
 | Settings                  | `FEDLEX_INDEX` (alias, default `fedlex_articles`), `FEDLEX_CATALOGUE_PATH` |
 
 ## Catalogue
@@ -734,6 +736,30 @@ and may contain a slash; `lang` defaults to `fr` and must be `fr`, `de` or `it`
 (JSON) when the article is not indexed (unknown or cantonal act such as
 `LPA/GE`, repealed article, act not imported); 503 when the statute index is
 missing or failing. The view uses one cached Elasticsearch client.
+
+`GET /api/project/statutes/<act>/<article>/cited-by/?lang=fr&page=1`
+(authenticated) lists « Décisions qui appliquent cet article »: the case-law
+decisions citing the article, newest first, 20 per page (pages 1–50), each with
+its outcome and the passages citing the article; `count=1` only counts them.
+`lr_fedlex.article_citation_forms` gives the words of those citations from the
+catalogue and the indexed article (its own paragraphs and letters, every
+abbreviation of the act in fr/de/it, withheld ones left out, and the date the
+act replaced an earlier one, before which decisions are not searched);
+`lr_search.article_citing_query` turns them into one `intervals` query of
+phrases with no gap (`art. 42 CPP` never matches art. 429), excluding a form
+followed by a canton (`CANTONAL_SUFFIXES`: `Cst./VD`, `Cst. genevoise`) and,
+for a generated act outside the federal sources, a decision whose text does
+not give the act's SR number or title. Every highlighted passage is then
+confirmed by `extract_references` (`lr_fedlex.article_references`); a decision
+without a confirmed passage is not shown. The canton codes that are also words
+or syllables (`NE`, `SO`, `FR` for francs, `GE` in `Ge-mäss`) are left to the
+parser: the search engine sees neither case nor punctuation. The shapes are in
+[legal-research.md](legal-research.md#rest-api).
+
+`GET /api/project/statutes/coverage/` gives the coverage page the number of
+acts and articles of the index in use, its build date (the creation date of
+the index the alias points to), its newest version date and the catalogue's
+reference date, cached an hour (`{"statutes": null}` when the index is missing).
 
 ## Limitations
 
