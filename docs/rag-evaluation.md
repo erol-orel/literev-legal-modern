@@ -125,12 +125,19 @@ model: the script runs a stored research's recorded searches again
 planner reply and runs `lr_research.case_law.search_case_law`, against the
 Django adapter on `ES_HOST_URL` (read-only) and, for each of the case's
 `must_cite_decisions`, prints its rank among all decisions, its rank within its
-court level and whether it is in the reading set (an ATF also matches through
-the docket it was published from). Changes to how the searches are built (the
-cap, deduplication, the forum search) only show on a hand-written plan: a stored
-research runs the searches it ran. `MRR` is the mean of 1 / rank within the level, 0 for a gold
-decision not retrieved. A gold decision missing from the indexes cannot be
-found: compare runs on the same indexes.
+court level, its best rank within its level in a single search, whether the
+model choosing the reading set sees it, whether it is in the reading set and
+how many decisions found cite it (an ATF also matches through the docket it was
+published from). Changes to how the searches are built (the budget,
+deduplication, the forum searches) show on a hand-written plan, or on a stored
+research with `--rebuild`, which builds its recorded searches, run and dropped,
+anew; without it a stored research runs the searches it ran. `MRR` is the mean
+of 1 / rank within the level, 0 for a gold decision not retrieved. A gold
+decision missing from the indexes cannot be found: compare runs on the same
+indexes. `scripts/diagnose_gold.py` takes the same plans and says why each gold
+decision is missed or ranked low (not indexed, dropped by the budget, matched
+too low, excluded by the language filter, lacking words of the query;
+[legal-research.md](legal-research.md), "Case-law searches").
 
 ```bash
 # A hand-written plan (scripts/retrieval_plans/<case id>.json):
@@ -138,6 +145,11 @@ python scripts/replay_retrieval.py scripts/retrieval_plans/G1-crim-detention-com
 
 # The searches a real research ran (its search_trace), scored as G1:
 python scripts/replay_retrieval.py research-42.json --case G1-crim-detention-compensation
+# The same plan, its searches built anew (budget, forum searches):
+python scripts/replay_retrieval.py research-42.json --case G1-crim-detention-compensation --rebuild
+
+# Why each gold decision is missed:
+python scripts/diagnose_gold.py research-42.json --case G1-crim-detention-compensation --rebuild
 
 # What the forum canton's searches bring; the reranker on or off:
 python scripts/replay_retrieval.py plan.json --no-forum
@@ -192,3 +204,54 @@ documents'; as a BM25 query its common words match everywhere, and rank fusion
 gives the first hit of every search full weight. Do not bring it back without
 the dense leg of [hybrid retrieval](hybrid-retrieval.md), and measure it here
 first.
+
+**Recall levers.** Replayed on the server (9 plans, 41 gold decisions, the
+production indexes), gold decisions read by the quotas (the replay runs no
+model: the quota selection, not the model's choice), in the chooser's pool and
+found by some search. Until the third round, runs of the same code differed by
+1 or 2 decisions read; since every sub-search carries a stable `preference`,
+repeated runs give the same decisions.
+
+| Code                                                    | Read | Pool | Found | MRR  | Time  |
+| ------------------------------------------------------- | ---- | ---- | ----- | ---- | ----- |
+| Deployed (first round)                                  | 8    | –    | –     | 0.11 | 230 s |
+| Co-citation, budget by language, two forum searches     | 13   | 21   | 30    | 0.21 | 494 s |
+| The same without co-citation (`AUTHORITY_POOL=0`)       | 6    | 16   | 27    | 0.08 | 488 s |
+| The same with `SEARCH_SIZE` 40                          | 14   | 24   | 33    | 0.22 | 544 s |
+| main (second round)                                     | 8    | –    | –     | 0.11 |       |
+| + `BEST_SHARE`, floors, seats, chooser signals (4d2c1c9) | 16   |      |       | 0.25 |       |
+| + `LONG_QUERY_TERMS` 5, first form                      | 17   | 28   |       |      |       |
+| 4d2c1c9 without co-citation (`AUTHORITY_POOL=0`)        | 7    |      |       |      |       |
+| After review, `MAX_SEARCHES` 60 (third round, ef1a823)  | 11   | 22   | 32    | 0.22 | 313 s |
+| The same without the long-query match                   | 13   | 21   | 32    | 0.23 | 363 s |
+| The same with `MAX_SEARCHES` 96 (kept)                  | 12   | 23   | 35    | 0.24 | 594 s |
+| `MAX_SEARCHES` 96 without the long-query match          | 12   | 23   | 34    | 0.20 | 550 s |
+
+In the second round no lever moved beyond the noise: the first long-query form
+(the article and act required of every decision found, those holding 75 % of
+the words included) read 17 against 16, within the 1 or 2 between runs;
+`BEST_SHARE` (0 or 0.5 against 0.25), `MAX_SEARCHES` 60 and three seats for the
+most cited decisions stayed within it too, and co-citation is still what most
+of the gain rests on. After review the seats were removed (under a tight budget
+they took the places of the forum's and of recent leading decisions),
+`MAX_SEARCHES` went back to 60, and the long-query match became the strict match
+or the looser one with the article and act (their scores summed; a long query
+without an article and act matches as a short one since the second review).
+The third round, repeatable, measured them: with 60 searches the cap left 430
+of the gold set's searches out, three of them ranking a gold decision first to
+eighth, and the gold read fell from 16 to 11; 96 leaves 174 out and finds,
+pools and ranks the most (35 / 23 / 0.24), for about twice the search time, so
+`MAX_SEARCHES` is 96 again. The long-query match pays only with that cap (found
+35 against 34, MRR 0.24 against 0.20; with 60 it read 2 fewer), so it stays on.
+The decisions read differ by one between the variants, which the quotas tip
+either way: found and MRR are the steadier signals, and the model chooses from
+the pool in production. The seats of the most cited decisions stay removed. On the local G1 plan (7 of 11 gold decisions indexed), read /
+pool / MRR: origin 3 / – / 0.17; 4d2c1c9 5 / 6 / 0.21; `BEST_SHARE` 0 (the
+plain mean) 5 / 6 / 0.22, 0.5 4 / 6 / 0.22; `SEARCH_SIZE` 20 4 / 6 / 0.18; no
+seats 4 / 6 / 0.22 (ATF 149 IV 289 read in place of ATF 143 IV 339);
+`LONG_QUERY_TERMS` 5, first form, 3 / 6 / 0.12: one plan decides nothing.
+
+```bash
+python scripts/replay_retrieval.py plans/*.json --set lr_research.case_law:BEST_SHARE=0
+python scripts/replay_retrieval.py plans/*.json --set literev.libs.research.case_law:LONG_QUERY_TERMS=null
+```

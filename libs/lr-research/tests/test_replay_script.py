@@ -28,6 +28,7 @@ from research_fixtures import (
     writing_response,
 )
 
+from lr_contracts.research import CaseLawHit
 from lr_research import ResearchOptions, ResearchPorts, run_research
 from lr_research.case_law import search_record
 
@@ -354,3 +355,121 @@ def test_the_cli_compares_the_dense_leg(
 
     with pytest.raises(SystemExit, match="has no similar"):
         script.main([plan, "--port", "fake_ports:keyword", "--dense"])
+
+
+def _level_hit(record_key: str, level: str, score: float) -> CaseLawHit:
+    return CaseLawHit(
+        source="bundesgericht" if level == "federal" else "vd_tc",
+        record_key=record_key,
+        court="",
+        level=level,  # type: ignore[arg-type]
+        citation=record_key,
+        decision_date=None,
+        language="fr",
+        title="",
+        summary="",
+        url="",
+        score=score,
+    )
+
+
+def test_a_rank_within_one_search_counts_its_level_only(
+    script: ModuleType,
+) -> None:
+    hits = [
+        _level_hit("6B_1/2020", "federal", 1.0),
+        _level_hit("CREP 2020/1", "cantonal", 9.0),
+        _level_hit("6B_2/2020", "federal", 3.0),
+    ]
+    assert script.level_rank_of(hits, "docket:6B:1:2020") == 2
+    assert script.level_rank_of(hits, "docket:6B:2:2020") == 1
+    assert script.level_rank_of(hits, "docket:6B:3:2020") is None
+
+
+def test_the_best_single_search_rank_and_the_pool_are_reported(
+    script: ModuleType, memo: dict[str, Any]
+) -> None:
+    plan, result = _replayed(script, memo)
+    replay = script.score(
+        "G1", "plan.json", plan, result, ["ATF 143 IV 339", "ATF 1 I 1"]
+    )
+    found, missing = replay.gold
+    assert found.search_rank == 1
+    assert found.search["query"] in {s.query for s in result.searches}
+    assert found.pool and found.read
+    assert (missing.search_rank, missing.search, missing.pool) == (
+        None,
+        None,
+        False,
+    )
+    assert replay.gold_pool == 1
+    report = script.format_replay(replay)
+    assert "1-search  pool  read  cited" in report
+    assert "gold read 1/2, in pool 1/2" in report
+    assert "found 1/2" in script.format_total([replay])
+    assert script.replay_record(replay)["gold_pool"] == 1
+
+
+def test_a_stored_research_is_rebuilt_from_its_trace(
+    script: ModuleType,
+    memo: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from lr_research import case_law
+
+    trace = memo["search_trace"]
+    raw = {
+        "language": memo["language"],
+        "search_trace": trace,
+        "issues": memo["issues"],
+    }
+    options = ResearchOptions()
+    plan = script.plan_from_trace(raw, options)
+    assert plan.forum_canton == "GE"
+    assert {issue.id for issue in plan.issues} <= {
+        issue["id"] for issue in memo["issues"]
+    }
+    rebuilt = script.replay(plan, FakeCaseLaw(french_corpus()), options)
+    recorded = {
+        (s["kind"], s["language"], s["query"])
+        for s in trace["queries"] + trace["dropped"]
+    }
+    replayed = {
+        (r["kind"], r["language"], r["query"])
+        for r in map(search_record, rebuilt.searches + rebuilt.dropped)
+    }
+    # The same searches, the forum's rebuilt from the issues' queries.
+    assert replayed == recorded
+    # A smaller cap drops more of them.
+    monkeypatch.setattr(case_law, "MAX_SEARCHES", 3)
+    capped = script.replay(plan, FakeCaseLaw(french_corpus()), options)
+    keyword = [s for s in capped.searches if s.kind == "keyword"]
+    assert len(keyword) == 3 and len(capped.dropped) > len(rebuilt.dropped)
+    assert script.plan_from_trace(raw, options, forum=False).forum_canton == ""
+
+    (tmp_path / "fake_port.py").write_text(
+        "from research_fixtures import FakeCaseLaw, french_corpus\n\n\n"
+        "def build():\n    return FakeCaseLaw(french_corpus())\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "research.json"
+    path.write_text(json.dumps({"id": 7, "result": memo}), encoding="utf-8")
+    assert (
+        script.main(
+            [
+                str(path),
+                "--port",
+                "fake_port:build",
+                "--rebuild",
+                "--case",
+                "G1",
+            ]
+        )
+        == 0
+    )
+    printed = capsys.readouterr().out
+    assert printed.startswith("G1 (research.json): ")
+    assert " dropped, forum GE, " in printed

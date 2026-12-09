@@ -86,7 +86,14 @@ fixed before integration:
   server.
 - `scripts/replay_retrieval.py`: replays the case-law stage alone (no LLM) from
   a stored research's plan or a hand-written one and scores the gold set's
-  decisions (rank per court level, read or not), to measure retrieval changes.
+  decisions (rank per court level, best rank in a single search, in the
+  chooser's pool, read or not, cited by how many), to measure retrieval changes;
+  `--rebuild` builds a stored research's searches anew.
+- `scripts/diagnose_gold.py`: for each gold decision, whether it is indexed and
+  why the searches miss it or rank it low (dropped by the budget, matched below
+  the hits a search keeps, language filter, missing words), from the exact
+  Elasticsearch sub-searches restricted to it (`libs/research/gold_probe.py`).
+  Read-only, no LLM.
 
 ### Taken from the old app (December 2026 audit)
 
@@ -1093,6 +1100,32 @@ those migrated from Chroma wherever the two cuttings differ.
     browser until then. Item 20 (French RAG Word export headings and Fedlex
     links) belongs with that work. The German and Italian wording of the
     catalogs needs a native reader's pass.
+
+56. **Recall levers: what the model's choice reads is not measured.** Replayed
+    on the server (9 plans, 41 gold decisions, the quota selection: the replay
+    runs no model), main read 8 gold decisions (MRR 0.11) and this branch at
+    4d2c1c9 16 (MRR 0.25): co-citation authority, the search budget by language,
+    two forum searches per issue, `SEARCH_SIZE` 40, fusion on a quarter of the
+    best contribution (`BEST_SHARE`), the quotas' floors without the co-citation
+    bonus, and the chooser shown each decision's best rank in a search, the
+    forum and the issues; without co-citation it read 7. After two reviews: the
+    seats of the 3 most cited decisions are gone (under a tight budget they took
+    the places of the forum's and of recent leading decisions), an authority
+    added by a lookup takes only the issues its citers rank high for, the
+    co-citation bonus takes the language, practice and former-law factors,
+    lookups of an ATF or a federal docket search the federal courts only and are
+    never reranked, practice sub-searches ask for the quarter kept, every
+    sub-search of a query has a stable `preference` (repeated replays now give
+    the same decisions), and a long query (`LONG_QUERY_TERMS` 5) matches 75 % of
+    its words, or 60 % with its article and act, the two scores summed. The
+    third round (`docs/rag-evaluation.md`) showed that `MAX_SEARCHES` 60 dropped
+    430 searches and read 11: at 96 the branch finds 35 gold decisions, pools 23
+    (MRR 0.24) and reads 12, for about a minute of searches per question against
+    35 s; the long-query match pays only with 96 and stays on. To do: what the
+    model's choice reads from the pool (`scripts/eval_research.py` on the gold
+    set), and the 6 gold decisions no search finds (the diagnosis lists them as
+    `depth` and `terms`). An ATF and its docket are still counted as two
+    citations when neither is found and the ATF's index entry has no `aliases`.
 
 ## Frontend contract (still applies)
 

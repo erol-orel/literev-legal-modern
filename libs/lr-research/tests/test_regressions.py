@@ -56,6 +56,7 @@ from lr_research.model import (
 from lr_research.planning import PLANNING_MAX_TOKENS, validate_plan
 from lr_research.prompts import fit_writing_messages
 from lr_research.quantum import build_comparables
+from lr_research.search_budget import MAX_ECHR_SEARCHES
 from lr_research.text import (
     _normalized_source,
     day_values,
@@ -727,6 +728,14 @@ def test_queries_are_deduplicated_and_capped() -> None:
     assert len(searches) == MAX_SEARCHES
     first_round = searches[: 8 * 4]
     assert {s.issues[0] for s in first_round} == {f"I{n}" for n in range(1, 9)}
+    # Every query language keeps the same share; the ECHR its own cap.
+    shares = {
+        lang: sum(1 for s in searches if s.language == lang and not s.sources)
+        for lang in ("fr", "de", "it")
+    }
+    echr = sum(1 for s in searches if s.sources)
+    assert echr == MAX_ECHR_SEARCHES
+    assert set(shares.values()) == {(MAX_SEARCHES - echr) // 3}
 
 
 def test_statute_lookups_do_not_loop_over_languages() -> None:

@@ -106,8 +106,9 @@ are practice, not case law, and every piece treats them so:
 
 - **Search.** `CaseLawSearchPort.search` returns up to `size` court decisions
   (`COURT_LEVELS`), then at most `PRACTICE_SHARE` (a quarter) of `size` more
-  (rounded up) from the practice levels, each level in its own sub-search:
-  practice never takes the place of a court decision.
+  (rounded up) from the practice levels, each level in its own sub-search,
+  which asks for no more than that: practice never takes the place of a court
+  decision.
 - **Ranking and selection.** A practice decision keeps `PRACTICE_FACTOR`
   (0.7) of its fused score; at most `practice_cap(max_decisions)` (a quarter
   of the reading set, at least 1) are read; the practice levels have no
@@ -210,7 +211,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28, the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
-| `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; the model chooses the decisions to read among the best 60 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts); practice at most a quarter of them. |
+| `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
@@ -234,24 +235,78 @@ act and backs neither the federal LPers nor a citation of it.
 
 The case-law stage builds its searches in this order:
 
-1. per issue, its first keyword query in a language of the forum's courts,
-   restricted to the forum canton's cantonal courts
-   (`CaseLawSearchPort.search(..., cantons=["GE"])`);
+1. per issue, its first `FORUM_QUERIES` (2) keyword queries in a language of
+   the forum's courts, restricted to the forum canton's cantonal courts
+   (`CaseLawSearchPort.search(..., cantons=["GE"])`): the second one is often
+   the fact-specific angle (« montant journalier », « domicile à
+   l'étranger ») on which the forum's practice is found;
 2. the keyword queries: each issue's first query in every language before any
    second query, rule queries before adverse ones, then the ECHR queries.
 
-The forum searches (at most one per issue) are never cut. Keyword searches stop
-at `MAX_SEARCHES` (60); the ones left out are counted in the log and in
-`verification.warnings` and listed in `search_trace.dropped`. Neither the log
-nor the warnings ever carry a query: the queries restate the client's facts, so
-they appear only in `search_trace`; a failed search is reported as a count too.
+The forum searches are never cut. The keyword searches go through a budget
+(`lr_research.search_budget.budget_searches`):
+
+- **near duplicates are merged**: two searches of the same kind, language and
+  scope whose significant words (numbers, and words longer than two letters,
+  folded, a final « s » and then the final « e »s dropped from the longer
+  ones) overlap by `NEAR_DUPLICATE` (80 %) or more (Jaccard) find nearly the
+  same decisions, so the later one is left out and its issues join the
+  earlier one's. No other stemming: « Untersuchungshaft » and
+  « Untersuchungsrichter » stay apart;
+- **each language keeps its share** of `MAX_SEARCHES` (96): the Swiss searches
+  of each query language form one queue and the ECHR searches another; the
+  queues give one search each in turn (the question's language first, the
+  ECHR last, at most `MAX_ECHR_SEARCHES`, 12), so a French question keeps its
+  German and Italian searches, which alone find the federal decisions written
+  in those languages (a search only finds decisions in its own language or
+  untagged). A language with fewer searches leaves its share to the others.
+  Within a queue the order above holds, so the searches left out are each
+  language's last (third and fourth queries, second adverse ones).
+
+A cap of 60 as a single queue left 12 to 89 of a plan's searches out, the
+fact-specific angles and the other languages first. Shared by language, 60
+still left 430 of the gold set's searches out, among them the searches ranking
+three gold decisions first to eighth; 96 leaves 174 out, finds 35 gold
+decisions against 32 and puts 23 in the chooser's pool against 22, for about
+twice the search time (about a minute per question). The searches left out are counted in the log
+and in `verification.warnings` and listed in `search_trace.dropped` (the merged
+near duplicates are in neither). Neither the log nor the warnings ever carry a
+query: the queries restate the client's facts, so they appear only in
+`search_trace`; a failed search is reported as a count too.
 The cross-encoder (`RERANK_ENABLED`) scores each search's hits against its
 keyword query. The Swiss keyword searches (rule, adverse and forum) ask for
 decisions containing most of their terms
 (`CaseLawSearchPort.search(..., require_most_terms=True)`; the Elasticsearch
 adapter sets `minimum_should_match` 75 %), which read more relevant decisions
 on every plan measured (`docs/rag-evaluation.md`); the ECHR queries, not
-measured, match on any term.
+measured, match on any term. A query of more than `LONG_QUERY_TERMS` (5) words
+that opens with an article and an act (« 429 CPP », `query_anchor`: an act
+abbreviation with two capitals at least) also lets in decisions holding
+`LONG_QUERY_MINIMUM_SHOULD_MATCH` (60 %) of its words and both the article and
+the act; those holding 75 % are found without them, as for a shorter query.
+The two matches are summed: the 75 % match weighs `STRICT_BOOST` (2) times its
+score S and the 60 % match S, so a decision holding 75 % of the words scores 3S
+with the article and act and 2S without them (about 1.5 times more), and one
+holding 60 % with them S. This is a weighting, not an order: a short decision
+holding 60 % can outscore a long one holding 75 %. A long query that does not
+open with an article and act is matched as a shorter one (75 %): the article is
+what keeps 60 % precise, and stop words count among the words (60 % of six
+words is three, which « de », « la » and one term would reach). `None` turns
+the looser match off. On the server 4 of 41 gold decisions held only 4 of 7 or
+5 of 8 words of every query meant for them. A first form, which required the
+article and act of every decision found, those holding 75 % included, read 17
+of 41 there against 16 without it, within the 1 or 2 decisions of noise
+between runs, and lowered the MRR of the local G1 plan (0.21 to 0.12): the
+present form is to be measured again, over repeated runs, before it is kept.
+
+Each search asks for `SEARCH_SIZE` (40) hits, shared round-robin by court
+level (about 13 per level; a forum search, cantonal only, keeps 40). On the
+server's nine plans, 40 against 20 read one more gold decision, put three more
+in the chooser's pool and found three more, for about 10 % more time. Every
+sub-search of a query carries the same `preference` (a hash of the query), so it
+is served by the same shard copies on every run: copies of a shard can score a
+decision slightly differently, and two runs of one plan would otherwise rank
+close decisions differently.
 
 The international sub-search ranks by authority as well as by text: the
 Elasticsearch adapter wraps its query in a `function_score` that multiplies the
@@ -267,8 +322,14 @@ signal, not a filter. Reranked scores (`RERANK_ENABLED`) are multiplied by the
 same factors. The federal and cantonal sub-searches, the forum searches (which
 only touch cantonal courts) and the per-level interleaving are unchanged.
 
-Results are fused by rank within each court level. An ATF and the decision it
-was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The
+Results are fused by rank within each court level: a search contributes
+`(RANK_K + 1) / (RANK_K + 1 + rank)` (`RANK_K` 5) to each decision it returns,
+and a decision's score is `BEST_SHARE` (0.25) of its best contribution plus the
+rest of the mean of its `FUSION_DEPTH` (3) best. Being returned by many searches
+cannot outweigh ranking high in a few, and a decision one precise search puts
+first is not drowned by those many searches put mid-list (on the server, 9 of
+41 gold decisions were ranked high by one search and fused low). An ATF and the
+decision it was published from (`CaseLawHit.aliases`) are one candidate under the ATF. The
 ATF is only the published extract: the full judgment also holds the facts, the
 considérants not published and the operative part, with amounts the extract
 leaves out. When a search returned the judgment too (`Candidate.twin`), the
@@ -349,8 +410,8 @@ ECHR. The cap `MAX_SEARCHES` does not apply to them. The Django adapter
 Elasticsearch's basic licence has no `rrf` retriever, so the engine fuses the
 hits itself, as it fuses a keyword search's: a hit contributes
 `(RANK_K + 1) / (RANK_K + 1 + rank)` within its court level, times
-`SIMILAR_WEIGHT` (1.0, to tune with the replay), to the decision's score (the
-mean of its `FUSION_DEPTH` best contributions) and to its issue. A decision
+`SIMILAR_WEIGHT` (1.0, to tune with the replay), to the decision's score (see
+the fusion above) and to its issue. A decision
 found only by meaning ranks like a keyword search's hit at the same rank; one
 found both ways has one more contribution. The similar text adds no term to
 `Candidate.queries`, so the reader's excerpts still centre on the keyword
@@ -370,18 +431,86 @@ Each research then costs one embedding request and three more Elasticsearch
 requests (`count`, `msearch`, `mget`), run in parallel with the keyword
 searches.
 
+#### Co-citation authority
+
+A lawyer recognises the leading decision on a point because every judgment on
+that point cites it. A keyword search does not: the leading decision is short,
+often in another language than the question, and ranks below the many
+judgments applying it, when its words match at all. Citation chaining finds
+such decisions only after the reading, among the few the reader lists. After
+the fusion, `lr_research.authority.add_authorities` reads the decisions cited
+(`lr_research.citations`) in the matched passages of the best `AUTHORITY_POOL`
+(100) candidates and of the forum's best `FORUM_CITING` (10, by
+`forum_score`): passages are where a search's terms are, so a decision cited
+there is cited for the point searched, not for the admissibility of an appeal. A decision's `Candidate.cited_by` is the number of
+those candidates citing it, under any of its citations (an ATF and its docket
+are one decision); a candidate never counts for itself. A decision cited by at
+least `COCITED_MIN` (3) of them is an authority:
+
+- its `Candidate.authority` is `AUTHORITY_BONUS` (0.75) ×
+  `(RANK_K + 1) / (RANK_K + 1 + r)`, `r` being the number of authorities cited
+  more often, added to its fused score before the language and practice factors
+  apply (`case_law.final_score`); the regime changes, applied after this step,
+  keep `FORMER_LAW_FACTOR` of it for a decision under the former law, as of its
+  score. So an authority found low by the searches enters the chooser's pool
+  and the quota selection. The quotas' floors are measured on the best score
+  without the co-citation bonus, which would otherwise raise them above the
+  decisions the searches rank first (three gold decisions read before were
+  lost so on the server);
+- the `AUTHORITY_LOOKUPS` (10) most cited authorities no search found are
+  looked up by their citation (one search each, `LOOKUP_SIZE` hits, in
+  parallel; a hit is accepted only when it is that decision, as in citation
+  chaining) and join the candidates without passages (a lookup's highlights
+  only repeat the citation), with the issues the candidates citing them rank
+  high for (their `strong_issues`: none when no citing candidate ranks high for
+  one, and the reader then reads it against every issue) and up to
+  `AUTHORITY_QUERIES` (6) of their queries for the reader's excerpts. A failed
+  lookup is skipped. The Elasticsearch adapter looks an ATF or a federal docket
+  number up in the federal courts only, and never reranks a lookup
+  (`reference_key`): the cross-encoder reads a citation as text. A decision
+  found under another of its citations (the judgment an ATF was published
+  from) takes the citations and is not added twice;
+- an authority added by a lookup answers no issue in the quota selection (it
+  has no `strong_issues`): cited for every issue whose searches found a
+  decision citing it, it would otherwise stand in for all of them in a single
+  place. Nor does it answer one through the selection's fallback (an issue no
+  decision ranks high for, such as one found by the forum's searches alone,
+  takes the best decision found for it): its issues are only those its citing
+  candidates rank high for, which such an issue is not.
+
+The step reads no text and costs at most ten searches; it is model-free, so
+`scripts/replay_retrieval.py` measures it. Setting `AUTHORITY_POOL` to 0 turns
+it off. The bonus scale and the thresholds are first guesses, to tune with the
+replay (`--set lr_research.authority:AUTHORITY_BONUS=…`).
+
+#### Choosing the reading set
+
 The fused ranking orders decisions by their keyword scores, which cannot tell
 a decision on the same legal issue from one that only shares its words. So
 the model then chooses the reading set (`lr_research.choosing`): it is shown
-the best `CHOOSING_POOL` (60) candidates — citation, court level, date, title
-and two matched passages each — with the question, the issues and the forum
-canton, and returns the ids of the `max_decisions` worth reading, best first
-(`{"pick": ["c3", "c0", …]}`), favouring decisions on the same issue, the
-leading decisions on it, at least one per issue, the adverse ones and the
-forum's. A short pick is completed from the quota selection above. An
-unusable reply is retried once; if the model still fails, or there are no
-more candidates than slots, the quota selection is kept unchanged. Setting
-`CHOOSING_POOL` to 0 turns the step off.
+the best `CHOOSING_POOL` (60) candidates — citation, court level (with the
+canton of a cantonal court), date, what the searches say of it (« leading »,
+« cited by N » for an authority, « #N in a search » for its best rank in its
+level in any search, « forum court », the issues it ranks high for), title and
+two matched passages each — then up to `CHOOSING_FORUM` (6) decisions of the
+forum's courts not among them, best `forum_score` first (found by the forum's
+searches alone, they have no keyword score and would rank last), with the
+question, the issues and the forum canton, and returns the ids of the
+`max_decisions` worth reading, best first (`{"pick": ["c3", "c0", …]}`),
+favouring decisions on the same issue, the leading and most cited decisions
+on it, at least one per issue, the adverse ones and the forum's. A short pick
+is completed from the quota selection above. When the model picks fewer of the
+forum's decisions than the quota selection reserved (up to `FORUM_MIN`, 2),
+the reserved ones replace its last picks from other courts
+(`choosing.keep_forum`): the forum's practice (the daily rate a chamber
+grants, its interest rules) is what the lawyer pleads before it; no more than
+`FORUM_MIN` of the model's picks are replaced. The pick replaced is the last
+one whose issues (those the model is shown for it) the other decisions read
+still cover, the forum's included, so the model's only pick for an issue
+stays; when every pick is the only one for one of its issues, the last pick
+goes. An unusable reply is retried once; if the model still fails, or there
+are no more candidates than slots, the quota selection is kept unchanged.
+Setting `CHOOSING_POOL` to 0 turns the step off.
 
 Replayed on the eight gold questions (their recorded searches, 12 slots), the
 quota selection read 6 of the 30 gold decisions; the model's choice read 13
@@ -394,26 +523,53 @@ found by no search at all, although all but one are indexed: the planner's
 queries are the next lever.
 
 `scripts/replay_retrieval.py` replays this stage without the model and scores
-the gold set's expected decisions: rank per level and whether each is read. A
-stored research runs again the searches its `search_trace` records, exactly as
-they ran (`lr_research.case_law.run_searches`); a hand-written plan
-(`scripts/retrieval_plans/`) is searched as a planner's would be, so changes to
-how the searches are built are measured on such plans. Measure retrieval
-changes with it. Being model-free, it scores the quota selection, not the
-model's choice. `--dense` adds the dense leg (a stored research's recorded
+the gold set's expected decisions: per decision its fused rank and rank per
+level, its best rank in its level in any single search (`1-search`), whether
+the chooser sees it (`pool`), whether the quotas read it (`read`) and how many
+decisions found cite it (`cited`). A stored research runs again the searches
+its `search_trace` records, exactly as they ran
+(`lr_research.case_law.run_searches`); with `--rebuild` its recorded searches,
+run and dropped, become a plan again and are built anew (budget and forum
+searches included), so a change to how the searches are built is measured on
+it; a hand-written plan (`scripts/retrieval_plans/`) is always searched as a
+planner's would be. Measure retrieval changes with it. Being model-free, it
+scores the quota selection, not the model's choice; `pool` says what the model
+could choose. `--dense` adds the dense leg (a stored research's recorded
 `similar` searches, else, for one run without it, searches built from its
 memo's issues and facts and its detail's `question`; a hand-written plan's
 from its `question`, `facts` and issues) and `--no-dense` leaves it out; with
-several plans a last line totals the gold decisions read and the MRR, so the
-two runs compare directly:
+several plans a last line totals the gold decisions read, in the pool and
+found, the MRR and the seconds, so two runs compare directly:
 
 ```bash
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json research-*.json --no-dense --json keyword.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json research-*.json --dense --json dense.json
+python scripts/replay_retrieval.py research-*.json --rebuild --set lr_research.authority:AUTHORITY_POOL=0
 ```
 
 `--dense` embeds the plans' texts with `HYBRID_EMBED_ENGINE`, the only model
 call the replay makes.
+
+`scripts/diagnose_gold.py` says why each gold decision is missed or ranked
+low. It replays the plans the same way (keyword searches only), looks each
+gold decision up in every case-law index by citation, docket or record key
+(source, level, language, date) and probes every search the plan ran or the
+cap dropped with the exact Elasticsearch sub-search the adapter sends for the
+decision's court level (`ElasticsearchCaseLawSearch.level_searches`),
+restricted to the decision by an `ids` filter: whether it matches, its rank
+among the level's hits (BM25, before any reranking), and when it does not
+match, whether it would without the language filter, without requiring most
+terms, or without both, and which of the query's words it lacks
+(`literev/libs/research/gold_probe.py`). It prints one line per decision with
+the first cause that applies — `missing` (in no index), `read`, `pool`,
+`fused-low` (found, out of the pool), `dropped` (a dropped search would have
+returned it), `depth` (matched below the hits a search keeps per level),
+`language`, `terms`, `language+terms`, `no-match`, `scope` — and the causes
+counted over every decision. It only reads.
+
+```bash
+python scripts/diagnose_gold.py scripts/retrieval_plans/*.json research-*.json --rebuild --json diagnosis.json
+```
 
 The engine must never invent a source: anything the LLM cites that was not
 retrieved is dropped and reported in `verification.warnings`. When the corpus

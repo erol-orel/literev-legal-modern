@@ -119,15 +119,19 @@ def test_forum_searches_come_first_and_escape_the_cap(
     assert [search_kind(s) for s in searches] == [
         "forum",
         "forum",
+        "forum",
         "rule",
         "rule",
     ]
-    forum = searches[0]
-    assert (forum.language, forum.query, forum.cantons) == (
-        "fr",
-        "429 CPP tort moral",
-        ("GE",),
-    )
+    # Each issue's first two queries also run on the forum's courts.
+    forum = [(s.language, s.query, s.issues, s.cantons) for s in searches]
+    assert forum[:3] == [
+        ("fr", "429 CPP tort moral", ("I1",), ("GE",)),
+        ("fr", "429 CPP montant journalier", ("I1",), ("GE",)),
+        ("fr", "429 CPP perte de gain", ("I2",), ("GE",)),
+    ]
+    # Then each language in turn, the question's first.
+    assert [s.language for s in searches[3:]] == ["fr", "de"]
     # The cap only trims keyword searches, and says which.
     assert [s.query for s in dropped] == [
         "429 CPP perte de gain",

@@ -161,6 +161,9 @@ class Candidate:
     with its own search passages in ``twin_passages``: the ATF is ranked and
     cited, and the reader also reads the judgment, which holds the facts,
     the considérants not published and the operative part.
+    ``cited_by`` counts the other decisions found whose matched passages
+    cite it, and ``authority`` is the ranking bonus that earns it
+    (``lr_research.authority``).
     """
 
     hit: CaseLawHit
@@ -180,6 +183,8 @@ class Candidate:
     forum_score: float = 0.0
     twin: CaseLawHit | None = None
     twin_passages: list[str] = field(default_factory=list)
+    cited_by: int = 0
+    authority: float = 0.0
 
     @property
     def key(self) -> tuple[str, str]:
