@@ -40,6 +40,7 @@ from lr_contracts.research import (
 )
 from lr_legal.structure import DecisionParts, split_decision
 
+from .case_law import canton_of
 from .citations import find_decision_citations
 from .i18n import t
 from .llm import SchemaError, as_text, call_json
@@ -60,6 +61,7 @@ from .references import (
     parse_reference,
     same_act,
     same_article,
+    same_reference_act,
 )
 from .text import (
     QUOTE_MIN_SCORE,
@@ -862,14 +864,20 @@ class _Evidence:
         return match.text, pinpoint
 
     def basis(self, basis: str) -> str:
-        """``basis`` when it names an article the decision itself cites."""
+        """``basis`` when it names an article the decision itself cites.
+
+        The decision's text is read as federal only when its court is
+        federal: in a cantonal decision, ``art. 12 LPers`` is the canton's
+        act and does not back the federal one the planner named.
+        """
         reference = parse_reference(basis)
         if reference is None:
             return ""
-        for found in find_references(self.text):
+        federal = canton_of(self.candidate.hit) == "CH"
+        for found in find_references(self.text, federal=federal):
             for cited in found.references:
                 if same_article(cited.article, reference.article) and (
-                    same_act(cited.act, reference.act)
+                    same_reference_act(cited, reference)
                 ):
                     return basis
         return ""
