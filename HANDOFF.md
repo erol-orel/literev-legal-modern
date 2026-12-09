@@ -891,7 +891,11 @@ those migrated from Chroma wherever the two cuttings differ.
     (about 1 s locally) until Elasticsearch caches the `intervals` terms. Canton
     codes that are also words (`NE`, `SO`, `FR`, `GE` …) are left to the parser,
     which drops such a hit from the page but not from `total`; if lawyers see
-    totals well above the listed decisions, sample them.
+    totals well above the listed decisions, sample them. Like « Cited by », the
+    list does not merge a decision two sources hold (`ge_cj_014` and `ge_cj_015`
+    duplicate `chambre_administrative` until October 2025): it can show it
+    twice, and `total` counts both; research and projects merge them, these
+    lists do not.
 49. **Outcome badge coverage**: the operative-part rules were tuned on Geneva,
     federal, Vaud and Ticino texts; check a sample of other cantons (Zurich,
     Bern, Basel German operative parts) on the server and widen the rules only
