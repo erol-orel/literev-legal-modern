@@ -58,7 +58,12 @@ from .legal_refs import (
     resolve_norm_token,
     rsge_url,
 )
-from .section_chunks import DEFAULT_CHUNK_CHARS, section_chunks
+from .section_chunks import (
+    DEFAULT_CHUNK_CHARS,
+    SECTIONS,
+    question_section_chunks,
+    section_chunks,
+)
 from .structure import DecisionParts, split_decision
 
 __all__ = [
@@ -68,6 +73,7 @@ __all__ = [
     "DEFAULT_CHUNK_CHARS",
     "FEDLEX_CODES",
     "RSGE_CODES",
+    "SECTIONS",
     "AppealOutcome",
     "AppealRuling",
     "Citation",
@@ -102,6 +108,7 @@ __all__ = [
     "number_variants",
     "openai_llm_call",
     "pack_chunks",
+    "question_section_chunks",
     "resolve",
     "resolve_citation",
     "resolve_norm_token",

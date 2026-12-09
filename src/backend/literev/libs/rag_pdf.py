@@ -34,6 +34,7 @@ from rago.extensions.cache import CacheFile
 from rago.retrieval import StringRet
 
 from literev.libs.chroma_utils import (
+    N_TOP_CHUNKS,
     chroma_client,
     embed_query,
     get_best_section_chunks,
@@ -66,6 +67,7 @@ from lr_legal import (
     materialize_classification,
     normalize_text,
     pack_chunks,
+    question_section_chunks,
     split_sentences_fr_legal,
 )
 from lr_rag import (
@@ -1593,9 +1595,30 @@ class RAGClassificationBuilder:
         return self.classify_document_minor_major(document, engine=engine)
 
 
+def has_section_context(blocks: dict[str, list[str]]) -> bool:
+    """Whether ``blocks`` hold a chunk the section answer reads.
+
+    :func:`~literev.libs.chroma_utils.llm_answer` leaves the ``Majeure``
+    out, so chunks of that section alone give no answer.
+    """
+    return any(
+        chunks for section, chunks in blocks.items() if section != "Majeure"
+    )
+
+
 def get_answer_document_worker(
     payload, question, embedded_question, collection, source=None
 ):
+    """Answer ``question`` from one decision's section chunks.
+
+    The chunks come from the source's section index: Chroma, or
+    ``<source>_sections`` with ``HYBRID_RETRIEVAL_ENABLED``. A decision the
+    index lacks, such as one a Geneva chamber received from entscheidsuche
+    after its index was built (``update_geneva_chambers``), is cut into
+    sections from its own text (``payload["text"]``), keeping per section
+    the chunks that share the most words with the question
+    (:func:`lr_legal.question_section_chunks`).
+    """
     record_key = payload["record_key"]
     block_section: dict[str, Any] = {}
     answer = ""
@@ -1619,6 +1642,15 @@ def get_answer_document_worker(
             )
             block_section = get_best_section_chunks(
                 record_key, embedded_question, collection
+            )
+        if not has_section_context(block_section) and payload.get("text"):
+            logging.info(
+                "No section chunks indexed for record key %s: cutting its "
+                "own text.",
+                record_key,
+            )
+            block_section = question_section_chunks(
+                str(payload["text"]), question, top_k=N_TOP_CHUNKS
             )
         logging.info(f"DONE Getting best chunks, record key:{record_key}")
         logging.info(f"Getting answers from document record key:{record_key}")
@@ -1921,7 +1953,12 @@ class CustomRagAnswersGenerator:
         self.project_rag.save(force_update=True)
 
         payloads = [
-            {"id": d.id, "record_key": d.record_key} for d in documents
+            {
+                "id": d.id,
+                "record_key": d.record_key,
+                "text": d.raw_document_text or "",
+            }
+            for d in documents
         ]
 
         # Embed the shared question once. On the hybrid path that is a Hactar
