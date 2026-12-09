@@ -111,6 +111,7 @@ describe("CommandPalette", () => {
       expect.stringContaining("New project"),
       expect.stringContaining("Running"),
       expect.stringContaining("Projects"),
+      expect.stringContaining("Source coverage"),
       expect.stringContaining("Account"),
     ]);
     const recent = await within(listbox).findByRole("group", {

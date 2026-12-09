@@ -12,6 +12,7 @@ from lr_fedlex import (
     CATALOGUE,
     IndexedVersion,
     IndexSize,
+    article_count,
     index_size,
     indexed_versions,
     obsolete_srs,
@@ -191,3 +192,17 @@ def test_shrink_refusal() -> None:
     assert shrink_refusal(IndexSize(30, 9000), served, min_share=0) == ""
     # Nothing served yet: nothing to shrink.
     assert shrink_refusal(IndexSize(0, 0), IndexSize(0, 0)) == ""
+
+
+def test_article_count_counts_each_article_once() -> None:
+    versions = [
+        # The CPP in three languages and two versions (one upcoming).
+        _version(lang="fr", articles=460),
+        _version(lang="de", articles=460),
+        _version(lang="it", articles=458),
+        _version(version_date="2027-01-01", articles=461),
+        _version(sr="101", articles=197),
+    ]
+    size = article_count(versions)
+    assert (size.acts, size.articles) == (2, 461 + 197)
+    assert (article_count([]).acts, article_count([]).articles) == (0, 0)

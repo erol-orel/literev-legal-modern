@@ -31,6 +31,7 @@ import {
   todoRows,
   verificationLine,
 } from "@/lib/research-memo";
+import { statuteCitedByFixture } from "@/test/fixtures/decision";
 import { fetchCalls, mockFetch } from "@/test/mock-fetch";
 import {
   FIXTURE_QUESTION,
@@ -698,6 +699,47 @@ describe("Appendix", () => {
     expect(fetchCalls(fetch)).toEqual([
       "GET /api/project/statutes/CPP/431/?lang=fr",
     ]);
+  });
+
+  it("lists the decisions applying a cited article, asked once opened", async () => {
+    const user = userEvent.setup();
+    const base = "/api/project/statutes/CPP/429/";
+    const fetch = mockFetch((url) =>
+      url === `${base}cited-by/?lang=fr&page=1`
+        ? { body: statuteCitedByFixture }
+        : { status: 404, body: {} },
+    );
+    renderMemo(v2Memo());
+    const l1 = document.getElementById("memo-ref-L1") as HTMLElement;
+    const toggle = within(l1).getByRole("button", {
+      name: "Décisions qui appliquent cet article",
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // A memo cites many articles: none is counted before it is opened.
+    expect(fetch).not.toHaveBeenCalled();
+
+    await user.click(toggle);
+    const link = await within(l1).findByRole("link", {
+      name: "CAPE 10 novembre 2026/725",
+    });
+    // Opens the decision at the citation.
+    expect(link).toHaveAttribute(
+      "href",
+      "/decision/vd_tc/VD_TC_FIXTURE_429/?q=art.%20429%20al.%201%20let.%20c%20CPP",
+    );
+    const item = link.closest("li") as HTMLElement;
+    expect(within(item).getByText("Partiellement admis")).toBeInTheDocument();
+    expect(within(item).getByText("art. 429 al. 1 let. c CPP").tagName).toBe(
+      "MARK",
+    );
+    // The first page gives the count: one request.
+    expect(toggle).toHaveAccessibleName(
+      "Décisions qui appliquent cet article (≤ 12,878)",
+    );
+    expect(
+      within(l1).getByText(/Up to 12,878 decisions cite art\. 429 CPP/),
+    ).toBeInTheDocument();
+    expect(fetchCalls(fetch)).toEqual([`GET ${base}cited-by/?lang=fr&page=1`]);
   });
 
   it("keeps the search queries collapsed on screen, printed", async () => {

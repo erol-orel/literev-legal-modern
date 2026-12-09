@@ -33,8 +33,10 @@ class SearchSourcesAPIView(APIView):
     """``GET /api/project/search/sources/``: the sources and their freshness.
 
     The source options of the search page with, per source, ``documents``
-    (number of decisions) and ``latest_decision_date``, both ``None`` when
-    unknown. Cached for an hour; never fails because Elasticsearch is down.
+    (number of decisions), ``earliest_decision_date`` and
+    ``latest_decision_date``, ``None`` when unknown (the search page and the
+    coverage page). Cached for an hour; never fails because Elasticsearch
+    is down.
     """
 
     permission_classes = [IsAuthenticated]

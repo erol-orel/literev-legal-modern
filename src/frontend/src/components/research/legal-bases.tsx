@@ -7,6 +7,7 @@ import {
   type ResearchMemo,
   type StatuteArticle,
 } from "@/api/research";
+import { StatuteCitedBy } from "@/components/decision/statute-cited-by";
 import { Markdown } from "@/components/research/markdown";
 import {
   Disclosure,
@@ -235,6 +236,15 @@ function StatuteCard({
             className="text-sm text-foreground/90"
           />
         </div>
+      )}
+      {basis.act && basis.article && (
+        // « Décisions qui appliquent cet article »: counted once opened.
+        <StatuteCitedBy
+          act={basis.act}
+          article={basis.article}
+          language={language}
+          countOnOpen
+        />
       )}
       {basis.url && (
         <p className="hidden break-all text-xs text-muted-foreground print:block">

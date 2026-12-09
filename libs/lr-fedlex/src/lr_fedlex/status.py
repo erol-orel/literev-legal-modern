@@ -22,6 +22,7 @@ __all__ = [
     "MIN_KEPT",
     "IndexSize",
     "IndexedVersion",
+    "article_count",
     "index_size",
     "indexed_versions",
     "obsolete_srs",
@@ -224,6 +225,19 @@ def index_size(client: Any, index: str) -> IndexSize:
         srs.add(version.sr)
         articles += version.articles
     return IndexSize(acts=len(srs), articles=articles)
+
+
+def article_count(versions: Iterable[IndexedVersion]) -> IndexSize:
+    """Acts and articles of indexed versions, each article counted once.
+
+    :func:`index_size` counts documents, one per language and version; a
+    reader counts articles: those of each act's fullest version and
+    language (the coverage page).
+    """
+    fullest: dict[str, int] = {}
+    for version in versions:
+        fullest[version.sr] = max(fullest.get(version.sr, 0), version.articles)
+    return IndexSize(acts=len(fullest), articles=sum(fullest.values()))
 
 
 def shrink_refusal(

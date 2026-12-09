@@ -1013,11 +1013,13 @@ class TestDocumentLookup:
             "unofficial_translation": False,
             "text": "Full text",
             "sections": None,
+            "outcome": None,
             "links": [],
         }
         assert set(case_law.ATTRIBUTION_FIELDS) <= set(
             client.get.call_args.kwargs["source_includes"]
         )
+        assert "result" in client.get.call_args.kwargs["source_includes"]
 
     def test_fetch_decision_locates_the_parts(self) -> None:
         client = MagicMock()
@@ -1042,6 +1044,65 @@ class TestDocumentLookup:
         assert SECTIONED_TEXT[sections["operative"][1] :].startswith(
             "La Greffière"
         )
+
+    def test_fetch_decision_reads_the_outcome_of_its_operative_part(
+        self,
+    ) -> None:
+        client = MagicMock()
+        client.get.return_value = {
+            "_source": {
+                "record_key": "AARP/1/2021",
+                "document_text": SECTIONED_TEXT,
+                # The operative part comes first: the label is a fallback.
+                "result": "ADMIS",
+            }
+        }
+
+        decision = case_law.fetch_decision(
+            "chambre_penale", "AARP/1/2021", client=client
+        )
+
+        assert decision is not None
+        assert decision["outcome"] == {
+            "value": "dismissed",
+            "basis": "operative",
+            "passage": "Rejette l'appel.",
+        }
+
+    @pytest.mark.parametrize(
+        ("result", "expected"),
+        [
+            ("PARTIELMNT ADMIS", "partly_admitted"),
+            ("  sans objet ", "moot"),
+            ("IRRECEVABLE", "inadmissible"),
+        ],
+    )
+    def test_outcome_falls_back_on_the_court_label(
+        self, result: str, expected: str
+    ) -> None:
+        outcome = case_law.outcome_of(
+            {"document_text": "Le recours est rejeté.", "result": result}
+        )
+        assert outcome == {"value": expected, "basis": "court", "passage": ""}
+
+    def test_the_label_never_overrides_rulings_that_disagree(self) -> None:
+        # Geneva ATA/337/2023: two appeals ruled differently, labelled
+        # « REJETE » after one of them.
+        assert "Rejette l'appel." in SECTIONED_TEXT
+        text = SECTIONED_TEXT.replace(
+            "Rejette l'appel.", "Admet l'appel de A. Rejette l'appel de B."
+        )
+        document = {"document_text": text, "result": "REJETE"}
+
+        assert case_law.outcome_of(document) is None
+
+    @pytest.mark.parametrize("result", ["", "REFUSE", "ACCORDE", None])
+    def test_no_outcome_without_a_ruling_or_a_known_label(
+        self, result: str | None
+    ) -> None:
+        # A refused or granted request is no ruling on an appeal.
+        assert case_law.outcome_of({"result": result}) is None
+        assert case_law.outcome_of({}, "") is None
 
     def test_sections_are_code_point_offsets(self) -> None:
         # An emoji is one code point (two UTF-16 code units in JavaScript).

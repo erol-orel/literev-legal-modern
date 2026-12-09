@@ -20,6 +20,8 @@ the team contract in
 | Import command            | `manage.py import_fedlex` (`makim django.import-fedlex`)                   |
 | Staleness check           | `manage.py fedlex_status` (`makim django.fedlex-status`)                   |
 | API                       | `GET /api/project/statutes/<act>/<article>/?lang=fr`                       |
+| Decisions citing an article | `lr_fedlex.article_citation_forms`, `lr_search.article_citing_query`, `literev/libs/research/statute_cited_by.py` |
+| Coverage                  | `GET /api/project/statutes/coverage/` (`literev/libs/coverage.py`)          |
 | Settings                  | `FEDLEX_INDEX` (alias, default `fedlex_articles`), `FEDLEX_CATALOGUE_PATH` |
 
 ## Catalogue
@@ -806,6 +808,58 @@ and may contain a slash; `lang` defaults to `fr` and must be `fr`, `de` or `it`
 `LPA/GE`, repealed article, act not imported); 503 when the statute index is
 missing or failing. The view uses one cached Elasticsearch client.
 
+`GET /api/project/statutes/<act>/<article>/cited-by/?lang=fr&page=1`
+(authenticated) lists « Décisions qui appliquent cet article »: the case-law
+decisions citing the article, newest first, 20 per page (pages 1–50), each with
+its outcome and the passages citing the article; `count=1` only counts them.
+`lr_fedlex.article_citation_forms` gives the words of those citations from the
+catalogue and the indexed article (its own paragraphs and letters, every
+abbreviation of the act in fr/de/it, withheld ones left out, and the date from
+which the citation means the article, before which decisions are not
+searched: the date the act replaced an earlier one, or the date a revision
+gave the number to this provision, from the `RENUMBERED` table of
+`lr_fedlex.article_citations`);
+`lr_search.article_citing_query` turns them into one `intervals` query of
+phrases with no gap (`art. 42 CPP` never matches art. 429), excluding a form
+followed by a canton (`CANTONAL_SUFFIXES`: `Cst./VD`, `Cst-GE`, `Cst.
+genevoise`; each form of the act is filtered on itself, so a form of several
+words such as `Cst. féd.` does not lift the filter of the others), the ECtHR's
+decisions for an act that is no treaty, and, for a generated act outside the
+federal sources, a decision whose text does not give the act's SR number or
+title. Every highlighted passage is then confirmed by
+`extract_references` (`lr_fedlex.article_references`); a decision without a
+confirmed passage is not shown and counted in `unconfirmed`. The canton codes
+that are common words (`NE`, `SO`, `AI`, `LU`, `FR` for francs, `BE` and `UR`
+in hyphenated words) are left to the parser: the search engine sees neither
+case nor punctuation, so `total` is an upper bound. Counts are cached ten
+minutes; a search stops after 10 seconds, without retries, and one Elasticsearch
+stopped there says so (`timed_out`): it is not cached and the page shows no
+number for it. The shapes are in [legal-research.md](legal-research.md#rest-api).
+
+| Act (SR)                 | Articles       | Meaning from | Before                                                    | Source       |
+| ------------------------ | -------------- | ------------ | --------------------------------------------------------- | ------------ |
+| CP / StGB (311.0)        | 1–110, 333–392 | 2007-01-01   | the general part and third book before their revision     | RO 2006 3459 |
+| CP / StGB (311.0)        | 137–172        | 1995-01-01   | the property offences before their revision               | RO 1994 2290 |
+| CP / StGB (311.0)        | 187–200        | 1992-10-01   | the offences against morals, replaced by sexual integrity | RO 1992 1670 |
+| CC / ZGB (210)           | 111–134        | 2000-01-01   | the celebration and nullity of marriage, now divorce      | RO 1999 1118 |
+| CC / ZGB (210)           | 159–251        | 1988-01-01   | the effects of marriage and matrimonial property of 1907  | RO 1986 122  |
+| CC / ZGB (210)           | 360–456        | 2013-01-01   | guardianship, replaced by adult protection                | RO 2011 725  |
+| CO / OR (220)            | 727–731a       | 2008-01-01   | the audit before its revision                             | RO 2007 4791 |
+| CO / OR (220)            | 772–827        | 2008-01-01   | the limited liability company before its revision         | RO 2007 4791 |
+| CO / OR (220)            | 927–943        | 2021-01-01   | the commercial register before its revision               | RO 2020 957  |
+| CO / OR (220)            | 957–964        | 2013-01-01   | the bookkeeping before the accounting law                 | RO 2012 6679 |
+| CPP, CPC, LTF, Cst., LEI | all            | in force     | the act the abbreviation named before                     | catalogue    |
+
+Each date is the revision's entry into force, read from its RO/AS reference;
+where a part was revised more than once, the date is the revision that gave the
+numbers their present meaning, the later one when in doubt (a decision left out
+is better than one citing another provision).
+
+`GET /api/project/statutes/coverage/` gives the coverage page the number of
+acts and articles of the index in use, its build date (the creation date of
+the index the alias points to), its newest version date and the catalogue's
+reference date, cached an hour (`{"statutes": null}` when the index is missing).
+
 ## Limitations
 
 - One version per act: the version in force at import time. `version_date` and
@@ -829,6 +883,12 @@ missing or failing. The view uses one cached Elasticsearch client.
 - The kind of a generated act is read from its title; titles that start
   otherwise (a federal decree, an agreement, a regulation) are `other`, ranked
   like departmental ordinances.
+- « Décisions qui appliquent cet article » misses an article cited only in a
+  list or a range (« art. 426 et 429 CPP », « art. 429-431 CPP »); `RENUMBERED`
+  lists the revisions that renumbered or rewrote whole parts of the CP, CC and
+  CO, not every article an amendment moved.
+- Curated abbreviations of two capitals (`OR`, `CO`, `CC`, `CP`, `PA`) are read
+  only in capitals: a decision writing « art. 41 co » is missed.
 - Cantonal acts are withheld by name (`WITHHELD_ABBREVIATIONS`) only where the
   corpus showed a collision. Outside federal sources a generated abbreviation
   needs its SR number or title in the same text, but a federal decision (or the

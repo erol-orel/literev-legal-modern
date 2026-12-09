@@ -656,6 +656,8 @@ its creator can read or delete it.
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/` | `?page=1` (1–50)                                                            | cited-by object                          |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`  | —                                                                           | history object                           |
 | GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                         |
+| GET    | `/api/project/statutes/<act>/<article>/cited-by/`    | `?lang=fr&page=1` (1–50), or `?lang=fr&count=1`                             | statute cited-by object                          |
+| GET    | `/api/project/statutes/coverage/`                    | —                                                                           | `{"statutes": statute coverage object \| null}` |
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
@@ -693,8 +695,9 @@ Validation and status codes:
   must be registered source keys; `languages` must be among `fr`, `de`, `it`;
   `parent` must be one of the user's own completed research. For the list,
   `before` and `page_size` must be positive integers (`page_size` at most 100)
-  and `q` must not contain a NUL character. The cited-by `page` must be an
-  integer from 1 to 50.
+  and `q` must not contain a NUL character. The cited-by `page` (of a
+  decision or of an article) must be an integer from 1 to 50, the statute
+  `lang` one of `fr`, `de`, `it`.
 - `400` for invalid feedback: `rating` must be `1`, `-1` or `null`, `comment`
   at most 2,000 characters, `not_relevant` ids of the memo's `case_law`.
 - `404` for another user's research, an unknown source or a missing decision or
@@ -705,7 +708,8 @@ Validation and status codes:
   pending or running, or the app `RESEARCH_MAX_RUNNING_GLOBAL` (also for
   `rerun`).
 - `503` from the decisions, cited-by and history endpoints when
-  Elasticsearch is unreachable.
+  Elasticsearch is unreachable, and from the statute endpoints when the
+  statute index or the case-law search is.
 
 While a research is pending, `stage` is `planning`; `title` is derived from the
 question until the memo provides one.
@@ -807,9 +811,67 @@ Decision object:
       "sr": "312.0",
       "article": "429"
     }
-  ]
+  ],
+  "outcome": {
+    "value": "admitted",
+    "basis": "operative",
+    "passage": "1. Le recours est admis."
+  }
 }
 ```
+
+`outcome` is what the decision did with the appeal or claim before it:
+`admitted`, `partly_admitted`, `dismissed`, `inadmissible` or `moot` (the
+viewer labels them in the decision's language: « admis / partiellement admis /
+rejeté / irrecevable / sans objet », « gutgeheissen / teilweise gutgeheissen /
+abgewiesen / nicht eingetreten / gegenstandslos », « accolto / parzialmente
+accolto / respinto / inammissibile / privo d'oggetto »). It is read at request
+time from the operative part `lr_legal.split_decision` finds
+(`lr_legal.decision_outcome`, `basis` `"operative"`, `passage` the clauses it
+was read from). Only when there is no operative part, or none of its clauses
+rules on an appeal, is the court's own `result` label read, when it publishes
+one (the Geneva chambers: `basis` `"court"`, empty `passage`). It is `null`
+when neither says it, and never guessed: the reader fails closed, no badge
+being better than a wrong one. Published ATF/BGE extracts (no operative part),
+first-instance convictions and acquittals, ECtHR judgments on the merits give
+none; so do operative parts whose rulings give no single outcome, and the
+label is not read then (Geneva ATA/337/2023 is labelled `REJETE` after one of
+its two appeals): several appeals ruled differently (« Le recours de A est
+admis. Le recours de B est rejeté. », « Die Berufung wird abgewiesen. Die
+Anschlussberufung wird gutgeheissen. »), a clause naming the appeal that the
+rules cannot read, « admis » beside a judgment « confirmé pour le surplus »
+(admitted in full or in part is not said), « Annule le chiffre 5 » alone, a
+dismissal beside a judgment amended, and an operative part longer than the
+window read (20,000 characters) whose closing (instructions on appeal,
+communication) is not reached. Accents and mojibake (« rejetÃ© ») are undone
+first. « Admis en la forme », « accolto in ordine », « Auf die Berufung wird
+eingetreten » rule on admissibility only: « 1. Le recours est admis en la
+forme. 2. Au fond, il est rejeté. » is `dismissed`. Once the appeal is named,
+a clause ruling without naming anything else counts (« Il est rejeté pour le
+surplus », « Per il resto è respinto », « rejette celui de B »). The restated
+dispositif of the lower court (« comme suit », « en ce sens que », « wie
+folgt », « come segue », « statuant à nouveau », « Di conseguenza ») is not
+read, except a later « Confirme le jugement pour le surplus » (« Annule le
+chiffre 5 … Confirme le jugement pour le surplus » is `partly_admitted`). Of
+the ordinary appeal and the subsidiary constitutional appeal of the same party,
+one inadmissible, the other decides (of two parties, they are two appeals ruled
+differently). « Rejeté dans la mesure où il est recevable » is `dismissed`;
+admitted and dismissed for the rest, « admis en partie », « zum Teil
+gutgeheissen », « accolto limitatamente » and « admis dans une faible mesure »
+are `partly_admitted`; « in quanto » is partial only before what the ruling
+covers (« in quanto ammissibile »), not as a cause (« irricevibile in quanto
+tardivo »), and an appeal moot « en tant qu'il émane de B » gives none. A
+clause on the claim (« Klage », « petizione ») does not give the outcome of an
+appeal decision (it restates or replaces the first instance's ruling) nor of a
+criminal judgment (the civil claim joined to the case). Past the closing, only a
+second set of rulings opened by a decree (the Zurich « Beschluss » followed by
+its « Urteil »: « mit nachfolgendem Urteil … Es wird erkannt: », « und erkennt
+sodann: ») is read, like the first; a ruling there without one, or a judgment
+announced and not read, gives none, while instructions and notes (deadlines,
+the Federal Court, a dissent) are not rulings. On 188 Geneva decisions labelled
+by the court, the reading agrees with the label 180 times, gives none 7 times
+and differs once (ATA/1133/2022, labelled `REJETE`, whose operative part
+declares the appeal inadmissible).
 
 `credit` is the attribution the viewer must display with the text
 (`© ECHR-CEDH` for ECHR documents, or the translator's credit of an unofficial
@@ -881,7 +943,12 @@ most recent first, 20 per page:
           "treatment": "cited"
         }
       ],
-      "appeal": null
+      "appeal": null,
+      "outcome": {
+        "value": "dismissed",
+        "basis": "operative",
+        "passage": "L'appel est rejeté."
+      }
     }
   ],
   "signals": [],
@@ -922,6 +989,9 @@ most recent first, 20 per page:
 - `appeal` is set when the citing decision rules on an appeal against this
   one: `{"outcome": "set_aside" | "partly_set_aside" | "dismissed",
   "passage": "..."}` (see the history object).
+- `outcome` is the citing decision's own outcome, as in the decision object
+  (read from the text the search already returns, so no extra request), and
+  in `signals` too.
 - `total` counts every citing decision; pages stop after the first 1,000
   (`has_more` is false on page 50). The page, the signals, the appeal rulings
   and the published version come from one `msearch`.
@@ -962,6 +1032,140 @@ viewer (one count and one search, in one `msearch`):
   it. A ruling whose operative part has no recognised formula is left out, not
   guessed. Empty for ECHR judgments and leading decisions (no appeal lies).
 - `cited_by_total` is the cited-by object's `total`, from a count query.
+
+Statute cited-by object (`GET /api/project/statutes/<act>/<article>/cited-by/
+?lang=fr&page=1`), « Décisions qui appliquent cet article »: the decisions
+citing a federal article, the most recent first, 20 per page. `act` and
+`article` are as for the article endpoint (an abbreviation in any language or
+the SR number); `lang` picks the language of `citation`:
+
+```json
+{
+  "sr": "312.0",
+  "act": "CPP",
+  "article": "429",
+  "lang": "fr",
+  "citation": "art. 429 CPP",
+  "phrases": ["art. 429 CPP", "art. 429 StPO"],
+  "since": "2011-01-01",
+  "page": 1,
+  "page_size": 20,
+  "total": 12878,
+  "timed_out": false,
+  "unconfirmed": 0,
+  "has_more": true,
+  "results": [
+    {
+      "source": "vd_tc",
+      "record_key": "...",
+      "court": "...",
+      "level": "cantonal",
+      "canton": "VD",
+      "citation": "CAPE 10 novembre 2026/725",
+      "decision_date": "2026-11-10",
+      "language": "fr",
+      "title": "...",
+      "url": "...",
+      "outcome": {
+        "value": "partly_admitted",
+        "basis": "operative",
+        "passage": "..."
+      },
+      "passages": [
+        {
+          "text": "... l'indemnité selon l'art. 429 al. 1 let. a CPP ...",
+          "highlights": [[18, 43]]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- The forms come from the Fedlex catalogue (`lr_fedlex.article_citation_forms`):
+  « art. / article / Art. / Artikel / articolo » and the number (`bis`, `1er`
+  too), optionally one of the article's own paragraphs (« al. / alinéa /
+  Abs. / cpv. / ch. / Ziff. », « par. / § / n. » for treaties) and letters
+  (« let. / lit. / Bst. / lett. »), or « ss / ff. / segg. », then any
+  abbreviation of the act in fr, de or it (withheld ones left out), whatever
+  the decision's language. They are searched as phrases with no gap in one
+  `intervals` query, so « art. 42 CPP » never matches art. 429. `phrases`
+  gives the simplest form with each abbreviation.
+- A cantonal homonym never counts: a form followed by a canton code that is
+  no common word or a cantonal adjective (« art. 27 Cst./VD », « art. 36
+  Cst-GE », « Cst. genevoise »: `lr_fedlex.CANTONAL_SUFFIXES`) is excluded
+  in the query, each form of the act on itself followed by a canton (one
+  filter over every form excluded nothing once a form had several words,
+  « Cst. féd. »); an act generated from Fedlex (not one of the curated acts)
+  only counts in a decision of a source that is not federal (a cantonal court
+  or authority, a sports tribunal) when its text also gives the act's SR
+  number or title, as for `links`; for an act that is no treaty, the ECtHR's
+  decisions are not searched (« Article 6 or Article 13 » would match « art.
+  6 OR »); and every passage is confirmed by the citation parser
+  (`lr_fedlex.extract_references`, which reads a two-capital abbreviation
+  such as `OR` or `CO` only in capitals) on the highlighted fragment: a
+  decision without a confirmed passage is left out of the page and counted in
+  `unconfirmed` (« art. 9 Cst./NE », where `ne` is a French word the search
+  cannot exclude). `highlights` are the confirmed citations.
+- `since` (when set) is the date from which the citation means this article:
+  the act came into force replacing an earlier one (CPP: 2011-01-01, Cst.:
+  2000-01-01), or a revision gave the number to this provision
+  (`lr_fedlex.article_citations.RENUMBERED`: art. 1–110 and 333–392 CP on
+  2007-01-01, 137–172 CP on 1995-01-01, 187–200 CP on 1992-10-01, art.
+  111–134 CC on 2000-01-01, 159–251 CC on 1988-01-01, 360–456 CC on
+  2013-01-01, art. 727–731a and 772–827 CO on 2008-01-01, 927–943 CO on
+  2021-01-01, 957–964 CO on 2013-01-01). Older decisions cite the old
+  provision and are not searched.
+- `outcome` is each decision's own outcome, as in the decision object.
+- `total` counts every decision the search matched, before the parser's
+  confirmation: an upper bound of the decisions citing the article (the page
+  says « up to », and the link « ≤ N »). A page may list fewer than 20, even
+  none, while later pages still list some: `has_more` follows the search,
+  and `unconfirmed` says how many of the page were left out. Pages stop after
+  the first 1,000. `?count=1` returns the object with `total` only (empty
+  `results`), for a link's count, cached ten minutes. Each request reads the
+  article in the statute index, then runs one search in one `msearch`, which
+  Elasticsearch stops after 10 seconds (`timeout`) and the client does not
+  retry. `404` when the article is not in the statute index.
+- `timed_out` is true when Elasticsearch stopped the search at that limit:
+  `total` then counts only what its shards reached (a bound of nothing) and
+  `results` may miss decisions. Such an answer is still `200`, but it is never
+  cached; the link shows « (—) » instead of a number, and the list says the
+  search stopped early, lists what it reached without « up to » or page
+  numbers, and offers to search again.
+- Not found by the search: an article cited only inside a list or a range of
+  another article (« art. 426 et 429 CPP », « art. 429-431 CPP », « art. 429
+  al. 1 let. a et c CPP »), which an `intervals` phrase cannot match without
+  a wildcard on the numbers; such a decision is listed when it also cites the
+  article on its own, and the parser confirms the list or range then.
+
+Statute coverage object (`GET /api/project/statutes/coverage/`, cached an
+hour; `{"statutes": null}` when the index is missing or unreachable):
+
+```json
+{
+  "statutes": {
+    "acts": 30,
+    "articles": 7053,
+    "built_on": "2026-12-01",
+    "latest_version_date": "2026-11-01",
+    "catalogue_in_force_on": null
+  }
+}
+```
+
+`acts` counts the acts of the index in use (the alias), `articles` each
+article once (the largest count across its languages and versions),
+`built_on` is the creation date of the index the alias points to,
+`latest_version_date` the newest version of a text in it, and
+`catalogue_in_force_on` the reference date of the catalogue file of acts in
+force (`null` with the packaged catalogue of curated acts). The coverage page
+`/coverage/` shows them with `GET /api/project/search/sources/`: per source,
+`documents`, `earliest_decision_date` and `latest_decision_date` (dates from
+1848 to today only). `documents` is `null` when the search cluster did not
+answer in time (the failure is cached a minute): the page then shows « — »,
+never « 0 », totals only the known counts (« ≥ N ») and says which are
+missing, with a retry.
 
 ## Memo (`result`)
 
@@ -1910,7 +2114,8 @@ included (read-only, each opening logged); keep that group small.
     whole holding with the facts under it, and the assessment, i.e. the stance
     and the former-law note), B statutory texts (the SR number, the cited
     paragraph or letter, the whole article collapsed on screen, printed and
-    exported; then the provisions found and not cited, so an older memo's
+    exported, and on screen « Décisions qui appliquent cet article »; then the
+    provisions found and not cited, so an older memo's
     uncited `legal_bases` are not lost), C all amounts with their kind
     (awarded, claimed, costs, other) and months, D method and verification
     (coverage per level, sources searched and without results, what the checks
@@ -1947,14 +2152,23 @@ included (read-only, each opening logged); keep that group small.
   decision).
 - `/decision/:source/*` — full-text viewer for any case-law index document:
   find in text (`?q=`), cited decisions and federal statute articles clickable
-  (`links`; an article opens its text in a popover), jump links to the facts,
+  (`links`; an article opens its text in a popover, with « Décisions qui
+  appliquent cet article (≤ N) »: N from `?count=1`, an upper bound, « (—) »
+  and a note when the search was cut short, the decisions listed with their
+  outcome badge and citing passage once it is opened, « Page X of Y », and a
+  note when the parser left decisions of the page out), the decision's outcome badge in the header (labelled in its
+  language; the badge takes the focus and is described by the operative words
+  it was read from, or as the court's own classification, also shown in a
+  tooltip; none when `outcome` is `null`), jump links to the facts,
   reasoning and operative part when the decision carries its sections (the
   focus moves to the section), the subsequent history at the top ("Set aside
   on appeal", "Partly set aside on appeal", "Appeal dismissed", with the
   operative words and a link), a « Cited by (N) » tab (`?view=cited-by&page=`;
   N from the history object, the citing decisions fetched only once the tab is
   open) with the citing passages, treatment badges whose explanation is
-  visible text, appeal rulings marked, and the negative signals as things to
+  visible text, each citing decision's outcome badge (an appeal ruling
+  against the decision shows its appeal badge instead), appeal rulings marked,
+  and the negative signals as things to
   check, and "Research from this decision" (the composer prefilled with its
   reference and title). A decision of an administrative authority or an
   arbitral tribunal is badged « not a court » and carries a note to cite it as
@@ -1963,3 +2177,16 @@ included (read-only, each opening logged); keep that group small.
   number of decisions and latest decision date from
   `GET /api/project/search/sources/`, and lists the bodies that are not courts
   apart, after the courts: « Pratique administrative » and « Arbitrage ».
+- The memo's appendix B: each cited article carries « Décisions qui
+  appliquent cet article », the label in the memo's language. A memo cites
+  many articles, so nothing is asked before the reader opens it: its first page
+  then gives the count (« (≤ N) ») and the decisions with their outcome.
+- `/coverage/` — « Couverture des sources », linked from the navigation and
+  the research page's footer: per court or authority, grouped like the source
+  picker (federal, cantonal by canton, international, administrative practice,
+  arbitration), the number of decisions and the dates of the oldest and newest
+  (`search/sources/`), and the statute index's acts, articles and build date
+  (`statutes/coverage/`). Lawyers check there whether a recent decision can
+  be in the results yet. A count the cluster did not give shows « — » and an
+  alert; a failed request shows « — » and an alert with a retry, never « … »
+  once loading has ended.

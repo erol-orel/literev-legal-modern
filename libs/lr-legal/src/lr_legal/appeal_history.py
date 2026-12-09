@@ -134,12 +134,12 @@ _SIGNATURE_RE = re.compile(
 )
 # A clause ends at a semicolon, or at a full stop that is not a day's
 # ("vom 6. Oktober"), a numbering's ("2. Le recours") or an
-# abbreviation's ("200 fr. est allouée", "art. 429"); a year's is
-# ("… 6B_254/2024. 3. La demande").
+# abbreviation's ("200 fr. est allouée", "art. 429", "M. A______"); a
+# year's is ("… 6B_254/2024. 3. La demande").
 _CLAUSE_END_RE = re.compile(r"(?P<word>\w*)(?P<mark>[.;])(?=\s|$)")
 _ABBREVIATIONS = frozenset(
-    "abs al art bzw ch chf cf cons consid cpv e erw ff fr let lett lit n nr "
-    "no p s ss vgl z ziff".split()
+    "abs al art avv bzw ch chf cf cons consid cpv dott dr e erw ff fr let "
+    "lett lic lit m me mm mme n nr no p prof s sig ss vgl z ziff".split()
 )
 # The appeal itself, not "Beschwerdeführer" or "recourant".
 _APPEAL_SUBJECT_RE = re.compile(

@@ -1,4 +1,5 @@
 import {
+  Database,
   FolderOpen,
   Loader,
   Scale,
@@ -60,6 +61,16 @@ export const CORPUS_NAV: NavItem[] = [
 
 export const CORPUS_GROUP_LABEL = "Corpus review";
 
+/** What the search covers: courts, dates, statutes. */
+export const COVERAGE_NAV: NavItem = {
+  to: routes.coverage,
+  label: "Source coverage",
+  description: "Courts, decision dates and statutes indexed",
+  icon: Database,
+  section: ["/coverage/"],
+  keywords: ["coverage", "sources", "courts", "dates", "statutes", "fedlex"],
+};
+
 /** Whether `pathname` is one of the item's pages (trailing slash optional). */
 export function isNavActive(item: NavItem, pathname: string): boolean {
   const path = pathname.endsWith("/") ? pathname : `${pathname}/`;
@@ -74,6 +85,7 @@ export function locationTrail(pathname: string): string[] {
       ? ["Research", "Memo"]
       : ["Research"];
   }
+  if (isNavActive(COVERAGE_NAV, pathname)) return [COVERAGE_NAV.label];
   const corpus = CORPUS_NAV.find((item) => isNavActive(item, pathname));
   if (!corpus) return [];
   if (pathname.startsWith("/document/")) return [CORPUS_GROUP_LABEL, "Document"];
