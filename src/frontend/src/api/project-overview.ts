@@ -49,6 +49,12 @@ export interface ClusterSummaryItem {
   representative_document: RepresentativeDocument | null;
 }
 
+/**
+ * The name the project page stores its unfiltered refinement under; lists
+ * show that refinement as « Tous les documents » in the viewer's language.
+ */
+export const ALL_DOCUMENTS_NAME = "All documents";
+
 export interface RefinementItem {
   id: number;
   name: string;

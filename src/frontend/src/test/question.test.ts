@@ -35,8 +35,8 @@ describe("question normalization (same as the backend)", () => {
   });
 
   it("accepts 10 to 2,000 characters after normalization", () => {
-    expect(validateQuestion("   ")).toMatch(/Type your legal question/);
-    expect(validateQuestion("Bail   ?")).toMatch(/at least 10 characters/);
+    expect(validateQuestion("   ")).toMatch(/Saisissez d’abord votre question juridique\./);
+    expect(validateQuestion("Bail   ?")).toMatch(/au moins 10 caractères/);
     expect(validateQuestion("Bail à loyer")).toBeNull();
     const longest = `${"a".repeat(1000)} ${"b".repeat(
       QUESTION_MAX_LENGTH - 1001,
@@ -46,7 +46,7 @@ describe("question normalization (same as the backend)", () => {
       validateQuestion(`   ${longest.replace(" ", "      ")}   `),
     ).toBeNull();
     expect(validateQuestion(`${longest}x`)).toMatch(
-      /2,000 characters or fewer/,
+      /Limitez la question à 2.000 caractères/,
     );
   });
 });

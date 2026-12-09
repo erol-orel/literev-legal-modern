@@ -21,6 +21,8 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useAppContext } from "@/hooks/use-app-context";
+import { researchMessages } from "@/i18n/messages/research";
+import { useT } from "@/i18n/use-t";
 import { errorMessage } from "@/lib/errors";
 import {
   normalizeQuestion,
@@ -82,6 +84,7 @@ export function QuestionComposer({
   submitting: boolean;
   error: unknown;
 }) {
+  const t = useT(researchMessages);
   const { search } = useAppContext();
   const sources = search.sources;
   // Courts not imported in this deployment are neither offered nor sent.
@@ -108,23 +111,26 @@ export function QuestionComposer({
     offered.length === 0
       ? null
       : allSources
-      ? "All sources"
-      : `${selectedSources.length} of ${offered.length} sources`,
+        ? t("allSources")
+        : t("someSources", {
+            count: selectedSources.length,
+            total: offered.length,
+          }),
     allLanguages
       ? "FR · DE · IT"
       : QUERY_LANGUAGES.filter((l) => selectedLanguages.includes(l))
           .map((l) => l.toUpperCase())
-          .join(" · ") || "No language",
+          .join(" · ") || t("noLanguage"),
   ]
     .filter(Boolean)
     .join(" — ");
 
   const filterProblem = (languages: string[], chosen: string[]) =>
     languages.length === 0
-      ? "Choose at least one search language."
+      ? t("chooseLanguage")
       : offered.length > 0 && chosen.length === 0
-      ? "Choose at least one source."
-      : null;
+        ? t("chooseSource")
+        : null;
 
   const changeQuestion = (value: string) => {
     setQuestion(value);
@@ -204,7 +210,7 @@ export function QuestionComposer({
               htmlFor={`${ids}-question`}
               className="text-sm font-semibold text-foreground"
             >
-              Your legal question
+              {t("yourQuestion")}
             </Label>
             {/* Counted like the server counts (spaces collapsed). */}
             <p
@@ -214,8 +220,7 @@ export function QuestionComposer({
                 tooLong && "font-medium text-destructive-text",
               )}
             >
-              {length.toLocaleString("en-US")} /{" "}
-              {QUESTION_MAX_LENGTH.toLocaleString("en-US")} characters
+              {t("characterCount", { length, max: QUESTION_MAX_LENGTH })}
             </p>
           </div>
           <Textarea
@@ -225,7 +230,7 @@ export function QuestionComposer({
             value={question}
             onChange={(event) => changeQuestion(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Décrivez la situation et la question juridique, p. ex. « Le locataire peut-il obtenir une baisse de loyer pour des travaux dans l'immeuble ? »"
+            placeholder={t("questionPlaceholder")}
             aria-invalid={questionError ? true : undefined}
             aria-describedby={[hintId, counterId, questionError && errorId]
               .filter(Boolean)
@@ -249,7 +254,9 @@ export function QuestionComposer({
                 className="size-4 shrink-0 text-muted-foreground"
                 aria-hidden
               />
-              <span className="font-medium text-foreground">Filters</span>
+              <span className="font-medium text-foreground">
+                {t("filters")}
+              </span>
               <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:inline">
                 {filtersSummary}
               </span>
@@ -265,7 +272,7 @@ export function QuestionComposer({
             <div className="ml-auto flex items-center gap-3">
               <p className="hidden items-center gap-1 text-xs text-muted-foreground md:flex">
                 <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-[0.68rem] font-medium">
-                  Ctrl
+                  {t("ctrlKey")}
                 </kbd>
                 /
                 <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-[0.68rem] font-medium">
@@ -273,7 +280,7 @@ export function QuestionComposer({
                 </kbd>
                 +
                 <kbd className="inline-flex items-center rounded border bg-muted px-1.5 py-0.5 font-sans text-[0.68rem] font-medium">
-                  Enter
+                  {t("enterKey")}
                   <CornerDownLeft className="ml-0.5 size-3" aria-hidden />
                 </kbd>
               </p>
@@ -283,7 +290,7 @@ export function QuestionComposer({
                 ) : (
                   <ArrowUp className="size-4" aria-hidden />
                 )}
-                {submitting ? "Starting…" : "Start research"}
+                {t(submitting ? "starting" : "startResearch")}
               </Button>
             </div>
           </div>
@@ -320,8 +327,7 @@ export function QuestionComposer({
         </div>
 
         <p id={hintId} className="px-1 text-xs text-muted-foreground">
-          French, German, Italian or English. The memo is written in the
-          language of your question.
+          {t("questionLanguages")}
         </p>
         {questionError && (
           <p
@@ -336,14 +342,14 @@ export function QuestionComposer({
 
       {error != null && (
         <Alert variant="destructive">
-          <AlertTitle>The research could not be started</AlertTitle>
+          <AlertTitle>{t("startFailed")}</AlertTitle>
           <AlertDescription>{errorMessage(error)}</AlertDescription>
         </Alert>
       )}
 
       <div className="space-y-2.5">
         <p className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
-          <Lightbulb className="size-3.5" aria-hidden /> Try an example
+          <Lightbulb className="size-3.5" aria-hidden /> {t("tryExample")}
         </p>
         <ul className="grid gap-2 sm:grid-cols-2">
           {EXAMPLES.map((example) => (

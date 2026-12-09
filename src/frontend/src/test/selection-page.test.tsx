@@ -33,7 +33,7 @@ function state(overrides: Partial<TableSelectionState> = {}): TableSelectionStat
           { label: "Topic", value: "2", hint: "bail, congé, loyer" },
           { label: "Decision number", value: "ACJC/12/2024" },
         ],
-        [{ label: "Topic", value: "Unclassified decisions" }],
+        [{ label: "Topic", value: "Unclassified décisions" }],
       ],
       excluded: [{ label: "Decision year", value: "2019" }],
     },
@@ -57,7 +57,7 @@ function state(overrides: Partial<TableSelectionState> = {}): TableSelectionStat
         },
       ],
       sort_by: "-decision_date",
-      sort_options: [{ value: "-decision_date", label: "Newest first" }],
+      sort_options: [{ value: "-decision_date", label: "Plus récentes d’abord" }],
       current_page: 1,
       total_pages: 1,
       has_es_scores: false,
@@ -107,13 +107,13 @@ describe("SelectionPage", () => {
       "/document/41/",
     );
     // The action bar is shown above and below the table.
-    for (const link of screen.getAllByRole("link", { name: /Back to project/ })) {
+    for (const link of screen.getAllByRole("link", { name: /Retour au projet/ })) {
       expect(link).toHaveAttribute("href", "/project/3/");
     }
-    expect(screen.getByText("Norms:")).toBeInTheDocument();
-    expect(screen.getByText("Excerpt:")).toBeInTheDocument();
+    expect(screen.getByText("Normes :")).toBeInTheDocument();
+    expect(screen.getByText("Extrait :")).toBeInTheDocument();
     expect(document.title).toBe(
-      "Résiliation de bail · Selection · LiteRev Legal",
+      "Résiliation de bail · Sélection · LiteRev Legal",
     );
   });
 
@@ -134,11 +134,11 @@ describe("SelectionPage", () => {
 
     renderSelection("/project/3/selection/5/?iteration=9&page=1&sort=-decision_date");
 
-    expect(await screen.findByText("Refinement criteria")).toBeInTheDocument();
+    expect(await screen.findByText("Critères d’affinage")).toBeInTheDocument();
     expect(screen.getByText("2")).toHaveAttribute("title", "bail, congé, loyer");
     expect(screen.getByText("ACJC/12/2024", { selector: "span" })).toBeInTheDocument();
-    expect(screen.getByText("Unclassified decisions")).toBeInTheDocument();
-    expect(screen.getByText("Excluded")).toBeInTheDocument();
+    expect(screen.getByText("Unclassified décisions")).toBeInTheDocument();
+    expect(screen.getByText("Exclus")).toBeInTheDocument();
     expect(screen.getByText("2019")).toBeInTheDocument();
   });
 
@@ -149,7 +149,7 @@ describe("SelectionPage", () => {
     const user = userEvent.setup();
 
     renderSelection("/project/3/selection/5/?iteration=9&page=1&sort=-decision_date");
-    await user.click(await screen.findByRole("button", { name: "Apply" }));
+    await user.click(await screen.findByRole("button", { name: "Appliquer" }));
 
     await waitFor(() =>
       expect(fetchCalls(fetchMock)).toContain(

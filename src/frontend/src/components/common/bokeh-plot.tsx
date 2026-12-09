@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
 import type { ClusterPlot } from "@/api/project-overview";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 
 const BOKEH_SRC = "/static/js/bokeh.min.js";
 
@@ -40,6 +42,7 @@ function extractScriptBody(scriptHtml: string): string {
  * replace this with a fully native, themeable, interactive React scatter.
  */
 export function BokehPlot({ plot }: { plot: ClusterPlot | null }) {
+  const t = useT(corpusMessages);
   const containerRef = useRef<HTMLDivElement>(null);
   // The outcome of rendering one plot; another plot starts out loading.
   const [outcome, setOutcome] = useState<{
@@ -80,10 +83,8 @@ export function BokehPlot({ plot }: { plot: ClusterPlot | null }) {
   if (state === "error") {
     return (
       <Alert variant="warning">
-        <AlertTitle>Cluster plot unavailable</AlertTitle>
-        <AlertDescription>
-          The cluster plot could not be rendered right now.
-        </AlertDescription>
+        <AlertTitle>{t("clusterMapUnavailable")}</AlertTitle>
+        <AlertDescription>{t("clusterMapFailed")}</AlertDescription>
       </Alert>
     );
   }
@@ -92,7 +93,7 @@ export function BokehPlot({ plot }: { plot: ClusterPlot | null }) {
     <div className="relative min-h-96 w-full overflow-x-auto rounded-lg border bg-card p-2">
       {state === "loading" && (
         <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Spinner className="size-4" /> Rendering cluster map…
+          <Spinner className="size-4" /> {t("clusterMapRendering")}
         </div>
       )}
       <div ref={containerRef} className="bk-root mx-auto" />

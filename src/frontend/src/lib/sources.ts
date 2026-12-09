@@ -1,38 +1,21 @@
+import { getLocale, INTL_LOCALES, type Locale } from "@/i18n/locale";
+import { searchMessages } from "@/i18n/messages/search";
+import { translator } from "@/i18n/use-t";
 import type { Source } from "@/lib/context";
+import { cantons } from "@/lib/memo-labels.json";
 
-/** French names of the 26 cantons, keyed by their two-letter code. */
-export const CANTON_NAMES: Readonly<Record<string, string>> = {
-  AG: "Argovie",
-  AI: "Appenzell Rhodes-Intérieures",
-  AR: "Appenzell Rhodes-Extérieures",
-  BE: "Berne",
-  BL: "Bâle-Campagne",
-  BS: "Bâle-Ville",
-  FR: "Fribourg",
-  GE: "Genève",
-  GL: "Glaris",
-  GR: "Grisons",
-  JU: "Jura",
-  LU: "Lucerne",
-  NE: "Neuchâtel",
-  NW: "Nidwald",
-  OW: "Obwald",
-  SG: "Saint-Gall",
-  SH: "Schaffhouse",
-  SO: "Soleure",
-  SZ: "Schwytz",
-  TG: "Thurgovie",
-  TI: "Tessin",
-  UR: "Uri",
-  VD: "Vaud",
-  VS: "Valais",
-  ZG: "Zoug",
-  ZH: "Zurich",
-};
+const t = translator(searchMessages);
 
 /**
- * The cantons' names in German, Italian, Romansh and English, so the filter
- * finds "Basel", "Luzern", "Genf", "Wallis", "Graubünden" or "Ticino".
+ * The 26 cantons' names in French, German, Italian and English, keyed by
+ * their two-letter code: the table the memo uses (`memo-labels.json`).
+ */
+const CANTON_NAMES: Readonly<Record<string, Record<Locale, string>>> = cantons;
+
+/**
+ * More names of the cantons (German, Italian, Romansh and English forms), so
+ * the filter finds "Basel", "Luzern", "Genf", "Wallis", "Graubünden" or
+ * "Ticino" whatever the interface language.
  */
 export const CANTON_OTHER_NAMES: Readonly<Record<string, readonly string[]>> = {
   AG: ["Aargau", "Argovia"],
@@ -67,9 +50,12 @@ export const CANTON_OTHER_NAMES: Readonly<Record<string, readonly string[]>> = {
   ZH: ["Zürich", "Zurigo"],
 };
 
-/** French name of a canton, or the code itself when unknown. */
-export function cantonName(code: string): string {
-  return CANTON_NAMES[code] ?? code;
+/** A canton's name in the interface language, or the code when unknown. */
+export function cantonName(
+  code: string,
+  locale: Locale = getLocale(),
+): string {
+  return CANTON_NAMES[code]?.[locale] ?? code;
 }
 
 /** Lower-case and strip accents so "geneve" finds "Genève". */
@@ -92,7 +78,7 @@ export function matchesSource(source: Source, query: string): boolean {
       source.label,
       source.value,
       source.canton,
-      cantonName(source.canton),
+      ...Object.values(CANTON_NAMES[source.canton] ?? {}),
       ...(CANTON_OTHER_NAMES[source.canton] ?? []),
     ].join(" "),
   );
@@ -121,11 +107,14 @@ export interface SourceGroups {
 }
 
 /**
- * Split sources into federal, per-canton (sorted by French canton name),
- * international, administrative and arbitral groups, keeping the server
- * order inside each group.
+ * Split sources into federal, per-canton (sorted by the canton's name in the
+ * interface language), international, administrative and arbitral groups,
+ * keeping the server order inside each group.
  */
-export function groupSources(sources: Source[]): SourceGroups {
+export function groupSources(
+  sources: Source[],
+  locale: Locale = getLocale(),
+): SourceGroups {
   const federal: Source[] = [];
   const international: Source[] = [];
   const administrative: Source[] = [];
@@ -149,10 +138,10 @@ export function groupSources(sources: Source[]): SourceGroups {
   const cantons = [...byCanton.entries()]
     .map(([canton, list]) => ({
       canton,
-      name: cantonName(canton),
+      name: cantonName(canton, locale),
       sources: list,
     }))
-    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    .sort((a, b) => a.name.localeCompare(b.name, INTL_LOCALES[locale]));
   return { federal, cantons, international, administrative, arbitration };
 }
 
@@ -168,7 +157,8 @@ export function describeSources(
   if (labels.length <= max) {
     return labels.join(", ");
   }
-  return `${labels.slice(0, max).join(", ")} +${labels.length - max} more`;
+  const more = t("moreCount", { count: labels.length - max });
+  return `${labels.slice(0, max).join(", ")} ${more}`;
 }
 
 /** Languages of Swiss decisions, in the order a Boolean query lists them. */

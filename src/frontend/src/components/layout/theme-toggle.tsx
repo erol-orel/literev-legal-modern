@@ -7,12 +7,14 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useTheme } from "@/hooks/use-theme";
+import { shellMessages } from "@/i18n/messages/shell";
+import { useT } from "@/i18n/use-t";
 
 /** Light / dark switch; the icon turns as the theme changes. */
 export function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
-  const nextLabel =
-    theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+  const t = useT(shellMessages);
+  const nextLabel = t(theme === "dark" ? "switchToLight" : "switchToDark");
 
   return (
     <Tooltip>

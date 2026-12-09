@@ -4,6 +4,8 @@ import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { authMessages } from "@/i18n/messages/auth";
+import { useT } from "@/i18n/use-t";
 import { cn } from "@/lib/utils";
 
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id">;
@@ -29,6 +31,7 @@ export function FormField({
   /** A password input with a show/hide button. */
   password?: boolean;
 }) {
+  const t = useT(authMessages);
   const id = useId();
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
@@ -71,7 +74,7 @@ export function FormField({
           <button
             type="button"
             onClick={() => setVisible((shown) => !shown)}
-            aria-label={visible ? "Hide password" : "Show password"}
+            aria-label={t(visible ? "hidePassword" : "showPassword")}
             aria-pressed={visible}
             className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >

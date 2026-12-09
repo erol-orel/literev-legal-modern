@@ -27,8 +27,8 @@ const location = () => screen.getByTestId("location").textContent;
 
 /** The rail's navigation (the drawer's is in a dialog). */
 async function mainNav(): Promise<HTMLElement> {
-  await screen.findByRole("heading", { name: "Legal research" });
-  return screen.getByRole("navigation", { name: "Main" });
+  await screen.findByRole("heading", { name: "Recherche juridique" });
+  return screen.getByRole("navigation", { name: "Navigation principale" });
 }
 
 beforeEach(() => {
@@ -58,50 +58,50 @@ describe("App shell", () => {
     const links = within(nav).getAllByRole("link");
     expect(
       links.map((link) => [
-        link.textContent?.startsWith("Research")
-          ? "Research"
+        link.textContent?.startsWith("Recherche")
+          ? "Recherche"
           : link.textContent,
         link.getAttribute("href"),
       ]),
     ).toEqual([
-      ["Research", routes.research],
-      ["New project", routes.newProject],
-      ["Running", routes.running],
-      ["Projects", routes.projects],
-      ["Source coverage", routes.coverage],
+      ["Recherche", routes.research],
+      ["Nouveau projet", routes.newProject],
+      ["En cours", routes.running],
+      ["Projets", routes.projects],
+      ["Couverture des sources", routes.coverage],
     ]);
     expect(links[0]).toHaveAttribute("aria-current", "page");
     expect(
-      within(nav).getByRole("list", { name: "Corpus review" }),
+      within(nav).getByRole("list", { name: "Analyse de corpus" }),
     ).toBeInTheDocument();
     // The top bar says where the page sits.
     const topbar = screen
-      .getByRole("button", { name: "Open the command palette" })
+      .getByRole("button", { name: "Ouvrir la palette de commandes" })
       .closest("header");
-    expect(topbar).toHaveTextContent(/^Research/);
+    expect(topbar).toHaveTextContent(/^Recherche/);
   });
 
   it("collapses the rail to icons and remembers it", async () => {
     const user = userEvent.setup();
     const { unmount } = renderApp();
     await mainNav();
-    const toggle = screen.getByRole("button", { name: "Collapse navigation" });
+    const toggle = screen.getByRole("button", { name: "Réduire la navigation" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     await user.click(toggle);
 
-    const expand = screen.getByRole("button", { name: "Expand navigation" });
+    const expand = screen.getByRole("button", { name: "Déployer la navigation" });
     expect(expand).toHaveAttribute("aria-expanded", "false");
     expect(window.localStorage.getItem("literev-sidebar-collapsed")).toBe("1");
     // Icons only, but every link keeps its name.
-    const nav = screen.getByRole("navigation", { name: "Main" });
+    const nav = screen.getByRole("navigation", { name: "Navigation principale" });
     expect(
-      within(nav).getByRole("link", { name: "New project" }),
+      within(nav).getByRole("link", { name: "Nouveau projet" }),
     ).toHaveAttribute("href", routes.newProject);
 
     unmount();
     renderApp();
     expect(
-      await screen.findByRole("button", { name: "Expand navigation" }),
+      await screen.findByRole("button", { name: "Déployer la navigation" }),
     ).toBeInTheDocument();
   });
 
@@ -109,9 +109,9 @@ describe("App shell", () => {
     const user = userEvent.setup();
     renderApp();
     await mainNav();
-    await user.click(screen.getByRole("button", { name: "Open navigation" }));
+    await user.click(screen.getByRole("button", { name: "Ouvrir la navigation" }));
     const drawer = await screen.findByRole("dialog", { name: "Navigation" });
-    await user.click(within(drawer).getByRole("link", { name: "Running" }));
+    await user.click(within(drawer).getByRole("link", { name: "En cours" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -123,7 +123,7 @@ describe("App shell", () => {
   it("offers a skip link to the page content", async () => {
     renderApp();
     await mainNav();
-    const skip = screen.getByRole("link", { name: "Skip to content" });
+    const skip = screen.getByRole("link", { name: "Aller au contenu" });
     expect(skip).toHaveAttribute("href", "#main");
     expect(screen.getByRole("main")).toHaveAttribute("id", "main");
   });

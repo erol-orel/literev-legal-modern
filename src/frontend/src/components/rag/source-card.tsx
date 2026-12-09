@@ -11,7 +11,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
-import { buildAnswerCitation } from "@/lib/citation";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
+import { buildAnswerCitation, decisionLocale } from "@/lib/citation";
 import { cn, formatDate } from "@/lib/utils";
 
 /** One reasoning section (facts / subsumption / conclusion) of an answer. */
@@ -43,11 +45,14 @@ export function SourceCard({
   defaultOpen?: boolean;
   index?: number;
 }) {
+  const t = useT(corpusMessages);
   const { toast } = useToast();
   const [open, setOpen] = useState(defaultOpen);
   const [copied, setCopied] = useState(false);
   const { document } = answer;
   const section = parseSectionAnswers(answer.answer);
+  // The reasoning is written in the decision's language: its labels follow.
+  const lang = decisionLocale(document.language);
 
   const meta = [document.procedure_type, document.decision_type, document.result]
     .filter(Boolean)
@@ -59,12 +64,12 @@ export function SourceCard({
       await navigator.clipboard.writeText(buildAnswerCitation(answer));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
-      toast({ variant: "success", title: "Citation copied" });
+      toast({ variant: "success", title: t("citationCopied") });
     } catch {
       toast({
         variant: "destructive",
-        title: "Copy failed",
-        description: "Clipboard is unavailable in this browser.",
+        title: t("copyFailed"),
+        description: t("clipboardUnavailable"),
       });
     }
   };
@@ -85,7 +90,7 @@ export function SourceCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-foreground">
-              {document.procedure_type || "Decision"}
+              {document.procedure_type || t("decision")}
             </span>
             {document.language && (
               <Badge variant="outline" className="uppercase">
@@ -110,9 +115,7 @@ export function SourceCard({
               </span>
             </TooltipTrigger>
             <TooltipContent className="max-w-56 text-xs">
-              Faithfulness: how well this answer is grounded in the decision's
-              own text (higher = less room for hallucination). Open the decision
-              to verify the cited passages.
+              {t("faithfulnessHint")}
             </TooltipContent>
           </Tooltip>
         )}
@@ -127,10 +130,16 @@ export function SourceCard({
       {open && (
         <div className="space-y-3 border-t px-4 py-3">
           {section ? (
-            <div className="space-y-3">
-              <Section label="Facts" text={section.facts} />
-              <Section label="Subsumption" text={section.subsumption} />
-              <Section label="Conclusion" text={section.conclusion} />
+            <div className="space-y-3" lang={document.language || undefined}>
+              <Section label={t("facts", undefined, lang)} text={section.facts} />
+              <Section
+                label={t("subsumption", undefined, lang)}
+                text={section.subsumption}
+              />
+              <Section
+                label={t("conclusion", undefined, lang)}
+                text={section.conclusion}
+              />
             </div>
           ) : (
             <p className="whitespace-pre-line text-sm leading-relaxed text-foreground/90">
@@ -145,11 +154,11 @@ export function SourceCard({
                 href={document.url_document}
                 target="_blank"
                 rel="noreferrer"
-                title="Open the decision with this passage highlighted"
+                title={t("openHighlighted")}
                 className="group block rounded-r border-l-2 border-primary/40 pl-3 text-sm italic text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
               >
                 <span className="not-italic text-[0.7rem] font-semibold uppercase tracking-wide text-primary-text opacity-0 transition-opacity group-hover:opacity-100">
-                  Verify passage →
+                  {t("verifyPassage")}
                 </span>
                 <blockquote>{answer.citation}</blockquote>
               </a>
@@ -165,12 +174,12 @@ export function SourceCard({
               ) : (
                 <Copy className="size-3.5" />
               )}
-              Copy citation
+              {t("copyCitation")}
             </Button>
             {document.url_document && (
               <Button asChild variant="secondary" size="sm">
                 <a href={document.url_document} target="_blank" rel="noreferrer">
-                  <ScanSearch className="size-3.5" /> Verify in decision
+                  <ScanSearch className="size-3.5" /> {t("verifyInDecision")}
                 </a>
               </Button>
             )}

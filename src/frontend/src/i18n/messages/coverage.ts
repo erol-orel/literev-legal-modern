@@ -1,0 +1,190 @@
+import { defineMessages } from "@/i18n/catalog";
+
+/** `/coverage/`: what the search covers, source by source. */
+export const coverageMessages = defineMessages({
+  title: {
+    fr: "Couverture des sources",
+    de: "Abdeckung der Quellen",
+    it: "Copertura delle fonti",
+    en: "Source coverage",
+  },
+  description: {
+    fr: "Les tribunaux et autorités consultés par la recherche, avec le nombre de décisions indexées et les dates de la plus ancienne et de la plus récente, ainsi que les lois fédérales. Une décision postérieure à la date la plus récente de sa source ne peut pas encore figurer dans les résultats.",
+    de: "Die von der Suche erfassten Gerichte und Behörden mit der Zahl der indexierten Entscheide und den Daten des ältesten und des neuesten, sowie die Bundeserlasse. Ein Entscheid, der neuer ist als das neueste Datum seiner Quelle, kann noch nicht in den Ergebnissen sein.",
+    it: "I tribunali e le autorità consultati dalla ricerca, con il numero di decisioni indicizzate e le date della meno recente e della più recente, nonché le leggi federali. Una decisione più recente dell’ultima data della sua fonte non può ancora figurare nei risultati.",
+    en: "The courts and authorities the search reads, with the number of decisions indexed and the dates of the oldest and the newest, and the federal statutes. A decision newer than its source's newest date cannot be in the results yet.",
+  },
+  decisions: {
+    fr: "Décisions",
+    de: "Entscheide",
+    it: "Decisioni",
+    en: "Decisions",
+  },
+  decisionCount: {
+    fr: { one: "{count} décision", other: "{count} décisions" },
+    de: { one: "{count} Entscheid", other: "{count} Entscheide" },
+    it: { one: "{count} decisione", other: "{count} decisioni" },
+    en: { one: "{count} decision", other: "{count} decisions" },
+  },
+  sources: {
+    fr: "Tribunaux et autorités",
+    de: "Gerichte und Behörden",
+    it: "Tribunali e autorità",
+    en: "Courts and authorities",
+  },
+  articles: {
+    fr: "Articles de loi",
+    de: "Gesetzesartikel",
+    it: "Articoli di legge",
+    en: "Statute articles",
+  },
+  sourceColumn: {
+    fr: "Tribunal ou autorité",
+    de: "Gericht oder Behörde",
+    it: "Tribunale o autorità",
+    en: "Court or authority",
+  },
+  oldestColumn: {
+    fr: "Plus ancienne",
+    de: "Ältester",
+    it: "Meno recente",
+    en: "Oldest",
+  },
+  newestColumn: {
+    fr: "Plus récente",
+    de: "Neuester",
+    it: "Più recente",
+    en: "Newest",
+  },
+  notImported: {
+    fr: "Non importé",
+    de: "Nicht importiert",
+    it: "Non importato",
+    en: "Not imported",
+  },
+  statusFailed: {
+    fr: "Le nombre de décisions par source n’a pas pu être chargé.",
+    de: "Die Zahl der Entscheide pro Quelle konnte nicht geladen werden.",
+    it: "Non è stato possibile caricare il numero di decisioni per fonte.",
+    en: "The number of decisions per source could not be loaded.",
+  },
+  countsMissing: {
+    fr: {
+      one: "Le cluster de recherche n’a pas donné à temps le nombre de décisions de {count} source : elle affiche « — », et les totaux ne comptent que les autres.",
+      other:
+        "Le cluster de recherche n’a pas donné à temps le nombre de décisions de {count} sources : elles affichent « — », et les totaux ne comptent que les autres.",
+    },
+    de: {
+      one: "Der Suchcluster hat die Zahl der Entscheide von {count} Quelle nicht rechtzeitig geliefert: Sie zeigt «—», und die Summen zählen nur die übrigen.",
+      other:
+        "Der Suchcluster hat die Zahl der Entscheide von {count} Quellen nicht rechtzeitig geliefert: Sie zeigen «—», und die Summen zählen nur die übrigen.",
+    },
+    it: {
+      one: "Il cluster di ricerca non ha fornito in tempo il numero di decisioni di {count} fonte: mostra «—» e i totali contano solo le altre.",
+      other:
+        "Il cluster di ricerca non ha fornito in tempo il numero di decisioni di {count} fonti: mostrano «—» e i totali contano solo le altre.",
+    },
+    en: {
+      one: "The search cluster did not give the number of decisions of {count} source in time: it shows « — », and the totals count only the others.",
+      other:
+        "The search cluster did not give the number of decisions of {count} sources in time: they show « — », and the totals count only the others.",
+    },
+  },
+  refreshed: {
+    fr: "Les nombres et les dates sont actualisés toutes les heures. Les dates sont celles des décisions telles que les tribunaux les publient.",
+    de: "Zahlen und Daten werden stündlich aktualisiert. Die Daten sind die Entscheiddaten, die die Gerichte publizieren.",
+    it: "I numeri e le date sono aggiornati ogni ora. Le date sono quelle delle decisioni pubblicate dai tribunali.",
+    en: "Counts and dates are refreshed every hour. Dates are the decision dates the courts publish.",
+  },
+  federalCourts: {
+    fr: "Tribunaux fédéraux",
+    de: "Bundesgerichte",
+    it: "Tribunali federali",
+    en: "Federal courts",
+  },
+  cantonalCourts: {
+    fr: "Tribunaux cantonaux",
+    de: "Kantonale Gerichte",
+    it: "Tribunali cantonali",
+    en: "Cantonal courts",
+  },
+  internationalCourts: {
+    fr: "Tribunaux internationaux",
+    de: "Internationale Gerichte",
+    it: "Tribunali internazionali",
+    en: "International courts",
+  },
+  administrativePractice: {
+    fr: "Pratique administrative",
+    de: "Verwaltungspraxis",
+    it: "Prassi amministrativa",
+    en: "Administrative practice",
+  },
+  administrativeNote: {
+    fr: "Gouvernements et autorités administratives : pratique, non jurisprudence.",
+    de: "Regierungen und Verwaltungsbehörden: Praxis, keine Rechtsprechung.",
+    it: "Governi e autorità amministrative: prassi, non giurisprudenza.",
+    en: "Governments and administrative authorities: practice, not case law.",
+  },
+  arbitralTribunals: {
+    fr: "Tribunaux arbitraux",
+    de: "Schiedsgerichte",
+    it: "Tribunali arbitrali",
+    en: "Arbitral tribunals",
+  },
+  arbitrationNote: {
+    fr: "Tribunaux arbitraux privés : sentences, non jurisprudence de tribunaux étatiques.",
+    de: "Private Schiedsgerichte: Schiedssprüche, keine Rechtsprechung staatlicher Gerichte.",
+    it: "Tribunali arbitrali privati: lodi, non giurisprudenza di tribunali statali.",
+    en: "Private arbitral tribunals: awards, not state-court case law.",
+  },
+  statutesTitle: {
+    fr: "Lois fédérales (Fedlex)",
+    de: "Bundesrecht (Fedlex)",
+    it: "Leggi federali (Fedlex)",
+    en: "Federal statutes (Fedlex)",
+  },
+  statutesDescription: {
+    fr: "Les actes fédéraux en vigueur (RS), article par article, en français, en allemand et en italien.",
+    de: "Die geltenden Bundeserlasse (SR), Artikel für Artikel, auf Französisch, Deutsch und Italienisch.",
+    it: "Gli atti federali in vigore (RS), articolo per articolo, in francese, tedesco e italiano.",
+    en: "The federal acts in force (RS/SR), article by article, in French, German and Italian.",
+  },
+  acts: { fr: "Actes", de: "Erlasse", it: "Atti", en: "Acts" },
+  statuteArticles: {
+    fr: "Articles",
+    de: "Artikel",
+    it: "Articoli",
+    en: "Articles",
+  },
+  builtOn: {
+    fr: "Index construit le",
+    de: "Index erstellt am",
+    it: "Indice creato il",
+    en: "Index built on",
+  },
+  latestVersion: {
+    fr: "Version la plus récente indexée",
+    de: "Neueste indexierte Fassung",
+    it: "Versione più recente indicizzata",
+    en: "Newest version indexed",
+  },
+  catalogue: {
+    fr: "Actes en vigueur au",
+    de: "Erlasse in Kraft am",
+    it: "Atti in vigore al",
+    en: "Acts in force on",
+  },
+  statutesMissing: {
+    fr: "L’index des lois n’est pas disponible sur cette installation.",
+    de: "Der Gesetzesindex ist in dieser Installation nicht verfügbar.",
+    it: "L’indice delle leggi non è disponibile in questa installazione.",
+    en: "The statute index is not available in this deployment.",
+  },
+  statutesFailed: {
+    fr: "L’index des lois n’a pas pu être lu.",
+    de: "Der Gesetzesindex konnte nicht gelesen werden.",
+    it: "Non è stato possibile leggere l’indice delle leggi.",
+    en: "The statute index could not be read.",
+  },
+});

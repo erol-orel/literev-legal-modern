@@ -26,6 +26,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useToast } from "@/hooks/use-toast";
+import { researchMessages } from "@/i18n/messages/research";
+import { useT } from "@/i18n/use-t";
 import { errorMessage } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { formatRelativeTime } from "@/lib/relative-time";
@@ -56,6 +58,7 @@ function HistoryRow({
   now: number;
   onDelete: (entry: ResearchSummary) => void;
 }) {
+  const t = useT(researchMessages);
   const title = entry.title || entry.question;
   return (
     <li className="group relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-accent/50 focus-within:bg-accent/50 sm:px-5">
@@ -86,7 +89,8 @@ function HistoryRow({
           </time>
           {entry.parent != null && (
             <span className="inline-flex items-center gap-0.5">
-              <CornerDownRight className="size-3" aria-hidden /> Follow-up
+              <CornerDownRight className="size-3" aria-hidden />{" "}
+              {t("followUp")}
             </span>
           )}
         </div>
@@ -96,7 +100,7 @@ function HistoryRow({
           variant="ghost"
           size="icon"
           onClick={() => onDelete(entry)}
-          aria-label={`Delete “${title}”`}
+          aria-label={t("deleteResearchNamed", { title })}
           className="relative z-10 size-8 text-muted-foreground opacity-60 hover:bg-destructive/10 hover:text-destructive-text hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
         >
           <Trash2 className="size-4" />
@@ -129,6 +133,7 @@ function uniqueEntries(
  * fails to load keeps the rows already shown.
  */
 export function ResearchHistory() {
+  const t = useT(researchMessages);
   const now = useNow();
   const headingId = useId();
   const [filter, setFilter] = useState("");
@@ -154,7 +159,7 @@ export function ResearchHistory() {
           className="flex items-center gap-2 text-sm font-semibold text-foreground"
         >
           <History className="size-4 text-muted-foreground" aria-hidden />
-          Recent research
+          {t("recentResearch")}
           {total > 0 && (
             <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
               {total}
@@ -171,8 +176,8 @@ export function ResearchHistory() {
               type="search"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              placeholder="Filter by question or title"
-              aria-label="Filter research history"
+              placeholder={t("filterHistory")}
+              aria-label={t("filterHistoryLabel")}
               className="h-9 pl-8"
             />
           </div>
@@ -182,7 +187,7 @@ export function ResearchHistory() {
       {list.isLoading ? (
         <ul
           className="divide-y overflow-hidden rounded-2xl border bg-card shadow-soft"
-          aria-label="Loading research history"
+          aria-label={t("loadingHistory")}
         >
           {[0, 1, 2].map((row) => (
             <li key={row} className="space-y-2.5 px-4 py-4 sm:px-5">
@@ -193,31 +198,28 @@ export function ResearchHistory() {
         </ul>
       ) : list.isError && !list.data ? (
         <Alert variant="destructive">
-          <AlertTitle>History unavailable</AlertTitle>
+          <AlertTitle>{t("historyUnavailable")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              {errorMessage(
-                list.error,
-                "Your previous research could not be loaded.",
-              )}
+              {errorMessage(list.error, t("historyFailed"))}
             </span>
             <Button variant="outline" size="sm" onClick={() => list.refetch()}>
-              <RotateCcw className="size-3.5" /> Retry
+              <RotateCcw className="size-3.5" /> {t("retry")}
             </Button>
           </AlertDescription>
         </Alert>
       ) : entries.length === 0 && query ? (
         <EmptyState
           icon={SearchX}
-          title={`No research matches “${query}”.`}
-          description="Try another word from the question or its title."
+          title={t("noMatch", { query })}
+          description={t("noMatchHint")}
           className="py-10"
         />
       ) : entries.length === 0 ? (
         <EmptyState
           icon={MessageSquareText}
-          title="No research yet"
-          description="Your research will be listed here. Ask your first question above."
+          title={t("noResearch")}
+          description={t("noResearchHint")}
           className="py-10"
         />
       ) : (
@@ -242,7 +244,7 @@ export function ResearchHistory() {
             <div className="space-y-1 border-t px-4 py-2.5 text-center">
               {list.isFetchNextPageError && (
                 <p className="text-xs text-destructive-text" role="alert">
-                  Older research could not be loaded.
+                  {t("olderFailed")}
                 </p>
               )}
               <Button
@@ -252,8 +254,8 @@ export function ResearchHistory() {
                 onClick={() => void list.fetchNextPage()}
               >
                 {list.isFetchingNextPage && <Spinner className="size-3.5" />}
-                {list.isFetchNextPageError ? "Try again" : "Show more"}
-                {remaining > 0 ? ` (${remaining} older)` : ""}
+                {t(list.isFetchNextPageError ? "retry" : "showMore")}
+                {remaining > 0 ? t("olderCount", { count: remaining }) : ""}
               </Button>
             </div>
           )}
@@ -262,15 +264,15 @@ export function ResearchHistory() {
 
       <ConfirmDialog
         open={pendingDelete !== null}
-        title="Delete this research?"
+        title={t("deleteTitle")}
         description={
           pendingDelete
-            ? `“${
-                pendingDelete.title || pendingDelete.question
-              }” and its memo will be deleted. This cannot be undone.`
+            ? t("deleteBody", {
+                title: pendingDelete.title || pendingDelete.question,
+              })
             : ""
         }
-        confirmLabel="Delete"
+        confirmLabel={t("delete")}
         destructive
         loading={remove.isPending}
         onCancel={() => setPendingDelete(null)}
@@ -279,13 +281,13 @@ export function ResearchHistory() {
           remove.mutate(pendingDelete.id, {
             onSuccess: () => {
               setPendingDelete(null);
-              toast({ variant: "success", title: "Research deleted" });
+              toast({ variant: "success", title: t("deleted") });
             },
             onError: (error) =>
               toast({
                 variant: "destructive",
-                title: "Delete failed",
-                description: errorMessage(error, "Please try again."),
+                title: t("deleteFailed"),
+                description: errorMessage(error, t("pleaseRetry")),
               }),
           });
         }}

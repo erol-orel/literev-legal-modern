@@ -11,18 +11,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { decisionMessages } from "@/i18n/messages/decision";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { cn, formatDate } from "@/lib/utils";
-
-const STRINGS = {
-  notFound: "This article is not in the statute index yet.",
-  failed: "The article could not be loaded.",
-  version: (date: string) => `Version of ${formatDate(date)}`,
-  fedlex: "Fedlex",
-  newTab: " (opens in a new tab)",
-  dialog: (link: DecisionLinkToStatute) =>
-    `Text of art. ${link.article} ${link.act || `SR ${link.sr}`}`,
-};
 
 function ArticlePreview({
   link,
@@ -31,6 +23,7 @@ function ArticlePreview({
   link: DecisionLinkToStatute;
   language: string;
 }) {
+  const t = useT(decisionMessages);
   const lang = statuteLanguage(language);
   const statute = useStatute(link.sr, link.article, lang);
   if (statute.isLoading) {
@@ -46,8 +39,8 @@ function ArticlePreview({
     return (
       <p className="text-sm text-muted-foreground" role="alert">
         {statute.error instanceof ApiError && statute.error.status === 404
-          ? STRINGS.notFound
-          : STRINGS.failed}
+          ? t("articleNotIndexed")
+          : t("articleFailed")}
       </p>
     );
   }
@@ -70,7 +63,7 @@ function ArticlePreview({
         <span>
           {article.act_title}
           {article.version_date &&
-            ` · ${STRINGS.version(article.version_date)}`}
+            ` · ${t("articleVersion", { date: formatDate(article.version_date) })}`}
         </span>
         {article.url && (
           <a
@@ -80,8 +73,8 @@ function ArticlePreview({
             className="inline-flex items-center gap-1 text-primary-text hover:underline"
           >
             <ExternalLink className="size-3" aria-hidden />
-            {STRINGS.fedlex}
-            <span className="sr-only">{STRINGS.newTab}</span>
+            Fedlex
+            <span className="sr-only">{t("newTab")}</span>
           </a>
         )}
       </p>
@@ -110,6 +103,7 @@ export function StatuteLink({
   className?: string;
   children: ReactNode;
 }) {
+  const t = useT(decisionMessages);
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -121,7 +115,12 @@ export function StatuteLink({
           {children}
         </button>
       </PopoverTrigger>
-      <PopoverContent aria-label={STRINGS.dialog(link)}>
+      <PopoverContent
+        aria-label={t("articleDialog", {
+          article: link.article,
+          act: link.act || t("srNumber", { sr: link.sr }),
+        })}
+      >
         <ArticlePreview link={link} language={language} />
       </PopoverContent>
     </Popover>

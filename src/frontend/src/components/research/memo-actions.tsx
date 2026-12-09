@@ -10,6 +10,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useToast } from "@/hooks/use-toast";
+import { researchMessages } from "@/i18n/messages/research";
+import { useT } from "@/i18n/use-t";
 import { memoToText } from "@/lib/research-memo";
 import { routes } from "@/lib/routes";
 
@@ -25,6 +27,7 @@ export function MemoActions({
   research: Research;
   memo: ResearchMemo;
 }) {
+  const t = useT(researchMessages);
   const { api: apiUrls, search } = useAppContext();
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
@@ -40,12 +43,12 @@ export function MemoActions({
       await navigator.clipboard.writeText(text);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
-      toast({ variant: "success", title: "Memo copied as text" });
+      toast({ variant: "success", title: t("memoCopied") });
     } catch {
       toast({
         variant: "destructive",
-        title: "Copy failed",
-        description: "The clipboard is unavailable in this browser.",
+        title: t("copyFailed"),
+        description: t("clipboardUnavailable"),
       });
     }
   };
@@ -58,7 +61,7 @@ export function MemoActions({
     <div
       className="flex flex-wrap items-center gap-0.5 print:hidden"
       role="toolbar"
-      aria-label="Memo actions"
+      aria-label={t("memoActions")}
     >
       <Button variant="ghost" size="sm" className={action} onClick={copy}>
         {copied ? (
@@ -66,11 +69,11 @@ export function MemoActions({
         ) : (
           <Copy aria-hidden />
         )}
-        Copy memo
+        {t("copyMemo")}
       </Button>
       <Button asChild variant="ghost" size="sm" className={action}>
         <a href={researchReportUrl(apiUrls, research.id)} download>
-          <FileText aria-hidden /> Word
+          <FileText aria-hidden /> {t("word")}
         </a>
       </Button>
       <Button
@@ -79,11 +82,11 @@ export function MemoActions({
         className={action}
         onClick={() => window.print()}
       >
-        <Printer aria-hidden /> Print
+        <Printer aria-hidden /> {t("print")}
       </Button>
       <Button asChild variant="ghost" size="sm" className={action}>
         <Link to={`${routes.newProject}?${projectParams.toString()}`}>
-          <FolderInput aria-hidden /> Open as project
+          <FolderInput aria-hidden /> {t("openAsProject")}
         </Link>
       </Button>
     </div>

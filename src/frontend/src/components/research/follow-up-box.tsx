@@ -7,6 +7,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { researchMessages } from "@/i18n/messages/research";
+import { useT } from "@/i18n/use-t";
 import { errorMessage } from "@/lib/errors";
 import { validateQuestion } from "@/lib/question";
 
@@ -33,6 +35,7 @@ export function FollowUpBox({
   submitting: boolean;
   error: unknown;
 }) {
+  const t = useT(researchMessages);
   const ids = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [question, setQuestion] = useState("");
@@ -63,7 +66,7 @@ export function FollowUpBox({
             className="flex items-center gap-2 text-base font-semibold"
           >
             <MessageSquarePlus className="size-4 text-primary-text" aria-hidden />
-            Ask a follow-up question
+            {t("askFollowUp")}
           </Label>
 
           {suggestions.length > 0 && (
@@ -106,7 +109,7 @@ export function FollowUpBox({
                 submit(question);
               }
             }}
-            placeholder="Refine the question, add a fact, or explore another angle…"
+            placeholder={t("followUpPlaceholder")}
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem ? `${ids}-problem` : undefined}
           />
@@ -122,22 +125,19 @@ export function FollowUpBox({
           {error != null && (
             <Alert variant="destructive">
               <AlertDescription>
-                {errorMessage(
-                  error,
-                  "The follow-up could not be started. Please try again.",
-                )}
+                {errorMessage(error, t("followUpFailed"))}
               </AlertDescription>
             </Alert>
           )}
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              The follow-up builds on this memo.
+              {t("followUpNote")}
             </p>
             <Button type="submit" disabled={submitting}>
               {submitting && (
                 <Spinner className="size-4 text-primary-foreground" />
               )}
-              Ask follow-up
+              {t("askFollowUpButton")}
             </Button>
           </div>
         </form>

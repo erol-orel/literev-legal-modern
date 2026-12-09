@@ -2,6 +2,8 @@ import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { shellMessages } from "@/i18n/messages/shell";
+import { useT } from "@/i18n/use-t";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -11,6 +13,34 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   error: Error | null;
+}
+
+/** What a crashed page shows, in the interface language. */
+function CrashNotice({ onRetry }: { onRetry: () => void }) {
+  const t = useT(shellMessages);
+  return (
+    <div
+      role="alert"
+      className="mx-auto my-10 max-w-lg rounded-lg border border-destructive/40 bg-card p-6 text-center shadow-xs"
+    >
+      <AlertTriangle
+        className="mx-auto mb-3 size-8 text-destructive-text"
+        aria-hidden
+      />
+      <h2 className="text-lg font-semibold text-foreground">
+        {t("crashTitle")}
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">{t("crashBody")}</p>
+      <div className="mt-5 flex flex-wrap justify-center gap-2">
+        <Button onClick={onRetry}>
+          <RotateCcw aria-hidden /> {t("retry")}
+        </Button>
+        <Button variant="outline" onClick={() => window.location.reload()}>
+          {t("reloadPage")}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -40,31 +70,6 @@ export class ErrorBoundary extends Component<
 
   render(): ReactNode {
     if (!this.state.error) return this.props.children;
-    return (
-      <div
-        role="alert"
-        className="mx-auto my-10 max-w-lg rounded-lg border border-destructive/40 bg-card p-6 text-center shadow-xs"
-      >
-        <AlertTriangle
-          className="mx-auto mb-3 size-8 text-destructive-text"
-          aria-hidden
-        />
-        <h2 className="text-lg font-semibold text-foreground">
-          Something went wrong on this page
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Your data is safe. Try again, or reload the page if the problem
-          persists.
-        </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button onClick={() => this.setState({ error: null })}>
-            <RotateCcw aria-hidden /> Try again
-          </Button>
-          <Button variant="outline" onClick={() => window.location.reload()}>
-            Reload the page
-          </Button>
-        </div>
-      </div>
-    );
+    return <CrashNotice onRetry={() => this.setState({ error: null })} />;
   }
 }

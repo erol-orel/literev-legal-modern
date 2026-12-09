@@ -6,6 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { researchMessages } from "@/i18n/messages/research";
+import { useT } from "@/i18n/use-t";
 import { RESEARCH_STAGE_INFO } from "@/lib/research-labels";
 import { clampPercent, cn } from "@/lib/utils";
 
@@ -41,6 +43,7 @@ function useElapsed(start: string): number | null {
  * component is keyed by research id).
  */
 export function ResearchProgress({ research }: { research: Research }) {
+  const t = useT(researchMessages);
   const percent = clampPercent(research.progress);
   const elapsed = useElapsed(research.created_at);
   const reached = stageIndex(research.stage, percent);
@@ -49,9 +52,7 @@ export function ResearchProgress({ research }: { research: Research }) {
   const current = Math.max(reached, highest);
   const states = stageStates(research.status, current);
   const pending = research.status === "pending";
-  const message = pending
-    ? "Queued — the research will start in a moment…"
-    : research.message || "Working…";
+  const message = pending ? t("queued") : research.message || t("working");
 
   return (
     <Card className="border-primary/30">
@@ -74,7 +75,7 @@ export function ResearchProgress({ research }: { research: Research }) {
             <span className="flex shrink-0 items-baseline gap-3 tabular-nums">
               {elapsed !== null && (
                 <span className="text-xs text-muted-foreground">
-                  Elapsed {formatElapsed(elapsed)}
+                  {t("elapsed", { time: formatElapsed(elapsed) })}
                 </span>
               )}
               <span className="text-sm font-semibold text-foreground">
@@ -82,12 +83,12 @@ export function ResearchProgress({ research }: { research: Research }) {
               </span>
             </span>
           </div>
-          <Progress value={percent} aria-label="Research progress" />
+          <Progress value={percent} aria-label={t("progressLabel")} />
         </div>
 
         <ol
           className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
-          aria-label="Research stages"
+          aria-label={t("stagesLabel")}
         >
           {RESEARCH_STAGE_INFO.map((info, index) => {
             const state = states[index];
@@ -120,17 +121,19 @@ export function ResearchProgress({ research }: { research: Research }) {
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-medium leading-tight text-foreground">
-                    {info.label}
+                    {t(info.label)}
                     <span className="sr-only">
-                      {state === "done"
-                        ? " (done)"
-                        : state === "current"
-                        ? " (in progress)"
-                        : " (upcoming)"}
+                      {t(
+                        state === "done"
+                          ? "stageDone"
+                          : state === "current"
+                            ? "stageCurrent"
+                            : "stageUpcoming",
+                      )}
                     </span>
                   </span>
                   <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-muted-foreground">
-                    {info.description}
+                    {t(info.description)}
                   </span>
                 </span>
               </li>

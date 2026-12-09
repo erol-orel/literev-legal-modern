@@ -28,12 +28,15 @@ import {
   type HistoricalSort,
   type ProjectListItem,
 } from "@/api/projects";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 
 /** The finished projects: search, reopen, delete. */
 export function ProjectsPage() {
-  useDocumentTitle("Projects");
+  const t = useT(corpusMessages);
+  useDocumentTitle(t("projectsTitle"));
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -54,15 +57,17 @@ export function ProjectsPage() {
   const notifyError = (error: unknown) =>
     toast({
       variant: "destructive",
-      title: "Action failed",
+      title: t("actionFailed"),
       description:
-        error instanceof ApiError ? error.messages.join(" ") : "Unexpected error.",
+        error instanceof ApiError
+          ? error.messages.join(" ")
+          : t("unexpectedError"),
     });
 
   const remove = useMutation({
     mutationFn: (id: number) => deleteProject(apiUrls, id),
     onSuccess: () => {
-      toast({ variant: "success", title: "Project deleted" });
+      toast({ variant: "success", title: t("projectDeleted") });
       setPendingDelete(null);
       invalidate();
     },
@@ -74,7 +79,7 @@ export function ProjectsPage() {
     onSuccess: (data) => {
       toast({
         variant: "success",
-        title: `Deleted ${data.deleted_count} project${data.deleted_count === 1 ? "" : "s"}`,
+        title: t("projectsDeleted", { count: data.deleted_count }),
       });
       setDeleteAllOpen(false);
       invalidate();
@@ -87,8 +92,8 @@ export function ProjectsPage() {
   return (
     <>
       <PageHeader
-        title="Projects"
-        description="Revisit completed analyses. Search by name or query and reopen any project."
+        title={t("projectsTitle")}
+        description={t("projectsDescription")}
         actions={
           projects.length > 0 ? (
             <Button
@@ -96,7 +101,7 @@ export function ProjectsPage() {
               className="text-destructive-text hover:bg-destructive/10"
               onClick={() => setDeleteAllOpen(true)}
             >
-              <Trash2 className="size-4" /> Delete all
+              <Trash2 className="size-4" /> {t("deleteAll")}
             </Button>
           ) : null
         }
@@ -107,7 +112,7 @@ export function ProjectsPage() {
           <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="pl-9"
-            placeholder="Search projects…"
+            placeholder={t("searchProjects")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -120,8 +125,12 @@ export function ProjectsPage() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="more_documents_first">Most documents first</SelectItem>
-            <SelectItem value="less_documents_first">Fewest documents first</SelectItem>
+            <SelectItem value="more_documents_first">
+              {t("mostDocumentsFirst")}
+            </SelectItem>
+            <SelectItem value="less_documents_first">
+              {t("fewestDocumentsFirst")}
+            </SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -135,12 +144,8 @@ export function ProjectsPage() {
       ) : projects.length === 0 ? (
         <EmptyState
           icon={Archive}
-          title={search ? "No matching projects" : "No completed projects yet"}
-          description={
-            search
-              ? "Try a different search term."
-              : "Completed analyses will be archived here."
-          }
+          title={t(search ? "noMatchingProjects" : "noCompletedProjects")}
+          description={t(search ? "tryDifferentSearch" : "completedArchived")}
         />
       ) : (
         <div className="space-y-3">
@@ -152,13 +157,15 @@ export function ProjectsPage() {
                     <h2 className="truncate text-base font-semibold text-foreground">
                       {project.name}
                     </h2>
-                    {project.is_shared && <Badge variant="muted">Shared</Badge>}
+                    {project.is_shared && (
+                      <Badge variant="muted">{t("shared")}</Badge>
+                    )}
                   </div>
                   <p className="truncate font-mono text-xs text-muted-foreground">
                     {project.query || "—"}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {formatNumber(project.total_documents)} documents ·{" "}
+                    {t("documentCount", { count: project.total_documents })} ·{" "}
                     {formatDate(project.creation_date)}
                   </p>
                 </div>
@@ -166,7 +173,7 @@ export function ProjectsPage() {
                   {project.can_open_project && (
                     <Button asChild variant="outline" size="sm">
                       <Link to={project.project_url}>
-                        <FolderOpen className="size-4" /> Open
+                        <FolderOpen className="size-4" /> {t("open")}
                       </Link>
                     </Button>
                   )}
@@ -176,7 +183,7 @@ export function ProjectsPage() {
                       size="icon"
                       className="text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                       onClick={() => setPendingDelete(project)}
-                      aria-label={`Delete ${project.name}`}
+                      aria-label={t("deleteNamed", { name: project.name })}
                     >
                       <Trash2 className="size-4" />
                     </Button>
@@ -190,13 +197,13 @@ export function ProjectsPage() {
 
       <ConfirmDialog
         open={pendingDelete !== null}
-        title="Delete this project?"
+        title={t("deleteProjectTitle")}
         description={
           pendingDelete
-            ? `“${pendingDelete.name}” and all its data will be permanently removed.`
+            ? t("deleteProjectBody", { name: pendingDelete.name })
             : ""
         }
-        confirmLabel="Delete"
+        confirmLabel={t("delete")}
         destructive
         loading={remove.isPending}
         onCancel={() => setPendingDelete(null)}
@@ -205,9 +212,9 @@ export function ProjectsPage() {
 
       <ConfirmDialog
         open={deleteAllOpen}
-        title="Delete all completed projects?"
-        description="Every completed project you own will be permanently removed. This cannot be undone."
-        confirmLabel="Delete all"
+        title={t("deleteAllTitle")}
+        description={t("deleteAllBody")}
+        confirmLabel={t("deleteAll")}
         destructive
         loading={removeAll.isPending}
         onCancel={() => setDeleteAllOpen(false)}
