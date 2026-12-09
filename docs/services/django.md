@@ -385,6 +385,31 @@ index of each registered court or authority (`--source`, `--canton`, `--level`
 `--dry-run`); its makim wrapper is `makim federal.import`. See
 [federal-court-integration.md](../federal-court-integration.md).
 
+`update_entscheidsuche` (`makim federal.update`, weekly) keeps the imported
+sources current (same selection as `import_entscheidsuche`, one of `--source`,
+`--canton`, `--level`, `--all` required; the Geneva chambers are refused). Per
+source it reads by scrape date from `--since`, by default the source's
+high-water mark less `--overlap-days` (14): the newer of the index's newest
+`scraped_at` and the `scraped_through` date a complete run left in the index
+mapping's `_meta` (`lr_entscheidsuche_update`), before any scrape date the
+newest decision. Records decided since the newest decision held (less the
+overlap) are listed too, for the placeholder scrape dates. It lists ids and
+scrape dates only (1,000 per request), looks them up in the index, and fetches
+by id (`--batch-size`, 100) only the new records, those indexed `truncated`
+(the original's full text is downloaded as by the importer) and, with
+`--refresh-rescraped`, those scraped again; it writes them with `map_hit` under
+`record_key` through the alias (lifting a write block), oldest scraped first,
+and moves the mark only after a complete run, so an interrupted run resumes.
+A source without an index is skipped, never created. One pace (`--delay`, 0.5 s)
+spaces every request of the run; three sources failing upstream in a row stop
+it. It prints a line per source (new, updated, skipped without text, full texts,
+failed) and a summary with the number of requests, and exits non-zero when
+failed sources plus rejected documents exceed `--max-failures` (0). `--limit`
+and `--dry-run` (per-source counts of what would be read) preview it; the
+machinery is in `libs/entscheidsuche_update.py`, shared with
+`update_geneva_chambers`. See
+[federal-court-integration.md](../federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche).
+
 `import_fedlex` imports the current consolidated text of the federal acts of the
 `lr_fedlex` catalogue (the curated acts and every act in force listed in the
 catalogue file `settings.FEDLEX_CATALOGUE_PATH`) into the statute index (the alias
@@ -441,7 +466,10 @@ hold client facts: treat the export as confidential.
 judgments, decisions and Commission reports from HUDOC into the `echr` index:
 by default every Swiss case; with `--scope leading` also the Court's leading
 case law against every State (`--count-only` prints HUDOC's counts first,
-`--skip-existing` resumes). A failing document or search does not stop the
+`--skip-existing` resumes, also written `--skip-existing true`; `--since-days N`
+reads the documents dated in the last N days, for the weekly cron
+`--since-days 45 --skip-existing true`, beside a monthly
+`--scope leading --skip-existing true`). A failing document or search does not stop the
 run; the command exits with an error at the end when a document or a search
 failed, when documents HUDOC lists were not read, or as soon as HUDOC keeps
 refusing requests. The search preview reports
@@ -501,7 +529,9 @@ text of truncated records, and writes the rest in the chamber's document shape
 through its alias, lifting the write block for the writing only. `--dry-run`
 prints, per entscheidsuche chamber, what is present (and in which collection),
 what would be added or refreshed and how many lack a decision number. `--batch-size`, `--delay`,
-`--max-failures` and `--source-url` work as in `import_entscheidsuche`. See
+`--max-failures` and `--source-url` work as in `import_entscheidsuche`. Its
+scrape-date query, start date and writing are the helpers of
+`libs/entscheidsuche_update.py`, shared with `update_entscheidsuche`. See
 [../geneva-corpus.md](../geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech).
 
 ### Research retention

@@ -602,7 +602,8 @@ container:
 5. Take a new Elasticsearch snapshot of the chambers.
 6. Add the weekly cron line of
    [docs/geneva-corpus.md](docs/geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech)
-   (Geneva entscheidsuche sources, then `makim django.update-geneva`).
+   (`update_geneva_chambers`, Monday 03:37); the other Geneva sources are in the
+   courts' weekly `update_entscheidsuche --all` line (item 54).
 7. After any `import_geneva_export` rebuild (it drops what the updates wrote),
    run `update_geneva_chambers --since <a date before the new export's end>`
    once.
@@ -1049,6 +1050,41 @@ those migrated from Chroma wherever the two cuttings differ.
     once deployed (`built_on` is the creation date of the index the
     `FEDLEX_INDEX` alias points to; `manage.py fedlex_status` lists the
     versions).
+54. **Scheduled updates of the courts and the ECtHR: install the cron lines on
+    the server.** `update_entscheidsuche` (`makim federal.update`) keeps every
+    imported entscheidsuche source current by scrape date, from a high-water
+    mark kept in each index (newest `scraped_at`, and `scraped_through` in the
+    mapping's `_meta` after a complete run) less 14 days, plus the records
+    decided since the newest decision held (placeholder scrape dates); it lists
+    ids first and downloads only what an index lacks or holds truncated, at one
+    request per 0.5 s, and never creates an index
+    ([docs/federal-court-integration.md](docs/federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche)).
+    `import_echr --since-days 45 --skip-existing true` reads the recent Swiss
+    cases weekly, `--scope leading --skip-existing true` the translations and
+    leading cases monthly
+    ([docs/echr-integration.md](docs/echr-integration.md#keeping-the-index-current)).
+    Tested on fakes and a disposable Elasticsearch only; on the server:
+    1. `dc.sh exec -T literev python manage.py update_entscheidsuche --all --dry-run`:
+       each imported source's window and what it would read (a source imported
+       long ago reads everything scraped since its import on its first run);
+       sources listed as « skipped, no index » are not imported.
+    2. Run it once without `--dry-run` and check the summary (requests, new,
+       failed), then add the Wednesday 05:13 line of
+       docs/federal-court-integration.md and remove the former Monday
+       `federal.import --canton GE --from-date …` line if the crontab still has
+       it (docs/geneva-corpus.md, « Migration »).
+    3. Add the two ECtHR lines (Friday 05:31, the 2nd of the month 06:19). A
+       `/home/deploy/logs/` directory must exist; the locks are in `/tmp`. Not
+       refreshed by any of them: section embeddings (`<source>_sections`, for
+       the dense leg, `RESEARCH_DENSE_ENABLED`, off, and the project section RAG
+       with `HYBRID_RETRIEVAL_ENABLED`) and Chroma collections; new decisions
+       are cut at question time. Building their sections means
+       `embed_sections_to_es --reader es --source <key> --skip-existing` per
+       source, paid embedding calls: decide per source before scheduling it. A
+       decision published late whose record also carries the placeholder scrape
+       date `2023-01-01` and an old decision date is outside both windows; an
+       occasional `update_entscheidsuche --all --since 2023-01-01` (about 900
+       listing requests) catches it.
 
 ## Frontend contract (still applies)
 

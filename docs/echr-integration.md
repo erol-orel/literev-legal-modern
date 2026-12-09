@@ -440,9 +440,11 @@ python manage.py import_echr --scope leading --skip-existing  # Swiss cases + le
 python manage.py import_echr                          # every Swiss case, FR + EN
 python manage.py import_echr --article 5 --limit 5 --dry-run
 python manage.py import_echr --skip-existing          # what is new since the last run
+python manage.py import_echr --since-days 45 --skip-existing true  # weekly cron: recent Swiss cases
 python manage.py import_echr --itemid 001-231077      # re-download one document
 python manage.py import_echr --languages ger,ita      # add the translations
 makim echr.import --scope leading --skip-existing true
+makim echr.import --since-days 45 --skip-existing true
 makim echr.import --article 5-5
 ```
 
@@ -454,11 +456,12 @@ makim echr.import --article 5-5
 | `--collections`   | `judgments,decisions,reports` | collections or formations (`grandchamber`, `chamber`, `committee`, …)                                                           |
 | `--importance`    | any                           | HUDOC importance codes, comma-separated (`1` key case, `2` to `4` levels 1 to 3)                                                |
 | `--since/--until` | none                          | inclusive date bounds (ISO dates)                                                                                               |
+| `--since-days`    | none                          | documents dated in the last N days: `--since` today less N, computed at each run (for a cron line); not with `--since`          |
 | `--article`       | all                           | Convention articles in HUDOC notation (`5`, `5-5`, `P1-1`), comma-separated                                                     |
 | `--itemid`        | none                          | only these documents (comma-separated ids), e.g. to refresh corrected texts                                                     |
 | `--limit`         | `0` (no limit)                | stop after N imported documents                                                                                                 |
 | `--index`         | `echr`                        | target index                                                                                                                    |
-| `--skip-existing` | off                           | do not download documents already in the index (or replaced by a twin); resumes an interrupted run                              |
+| `--skip-existing` | off                           | do not download documents already in the index (or replaced by a twin); resumes an interrupted run; also `--skip-existing true` |
 | `--bulk-size`     | `100`                         | documents per `_bulk` request                                                                                                   |
 | `--min-interval`  | `1.0`                         | seconds between HUDOC requests                                                                                                  |
 | `--dry-run`       | off                           | fetch and map, print three documents, write nothing                                                                             |
@@ -498,16 +501,50 @@ and took about 30 minutes at one request per second (exit status 0).
 
 ### Keeping the index current
 
-- **New documents and new translations**: run
-  `import_echr --scope leading --skip-existing` (no `--since`) regularly, e.g.
-  weekly (`import_echr --skip-existing` while the index holds only the Swiss
-  cases). It reads the full lists (two requests per 1,000 documents, and one for
-  the id check: about 50 requests for the leading scope) and downloads only what
-  is not indexed: new judgments and decisions, and translations published since
-  (placeholders are never indexed, so they are picked up as soon as HUDOC serves
-  their text). `--since` alone is not enough: HUDOC dates a translation or a
-  correction with the judgment's date, so a translation of a 2019 judgment
-  published this year is outside `--since 2026-01-01`.
+Two scheduled runs keep the index current, both with `--skip-existing`, so they
+download only what the index lacks:
+
+- **Weekly, the new Swiss cases**: `import_echr --since-days 45 --skip-existing
+  true` asks HUDOC for the Swiss judgments and decisions dated in the last 45
+  days (`--since` set to today less 45 days at each run). HUDOC dates a document
+  with the day of the judgment or decision, and a decision often appears there
+  weeks after that day; 45 days covers that delay and a week the run missed.
+  The list and its id check cost about three requests, plus one per new
+  document, at one request per second: under a minute most weeks.
+- **Monthly, new translations and the leading case law**:
+  `import_echr --scope leading --skip-existing true` (no `--since`) reads the
+  full lists of every part of [Scope](#scope), the Swiss cases included (two
+  requests per 1,000 documents, and one for the id check: about 50 requests),
+  and downloads only what is not indexed: new leading judgments and decisions
+  against every State, cases graded into the scope after delivery, and
+  translations published since (placeholders are never indexed, so they are
+  picked up as soon as HUDOC serves their text). The weekly window alone is not
+  enough: HUDOC dates a translation or a correction with the judgment's date,
+  so a translation of a 2019 judgment published this year is outside any
+  `--since` window. While the index holds only the Swiss cases, use
+  `import_echr --skip-existing true` instead.
+
+On the VM of [deployment-hetzner.md](deployment-hetzner.md) (deploy user's
+crontab): the weekly run on Friday morning, after the Court's Tuesday and
+Thursday deliveries, and the monthly one on the 2nd, away from the Fedlex
+catalogue build of the 1st, the Geneva chambers' update (Monday 03:37) and the
+courts' update (Wednesday 05:13). Both take the same lock, so they never run
+together:
+
+```cron
+# m h dom mon dow
+31 5 * * 5 flock -n /tmp/literev-echr-import.lock /home/deploy/deploy/dc.sh exec -T literev python manage.py import_echr --since-days 45 --skip-existing true >> /home/deploy/logs/echr-import.log 2>&1
+19 6 2 * * flock -n /tmp/literev-echr-import.lock /home/deploy/deploy/dc.sh exec -T literev python manage.py import_echr --scope leading --skip-existing true >> /home/deploy/logs/echr-import.log 2>&1
+```
+
+A run that fails (HUDOC refusing requests, a failed document) exits non-zero and
+is resumed by the next one: `--skip-existing` downloads only what is still
+missing. Neither run builds section embeddings or Chroma collections: `echr`
+uses the generic RAG pipeline ([Search and RAG behaviour](#search-and-rag-behaviour)),
+and `embed_sections_to_es` skips it unless named.
+
+What the scheduled runs leave as it is:
+
 - **Importance changes**: the Court grades some judgments, or selects them as
   key cases, after their delivery. `--skip-existing` keeps the indexed
   `importance`; a judgment graded into the scope later is found by the next run.

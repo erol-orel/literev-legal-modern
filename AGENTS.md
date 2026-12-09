@@ -113,6 +113,7 @@ src/
         collectors.py      Elasticsearch integration
         entscheidsuche.py  Court and authority importer (entscheidsuche.ch): registry, mapping, dates, citations
         entscheidsuche_text.py Full text of decisions truncated upstream (HTML/PDF originals)
+        entscheidsuche_update.py Incremental updates by scrape date: high-water mark, listing, writing
         geneva_update.py   Geneva chambers kept current from entscheidsuche: feeds, chamber shape, presence check
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
@@ -585,11 +586,13 @@ makim django.collectstatic      # build frontend then collect Django static file
 makim django.embed-sections     # build the ES <source>_sections indexes
 makim django.reindex-sections   # compact them: vector out of _source, then merge
 makim federal.import            # import court decisions (federal and cantonal) from entscheidsuche
+makim federal.update --all      # add what entscheidsuche scraped since the last update (weekly; never creates an index)
 makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX (resumable; --stale true daily)
 makim django.build-fedlex-catalogue  # list the acts in force from Fedlex into FEDLEX_CATALOGUE_PATH (app container)
 makim django.fedlex-status      # list statute versions that expired, expire soon, are incomplete or missing
 makim django.purge-research    # delete research and access logs past retention (cron-safe)
 makim echr.import               # import ECtHR judgments and decisions (HUDOC; --scope leading adds every State's leading cases)
+makim echr.import --since-days 45 --skip-existing true  # weekly: recent Swiss cases (monthly: --scope leading --skip-existing true)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim django.import-geneva-export --export F  # rebuild the Geneva chambers from the court export
 makim django.update-geneva      # add the Geneva decisions published since (entscheidsuche, weekly)

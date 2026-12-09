@@ -1175,6 +1175,96 @@ groups:
             ${{ '--dry-run' if args.dry_run else '' }}
           echo "[II] entscheidsuche import done."
 
+      update:
+        help: |
+          Add to the imported entscheidsuche sources the decisions scraped
+          since their last update (incremental by scrape date, from a
+          high-water mark kept per source, less overlap-days). Lists ids
+          first and downloads only what an index lacks, completes texts cut
+          upstream, spaces requests by 0.5 s and never creates an index (a
+          source not imported yet is skipped). Safe to run weekly; the Geneva
+          chambers are updated by django.update-geneva. See
+          docs/federal-court-integration.md.
+          e.g. makim federal.update --all --dry-run
+               makim federal.update --all
+               makim federal.update --canton VD,GE
+               makim federal.update --source bundesgericht --since 2026-01-01
+        env-files: .env
+        args:
+          source:
+            help: Source key(s), comma-separated (e.g. bundesgericht,vd_tc).
+            type: string
+            default: ""
+            required: false
+          canton:
+            help: Every registered court and authority of these cantons, comma-separated (CH = federal).
+            type: string
+            default: ""
+            required: false
+          level:
+            help: Every registered source of this level (federal, cantonal, administrative or arbitration).
+            type: string
+            default: ""
+            required: false
+          all:
+            help: Update every registered source.
+            type: bool
+            action: store_true
+          since:
+            help: Read records scraped on/after this date (YYYY-MM-DD; empty = each source's high-water mark less overlap-days).
+            type: string
+            default: ""
+            required: false
+          overlap-days:
+            help: Days read again before the high-water mark when since is empty.
+            type: string
+            default: "14"
+            required: false
+          limit:
+            help: Read at most this many records per source (0 = no limit; the mark is then not moved).
+            type: string
+            default: "0"
+            required: false
+          max-failures:
+            help: Failed sources plus rejected documents allowed before the run fails.
+            type: string
+            default: "0"
+            required: false
+          refresh-rescraped:
+            help: Also download again the indexed records entscheidsuche scraped anew.
+            type: bool
+            action: store_true
+          dry-run:
+            help: List and compare, download and write nothing.
+            type: bool
+            action: store_true
+        run: |
+          CMD="python manage.py update_entscheidsuche --overlap-days ${{ args.overlap_days }} --limit ${{ args.limit }} --max-failures ${{ args.max_failures }}"
+          if [[ -n "${{ args.source }}" ]]; then
+            CMD="$CMD --source ${{ args.source }}"
+          fi
+          if [[ -n "${{ args.canton }}" ]]; then
+            CMD="$CMD --canton ${{ args.canton }}"
+          fi
+          if [[ -n "${{ args.level }}" ]]; then
+            CMD="$CMD --level ${{ args.level }}"
+          fi
+          if [[ -n "${{ args.since }}" ]]; then
+            CMD="$CMD --since ${{ args.since }}"
+          fi
+          CMD="$CMD ${{ '--all' if args.all else '' }}"
+          CMD="$CMD ${{ '--refresh-rescraped' if args.refresh_rescraped else '' }}"
+          CMD="$CMD ${{ '--dry-run' if args.dry_run else '' }}"
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            export POSTGRES_HOST=localhost
+            $CMD
+          fi
+          echo "[II] entscheidsuche update done."
+
       embed:
         help: |
           Build section-classified ChromaDB embeddings for a source using the
@@ -1244,6 +1334,7 @@ groups:
           e.g. makim echr.import --scope leading --skip-existing true
           e.g. makim echr.import --article 5 --limit 20
           e.g. makim echr.import --since 2026-01-01 --skip-existing true
+          e.g. makim echr.import --since-days 45 --skip-existing true
         env-files: .env
         args:
           scope:
@@ -1268,6 +1359,11 @@ groups:
             required: false
           since:
             help: Only documents dated on or after this ISO date (empty = all).
+            type: string
+            default: ""
+            required: false
+          since-days:
+            help: Only documents dated in the last N days (empty = all; not with since), for a scheduled run.
             type: string
             default: ""
             required: false
@@ -1309,6 +1405,9 @@ groups:
           fi
           if [[ -n "${{ args.since }}" ]]; then
             CMD="$CMD --since ${{ args.since }}"
+          fi
+          if [[ -n "${{ args.since_days }}" ]]; then
+            CMD="$CMD --since-days ${{ args.since_days }}"
           fi
           if [[ -n "${{ args.until }}" ]]; then
             CMD="$CMD --until ${{ args.until }}"

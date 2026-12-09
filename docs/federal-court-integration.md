@@ -228,6 +228,185 @@ and runs the command in the
 app container when `USE_CONTAINER=true`
 ([`scripts/import_entscheidsuche.sh`](../scripts/import_entscheidsuche.sh)).
 
+### Keeping the sources current: `manage.py update_entscheidsuche`
+
+An imported source is kept current by reading what entscheidsuche scraped since
+its last update, not by importing a date range again.
+`update_entscheidsuche` takes the importer's selection (`--source`, `--canton`,
+`--level`, `--all`; one of them is required) and, per source, lists the records
+scraped since the source's high-water mark, downloads only those its index
+lacks, and writes them like the importer
+([`update_entscheidsuche.py`](../src/backend/literev/management/commands/update_entscheidsuche.py),
+on the helpers of
+[`entscheidsuche_update.py`](../src/backend/literev/libs/entscheidsuche_update.py),
+shared with the Geneva chambers' `update_geneva_chambers`).
+
+**The high-water mark, per source.** A run reads the records scraped on or
+after `--since`, by default the source's mark less `--overlap-days` (14). The
+mark is the newer of two dates, both kept in the source's own index, so it
+survives restarts, container rebuilds and snapshot restores:
+
+- the newest `scraped_at` of the documents the index holds (entscheidsuche's
+  `scrapedate`, which the importer and the update store on every document;
+  dates after today are ignored);
+- `scraped_through` in the index mapping's `_meta` (`lr_entscheidsuche_update`,
+  with `recorded_at`, the time of the run): the newest scrape date a complete
+  run listed. It is written only after a run that listed, read and wrote
+  everything (no `--limit`, no rejected document, no record listed but not
+  returned), and never moves back. It moves a source forward when a week's
+  records were all indexed already: entscheidsuche re-scrapes whole courts in
+  waves (40,814, 15,562, 41,856, 97,793 and 12,641 records in five recent
+  weeks), and without it every run would list such a wave again.
+
+Before any scrape date is known (an index imported without `scraped_at`), the
+start is the source's newest decision less the overlap; an index holding no
+dated decision fails the source with a message asking for `--since`. A
+`--recreate-index` rebuild keeps the mark it can read from its documents (the
+`_meta` of the old version goes with it).
+
+**Why a decision published late is not missed.** `scrapedate` is the day
+entscheidsuche found the record, not the day it was decided: a judgment taken in
+March and published by the court in October is scraped in October, after the
+mark, and the next run lists it. Reading by decision date (the former
+`import_entscheidsuche --from-date "-90 days"` cron) loses it as soon as its
+date leaves the window. The 14-day overlap reads again the two weeks before the
+mark, for a record that reaches the proxy's index days after the scrape date it
+carries; records already held cost a line of a listing, not a download. A second
+window covers the 44 % of records entscheidsuche stamps with the placeholder
+scrape date `2023-01-01` (356,865 of 805,147 in December 2026; scrapers that set
+none): every record decided since the source's newest decision, less the same
+overlap, is listed too, whatever its scrape date. What neither window sees is a
+record published late _and_ stamped with the placeholder: an occasional
+`update_entscheidsuche --all --since 2023-01-01` lists nearly every record
+(about 900 light requests) and downloads only what is missing.
+
+**Listing, then reading.**
+
+1. **Listing.** One request per 1,000 records returns only their `id` and
+   `scrapedate` (sorted by scrape date, then id, read with `search_after`); a
+   page shorter than the count is recognised as the last, so a source with
+   fewer than 1,000 records in the window costs one request.
+2. **Comparing.** Each page's ids are looked up in the source's index (one
+   `ids` query): a record the index lacks is read (_new_); one held with
+   `truncated: true` is read again to complete its text (_truncated_); any
+   other held record is skipped, even when entscheidsuche scraped it again,
+   unless `--refresh-rescraped` (_rescraped_: after an upstream correction,
+   for example; a wave then downloads in full).
+3. **Reading.** The records to write are fetched by id, 100 per request
+   (`--batch-size`), and mapped with `map_hit` as the importer maps them (same
+   fields, same `record_key`, `collector_name` the source key). A text cut at
+   100,000 characters is completed from the original as in
+   [Full text of long decisions](#full-text-of-long-decisions); a held record
+   still cut whose original still fails is not written again (counted as left
+   truncated).
+4. **Writing.** Into the one index behind the source's alias (refused when the
+   alias points at several indexes, or at an index mapping `record_key` as a
+   number), under `record_key`, so a document is overwritten, never duplicated;
+   a write block on the index is lifted for the writing and put back
+   afterwards, also on failure. Copies of one decision in two sources (an ATF
+   and its Federal Court docket, `ge_cj_014` and `chambre_administrative`) are
+   left as they are and merged at read time
+   ([Duplicates across sources](#duplicates-across-sources)).
+
+**Never creates an index.** A selected source without an index or alias is
+skipped with a line saying so (`zh_sr: skipped, no index; import it first with
+import_entscheidsuche --source zh_sr.`), and nothing is asked of entscheidsuche
+for it. The Geneva chambers (`chambre_*`) are refused: they are updated by
+`update_geneva_chambers` ([geneva-corpus.md](geneva-corpus.md)).
+
+**Polite.** entscheidsuche is a volunteer service. Every request of a run
+(listing, reading and original downloads, across all sources) waits for one
+pace, `--delay` seconds (0.5; the importer's default is 0.2, but nobody waits
+on a scheduled run), and goes through the importer's session: the
+`literev-legal-importer/1.0` User-Agent (with `ENTSCHEIDSUCHE_CONTACT_URL`),
+retries of HTTP 429 and 5xx with back-off. After three sources in a row fail
+upstream, the run stops rather than try the others.
+
+**Resumable.** Records are read oldest scraped first and the mark moves only
+after a complete run, so an interrupted run (or one stopped by `--limit`) is
+resumed by running it again: what it wrote is held and skipped, the rest is
+read.
+
+**Output and exit status.** One line per source, then a summary with the number
+of requests made:
+
+```
+bundesgericht: since 2026-11-18, decided since 2026-11-20: 412 listed, 371 already indexed; 41 new, 0 updated, 0 skipped without text, full text downloaded for 1, 0 left truncated, 0 failed.
+vd_tc: since 2026-11-16, decided since 2026-11-12: 96 listed, 96 already indexed; 0 new, 0 updated, 0 skipped without text, 0 failed.
+116 source(s): 114 checked, 2 skipped (no index), 0 failed; 1032 new, 3 updated, 4 skipped without text, 0 failed; 183 requests to entscheidsuche, 3917 records received.
+```
+
+`--dry-run` lists and compares only: per source, how many records are listed,
+already indexed and would be read, and why (`would read 41 (41 new)`), with the
+first three record keys. The command exits with an error when failed sources
+plus rejected documents exceed `--max-failures` (default 0), or when the run
+stopped because entscheidsuche kept failing; a skipped source is not a failure.
+
+| Option                       | Default | Effect                                                                                     |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------ |
+| `--source/--canton/--level/--all` | —  | Which sources, as for the importer (required).                                             |
+| `--since YYYY-MM-DD`         | mark    | Read the records scraped on/after this date instead of the mark less the overlap.         |
+| `--overlap-days N`           | 14      | Days read again before the mark (and before the newest decision, for undated scrapes).    |
+| `--refresh-rescraped`        | off     | Also download the held records entscheidsuche scraped again.                               |
+| `--limit N`                  | 0       | Read at most N records per source (the mark then stays put).                               |
+| `--batch-size` / `--list-size` | 100 / 1,000 | Records per reading / listing request.                                             |
+| `--delay S`                  | 0.5     | Seconds between requests to entscheidsuche.                                                |
+| `--max-failures N`           | 0       | Failed sources plus rejected documents allowed before the run fails.                       |
+| `--dry-run`                  | off     | List and compare; download and write nothing.                                              |
+
+```bash
+cd src/backend
+python manage.py update_entscheidsuche --all --dry-run   # what a run would read
+python manage.py update_entscheidsuche --all             # weekly
+python manage.py update_entscheidsuche --source vd_tc --since 2026-01-01
+makim federal.update --all                               # the same through makim
+```
+
+**Request volume.** A typical week (1,000 to 3,000 records scraped across
+entscheidsuche, a three-week window per source) costs one listing request for
+each imported source (at most 116), one reading request per 100 records to
+write, and
+one download per text cut upstream (about 1.3 % of the records): 150 to 250
+requests, a few minutes at 0.5 s. A re-scrape wave adds one light listing
+request per 1,000 re-scraped records (40 to 100) and no download.
+
+**Scheduled run.** Weekly, on the VM of
+[deployment-hetzner.md](deployment-hetzner.md), on Wednesday morning, away from
+the Geneva chambers' update (Monday 03:37) and the Fedlex jobs (daily 04:17,
+Sunday 02:43, the 1st of the month 01:11; [statutes.md](statutes.md)):
+
+```cron
+# m h dom mon dow
+13 5 * * 3 flock -n /tmp/literev-courts-update.lock /home/deploy/deploy/dc.sh exec -T literev python manage.py update_entscheidsuche --all >> /home/deploy/logs/courts-update.log 2>&1
+```
+
+It replaces the former Geneva line
+`makim federal.import --canton GE --from-date "$(date -d "-90 days" +\%F)"`,
+which downloaded every Geneva decision of the last 90 days each week: the Geneva
+courts and authorities registered here (`ge_cj_014`, `ge_tapi`, …) are in
+`--all`, and the Monday line now runs `update_geneva_chambers` alone. Before the
+first scheduled run, `update_entscheidsuche --all --dry-run` shows each source's
+window; a source imported long ago starts from its newest `scraped_at`, so its
+first run reads everything scraped since its import.
+
+**What these runs do not refresh.** They write the decisions into the case-law
+indexes, which is all that search, the research assistant's lexical search,
+« Cited by » and the generic RAG pipeline read. They do not build:
+
+- **Section embeddings** (`<source>_sections`), read by the research
+  assistant's dense leg (`RESEARCH_DENSE_ENABLED`, off by default) and by the
+  project section RAG with `HYBRID_RETRIEVAL_ENABLED`. A project question over a
+  decision without sections cuts its own text at question time
+  (`lr_legal.question_section_chunks`); the dense leg does not see it. To add
+  them, run `embed_sections_to_es --reader es --source <key> --skip-existing`
+  per source after the update ([hybrid-retrieval.md](hybrid-retrieval.md)): it
+  embeds only the chunks its index lacks, but each new decision costs embedding
+  calls to OpenAI (or Hactar, `--engine`), so it is not scheduled. Not for the Geneva chambers (see
+  [geneva-corpus.md](geneva-corpus.md)).
+- **Chroma collections** (`makim federal.embed`, `run_chromadb_embeddings`): the
+  project section RAG's default store is not refreshed either; the same
+  question-time cutting answers the new decisions.
+
 ### Data quirks handled by the mapper
 
 All verified against the live data (November–December 2026):
@@ -843,3 +1022,7 @@ preprocessing runtime and (optionally) persistence:
    pipeline (§7); until then it uses the generic one.
 4. Per-document RAG answers are already returned in the decision's language; the
    section-summary/boolean-query prompts remain an optional follow-up (§6).
+5. Keep the imported sources current with the weekly `update_entscheidsuche`
+   cron line
+   ([Keeping the sources current](#keeping-the-sources-current-managepy-update_entscheidsuche),
+   §3); it adds no section embeddings.
