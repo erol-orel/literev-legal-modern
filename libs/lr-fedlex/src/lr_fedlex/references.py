@@ -52,6 +52,7 @@ from typing import Iterable
 
 from .articles import FINAL_TITLE, LATIN_SUFFIXES
 from .catalogue import (
+    _TITLE_DATE_RE,
     LANGUAGES,
     NOT_ACTS,
     ActCatalogue,
@@ -365,8 +366,12 @@ _APOSTROPHES = str.maketrans({"\u2019": "'", "\u02bc": "'"})
 
 
 def _fold(text: str) -> str:
-    """``text`` for a title comparison: case, spaces and apostrophes."""
-    return _SPACE_RE.sub(" ", text.translate(_APOSTROPHES)).casefold()
+    """``text`` for a title comparison: case, spaces and apostrophes, and
+    without the enactment dates titles carry (``loi fédérale du 18 mars
+    1994 sur l'assurance-maladie`` is the title ``Loi fédérale sur
+    l'assurance-maladie``)."""
+    folded = _SPACE_RE.sub(" ", text.translate(_APOSTROPHES)).casefold()
+    return _TITLE_DATE_RE.sub("", folded)
 
 
 class _Context:

@@ -44,6 +44,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, Mapping, Protocol, Sequence
 
 from .catalogue import (
+    _TITLE_DATE_RE,
     CATALOGUE,
     LANGUAGES,
     ActCatalogue,
@@ -113,30 +114,6 @@ _ELI_PREFIX = "https://fedlex.data.admin.ch/"
 _SR_RE = re.compile(r"\d+(?:\.\d+)*")
 _PREFIX_RE = re.compile(r"\d+(?:\.\d+)*\.?")
 
-_MONTHS = {
-    "fr": (
-        "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|"
-        "septembre|octobre|novembre|décembre|decembre"
-    ),
-    "de": (
-        "Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|"
-        "Oktober|November|Dezember"
-    ),
-    "it": (
-        "gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|"
-        "settembre|ottobre|novembre|dicembre"
-    ),
-}
-# "du 1er octobre 2010", "vom 5. Oktober 2007", "del 1° ottobre 2010",
-# "dell'11 aprile 1889": the enactment date of the title.
-_DATE_RE = re.compile(
-    r"\s+(?:"
-    rf"du\s+(?:1er|\d{{1,2}})\s+(?:{_MONTHS['fr']})"
-    rf"|vom\s+\d{{1,2}}\.\s*(?:{_MONTHS['de']})"
-    rf"|(?:del|dell['\u2019])\s*(?:1°|1o|\d{{1,2}})\s+(?:{_MONTHS['it']})"
-    r")\s+\d{4}(?=[\s,;)]|$)",
-    re.IGNORECASE,
-)
 _TRAILING_PARENTHESIS_RE = re.compile(r"\s*\(([^()]*)\)\s*$")
 _SPACES_RE = re.compile(r"\s+")
 
@@ -338,7 +315,7 @@ def clean_title(title: str) -> str:
     text = _normalize_spaces(title)
     without = _TRAILING_PARENTHESIS_RE.sub("", text)
     text = without or text
-    text = _DATE_RE.sub("", text, count=1)
+    text = _TITLE_DATE_RE.sub("", text, count=1)
     return text.strip(" ,;")
 
 

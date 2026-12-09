@@ -172,6 +172,32 @@ _SR_RE = re.compile(r"(?:(?:RS|SR)\s*)?(\d+(?:\.\d+)*)", re.IGNORECASE)
 _PLAIN_SR_RE = re.compile(r"\d+(?:\.\d+)*")
 _KEY_STRIP_RE = re.compile(r"[\s.\-'\u2019]+")
 
+_MONTHS = {
+    "fr": (
+        "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|"
+        "septembre|octobre|novembre|décembre|decembre"
+    ),
+    "de": (
+        "Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|"
+        "Oktober|November|Dezember"
+    ),
+    "it": (
+        "gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|"
+        "settembre|ottobre|novembre|dicembre"
+    ),
+}
+# "du 1er octobre 2010", "vom 5. Oktober 2007", "del 1° ottobre 2010",
+# "dell'11 aprile 1889": the enactment date in an act's title
+# (inventory.clean_title drops it; references ignores it in a text).
+_TITLE_DATE_RE = re.compile(
+    r"\s+(?:"
+    rf"du\s+(?:1er|\d{{1,2}})\s+(?:{_MONTHS['fr']})"
+    rf"|vom\s+\d{{1,2}}\.\s*(?:{_MONTHS['de']})"
+    rf"|(?:del|dell['\u2019])\s*(?:1°|1o|\d{{1,2}})\s+(?:{_MONTHS['it']})"
+    r")\s+\d{4}(?=[\s,;)]|$)",
+    re.IGNORECASE,
+)
+
 
 @dataclass(frozen=True, slots=True)
 class FedlexAct:

@@ -613,6 +613,55 @@ def test_generated_acts_in_a_text_that_is_not_federal(
     assert parsed is not None and parsed.sr == sr
 
 
+LAMAL = FedlexAct(
+    sr="832.10",
+    eli="eli/cc/1995/1328_1328_1328",
+    abbreviations=(("fr", "LAMal"), ("de", "KVG"), ("it", "LAMal")),
+    titles=(
+        ("fr", "Loi fédérale sur l'assurance-maladie"),
+        ("de", "Bundesgesetz über die Krankenversicherung"),
+        ("it", "Legge federale sull'assicurazione malattie"),
+    ),
+    kind="act",
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "sr"),
+    [
+        # The title as acts are cited: with their enactment date inside.
+        (
+            "La loi fédérale du 18 mars 1994 sur l'assurance-maladie "
+            "(LAMal) prévoit à l'art. 32 LAMal",
+            "832.10",
+        ),
+        (
+            "La loi fédérale sur l'assurance-maladie du 18 mars 1994 "
+            "(LAMal), art. 32 LAMal",
+            "832.10",
+        ),
+        (
+            "Das Bundesgesetz vom 18.\u00a0März 1994 über die "
+            "Krankenversicherung (KVG) sieht in Art. 32 KVG vor",
+            "832.10",
+        ),
+        (
+            "La legge federale del 18 marzo 1994 sull\u2019assicurazione "
+            "malattie (LAMal), art. 32 LAMal",
+            "832.10",
+        ),
+        # Without the title or the SR number, the canton's act.
+        ("Selon l'art. 32 LAMal du 18 mars 1994", None),
+    ],
+)
+def test_titles_with_their_date_designate_the_act(
+    monkeypatch: pytest.MonkeyPatch, text: str, sr: str | None
+) -> None:
+    _use(monkeypatch, ActCatalogue(CATALOGUE, [LAMAL]))
+    (reference,) = extract_references(text, federal=False)
+    assert reference.sr == sr
+
+
 def test_bare_citations_of_generated_acts_in_a_text_that_is_not_federal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -223,7 +223,9 @@ abbreviation resolves only when:
   other than `CH`)
   a generated abbreviation resolves only when the same text designates the
   federal act, by its SR number (`RS 172.220.1`, `SR 172.220.1`) or one of its
-  titles. `extract_references(text, federal=False)` and
+  titles, compared without case and without the enactment date (`loi fédérale
+  du 18 mars 1994 sur l'assurance-maladie`, `Bundesgesetz vom 18. März 1994
+  über die Krankenversicherung`). `extract_references(text, federal=False)` and
   `parse_reference(text, federal=False)` apply this rule; the decision viewer's
   statute links and the `standards` of imported decisions pass the source's
   level. The research engine reads its plan's legal bases and its memo as
@@ -453,15 +455,20 @@ art. 1 Tit. fin. CC (checked on the rendered pages; the path form
   is refused before anything is imported. `--recreate` cannot be combined with
   `--acts`;
 - a rebuild locks its new index: `_meta.lr_fedlex_rebuild` holds its owner
-  (`host:pid:id`) and a heartbeat renewed every minute
-  (`literev.libs.statutes.write_rebuild_lock`). While the heartbeat is under 15
-  minutes old (`REBUILD_LOCK_TTL`), another `--recreate` or `--resume` is
-  refused instead of deleting or filling that index; when two rebuilds start
-  at the same time, the later one deletes its index and stops. A run whose
-  lock another run took over (its own was older than 15 minutes) stops at its
-  next heartbeat, and the swap checks that the lock is still its own. A killed
-  run's lock expires after 15 minutes: `--recreate --resume` then takes the
-  index over, `--recreate` deletes it.
+  (`host:pid:id`) and a heartbeat (`literev.libs.statutes.write_rebuild_lock`),
+  renewed at most once a minute, before each act and before each request to
+  Fedlex (`import_act(..., before_request=...)`): one act can take many minutes
+  when Fedlex needs retries. A heartbeat that cannot be read or written (the
+  cluster briefly unavailable) prints a warning and is retried at the next
+  request; it never stops the rebuild. While the heartbeat is under 15 minutes
+  old (`REBUILD_LOCK_TTL`), another `--recreate` or `--resume` is refused
+  instead of deleting or filling that index; when two rebuilds start at the
+  same time, the later one deletes its index and stops. A run whose lock
+  another run took over (its own was older than 15 minutes) stops at its next
+  heartbeat, without writing the act it was importing, and the swap checks
+  that the lock is still its own. A killed run's lock expires after 15
+  minutes: `--recreate --resume` then takes the index over, `--recreate`
+  deletes it.
 
 After each act and language of an incremental import, documents of that act and
 language that are no longer in the current version are deleted, only when the
@@ -620,8 +627,10 @@ to date, K failed.`) and the failures (the first 50). The exit status:
   refused;
 - a whole-catalogue run (incremental, `--stale` or `--recreate`) fails only
   when a curated act failed in some language or more than `--max-failures`
-  percent (default 5) of the act/language imports failed
-  (`lr_fedlex.rebuild_refusal`). Within that threshold it succeeds and prints
+  percent (default 5) of the act/language pairs it considered failed
+  (`lr_fedlex.rebuild_refusal`). With `--stale` the pairs found up to date
+  count too: an ordinance that never imports is due every day, and would
+  otherwise be the whole daily run. Within that threshold it succeeds and prints
   the failures on stderr as a warning (`N import(s) failed: ... (within
   --max-failures 5%: the run succeeds)`): with thousands of acts some ordinance
   is always unpublished in a language or does not parse, and a cron run that

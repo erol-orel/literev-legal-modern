@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 
 from dataclasses import dataclass, replace
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from .catalogue import ActCatalogue, FedlexAct, default_catalogue
 from .client import FedlexClient, FedlexError
@@ -159,6 +159,7 @@ def import_act(
     *,
     on: dt.date | None = None,
     indexed: Mapping[str, tuple[str, str]] | None = None,
+    before_request: Callable[[], None] | None = None,
 ) -> list[ActImport]:
     """Import ``act`` in each of ``languages`` from its current version.
 
@@ -172,7 +173,13 @@ def import_act(
     ``indexed`` maps a language to the ``(version_date, valid_until)`` the
     index holds for the act: a language whose current version has the same
     dates is not downloaded and comes back :attr:`ActImport.unchanged`.
+
+    ``before_request`` is called before each request to Fedlex (the SPARQL
+    query, each download): a caller renews a lock there, since one act can
+    take many minutes when Fedlex needs retries. What it raises propagates.
     """
+    ready = before_request or (lambda: None)
+    ready()
     try:
         files = client.current_files(act.sr, on=on)
     except FedlexError as exc:
@@ -211,6 +218,7 @@ def import_act(
             )
             continue
         warnings: list[str] = []
+        ready()
         try:
             parsed = parse_act(client.download(manifestation.url))
         except (FedlexError, FedlexParseError) as exc:
@@ -267,6 +275,7 @@ def import_act(
         if html is None or html.version_date != manifestation.version_date:
             warnings.append("no HTML of this version to check the XML text")
         else:
+            ready()
             try:
                 articles, repairs = repair_articles(
                     articles, client.download(html.url)

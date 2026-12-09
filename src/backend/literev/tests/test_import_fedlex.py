@@ -32,6 +32,7 @@ import pytest
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from elasticsearch import ConnectionError as ESConnectionError
 
 from literev.libs import statutes as statutes_lib
 from lr_fedlex import (
@@ -815,6 +816,57 @@ def test_a_full_run_fails_only_beyond_the_threshold() -> None:
     assert sorted(es.documents()) == ["312.0:fr:429", "312.0:fr:430"]
 
 
+def test_one_act_that_never_imports_does_not_fail_the_daily_stale_run() -> (
+    None
+):
+    es = FakeElasticsearch()
+    settled = [_ordinance(f"900.{n}") for n in range(200)]
+    es.add_index(
+        "fedlex_articles-1",
+        _settled()
+        + [
+            _old_doc(
+                "1",
+                sr=act.sr,
+                valid_until=UNTIL,
+                version_articles=1,
+                entry=act_entry(act),
+            )
+            for act in settled
+        ],
+    )
+    # Never imports (the fake Fedlex serves it CPP's file): it is due every
+    # day, the only act the --stale run asks Fedlex about.
+    broken = _ordinance("999.1")
+    acts = [*_cpp_only(None), *settled, broken]
+    with mock.patch(f"{COMMAND}.resolve_acts", return_value=acts):
+        session = _session("fr")
+        out, err, _ = _run(session, es, "--languages", "fr", "--stale")
+        assert session.queries == 1
+        assert "0 act versions imported, 201 up to date, 1 failed." in out
+        # 1 failure of the 202 acts considered: within 5%, the run succeeds.
+        assert "SR 999.1 fr: file is SR 312.0, expected 999.1" in err
+        assert "the run succeeds" in err
+
+        # A curated act that fails still fails the run.
+        es.add_index(
+            "fedlex_articles-1",
+            _settled(valid_until="2020-01-01")
+            + [
+                _old_doc(
+                    "1",
+                    sr=act.sr,
+                    valid_until=UNTIL,
+                    version_articles=1,
+                    entry=act_entry(act),
+                )
+                for act in settled
+            ],
+        )
+        with pytest.raises(CommandError, match="curated act\\(s\\) failed"):
+            _run(_session(), es, "--languages", "fr", "--stale")
+
+
 def test_resume_needs_an_unfinished_rebuild() -> None:
     es = FakeElasticsearch()
     es.add_index("fedlex_articles-1", [_old_doc("1")])
@@ -1145,6 +1197,94 @@ def test_a_rebuild_taken_over_stops_at_the_next_heartbeat() -> None:
     # The other run's lock is left alone.
     lock = _lock(es, created)
     assert lock is not None and lock["owner"] == OTHER_RUN
+
+
+def test_the_heartbeat_is_renewed_before_each_request() -> None:
+    # One act can take many minutes of Fedlex retries: the lock is renewed
+    # before every download, not only between acts.
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [_old_doc("1")])
+    session = _session("fr", "de", html=True)
+    beats: list[int] = []
+    real = statutes_lib.write_rebuild_lock
+
+    def spy(client: Any, index: str, owner: str, **kwargs: Any) -> None:
+        beats.append(len(session.downloads))
+        real(client, index, owner, **kwargs)
+
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
+        mock.patch(f"{COMMAND}.write_rebuild_lock", spy),
+        mock.patch(f"{COMMAND}.REBUILD_HEARTBEAT_S", 0.0),
+    ):
+        _run(session, es, "--languages", "fr,de", "--recreate")
+    # XML and HTML in two languages; a heartbeat before each download.
+    assert len(session.downloads) == 4
+    assert set(range(4)) <= set(beats)
+    (created,) = es.indices.created
+    assert es.aliases == {ALIAS: {created}}
+
+
+def test_a_heartbeat_that_cannot_be_written_does_not_stop_the_rebuild() -> (
+    None
+):
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [_old_doc("1")])
+    real = statutes_lib.write_rebuild_lock
+    calls: list[str] = []
+
+    def flaky(client: Any, index: str, owner: str, **kwargs: Any) -> None:
+        calls.append(owner)
+        if len(calls) == 2:
+            # The first renewal: the cluster is briefly unavailable.
+            raise ESConnectionError("cluster unavailable")
+        real(client, index, owner, **kwargs)
+
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
+        mock.patch(f"{COMMAND}.write_rebuild_lock", flaky),
+        mock.patch(f"{COMMAND}.REBUILD_HEARTBEAT_S", 0.0),
+    ):
+        out, err, _ = _run(
+            _session("fr"), es, "--languages", "fr", "--recreate"
+        )
+    assert "Rebuild lock not renewed: " in err
+    # Retried at the next request, then swapped.
+    assert len(calls) > 2
+    (created,) = es.indices.created
+    assert es.aliases == {ALIAS: {created}}
+    assert f"Alias '{ALIAS}' now points to '{created}'." in out
+
+
+def test_a_rebuild_taken_over_during_an_act_writes_nothing_more() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [_old_doc("1")])
+    session = _session("fr", html=True)
+    real = session.request
+
+    def request(method: str, url: str, **kwargs: Any) -> FakeResponse:
+        response = real(method, url, **kwargs)
+        if method == "GET":
+            # Another run takes the lock over while the XML downloads.
+            (created,) = es.indices.created
+            statutes_lib.write_rebuild_lock(es, created, OTHER_RUN)
+        return response
+
+    with (
+        mock.patch.object(session, "request", request),
+        mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
+        mock.patch(f"{COMMAND}.REBUILD_HEARTBEAT_S", 0.0),
+        pytest.raises(
+            CommandError,
+            match=f"its lock is held by {OTHER_RUN}\\); stopping",
+        ),
+    ):
+        _run(session, es, "--languages", "fr", "--recreate")
+    # Stopped before the HTML download: not recorded as a failed act.
+    assert len(session.downloads) == 1
+    (created,) = es.indices.created
+    assert es.index_store[created].docs == {}
+    assert es.aliases == {ALIAS: {"fedlex_articles-1"}}
 
 
 @pytest.mark.parametrize(

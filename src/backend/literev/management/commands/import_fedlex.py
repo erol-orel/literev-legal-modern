@@ -46,8 +46,10 @@ resume it until the heartbeat is 15 minutes old.
 
 A failed act never stops the run; the failures are listed at the end. A run
 over the whole catalogue fails (exits non-zero) only when a curated act
-failed or more than ``--max-failures`` percent of its imports did; a run
-with ``--acts`` fails on any failure.
+failed or more than ``--max-failures`` percent of the act/language pairs it
+considered did (with ``--stale``, the pairs found up to date count too: an
+ordinance that never imports is due every day, and must not fail the daily
+run alone); a run with ``--acts`` fails on any failure.
 
 Examples
 --------
@@ -163,11 +165,20 @@ class _Target:
     latest: dict[str, str] | None = None
 
 
+class _LockLost(CommandError):
+    """Another run took over the rebuild lock: this run stops."""
+
+
 @dataclasses.dataclass
 class _Tally:
-    """What a run did, for the summary and the swap decision."""
+    """What a run did, for the summary and the swap decision.
+
+    ``considered`` is the act/language pairs of the run (acts times
+    languages), ``attempted`` those it asked Fedlex about.
+    """
 
     total: int = 0
+    considered: int = 0
     articles: int = 0
     imported: int = 0
     unchanged: int = 0
@@ -181,6 +192,20 @@ class _Tally:
     def fail(self, act: FedlexAct, lang: str, message: str) -> None:
         self.failed.append((act, lang))
         self.messages.append(f"{act.label(lang)} {lang}: {message}")
+
+    def refusal(self, max_failures: float) -> str:
+        """Why the run failed as a whole (:func:`rebuild_refusal`), or ``""``.
+
+        The share of failures is taken over every pair the run considered:
+        a ``--stale`` run asks Fedlex only about the pairs that are due, and
+        one ordinance that never imports would otherwise be 100% of the
+        daily run.
+        """
+        return rebuild_refusal(
+            self.failed,
+            max(self.attempted, self.considered),
+            max_share=max_failures / 100,
+        )
 
 
 def _listed(messages: list[str]) -> str:
@@ -303,7 +328,7 @@ class Command(BaseCommand):
             )
         alias = options["index"] or settings.FEDLEX_INDEX
         target = _Target()
-        tally = _Tally(total=len(acts))
+        tally = _Tally(total=len(acts), considered=len(acts) * len(languages))
         try:
             if not options["dry_run"]:
                 self._target(alias, options, target)
@@ -437,7 +462,14 @@ class Command(BaseCommand):
             )
 
     def _beat(self, target: _Target) -> None:
-        """Renew the rebuild lock; stop when another run took it over."""
+        """Renew the rebuild lock; stop when another run took it over.
+
+        Called before each act and before each request to Fedlex (one act
+        can take many minutes of retries); it does something once every
+        :data:`REBUILD_HEARTBEAT_S`. A read or write of the lock that fails
+        (the cluster briefly unavailable) is retried on the next call: it
+        never stops the rebuild, and the swap checks the lock again.
+        """
         if (
             not target.owner
             or time.monotonic() - target.beat < REBUILD_HEARTBEAT_S
@@ -446,19 +478,24 @@ class Command(BaseCommand):
         try:
             lock = rebuild_lock(target.es, target.index)
         except Exception as exc:
-            # The cluster may be briefly unavailable; the swap checks again.
             self.stderr.write(
-                self.style.WARNING(f"Rebuild lock not renewed: {exc}")
+                self.style.WARNING(f"Rebuild lock not read: {exc}")
             )
             return
         if lock is None or lock.owner != target.owner:
             holder = lock.owner if lock else "nobody"
             target.owner = ""
-            raise CommandError(
+            raise _LockLost(
                 f"'{target.index}' is no longer this run's rebuild (its lock "
                 f"is held by {holder}); stopping"
             )
-        write_rebuild_lock(target.es, target.index, target.owner)
+        try:
+            write_rebuild_lock(target.es, target.index, target.owner)
+        except Exception as exc:
+            self.stderr.write(
+                self.style.WARNING(f"Rebuild lock not renewed: {exc}")
+            )
+            return
         target.beat = time.monotonic()
 
     def _unlock(self, target: _Target) -> None:
@@ -587,7 +624,10 @@ class Command(BaseCommand):
                     act,
                     wanted,
                     indexed=self._held(act, wanted, target, options["force"]),
+                    before_request=lambda: self._beat(target),
                 )
+            except _LockLost:
+                raise
             except Exception as exc:
                 self._error(exc, act, wanted, tally, progress)
                 errors.append(exc)
@@ -729,11 +769,7 @@ class Command(BaseCommand):
         options: dict[str, Any],
     ) -> str:
         """Why the rebuilt index must not replace the served one, or ``""``."""
-        refusal = rebuild_refusal(
-            tally.failed,
-            tally.attempted,
-            max_share=options["max_failures"] / 100,
-        )
+        refusal = tally.refusal(options["max_failures"])
         if refusal:
             return refusal
         problem = check_mapping(target.es, target.index)
@@ -793,15 +829,7 @@ class Command(BaseCommand):
                 tally.messages
             )
             whole = not _split(options["acts"])
-            refusal = (
-                rebuild_refusal(
-                    tally.failed,
-                    tally.attempted,
-                    max_share=options["max_failures"] / 100,
-                )
-                if whole
-                else ""
-            )
+            refusal = tally.refusal(options["max_failures"]) if whole else ""
             if whole and not refusal:
                 self.stderr.write(
                     self.style.WARNING(

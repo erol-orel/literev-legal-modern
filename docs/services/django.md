@@ -378,7 +378,9 @@ new index holds at least 90% of the served acts and articles
 (`--allow-shrink` overrides that); `--recreate --resume` continues a rebuild
 that stopped, and a lock in the new index's `_meta` keeps two rebuilds from
 running at once (`makim django.import-fedlex`). A whole-catalogue run exits
-non-zero only beyond `--max-failures` or when a curated act failed, and lists
+non-zero only when more than `--max-failures` percent of the act/language pairs
+it considered failed (with `--stale`, those up to date included) or a curated
+act failed, and lists
 the failures either way; an `--acts` run fails on any failure. `fedlex_status` lists
 the indexed versions that expired or expire within `--days` and exits non-zero
 when one expired, an act is missing or incomplete, or the index holds acts that
