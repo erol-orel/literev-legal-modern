@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 from collections.abc import Sequence
 
 import pytest
@@ -16,8 +18,16 @@ from lr_research.authority import (
     citing_pool,
     count_citations,
 )
-from lr_research.case_law import RANK_K, search_case_law
-from lr_research.model import Candidate, Plan, PlannedIssue
+from lr_research.case_law import (
+    FORMER_LAW_FACTOR,
+    RANK_K,
+    CaseLawResult,
+    Search,
+    merge_hits,
+    search_case_law,
+    select_decisions,
+)
+from lr_research.model import Candidate, Plan, PlannedIssue, RegimeChange
 
 
 def _hit(
@@ -205,6 +215,67 @@ def test_a_lookup_returning_another_decision_adds_nothing() -> None:
     assert [c.key for c in ranked] == [c.key for c in citing]
 
 
+def test_a_lookup_finding_a_decision_already_found_adds_no_twin() -> None:
+    docket = _candidate(_hit("CH_BGer_6B_478_2016", "6B_478/2016"), 3)
+    ranked = [*_citing(3, "ATF 143 IV 339"), docket]
+    atf = dataclasses.replace(
+        _hit("ATF_143_IV_339", "ATF 143 IV 339", source="atf"),
+        aliases=("6B_478/2016",),
+    )
+    port = FakeCaseLaw(
+        [StoredDecision(atf, "")], citation_only=["ATF_143_IV_339"]
+    )
+
+    result = add_authorities(ranked, port, sources=None, max_workers=1)
+
+    # The ATF was published from the judgment found: the judgment takes
+    # its citations, and the ATF is not added beside it.
+    assert port.calls == [("ATF 143 IV 339", (), None)]
+    assert sorted(c.key for c in result) == sorted(c.key for c in ranked)
+    assert docket.cited_by == 3
+    assert docket.authority == pytest.approx(authority.AUTHORITY_BONUS)
+
+
+def test_an_added_authority_stands_in_for_no_issue() -> None:
+    """Each of four issues finds its own decision, then one citing an old
+    ATF no search found. Cited for every issue, the ATF added by the lookup
+    must not take the four issues' places in the reading set."""
+    issue_ids = ["I1", "I2", "I3", "I4"]
+    searches = [Search("fr", f"q{i}", None, (i,), False) for i in issue_ids]
+    results = [
+        [
+            _hit(f"CH_BGer_6B_{n}00_2022", f"6B_{n}00/2022"),
+            dataclasses.replace(
+                _hit(f"CH_BGer_6B_{n}01_2022", f"6B_{n}01/2022"),
+                passages=("Selon la jurisprudence (ATF 113 IV 93), ...",),
+            ),
+        ]
+        for n in range(len(issue_ids))
+    ]
+    old = _hit("ATF_113_IV_93", "ATF 113 IV 93", source="atf")
+    port = FakeCaseLaw(
+        [StoredDecision(old, "")], citation_only=["ATF_113_IV_93"]
+    )
+
+    ranked = add_authorities(
+        merge_hits(searches, results, language="fr"),
+        port,
+        sources=None,
+        max_workers=2,
+        language="fr",
+    )
+    added = next(c for c in ranked if c.hit.record_key == "ATF_113_IV_93")
+    selected = select_decisions(
+        ranked, max_decisions=4, per_level_min=0, issue_ids=issue_ids
+    )
+
+    assert added.cited_by == 4
+    assert sorted(added.issues) == issue_ids and added.strong_issues == []
+    assert sorted(c.hit.record_key for c in selected) == [
+        f"CH_BGer_6B_{n}00_2022" for n in range(len(issue_ids))
+    ]
+
+
 def test_a_failing_lookup_is_skipped() -> None:
     port = FakeCaseLaw([atf_143_iv_339()], failing_queries=["ATF 143 IV 339"])
     citing = _citing(3, "ATF 143 IV 339")
@@ -278,9 +349,11 @@ def test_the_forum_decisions_cite_too(monkeypatch: pytest.MonkeyPatch) -> None:
     assert citing_pool(ranked, "") == ranked[:2]
 
 
-def test_the_case_law_stage_adds_the_authority() -> None:
-    """End to end: three judgments cite a leading decision whose own words
-    no query matches; it joins the candidates before the selection."""
+def _geneva_stage(
+    regime_changes: Sequence[RegimeChange] = (),
+) -> CaseLawResult:
+    """The case-law stage over three Geneva judgments citing ATF 143 IV
+    339, which no query finds."""
     decisions = [
         StoredDecision(
             _hit(
@@ -315,9 +388,9 @@ def test_the_case_law_stage_adds_the_authority() -> None:
         ],
         procedure=[],
         evidence=[],
+        regime_changes=list(regime_changes),
     )
-
-    result = search_case_law(
+    return search_case_law(
         plan,
         port,
         languages=["fr"],
@@ -329,9 +402,29 @@ def test_the_case_law_stage_adds_the_authority() -> None:
         on_step=lambda done, total: None,
     )
 
+
+def test_the_case_law_stage_adds_the_authority() -> None:
+    """End to end: three judgments cite a leading decision whose own words
+    no query matches; it joins the candidates before the selection."""
+    result = _geneva_stage()
+
     leading = next(
         c for c in result.ranked if c.hit.record_key == "ATF_143_IV_339"
     )
     assert leading.cited_by == 3
     assert leading in result.selected
     assert len(result.results) == len(result.searches)
+
+
+def test_an_added_authority_under_the_former_law_is_demoted() -> None:
+    result = _geneva_stage([RegimeChange("CPP", "2018-01-01")])
+
+    # Dated 8 June 2017, the ATF added by the lookup keeps the former law's
+    # share of its bonus, as a decision a search found does.
+    leading = next(
+        c for c in result.ranked if c.hit.record_key == "ATF_143_IV_339"
+    )
+    assert leading.cited_by == 3
+    assert leading.authority == pytest.approx(
+        authority.AUTHORITY_BONUS * FORMER_LAW_FACTOR
+    )

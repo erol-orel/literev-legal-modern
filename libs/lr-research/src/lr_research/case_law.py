@@ -20,20 +20,20 @@ decisions in another language than the question's (leading ones excepted)
 then keep ``OTHER_LANGUAGE_FACTOR`` of their score; leading decisions (ATF /
 BGE / DTF, ECtHR Grand Chamber) get a bonus, and so do the decisions the
 decisions found keep citing (``lr_research.authority``, which also adds the
-most cited of them when no search found them). Decisions of administrative
-authorities and private tribunals (``model.PRACTICE_LEVELS``: practice, not
-case law) keep ``PRACTICE_FACTOR`` of theirs, so they rank below the court
-decisions ranked as high in their own searches.
+most cited of them when no search found them; that bonus is weighed by the
+same factors as the score). Decisions of administrative authorities and
+private tribunals (``model.PRACTICE_LEVELS``: practice, not case law) keep
+``PRACTICE_FACTOR`` of theirs, so they rank below the court decisions ranked
+as high in their own searches.
 
 The selection keeps ``max_decisions``: the best decision of every issue,
-the minimum per court level, the ``AUTHORITY_SEATS`` decisions the others
-cite most, the forum's (below), the leading decisions that rank among the
-first three of some search, some adverse authority, then the best remaining
-ones. Leading decisions take at most ``LEADING_SHARE`` of the budget and
-decisions in another language than the question's at most
-``OTHER_LANGUAGE_SHARE``, unless nothing else is left: the budget goes to the
-question's language and the leading decisions, with room for the courts'
-practice. When the question names the forum canton, up to ``FORUM_MIN``
+the minimum per court level, the leading decisions that rank among the
+first three of some search, the forum's (below), some adverse authority,
+then the best remaining ones. Leading decisions take at most
+``LEADING_SHARE`` of the budget and decisions in another language than the
+question's at most ``OTHER_LANGUAGE_SHARE``, unless nothing else is left: the
+budget goes to the question's language and the leading decisions, with room
+for the courts' practice. When the question names the forum canton, up to ``FORUM_MIN``
 decisions of its courts are read too; the searches scoped to the forum only
 count for those slots, so they never lift a decision above the others.
 Practice decisions never take more than ``model.practice_cap`` of the
@@ -95,8 +95,9 @@ SEARCH_SIZE = 40
 # Keyword searches run at most, shared by language
 # (``search_budget.budget_searches``); the forum searches (``FORUM_QUERIES``
 # per issue at most) come on top. The keyword searches beyond the cap are
-# reported as dropped.
-MAX_SEARCHES = 96
+# reported as dropped. On the server, 96 against 60 changed the gold
+# decisions read by no more than the 1 or 2 of noise between runs.
+MAX_SEARCHES = 60
 # An issue's first queries in a language of the forum's courts, each also
 # run on those courts alone.
 FORUM_QUERIES = 2
@@ -142,9 +143,6 @@ FORMER_LAW_FACTOR = 0.5
 # Reading slots kept for decisions of the forum canton's courts whose best
 # hit clears the score floor (of the best raw score, without bonuses).
 FORUM_MIN = 2
-# Reading slots kept for the decisions the others cite most
-# (``lr_research.authority``: those with an ``authority`` bonus).
-AUTHORITY_SEATS = 3
 # A similar search (the dense leg) contributes what a keyword search would at
 # the same rank, times this weight. Its texts are cut (at a word) to these
 # lengths in characters before they are embedded: the facts added to each
@@ -614,10 +612,18 @@ def _store_similar(
 
 
 def _strong_issues(candidate: Candidate) -> list[str]:
-    """Issues the decision ranks high for (all its issues when unknown)."""
-    if candidate.contributions or candidate.forum_score:
-        return candidate.strong_issues
-    return candidate.issues
+    """Issues the decision ranks high for.
+
+    A decision no search found takes the issues it was cited for when
+    citation chaining found it. An authority no search found
+    (``lr_research.authority``) has none: it is cited for every issue whose
+    searches found a decision citing it, and would otherwise stand in for
+    all of them in the reading set.
+    """
+    searched = bool(candidate.contributions or candidate.forum_score)
+    if candidate.chained and not searched:
+        return candidate.issues
+    return candidate.strong_issues
 
 
 def _fused(contributions: list[float]) -> float:
@@ -630,22 +636,24 @@ def _fused(contributions: list[float]) -> float:
     return BEST_SHARE * best[0] + (1 - BEST_SHARE) * mean
 
 
-def final_score(candidate: Candidate) -> float:
+def final_score(candidate: Candidate, *, authority: bool = True) -> float:
     """Ranking score of a merged decision.
 
-    The fused score with the issue bonus, times the language and practice
-    factors, plus the leading bonus and the co-citation ``authority``
-    (``lr_research.authority``).
+    The fused score with the issue bonus and the co-citation ``authority``
+    (``lr_research.authority``; left out with ``authority=False``), times
+    the language and practice factors, plus the leading bonus. The former
+    law's factor is already in the score and the bonus
+    (:func:`apply_regime_changes`).
     """
     extra = max(0, len(_strong_issues(candidate)) - 1)
     bonus = min(MAX_ISSUE_BONUS, ISSUE_BONUS * extra)
+    if authority:
+        bonus += candidate.authority
     factor = candidate.language_factor
     if is_practice(candidate.hit):
         factor *= PRACTICE_FACTOR
-    return (
-        (candidate.score + bonus) * factor
-        + (LEADING_BONUS if candidate.leading else 0)
-        + candidate.authority
+    return (candidate.score + bonus) * factor + (
+        LEADING_BONUS if candidate.leading else 0
     )
 
 
@@ -656,8 +664,10 @@ def apply_regime_changes(
 
     When the planner reports that the law governing the issues changed on a
     date (for example the CPP on 1 January 2011), a decision dated before
-    that date keeps only ``FORMER_LAW_FACTOR`` of its score. Candidates are
-    returned re-ranked.
+    that date keeps only ``FORMER_LAW_FACTOR`` of its score, its forum score
+    and its co-citation bonus (run after ``lr_research.authority``, so the
+    authorities no search found are demoted too). Candidates are returned
+    re-ranked.
     """
     dates = [change.since for change in plan.regime_changes]
     if not dates:
@@ -668,6 +678,7 @@ def apply_regime_changes(
         if decided and decided[:10] < cutoff:
             candidate.score *= FORMER_LAW_FACTOR
             candidate.forum_score *= FORMER_LAW_FACTOR
+            candidate.authority *= FORMER_LAW_FACTOR
     return sorted(candidates, key=lambda c: (-final_score(c), c.order))
 
 
@@ -881,22 +892,6 @@ def merge_hits(
     )
 
 
-def cited_seats(ranked: list[Candidate]) -> list[Candidate]:
-    """The ``AUTHORITY_SEATS`` decisions the others cite most.
-
-    Court decisions with a co-citation bonus (``authority``), most
-    ``cited_by`` first, ties in ``ranked`` order.
-    """
-    cited = [
-        candidate
-        for candidate in ranked
-        if candidate.authority > 0 and not is_practice(candidate.hit)
-    ]
-    return sorted(cited, key=lambda candidate: -candidate.cited_by)[
-        : max(0, AUTHORITY_SEATS)
-    ]
-
-
 def select_decisions(
     ranked: list[Candidate],
     *,
@@ -926,16 +921,16 @@ def select_decisions(
     list[Candidate]
         The selection, in rank order: first the best decision of every
         issue that has one (so no issue is left unread while decisions
-        exist), then the level minimum, then the ``AUTHORITY_SEATS``
-        decisions the others cite most (:func:`cited_seats`), then up to
-        ``FORUM_MIN`` decisions of the forum's courts by ``forum_score``
-        (their best hit, which must reach ``SCORE_FLOOR`` of the best
-        decision's raw score), then the leading decisions ranking among the
-        first ``LEADING_TOP_RANK + 1`` of some search, then up to ``ADVERSE_MIN``
-        decisions found mainly by adverse queries, then the best remaining
-        ones. Leading decisions take at most ``LEADING_SHARE`` of the
-        budget, and decisions in another language than the question's
-        (leading ones, the forum's and the most cited excepted) at most
+        exist; a decision no search found, added because the others cite
+        it, answers no issue here), then the level minimum, then the
+        leading decisions ranking among the first ``LEADING_TOP_RANK + 1``
+        of some search, then up to ``FORUM_MIN`` decisions of the forum's
+        courts by ``forum_score`` (their best hit, which must reach
+        ``SCORE_FLOOR`` of the best decision's raw score), then up to
+        ``ADVERSE_MIN`` decisions found mainly by adverse queries, then the
+        best remaining ones. Leading decisions take at most
+        ``LEADING_SHARE`` of the budget, and decisions in another language
+        than the question's (leading ones and the forum's excepted) at most
         ``OTHER_LANGUAGE_SHARE``, unless nothing else is left or an issue
         has no other decision. Every other quota only takes decisions
         scoring at least ``SCORE_FLOOR`` (leading ones ``LEADING_FLOOR``)
@@ -998,7 +993,7 @@ def select_decisions(
     # The best is measured without its co-citation bonus, which would raise
     # the floors above the decisions the searches rank first.
     best_score = max(
-        (final_score(c) - c.authority for c in ranked), default=0.0
+        (final_score(c, authority=False) for c in ranked), default=0.0
     )
     floor = SCORE_FLOOR * best_score
     for level in COURT_LEVELS:
@@ -1012,8 +1007,13 @@ def select_decisions(
                 and take(candidate)
             ):
                 have += 1
-    for candidate in cited_seats(ranked):
-        take(candidate, shares=False)
+    for candidate in ranked:
+        if (
+            candidate.leading
+            and candidate.best_rank <= LEADING_TOP_RANK
+            and final_score(candidate) >= LEADING_FLOOR * best_score
+        ):
+            take(candidate)
     if forum:
         local = [
             c
@@ -1029,13 +1029,6 @@ def select_decisions(
                 break
             if take(candidate, shares=False):
                 have += 1
-    for candidate in ranked:
-        if (
-            candidate.leading
-            and candidate.best_rank <= LEADING_TOP_RANK
-            and final_score(candidate) >= LEADING_FLOOR * best_score
-        ):
-            take(candidate)
     missing_adverse = ADVERSE_MIN - sum(1 for c in chosen if c.adverse)
     for candidate in ranked:
         if missing_adverse <= 0:
@@ -1220,20 +1213,18 @@ def run_searches(
                 total=len(keyword),
             )
         )
-    ranked = apply_regime_changes(
-        merge_hits(searches, results, language=plan.language), plan
-    )
     # Imported here: the co-citation step builds on this module's ranking.
     from .authority import add_authorities
 
     ranked = add_authorities(
-        ranked,
+        merge_hits(searches, results, language=plan.language),
         port,
         sources=sources,
         max_workers=max_workers,
         forum=plan.forum_canton,
         language=plan.language,
     )
+    ranked = apply_regime_changes(ranked, plan)
     selected = select_decisions(
         ranked,
         max_decisions=max_decisions,

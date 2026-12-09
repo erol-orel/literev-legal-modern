@@ -57,7 +57,11 @@ reads. ``--rerank`` / ``--no-rerank`` override ``RERANK_ENABLED`` for it.
 ``--port module:function`` names another factory returning a
 ``CaseLawSearchPort``. ``--set module:NAME=<json>`` overrides a module
 constant for the run (applied after the port is built), to measure a change
-before making it. Nothing calls a chat model. With several plans, a last
+before making it; ``lr_research.authority`` and ``lr_research.choosing``
+read the constants of ``lr_research.case_law`` through that module
+(``case_law.RANK_K``, ``case_law.FORUM_MIN``…), so one override reaches
+them too, while a name a module imports into its own namespace keeps its
+value there. Nothing calls a chat model. With several plans, a last
 line totals the gold decisions read, in the chooser's pool and found, the
 MRR and the seconds over all of them.
 
@@ -789,7 +793,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=[],
         dest="overrides",
         metavar="module:NAME=<json>",
-        help="override a module constant for the run (repeatable)",
+        help=(
+            "override a module constant for the run (repeatable); the "
+            "modules reading it as module.NAME see it, a copy imported "
+            "by name does not"
+        ),
     )
     parser.add_argument(
         "--languages", default="fr,de,it", help="Swiss query languages"

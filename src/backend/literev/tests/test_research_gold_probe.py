@@ -61,6 +61,12 @@ DOCUMENTS: dict[str, dict[str, dict[str, object]]] = {
             "decision_date": "2017-06-08",
             "document_text": "Tort moral, détention injustifiée, indemnité.",
         },
+        "CH_BGer_6B_9_2019": {
+            "citation": "6B_9/2019",
+            "language": "fr",
+            "decision_date": "2019-03-01",
+            "document_text": "Art. 429 CPP : tort moral, indemnité.",
+        },
         **{
             f"CH_BGer_6B_{n}_2020": {
                 "citation": f"6B_{n}/2020",
@@ -268,6 +274,23 @@ def test_a_long_query_needs_the_looser_share(es: Elasticsearch) -> None:
 
     # 4 of 7 words: enough at 60 %.
     assert found.rank is not None
+
+
+def test_a_long_query_needs_fewer_words_with_its_article(
+    es: Elasticsearch,
+) -> None:
+    probe = _probe(es)
+    query = _rule(f"429 CPP {DETENTION} prostitution perte gain nuit")
+
+    (anchored,) = probe.probe(_decision(BGER, "CH_BGer_6B_9_2019"), [query])
+    (without,) = probe.probe(_decision(ATF, "ATF_143_IV_339"), [query])
+
+    # 10 words: 7 (75 %) without the article and act, 6 (60 %) with them;
+    # each decision holds 4.
+    assert anchored.rank is None and anchored.needed == 6
+    assert len(anchored.present) == 4
+    assert without.rank is None and without.needed == 7
+    assert len(without.present) == 4
 
 
 def test_searches_out_of_the_decision_scope_are_marked(

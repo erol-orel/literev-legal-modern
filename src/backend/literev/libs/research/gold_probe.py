@@ -36,12 +36,14 @@ from typing import Any, Hashable, Sequence, TypeVar
 
 from literev.libs.research.case_law import (
     HIT_SOURCE_FIELDS,
+    KEYWORD_MINIMUM_SHOULD_MATCH,
     SEARCH_FIELDS,
     ElasticsearchCaseLawSearch,
     describe_error,
     hit_to_case_law,
     most_terms,
     msearch_with_retries,
+    query_anchor,
 )
 from literev.libs.sources import SOURCES
 from lr_research.case_law import Search, search_arguments
@@ -407,17 +409,25 @@ class GoldProbe:
         self, decision: IndexedDecision, pending: list[tuple[Search, Probe]]
     ) -> None:
         """Fill ``words``, ``present`` and ``needed`` of the probes in
-        ``pending`` (searches not matching the decision as sent)."""
+        ``pending`` (searches not matching the decision as sent).
+
+        A long query with an article and act (``case_law.query_anchor``)
+        needs ``KEYWORD_MINIMUM_SHOULD_MATCH`` of its words, and only
+        ``case_law.most_terms`` of them from a decision holding both.
+        """
         words_of: dict[int, list[str]] = {}
+        looser: dict[int, tuple[str, list[str]]] = {}
         for number, (search, probe) in enumerate(pending):
             words_of[number] = self._words(decision.index, search.query)
             probe.words = words_of[number]
-            probe.needed = needed_words(
-                len(probe.words),
-                most_terms(search.query)
-                if search_arguments(search)["require_most_terms"]
-                else "",
-            )
+            share = ""
+            if search_arguments(search)["require_most_terms"]:
+                share = most_terms(search.query)
+                anchor = query_anchor(search.query).split()
+                if anchor and share != KEYWORD_MINIMUM_SHOULD_MATCH:
+                    looser[number] = (share, anchor)
+                    share = KEYWORD_MINIMUM_SHOULD_MATCH
+            probe.needed = needed_words(len(probe.words), share)
         distinct = list(
             dict.fromkeys(w for ws in words_of.values() for w in ws)
         )
@@ -456,5 +466,8 @@ class GoldProbe:
         held = {
             word for word, item in replies.items() if _score(item) is not None
         }
-        for _search, probe in pending:
+        for number, (_search, probe) in enumerate(pending):
             probe.present = [word for word in probe.words if word in held]
+            share, anchor = looser.get(number, ("", []))
+            if anchor and all(word in held for word in anchor):
+                probe.needed = needed_words(len(probe.words), share)

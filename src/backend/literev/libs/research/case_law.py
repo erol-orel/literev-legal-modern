@@ -22,7 +22,9 @@ Five properties matter for the engine:
   subject, the words of the query are common and score low, so its
   decisions would rank below those of a larger index. Each sub-search runs
   as ``dfs_query_then_fetch`` so BM25 uses term statistics gathered across
-  all the indexes it searches.
+  all the indexes it searches, with a ``preference`` derived from the query
+  (:func:`search_preference`): a query is served by the same shard copies
+  on every run, so it ranks its decisions the same way each time.
 - **An outage is never "no case law".** Sub-searches rejected for load
   (HTTP 429) are retried; when every sub-search fails, ``search`` raises
   :class:`CaseLawUnavailable`. A partial failure (one level failing, or
@@ -45,6 +47,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import hashlib
 import html
 import logging
 import math
@@ -69,6 +72,7 @@ from lr_contracts.research import (
     CourtLevel,
 )
 from lr_legal.structure import split_decision
+from lr_research.citations import find_decision_citations
 
 logger = logging.getLogger(__name__)
 
@@ -95,17 +99,19 @@ CITATION_MINIMUM_SHOULD_MATCH = "-1"
 # four, though not every one ranks higher; 60 % did no better. The ECHR
 # queries were not measured and match on any term.
 KEYWORD_MINIMUM_SHOULD_MATCH = "75%"
-# A query of more than LONG_QUERY_TERMS words lets in decisions matching
-# LONG_QUERY_MINIMUM_SHOULD_MATCH of its words and both the article and act
-# it starts with, ranked after those matching KEYWORD_MINIMUM_SHOULD_MATCH.
-# On the server, 4 of 41 gold decisions held only 4 of 7 or 5 of 8 words of
-# every query meant for them; replayed there (9 plans, quota selection, 1 or
-# 2 decisions of noise), it read 17 gold decisions against 16 and put 28 in
-# the chooser's pool, at no measurable cost; the only lever beyond noise. On
-# the local G1 plan alone it lowered the MRR (0.21 to 0.12). None turns it
-# off.
+# A query of more than LONG_QUERY_TERMS words also lets in decisions
+# matching LONG_QUERY_MINIMUM_SHOULD_MATCH of its words and both the article
+# and act it starts with; those matching KEYWORD_MINIMUM_SHOULD_MATCH are
+# still found without them, and rank first (STRICT_BOOST). On the server, 4
+# of 41 gold decisions held only 4 of 7 or 5 of 8 words of every query
+# meant for them. A first form, which also required the article and act of
+# the decisions matching 75 %, read 17 gold decisions against 16 there
+# (within the 1 or 2 of noise between runs) and lowered the MRR on the
+# local G1 plan (0.21 to 0.12): this form needs repeated measurement. None
+# turns it off.
 LONG_QUERY_TERMS: int | None = 5
 LONG_QUERY_MINIMUM_SHOULD_MATCH = "60%"
+STRICT_BOOST = 2.0
 # An article number and an act abbreviation opening a query: "429 CPP",
 # "8a LTr", "337 OR".
 _ANCHOR = re.compile(r"^\s*(\d{1,4}[a-z]?)\s+([A-Z][A-Za-z]{1,9})(?=\s|$)")
@@ -118,6 +124,9 @@ LANGUAGE_BOOST = 2.0
 LEVEL_ORDER: tuple[CourtLevel, ...] = (*COURT_LEVELS, *PRACTICE_LEVELS)
 # BM25 with term statistics gathered across every index of a sub-search.
 SEARCH_TYPE = "dfs_query_then_fetch"
+# Citation keys of the federal courts' decisions (lr_research.citations): a
+# query that is one of them searches the federal courts only.
+FEDERAL_CITATIONS = ("atf:", "docket:")
 
 PASSAGE_CHARS = 500
 PASSAGES_PER_HIT = 3
@@ -419,6 +428,27 @@ def query_anchor(query: str) -> str:
     return f"{match.group(1)} {match.group(2)}"
 
 
+def reference_key(query: str) -> str:
+    """The key of the decision ``query`` cites when it is one citation and
+    nothing else (``"ATF 143 IV 339"``, ``"6B_478/2016"``: a lookup by
+    reference), else ``""``."""
+    citations = find_decision_citations(query)
+    if len(citations) != 1:
+        return ""
+    citation = citations[0]
+    if query[: citation.start].strip() or query[citation.stop :].strip():
+        return ""
+    return citation.key
+
+
+def search_preference(query: str) -> str:
+    """The ``preference`` of the sub-searches of ``query``: the same query
+    is served by the same shard copies, whose scores can differ slightly
+    (deleted documents still counted), so it ranks the same on every run."""
+    digest = hashlib.sha256(query.encode("utf-8")).hexdigest()
+    return f"lr-{digest[:16]}"
+
+
 def build_search_body(
     query: str,
     *,
@@ -430,10 +460,10 @@ def build_search_body(
 
     A ``multi_match`` over title / descriptors / summary / full text (that
     must match ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms when
-    ``require_most_terms``; a long query only :func:`most_terms` of them and
-    the article and act it starts with, :func:`query_anchor`, the decisions
-    matching more terms scoring higher), or a match of the whole query on
-    the citation or docket number (a lookup by reference), the
+    ``require_most_terms``; for a long query, either those or
+    :func:`most_terms` of them with the article and act it starts with,
+    :func:`query_anchor`, the first ranked higher), or a match of the whole
+    query on the citation or docket number (a lookup by reference), the
     language preference from :func:`language_clauses`, and plain-text
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
@@ -452,28 +482,42 @@ def build_search_body(
         text_match["minimum_should_match"] = KEYWORD_MINIMUM_SHOULD_MATCH
         share = most_terms(query)
         if share != KEYWORD_MINIMUM_SHOULD_MATCH:
-            # The looser match lets a decision in; the strict one, scored
-            # again, keeps the decisions holding most words first.
-            looser = {**text_match, "minimum_should_match": share}
-            long_query: dict[str, Any] = {
-                "must": [{"multi_match": looser}],
-                "should": [text_clause],
+            # Either the strict match, or the looser one with the article
+            # and act; a decision matching both scores both, and the strict
+            # match counts double, so the decisions holding most words
+            # rank first.
+            looser: dict[str, Any] = {
+                "multi_match": {**text_match, "minimum_should_match": share}
             }
             anchor = query_anchor(query)
             if anchor:
-                long_query["filter"] = [
-                    {
-                        "multi_match": {
-                            "query": anchor,
-                            "fields": [
-                                name.split("^")[0] for name in SEARCH_FIELDS
-                            ],
-                            "type": "cross_fields",
-                            "operator": "and",
-                        }
+                looser = {
+                    "bool": {
+                        "must": [looser],
+                        "filter": [
+                            {
+                                "multi_match": {
+                                    "query": anchor,
+                                    "fields": [
+                                        name.split("^")[0]
+                                        for name in SEARCH_FIELDS
+                                    ],
+                                    "type": "cross_fields",
+                                    "operator": "and",
+                                }
+                            }
+                        ],
                     }
-                ]
-            text_clause = {"bool": long_query}
+                }
+            text_clause = {
+                "bool": {
+                    "should": [
+                        {"multi_match": {**text_match, "boost": STRICT_BOOST}},
+                        looser,
+                    ],
+                    "minimum_should_match": 1,
+                }
+            }
     bool_query: dict[str, Any] = {
         "must": [
             {
@@ -964,7 +1008,9 @@ class ElasticsearchCaseLawSearch:
         ``require_most_terms``, a decision must contain
         ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), optionally
         reranks each level with the cross-encoder (``RERANK_ENABLED``) and
-        interleaves the levels by rank.
+        interleaves the levels by rank. A lookup by reference
+        (:func:`reference_key`) is never reranked: the cross-encoder
+        reads a citation as text, and could drop the decision it names.
 
         Raises
         ------
@@ -973,7 +1019,9 @@ class ElasticsearchCaseLawSearch:
         """
         text = (query or "").strip()
         size = max(1, min(int(size), MAX_SIZE))
-        rerank = bool(getattr(settings, "RERANK_ENABLED", False))
+        rerank = bool(getattr(settings, "RERANK_ENABLED", False)) and not (
+            reference_key(text)
+        )
         pool = size
         if rerank:
             top_k = int(getattr(settings, "RERANK_TOP_K", 50))
@@ -1074,10 +1122,14 @@ class ElasticsearchCaseLawSearch:
         -------
         list[tuple[str, dict, dict]]
             One ``(level, header, body)`` per level holding a selected
-            source, in ``LEVEL_ORDER``: the header names the level's indexes
-            and asks for ``SEARCH_TYPE``; the international body is ranked
-            by authority (:func:`authority_ranked`). Empty without a query
-            or a source.
+            source, in ``LEVEL_ORDER`` (the federal level alone for an ATF
+            or a federal docket number, :data:`FEDERAL_CITATIONS`): the
+            header names the level's indexes, asks for ``SEARCH_TYPE`` and
+            gives the query's :func:`search_preference`; the international
+            body is ranked by authority (:func:`authority_ranked`), and a
+            practice level returns what :func:`interleave_levels` keeps of
+            it, ``PRACTICE_SHARE`` of ``size``. Empty without a query or a
+            source.
         """
         selected = resolve_sources(
             sources if sources is not None else self._default_sources
@@ -1089,6 +1141,10 @@ class ElasticsearchCaseLawSearch:
                 for source in selected
                 if source.level == "cantonal" and source.canton in wanted
             ]
+        if reference_key(query).startswith(FEDERAL_CITATIONS):
+            selected = [
+                source for source in selected if source.level == "federal"
+            ]
         if not query or not selected:
             return []
         body = build_search_body(
@@ -1097,6 +1153,14 @@ class ElasticsearchCaseLawSearch:
             size=size,
             require_most_terms=require_most_terms,
         )
+        bodies = {
+            "international": authority_ranked(body),
+            **{
+                level: {**body, "size": math.ceil(size * PRACTICE_SHARE)}
+                for level in PRACTICE_LEVELS
+            },
+        }
+        preference = search_preference(query)
         return [
             (
                 level,
@@ -1109,8 +1173,9 @@ class ElasticsearchCaseLawSearch:
                     "ignore_unavailable": True,
                     "allow_no_indices": True,
                     "search_type": SEARCH_TYPE,
+                    "preference": preference,
                 },
-                authority_ranked(body) if level == "international" else body,
+                bodies.get(level, body),
             )
             for level in LEVEL_ORDER
             if any(source.level == level for source in selected)

@@ -7,10 +7,10 @@ from typing import Any
 import pytest
 
 from lr_contracts.research import CaseLawHit
+from lr_research.case_law import FORUM_MIN
 from lr_research.choosing import (
     choose_decisions,
     chooser_pool,
-    keep_cited,
     keep_forum,
     parse_pick,
 )
@@ -236,11 +236,17 @@ def test_forum_decisions_the_model_leaves_out_are_put_back() -> None:
     ]
 
 
-def _cited(index: int, cited_by: int) -> Candidate:
-    """A decision the others cite, with its co-citation bonus."""
-    candidate = _candidate(index)
-    candidate.cited_by, candidate.authority = cited_by, 0.5
-    return candidate
+def test_at_most_forum_min_picks_make_room_for_the_forum() -> None:
+    locals_ = [_local(i, 0.9 - i / 10) for i in range(1, 5)]
+    selected = [RANKED[0], *locals_]
+    chosen = [RANKED[i] for i in range(1, 7)]
+
+    kept = keep_forum(chosen, selected, "GE")
+
+    # The stage selected four forum decisions; FORUM_MIN (2) of them
+    # replace the model's last two picks, the others stay out.
+    assert FORUM_MIN == 2
+    assert kept == [*chosen[:4], locals_[0], locals_[1]]
 
 
 def test_the_prompt_shows_what_the_searches_say() -> None:
@@ -262,42 +268,3 @@ def test_the_prompt_shows_what_the_searches_say() -> None:
     assert (
         "(cantonal GE, 2021-01-01; #7 in a search, forum court, issues I1)"
     ) in user
-
-
-def test_the_most_cited_decisions_join_the_pool() -> None:
-    far = _cited(20, 6)
-    ranked = [*RANKED, far]
-
-    assert chooser_pool(ranked, "", pool=4) == [*RANKED[:4], far]
-
-
-def test_the_most_cited_decisions_the_model_leaves_out_are_put_back() -> None:
-    most, second = _cited(30, 9), _cited(31, 5)
-    local = _local(1, 0.5)
-    ranked = [*RANKED, most, second]
-    chosen = [RANKED[2], local, RANKED[3], RANKED[4]]
-
-    kept = keep_cited(chosen, ranked, "GE")
-
-    # The last picks that are neither cited seats nor the forum's make room.
-    assert kept == [RANKED[2], local, most, second]
-    assert keep_cited([most, second], ranked, "GE") == [most, second]
-
-
-def test_the_model_keeps_the_seats_of_the_most_cited() -> None:
-    most = _cited(30, 9)
-    llm = _LLM({"pick": ["c0", "c1"]})
-
-    chosen = choose_decisions(
-        llm,
-        "Q",
-        _plan(),
-        [*RANKED, most],
-        SELECTED,
-        max_decisions=2,
-        pool=4,
-    )
-
-    user = llm.calls[0][1]
-    assert "[c4] ATF 130 IV 30 (federal, 2020-01-01; cited by 9)" in user
-    assert chosen == [RANKED[0], most]

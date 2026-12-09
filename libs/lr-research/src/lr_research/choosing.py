@@ -15,12 +15,10 @@ have no keyword score and rank last, so the best ``CHOOSING_FORUM`` of them
 fewer of the forum's decisions than the case-law stage reserved for it
 (``case_law.FORUM_MIN``), the reserved ones replace its last picks.
 
-The ``case_law.AUTHORITY_SEATS`` decisions the others cite most
-(``case_law.cited_seats``) are shown too, and put back the same way when the
-model leaves them out. Each candidate carries the signals keyword scores
-hide from the model: a published leading decision, how many of the
-decisions found cite it, its best place in a single search, a court of the
-forum canton, and the issues whose searches found it.
+Each candidate carries the signals keyword scores hide from the model: a
+published leading decision, how many of the decisions found cite it, its
+best place in a single search, a court of the forum canton, and the issues
+whose searches found it.
 
 A failed or unusable reply keeps the case-law stage's own selection. The
 model's picks keep the case-law stage's cap on practice decisions
@@ -32,12 +30,11 @@ from __future__ import annotations
 import logging
 import re
 
-from collections.abc import Callable
 from typing import Any
 
 from lr_contracts.research import LLMPort
 
-from .case_law import FORUM_MIN, canton_of, cited_seats, forum_decisions
+from . import case_law
 from .llm import SchemaError, call_json
 from .model import Candidate, Plan, is_practice, practice_cap
 from .prompts import choosing_messages
@@ -113,18 +110,15 @@ def chooser_pool(
         The best ``pool`` of ``ranked``, then up to ``CHOOSING_FORUM``
         decisions of the forum's courts not among them, best
         ``forum_score`` first: found by the forum's searches alone, they
-        would rank last; then the decisions the others cite most
-        (:func:`case_law.cited_seats`) not among them yet.
+        would rank last.
     """
     candidates = ranked[: max(0, pool)]
     if not candidates:
         return candidates
-    local = forum_decisions(
+    local = case_law.forum_decisions(
         ranked, forum, skip={candidate.key for candidate in candidates}
     )
-    candidates += local[: max(0, CHOOSING_FORUM)]
-    shown = {candidate.key for candidate in candidates}
-    return candidates + [c for c in cited_seats(ranked) if c.key not in shown]
+    return candidates + local[: max(0, CHOOSING_FORUM)]
 
 
 def is_forum(candidate: Candidate, forum: str) -> bool:
@@ -132,33 +126,8 @@ def is_forum(candidate: Candidate, forum: str) -> bool:
     return (
         bool(forum)
         and candidate.hit.level == "cantonal"
-        and canton_of(candidate.hit) == forum
+        and case_law.canton_of(candidate.hit) == forum
     )
-
-
-def _put_back(
-    chosen: list[Candidate],
-    missing: list[Candidate],
-    protected: Callable[[Candidate], bool],
-) -> list[Candidate]:
-    """``missing`` in place of the last picks of ``chosen`` that are not
-    ``protected``, after them; as many as there are such picks."""
-    if not missing:
-        return chosen
-    kept = list(chosen)
-    for _ in missing:
-        drop = next(
-            (
-                i
-                for i in range(len(kept) - 1, -1, -1)
-                if not protected(kept[i])
-            ),
-            None,
-        )
-        if drop is None:
-            break
-        del kept[drop]
-    return kept + missing[: len(chosen) - len(kept)]
 
 
 def keep_forum(
@@ -184,50 +153,33 @@ def keep_forum(
         ``chosen`` when it holds as many of the forum's decisions as
         ``selected`` does (up to ``FORUM_MIN``); otherwise the missing ones
         of ``selected`` (best ``forum_score`` first) replace the last picks
-        that are not the forum's, and come last.
+        that are not the forum's, and come last. At most ``FORUM_MIN`` of
+        the model's picks are replaced.
     """
     if not forum:
         return chosen
     keys = {candidate.key for candidate in chosen}
-    wanted = min(FORUM_MIN, sum(1 for c in selected if is_forum(c, forum)))
+    wanted = min(
+        case_law.FORUM_MIN, sum(1 for c in selected if is_forum(c, forum))
+    )
     missing = sorted(
         (c for c in selected if is_forum(c, forum) and c.key not in keys),
         key=lambda candidate: -candidate.forum_score,
     )[: max(0, wanted - sum(1 for c in chosen if is_forum(c, forum)))]
-    return _put_back(chosen, missing, lambda c: is_forum(c, forum))
-
-
-def keep_cited(
-    chosen: list[Candidate],
-    ranked: list[Candidate],
-    forum: str,
-) -> list[Candidate]:
-    """Put back the decisions the others cite most that the model left out.
-
-    Parameters
-    ----------
-    chosen
-        The reading set, best first (after :func:`keep_forum`).
-    ranked
-        Every decision found, best first.
-    forum
-        The forum canton's code, or ``""``.
-
-    Returns
-    -------
-    list[Candidate]
-        ``chosen`` with the missing :func:`case_law.cited_seats` in place
-        of its last picks that are neither such seats nor the forum's
-        decisions, after them.
-    """
-    seats = cited_seats(ranked)
-    seat_keys = {candidate.key for candidate in seats}
-    keys = {candidate.key for candidate in chosen}
-    return _put_back(
-        chosen,
-        [candidate for candidate in seats if candidate.key not in keys],
-        lambda c: c.key in seat_keys or is_forum(c, forum),
-    )
+    kept = list(chosen)
+    for _ in missing:
+        drop = next(
+            (
+                i
+                for i in range(len(kept) - 1, -1, -1)
+                if not is_forum(kept[i], forum)
+            ),
+            None,
+        )
+        if drop is None:
+            break
+        del kept[drop]
+    return kept + missing[: len(chosen) - len(kept)]
 
 
 def choose_decisions(
@@ -264,9 +216,8 @@ def choose_decisions(
     list[Candidate]
         The model's picks among :func:`chooser_pool`, best first, completed
         from ``selected`` and then ``ranked`` when it picked fewer than
-        ``max_decisions``, with the forum decisions of ``selected`` and the
-        decisions the others cite most it left out put back
-        (:func:`keep_forum`, :func:`keep_cited`); ``selected`` unchanged when there
+        ``max_decisions``, with the forum decisions of ``selected`` it left
+        out put back (:func:`keep_forum`); ``selected`` unchanged when there
         is nothing to choose or the model fails. At most
         ``practice_cap(max_decisions)`` of them are practice decisions: the
         picks beyond it are left out.
@@ -314,8 +265,4 @@ def choose_decisions(
             practice += 1
         chosen.append(candidate)
         keys.add(candidate.key)
-    return keep_cited(
-        keep_forum(chosen, selected, plan.forum_canton),
-        ranked,
-        plan.forum_canton,
-    )
+    return keep_forum(chosen, selected, plan.forum_canton)

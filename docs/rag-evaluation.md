@@ -218,20 +218,25 @@ found by some search. Runs of the same code differ by 1 or 2 decisions read.
 | The same with `SEARCH_SIZE` 40                          | 14   | 24   | 33    | 0.22 | 544 s |
 | main (second round)                                     | 8    | –    | –     | 0.11 |       |
 | + `BEST_SHARE`, floors, seats, chooser signals (4d2c1c9) | 16   |      |       | 0.25 |       |
-| + `LONG_QUERY_TERMS` 5 (now the default)                | 17   | 28   |       |      |       |
+| + `LONG_QUERY_TERMS` 5, first form                      | 17   | 28   |       |      |       |
 | 4d2c1c9 without co-citation (`AUTHORITY_POOL=0`)        | 7    |      |       |      |       |
 
-In the second round only the long-query match moved beyond the noise, at no
-measurable cost; `BEST_SHARE` (0 or 0.5 against 0.25), `MAX_SEARCHES` 60 and
-`AUTHORITY_SEATS` 0 stayed within it, and co-citation is still what most of the
-gain rests on. On the local G1 plan (7 of 11 gold decisions indexed), read /
+In the second round no lever moved beyond the noise: the first long-query form
+(the article and act required of every decision found, those holding 75 % of
+the words included) read 17 against 16, within the 1 or 2 between runs;
+`BEST_SHARE` (0 or 0.5 against 0.25), `MAX_SEARCHES` 60 and three seats for the
+most cited decisions stayed within it too, and co-citation is still what most
+of the gain rests on. After review the seats were removed (under a tight budget
+they took the places of the forum's and of recent leading decisions),
+`MAX_SEARCHES` went back to 60, and the long-query match became the strict match
+or the looser one with the article and act: both are to be measured again, over
+repeated runs. On the local G1 plan (7 of 11 gold decisions indexed), read /
 pool / MRR: origin 3 / – / 0.17; 4d2c1c9 5 / 6 / 0.21; `BEST_SHARE` 0 (the
-plain mean) 5 / 6 / 0.22, 0.5 4 / 6 / 0.22; `SEARCH_SIZE` 20 4 / 6 / 0.18;
-`AUTHORITY_SEATS` 0 4 / 6 / 0.22 (ATF 149 IV 289 read in place of ATF 143 IV
-339); `LONG_QUERY_TERMS` 5 3 / 6 / 0.12: one plan decides nothing.
+plain mean) 5 / 6 / 0.22, 0.5 4 / 6 / 0.22; `SEARCH_SIZE` 20 4 / 6 / 0.18; no
+seats 4 / 6 / 0.22 (ATF 149 IV 289 read in place of ATF 143 IV 339);
+`LONG_QUERY_TERMS` 5, first form, 3 / 6 / 0.12: one plan decides nothing.
 
 ```bash
 python scripts/replay_retrieval.py plans/*.json --set lr_research.case_law:BEST_SHARE=0
-python scripts/replay_retrieval.py plans/*.json --set lr_research.case_law:AUTHORITY_SEATS=0
 python scripts/replay_retrieval.py plans/*.json --set literev.libs.research.case_law:LONG_QUERY_TERMS=null
 ```

@@ -146,21 +146,40 @@ class TestBuildSearchBody:
         assert text["multi_match"]["minimum_should_match"] == "75%"
         assert case_law.query_anchor(query) == ""
 
-    def test_a_long_query_matches_fewer_terms_but_its_article(self) -> None:
+    def test_a_long_query_also_matches_fewer_terms_with_its_article(
+        self,
+    ) -> None:
         body = case_law.build_search_body(
             "429 CPP perte de revenu prostitution indemnité",
             require_most_terms=True,
         )
         text = body["query"]["bool"]["must"][0]["bool"]["should"][0]["bool"]
-        assert text["must"][0]["multi_match"]["minimum_should_match"] == "60%"
-        # Decisions matching three quarters of the words score it again.
+        strict, looser = text["should"]
+        assert text["minimum_should_match"] == 1
+        # Three quarters of the words are enough, as for a short query, and
+        # rank first.
+        assert strict["multi_match"]["minimum_should_match"] == "75%"
+        assert strict["multi_match"]["boost"] == case_law.STRICT_BOOST > 1
+        # Fewer words only with the article and act the query starts with.
+        looser = looser["bool"]
         assert (
-            text["should"][0]["multi_match"]["minimum_should_match"] == "75%"
+            looser["must"][0]["multi_match"]["minimum_should_match"] == "60%"
         )
-        anchor = text["filter"][0]["multi_match"]
+        anchor = looser["filter"][0]["multi_match"]
         assert anchor["query"] == "429 CPP"
         assert anchor["operator"] == "and"
         assert anchor["type"] == "cross_fields"
+
+    def test_a_long_query_without_an_article_matches_fewer_terms(
+        self,
+    ) -> None:
+        body = case_law.build_search_body(
+            "tort moral détention injustifiée montant jour",
+            require_most_terms=True,
+        )
+        text = body["query"]["bool"]["must"][0]["bool"]["should"][0]["bool"]
+        _, looser = text["should"]
+        assert looser["multi_match"]["minimum_should_match"] == "60%"
 
     @pytest.mark.parametrize(
         ("query", "share", "anchor"),
@@ -345,6 +364,74 @@ class TestSearch:
             # index of leading decisions is not scored on its own scale.
             assert header["search_type"] == "dfs_query_then_fetch"
         assert all(body["size"] == 5 for body in bodies)
+
+    def test_the_sub_searches_of_a_query_prefer_the_same_shards(
+        self,
+    ) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([], [], [])
+        port = case_law.ElasticsearchCaseLawSearch(client)
+
+        preferences = []
+        for query in ("indemnité détention", "indemnité détention", "bail"):
+            port.search(query)
+            headers = client.msearch.call_args.kwargs["searches"][0::2]
+            preferences.append({header["preference"] for header in headers})
+
+        # One per query, the same on every run: its decisions rank the same.
+        assert len(preferences[0]) == 1
+        assert preferences[0] == preferences[1] != preferences[2]
+        assert not next(iter(preferences[0])).startswith("_")
+
+    @pytest.mark.parametrize(
+        ("query", "key"),
+        [
+            ("ATF 143 IV 339", "atf:143:IV:339"),
+            ("ATF 143 IV 339 consid. 3", "atf:143:IV:339"),
+            ("6B_478/2016", "docket:6B:478:2016"),
+            ("tort moral ATF 143 IV 339", ""),
+            ("ATF 143 IV 339; 142 IV 237", ""),
+            ("indemnité détention", ""),
+        ],
+    )
+    def test_a_lookup_by_reference_is_one_citation_alone(
+        self, query: str, key: str
+    ) -> None:
+        assert case_law.reference_key(query) == key
+
+    @pytest.mark.parametrize("query", ["ATF 143 IV 339", "6B_478/2016"])
+    def test_a_federal_reference_is_looked_up_in_the_federal_courts(
+        self, query: str
+    ) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([])
+
+        case_law.ElasticsearchCaseLawSearch(client).search(query)
+
+        searches = client.msearch.call_args.kwargs["searches"]
+        assert [header["index"] for header in searches[0::2]] == [
+            "bundesgericht,atf"
+        ]
+
+    def test_practice_sub_searches_return_what_is_kept(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses([], [])
+        registry = (
+            *REGISTRY,
+            SourceInfo("fr_authority", "Autorité", "administrative", "FR"),
+        )
+        with patch.object(case_law, "SOURCES", registry):
+            case_law.ElasticsearchCaseLawSearch(client).search(
+                "indemnité", sources=["atf", "fr_authority"], size=20
+            )
+
+        searches = client.msearch.call_args.kwargs["searches"]
+        assert [header["index"] for header in searches[0::2]] == [
+            "atf",
+            "fr_authority",
+        ]
+        # interleave_levels keeps a quarter of the size of practice.
+        assert [body["size"] for body in searches[1::2]] == [20, 5]
 
     def test_most_terms_reach_every_sub_search(self) -> None:
         client = MagicMock()
@@ -761,6 +848,23 @@ class TestReranking:
         assert [hit.record_key for hit in hits] == ["F1", "F2"]
         assert [hit.score for hit in hits] == [9, 8]
 
+    @override_settings(RERANK_ENABLED=True, RERANK_TOP_K=30)
+    def test_a_lookup_by_reference_is_not_reranked(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            [_hit("atf", "ATF_143_IV_339"), _hit("bundesgericht", "F2")]
+        )
+        with patch.object(case_law, "rerank_scores") as rerank:
+            hits = case_law.ElasticsearchCaseLawSearch(client).search(
+                "ATF 143 IV 339", size=5
+            )
+
+        # The cross-encoder reads the citation as text and could drop the
+        # decision it names.
+        rerank.assert_not_called()
+        assert client.msearch.call_args.kwargs["searches"][1]["size"] == 5
+        assert hits[0].record_key == "ATF_143_IV_339"
+
     @override_settings(RERANK_ENABLED=False)
     def test_reranker_not_called_when_disabled(self) -> None:
         client = MagicMock()
@@ -989,7 +1093,7 @@ class TestAuthorityRanking:
         assert plain["chamber_strong"] > 2 * plain["swiss_weak"]
         assert order.index("chamber_strong") < order.index("swiss_weak")
 
-    def test_a_long_query_needs_its_article_on_elasticsearch(self) -> None:
+    def test_a_long_query_on_elasticsearch(self) -> None:
         """The looser match of a long query on ``TEST_ES_URL``."""
         from lr_search import case_law_index_body
 
@@ -1032,9 +1136,10 @@ class TestAuthorityRanking:
         finally:
             es.indices.delete(index=index, ignore_unavailable=True)
 
-        # The decision holding most words first, however often the other
-        # repeats its own.
-        assert found == ["most_words", "on_point"]
+        # Three quarters of the words need no article, and rank first,
+        # however often the decision holding fewer repeats its own; that
+        # one needs the article and act.
+        assert found == ["most_words", "other_article", "on_point"]
 
 
 class TestDocumentLookup:

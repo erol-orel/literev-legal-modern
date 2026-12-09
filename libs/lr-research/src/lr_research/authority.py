@@ -48,14 +48,9 @@ from dataclasses import dataclass, field
 
 from lr_contracts.research import CaseLawHit, CaseLawSearchPort
 
-from .case_law import (
-    OTHER_LANGUAGE_FACTOR,
-    RANK_K,
-    TAGGED_LANGUAGES,
-    final_score,
-    forum_decisions,
-    is_leading,
-)
+# Through the module: scripts/replay_retrieval.py --set patches its
+# constants (RANK_K, OTHER_LANGUAGE_FACTOR) for this step too.
+from . import case_law
 from .citations import DecisionCitation, decision_keys, find_decision_citations
 from .model import Candidate
 
@@ -132,7 +127,7 @@ def citing_pool(ranked: list[Candidate], forum: str) -> list[Candidate]:
     the forum's searches alone ranks last, yet cites the forum's practice.
     """
     pool = ranked[: max(0, AUTHORITY_POOL)]
-    local = forum_decisions(
+    local = case_law.forum_decisions(
         ranked, forum, skip={candidate.key for candidate in pool}
     )
     return pool + local[: max(0, FORUM_CITING)]
@@ -169,7 +164,11 @@ def count_citations(pool: list[Candidate]) -> dict[str, Cited]:
                 if candidate.key in entry.citing:
                     continue
                 entry.citing.add(candidate.key)
-                _extend(entry.issues, candidate.issues)
+                # The issues the citing decision ranks high for: one found
+                # far down an issue's searches does not answer it.
+                _extend(
+                    entry.issues, candidate.strong_issues or candidate.issues
+                )
                 _extend(entry.queries, candidate.queries)
     return cited
 
@@ -194,7 +193,8 @@ def authority_bonus(count: int, counts: Sequence[int]) -> float:
     if count < COCITED_MIN:
         return 0.0
     above = sum(1 for other in counts if other > count)
-    return AUTHORITY_BONUS * (RANK_K + 1) / (RANK_K + 1 + above)
+    rank_k = case_law.RANK_K
+    return AUTHORITY_BONUS * (rank_k + 1) / (rank_k + 1 + above)
 
 
 def _look_up(
@@ -231,13 +231,18 @@ def _look_up(
 def _added(
     hit: CaseLawHit, entry: Cited, order: int, language: str
 ) -> Candidate:
-    """A candidate for an authority no search found."""
-    leading = is_leading(hit)
+    """A candidate for an authority no search found.
+
+    It has no strong issue (``case_law._strong_issues``): it answers no
+    issue in the quotas, whose issues it only takes for the reader.
+    """
+    leading = case_law.is_leading(hit)
     tagged = (hit.language or "").lower()
+    languages = case_law.TAGGED_LANGUAGES
     foreign = (
-        language in TAGGED_LANGUAGES
+        language in languages
         and not leading
-        and tagged in TAGGED_LANGUAGES
+        and tagged in languages
         and tagged != language
     )
     return Candidate(
@@ -246,7 +251,7 @@ def _added(
         issues=list(entry.issues),
         queries=[entry.label, *entry.queries[:AUTHORITY_QUERIES]],
         leading=leading,
-        language_factor=OTHER_LANGUAGE_FACTOR if foreign else 1.0,
+        language_factor=case_law.OTHER_LANGUAGE_FACTOR if foreign else 1.0,
     )
 
 
@@ -352,4 +357,6 @@ def add_authorities(
         len(wanted),
         len(added),
     )
-    return sorted([*ranked, *added], key=lambda c: (-final_score(c), c.order))
+    return sorted(
+        [*ranked, *added], key=lambda c: (-case_law.final_score(c), c.order)
+    )

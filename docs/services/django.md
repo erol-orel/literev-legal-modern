@@ -341,7 +341,10 @@ every level is represented; a missing index is skipped. Each sub-search runs as
 `dfs_query_then_fetch`, so BM25 uses term statistics gathered across all the
 indexes of the level: otherwise the small `atf` index, where the words of a
 query on its subject are common, scores its leading decisions below those of the
-larger `bundesgericht` index. Sub-searches the cluster rejects for load
+larger `bundesgericht` index. Every sub-search of a query carries the same
+`preference` (`lr-` and a hash of the query, `search_preference`), so a query is
+served by the same shard copies on every run and ranks its decisions the same
+way each time. Sub-searches the cluster rejects for load
 (HTTP 429) are retried; when every sub-search fails, the search raises, so an
 outage is never reported as "no case law". A partial failure (one level failing,
 or failed shards) keeps the healthy results and is added to the memo's

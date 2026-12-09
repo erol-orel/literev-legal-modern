@@ -521,7 +521,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=[],
         dest="overrides",
         metavar="module:NAME=<json>",
-        help="override a module constant for the run (repeatable)",
+        help=(
+            "override a module constant for the run (repeatable); the "
+            "modules reading it as module.NAME see it, a copy imported "
+            "by name does not"
+        ),
     )
     parser.add_argument(
         "--languages", default="fr,de,it", help="Swiss query languages"
