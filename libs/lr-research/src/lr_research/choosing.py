@@ -11,7 +11,13 @@ while the quotas applied to the model's order kept only 9 to 10.
 
 The decisions of the forum canton's courts found by its own searches alone
 have no keyword score and rank last, so the best ``CHOOSING_FORUM`` of them
-(by ``forum_score``) are shown on top of the pool; and when the model picks
+(by ``forum_score``) are shown on top of the pool. So are up to
+``CHOOSING_TOP_EXTRA`` decisions one search ranked within the first
+``CHOOSING_TOP_RANK + 1`` of their court level but few others found, best
+place first: the fusion ranks a decision many searches return mid-list
+above one a single precise search puts first (research 32 and 33: 8 of 22
+gold cases were ranked 1st to 8th by a search and 68th to 2,175th after
+fusion). And when the model picks
 fewer of the forum's decisions than the case-law stage reserved for it
 (``case_law.FORUM_MIN``), the reserved ones replace its last picks whose
 issues the other decisions read still cover (else its last picks).
@@ -47,6 +53,12 @@ logger = logging.getLogger(__name__)
 CHOOSING_POOL = 60
 # Decisions of the forum canton's courts shown on top of the pool.
 CHOOSING_FORUM = 6
+# Decisions a search ranked within the first CHOOSING_TOP_RANK + 1 of their
+# court level shown on top of the pool and the forum's, best place first
+# (then the fused rank); 0 extra turns it off. Not yet measured on the
+# server's replay: sweep both with scripts/replay_retrieval.py --set.
+CHOOSING_TOP_RANK = 4
+CHOOSING_TOP_EXTRA = 12
 CHOOSING_MAX_TOKENS = 1000
 _ID_RE = re.compile(r"^\s*c?(\d+)\s*$", re.IGNORECASE)
 
@@ -111,15 +123,30 @@ def chooser_pool(
         The best ``pool`` of ``ranked``, then up to ``CHOOSING_FORUM``
         decisions of the forum's courts not among them, best
         ``forum_score`` first: found by the forum's searches alone, they
-        would rank last.
+        would rank last. Then up to ``CHOOSING_TOP_EXTRA`` decisions not
+        shown yet whose best place in a search (``best_rank``, within their
+        court level) is at most ``CHOOSING_TOP_RANK``, best place first,
+        then in ``ranked`` order.
     """
     candidates = ranked[: max(0, pool)]
     if not candidates:
         return candidates
-    local = case_law.forum_decisions(
-        ranked, forum, skip={candidate.key for candidate in candidates}
+    shown = {candidate.key for candidate in candidates}
+    local = case_law.forum_decisions(ranked, forum, skip=shown)[
+        : max(0, CHOOSING_FORUM)
+    ]
+    shown.update(candidate.key for candidate in local)
+    top = sorted(
+        (
+            candidate
+            for candidate in ranked
+            if candidate.key not in shown
+            and candidate.contributions
+            and candidate.best_rank <= CHOOSING_TOP_RANK
+        ),
+        key=lambda candidate: candidate.best_rank,
     )
-    return candidates + local[: max(0, CHOOSING_FORUM)]
+    return candidates + local + top[: max(0, CHOOSING_TOP_EXTRA)]
 
 
 def is_forum(candidate: Candidate, forum: str) -> bool:

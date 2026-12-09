@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from lr_contracts.research import CaseLawHit
+from lr_research import choosing
 from lr_research.case_law import FORUM_MIN
 from lr_research.choosing import (
     choose_decisions,
@@ -198,6 +199,42 @@ def test_the_forum_decisions_join_the_pool() -> None:
     assert pool == [*RANKED[:4], strong, weak]
     assert chooser_pool(ranked, "", pool=4) == RANKED[:4]
     assert chooser_pool(ranked, "GE", pool=0) == []
+
+
+def test_a_decision_one_search_ranks_first_joins_the_pool() -> None:
+    # Research 33: AARP/318/2021 was 8th in one search and 2,175th after
+    # fusion; 6B_528/2021 5th, then 181st.
+    ranked = [_candidate(i) for i in range(30)]
+    for candidate in ranked[:10]:
+        candidate.contributions, candidate.best_rank = [0.5, 0.5, 0.5], 6
+    precise, third, fifth, sixth = (
+        ranked[20],
+        ranked[12],
+        ranked[25],
+        ranked[15],
+    )
+    precise.contributions, precise.best_rank = [1.0], 0
+    third.contributions, third.best_rank = [0.67], 2
+    fifth.contributions, fifth.best_rank = [0.55], 4
+    sixth.contributions, sixth.best_rank = [0.5], 5
+    local = _local(1, 0.4)
+
+    pool = chooser_pool([*ranked, local], "GE", pool=4)
+
+    # The best four, the forum's decision, then the high single ranks, best
+    # place first; the sixth place is beyond CHOOSING_TOP_RANK.
+    assert pool == [*ranked[:4], local, precise, third, fifth]
+
+
+def test_the_high_single_ranks_are_bounded(monkeypatch: Any) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_TOP_EXTRA", 2)
+    ranked = [_candidate(i) for i in range(10)]
+    for candidate in ranked:
+        candidate.contributions, candidate.best_rank = [1.0], 0
+
+    assert chooser_pool(ranked, "", pool=3) == ranked[:5]
+    monkeypatch.setattr(choosing, "CHOOSING_TOP_EXTRA", 0)
+    assert chooser_pool(ranked, "", pool=3) == ranked[:3]
 
 
 def test_the_model_sees_the_forum_decisions_beyond_the_pool() -> None:

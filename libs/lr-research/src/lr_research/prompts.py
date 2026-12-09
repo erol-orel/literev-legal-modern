@@ -310,7 +310,10 @@ Chamber); "cited by N" when N of the decisions found cite it (the courts rely \
 on it for the point searched); "#N in a search" for its best place among the \
 decisions of its court level in one search (#1: a search put it first, \
 often a precise one on the facts); "forum court" for a court of the forum \
-canton; then the issues whose searches found it.
+canton; then the issues whose searches found it. The list is in keyword \
+rank, then the forum canton's courts, then decisions one search put among \
+its first that few other searches found: rank is no reason to leave them \
+out.
 
 Choose the {count} candidates most worth reading, best first:
 - decisions that decide the same legal issue in a comparable situation \

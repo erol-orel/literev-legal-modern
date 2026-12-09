@@ -494,8 +494,14 @@ canton of a cantonal court), date, what the searches say of it (« leading »,
 level in any search, « forum court », the issues it ranks high for), title and
 two matched passages each — then up to `CHOOSING_FORUM` (6) decisions of the
 forum's courts not among them, best `forum_score` first (found by the forum's
-searches alone, they have no keyword score and would rank last), with the
-question, the issues and the forum canton, and returns the ids of the
+searches alone, they have no keyword score and would rank last), then up to
+`CHOOSING_TOP_EXTRA` (12) decisions not shown yet that a search ranked within
+the first `CHOOSING_TOP_RANK + 1` (5) of their court level, best place first
+(the fusion ranks a decision many searches return mid-list above one a single
+precise search puts first: in research 32 and 33, 8 of 22 gold cases were
+ranked 1st to 8th by a search and 68th to 2,175th after fusion; both
+constants are to be swept on the server's replay), with the question, the
+issues and the forum canton, and returns the ids of the
 `max_decisions` worth reading, best first (`{"pick": ["c3", "c0", …]}`),
 favouring decisions on the same issue, the leading and most cited decisions
 on it, at least one per issue, the adverse ones and the forum's. A short pick
