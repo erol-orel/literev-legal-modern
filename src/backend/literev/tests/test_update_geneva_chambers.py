@@ -388,13 +388,16 @@ class FakeCluster:
         }
 
     def streaming_bulk(
-        self, _client: Any, actions: Iterable[dict[str, Any]], **_: Any
+        self, _client: Any, actions: Iterable[dict[str, Any]], **kwargs: Any
     ) -> Iterator[tuple[bool, dict[str, Any]]]:
         for action in actions:
-            assert action["_index"] not in self.blocked
+            # Written through the chamber's alias, never creating an index.
+            assert kwargs["require_alias"] is True
+            [index] = self.aliases[action["_index"]]
+            assert index not in self.blocked
             if self.fail_writes:
                 raise RuntimeError("cluster gone")
-            self.store[action["_index"]][action["_id"]] = action["_source"]
+            self.store[index][action["_id"]] = action["_source"]
             self.written.append(action["_id"])
             yield True, {}
 

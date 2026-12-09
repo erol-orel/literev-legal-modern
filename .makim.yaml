@@ -1211,7 +1211,7 @@ groups:
             type: bool
             action: store_true
           since:
-            help: Read records scraped on/after this date (YYYY-MM-DD; empty = each source's high-water mark less overlap-days).
+            help: Read records scraped on/after this date (YYYY-MM-DD; empty = each source's high-water mark less overlap-days; a later date leaves the mark; 2023-01-01 once as the baseline).
             type: string
             default: ""
             required: false
@@ -1226,7 +1226,7 @@ groups:
             default: "0"
             required: false
           max-failures:
-            help: Failed sources plus rejected documents allowed before the run fails.
+            help: Failed sources, rejected documents and records listed but not returned allowed before the run fails.
             type: string
             default: "0"
             required: false

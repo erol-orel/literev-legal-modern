@@ -36,12 +36,14 @@ from literev.libs.entscheidsuche import (
 from literev.libs.entscheidsuche_update import (
     LISTING_FIELDS,
     UPDATE_META_KEY,
+    UpdateState,
+    bulk_write,
     ids_query,
     needs_reading,
-    record_mark,
+    save_update_state,
     scrape_query,
     start_date,
-    update_mark,
+    update_state,
 )
 from literev.libs.sources import SOURCES_BY_KEY
 from literev.management.commands import update_entscheidsuche as command
@@ -117,11 +119,44 @@ def test_ids_query_reads_the_listed_records_in_scrape_order() -> None:
     }
 
 
+CUT = {"scraped_at": "2026-07-03", "truncated": True}
+
+
 @pytest.mark.parametrize(
     ("held", "rescraped", "expected"),
     [
         (None, False, "new"),
-        ({"scraped_at": "2026-07-03", "truncated": True}, False, "truncated"),
+        # Cut by an import (no count): its original is tried again.
+        (CUT, False, "truncated"),
+        # Cut, tried by an update 10 days ago: not yet; 28 days: again.
+        (
+            {
+                **CUT,
+                "full_text_attempts": 1,
+                "full_text_attempted": "2026-11-29",
+            },
+            False,
+            "",
+        ),
+        (
+            {
+                **CUT,
+                "full_text_attempts": 2,
+                "full_text_attempted": "2026-11-11",
+            },
+            False,
+            "truncated",
+        ),
+        # Three tries in all, then never again.
+        (
+            {
+                **CUT,
+                "full_text_attempts": 3,
+                "full_text_attempted": "2026-01-01",
+            },
+            False,
+            "",
+        ),
         ({"scraped_at": "2026-07-03", "truncated": False}, False, ""),
         ({"scraped_at": "2026-07-03", "truncated": False}, True, "rescraped"),
         ({"scraped_at": "2026-12-01", "truncated": False}, True, ""),
@@ -132,7 +167,11 @@ def test_needs_reading(
     held: dict[str, Any] | None, rescraped: bool, expected: str
 ) -> None:
     record = {"id": "x", "scrapedate": "2026-12-01T03:00:00"}
-    assert needs_reading(held, record, rescraped=rescraped) == expected
+    today = datetime.date(2026, 12, 9)
+    assert (
+        needs_reading(held, record, rescraped=rescraped, today=today)
+        == expected
+    )
 
 
 # -- fakes --------------------------------------------------------------------
@@ -287,10 +326,15 @@ class FakeIndices:
         self.cluster.meta[index] = dict(meta)
 
     def get_settings(self, index: str, name: str) -> dict[str, Any]:
-        return {index: {"settings": {"index": {"blocks": {"write": "false"}}}}}
+        blocked = "true" if index in self.cluster.blocked else "false"
+        return {index: {"settings": {"index": {"blocks": {"write": blocked}}}}}
 
     def put_settings(self, index: str, settings: dict[str, Any]) -> None:
-        raise AssertionError("no write block to lift")
+        self.cluster.settings_calls.append((index, settings))
+        if settings["index.blocks.write"]:
+            self.cluster.blocked.add(index)
+        else:
+            self.cluster.blocked.discard(index)
 
     def refresh(self, index: str) -> None:
         self.cluster.refreshed.append(index)
@@ -309,9 +353,15 @@ class FakeCluster:
             index: {"lr_case_law_mapping": 1} for index in self.store
         }
         self.indices = FakeIndices(self)
+        self.blocked: set[str] = set()
+        self.settings_calls: list[tuple[str, dict[str, Any]]] = []
         self.refreshed: list[str] = []
         self.written: list[str] = []
         self.rejected: set[str] = set()
+        self.timed_out = False
+        # Called before the first document is written (a rebuild swapping
+        # the alias meanwhile, a cluster going away).
+        self.before_writing: Any = None
 
     def ping(self) -> bool:
         return True
@@ -333,8 +383,10 @@ class FakeCluster:
             return {"aggregations": {"decided": {"latest": latest}}}
         query = kwargs["query"]
         if "ids" in query:
+            assert kwargs["allow_partial_search_results"] is False
             wanted = query["ids"]["values"]
             return {
+                "timed_out": self.timed_out,
                 "hits": {
                     "hits": [
                         {
@@ -347,15 +399,28 @@ class FakeCluster:
                         for key in wanted
                         if key in documents
                     ]
-                }
+                },
             }
-        # newest_scraped: the newest scraped_at that is not in the future.
-        assert query == {"range": {"scraped_at": {"lte": "now/d"}}}
+        # newest_scraped: the newest scraped_at that is not in the future
+        # (nor the placeholder, real_only).
+        newest = {"range": {"scraped_at": {"lte": "now/d"}}}
+        real_only = query != newest
+        if real_only:
+            assert query["bool"]["filter"] == [newest]
+            assert query["bool"]["must_not"] == [
+                {
+                    "range": {
+                        "scraped_at": {"gte": "2023-01-01", "lt": "2023-01-02"}
+                    }
+                }
+            ]
         scraped = sorted(
             (
                 d
                 for d in documents.values()
-                if d.get("scraped_at") and d["scraped_at"] <= today
+                if d.get("scraped_at")
+                and d["scraped_at"] <= today
+                and not (real_only and d["scraped_at"][:10] == "2023-01-01")
             ),
             key=lambda d: d["scraped_at"],
             reverse=True,
@@ -370,20 +435,40 @@ class FakeCluster:
         }
 
     def streaming_bulk(
-        self, _client: Any, actions: Iterable[dict[str, Any]], **_: Any
+        self, _client: Any, actions: Iterable[dict[str, Any]], **kwargs: Any
     ) -> Iterator[tuple[bool, dict[str, Any]]]:
+        first = True
         for action in actions:
-            assert action["_index"] in self.store, "never creates an index"
+            if first and self.before_writing is not None:
+                self.before_writing()
+            first = False
+            name = action["_index"]
+            if kwargs.get("require_alias") and name not in self.aliases:
+                # Elasticsearch: index_not_found_exception, nothing created.
+                yield False, {"index": {"_id": action["_id"], "status": 404}}
+                continue
+            [index] = self.aliases.get(name, [name])
+            assert index in self.store, "never creates an index"
+            assert index not in self.blocked, "write block lifted"
             if action["_id"] in self.rejected:
                 yield False, {"index": {"_id": action["_id"], "error": "x"}}
                 continue
-            self.store[action["_index"]][action["_id"]] = action["_source"]
+            self.store[index][action["_id"]] = action["_source"]
             self.written.append(action["_id"])
             yield True, {}
 
 
+#: The day the tests run on (the fixtures were scraped before it).
+TODAY = datetime.date(2026, 12, 9)
+WEEK = TODAY + datetime.timedelta(days=7)
+MONTH = TODAY + datetime.timedelta(days=28)
+
+
 def run(
-    cluster: Any, session: FakeEntscheidsuche, *args: str
+    cluster: Any,
+    session: FakeEntscheidsuche,
+    *args: str,
+    today: datetime.date = TODAY,
 ) -> tuple[str, str]:
     out, err = io.StringIO(), io.StringIO()
     with (
@@ -392,6 +477,7 @@ def run(
         mock.patch(
             "elasticsearch.helpers.streaming_bulk", cluster.streaming_bulk
         ),
+        mock.patch.object(command.timezone, "localdate", return_value=today),
     ):
         call_command(
             "update_entscheidsuche",
@@ -453,7 +539,7 @@ def test_adds_the_new_decisions_and_records_the_mark() -> None:
             "recorded_at": mock.ANY,
         },
     }
-    assert cluster.refreshed == ["bundesgericht-1"]
+    assert cluster.refreshed == ["bundesgericht"]
 
     # The next run starts from the mark less the overlap, finds nothing to
     # read and downloads nothing.
@@ -490,24 +576,31 @@ def test_a_decision_published_late_is_read_by_its_scrape_date() -> None:
 
 
 def test_a_record_with_a_stale_scrape_date_is_read_when_recent() -> None:
-    # entscheidsuche stamps this decision of 2025-11-04 with the placeholder
-    # scrape date 2023-01-01: the decision window finds it.
+    # entscheidsuche stamps every record of this court with the placeholder
+    # scrape date 2023-01-01, which the importer stored as scraped_at: the
+    # placeholder is no scrape date, so the newest decision sets both
+    # windows, and the decision window finds the decision of 2025-11-04.
+    record = fixture(LU_RR)
+    assert record["scrapedate"] == "2023-01-01"
     cluster = FakeCluster(
         {
             "lu_rr": [
                 {
                     "record_key": "LU_RR_x",
                     "decision_date": "2025-11-10",
-                    "scraped_at": "2026-10-20",
+                    "scraped_at": "2023-01-01",
                     "truncated": False,
                 }
             ]
         }
     )
-    session = FakeEntscheidsuche([fixture(LU_RR)])
+    session = FakeEntscheidsuche([record])
     out, _ = run(cluster, session, "--source", "lu_rr")
     assert cluster.written == [LU_RR]
-    assert "lu_rr: since 2026-10-06, decided since 2025-10-27" in out
+    assert "lu_rr: since 2025-10-27, decided since 2025-10-27: 1 listed" in out
+    # No real scrape date listed: no mark, the next run starts from the
+    # newest decision again.
+    assert UPDATE_META_KEY not in cluster.meta["lu_rr-1"]
 
 
 def test_dry_run_lists_and_writes_nothing() -> None:
@@ -561,19 +654,50 @@ def test_truncated_texts_are_completed_and_retried() -> None:
     assert session.downloads == [url]
     assert cluster.store["bundesgericht-1"][record["id"]]["truncated"] is True
     assert "1 new" in out and "1 left truncated" in out
-    # Next week it still does not: listed again, nothing written.
+    held = cluster.store["bundesgericht-1"][record["id"]]
+    assert held["full_text_attempts"] == 1
+    assert held["full_text_attempted"] == TODAY.isoformat()
+    # Next week the original is not due again: listed, not read.
     session = FakeEntscheidsuche([record])
-    out, _ = run(cluster, session, "--source", "bundesgericht")
-    assert session.downloads == [url]
-    assert "0 new, 0 updated" in out and "1 left truncated" in out
+    out, _ = run(cluster, session, "--source", "bundesgericht", today=WEEK)
+    assert session.downloads == [] and session.readings() == []
+    assert "1 listed, 1 already indexed; 0 new, 0 updated" in out
+    assert "1 cut text(s) indexed, original not due again yet" in out
     assert cluster.written == [record["id"]]
-    # Then it does: the record is written again with its whole text.
+    # Four weeks after the try it is, and it downloads: the record is
+    # written again with its whole text.
     session = FakeEntscheidsuche([record], {url: original})
-    out, _ = run(cluster, session, "--source", "bundesgericht")
+    out, _ = run(cluster, session, "--source", "bundesgericht", today=MONTH)
     document = cluster.store["bundesgericht-1"][record["id"]]
     assert document["truncated"] is False
+    assert "full_text_attempts" not in document
     assert "Fin de l'arrêt complet." in document["document_text"]
     assert "0 new, 1 updated" in out and "full text downloaded for 1" in out
+
+
+def test_a_cut_text_is_tried_three_times_at_most() -> None:
+    record = bger(101, "2026-11-20", "2026-11-28T04:00:00")
+    record["attachment"]["content_length"] = 100_000
+    url = record["attachment"]["content_url"]
+    cluster = federal_cluster()
+    downloads = []
+    for days in (0, 7, 28, 35, 56, 84, 365):
+        session = FakeEntscheidsuche([record])
+        run(
+            cluster,
+            session,
+            "--source",
+            "bundesgericht",
+            today=TODAY + datetime.timedelta(days=days),
+        )
+        downloads.append(len(session.downloads))
+    # Tried when new, then four and eight weeks later, then never again.
+    assert downloads == [1, 0, 1, 0, 1, 0, 0]
+    held = cluster.store["bundesgericht-1"][record["id"]]
+    assert held["truncated"] is True
+    assert held["full_text_attempts"] == 3
+    assert held["full_text_attempted"] == "2027-02-03"
+    assert session.records[0]["attachment"]["content_url"] == url
 
 
 def test_rescraped_records_are_only_listed_unless_asked() -> None:
@@ -617,12 +741,16 @@ def test_since_limit_and_the_mark() -> None:
     assert window[0] == {"range": {"scrapedate": {"gte": "2026-11-01"}}}
     assert cluster.written == [upstream[0]["id"]]
     assert "(--limit reached)." in out
-    # A limited run leaves the mark alone: the next one reads from the
-    # newest record written.
-    assert UPDATE_META_KEY not in cluster.meta["bundesgericht-1"]
-    assert start_date(cluster, "bundesgericht", 14) == datetime.date(
-        2026, 11, 14
+    # The first run seeded the mark with the newest scrape date held, and,
+    # limited, left it there: the next run reads the second record.
+    assert update_state(cluster, "bundesgericht-1").mark == datetime.date(
+        2026, 11, 10
     )
+    out, _ = run(
+        cluster, FakeEntscheidsuche(upstream), "--source", "bundesgericht"
+    )
+    assert "since 2026-10-27" in out and "1 already indexed; 1 new" in out
+    assert cluster.written == [upstream[0]["id"], upstream[1]["id"]]
 
 
 def test_rejected_documents_fail_the_run_above_the_threshold() -> None:
@@ -631,7 +759,9 @@ def test_rejected_documents_fail_the_run_above_the_threshold() -> None:
     cluster.rejected.add(record["id"])
     with pytest.raises(CommandError, match="1 document"):
         run(cluster, FakeEntscheidsuche([record]), "--source", "bundesgericht")
-    assert UPDATE_META_KEY not in cluster.meta["bundesgericht-1"]
+    assert update_state(cluster, "bundesgericht-1") == UpdateState(
+        datetime.date(2026, 11, 28), datetime.date(2026, 11, 28), None
+    )
     out, _ = run(
         cluster,
         FakeEntscheidsuche([record]),
@@ -700,18 +830,476 @@ def test_bad_selections_are_refused(args: list[str], message: str) -> None:
     assert session.bodies == []
 
 
-def test_record_mark_never_moves_back() -> None:
+def test_the_mark_never_moves_back_and_keeps_the_mapping_meta() -> None:
     cluster = federal_cluster()
-    record_mark(cluster, "bundesgericht-1", datetime.date(2026, 12, 1))
-    record_mark(cluster, "bundesgericht-1", datetime.date(2026, 11, 1))
-    assert update_mark(cluster, "bundesgericht-1") == datetime.date(
-        2026, 12, 1
+    index = "bundesgericht-1"
+    save_update_state(cluster, index, UpdateState(datetime.date(2026, 12, 1)))
+    save_update_state(
+        cluster,
+        index,
+        UpdateState(
+            datetime.date(2026, 11, 1), datetime.date(2026, 10, 3), None
+        ),
     )
-    assert cluster.meta["bundesgericht-1"]["lr_case_law_mapping"] == 1
-    # The mark counts beside the documents' scrape dates.
-    assert start_date(
-        cluster, "bundesgericht", 14, mark=datetime.date(2026, 12, 1)
-    ) == datetime.date(2026, 11, 17)
+    assert update_state(cluster, index) == UpdateState(
+        datetime.date(2026, 12, 1), datetime.date(2026, 10, 3), None
+    )
+    assert cluster.meta[index]["lr_case_law_mapping"] == 1
+    # Without a retry point, the key goes.
+    save_update_state(cluster, index, UpdateState())
+    assert cluster.meta[index][UPDATE_META_KEY] == {
+        "scraped_through": "2026-12-01",
+        "recorded_at": mock.ANY,
+    }
+    # The Geneva chambers keep the documents' newest scrape date.
+    assert start_date(cluster, "bundesgericht", 14) == datetime.date(
+        2026, 10, 27
+    )
+
+
+# -- the mark, retries and resuming -------------------------------------------
+
+
+def cluster_holding(decided: str, scraped: str) -> FakeCluster:
+    """bundesgericht holding one decision, as the importer wrote it."""
+    held = bger(100, decided, scraped + "T04:00:00")
+    return FakeCluster({"bundesgericht": [indexed(held)]})
+
+
+class DroppingEntscheidsuche(FakeEntscheidsuche):
+    """Lists ``drop`` but does not return it when it is read by id."""
+
+    def __init__(self, records: list[dict[str, Any]], drop: str) -> None:
+        super().__init__(records)
+        self.drop = drop
+
+    def post(
+        self, url: str, *, json: dict[str, Any], **kwargs: Any
+    ) -> FakeResponse:
+        if json["_source"] == list(LISTING_FIELDS):
+            return super().post(url, json=json, **kwargs)
+        listed = self.records
+        self.records = [r for r in listed if r["id"] != self.drop]
+        try:
+            return super().post(url, json=json, **kwargs)
+        finally:
+            self.records = listed
+
+
+class FailingReads(FakeEntscheidsuche):
+    """Lost connection on the ``fail_at``-th read by id."""
+
+    def __init__(self, records: list[dict[str, Any]], fail_at: int) -> None:
+        super().__init__(records)
+        self.fail_at = fail_at
+
+    def post(
+        self, url: str, *, json: dict[str, Any], **kwargs: Any
+    ) -> FakeResponse:
+        if json["_source"] == list(SOURCE_FIELDS):
+            if len(self.readings()) + 1 == self.fail_at:
+                self.bodies.append(json)
+                raise requests.ConnectionError("connection lost")
+        return super().post(url, json=json, **kwargs)
+
+
+def test_a_later_since_leaves_the_mark_and_the_gap_is_read() -> None:
+    cluster = cluster_holding("2026-09-20", "2026-10-01")
+    # Decided in June, published (scraped) in October, after the mark.
+    late = bger(201, "2026-06-01", "2026-10-20T04:00:00")
+    recent = bger(202, "2026-12-01", "2026-12-05T04:00:00")
+    out, _ = run(
+        cluster,
+        FakeEntscheidsuche([late, recent]),
+        "--source",
+        "bundesgericht",
+        "--since",
+        "2026-12-01",
+    )
+    assert cluster.written == [recent["id"]]
+    assert (
+        "--since is after the default start 2026-09-17: the mark stays "
+        "where it was." in out
+    )
+    # The first run seeded the mark with the newest scrape date held, and
+    # the later --since did not move it, though it wrote a newer record.
+    assert update_state(cluster, "bundesgericht-1").mark == datetime.date(
+        2026, 10, 1
+    )
+    out, _ = run(
+        cluster,
+        FakeEntscheidsuche([late, recent]),
+        "--source",
+        "bundesgericht",
+    )
+    assert "bundesgericht: since 2026-09-17" in out
+    assert cluster.written == [recent["id"], late["id"]]
+    assert update_state(cluster, "bundesgericht-1").mark == datetime.date(
+        2026, 12, 5
+    )
+
+
+def test_an_import_after_the_update_does_not_shorten_the_next_one() -> None:
+    cluster = cluster_holding("2026-09-20", "2026-10-01")
+    save_update_state(
+        cluster, "bundesgericht-1", UpdateState(datetime.date(2026, 10, 1))
+    )
+    # Then import_entscheidsuche --from-date wrote a recent decision.
+    recent = bger(202, "2026-12-01", "2026-12-07T04:00:00")
+    cluster.store["bundesgericht-1"][recent["id"]] = indexed(recent)
+    late = bger(201, "2026-06-01", "2026-10-20T04:00:00")
+    out, _ = run(
+        cluster,
+        FakeEntscheidsuche([late, recent]),
+        "--source",
+        "bundesgericht",
+    )
+    assert "bundesgericht: since 2026-09-17" in out
+    assert cluster.written == [late["id"]]
+
+
+def test_the_baseline_run_reads_everything_and_records_the_mark() -> None:
+    # Before any update, an import wrote a recent decision: the seed would
+    # start three weeks back. The baseline run lists every record once.
+    held = bger(100, "2026-09-20", "2026-10-01T04:00:00")
+    recent = bger(202, "2026-12-01", "2026-12-07T04:00:00")
+    cluster = FakeCluster({"bundesgericht": [indexed(held), indexed(recent)]})
+    late = bger(201, "2026-06-01", "2026-10-20T04:00:00")
+    newer = bger(203, "2026-12-03", "2026-12-08T04:00:00")
+    out, _ = run(
+        cluster,
+        FakeEntscheidsuche([held, late, recent, newer]),
+        "--source",
+        "bundesgericht",
+        "--since",
+        "2023-01-01",
+    )
+    assert "4 listed, 2 already indexed; 2 new" in out
+    assert cluster.written == [late["id"], newer["id"]]
+    assert "the mark stays" not in out
+    assert update_state(cluster, "bundesgericht-1").mark == datetime.date(
+        2026, 12, 8
+    )
+
+
+def test_a_rejected_record_is_read_again_after_newer_ones() -> None:
+    cluster = cluster_holding("2026-10-20", "2026-10-25")
+    first = bger(301, "2026-06-01", "2026-11-01T04:00:00")
+    second = bger(302, "2026-12-01", "2026-12-05T04:00:00")
+    cluster.rejected.add(first["id"])
+    with pytest.raises(CommandError, match="1 document"):
+        run(
+            cluster,
+            FakeEntscheidsuche([first, second]),
+            "--source",
+            "bundesgericht",
+        )
+    assert cluster.written == [second["id"]]
+    # The mark moves on; the rejected record leaves a retry point.
+    assert update_state(cluster, "bundesgericht-1") == UpdateState(
+        datetime.date(2026, 12, 5), datetime.date(2026, 11, 1), None
+    )
+    cluster.rejected.clear()
+    out, _ = run(
+        cluster,
+        FakeEntscheidsuche([first, second]),
+        "--source",
+        "bundesgericht",
+    )
+    assert "bundesgericht: since 2026-11-01" in out
+    assert cluster.written == [second["id"], first["id"]]
+    assert update_state(cluster, "bundesgericht-1") == UpdateState(
+        datetime.date(2026, 12, 5)
+    )
+
+
+def test_a_record_listed_but_not_returned_fails_and_is_read_again() -> None:
+    first = bger(301, "2026-06-01", "2026-11-01T04:00:00")
+    second = bger(302, "2026-12-01", "2026-12-05T04:00:00")
+    upstream = [first, second]
+    cluster = cluster_holding("2026-10-20", "2026-10-25")
+    with pytest.raises(CommandError, match=r"1 record\(s\) listed but not"):
+        run(
+            cluster,
+            DroppingEntscheidsuche(upstream, first["id"]),
+            "--source",
+            "bundesgericht",
+        )
+    cluster = cluster_holding("2026-10-20", "2026-10-25")
+    out, _ = run(
+        cluster,
+        DroppingEntscheidsuche(upstream, first["id"]),
+        "--source",
+        "bundesgericht",
+        "--max-failures",
+        "1",
+    )
+    assert "1 new, 0 updated" in out and "1 listed but not returned" in out
+    assert (
+        "The next run reads again the records scraped since 2026-11-01 "
+        "(rejected or not returned)." in out
+    )
+    out, _ = run(
+        cluster, FakeEntscheidsuche(upstream), "--source", "bundesgericht"
+    )
+    assert first["id"] in cluster.store["bundesgericht-1"]
+    assert update_state(cluster, "bundesgericht-1").retry_from is None
+
+
+def test_a_rejected_record_without_scrape_date_is_retried_by_its_date() -> (
+    None
+):
+    cluster = FakeCluster(
+        {
+            "lu_rr": [
+                {
+                    "record_key": "LU_RR_x",
+                    "decision_date": "2025-11-01",
+                    "scraped_at": "2023-01-01",
+                    "truncated": False,
+                }
+            ]
+        }
+    )
+    first = fixture(LU_RR)  # decided 2025-11-04, placeholder scrape date
+    later = fixture(LU_RR)
+    later["id"] = "LU_RR_001_later_2026-12-01"
+    later["date"] = "2026-12-01"
+    cluster.rejected.add(first["id"])
+    with pytest.raises(CommandError, match="1 document"):
+        run(cluster, FakeEntscheidsuche([first, later]), "--source", "lu_rr")
+    assert update_state(cluster, "lu_rr-1") == UpdateState(
+        None, None, datetime.date(2025, 11, 4)
+    )
+    cluster.rejected.clear()
+    # The newest decision is now of December: the retry point keeps the
+    # rejected one in the decision window.
+    out, _ = run(
+        cluster, FakeEntscheidsuche([first, later]), "--source", "lu_rr"
+    )
+    assert "lu_rr: since 2026-11-17, decided since 2025-11-04" in out
+    assert first["id"] in cluster.store["lu_rr-1"]
+    assert update_state(cluster, "lu_rr-1") == UpdateState()
+
+
+def test_a_run_stopped_midway_resumes() -> None:
+    cluster = federal_cluster()
+    save_update_state(
+        cluster, "bundesgericht-1", UpdateState(datetime.date(2026, 11, 10))
+    )
+    upstream = [
+        bger(101, "2026-11-20", "2026-11-28T04:00:00"),
+        bger(102, "2026-11-21", "2026-11-29T04:00:00"),
+        bger(103, "2026-11-22", "2026-11-30T04:00:00"),
+    ]
+    with pytest.raises(CommandError, match="connection lost"):
+        run(
+            cluster,
+            FailingReads(upstream, fail_at=2),
+            "--source",
+            "bundesgericht",
+            "--batch-size",
+            "1",
+        )
+    assert cluster.written == [upstream[0]["id"]]
+    assert update_state(cluster, "bundesgericht-1").mark == datetime.date(
+        2026, 11, 10
+    )
+    out, _ = run(
+        cluster, FakeEntscheidsuche(upstream), "--source", "bundesgericht"
+    )
+    assert "3 listed, 1 already indexed; 2 new" in out
+    assert cluster.written == [r["id"] for r in upstream]
+    assert update_state(cluster, "bundesgericht-1").mark == datetime.date(
+        2026, 11, 30
+    )
+
+
+def test_a_rescraped_cut_text_never_replaces_the_indexed_full_text() -> None:
+    record = bger(101, "2026-11-20", "2026-11-28T04:00:00")
+    record["attachment"]["content_length"] = 100_000
+    full = indexed(record, truncated=False)
+    full["document_text"] += " FULL TAIL FROM THE ORIGINAL."
+    cluster = FakeCluster({"bundesgericht": [full]})
+    rescraped = copy.deepcopy(record)
+    rescraped["scrapedate"] = "2026-12-03T04:00:00"
+    # The original does not download.
+    session = FakeEntscheidsuche([rescraped])
+    out, _ = run(
+        cluster, session, "--source", "bundesgericht", "--refresh-rescraped"
+    )
+    assert session.downloads == [record["attachment"]["content_url"]]
+    assert cluster.written == []
+    document = cluster.store["bundesgericht-1"][record["id"]]
+    assert document["truncated"] is False
+    assert "FULL TAIL" in document["document_text"]
+    assert "0 new, 0 updated" in out
+    assert "1 kept with their indexed full text" in out
+
+
+def test_sources_without_an_index_do_not_break_the_failure_streak() -> None:
+    sources = ("bundesgericht", "atf", "zh_og", "be_og", "vd_tc", "ag_og")
+    imported = ("bundesgericht", "zh_og", "vd_tc")
+    cluster = FakeCluster(
+        {
+            source: [
+                {
+                    "record_key": f"{source}-x",
+                    "decision_date": "2026-11-02",
+                    "scraped_at": "2026-11-10",
+                }
+            ]
+            for source in imported
+        }
+    )
+    session = FakeEntscheidsuche([], down=True)
+    with pytest.raises(CommandError, match="failed for 3 sources in a row"):
+        run(cluster, session, "--source", ",".join(sources))
+    assert len(session.bodies) == 3
+
+
+def test_each_read_pages_on_its_own_count_and_the_listing_pages() -> None:
+    cluster = federal_cluster()
+    first = bger(101, "2026-11-20", "2026-11-28T04:00:00")
+    second = bger(102, "2026-11-21", "2026-11-29T04:00:00")
+    third = bger(103, "2026-11-22", "2026-11-30T04:00:00")
+    fourth = bger(104, "2026-11-23", "2026-12-01T04:00:00")
+    # The third id twice upstream, the copy with stale dates (outside the
+    # listing window): its read by id counts three hits for two ids.
+    copy_of_third = copy.deepcopy(third)
+    copy_of_third["scrapedate"] = "2023-01-01T00:00:00"
+    copy_of_third["date"] = "2020-01-01"
+    session = FakeEntscheidsuche([first, second, third, fourth, copy_of_third])
+    out, _ = run(
+        cluster,
+        session,
+        "--source",
+        "bundesgericht",
+        "--batch-size",
+        "2",
+        "--list-size",
+        "2",
+    )
+    assert "4 listed, 0 already indexed; 4 new" in out
+    assert cluster.written == [
+        first["id"],
+        second["id"],
+        third["id"],
+        fourth["id"],
+    ]
+    # The newest scrape of the record twice upstream is written.
+    assert cluster.store["bundesgericht-1"][third["id"]]["scraped_at"] == (
+        "2026-11-30"
+    )
+    # Two listing pages; one read for the first two ids, two for the next.
+    assert len(session.listings()) == 2
+    assert len(session.readings()) == 3
+
+
+def test_a_placeholder_only_source_lists_only_its_recent_decisions() -> None:
+    # Every record of this court carries the placeholder scrape date, as
+    # the importer stored it: neither a mark nor a scrape window from it.
+    old = fixture(LU_RR)
+    old["id"] = "LU_RR_001_old_2019-01-01"
+    old["date"] = "2019-01-01"
+    cut = fixture(LU_RR)
+    cut["id"] = "LU_RR_001_cut_2020-01-01"
+    cut["date"] = "2020-01-01"
+    cut["attachment"]["content_length"] = 100_000
+    court = COURTS_BY_SOURCE["lu_rr"]
+    held = [
+        map_hit(record, collector_name="lu_rr", court=court)
+        for record in (fixture(LU_RR), old, cut)
+    ]
+    assert {d["scraped_at"] for d in held if d} == {"2023-01-01"}
+    cluster = FakeCluster({"lu_rr": [d for d in held if d]})
+    for week in range(3):
+        session = FakeEntscheidsuche([fixture(LU_RR), old, cut])
+        out, _ = run(
+            cluster,
+            session,
+            "--source",
+            "lu_rr",
+            today=TODAY + datetime.timedelta(weeks=week),
+        )
+        assert (
+            "lu_rr: since 2025-10-21, decided since 2025-10-21: 1 listed, "
+            "1 already indexed; 0 new" in out
+        )
+        assert session.downloads == [] and session.readings() == []
+    assert UPDATE_META_KEY not in cluster.meta["lu_rr-1"]
+
+
+# -- writing ------------------------------------------------------------------
+
+
+def test_the_write_block_is_lifted_for_the_writing_only() -> None:
+    cluster = federal_cluster()
+    cluster.blocked.add("bundesgericht-1")
+    record = bger(101, "2026-11-20", "2026-11-28T04:00:00")
+    run(cluster, FakeEntscheidsuche([record]), "--source", "bundesgericht")
+    assert cluster.written == [record["id"]]
+    assert cluster.settings_calls == [
+        ("bundesgericht-1", {"index.blocks.write": False}),
+        ("bundesgericht-1", {"index.blocks.write": True}),
+    ]
+    assert cluster.blocked == {"bundesgericht-1"}
+    assert update_state(cluster, "bundesgericht-1").mark == datetime.date(
+        2026, 11, 28
+    )
+
+
+def test_a_rebuild_during_the_run_is_written_into_never_recreated() -> None:
+    record = bger(101, "2026-11-20", "2026-11-28T04:00:00")
+    cluster = federal_cluster()
+
+    def rebuilt() -> None:
+        # import_entscheidsuche --recreate-index swaps the alias and
+        # deletes the version it replaces.
+        cluster.store["bundesgericht-2"] = {}
+        cluster.aliases["bundesgericht"] = ["bundesgericht-2"]
+        del cluster.store["bundesgericht-1"]
+
+    cluster.before_writing = rebuilt
+    with pytest.raises(CommandError, match="no longer points at"):
+        run(cluster, FakeEntscheidsuche([record]), "--source", "bundesgericht")
+    assert set(cluster.store) == {"bundesgericht-2"}
+    assert record["id"] in cluster.store["bundesgericht-2"]
+
+    cluster = federal_cluster()
+
+    def dropped() -> None:
+        del cluster.aliases["bundesgericht"]
+        del cluster.store["bundesgericht-1"]
+
+    cluster.before_writing = dropped
+    with pytest.raises(CommandError, match="1 document"):
+        run(cluster, FakeEntscheidsuche([record]), "--source", "bundesgericht")
+    # require_alias: the bulk request refused, no index created.
+    assert cluster.store == {} and cluster.written == []
+
+
+def test_a_concrete_index_is_written_by_its_name() -> None:
+    # A source imported before aliases were used: no alias to require.
+    cluster = federal_cluster()
+    cluster.store["bundesgericht"] = cluster.store.pop("bundesgericht-1")
+    cluster.meta["bundesgericht"] = cluster.meta.pop("bundesgericht-1")
+    del cluster.aliases["bundesgericht"]
+    record = bger(101, "2026-11-20", "2026-11-28T04:00:00")
+    run(cluster, FakeEntscheidsuche([record]), "--source", "bundesgericht")
+    assert record["id"] in cluster.store["bundesgericht"]
+    assert update_state(cluster, "bundesgericht").mark == datetime.date(
+        2026, 11, 28
+    )
+
+
+def test_a_partial_answer_of_the_index_fails_the_source() -> None:
+    cluster = federal_cluster()
+    cluster.timed_out = True
+    record = bger(101, "2026-11-20", "2026-11-28T04:00:00")
+    with pytest.raises(CommandError, match="answered for part of the index"):
+        run(cluster, FakeEntscheidsuche([record]), "--source", "bundesgericht")
+    assert cluster.written == []
 
 
 # -- real Elasticsearch -------------------------------------------------------
@@ -748,6 +1336,8 @@ def source_alias() -> Iterator[tuple[Any, str, str]]:
     held = indexed(bger(100, "2026-11-02", "2026-11-10T04:00:00"))
     es.index(index=index, id=held["record_key"], document=held)
     es.indices.refresh(index=index)
+    # As es-legal-setup leaves the production indexes.
+    es.indices.put_settings(index=index, settings={"index.blocks.write": True})
     try:
         yield es, alias, index
     finally:
@@ -797,5 +1387,21 @@ def test_update_on_a_real_index(source_alias: tuple[Any, str, str]) -> None:
     assert meta[UPDATE_META_KEY]["scraped_through"] == "2026-11-28"
     # The case-law mapping version is kept beside the mark.
     assert meta["lr_case_law_mapping"] >= 1
-    assert update_mark(es, index) == datetime.date(2026, 11, 28)
-    assert start_date(es, index, 14) == datetime.date(2026, 11, 14)
+    assert update_state(es, index) == UpdateState(datetime.date(2026, 11, 28))
+    # The write block was lifted for the writing only.
+    settings = es.indices.get_settings(index=index)[index]["settings"]
+    assert settings["index"]["blocks"]["write"] == "true"
+
+
+def test_bulk_write_requires_the_alias_on_a_real_cluster() -> None:
+    es = _local_es_or_skip()
+    alias = f"test-update-gone-{uuid.uuid4().hex[:8]}"
+    written, failed = bulk_write(
+        es,
+        alias,
+        [{"record_key": "x", "document_text": "t"}],
+        chunk_size=10,
+        require_alias=True,
+    )
+    assert (written, failed) == (0, 1)
+    assert not es.indices.exists(index=alias)

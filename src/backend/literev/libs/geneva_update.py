@@ -45,7 +45,7 @@ from literev.libs.entscheidsuche import (
     map_hit,
     source_series,
 )
-from literev.libs.entscheidsuche_update import scrape_query
+from literev.libs.entscheidsuche_update import complete_search, scrape_query
 from lr_legal import (
     decision_number,
     identity_keys,
@@ -156,10 +156,6 @@ COLLECTION_CODES: dict[str, str] = {
     "atas": "GE_CJ_014",
     "cst": "GE_CJ_015",
 }
-
-
-def _body(response: Any) -> Any:
-    return getattr(response, "body", response)
 
 
 def feeds_of(chamber: str) -> tuple[GenevaFeed, ...]:
@@ -367,13 +363,13 @@ def present_records(
     """
     if not documents:
         return {}
-    response = _body(
-        client.search(
-            index=index,
-            query=presence_query(documents),
-            size=min(_MAX_PRESENCE_HITS, 20 * len(documents)),
-            source=list(PRESENCE_FIELDS),
-        )
+    # A partial answer would take a held decision for a new one.
+    response = complete_search(
+        client,
+        index=index,
+        query=presence_query(documents),
+        size=min(_MAX_PRESENCE_HITS, 20 * len(documents)),
+        source=list(PRESENCE_FIELDS),
     )
     held = [
         (str(hit.get("_id")), hit.get("_source") or {})

@@ -6,23 +6,31 @@ since the source was last updated and writes the ones its index lacks, in
 the importer's document shape, under their ``record_key``:
 
 1. **Where to start.** ``--since``, else the source's high-water mark less
-   ``--overlap-days`` (14): the newest of the indexed documents'
-   ``scraped_at`` and the newest scrape date a complete run listed (kept in
-   the index's ``_meta``), else, before any scrape date is known, the newest
-   decision. Records decided since the newest decision held (less the same
-   overlap) are read too, whatever their scrape date: entscheidsuche stamps
-   44 % of its records with the placeholder scrape date ``2023-01-01``.
-   Reading by scrape date, not decision date, finds a decision published
-   months after it was taken the week it appears.
-2. **Listing** (one light request per 1,000 records: id and scrape date
-   only): which records the index does not hold, or holds with a text cut
-   upstream (``truncated``). entscheidsuche re-scrapes whole courts in waves
-   (tens of thousands of records a week); those records are only listed,
-   not downloaded, unless ``--refresh-rescraped``.
+   ``--overlap-days`` (14). The mark is kept in the index mapping's
+   ``_meta``: the newest real scrape date a run listed from its default
+   start (never moved back, nor by a run with a later ``--since``), seeded
+   on the first run from the newest real ``scraped_at`` the index holds (or,
+   with none, its newest decision). Once seeded, no other writer moves it:
+   an import that writes recent decisions does not shorten the next update.
+   Records that were rejected or listed but not returned leave a retry point
+   there too, and the next run starts at it at the latest. Records decided
+   since the newest decision held (less the same overlap) are read too,
+   whatever their scrape date: entscheidsuche stamps 44 % of its records
+   with the placeholder scrape date ``2023-01-01``, which never counts as a
+   scrape date. Reading by scrape date, not decision date, finds a decision
+   published months after it was taken the week it appears.
+2. **Listing** (one light request per 1,000 records: id, scrape and decision
+   dates only): which records the index does not hold, or holds with a text
+   cut upstream whose original is due again (every 28 days, three tries in
+   all). entscheidsuche re-scrapes whole courts in waves (tens of thousands
+   of records a week); those records are only listed, not downloaded,
+   unless ``--refresh-rescraped``.
 3. **Reading** the records to write, 100 per request, mapped with
    ``map_hit`` like the importer; a text cut at 100,000 characters is
-   completed from the original document (HTML or PDF) when it downloads.
-4. **Writing** into the one index behind the source's alias, oldest scraped
+   completed from the original document (HTML or PDF) when it downloads,
+   and a full text already indexed is never replaced by a cut one.
+4. **Writing** through the source's alias (``require_alias``: a rebuild
+   swapping it meanwhile is written into, never re-created), oldest scraped
    first, so an interrupted run resumes when run again. A source without an
    index is skipped with a message: the update never creates one (import it
    first with ``import_entscheidsuche``).
@@ -39,18 +47,16 @@ What a run would read, per source, without downloading or writing::
 
     python manage.py update_entscheidsuche --all --dry-run
 
-Weekly, every source (a cron line is in
+The first run on a deployment, from a sound baseline (every record listed
+once), then weekly (a cron line is in
 ``docs/federal-court-integration.md``)::
 
+    python manage.py update_entscheidsuche --all --since 2023-01-01
     python manage.py update_entscheidsuche --all
 
-One court, from a given scrape date::
-
-    python manage.py update_entscheidsuche --source vd_tc --since 2026-01-01
-
-The command exits with an error when more sources failed and documents were
-rejected than ``--max-failures`` allows (default 0), or when the run stopped
-because entscheidsuche kept failing.
+The command exits with an error when failed sources, rejected documents and
+records listed but not returned exceed ``--max-failures`` (default 0), or
+when the run stopped because entscheidsuche kept failing.
 """
 
 from __future__ import annotations
@@ -60,7 +66,7 @@ import datetime
 import logging
 
 from dataclasses import dataclass, field
-from typing import Any, Iterator
+from typing import Any, Iterator, NamedTuple
 
 import requests
 
@@ -79,19 +85,24 @@ from literev.libs.entscheidsuche import (
 )
 from literev.libs.entscheidsuche_update import (
     LISTING_FIELDS,
+    PLACEHOLDER_SCRAPE_DATE,
     UpdateIndexError,
+    UpdateState,
+    WriteTarget,
     bulk_write,
     held_records,
     ids_query,
     iso_day,
     needs_reading,
     newest_decision,
-    record_mark,
+    newest_scraped,
+    real_scrape_day,
+    save_update_state,
     scrape_query,
-    start_date,
-    update_mark,
+    still_behind,
+    update_state,
     writable,
-    write_index,
+    write_target,
 )
 from literev.libs.geneva_update import GENEVA_CHAMBER_SOURCES
 from literev.management.commands.import_entscheidsuche import (
@@ -123,6 +134,14 @@ _PREVIEWS = 3
 _UNAVAILABLE_AFTER = 3
 
 
+class Wanted(NamedTuple):
+    """A listed record to download."""
+
+    record_key: str
+    reason: str
+    held: dict[str, Any] | None
+
+
 @dataclass(slots=True)
 class SourceRun:
     """One source's update."""
@@ -130,23 +149,31 @@ class SourceRun:
     source: str
     since: datetime.date | None = None
     decided_since: datetime.date | None = None
+    default_start: datetime.date | None = None
     listing: CourtStats = field(default_factory=CourtStats)
     reading: CourtStats = field(default_factory=CourtStats)
     held: int = 0
+    cut_waiting: int = 0
     to_read: collections.Counter[str] = field(
         default_factory=collections.Counter
     )
+    # record_key → (scrape date, decision date) of the records to read, for
+    # the retry point of those that fail.
+    dates: dict[str, tuple[str, str]] = field(default_factory=dict)
+    problems: set[str] = field(default_factory=set)
     scraped_through: datetime.date | None = None
     new: int = 0
     updated: int = 0
     without_text: int = 0
     full_text: int = 0
     truncated: int = 0
-    unchanged_truncated: int = 0
+    kept_full: int = 0
     missing: int = 0
     written: int = 0
     failed: int = 0
     limited: bool = False
+    mark_kept: bool = False
+    retry: UpdateState | None = None
     skipped: str = ""
     error: str = ""
     previews: list[str] = field(default_factory=list)
@@ -189,7 +216,8 @@ class Command(BaseCommand):
             help=(
                 "Read the records scraped on or after this date (YYYY-MM-DD) "
                 "for every selected source (default: each source's "
-                "high-water mark less --overlap-days)."
+                "high-water mark less --overlap-days). A date after that "
+                "default leaves the mark where it is."
             ),
         )
         parser.add_argument(
@@ -231,7 +259,7 @@ class Command(BaseCommand):
             type=_positive_int,
             default=_DEFAULT_LIST_SIZE,
             help=(
-                "Records per listing request (id and scrape date only; "
+                "Records per listing request (id and dates only; "
                 f"default {_DEFAULT_LIST_SIZE})."
             ),
         )
@@ -249,8 +277,8 @@ class Command(BaseCommand):
             type=_non_negative_int,
             default=0,
             help=(
-                "Failed sources plus rejected documents tolerated before "
-                "exiting non-zero (default 0)."
+                "Failed sources, rejected documents and records listed but "
+                "not returned tolerated before exiting non-zero (default 0)."
             ),
         )
         parser.add_argument(
@@ -340,7 +368,10 @@ class Command(BaseCommand):
                 run.error = str(error)
                 in_a_row = 0
             else:
-                in_a_row = 0
+                # A source skipped without asking entscheidsuche anything
+                # says nothing of whether it answers.
+                if not run.skipped:
+                    in_a_row = 0
             self._report(run, dry_run)
             if in_a_row >= _UNAVAILABLE_AFTER:
                 stopped = (
@@ -355,7 +386,11 @@ class Command(BaseCommand):
         failed_writes = sum(run.failed for run in runs)
         if failed_writes:
             problems.append(f"{failed_writes} document(s) rejected")
+        missing = sum(run.missing for run in runs)
+        if missing:
+            problems.append(f"{missing} record(s) listed but not returned")
         failures = sum(bool(run.error) for run in runs) + failed_writes
+        failures += missing
         if stopped or failures > options["max_failures"]:
             raise CommandError(
                 (f"{stopped} " if stopped else "")
@@ -379,16 +414,9 @@ class Command(BaseCommand):
                 f"--source {court.source}"
             )
             return
-        index = write_index(client, court.source)
-        overlap = datetime.timedelta(days=options["overlap_days"])
-        run.since = options["since"] or start_date(
-            client,
-            index,
-            options["overlap_days"],
-            mark=update_mark(client, index),
-        )
-        newest = newest_decision(client, index)
-        run.decided_since = newest - overlap if newest else None
+        target = write_target(client, court.source)
+        today = timezone.localdate()
+        state = self._start(client, target, run, options)
         search_url = options["source_url"].rstrip("/") + "/_search"
         listing = iter_decisions(
             session,
@@ -405,11 +433,13 @@ class Command(BaseCommand):
             fields=LISTING_FIELDS,
             stop_at_total=True,
         )
-        wanted = self._to_read(listing, client, index, run, options)
+        wanted = self._to_read(listing, client, target.index, run, options)
         if options["dry_run"]:
-            for record_key, reason in wanted:
+            for item in wanted:
                 if len(run.previews) < _PREVIEWS:
-                    run.previews.append(f"would read {record_key} ({reason})")
+                    run.previews.append(
+                        f"would read {item.record_key} ({item.reason})"
+                    )
             return
 
         def fetch(url: str) -> str | None:
@@ -417,24 +447,131 @@ class Command(BaseCommand):
                 session, url, verify=True, throttle=throttle
             )
 
+        def rejected(item: dict[str, Any]) -> None:
+            logger.warning("Bulk index action failed: %s", item)
+            # {"index": {"_id": …, "error": …}}
+            for result in item.values():
+                if isinstance(result, dict):
+                    run.problems.add(str(result.get("_id")))
+
         documents = self._documents(
             wanted, court, run, session, search_url, throttle, fetch, options
         )
-        with writable(client, index):
+        with writable(client, target.index):
             run.written, run.failed = bulk_write(
                 client,
-                index,
+                target.name,
                 documents,
                 chunk_size=options["batch_size"],
-                on_failure=lambda item: logger.warning(
-                    "Bulk index action failed: %s", item
-                ),
+                on_failure=rejected,
+                require_alias=target.through_alias,
             )
-            if run.written:
-                client.indices.refresh(index=index)
-            complete = not (run.limited or run.failed or run.missing)
-            if complete and run.scraped_through is not None:
-                record_mark(client, index, run.scraped_through)
+        if run.written:
+            client.indices.refresh(index=target.name)
+        if not still_behind(client, target):
+            raise UpdateIndexError(
+                f"'{target.name}' no longer points at {target.index} alone "
+                "(rebuilt during the run?): its mark is left as it was; run "
+                "again."
+            )
+        self._save(client, target, run, state, today)
+
+    def _start(
+        self,
+        client: Any,
+        target: WriteTarget,
+        run: SourceRun,
+        options: dict[str, Any],
+    ) -> UpdateState:
+        """Set the run's windows; seed the mark on a first run."""
+        state = update_state(client, target.index)
+        overlap = datetime.timedelta(days=options["overlap_days"])
+        mark = state.mark
+        if mark is None:
+            # First run: take what the index holds as read (the importer's
+            # newest real scrape date), and keep it, so that no later write
+            # (an import, a run with a later --since) moves it.
+            mark = newest_scraped(client, target.index, real_only=True)
+            if mark is not None and not options["dry_run"]:
+                save_update_state(
+                    client,
+                    target.index,
+                    UpdateState(
+                        mark, state.retry_from, state.retry_decided_from
+                    ),
+                )
+        newest = newest_decision(client, target.index)
+        # Before any real scrape date, the newest decision stands in: a
+        # decision is scraped after it is taken.
+        base = mark or newest
+        starts = [state.retry_from] if state.retry_from else []
+        if base is not None:
+            starts.append(base - overlap)
+        run.default_start = min(starts) if starts else None
+        decided = (
+            [state.retry_decided_from] if state.retry_decided_from else []
+        )
+        if newest is not None:
+            decided.append(newest - overlap)
+        run.decided_since = min(decided) if decided else None
+        run.since = options["since"] or run.default_start
+        if run.since is None:
+            raise UpdateIndexError(
+                "no dated decision to start from: give --since."
+            )
+        run.mark_kept = (
+            options["since"] is not None
+            and run.default_start is not None
+            and options["since"] > run.default_start
+        )
+        return state
+
+    def _save(
+        self,
+        client: Any,
+        target: WriteTarget,
+        run: SourceRun,
+        state: UpdateState,
+        today: datetime.date,
+    ) -> None:
+        """Move the mark and keep the retry point of the records that
+        failed."""
+        scraped: list[datetime.date] = []
+        decided: list[datetime.date] = []
+        for record_key in run.problems:
+            raw_scraped, raw_decided = run.dates.get(record_key, ("", ""))
+            day = iso_day(raw_scraped)
+            if day is None or day > today:
+                continue  # listed by every run
+            real = real_scrape_day(raw_scraped, today)
+            decided_on = iso_day(raw_decided)
+            if real is not None and run.since and real >= run.since:
+                scraped.append(real)
+            elif decided_on is not None:
+                # Found by its decision date (the placeholder scrape date,
+                # or one older than the run's start): retried by it, not by
+                # listing every record scraped since.
+                decided.append(decided_on)
+            else:
+                scraped.append(real or PLACEHOLDER_SCRAPE_DATE)
+        # A retry point this run read from (and finished) is settled.
+        if state.retry_from and (
+            run.limited or run.since is None or run.since > state.retry_from
+        ):
+            scraped.append(state.retry_from)
+        if state.retry_decided_from and (
+            run.limited
+            or run.decided_since is None
+            or run.decided_since > state.retry_decided_from
+        ):
+            decided.append(state.retry_decided_from)
+        complete = not run.limited and not run.mark_kept
+        run.retry = UpdateState(
+            run.scraped_through if complete else None,
+            min(scraped) if scraped else None,
+            min(decided) if decided else None,
+        )
+        save_update_state(client, target.index, run.retry)
 
     def _to_read(
         self,
@@ -443,7 +580,7 @@ class Command(BaseCommand):
         index: str,
         run: SourceRun,
         options: dict[str, Any],
-    ) -> Iterator[tuple[str, str]]:
+    ) -> Iterator[Wanted]:
         """The listed records to download, with the reason, in order."""
         today = timezone.localdate()
         limit: int = options["limit"]
@@ -451,30 +588,38 @@ class Command(BaseCommand):
             keys = [str(record.get("id") or "") for record in page]
             held = held_records(client, index, [key for key in keys if key])
             for key, record in zip(keys, page):
-                scraped = iso_day(record.get("scrapedate"))
-                if scraped and scraped <= today:
+                scraped = real_scrape_day(record.get("scrapedate"), today)
+                if scraped:
                     run.scraped_through = max(
                         scraped, run.scraped_through or scraped
                     )
                 if not key:
                     continue
+                indexed = held.get(key)
                 reason = needs_reading(
-                    held.get(key),
+                    indexed,
                     record,
                     rescraped=options["refresh_rescraped"],
+                    today=today,
                 )
                 if not reason:
                     run.held += 1
+                    if indexed and indexed.get("truncated"):
+                        run.cut_waiting += 1
                     continue
                 run.to_read[reason] += 1
-                yield key, reason
+                run.dates[key] = (
+                    str(record.get("scrapedate") or ""),
+                    str(record.get("date") or ""),
+                )
+                yield Wanted(key, reason, indexed)
                 if limit and sum(run.to_read.values()) >= limit:
                     run.limited = True
                     return
 
     def _documents(
         self,
-        wanted: Iterator[tuple[str, str]],
+        wanted: Iterator[Wanted],
         court: EntscheidsucheCourt,
         run: SourceRun,
         session: requests.Session,
@@ -484,55 +629,88 @@ class Command(BaseCommand):
         options: dict[str, Any],
     ) -> Iterator[dict[str, Any]]:
         """Download the ``wanted`` records and map them for writing."""
+        today = timezone.localdate().isoformat()
         for chunk in iter_batches(wanted, options["batch_size"]):
-            reasons = dict(chunk)
-            returned: set[str] = set()
-            records = iter_decisions(
+            items = {item.record_key: item for item in chunk}
+            # Each read counts its own hits: the paging stops at its count.
+            stats = CourtStats()
+            returned: dict[str, dict[str, Any]] = {}
+            for record in iter_decisions(
                 session,
                 search_url,
-                ids_query(court.es_filter(), list(reasons)),
+                ids_query(court.es_filter(), list(items)),
                 batch_size=options["batch_size"],
                 verify=True,
-                stats=run.reading,
+                stats=stats,
                 throttle=throttle,
                 stop_at_total=True,
-            )
-            for record in records:
+            ):
                 key = str(record.get("id") or "")
-                returned.add(key)
-                reason = reasons.get(key, "new")
-                document = map_hit(
-                    record, collector_name=court.source, court=court
+                if key in items:
+                    # One id twice upstream: the newest scrape wins.
+                    returned[key] = record
+            run.reading.matching += stats.matching
+            run.reading.seen += stats.seen
+            lost = set(items) - set(returned)
+            run.missing += len(lost)
+            run.problems.update(lost)
+            for key, record in returned.items():
+                document = self._document(
+                    record, items[key], court, run, fetch, today
                 )
-                if document is None:
-                    run.without_text += 1
-                    continue
-                if document["truncated"]:
-                    document = complete_text(
-                        document,
-                        lambda text, record=record: map_hit(
-                            record,
-                            collector_name=court.source,
-                            court=court,
-                            full_text=text,
-                        ),
-                        fetch,
-                    )
-                    if not document["truncated"]:
-                        run.full_text += 1
-                    elif reason == "truncated":
-                        # Indexed cut already, and the original still does
-                        # not download: nothing new to write.
-                        run.unchanged_truncated += 1
-                        continue
-                    else:
-                        run.truncated += 1
-                if reason == "new":
-                    run.new += 1
-                else:
-                    run.updated += 1
-                yield document
-            run.missing += len(set(reasons) - returned)
+                if document is not None:
+                    yield document
+
+    def _document(
+        self,
+        record: dict[str, Any],
+        item: Wanted,
+        court: EntscheidsucheCourt,
+        run: SourceRun,
+        fetch: Any,
+        today: str,
+    ) -> dict[str, Any] | None:
+        """The document to write for ``record``, or ``None``."""
+        document = map_hit(record, collector_name=court.source, court=court)
+        if document is None:
+            run.without_text += 1
+            return None
+        if document["truncated"]:
+            document = complete_text(
+                document,
+                lambda text: map_hit(
+                    record,
+                    collector_name=court.source,
+                    court=court,
+                    full_text=text,
+                ),
+                fetch,
+            )
+            if not document["truncated"]:
+                run.full_text += 1
+        if document["truncated"]:
+            if item.held is not None and not item.held.get("truncated"):
+                # Indexed whole: a cut text never replaces it.
+                run.kept_full += 1
+                return None
+            attempts = 1
+            if item.held is not None:
+                previous = item.held.get("full_text_attempts")
+                attempts = (previous if isinstance(previous, int) else 1) + 1
+            document = {
+                **document,
+                "full_text_attempts": attempts,
+                "full_text_attempted": today,
+            }
+            run.truncated += 1
+            if item.reason == "new":
+                run.new += 1
+            return document
+        if item.reason == "new":
+            run.new += 1
+        else:
+            run.updated += 1
+        return document
 
     def _report(self, run: SourceRun, dry_run: bool) -> None:
         if run.skipped:
@@ -561,17 +739,18 @@ class Command(BaseCommand):
                 f"text"
                 + (
                     f", full text downloaded for {run.full_text}, "
-                    f"{run.truncated + run.unchanged_truncated} left "
-                    "truncated"
-                    if run.full_text
-                    or run.truncated
-                    or run.unchanged_truncated
+                    f"{run.truncated} left truncated"
+                    if run.full_text or run.truncated
+                    else ""
+                )
+                + (
+                    f", {run.kept_full} kept with their indexed full text"
+                    if run.kept_full
                     else ""
                 )
                 + f", {run.failed} failed"
                 + (
-                    f", {run.missing} listed but not returned (read again "
-                    "next run)"
+                    f", {run.missing} listed but not returned"
                     if run.missing
                     else ""
                 )
@@ -586,6 +765,33 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS(line))
         for preview in run.previews:
             self.stdout.write(f"  {preview}")
+        if run.cut_waiting:
+            self.stdout.write(
+                f"  {run.cut_waiting} cut text(s) indexed, original not due "
+                "again yet (every 28 days, three tries in all)."
+            )
+        if run.mark_kept and not dry_run and not run.error:
+            self.stdout.write(
+                f"  --since is after the default start "
+                f"{run.default_start}: the mark stays where it was."
+            )
+        retry = run.retry
+        if retry is not None and (
+            retry.retry_from or retry.retry_decided_from
+        ):
+            points = [
+                f"scraped since {retry.retry_from}"
+                if retry.retry_from
+                else "",
+                f"decided since {retry.retry_decided_from}"
+                if retry.retry_decided_from
+                else "",
+            ]
+            self.stdout.write(
+                "  The next run reads again the records "
+                + " or ".join(point for point in points if point)
+                + " (rejected or not returned)."
+            )
         if (
             not run.error
             and not run.limited
@@ -610,11 +816,13 @@ class Command(BaseCommand):
                 "be read"
             )
         else:
+            missing = sum(run.missing for run in runs)
             totals = (
                 f"{sum(run.new for run in done)} new, "
                 f"{sum(run.updated for run in done)} updated, "
                 f"{sum(run.without_text for run in done)} skipped without "
                 f"text, {sum(run.failed for run in runs)} failed"
+                + (f", {missing} not returned" if missing else "")
             )
         line = (
             f"{len(runs)} source(s): {len(done)} checked, {skipped} skipped "

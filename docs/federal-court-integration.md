@@ -243,26 +243,51 @@ shared with the Geneva chambers' `update_geneva_chambers`).
 
 **The high-water mark, per source.** A run reads the records scraped on or
 after `--since`, by default the source's mark less `--overlap-days` (14). The
-mark is the newer of two dates, both kept in the source's own index, so it
-survives restarts, container rebuilds and snapshot restores:
+mark is kept in the source's own index, in the mapping's `_meta`
+(`lr_entscheidsuche_update`), so it survives restarts, container rebuilds and
+snapshot restores:
 
-- the newest `scraped_at` of the documents the index holds (entscheidsuche's
-  `scrapedate`, which the importer and the update store on every document;
-  dates after today are ignored);
-- `scraped_through` in the index mapping's `_meta` (`lr_entscheidsuche_update`,
-  with `recorded_at`, the time of the run): the newest scrape date a complete
-  run listed. It is written only after a run that listed, read and wrote
-  everything (no `--limit`, no rejected document, no record listed but not
-  returned), and never moves back. It moves a source forward when a week's
-  records were all indexed already: entscheidsuche re-scrapes whole courts in
-  waves (40,814, 15,562, 41,856, 97,793 and 12,641 records in five recent
-  weeks), and without it every run would list such a wave again.
+- `scraped_through`: the newest real scrape date a run listed from its default
+  start or an earlier one. It never moves back, and nothing else moves it: not
+  a run with a later `--since` (it says so: `--since is after the default
+start …: the mark stays where it was.`), nor a run stopped by `--limit`, nor
+  the importer writing recent decisions. It moves a source forward when a
+  week's records were all indexed already: entscheidsuche re-scrapes whole
+  courts in waves (40,814, 15,562, 41,856, 97,793 and 12,641 records in five
+  recent weeks), and without it every run would list such a wave again.
+- **Seed.** The first run on an index (no mark yet) takes the newest real
+  `scraped_at` the index holds (what the importer read) and keeps it as the
+  mark at once, so a later write cannot move it. With no real scrape date at
+  all, the newest decision stands in for the start (a decision is scraped
+  after it is taken) and no mark is kept until a real scrape date is listed;
+  an index holding no dated decision fails the source with a message asking
+  for `--since`.
+- `retry_from` / `retry_decided_from`: the oldest scrape date (or, for a
+  record without a real one, decision date) of the records a run listed but
+  could not write: rejected by Elasticsearch, or listed but not returned when
+  read by id. The next run starts there at the latest, and the point goes once
+  a run read from it and wrote them.
+- `recorded_at`: when the state last changed.
 
-Before any scrape date is known (an index imported without `scraped_at`), the
-start is the source's newest decision less the overlap; an index holding no
-dated decision fails the source with a message asking for `--since`. A
-`--recreate-index` rebuild keeps the mark it can read from its documents (the
-`_meta` of the old version goes with it).
+The placeholder scrape date `2023-01-01` never counts as a scrape date: not for
+the seed, not for the mark. A `--recreate-index` rebuild starts a new index,
+without the `_meta` of the old one: its first update seeds from its documents.
+
+**The first run on a deployment.** The seed trusts the importer: a source an
+import touched recently (the former Monday cron
+`import_entscheidsuche --canton GE --from-date "-90 days"` wrote recent Geneva
+decisions with this week's scrape date) would start three weeks back and miss
+what was published late before it. Run the update once over everything, which
+lists every record (about 900 light requests, under an hour), downloads only
+what the indexes lack and records a sound mark for every source:
+
+```bash
+python manage.py update_entscheidsuche --all --dry-run --since 2023-01-01   # what it would read
+python manage.py update_entscheidsuche --all --since 2023-01-01
+```
+
+A `--since` at or before the default start records the mark like a default
+run; only a later one leaves it.
 
 **Why a decision published late is not missed.** `scrapedate` is the day
 entscheidsuche found the record, not the day it was decided: a judgment taken in
@@ -275,37 +300,53 @@ carries; records already held cost a line of a listing, not a download. A second
 window covers the 44 % of records entscheidsuche stamps with the placeholder
 scrape date `2023-01-01` (356,865 of 805,147 in December 2026; scrapers that set
 none): every record decided since the source's newest decision, less the same
-overlap, is listed too, whatever its scrape date. What neither window sees is a
-record published late _and_ stamped with the placeholder: an occasional
-`update_entscheidsuche --all --since 2023-01-01` lists nearly every record
-(about 900 light requests) and downloads only what is missing.
+overlap, is listed too, whatever its scrape date. A source whose records all
+carry the placeholder (`lu_rr`) is read by that window alone and lists only its
+recent decisions. What neither window sees is a record published late _and_
+stamped with the placeholder: an occasional
+`update_entscheidsuche --all --since 2023-01-01` (the baseline run above) lists
+every record again and downloads only what is missing.
 
 **Listing, then reading.**
 
-1. **Listing.** One request per 1,000 records returns only their `id` and
-   `scrapedate` (sorted by scrape date, then id, read with `search_after`); a
-   page shorter than the count is recognised as the last, so a source with
-   fewer than 1,000 records in the window costs one request.
+1. **Listing.** One request per 1,000 records returns only their `id`,
+   `scrapedate` and `date` (sorted by scrape date, then id, read with
+   `search_after`); a page shorter than the count is recognised as the last,
+   so a source with fewer than 1,000 records in the window costs one request.
 2. **Comparing.** Each page's ids are looked up in the source's index (one
-   `ids` query): a record the index lacks is read (_new_); one held with
-   `truncated: true` is read again to complete its text (_truncated_); any
-   other held record is skipped, even when entscheidsuche scraped it again,
-   unless `--refresh-rescraped` (_rescraped_: after an upstream correction,
-   for example; a wave then downloads in full).
+   `ids` query, which must answer from every shard: a partial answer fails the
+   source rather than take held records for new ones): a record the index
+   lacks is read (_new_); one held with `truncated: true` is read again to
+   complete its text when its original is due (_truncated_, below); any other
+   held record is skipped, even when entscheidsuche scraped it again, unless
+   `--refresh-rescraped` (_rescraped_: after an upstream correction, for
+   example; a wave then downloads in full).
 3. **Reading.** The records to write are fetched by id, 100 per request
-   (`--batch-size`), and mapped with `map_hit` as the importer maps them (same
-   fields, same `record_key`, `collector_name` the source key). A text cut at
-   100,000 characters is completed from the original as in
-   [Full text of long decisions](#full-text-of-long-decisions); a held record
-   still cut whose original still fails is not written again (counted as left
-   truncated).
-4. **Writing.** Into the one index behind the source's alias (refused when the
-   alias points at several indexes, or at an index mapping `record_key` as a
-   number), under `record_key`, so a document is overwritten, never duplicated;
-   a write block on the index is lifted for the writing and put back
-   afterwards, also on failure. Copies of one decision in two sources (an ATF
-   and its Federal Court docket, `ge_cj_014` and `chambre_administrative`) are
-   left as they are and merged at read time
+   (`--batch-size`), each read paging on its own count (an id twice upstream
+   is written once, from its newest scrape), and mapped with `map_hit` as the
+   importer maps them (same fields, same `record_key`, `collector_name` the
+   source key). A text cut at 100,000 characters is completed from the
+   original as in [Full text of long decisions](#full-text-of-long-decisions).
+   A cut text never replaces a full text the index holds (a re-scraped record
+   whose original fails is left as indexed: « kept with their indexed full
+   text »).
+4. **Cut texts.** A document written with a cut text carries
+   `full_text_attempts` and `full_text_attempted` (the day). Its original is
+   downloaded again only when the record is listed again, at most every 28
+   days, and three times in all (an import that left no count counts as one):
+   a scanned PDF without a text layer never downloads, and a dormant court's
+   records stay in the decision window week after week.
+5. **Writing.** Through the source's alias, with `require_alias`: an alias a
+   rebuild (`--recreate-index`, `reindex_case_law`) swaps during the run is
+   written into, and one it removes refuses the documents instead of being
+   created as a dynamic index; the source then fails and its state is left as
+   it was. An index imported before aliases were used is written by its name.
+   The alias must point at one index whose mapping keeps `record_key` a
+   string; documents are written under `record_key`, so a document is
+   overwritten, never duplicated; a write block on the index is lifted for
+   the writing and put back afterwards, also on failure. Copies of one
+   decision in two sources (an ATF and its Federal Court docket, `ge_cj_014`
+   and `chambre_administrative`) are left as they are and merged at read time
    ([Duplicates across sources](#duplicates-across-sources)).
 
 **Never creates an index.** A selected source without an index or alias is
@@ -320,12 +361,13 @@ pace, `--delay` seconds (0.5; the importer's default is 0.2, but nobody waits
 on a scheduled run), and goes through the importer's session: the
 `literev-legal-importer/1.0` User-Agent (with `ENTSCHEIDSUCHE_CONTACT_URL`),
 retries of HTTP 429 and 5xx with back-off. After three sources in a row fail
-upstream, the run stops rather than try the others.
+upstream, the run stops rather than try the others (a skipped source, which
+asks nothing, does not break the count).
 
-**Resumable.** Records are read oldest scraped first and the mark moves only
-after a complete run, so an interrupted run (or one stopped by `--limit`) is
+**Resumable.** Records are read oldest scraped first, and the mark moves only
+at the end of a run, so an interrupted run (or one stopped by `--limit`) is
 resumed by running it again: what it wrote is held and skipped, the rest is
-read.
+read. Records that failed are read again from their retry point.
 
 **Output and exit status.** One line per source, then a summary with the number
 of requests made:
@@ -336,44 +378,54 @@ vd_tc: since 2026-11-16, decided since 2026-11-12: 96 listed, 96 already indexed
 116 source(s): 114 checked, 2 skipped (no index), 0 failed; 1032 new, 3 updated, 4 skipped without text, 0 failed; 183 requests to entscheidsuche, 3917 records received.
 ```
 
-`--dry-run` lists and compares only: per source, how many records are listed,
-already indexed and would be read, and why (`would read 41 (41 new)`), with the
-first three record keys. The command exits with an error when failed sources
-plus rejected documents exceed `--max-failures` (default 0), or when the run
-stopped because entscheidsuche kept failing; a skipped source is not a failure.
+A source with failures adds `, N listed but not returned` and a line
+`The next run reads again the records scraped since … (rejected or not
+returned).`; one with cut texts not due adds how many. `--dry-run` lists and
+compares only: per source, how many records are listed, already indexed and
+would be read, and why (`would read 41 (41 new)`), with the first three record
+keys; it writes nothing, not even the seed. The command exits with an error
+when failed sources, rejected documents and records listed but not returned
+together exceed `--max-failures` (default 0), or when the run stopped because
+entscheidsuche kept failing; a skipped source is not a failure.
 
-| Option                       | Default | Effect                                                                                     |
-| ---------------------------- | ------- | ------------------------------------------------------------------------------------------ |
-| `--source/--canton/--level/--all` | —  | Which sources, as for the importer (required).                                             |
-| `--since YYYY-MM-DD`         | mark    | Read the records scraped on/after this date instead of the mark less the overlap.         |
-| `--overlap-days N`           | 14      | Days read again before the mark (and before the newest decision, for undated scrapes).    |
-| `--refresh-rescraped`        | off     | Also download the held records entscheidsuche scraped again.                               |
-| `--limit N`                  | 0       | Read at most N records per source (the mark then stays put).                               |
-| `--batch-size` / `--list-size` | 100 / 1,000 | Records per reading / listing request.                                             |
-| `--delay S`                  | 0.5     | Seconds between requests to entscheidsuche.                                                |
-| `--max-failures N`           | 0       | Failed sources plus rejected documents allowed before the run fails.                       |
-| `--dry-run`                  | off     | List and compare; download and write nothing.                                              |
+| Option                            | Default     | Effect                                                                                      |
+| --------------------------------- | ----------- | ------------------------------------------------------------------------------------------- |
+| `--source/--canton/--level/--all` | —           | Which sources, as for the importer (required).                                              |
+| `--since YYYY-MM-DD`              | mark        | Read the records scraped on/after this date; a date after the default start keeps the mark. |
+| `--overlap-days N`                | 14          | Days read again before the mark (and before the newest decision, for the decision window).  |
+| `--refresh-rescraped`             | off         | Also download the held records entscheidsuche scraped again.                                |
+| `--limit N`                       | 0           | Read at most N records per source (the mark then stays put).                                |
+| `--batch-size` / `--list-size`    | 100 / 1,000 | Records per reading / listing request.                                                      |
+| `--delay S`                       | 0.5         | Seconds between requests to entscheidsuche.                                                 |
+| `--max-failures N`                | 0           | Failed sources, rejected documents and records not returned allowed before the run fails.   |
+| `--dry-run`                       | off         | List and compare; download and write nothing.                                               |
 
 ```bash
 cd src/backend
 python manage.py update_entscheidsuche --all --dry-run   # what a run would read
+python manage.py update_entscheidsuche --all --since 2023-01-01   # once, the baseline
 python manage.py update_entscheidsuche --all             # weekly
 python manage.py update_entscheidsuche --source vd_tc --since 2026-01-01
 makim federal.update --all                               # the same through makim
 ```
 
-**Request volume.** A typical week (1,000 to 3,000 records scraped across
-entscheidsuche, a three-week window per source) costs one listing request for
-each imported source (at most 116), one reading request per 100 records to
-write, and
-one download per text cut upstream (about 1.3 % of the records): 150 to 250
-requests, a few minutes at 0.5 s. A re-scrape wave adds one light listing
-request per 1,000 re-scraped records (40 to 100) and no download.
+**Request volume.** A typical week (155 to 2,923 records scraped across
+entscheidsuche in recent weeks, a three-week window per source) costs one
+listing request for each imported source (at most 116, sources reading only
+their recent decisions included), one reading request per source with records
+to write (100 records per request), one download per new text cut upstream
+(about 1.3 % of the records), and the due retries of cut texts still in a
+window (each at most three times, 28 days apart): about 150 to 250 requests, a
+few minutes at 0.5 s. A re-scrape wave adds one light listing request per
+1,000 re-scraped records of the courts it touches (40 to 100) and no download.
+The baseline run lists about 900 pages once, reads what the indexes lack, and
+tries once more the originals of the texts the imports left cut.
 
 **Scheduled run.** Weekly, on the VM of
 [deployment-hetzner.md](deployment-hetzner.md), on Wednesday morning, away from
 the Geneva chambers' update (Monday 03:37) and the Fedlex jobs (daily 04:17,
-Sunday 02:43, the 1st of the month 01:11; [statutes.md](statutes.md)):
+Sunday 02:43, the 1st of the month 01:11; [statutes.md](statutes.md)), once the
+baseline run above has been made:
 
 ```cron
 # m h dom mon dow
@@ -384,10 +436,9 @@ It replaces the former Geneva line
 `makim federal.import --canton GE --from-date "$(date -d "-90 days" +\%F)"`,
 which downloaded every Geneva decision of the last 90 days each week: the Geneva
 courts and authorities registered here (`ge_cj_014`, `ge_tapi`, …) are in
-`--all`, and the Monday line now runs `update_geneva_chambers` alone. Before the
-first scheduled run, `update_entscheidsuche --all --dry-run` shows each source's
-window; a source imported long ago starts from its newest `scraped_at`, so its
-first run reads everything scraped since its import.
+`--all`, and the Monday line now runs `update_geneva_chambers` alone. Remove
+that line before the baseline run, so no import moves the Geneva sources'
+scrape dates afterwards.
 
 **What these runs do not refresh.** They write the decisions into the case-law
 indexes, which is all that search, the research assistant's lexical search,

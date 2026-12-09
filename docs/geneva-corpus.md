@@ -148,8 +148,12 @@ do not hold yet:
   wherever the two cuttings differ.
 - **Writing.** Through the chamber's alias, which must point at one index (the
   command refuses otherwise, and refuses an index that maps `record_key` as a
-  number). The write block that `es-legal-setup` puts on the chambers is lifted
-  for the writing and put back afterwards, also on failure. A rebuild from a new
+  number). The documents are written to the alias with `require_alias`, so a
+  chamber whose alias a rebuild removed during the run refuses them instead of
+  becoming a new dynamic index. The write block that `es-legal-setup` puts on
+  the chambers is lifted for the writing and put back afterwards, also on
+  failure. The presence check must answer from every shard: a partial answer
+  fails the chamber rather than take present decisions for new ones. A rebuild from a new
   export (`import_geneva_export`) replaces these records with the court's own:
   run `update_geneva_chambers --since <a date before the new export's end>`
   once after it, so the decisions the new export lacks are read again (the
@@ -183,7 +187,9 @@ are updated with every other court by the Wednesday `update_entscheidsuche
 (`makim federal.import --canton GE --from-date "$(date -d "-90 days" +\%F)" && makim django.update-geneva`,
 which downloaded every Geneva decision of the last 90 days each week) is
 replaced by the two lines; nothing else changes, and `update_geneva_chambers`
-reads and writes as before. Neither line builds section embeddings or Chroma
+reads and writes as before. Remove the former line before the courts' baseline
+run (`update_entscheidsuche --all --since 2023-01-01`, once), so no import moves
+the Geneva sources' scrape dates after it. Neither line builds section embeddings or Chroma
 collections (see the Section RAG item above).
 
 The search page's source list (`/api/project/search/sources/`, each source's

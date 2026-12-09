@@ -22,9 +22,10 @@ run that finds nothing new writes nothing, so it is safe to run weekly.
 After an ``import_geneva_export`` rebuild, which drops the records the
 updates wrote, run once with ``--since`` before the export's end.
 
-The chamber's index is written through its alias, which must point at one
-index; its write block (``es-legal-setup``) is lifted for the writing and
-put back afterwards.
+The chamber's index is written through its alias (``require_alias``: a
+rebuild swapping it meanwhile is never re-created as an index), which must
+point at one index; its write block (``es-legal-setup``) is lifted for the
+writing and put back afterwards.
 
 Examples
 --------
@@ -60,10 +61,11 @@ from django.core.management.base import (
 from literev.libs.entscheidsuche import DEFAULT_SOURCE_URL
 from literev.libs.entscheidsuche_update import (
     UpdateIndexError,
+    WriteTarget,
     bulk_write,
     start_date,
     writable,
-    write_index,
+    write_target,
 )
 from literev.libs.geneva_update import (
     EARLIER_RUN,
@@ -291,7 +293,7 @@ class Command(BaseCommand):
     ) -> None:
         feeds = feeds_of(run.chamber)
         run.feeds = {feed.code: FeedStats() for feed in feeds}
-        index = write_index(client, run.chamber)
+        target = write_target(client, run.chamber)
         run.since = self._since(client, run.chamber, options)
         throttle = Throttle(options["delay"])
         records = iter_decisions(
@@ -323,9 +325,9 @@ class Command(BaseCommand):
                     )
                 run.indexed += 1
             return
-        with writable(client, index):
-            self._write(client, index, documents, run)
-            client.indices.refresh(index=index)
+        with writable(client, target.index):
+            self._write(client, target, documents, run)
+            client.indices.refresh(index=target.index)
 
     def _new_documents(
         self,
@@ -401,18 +403,19 @@ class Command(BaseCommand):
     def _write(
         self,
         client: Any,
-        index: str,
+        target: WriteTarget,
         documents: Iterator[dict[str, Any]],
         run: ChamberRun,
     ) -> None:
         written, failed = bulk_write(
             client,
-            index,
+            target.name,
             documents,
             chunk_size=_BULK_SIZE,
             on_failure=lambda item: logger.warning(
                 "Bulk index action failed: %s", item
             ),
+            require_alias=target.through_alias,
         )
         run.indexed += written
         run.failed += failed

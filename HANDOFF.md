@@ -1053,27 +1053,39 @@ those migrated from Chroma wherever the two cuttings differ.
 54. **Scheduled updates of the courts and the ECtHR: install the cron lines on
     the server.** `update_entscheidsuche` (`makim federal.update`) keeps every
     imported entscheidsuche source current by scrape date, from a high-water
-    mark kept in each index (newest `scraped_at`, and `scraped_through` in the
-    mapping's `_meta` after a complete run) less 14 days, plus the records
-    decided since the newest decision held (placeholder scrape dates); it lists
-    ids first and downloads only what an index lacks or holds truncated, at one
-    request per 0.5 s, and never creates an index
+    mark kept in each index (`scraped_through` in the mapping's `_meta`: seeded
+    once from the newest real `scraped_at`, then moved only by runs from the
+    default start, never by a later `--since`, `--limit` or an import) less 14
+    days, plus the records decided since the newest decision held (placeholder
+    scrape dates). Records it could not write (rejected, or listed but not
+    returned, which now count toward `--max-failures`) leave a retry point the
+    next run starts from; a text still cut is downloaded again at most every 28
+    days, three times in all, and never written over a full one; documents go
+    through the alias with `require_alias`. It lists ids first and downloads
+    only what an index lacks or holds truncated, at one request per 0.5 s, and
+    never creates an index
     ([docs/federal-court-integration.md](docs/federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche)).
     `import_echr --since-days 45 --skip-existing true` reads the recent Swiss
     cases weekly, `--scope leading --skip-existing true` the translations and
     leading cases monthly
     ([docs/echr-integration.md](docs/echr-integration.md#keeping-the-index-current)).
     Tested on fakes and a disposable Elasticsearch only; on the server:
-    1. `dc.sh exec -T literev python manage.py update_entscheidsuche --all --dry-run`:
-       each imported source's window and what it would read (a source imported
-       long ago reads everything scraped since its import on its first run);
-       sources listed as « skipped, no index » are not imported.
-    2. Run it once without `--dry-run` and check the summary (requests, new,
-       failed), then add the Wednesday 05:13 line of
-       docs/federal-court-integration.md and remove the former Monday
-       `federal.import --canton GE --from-date …` line if the crontab still has
-       it (docs/geneva-corpus.md, « Migration »).
-    3. Add the two ECtHR lines (Friday 05:31, the 2nd of the month 06:19). A
+
+    1. Remove the former Monday `federal.import --canton GE --from-date …` line
+       if the crontab still has it (docs/geneva-corpus.md, « Migration »), so no
+       import moves the scrape dates the update starts from.
+    2. The baseline run, once:
+       `dc.sh exec -T literev python manage.py update_entscheidsuche --all --dry-run --since 2023-01-01`
+       shows what each source would read (sources listed as « skipped, no index
+       » are not imported), then the same without `--dry-run` (about 900 listing
+       requests, under an hour, plus the downloads the indexes lack and one more
+       try of the originals the imports left cut). It lists every record and
+       records a sound mark for every source; without it, a source an import
+       touched recently starts from that import's scrape date and misses what
+       was published late before it. Check the summary (requests, new, failed,
+       not returned) and that it exits 0.
+    3. Add the Wednesday 05:13 line of docs/federal-court-integration.md.
+    4. Add the two ECtHR lines (Friday 05:31, the 2nd of the month 06:19). A
        `/home/deploy/logs/` directory must exist; the locks are in `/tmp`. Not
        refreshed by any of them: section embeddings (`<source>_sections`, for
        the dense leg, `RESEARCH_DENSE_ENABLED`, off, and the project section RAG
@@ -1082,9 +1094,13 @@ those migrated from Chroma wherever the two cuttings differ.
        `embed_sections_to_es --reader es --source <key> --skip-existing` per
        source, paid embedding calls: decide per source before scheduling it. A
        decision published late whose record also carries the placeholder scrape
-       date `2023-01-01` and an old decision date is outside both windows; an
-       occasional `update_entscheidsuche --all --since 2023-01-01` (about 900
-       listing requests) catches it.
+       date `2023-01-01` and an old decision date is outside both windows; the
+       baseline run, repeated now and then, catches it.
+
+    The Geneva chambers' `update_geneva_chambers` still starts from their newest
+    `scraped_at` (no `_meta` mark): a run with a later `--since` there can move
+    its start past decisions not yet read. Use `--since` on the chambers only
+    with a date before their newest scrape date.
 
 ## Frontend contract (still applies)
 

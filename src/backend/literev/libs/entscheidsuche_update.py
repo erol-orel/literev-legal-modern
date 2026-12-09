@@ -9,19 +9,21 @@ registered source, in the importer's document shape) and
   ``scraped_at``. An update reads the records scraped on or after a start
   date (:func:`scrape_query`), oldest scraped first, so a decision published
   months after it was taken is read the week it appears, whatever its
-  decision date.
-- **The high-water mark** lives in the index itself, so it cannot drift from
-  the data (a rebuild or a snapshot restore takes it along): the newest
-  ``scraped_at`` of the documents written (:func:`newest_scraped`), and for
-  ``update_entscheidsuche`` the newest scrape date a complete run listed,
-  kept in the index's mapping ``_meta`` (:func:`update_mark`,
-  :func:`record_mark`). The next run starts that many ``overlap`` days
-  earlier (:func:`start_date`), for records entscheidsuche indexes some days
-  after it scraped them. Before any run, the newest decision held stands in.
-- **Writing** goes to the one index behind the source's alias
-  (:func:`write_index`), with its write block lifted for the writing only
-  (:func:`writable`); an alias that names no index is never written to, so
-  an update cannot create an index by accident.
+  decision date. 44 % of the records carry the placeholder scrape date
+  ``2023-01-01`` (:data:`PLACEHOLDER_SCRAPE_DATE`), which is no date at all.
+- **The high-water mark** of ``update_entscheidsuche`` lives in the index
+  mapping's ``_meta`` (:func:`update_state`, :func:`save_update_state`): the
+  newest real scrape date a run listed from its default start, seeded on the
+  first run from the newest real ``scraped_at`` of the documents (what the
+  importer read). Once set, no other writer (the importer, a run with a later
+  ``--since``) moves it. Records that failed or were listed but not returned
+  leave a retry point beside it. The Geneva chambers keep the older rule:
+  the newest ``scraped_at`` of the documents written (:func:`start_date`).
+- **Writing** goes through the source's alias with ``require_alias`` when it
+  is one (:func:`write_target`, :func:`bulk_write`), so a rebuild that swaps
+  the alias during a run is written into, never re-created as a dynamic
+  index; the write block of the index behind it is lifted for the writing
+  only (:func:`writable`).
 """
 
 from __future__ import annotations
@@ -30,19 +32,35 @@ import datetime
 
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Any
 
 from literev.libs.entscheidsuche import DECISION_INDEX_PREFIX
 from literev.libs.search import FRESHNESS_BODY
 from lr_search import alias_state, bulk_index_action
 
-#: Key of the update's mark in an index's mapping ``_meta``.
+#: Key of the update's state in an index's mapping ``_meta``.
 UPDATE_META_KEY = "lr_entscheidsuche_update"
+#: The scrape date entscheidsuche gives the records of scrapers that set
+#: none (356,865 of 805,147 records in December 2026): not a scrape date.
+PLACEHOLDER_SCRAPE_DATE = datetime.date(2023, 1, 1)
 #: What the listing of an update reads of each record: enough to tell which
-#: records the index lacks, a few hundred bytes instead of the whole text.
-LISTING_FIELDS: tuple[str, ...] = ("id", "scrapedate")
+#: records the index lacks and where to retry them, a few hundred bytes
+#: instead of the whole text.
+LISTING_FIELDS: tuple[str, ...] = ("id", "scrapedate", "date")
 #: Fields of an indexed document the update compares with the listing.
-HELD_FIELDS: tuple[str, ...] = ("scraped_at", "truncated")
+HELD_FIELDS: tuple[str, ...] = (
+    "scraped_at",
+    "truncated",
+    "full_text_attempts",
+    "full_text_attempted",
+)
+#: A text cut upstream whose original did not download is tried again at
+#: most this often…
+FULL_TEXT_RETRY_DAYS = 28
+#: …and this many times in all (the import counts as one when it left no
+#: count): scanned PDFs without a text layer never download.
+FULL_TEXT_MAX_ATTEMPTS = 3
 _NUMERIC_TYPES = frozenset(
     {"long", "integer", "short", "byte", "double", "float", "unsigned_long"}
 )
@@ -163,18 +181,52 @@ def iso_day(value: Any) -> datetime.date | None:
         return None
 
 
-def newest_scraped(client: Any, index: str) -> datetime.date | None:
+def real_scrape_day(value: Any, today: datetime.date) -> datetime.date | None:
+    """The scrape date ``value`` when it is one: not the placeholder
+    ``2023-01-01``, not in the future."""
+    day = iso_day(value)
+    if day is None or day == PLACEHOLDER_SCRAPE_DATE or day > today:
+        return None
+    return day
+
+
+def _placeholder_range(field: str) -> dict[str, Any]:
+    # A range, not a term: matches the placeholder whether the field is a
+    # date or a keyword ("2023-01-01" or "2023-01-01T00:00:00").
+    day = PLACEHOLDER_SCRAPE_DATE
+    return {
+        "range": {
+            field: {
+                "gte": day.isoformat(),
+                "lt": (day + datetime.timedelta(days=1)).isoformat(),
+            }
+        }
+    }
+
+
+def newest_scraped(
+    client: Any, index: str, *, real_only: bool = False
+) -> datetime.date | None:
     """The newest scrape date of the entscheidsuche records in ``index``.
 
     The documents mapped from entscheidsuche carry it (``scraped_at``); the
-    Geneva export's do not. A date in the future is not taken. ``None``
-    when no document has one.
+    Geneva export's do not. A date in the future is not taken, nor, with
+    ``real_only``, the placeholder ``2023-01-01``. ``None`` when no document
+    has one.
     """
+    query: dict[str, Any] = {"range": {"scraped_at": {"lte": "now/d"}}}
+    if real_only:
+        query = {
+            "bool": {
+                "filter": [query],
+                "must_not": [_placeholder_range("scraped_at")],
+            }
+        }
     response = _body(
         client.search(
             index=index,
             size=1,
-            query={"range": {"scraped_at": {"lte": "now/d"}}},
+            query=query,
             sort=[
                 {
                     "scraped_at": {
@@ -192,60 +244,89 @@ def newest_scraped(client: Any, index: str) -> datetime.date | None:
     return iso_day((hits[0].get("_source") or {}).get("scraped_at"))
 
 
+@dataclass(frozen=True, slots=True)
+class UpdateState:
+    """Where ``update_entscheidsuche`` stands on one index.
+
+    Attributes
+    ----------
+    mark
+        ``scraped_through``: every record scraped before it (less the
+        overlap) was read, or was held when the update first ran.
+    retry_from
+        The oldest scrape date of a record that failed or was listed but
+        not returned: the next run starts there at the latest.
+    retry_decided_from
+        The same for records with no real scrape date, by decision date.
+    """
+
+    mark: datetime.date | None = None
+    retry_from: datetime.date | None = None
+    retry_decided_from: datetime.date | None = None
+
+
 def _meta(client: Any, index: str) -> dict[str, Any]:
     mappings = _body(client.indices.get_mapping(index=index))
     meta = ((mappings.get(index) or {}).get("mappings") or {}).get("_meta")
     return dict(meta) if isinstance(meta, dict) else {}
 
 
-def update_mark(client: Any, index: str) -> datetime.date | None:
-    """The newest scrape date a complete update of ``index`` listed."""
-    mark = _meta(client, index).get(UPDATE_META_KEY)
-    if not isinstance(mark, dict):
-        return None
-    return iso_day(mark.get("scraped_through"))
+def update_state(client: Any, index: str) -> UpdateState:
+    """The update's state kept in ``index``'s mapping ``_meta``."""
+    kept = _meta(client, index).get(UPDATE_META_KEY)
+    if not isinstance(kept, dict):
+        return UpdateState()
+    return UpdateState(
+        mark=iso_day(kept.get("scraped_through")),
+        retry_from=iso_day(kept.get("retry_from")),
+        retry_decided_from=iso_day(kept.get("retry_decided_from")),
+    )
 
 
-def record_mark(client: Any, index: str, day: datetime.date) -> None:
-    """Remember in ``index``'s ``_meta`` that every record scraped until
-    ``day`` was read; the mark never moves back.
+def save_update_state(client: Any, index: str, state: UpdateState) -> None:
+    """Keep ``state`` in ``index``'s ``_meta``; the mark never moves back.
 
     Elasticsearch replaces ``_meta`` as a whole, so the other keys (the
-    case-law mapping version) are written back with it.
+    case-law mapping version) are written back with it. The write block
+    does not stop a mapping update.
     """
     meta = _meta(client, index)
-    held = update_mark(client, index)
-    if held is not None and held >= day:
+    held = update_state(client, index)
+    marks = [day for day in (held.mark, state.mark) if day]
+    kept: dict[str, Any] = {}
+    if marks:
+        kept["scraped_through"] = max(marks).isoformat()
+    if state.retry_from:
+        kept["retry_from"] = state.retry_from.isoformat()
+    if state.retry_decided_from:
+        kept["retry_decided_from"] = state.retry_decided_from.isoformat()
+    previous = meta.get(UPDATE_META_KEY)
+    if not isinstance(previous, dict):
+        previous = {}
+    if all(
+        previous.get(key) == kept.get(key)
+        for key in ("scraped_through", "retry_from", "retry_decided_from")
+    ):
         return
-    meta[UPDATE_META_KEY] = {
-        "scraped_through": day.isoformat(),
-        "recorded_at": datetime.datetime.now(datetime.UTC).isoformat(
-            timespec="seconds"
-        ),
-    }
+    kept["recorded_at"] = datetime.datetime.now(datetime.UTC).isoformat(
+        timespec="seconds"
+    )
+    meta[UPDATE_META_KEY] = kept
     client.indices.put_mapping(index=index, meta=meta)
 
 
-def start_date(
-    client: Any,
-    index: str,
-    overlap_days: int,
-    *,
-    mark: datetime.date | None = None,
-) -> datetime.date:
-    """Where an update of ``index`` starts reading, as a scrape date.
+def start_date(client: Any, index: str, overlap_days: int) -> datetime.date:
+    """Where an update of a Geneva chamber starts reading, as a scrape date.
 
-    The newest of the documents' ``scraped_at`` and ``mark``, else the
-    newest decision (a decision is scraped after it is taken), less
-    ``overlap_days``.
+    The newest ``scraped_at`` of the documents, else the newest decision (a
+    decision is scraped after it is taken), less ``overlap_days``.
 
     Raises
     ------
     UpdateIndexError
         When the index holds no scrape date and no decision date.
     """
-    known = [day for day in (newest_scraped(client, index), mark) if day]
-    newest = max(known) if known else newest_decision(client, index)
+    newest = newest_scraped(client, index) or newest_decision(client, index)
     if newest is None:
         raise UpdateIndexError(
             "no dated decision to start from: give --since."
@@ -253,7 +334,28 @@ def start_date(
     return newest - datetime.timedelta(days=overlap_days)
 
 
-def write_index(client: Any, alias: str) -> str:
+@dataclass(frozen=True, slots=True)
+class WriteTarget:
+    """Where an update writes a source.
+
+    Attributes
+    ----------
+    name
+        The source's alias (or its concrete index, for an index imported
+        before aliases were used): what the bulk requests name.
+    index
+        The one index behind it, whose write block and ``_meta`` the update
+        handles.
+    through_alias
+        ``name`` is an alias: the bulk requests carry ``require_alias``.
+    """
+
+    name: str
+    index: str
+    through_alias: bool
+
+
+def write_target(client: Any, alias: str) -> WriteTarget:
     """The one index behind ``alias``, which the update writes.
 
     Raises
@@ -282,7 +384,13 @@ def write_index(client: Any, alias: str) -> str:
             f"'{index}' maps record_key as {kind}: entscheidsuche ids would "
             "be refused."
         )
-    return index
+    return WriteTarget(alias, index, not state.concrete)
+
+
+def still_behind(client: Any, target: WriteTarget) -> bool:
+    """Whether ``target.name`` still points at ``target.index`` alone (no
+    rebuild swapped it during the run)."""
+    return alias_state(client, target.name).indices == (target.index,)
 
 
 def _write_blocked(client: Any, index: str) -> bool:
@@ -302,7 +410,8 @@ def _write_blocked(client: Any, index: str) -> bool:
 def writable(client: Any, index: str) -> Iterator[None]:
     """Lift the write block of ``index`` (``es-legal-setup``) while writing.
 
-    The block is put back afterwards, also when the writing fails.
+    The block is put back afterwards, also when the writing fails, unless
+    the index is gone (a rebuild replaced it meanwhile).
     """
     blocked = _write_blocked(client, index)
     if blocked:
@@ -312,10 +421,33 @@ def writable(client: Any, index: str) -> Iterator[None]:
     try:
         yield
     finally:
-        if blocked:
+        if blocked and client.indices.exists(index=index):
             client.indices.put_settings(
                 index=index, settings={"index.blocks.write": True}
             )
+
+
+def complete_search(client: Any, **request: Any) -> dict[str, Any]:
+    """A search whose answer covers every shard, or an error.
+
+    A partial answer would make records the index holds look absent (and
+    written again, or taken for new).
+
+    Raises
+    ------
+    UpdateIndexError
+        When the search timed out or a shard failed.
+    """
+    response = _body(
+        client.search(allow_partial_search_results=False, **request)
+    )
+    failed = (response.get("_shards") or {}).get("failed") or 0
+    if response.get("timed_out") or failed:
+        raise UpdateIndexError(
+            f"a search of '{request.get('index')}' answered for part of the "
+            "index only (timed out or a shard failed); run again later."
+        )
+    return response
 
 
 def held_records(
@@ -330,13 +462,12 @@ def held_records(
     """
     if not record_keys:
         return {}
-    response = _body(
-        client.search(
-            index=index,
-            query={"ids": {"values": list(record_keys)}},
-            size=len(record_keys),
-            source=list(HELD_FIELDS),
-        )
+    response = complete_search(
+        client,
+        index=index,
+        query={"ids": {"values": list(record_keys)}},
+        size=len(record_keys),
+        source=list(HELD_FIELDS),
     )
     return {
         str(hit.get("_id")): hit.get("_source") or {}
@@ -344,11 +475,30 @@ def held_records(
     }
 
 
+def full_text_due(held: dict[str, Any], today: datetime.date) -> bool:
+    """Whether the original of a document indexed with a cut text is
+    downloaded again now.
+
+    At most :data:`FULL_TEXT_MAX_ATTEMPTS` times in all (an import that left
+    no count counts as one), :data:`FULL_TEXT_RETRY_DAYS` apart.
+    """
+    attempts = held.get("full_text_attempts")
+    if not isinstance(attempts, int):
+        attempts = 1
+    if attempts >= FULL_TEXT_MAX_ATTEMPTS:
+        return False
+    attempted = iso_day(held.get("full_text_attempted"))
+    return attempted is None or (today - attempted).days >= (
+        FULL_TEXT_RETRY_DAYS
+    )
+
+
 def needs_reading(
     held: dict[str, Any] | None,
     record: dict[str, Any],
     *,
     rescraped: bool,
+    today: datetime.date,
 ) -> str:
     """Whether a listed record must be downloaded, and why.
 
@@ -357,22 +507,24 @@ def needs_reading(
     held
         The indexed document's :data:`HELD_FIELDS`, or ``None``.
     record
-        The listed record (``id``, ``scrapedate``).
+        The listed record (:data:`LISTING_FIELDS`).
     rescraped
         Also download a held record entscheidsuche scraped again since it
         was indexed (re-scrapes come in waves of tens of thousands).
+    today
+        For the wait between two downloads of a cut text's original.
 
     Returns
     -------
     str
         ``"new"`` (not in the index), ``"truncated"`` (indexed with its cut
-        text: its original is downloaded again), ``"rescraped"``, or ``""``
-        when the indexed document stands.
+        text, and its original is due again: :func:`full_text_due`),
+        ``"rescraped"``, or ``""`` when the indexed document stands.
     """
     if held is None:
         return "new"
     if held.get("truncated"):
-        return "truncated"
+        return "truncated" if full_text_due(held, today) else ""
     if rescraped:
         scraped = iso_day(record.get("scrapedate"))
         indexed = iso_day(held.get("scraped_at"))
@@ -383,16 +535,19 @@ def needs_reading(
 
 def bulk_write(
     client: Any,
-    index: str,
+    target: str,
     documents: Iterable[dict[str, Any]],
     *,
     chunk_size: int,
     on_failure: Any = None,
+    require_alias: bool = False,
 ) -> tuple[int, int]:
-    """Write ``documents`` into ``index`` under their ``record_key``.
+    """Write ``documents`` into ``target`` under their ``record_key``.
 
     A rejected document is counted (and passed to ``on_failure``); a
-    transport failure that survives the retries propagates.
+    transport failure that survives the retries propagates. With
+    ``require_alias``, a ``target`` that is no longer an alias rejects the
+    documents instead of being created as an index.
 
     Returns
     -------
@@ -401,11 +556,12 @@ def bulk_write(
     """
     from elasticsearch.helpers import streaming_bulk
 
+    options: dict[str, Any] = {"require_alias": True} if require_alias else {}
     written = failed = 0
     for ok, item in streaming_bulk(
         client,
         (
-            bulk_index_action(index, str(document["record_key"]), document)
+            bulk_index_action(target, str(document["record_key"]), document)
             for document in documents
         ),
         chunk_size=chunk_size,
@@ -413,6 +569,7 @@ def bulk_write(
         max_retries=3,
         initial_backoff=2,
         request_timeout=_REQUEST_TIMEOUT_S,
+        **options,
     ):
         if ok:
             written += 1

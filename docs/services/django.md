@@ -389,25 +389,33 @@ index of each registered court or authority (`--source`, `--canton`, `--level`
 sources current (same selection as `import_entscheidsuche`, one of `--source`,
 `--canton`, `--level`, `--all` required; the Geneva chambers are refused). Per
 source it reads by scrape date from `--since`, by default the source's
-high-water mark less `--overlap-days` (14): the newer of the index's newest
-`scraped_at` and the `scraped_through` date a complete run left in the index
-mapping's `_meta` (`lr_entscheidsuche_update`), before any scrape date the
-newest decision. Records decided since the newest decision held (less the
-overlap) are listed too, for the placeholder scrape dates. It lists ids and
-scrape dates only (1,000 per request), looks them up in the index, and fetches
-by id (`--batch-size`, 100) only the new records, those indexed `truncated`
-(the original's full text is downloaded as by the importer) and, with
-`--refresh-rescraped`, those scraped again; it writes them with `map_hit` under
-`record_key` through the alias (lifting a write block), oldest scraped first,
-and moves the mark only after a complete run, so an interrupted run resumes.
-A source without an index is skipped, never created. One pace (`--delay`, 0.5 s)
-spaces every request of the run; three sources failing upstream in a row stop
-it. It prints a line per source (new, updated, skipped without text, full texts,
-failed) and a summary with the number of requests, and exits non-zero when
-failed sources plus rejected documents exceed `--max-failures` (0). `--limit`
-and `--dry-run` (per-source counts of what would be read) preview it; the
-machinery is in `libs/entscheidsuche_update.py`, shared with
-`update_geneva_chambers`. See
+high-water mark less `--overlap-days` (14). The mark (`scraped_through` in the
+index mapping's `_meta`, `lr_entscheidsuche_update`) is seeded once from the
+index's newest real `scraped_at` and then moved only by runs from the default
+start or earlier, never back, so neither a later `--since`, nor `--limit`, nor
+an import moves it; records a run could not write (rejected, or listed but not
+returned) leave a retry point (`retry_from`, `retry_decided_from`) the next run
+starts from. The first run on a deployment is
+`update_entscheidsuche --all --since 2023-01-01`, a baseline. Records decided
+since the newest decision held (less the overlap) are listed too, for the
+placeholder scrape date `2023-01-01`, which never counts as a scrape date. It
+lists ids, scrape and decision dates only (1,000 per request), looks them up in
+the index (a partial answer fails the source), and fetches by id
+(`--batch-size`, 100) only the new records, those indexed `truncated` whose
+original is due (every 28 days, three tries in all: `full_text_attempts`,
+`full_text_attempted`) and, with `--refresh-rescraped`, those scraped again,
+never writing a cut text over a full one; it writes them with `map_hit` under
+`record_key` through the alias with `require_alias` (lifting a write block), so
+a rebuild during the run fails the source instead of creating an index, oldest
+scraped first, and moves the mark only at the end, so an interrupted run
+resumes. A source without an index is skipped, never created. One pace
+(`--delay`, 0.5 s) spaces every request of the run; three sources failing
+upstream in a row stop it. It prints a line per source (new, updated, skipped
+without text, full texts, failed, not returned) and a summary with the number
+of requests, and exits non-zero when failed sources, rejected documents and
+records not returned exceed `--max-failures` (0). `--limit` and `--dry-run`
+(per-source counts of what would be read) preview it; the machinery is in
+`libs/entscheidsuche_update.py`, shared with `update_geneva_chambers`. See
 [federal-court-integration.md](../federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche).
 
 `import_fedlex` imports the current consolidated text of the federal acts of the
