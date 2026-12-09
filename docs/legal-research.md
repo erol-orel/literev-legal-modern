@@ -269,14 +269,15 @@ decisions containing most of their terms
 (`CaseLawSearchPort.search(..., require_most_terms=True)`; the Elasticsearch
 adapter sets `minimum_should_match` 75 %), which read more relevant decisions
 on every plan measured (`docs/rag-evaluation.md`); the ECHR queries, not
-measured, match on any term. `LONG_QUERY_TERMS` (off) is a looser match for
-long queries: with a number, a query of more words lets in decisions holding
-`LONG_QUERY_MINIMUM_SHOULD_MATCH` (60 %) of its words and both the article and
-the act it starts with (« 429 CPP »), ranked after those holding 75 % (the
-strict match is scored again). On the server 4 of 41 gold decisions held only
-4 of 7 or 5 of 8 words of every query meant for them; on the local G1 replay it
-found one more at rank 347 and lowered the MRR from 0.21 to 0.12. It is to be
-measured on the server, and removed if it does not help there.
+measured, match on any term. A query of more than `LONG_QUERY_TERMS` (5) words
+lets in decisions holding `LONG_QUERY_MINIMUM_SHOULD_MATCH` (60 %) of its words
+and both the article and the act it starts with (« 429 CPP »), ranked after
+those holding 75 % (the strict match is scored again); `None` turns it off. On
+the server 4 of 41 gold decisions held only 4 of 7 or 5 of 8 words of every
+query meant for them; replayed there (quota selection, 1 or 2 decisions of
+noise from run to run) it read 17 of 41 against 16 and put 28 in the chooser's
+pool, at no measurable cost, the only lever measured beyond noise. On the local
+G1 plan alone it lowered the MRR (0.21 to 0.12).
 
 Each search asks for `SEARCH_SIZE` (40) hits, shared round-robin by court
 level (about 13 per level; a forum search, cantonal only, keeps 40). On the

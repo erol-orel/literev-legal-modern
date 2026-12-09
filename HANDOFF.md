@@ -931,29 +931,27 @@ those migrated from Chroma wherever the two cuttings differ.
     the lawyers' critique (4A_353/2024 on time recording, Geneva CPAR practice,
     ATF 140 I 125) and court labels from the importer metadata (AN240008-L shown
     as Obergericht, an Arbeitsgericht Zürich judgment).
-50. **Recall levers measured once on the server, the last ones not yet.**
-    Replayed on the server (9 plans, 41 gold decisions, quota selection): the
-    deployed code read 8 (MRR 0.11, 230 s); co-citation authority, the search
-    budget by language (`MAX_SEARCHES` 96) and two forum searches per issue read
-    13, put 21 in the chooser's pool and found 30 (MRR 0.21, 494 s); without
-    co-citation 6; with `SEARCH_SIZE` 40, 14, 24 and 33 (544 s).
-    `diagnose_gold.py` then gave: 1 not indexed, 13 read, 8 in the pool, 9
-    ranked high by one search but fused low, 6 below the hits a search keeps, 4
-    lacking query words. Three read before were lost (ATF 146 IV 332 and ATF 149
-    IV 289 in G1, BGE 135 III 405 in G2): the co-citation bonus raised the
-    quotas' floors above them. Added since, not yet measured there:
-    `SEARCH_SIZE` 40; fusion on a quarter of the best contribution
-    (`BEST_SHARE`); the floors measured without the co-citation bonus; seats for
-    the 3 most cited decisions (`AUTHORITY_SEATS`: in the quotas, in the
-    chooser's pool, kept in its pick) and the forum's 2 before the leading
-    quota; the chooser shown each decision's best rank in a search, the forum
-    and the issues. `LONG_QUERY_TERMS` (a looser match for long queries,
-    anchored on their article) is off: on the local G1 replay it lowered the MRR
-    from 0.21 to 0.12. Replay before and after with `--set` variants
-    (`docs/rag-evaluation.md`), keep what helps, delete `LONG_QUERY_TERMS` if it
-    does not. Still open: the replay scores the quota selection, not the model's
-    choice (`pool` says what it could choose); the case-law stage takes about
-    twice as long as the deployed one (more searches, 40 hits).
+
+<!-- 49 is left to the memo v2 renderers' item. -->
+
+50. **Recall levers measured on the server; the model's choice is not.**
+    Replayed on the server (9 plans, 41 gold decisions, the quota selection: the
+    replay runs no model; runs of the same code differ by 1 or 2 decisions
+    read), main read 8 gold decisions (MRR 0.11) and this branch 16 (MRR 0.25):
+    co-citation authority, the search budget by language (`MAX_SEARCHES` 96),
+    two forum searches per issue, `SEARCH_SIZE` 40, fusion on a quarter of the
+    best contribution (`BEST_SHARE`), the quotas' floors without the co-citation
+    bonus, seats for the 3 most cited decisions (`AUTHORITY_SEATS`) and the
+    forum's 2, and the chooser shown each decision's best rank in a search, the
+    forum and the issues. The long-query match (`LONG_QUERY_TERMS` 5, now on)
+    read 17 and put 28 in the chooser's pool at no measurable cost; without
+    co-citation the branch read 7. `BEST_SHARE`, `MAX_SEARCHES` 60 and the seats
+    stayed within the noise: they can be tuned or dropped later. Still open:
+    what the model's choice reads from the larger pool (run
+    `scripts/eval_research.py` on the gold set), and the time: the case-law
+    stage takes about twice as long as on main (more searches, 40 hits; about 60
+    s per plan in the replay against 26 s). Details and commands in
+    `docs/rag-evaluation.md` (« Recall levers »).
 
 ## Frontend contract (still applies)
 
