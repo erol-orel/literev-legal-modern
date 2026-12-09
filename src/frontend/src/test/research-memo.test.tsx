@@ -302,7 +302,12 @@ describe("MemoView", () => {
     await user.click(l1Toggle);
     expect(within(l1).getByText(/Si le prévenu est acquitté/)).toBeVisible();
     expect(l1Toggle).toHaveAttribute("aria-expanded", "true");
-    expect(fetch).not.toHaveBeenCalled();
+    // The text is in the memo: only the decisions applying it are counted.
+    await waitFor(() =>
+      expect(fetchCalls(fetch)).toEqual([
+        "GET /api/project/statutes/CPP/429/cited-by/?lang=fr&count=1",
+      ]),
+    );
 
     const l4 = document.getElementById("memo-ref-L4") as HTMLElement;
     await user.click(
@@ -311,9 +316,13 @@ describe("MemoView", () => {
     expect(
       await within(l4).findByText(/le prévenu a droit à une indemnité/),
     ).toBeVisible();
-    expect(fetchCalls(fetch)).toEqual([
-      "GET /api/project/statutes/CPP/431/?lang=fr",
-    ]);
+    await waitFor(() =>
+      expect(fetchCalls(fetch).sort()).toEqual([
+        "GET /api/project/statutes/CPP/429/cited-by/?lang=fr&count=1",
+        "GET /api/project/statutes/CPP/431/?lang=fr",
+        "GET /api/project/statutes/CPP/431/cited-by/?lang=fr&count=1",
+      ]),
+    );
     expect(
       within(l1).getByRole("link", { name: /Open Art\. 429 .* on Fedlex/ }),
     ).toHaveAttribute(

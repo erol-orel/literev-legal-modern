@@ -674,6 +674,7 @@ export const decisionFixture: Decision = {
   text: "Faits\n\nA. Le recourant a été placé en détention provisoire.\n\nConsidérant en droit\n\n2.3 Selon la jurisprudence, le Tribunal fédéral retient un montant de 200 francs par jour en cas de détention injustifiée de courte durée. Pour une détention plus longue, le montant journalier est réduit.\n\n3. La détention a duré 137 jours.",
   links: [],
   sections: null,
+  outcome: null,
 };
 
 /** An ECHR judgment as the decisions endpoint returns it (fixture). */
@@ -694,4 +695,5 @@ export const echrDecisionFixture: Decision = {
   text: "PROCÉDURE\n\n1. À l'origine de l'affaire se trouve une requête.",
   links: [],
   sections: null,
+  outcome: null,
 };

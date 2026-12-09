@@ -38,6 +38,8 @@ export interface SourceStatus {
   value: string;
   /** Decisions indexed; `null` when unknown. */
   documents: number | null;
+  /** Date of the oldest decision (`YYYY-MM-DD`); `null` when unknown. */
+  earliest_decision_date: string | null;
   /** Date of the latest decision (`YYYY-MM-DD`); `null` when unknown. */
   latest_decision_date: string | null;
 }
@@ -57,10 +59,12 @@ export function normalizeSourceStatus(raw: unknown): SourceStatus[] {
   const statuses: SourceStatus[] = [];
   for (const item of sources) {
     if (!item || typeof item !== "object") continue;
-    const { value, documents, latest_decision_date: latest } = item as Record<
-      string,
-      unknown
-    >;
+    const {
+      value,
+      documents,
+      earliest_decision_date: earliest,
+      latest_decision_date: latest,
+    } = item as Record<string, unknown>;
     if (typeof value !== "string" || !value) continue;
     statuses.push({
       value,
@@ -69,6 +73,10 @@ export function normalizeSourceStatus(raw: unknown): SourceStatus[] {
         Number.isInteger(documents) &&
         documents >= 0
           ? documents
+          : null,
+      earliest_decision_date:
+        typeof earliest === "string" && ISO_DATE.test(earliest)
+          ? earliest
           : null,
       latest_decision_date:
         typeof latest === "string" && ISO_DATE.test(latest) ? latest : null,
@@ -84,11 +92,10 @@ export async function fetchSourceStatus(
 }
 
 /**
- * Size and latest decision date of each source, by source key. Undefined
- * while loading or when the request failed: the freshness is a hint, never
- * a reason to block the source picker.
+ * Size and decision dates of each source, by source key (the coverage
+ * page shows its loading and failure states).
  */
-export function useSourceStatus(): Map<string, SourceStatus> | undefined {
+export function useSourceStatusQuery() {
   const { api: apiUrls } = useAppContext();
   return useQuery({
     queryKey: ["search", "sources"],
@@ -97,7 +104,16 @@ export function useSourceStatus(): Map<string, SourceStatus> | undefined {
     retry: false,
     select: (sources) =>
       new Map(sources.map((source) => [source.value, source])),
-  }).data;
+  });
+}
+
+/**
+ * Size and decision dates of each source, by source key. Undefined while
+ * loading or when the request failed: the freshness is a hint, never a
+ * reason to block the source picker.
+ */
+export function useSourceStatus(): Map<string, SourceStatus> | undefined {
+  return useSourceStatusQuery().data;
 }
 
 /** A drafted Boolean query and the languages its terms are in. */

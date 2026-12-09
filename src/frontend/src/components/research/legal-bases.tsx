@@ -7,6 +7,7 @@ import {
   type ResearchMemo,
   type StatuteArticle,
 } from "@/api/research";
+import { StatuteCitedBy } from "@/components/decision/statute-cited-by";
 import { Markdown } from "@/components/research/markdown";
 import { FieldLabel, MemoSection } from "@/components/research/memo-section";
 import { Badge } from "@/components/ui/badge";
@@ -119,6 +120,14 @@ function ArticleText({
           </p>
         ) : null}
       </div>
+      {open && canFetch && (
+        <StatuteCitedBy
+          act={basis.act}
+          article={basis.article}
+          language={language}
+          className="mt-2"
+        />
+      )}
     </div>
   );
 }

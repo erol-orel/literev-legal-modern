@@ -7,6 +7,7 @@ import { Logo } from "@/components/layout/logo";
 import {
   CORPUS_GROUP_LABEL,
   CORPUS_NAV,
+  COVERAGE_NAV,
   isNavActive,
   RESEARCH_NAV,
   type NavItem,
@@ -149,6 +150,17 @@ function SidebarNav({
             </li>
           ))}
         </ul>
+      </div>
+      <div className="mt-6">
+        {collapsed && (
+          <div aria-hidden className="mx-3 mb-2 h-px bg-sidebar-border" />
+        )}
+        <NavEntry
+          item={COVERAGE_NAV}
+          active={isNavActive(COVERAGE_NAV, pathname)}
+          collapsed={collapsed}
+          onNavigate={onNavigate}
+        />
       </div>
     </nav>
   );

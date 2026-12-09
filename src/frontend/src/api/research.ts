@@ -12,8 +12,10 @@ import { useCallback, useEffect, useRef } from "react";
 
 import {
   normalizeLinks,
+  normalizeOutcome,
   normalizeSections,
   type DecisionLink,
+  type DecisionOutcome,
   type DecisionSections,
 } from "@/api/decisions";
 import { useAppContext } from "@/hooks/use-app-context";
@@ -423,6 +425,8 @@ export interface Decision {
   links: DecisionLink[];
   /** Facts / reasoning / operative part of `text`; null when unknown. */
   sections: DecisionSections | null;
+  /** What the decision did with the appeal or claim; null when unknown. */
+  outcome: DecisionOutcome | null;
 }
 
 /** Source key of the European Court of Human Rights. */
@@ -977,6 +981,7 @@ export function normalizeDecision(raw: unknown): Decision {
     text: str(decision.text),
     links: normalizeLinks(decision.links),
     sections: normalizeSections(decision.sections),
+    outcome: normalizeOutcome(decision.outcome),
   };
 }
 
