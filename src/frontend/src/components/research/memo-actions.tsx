@@ -25,13 +25,19 @@ export function MemoActions({
   research: Research;
   memo: ResearchMemo;
 }) {
-  const { api: apiUrls } = useAppContext();
+  const { api: apiUrls, search } = useAppContext();
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(memoToText(memo, research.question));
+      const text = memoToText(memo, research.question, {
+        sourceLabels: new Map(
+          search.sources.map((source) => [source.value, source.label]),
+        ),
+        createdAt: research.created_at,
+      });
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
       toast({ variant: "success", title: "Memo copied as text" });

@@ -3,51 +3,102 @@ import {
   CalendarClock,
   ClipboardCheck,
   FileQuestion,
-  ListOrdered,
   Scale,
-  ScrollText,
   SearchX,
-  ThumbsDown,
-  ThumbsUp,
 } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { IssueConfidence, MemoIssue, ResearchMemo } from "@/api/research";
 import { CitationList } from "@/components/research/citation-chip";
+import { InlineStatute } from "@/components/research/legal-bases";
 import { Markdown } from "@/components/research/markdown";
+import { CellText } from "@/components/research/memo-hero";
 import { FieldLabel, MemoSection } from "@/components/research/memo-section";
+import { MemoTable } from "@/components/research/memo-table";
 import { Badge } from "@/components/ui/badge";
-import type { MemoLabels } from "@/lib/research-labels";
+import { useMemoCitations } from "@/hooks/use-memo-citations";
 import { extractCitations, markdownToText } from "@/lib/markdown";
+import type { MemoLabels } from "@/lib/research-labels";
+import {
+  clientSection,
+  evidenceSection,
+  extraCitations,
+  issueStatutes,
+  limitsSection,
+  risksSection,
+  stripNumbering,
+} from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
 
 type SectionProps = { memo: ResearchMemo; labels: MemoLabels };
 
-/** Facts: what must still be established leads, then the facts as understood. */
-export function FactsSection({ memo, labels }: SectionProps) {
-  const { summary, assumptions, missing_facts } = memo.facts;
-  if (!summary && assumptions.length === 0 && missing_facts.length === 0) {
-    return null;
-  }
+export function MarkdownList({
+  items,
+  ordered = false,
+  className,
+}: {
+  items: string[];
+  ordered?: boolean;
+  className?: string;
+}) {
+  const Tag = ordered ? "ol" : "ul";
   return (
-    <MemoSection id="memo-facts" title={labels.facts} icon={ScrollText}>
-      <div className="space-y-4 text-sm">
-        {missing_facts.length > 0 && (
-          <div className="space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 p-3">
-            <FieldLabel className="flex items-center gap-1 text-warning">
-              <FileQuestion className="size-3.5" aria-hidden />
-              {labels.missingFacts}
-            </FieldLabel>
-            <MarkdownList items={missing_facts} />
-          </div>
-        )}
-        {summary && (
-          <Markdown source={summary} className="text-foreground/90" />
-        )}
+    <Tag
+      className={cn(
+        "space-y-1.5 pl-5 text-sm leading-relaxed text-foreground/90 marker:text-muted-foreground",
+        ordered ? "list-decimal" : "list-disc",
+        className,
+      )}
+    >
+      {items.map((item, index) => (
+        <li key={index} className="pl-1">
+          <Markdown source={item} inline />
+        </li>
+      ))}
+    </Tag>
+  );
+}
+
+/**
+ * 8. « À demander au client »: the facts to establish and the questions for
+ * the client, once each; the assumptions in one line; the facts summary only
+ * when it adds to the question.
+ */
+export function ClientSection({
+  memo,
+  labels,
+  question,
+}: SectionProps & { question: string }) {
+  const { questions, assumptions, factsSummary } = clientSection(
+    memo,
+    question,
+  );
+  return (
+    <MemoSection
+      id="memo-client"
+      title={labels.sections.client}
+      icon={FileQuestion}
+    >
+      <div className="space-y-3 text-sm">
+        {questions.length > 0 && <MarkdownList items={questions} />}
         {assumptions.length > 0 && (
-          <div className="space-y-1.5">
-            <FieldLabel>{labels.assumptions}</FieldLabel>
-            <MarkdownList items={assumptions} />
+          <p className="text-foreground/90">
+            <span className="font-medium text-foreground">
+              {labels.assumptions}
+              {labels.colon}
+            </span>
+            {assumptions.map((assumption, index) => (
+              <span key={index}>
+                {index > 0 && " ; "}
+                <Markdown source={assumption} inline />
+              </span>
+            ))}
+          </p>
+        )}
+        {factsSummary && (
+          <div className="space-y-1">
+            <FieldLabel>{labels.factsSummary}</FieldLabel>
+            <Markdown source={factsSummary} className="text-foreground/90" />
           </div>
         )}
       </div>
@@ -66,21 +117,30 @@ const CONFIDENCE_VARIANT: Record<
 
 function IssueCard({
   issue,
-  index,
+  number,
   labels,
+  statutes,
 }: {
   issue: MemoIssue;
-  index: number;
+  number: number;
   labels: MemoLabels;
+  statutes: ResearchMemo["legal_bases"];
 }) {
+  const extra = extraCitations(
+    issue.citations,
+    issue.analysis,
+    issue.conclusion,
+  );
   return (
-    <article className="space-y-3 rounded-lg border p-4 print:break-inside-avoid">
+    <article className="space-y-3 border-t pt-4 first:border-t-0 first:pt-0 print:break-inside-avoid-page">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="flex items-start gap-2 text-sm font-semibold text-foreground">
           <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold tabular-nums text-primary-text">
-            {index + 1}
+            {number}
           </span>
-          <span className="pt-0.5">{issue.question}</span>
+          <span className="pt-0.5">
+            <Markdown source={stripNumbering(issue.question)} inline />
+          </span>
         </h3>
         <Badge
           variant={CONFIDENCE_VARIANT[issue.confidence]}
@@ -92,14 +152,14 @@ function IssueCard({
         </Badge>
       </div>
       {issue.analysis && (
-        <div className="space-y-1">
-          <FieldLabel>{labels.analysis}</FieldLabel>
-          <Markdown
-            source={issue.analysis}
-            className="text-sm text-foreground/90"
-          />
-        </div>
+        <Markdown
+          source={issue.analysis}
+          className="text-sm text-foreground/90"
+        />
       )}
+      {statutes.map((basis) => (
+        <InlineStatute key={basis.id} basis={basis} labels={labels} />
+      ))}
       {issue.conclusion && (
         <div className="rounded-md border-l-2 border-primary bg-muted/40 p-3">
           <FieldLabel>{labels.conclusion}</FieldLabel>
@@ -109,170 +169,185 @@ function IssueCard({
           />
         </div>
       )}
-      {issue.citations.length > 0 && (
+      {extra.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           <span>
             {labels.sources}
             {labels.colon.trimEnd()}
           </span>
-          <CitationList ids={issue.citations} />
+          <CitationList ids={extra} />
         </div>
       )}
     </article>
   );
 }
 
-export function IssuesSection({ memo, labels }: SectionProps) {
-  if (memo.issues.length === 0) return null;
+/**
+ * 10. « Analyse »: one part per issue — the reasoning with its citations,
+ * the cited statute paragraph (collapsed), the conclusion and the
+ * confidence — then the arguments for the client.
+ */
+export function AnalysisSection({ memo, labels }: SectionProps) {
+  const statutes = issueStatutes(memo);
   return (
     <MemoSection
-      id="memo-issues"
-      title={labels.issues}
+      id="memo-analysis"
+      title={labels.sections.analysis}
       icon={Scale}
-      count={memo.issues.length}
+      count={memo.issues.length || undefined}
     >
-      <div className="space-y-3">
+      <div className="space-y-5">
         {memo.issues.map((issue, index) => (
           <IssueCard
             key={issue.id || index}
             issue={issue}
-            index={index}
+            number={index + 1}
             labels={labels}
+            statutes={statutes.get(issue) ?? []}
           />
         ))}
-      </div>
-    </MemoSection>
-  );
-}
-
-export function ArgumentsSection({ memo, labels }: SectionProps) {
-  const { for: pro, against } = memo.arguments;
-  if (pro.length === 0 && against.length === 0) return null;
-  const columns = [
-    {
-      key: "for",
-      title: labels.argumentsFor,
-      items: pro,
-      icon: ThumbsUp,
-      tone: "text-success",
-    },
-    {
-      key: "against",
-      title: labels.argumentsAgainst,
-      items: against,
-      icon: ThumbsDown,
-      tone: "text-destructive-text",
-    },
-  ];
-  return (
-    <MemoSection id="memo-arguments" title={labels.arguments} icon={Scale}>
-      <div className="grid gap-4 md:grid-cols-2">
-        {columns.map((column) => (
-          <div key={column.key} className="space-y-2">
-            <h3
-              className={cn(
-                "flex items-center gap-1.5 text-sm font-semibold",
-                column.tone,
-              )}
-            >
-              <column.icon className="size-4" aria-hidden />
-              {column.title}
-            </h3>
-            {column.items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">—</p>
-            ) : (
-              <ul className="space-y-2">
-                {column.items.map((argument, index) => (
-                  <li
-                    key={index}
-                    className="rounded-md border bg-muted/20 p-3 text-sm text-foreground/90"
-                  >
-                    <Markdown source={argument.text} />
-                    {argument.citations.length > 0 && (
-                      <CitationList
-                        ids={argument.citations}
-                        className="mt-1.5"
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+        {memo.arguments.for.length > 0 && (
+          <div className="space-y-1.5 border-t pt-4">
+            <FieldLabel>{labels.argumentsFor}</FieldLabel>
+            <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-foreground/90 marker:text-muted-foreground">
+              {memo.arguments.for.map((argument, index) => (
+                <li key={index} className="pl-1">
+                  <CellText
+                    text={argument.text}
+                    citations={argument.citations}
+                  />
+                </li>
+              ))}
+            </ul>
           </div>
-        ))}
+        )}
       </div>
     </MemoSection>
   );
 }
 
+/** 11. « Risques et arguments adverses ». */
+export function RisksSection({ memo, labels }: SectionProps) {
+  const risks = risksSection(memo);
+  return (
+    <MemoSection
+      id="memo-risks"
+      title={labels.sections.risks}
+      icon={AlertTriangle}
+    >
+      <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-foreground/90 marker:text-muted-foreground">
+        {risks.map((risk, index) => (
+          <li key={index} className="pl-1">
+            <CellText text={risk.text} citations={risk.citations} />
+          </li>
+        ))}
+      </ul>
+    </MemoSection>
+  );
+}
+
+/** 12. « Procédure et délais »: the steps as a calendar table. */
 export function ProcedureSection({ memo, labels }: SectionProps) {
-  if (memo.procedure.length === 0) return null;
   return (
     <MemoSection
       id="memo-procedure"
-      title={labels.procedure}
-      icon={ListOrdered}
+      title={labels.sections.procedure}
+      icon={CalendarClock}
     >
-      <ol className="space-y-4">
-        {memo.procedure.map((step, index) => (
-          <li key={index} className="flex gap-3">
-            <span
-              className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-xs font-semibold tabular-nums text-foreground"
-              aria-hidden
-            >
-              {index + 1}
-            </span>
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-foreground">
-                  {step.step}
-                </h3>
-                {step.deadline && (
-                  <Badge variant="warning" className="font-medium">
-                    <CalendarClock className="size-3" aria-hidden />
-                    {labels.deadline}
-                    {labels.colon}
-                    {step.deadline}
-                  </Badge>
+      <MemoTable
+        caption={labels.sections.procedure}
+        labels={labels}
+        rows={memo.procedure}
+        rowKey={(_row, index) => String(index)}
+        columns={[
+          {
+            key: "step",
+            header: labels.columnStep,
+            cell: (row) => (
+              <div className="space-y-1">
+                <p className="font-medium text-foreground">
+                  <Markdown source={stripNumbering(row.step)} inline />
+                </p>
+                {row.details && (
+                  <Markdown
+                    source={row.details}
+                    className="text-xs text-muted-foreground"
+                  />
                 )}
-                <CitationList ids={step.citations} />
               </div>
-              {step.details && (
-                <Markdown
-                  source={step.details}
-                  className="text-sm text-foreground/90"
-                />
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
+            ),
+            className: "sm:w-[40%]",
+          },
+          {
+            key: "deadline",
+            header: labels.columnDeadline,
+            cell: (row) => <Markdown source={row.deadline} inline />,
+            has: (row) => Boolean(row.deadline),
+          },
+          {
+            key: "trigger",
+            header: labels.columnTrigger,
+            cell: (row) => <Markdown source={row.trigger} inline />,
+            has: (row) => Boolean(row.trigger),
+          },
+          {
+            key: "authority",
+            header: labels.columnAuthority,
+            cell: (row) => <Markdown source={row.authority} inline />,
+            has: (row) => Boolean(row.authority),
+          },
+          {
+            key: "basis",
+            header: labels.columnBasis,
+            cell: (row) => (
+              <CitationList
+                ids={extraCitations(
+                  row.citations,
+                  row.step,
+                  row.details,
+                  row.deadline,
+                  row.trigger,
+                  row.authority,
+                )}
+              />
+            ),
+            has: (row) =>
+              extraCitations(
+                row.citations,
+                row.step,
+                row.details,
+                row.deadline,
+                row.trigger,
+                row.authority,
+              ).length > 0,
+          },
+        ]}
+      />
     </MemoSection>
   );
 }
 
-function Checklist({ items, label }: { items: string[]; label: string }) {
+/** A checklist the lawyer can tick while preparing (not saved). */
+function Checklist({ items }: { items: string[] }) {
+  const { clean } = useMemoCitations();
   const [checked, setChecked] = useState<Set<number>>(() => new Set());
   const baseId = useId();
-  const done = checked.size;
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <FieldLabel>{label}</FieldLabel>
-        <span
-          className="text-xs tabular-nums text-muted-foreground"
-          aria-live="polite"
-        >
-          {done}/{items.length}
-        </span>
-      </div>
+      {/* Each checkbox says its own state: the count is for the eye. */}
+      <p
+        className="text-right text-xs tabular-nums text-muted-foreground print:hidden"
+        aria-hidden="true"
+      >
+        {checked.size}/{items.length}
+      </p>
       <ul className="space-y-1.5">
         {items.map((item, index) => {
           const id = `${baseId}-${index}`;
           const isChecked = checked.has(index);
           // A label may only hold text: citation chips (buttons) and links
           // go next to it, so the checkbox's name is the item itself.
-          const { text, ids } = extractCitations(item);
+          const { text, ids } = extractCitations(clean(item));
           return (
             <li key={index} className="flex items-start gap-2.5">
               <input
@@ -289,7 +364,7 @@ function Checklist({ items, label }: { items: string[]; label: string }) {
                 }
                 className="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-input accent-primary"
               />
-              <span className="text-sm text-foreground/90">
+              <span className="text-sm leading-relaxed text-foreground/90">
                 <label
                   htmlFor={id}
                   className={cn(
@@ -309,125 +384,24 @@ function Checklist({ items, label }: { items: string[]; label: string }) {
   );
 }
 
-function MarkdownList({
-  items,
-  ordered = false,
-}: {
-  items: string[];
-  ordered?: boolean;
-}) {
-  const Tag = ordered ? "ol" : "ul";
-  return (
-    <Tag
-      className={cn(
-        "space-y-1 pl-5 text-sm text-foreground/90 marker:text-muted-foreground",
-        ordered ? "list-decimal" : "list-disc",
-      )}
-    >
-      {items.map((item, index) => (
-        <li key={index} className="pl-1">
-          <Markdown source={item} inline />
-        </li>
-      ))}
-    </Tag>
-  );
-}
-
-/** Court preparation in the order a hearing is prepared. */
-export function CourtPreparationSection({ memo, labels }: SectionProps) {
-  const prep = memo.court_preparation;
-  if (
-    prep.checklist.length +
-      prep.evidence.length +
-      prep.client_questions.length +
-      prep.pleading_outline.length ===
-    0
-  ) {
-    return null;
-  }
+/** 13. « Pièces à réunir »: the evidence and the checklist, one list to tick. */
+export function EvidenceSection({ memo, labels }: SectionProps) {
   return (
     <MemoSection
-      id="memo-preparation"
-      title={labels.courtPreparation}
+      id="memo-evidence"
+      title={labels.sections.evidence}
       icon={ClipboardCheck}
     >
-      <div className="grid gap-5 md:grid-cols-2">
-        {prep.pleading_outline.length > 0 && (
-          <div className="space-y-2">
-            <FieldLabel>{labels.pleadingOutline}</FieldLabel>
-            <MarkdownList items={prep.pleading_outline} ordered />
-          </div>
-        )}
-        {prep.evidence.length > 0 && (
-          <div className="space-y-2">
-            <FieldLabel>{labels.evidence}</FieldLabel>
-            <MarkdownList items={prep.evidence} />
-          </div>
-        )}
-        {prep.client_questions.length > 0 && (
-          <div className="space-y-2">
-            <FieldLabel>{labels.clientQuestions}</FieldLabel>
-            <MarkdownList items={prep.client_questions} />
-          </div>
-        )}
-        {prep.checklist.length > 0 && (
-          <Checklist items={prep.checklist} label={labels.checklist} />
-        )}
-      </div>
+      <Checklist items={evidenceSection(memo)} />
     </MemoSection>
   );
 }
 
-/** Risks of the case, then the gaps in the research itself. */
-export function RisksAndGapsSection({ memo, labels }: SectionProps) {
-  if (memo.risks.length === 0 && memo.gaps.length === 0) return null;
+/** 14. « Limites de la recherche ». */
+export function LimitsSection({ memo, labels }: SectionProps) {
   return (
-    <MemoSection
-      id="memo-risks"
-      title={labels.risksAndGaps}
-      icon={AlertTriangle}
-      count={memo.risks.length + memo.gaps.length}
-    >
-      <div className="space-y-4">
-        {memo.risks.length > 0 && (
-          <div className="space-y-2">
-            <FieldLabel>{labels.risks}</FieldLabel>
-            <ul className="space-y-2">
-              {memo.risks.map((risk, index) => (
-                <li
-                  key={index}
-                  className="flex gap-2.5 text-sm text-foreground/90"
-                >
-                  <AlertTriangle
-                    className="mt-0.5 size-4 shrink-0 text-warning"
-                    aria-hidden
-                  />
-                  <Markdown source={risk} className="min-w-0 flex-1" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {memo.gaps.length > 0 && (
-          <div className="space-y-2">
-            <FieldLabel>{labels.gaps}</FieldLabel>
-            <ul className="space-y-2">
-              {memo.gaps.map((gap, index) => (
-                <li
-                  key={index}
-                  className="flex gap-2.5 text-sm text-foreground/90"
-                >
-                  <SearchX
-                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                    aria-hidden
-                  />
-                  <Markdown source={gap} className="min-w-0 flex-1" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
+    <MemoSection id="memo-limits" title={labels.sections.limits} icon={SearchX}>
+      <MarkdownList items={limitsSection(memo)} />
     </MemoSection>
   );
 }

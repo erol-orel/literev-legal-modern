@@ -1,282 +1,336 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Calculator } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Calculator } from "lucide-react";
 
-import {
-  DECISION_LINK_STATE,
-  decisionPath,
-  type AmountComparable,
-  type ResearchMemo,
-} from "@/api/research";
+import type { ResearchMemo } from "@/api/research";
 import {
   CitationChip,
   CitationList,
 } from "@/components/research/citation-chip";
 import { Markdown } from "@/components/research/markdown";
-import { MemoSection } from "@/components/research/memo-section";
-import { formatAmount, type MemoLabels } from "@/lib/research-labels";
-import { cn } from "@/lib/utils";
+import { FieldLabel, MemoSection } from "@/components/research/memo-section";
+import { MemoTable } from "@/components/research/memo-table";
+import { useMemoCitations } from "@/hooks/use-memo-citations";
+import {
+  formatAmount,
+  formatMemoNumber,
+  formatRange,
+  plural,
+  type MemoLabels,
+} from "@/lib/research-labels";
+import {
+  amountKindLabel,
+  annexAmounts,
+  bodyComparables,
+  courtWithCanton,
+  extraCitations,
+  quantumRows,
+  type AnnexAmountRow,
+  type QuantumRow,
+} from "@/lib/research-memo";
 
-type SortKey = "year" | "amount" | "days" | "daily_rate";
-type Sort = { key: SortKey; direction: "asc" | "desc" } | null;
+/** Rows of the complete amounts table shown before « show all ». */
+const ANNEX_AMOUNT_ROWS = 10;
 
-/** Rows sorted by `sort`; missing values always go last. Memo order otherwise. */
-function sortComparables(
-  rows: AmountComparable[],
-  sort: Sort,
-): AmountComparable[] {
-  if (!sort) return rows;
-  const factor = sort.direction === "asc" ? 1 : -1;
-  return [...rows].sort((a, b) => {
-    const left = a[sort.key];
-    const right = b[sort.key];
-    if (left === null && right === null) return 0;
-    if (left === null) return 1;
-    if (right === null) return -1;
-    return (left - right) * factor;
-  });
+/** A decision reference that jumps to its card (or plain text if unknown). */
+function DecisionRef({ id, fallback }: { id: string; fallback: string }) {
+  const { index } = useMemoCitations();
+  return index.has(id) ? <CitationChip id={id} /> : <span>{fallback}</span>;
 }
 
-function SortHeader({
-  label,
-  column,
-  sort,
-  onSort,
+/**
+ * 9. « Chiffrage »: the summary, the calculation table (one row per head
+ * of claim, then the other amount items: item, basis, calculation, low,
+ * high, sources) and at most five comparables — awarded amounts only; the
+ * other amounts are in the appendix.
+ */
+export function AmountsSection({
+  memo,
+  labels,
 }: {
-  label: string;
-  column: SortKey;
-  sort: Sort;
-  onSort: (column: SortKey) => void;
+  memo: ResearchMemo;
+  labels: MemoLabels;
 }) {
-  const active = sort?.key === column;
-  const Icon = !active
-    ? ArrowUpDown
-    : sort.direction === "asc"
-    ? ArrowUp
-    : ArrowDown;
+  const { index } = useMemoCitations();
+  const { summary } = memo.amounts;
+  const rows = quantumRows(memo, labels);
+  const comparables = bodyComparables(memo);
+  const cantons = new Map(memo.case_law.map((d) => [d.id, d.canton]));
+  const range = (row: QuantumRow) =>
+    formatRange(row.low, row.high, row.currency, labels);
+
   return (
-    <th
-      scope="col"
-      aria-sort={
-        active
-          ? sort.direction === "asc"
-            ? "ascending"
-            : "descending"
-          : "none"
-      }
-      className="px-3 py-2 text-right font-medium"
+    <MemoSection
+      id="memo-amounts"
+      title={labels.sections.amounts}
+      icon={Calculator}
     >
-      <button
-        type="button"
-        onClick={() => onSort(column)}
-        className="inline-flex items-center gap-1 whitespace-nowrap rounded hover:text-foreground print:pointer-events-none"
-      >
-        {label}
-        <Icon
-          className={cn("size-3", !active && "opacity-50", "print:hidden")}
-          aria-hidden
+      <div className="space-y-4 text-sm">
+        {summary && (
+          <Markdown source={summary} className="text-foreground/90" />
+        )}
+        <MemoTable
+          caption={labels.sections.amounts}
+          labels={labels}
+          rows={rows}
+          rowKey={(_row, position) => String(position)}
+          columns={[
+            {
+              key: "item",
+              header: labels.columnItem,
+              cell: (row) => <Markdown source={row.label} inline />,
+              className: "font-medium text-foreground",
+            },
+            {
+              key: "basis",
+              header: labels.columnBasis,
+              cell: (row) => <Markdown source={row.basis} inline />,
+              has: (row) => Boolean(row.basis),
+            },
+            {
+              key: "calculation",
+              header: labels.columnCalculation,
+              cell: (row) => (
+                <span>
+                  <Markdown source={row.calculation} inline />
+                  {row.days !== null && (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      ({row.days} {labels.daysUnit})
+                    </span>
+                  )}
+                </span>
+              ),
+            },
+            {
+              key: "low",
+              header: labels.columnLow,
+              cell: (row) =>
+                row.low === null
+                  ? ""
+                  : formatRange(row.low, null, row.currency, labels),
+              has: (row) => row.low !== null,
+              numeric: true,
+            },
+            {
+              key: "high",
+              header: labels.columnHigh,
+              cell: (row) =>
+                row.high === null
+                  ? ""
+                  : formatRange(null, row.high, row.currency, labels),
+              has: (row) => row.high !== null && range(row) !== "",
+              numeric: true,
+            },
+            {
+              key: "sources",
+              header: labels.sources,
+              cell: (row) => (
+                <CitationList
+                  ids={extraCitations(
+                    row.citations,
+                    row.label,
+                    row.calculation,
+                  )}
+                />
+              ),
+              has: (row) =>
+                extraCitations(row.citations, row.label, row.calculation)
+                  .length > 0,
+            },
+          ]}
         />
-      </button>
-    </th>
+
+        {comparables.rows.length > 0 && (
+          <div className="space-y-1.5">
+            <FieldLabel>{labels.comparables}</FieldLabel>
+            <MemoTable
+              caption={labels.comparables}
+              labels={labels}
+              rows={comparables.rows}
+              rowKey={(row, position) => `${row.source_id}-${position}`}
+              columns={[
+                {
+                  key: "decision",
+                  header: labels.columnDecision,
+                  cell: (row) => (
+                    <DecisionRef
+                      id={row.source_id}
+                      fallback={index.get(row.source_id)?.label ?? row.court}
+                    />
+                  ),
+                },
+                {
+                  key: "court",
+                  header: labels.columnCourt,
+                  cell: (row) =>
+                    courtWithCanton(
+                      row.court,
+                      row.canton || (cantons.get(row.source_id) ?? ""),
+                      labels,
+                    ),
+                  has: (row) => Boolean(row.court),
+                },
+                {
+                  key: "year",
+                  header: labels.columnYear,
+                  cell: (row) => row.year ?? "",
+                  has: (row) => row.year !== null,
+                  numeric: true,
+                },
+                {
+                  key: "amount",
+                  header: labels.columnAwarded,
+                  cell: (row) => formatAmount(row, labels),
+                  numeric: true,
+                  className: "font-semibold text-foreground",
+                },
+                {
+                  key: "days",
+                  header: labels.columnDays,
+                  cell: (row) => row.days ?? "",
+                  has: (row) => row.days !== null,
+                  numeric: true,
+                },
+                {
+                  key: "months",
+                  header: labels.columnMonths,
+                  cell: (row) =>
+                    row.months === null
+                      ? ""
+                      : formatMemoNumber(row.months, labels),
+                  has: (row) => row.months !== null,
+                  numeric: true,
+                },
+                {
+                  key: "rate",
+                  header: labels.columnDailyRate,
+                  cell: (row) =>
+                    row.daily_rate === null
+                      ? ""
+                      : [row.currency, formatMemoNumber(row.daily_rate, labels)]
+                          .filter(Boolean)
+                          .join(" "),
+                  has: (row) => row.daily_rate !== null,
+                  numeric: true,
+                },
+                {
+                  key: "basis",
+                  header: labels.columnBasis,
+                  cell: (row) => row.basis,
+                  has: (row) => Boolean(row.basis),
+                },
+              ]}
+            />
+          </div>
+        )}
+        {comparables.more > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {plural(labels.moreAmountsInAnnex, comparables.more, labels)}
+          </p>
+        )}
+        {comparables.unclassified > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {plural(
+              labels.comparablesInAnnex,
+              comparables.unclassified,
+              labels,
+            )}
+          </p>
+        )}
+      </div>
+    </MemoSection>
   );
 }
 
 /**
- * The engine-built table of comparable awards: court, year, amount, days and
- * the implied daily rate, sortable by any figure, each row linking to the
- * decision it comes from.
+ * Appendix C, « Tableau complet des montants »: every amount extracted from
+ * the decisions, with its kind (awarded, claimed, costs, other; « non
+ * précisé » in older memos). Long tables collapse after ten rows on screen.
  */
-function ComparablesTable({
+export function AmountsAnnex({
   memo,
   labels,
+  title,
 }: {
   memo: ResearchMemo;
   labels: MemoLabels;
+  title: string;
 }) {
-  const [sort, setSort] = useState<Sort>(null);
-  const rows = useMemo(
-    () => sortComparables(memo.amounts.comparables, sort),
-    [memo.amounts.comparables, sort],
-  );
-  const decisions = new Map(memo.case_law.map((d) => [d.id, d]));
-  const number = new Intl.NumberFormat(labels.locale, {
-    maximumFractionDigits: 2,
-  });
-
-  const onSort = (column: SortKey) =>
-    setSort((current) =>
-      current?.key !== column
-        ? { key: column, direction: "desc" }
-        : current.direction === "desc"
-        ? { key: column, direction: "asc" }
-        : null,
-    );
-
+  const { index } = useMemoCitations();
+  const rows = annexAmounts(memo);
   return (
-    <div className="space-y-2">
-      <p
-        id="memo-comparables-heading"
-        className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground"
-      >
-        {labels.comparables}
-      </p>
-      <div className="overflow-x-auto rounded-md border">
-        <table
-          className="w-full text-sm"
-          aria-labelledby="memo-comparables-heading"
-        >
-          <thead className="bg-muted/40 text-xs text-muted-foreground">
-            <tr>
-              <th scope="col" className="px-3 py-2 text-left font-medium">
-                {labels.columnDecision}
-              </th>
-              <SortHeader
-                label={labels.columnYear}
-                column="year"
-                sort={sort}
-                onSort={onSort}
+    <MemoSection id="memo-annex-amounts" title={title} count={rows.length}>
+      <MemoTable<AnnexAmountRow>
+        caption={title}
+        labels={labels}
+        rows={rows}
+        limit={ANNEX_AMOUNT_ROWS}
+        rowKey={(row, position) => `${row.sourceId}-${position}`}
+        columns={[
+          {
+            key: "decision",
+            header: labels.columnDecision,
+            cell: (row) => (
+              <DecisionRef
+                id={row.sourceId}
+                fallback={index.get(row.sourceId)?.label ?? row.court}
               />
-              <SortHeader
-                label={labels.columnAmount}
-                column="amount"
-                sort={sort}
-                onSort={onSort}
+            ),
+          },
+          {
+            key: "year",
+            header: labels.columnYear,
+            cell: (row) => row.year ?? "",
+            has: (row) => row.year !== null,
+            numeric: true,
+          },
+          {
+            key: "amount",
+            header: labels.amount,
+            cell: (row) => formatAmount(row, labels),
+            numeric: true,
+            className: "font-semibold text-foreground",
+          },
+          {
+            key: "kind",
+            header: labels.columnKind,
+            cell: (row) => amountKindLabel(row.kind, labels),
+          },
+          {
+            key: "days",
+            header: labels.columnDays,
+            cell: (row) => row.days ?? "",
+            has: (row) => row.days !== null,
+            numeric: true,
+          },
+          {
+            key: "months",
+            header: labels.columnMonths,
+            cell: (row) =>
+              row.months === null ? "" : formatMemoNumber(row.months, labels),
+            has: (row) => row.months !== null,
+            numeric: true,
+          },
+          {
+            key: "basis",
+            header: labels.columnBasis,
+            cell: (row) => row.basis,
+            has: (row) => Boolean(row.basis),
+          },
+          {
+            key: "context",
+            header: labels.columnContext,
+            cell: (row) => (
+              <Markdown
+                source={row.context}
+                inline
+                className="text-xs text-muted-foreground"
               />
-              <SortHeader
-                label={labels.columnDays}
-                column="days"
-                sort={sort}
-                onSort={onSort}
-              />
-              <SortHeader
-                label={labels.columnDailyRate}
-                column="daily_rate"
-                sort={sort}
-                onSort={onSort}
-              />
-              <th scope="col" className="px-3 py-2 text-left font-medium">
-                {labels.columnBasis}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, index) => {
-              const decision = decisions.get(row.source_id);
-              const canOpen = Boolean(decision?.source && decision.record_key);
-              return (
-                <tr
-                  key={`${row.source_id}-${index}`}
-                  className="border-t align-top"
-                >
-                  <th scope="row" className="px-3 py-2 text-left font-normal">
-                    <span className="flex flex-wrap items-center gap-1">
-                      {canOpen && decision ? (
-                        <Link
-                          to={decisionPath(
-                            decision.source,
-                            decision.record_key,
-                          )}
-                          state={DECISION_LINK_STATE}
-                          className="font-medium text-primary-text underline-offset-2 hover:underline"
-                        >
-                          {decision.citation || row.court}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">
-                          {decision?.citation || row.court}
-                        </span>
-                      )}
-                      {row.source_id && <CitationChip id={row.source_id} />}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {[row.court, row.context].filter(Boolean).join(" · ")}
-                    </span>
-                  </th>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {row.year ?? "—"}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-                    {formatAmount(row, labels)}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {row.days === null ? "—" : number.format(row.days)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">
-                    {row.daily_rate === null
-                      ? "—"
-                      : `${row.currency} ${number.format(row.daily_rate)}`}
-                  </td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">
-                    {row.basis || "—"}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-/** The calculation: how much, on which basis, and what courts awarded. */
-export function CalculationSection({
-  memo,
-  labels,
-}: {
-  memo: ResearchMemo;
-  labels: MemoLabels;
-}) {
-  const { summary, items, comparables } = memo.amounts;
-  if (!summary && items.length === 0 && comparables.length === 0) return null;
-  return (
-    <MemoSection id="memo-amounts" title={labels.calculation} icon={Calculator}>
-      <div className="space-y-4">
-        {summary && (
-          <Markdown source={summary} className="text-sm text-foreground/90" />
-        )}
-        {items.length > 0 && (
-          <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-sm">
-              <caption className="sr-only">{labels.amounts}</caption>
-              <tbody>
-                {items.map((item, index) => (
-                  <tr key={index} className="border-b align-top last:border-0">
-                    <th
-                      scope="row"
-                      className="px-3 py-2 text-left font-medium text-foreground"
-                    >
-                      {item.label}
-                      {item.basis && (
-                        <span className="block text-xs font-normal text-muted-foreground">
-                          {item.basis}
-                        </span>
-                      )}
-                    </th>
-                    <td className="px-3 py-2 font-semibold tabular-nums text-foreground">
-                      {item.value}
-                      {item.days !== null && (
-                        <span className="block text-xs font-normal text-muted-foreground">
-                          {item.days} {labels.daysUnit}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      <CitationList
-                        ids={item.citations}
-                        className="justify-end"
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {comparables.length > 0 && (
-          <ComparablesTable memo={memo} labels={labels} />
-        )}
-      </div>
+            ),
+            has: (row) => Boolean(row.context),
+            className: "sm:w-[40%]",
+          },
+        ]}
+      />
     </MemoSection>
   );
 }

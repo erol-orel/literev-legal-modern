@@ -212,6 +212,7 @@ def test_the_word_memo_lists_practice_apart_from_case_law() -> None:
     memo = {
         "language": "fr",
         "title": "Recours",
+        "short_answer": "Voir [S1], [S2] et [S3].",
         "case_law": [
             _decision("S1", "federal", "ATF 140 II 1"),
             _decision(
@@ -223,19 +224,18 @@ def test_the_word_memo_lists_practice_apart_from_case_law() -> None:
 
     paragraphs = _report_text(memo)
 
-    assert "Jurisprudence et pratique" in paragraphs
-    assert "Jurisprudence" not in paragraphs
+    assert "A. Jurisprudence et pratique" in paragraphs
+    assert "A. Jurisprudence" not in paragraphs
     practice = paragraphs.index(
         "Pratique administrative (autorités qui ne sont pas des tribunaux)"
     )
     arbitration = paragraphs.index(
         "Arbitrage (tribunaux privés, pas des tribunaux étatiques)"
     )
-    federal = paragraphs.index("Tribunaux fédéraux")
+    federal = paragraphs.index("Jurisprudence fédérale")
     assert federal < practice < arbitration
-    assert practice < next(
-        i for i, text in enumerate(paragraphs) if "Conseil fédéral" in text
-    )
+    card = paragraphs.index("x, Conseil fédéral, 8 octobre 2025")
+    assert practice < card < arbitration
 
 
 def test_the_word_memo_without_practice_keeps_its_heading() -> None:
@@ -247,5 +247,5 @@ def test_the_word_memo_without_practice_keeps_its_heading() -> None:
 
     paragraphs = _report_text(memo)
 
-    assert "Rechtsprechung" in paragraphs
-    assert "Rechtsprechung und Praxis" not in paragraphs
+    assert "A. Rechtsprechung" in paragraphs
+    assert "A. Rechtsprechung und Praxis" not in paragraphs

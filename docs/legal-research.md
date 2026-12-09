@@ -132,7 +132,7 @@ are practice, not case law, and every piece treats them so:
 - **Memo.** A practice decision keeps its `level` in `case_law`; in
   `search_trace.levels` a practice level appears only when the searches found
   decisions of it.
-- **Word export and page.** The section is headed « Jurisprudence et
+- **Word export and page.** The case-law appendix is headed « Jurisprudence et
   pratique » (« Rechtsprechung und Praxis », « Giurisprudenza e prassi »,
   "Case law and practice") when it lists practice, which is grouped after the
   court levels under « Pratique administrative (autorités qui ne sont pas des
@@ -1853,17 +1853,82 @@ included (read-only, each opening logged); keep that group small.
   grows: the research plan (issues and facts to establish, marked as not
   checked against the sources), the provisions with their Fedlex links and the
   decisions as each is read (holding checked like the memo's, verified quote).
-  Then the memo in the
-  order a lawyer reads it on a Monday morning: bottom line (short answer,
-  chances, next action and its deadline), scenarios, missing facts, the
-  calculation (amounts and comparables), the analysis by issue, arguments for
-  and against, procedure, court preparation (pleading outline, evidence, client
-  questions, checklist), draft outline, legal bases and case law (an overview
-  table of the decisions — citation, court, date, assessment, issues — then the
-  decisions grouped by level, practice last under its own headings, with
-  badges for the assessment — stance, relevance, leading decision, former
-  law), risks and gaps, then verification and the search trace
-  collapsed. Each `[L…]`/`[S…]` marker links to its item and, on hover or
+  Then the memo, in the order the Word export follows too:
+  - **Page 1, « L'essentiel »**: the header (forum canton, date of the
+    research, « droit en vigueur au … » from the `version=` of the cited
+    Fedlex URLs), the answer, at most three scenarios (their range with its
+    references), the amount (the checked `amounts.calculation` as a range only
+    when `determined` is `true`, the boolean; otherwise « Montant non
+    déterminé » with its `reason`, or alone, and neither a figure nor the
+    calculation's text; an older memo without a calculation shows its first
+    `amounts.items`), what to do (`next_steps`, the `forfeiture` steps first
+    and marked « droit perdu si le délai est manqué », with or without a
+    deadline; an older memo shows its next action and the procedure steps that
+    carry a deadline: action, deadline, trigger, authority, basis), the main
+    risk, the chances (`assessment.confidence`: level and reason) and one
+    discreet verification line in plain words: the quotes found verbatim, what
+    the verifier removed (amounts, pinpoints, quotes, rules, sentences: named
+    from `verification.warnings`, the rest of `verification.removed` counted
+    as other items) and what is left to check (`verification.unverified`:
+    figures and deadlines without a source; in an older memo, the distinct
+    figures marked unverified in its text, each counted once however often it
+    is repeated; then unsupported sentences). It is green only when nothing
+    was removed or left to check.
+  - **Body**: to ask the client (missing facts merged with the client
+    questions, the assumptions, the facts summary only when it adds to the
+    question), quantum (one row per head of claim: each calculation component
+    as quantity × rate, `low_rate` giving the low end, months for `per_month`
+    amounts; a calculation without components is one row, its formula when
+    `determined`, else « Montant non déterminé » and its reason; then the
+    other `amounts.items`; comparables are awarded amounts
+    only, forum canton first, at most five; an older memo's comparables, whose
+    `kind` is unknown, stay in the appendix), the analysis by issue
+    (confidence, analysis, the cited statute paragraph, conclusion, arguments
+    for), risks and opposing arguments, procedure and deadlines, documents to
+    gather, limits of the research (the gaps a lawyer acts on; the list of
+    courts without results goes to the method appendix), « Projet d'acte »:
+    the draft prayers for relief (`conclusions`, or an older memo's `draft`
+    outline) and beside them, under its own label, the pleading outline
+    (`court_preparation.pleading_outline`); headed « Projet de conclusions »
+    when there are conclusions and no outline.
+  - **Appendix**: A case law (the decisions the body cites as cards by level,
+    `cited_in_body` when the memo has it, practice last under its own
+    headings, with the outcome, the facts, the holding, the verified quote,
+    every other point (rule, pinpoint, quote and whether it was found; the
+    rule of a point quoting the main passage stays) and the assistant's
+    assessment; the others in a table: decision, court, date, outcome, the
+    whole holding with the facts under it, and the assessment, i.e. the stance
+    and the former-law note), B statutory texts (the SR number, the cited
+    paragraph or letter, the whole article collapsed on screen, printed and
+    exported; then the provisions found and not cited, so an older memo's
+    uncited `legal_bases` are not lost), C all amounts with their kind
+    (awarded, claimed, costs, other) and months, D method and verification
+    (coverage per level, sources searched and without results, what the checks
+    prove and do not, unsupported sentences, the verifier's remarks, then
+    every search, one line each with its language, kind and issue: the
+    queries, the semantic searches and the queries dropped at the cap,
+    collapsed on screen, printed and exported). `search_trace.similar` holds
+    the semantic searches' texts, not decisions, so they sit in D with the
+    other searches; the decisions they found are in A like any other.
+  - Then the follow-up questions and the disclaimer.
+
+  The page, its print, the Word export and the copied text carry the same
+  content: what the screen collapses is printed and exported in full.
+
+  The order and every label (fr/de/it/en) come from one table,
+  `src/frontend/src/lib/memo-labels.json`, which the page imports and
+  `literev/libs/research/report.py` reads at run time; tests on both sides
+  fail when a language misses a key or a placeholder, and the backend tests
+  check the verifier's messages and unverified markers against
+  `lr_research.i18n`. Source keys (`chambre_penale`) and issue ids (`I3`)
+  become court names and « question 3 »; a former-law flag shows its note
+  (`former_law_note`), never a bare badge on page 1 or in the body. Long lists
+  collapse behind their count on screen and print in full; on a phone a table
+  row becomes a block whose cells carry their column name (the table keeps its
+  table roles for screen readers). A list item that is not a string reads as
+  its values; a link that is not `http(s)`, `mailto` or an app path stays text.
+  Each
+  `[L…]`/`[S…]` marker links to its item and, on hover or
   keyboard focus, previews the holding and verified quote (or the article
   text) with a link to the passage; decisions open in the decision viewer at
   the quote, and each point's quote has its own link. Actions: copy, Word
