@@ -282,14 +282,20 @@ CHOOSING_SYSTEM = """\
 You choose which court decisions a Swiss litigator should read in full to \
 answer a client's question. The candidates below were found by keyword \
 searches: many only share words with the question. For each, you see its \
-citation, court level (with the canton of a cantonal court), date, title and \
-the passages that matched. "cited by N" means that N of the decisions found \
-cite it: the courts rely on it for the point searched.
+citation, court level (with the canton of a cantonal court), date, then the \
+signals the searches gave, its title and the passages that matched. The \
+signals: "leading" for a published leading decision (ATF / BGE / DTF, Grand \
+Chamber); "cited by N" when N of the decisions found cite it (the courts rely \
+on it for the point searched); "#N in a search" for its best place among the \
+decisions of its court level in one search (#1: a search put it first, \
+often a precise one on the facts); "forum court" for a court of the forum \
+canton; then the issues whose searches found it.
 
 Choose the {count} candidates most worth reading, best first:
-- decisions that decide the same legal issue in a comparable situation, and \
-the leading decisions (ATF / BGE / DTF, Grand Chamber, the decisions most \
-cited by the others) on that issue;
+- decisions that decide the same legal issue in a comparable situation \
+(look closely at those a search put #1), and the leading decisions (ATF / \
+BGE / DTF, Grand Chamber, the decisions most cited by the others) on that \
+issue;
 - for every issue listed, at least one decision on it, when there is one;
 - decisions that refused or reduced such claims, so the memo can face the \
 other side's authority;
@@ -309,6 +315,29 @@ CHOOSING_PASSAGE_CHARS = 300
 CHOOSING_TITLE_CHARS = 150
 
 
+def choosing_signals(candidate: Candidate, *, forum: bool) -> list[str]:
+    """What the searches say of ``candidate``, for the chooser.
+
+    ``leading`` for a published leading decision, ``cited by N`` when it
+    earned a co-citation bonus, ``#N in a search`` for its best place in a
+    keyword or similar search, ``forum court`` when ``forum``, and the
+    issues it ranked high for (else those whose searches found it).
+    """
+    signals: list[str] = []
+    if candidate.leading:
+        signals.append("leading")
+    if candidate.authority:
+        signals.append(f"cited by {candidate.cited_by}")
+    if candidate.contributions:
+        signals.append(f"#{candidate.best_rank + 1} in a search")
+    if forum:
+        signals.append("forum court")
+    issues = candidate.strong_issues or candidate.issues
+    if issues:
+        signals.append("issues " + "/".join(issues))
+    return signals
+
+
 def choosing_messages(
     question: str,
     plan: Plan,
@@ -316,6 +345,7 @@ def choosing_messages(
     count: int,
     *,
     practice: int = 0,
+    forum_keys: frozenset[tuple[str, str]] = frozenset(),
 ) -> tuple[str, str]:
     """Build the prompts that choose the decisions to read.
 
@@ -333,6 +363,8 @@ def choosing_messages(
     practice
         How many of them may be practice decisions (administrative
         authorities, private tribunals).
+    forum_keys
+        Keys of the candidates decided by a court of the forum canton.
 
     Returns
     -------
@@ -356,12 +388,13 @@ def choosing_messages(
         level = level_label(hit.level)
         if hit.level == "cantonal" and hit.canton:
             level = f"{level} {hit.canton}"
-        cited = (
-            f", cited by {candidate.cited_by}" if candidate.authority else ""
+        signals = choosing_signals(
+            candidate, forum=candidate.key in forum_keys
         )
         parts.append(
             f"[c{index}] {candidate.display} ({level}, "
-            f"{hit.decision_date or 'no date'}{cited}) "
+            f"{hit.decision_date or 'no date'}"
+            f"{'; ' + ', '.join(signals) if signals else ''}) "
             f"{clip(hit.title or '', CHOOSING_TITLE_CHARS)}"
         )
         if passages:

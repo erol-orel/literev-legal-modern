@@ -10,6 +10,7 @@ from lr_contracts.research import CaseLawHit
 from lr_research.choosing import (
     choose_decisions,
     chooser_pool,
+    keep_cited,
     keep_forum,
     parse_pick,
 )
@@ -183,7 +184,7 @@ def test_the_prompt_names_the_canton_and_the_citing_count() -> None:
 
     _, user = choosing_messages("Q", _plan(), [cited, local, _candidate(2)], 1)
 
-    assert "(federal, 2020-01-01, cited by 4)" in user
+    assert "(federal, 2020-01-01; cited by 4)" in user
     assert "(cantonal GE, 2021-01-01)" in user
     assert "[c2] ATF 102 IV 2 (federal, 2020-01-01) Titre 2" in user
 
@@ -233,3 +234,70 @@ def test_forum_decisions_the_model_leaves_out_are_put_back() -> None:
         second,
         RANKED[1],
     ]
+
+
+def _cited(index: int, cited_by: int) -> Candidate:
+    """A decision the others cite, with its co-citation bonus."""
+    candidate = _candidate(index)
+    candidate.cited_by, candidate.authority = cited_by, 0.5
+    return candidate
+
+
+def test_the_prompt_shows_what_the_searches_say() -> None:
+    first = _candidate(1)
+    first.leading, first.cited_by, first.authority = True, 4, 0.5
+    first.contributions, first.best_rank = [1.0], 0
+    first.strong_issues = ["I1", "I2"]
+    local = _local(1, 0.3)
+    local.contributions, local.best_rank, local.issues = [0.5], 6, ["I1"]
+
+    _, user = choosing_messages(
+        "Q", _plan(), [first, local], 1, forum_keys=frozenset({local.key})
+    )
+
+    assert (
+        "(federal, 2020-01-01; leading, cited by 4, #1 in a search, "
+        "issues I1/I2)"
+    ) in user
+    assert (
+        "(cantonal GE, 2021-01-01; #7 in a search, forum court, issues I1)"
+    ) in user
+
+
+def test_the_most_cited_decisions_join_the_pool() -> None:
+    far = _cited(20, 6)
+    ranked = [*RANKED, far]
+
+    assert chooser_pool(ranked, "", pool=4) == [*RANKED[:4], far]
+
+
+def test_the_most_cited_decisions_the_model_leaves_out_are_put_back() -> None:
+    most, second = _cited(30, 9), _cited(31, 5)
+    local = _local(1, 0.5)
+    ranked = [*RANKED, most, second]
+    chosen = [RANKED[2], local, RANKED[3], RANKED[4]]
+
+    kept = keep_cited(chosen, ranked, "GE")
+
+    # The last picks that are neither cited seats nor the forum's make room.
+    assert kept == [RANKED[2], local, most, second]
+    assert keep_cited([most, second], ranked, "GE") == [most, second]
+
+
+def test_the_model_keeps_the_seats_of_the_most_cited() -> None:
+    most = _cited(30, 9)
+    llm = _LLM({"pick": ["c0", "c1"]})
+
+    chosen = choose_decisions(
+        llm,
+        "Q",
+        _plan(),
+        [*RANKED, most],
+        SELECTED,
+        max_decisions=2,
+        pool=4,
+    )
+
+    user = llm.calls[0][1]
+    assert "[c4] ATF 130 IV 30 (federal, 2020-01-01; cited by 9)" in user
+    assert chosen == [RANKED[0], most]

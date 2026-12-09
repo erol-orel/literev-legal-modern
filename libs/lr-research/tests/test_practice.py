@@ -145,7 +145,10 @@ def test_the_model_picks_keep_the_practice_cap() -> None:
     assert [c.hit.record_key for c in chosen] == ["a0", "f0", "f1", "f2"]
     system, user = llm.calls[0]
     assert "at most 1 of them" in system
-    assert "(ADMINISTRATIVE PRACTICE (not a court), 2020-01-01)" in user
+    assert (
+        "(ADMINISTRATIVE PRACTICE (not a court), 2020-01-01; issues I1)"
+        in user
+    )
 
 
 def test_prompts_spell_out_the_practice_levels() -> None:
