@@ -14,6 +14,7 @@ from lr_fedlex import (
     FedlexAct,
     FedlexError,
     FedlexManifestation,
+    PublishedFormats,
     default_catalogue,
     find_act,
     import_act,
@@ -43,15 +44,21 @@ def _file(
 
 
 class FakeFedlex:
+    """``files`` answers the versions query, ``formats`` the formats query
+    (by default the formats of ``files``, a version of 2025-04-01)."""
+
     def __init__(
         self,
         files: dict[str, dict[str, FedlexManifestation]] | Exception,
         content: dict[str, bytes | Exception],
+        formats: PublishedFormats | Exception | None = None,
     ) -> None:
         self.files = files
         self.content = content
+        self.formats = formats
         self.dates: list[dt.date | None] = []
         self.downloads: list[str] = []
+        self.format_queries = 0
 
     def current_files(
         self, sr: str, *, on: dt.date | None = None
@@ -60,6 +67,24 @@ class FakeFedlex:
         if isinstance(self.files, Exception):
             raise self.files
         return self.files
+
+    def published_formats(
+        self, sr: str, *, on: dt.date | None = None
+    ) -> PublishedFormats:
+        self.format_queries += 1
+        if isinstance(self.formats, Exception):
+            raise self.formats
+        if self.formats is not None:
+            return self.formats
+        assert isinstance(self.files, dict)
+        return PublishedFormats(
+            sr=sr,
+            version_date="2025-04-01",
+            formats={
+                lang: tuple(sorted(found))
+                for lang, found in self.files.items()
+            },
+        )
 
     def download(self, url: str) -> bytes:
         self.downloads.append(url)
@@ -164,7 +189,15 @@ def test_missing_language_and_download_errors_are_reported() -> None:
     assert [result.ok for result in results] == [False, False, False]
     assert "HTTP 503" in results[0].error
     assert "invalid XML" in results[1].error
-    assert results[2].error == "no Akoma Ntoso version in it on Fedlex"
+    # Italian has an HTML file only: not published, which is no error.
+    italian = results[2]
+    assert italian.error == ""
+    assert italian.unpublished == (
+        "no Akoma Ntoso version in it on Fedlex (only html)"
+    )
+    assert italian.version_date == "2025-04-01"
+    assert italian.documents == ()
+    assert fake.format_queries == 1
 
 
 def test_sparql_failure_fails_every_language() -> None:
@@ -174,6 +207,93 @@ def test_sparql_failure_fails_every_language() -> None:
         ("fr", "SPARQL down"),
         ("it", "SPARQL down"),
     ]
+    assert not any(result.unpublished for result in results)
+    assert fake.format_queries == 0
+
+
+def test_an_act_without_akoma_ntoso_is_not_published() -> None:
+    # Only PDF files: the versions query (XML and HTML) returns no row at
+    # all, the formats query lists the act in force and its PDF files.
+    ordinance = FedlexAct(
+        sr="172.010.1",
+        eli="eli/cc/1999/1",
+        abbreviations=(),
+        titles=(("fr", "Ordonnance"),),
+        kind="ordinance",
+    )
+    fake = FakeFedlex(
+        {},
+        {},
+        PublishedFormats(
+            sr="172.010.1",
+            version_date="2006-01-01",
+            formats={"fr": ("pdf-a",), "de": ("pdf-a",)},
+        ),
+    )
+    results = import_act(fake, ordinance, ["fr", "de", "it"])  # type: ignore[arg-type]
+    assert [(r.lang, r.unpublished) for r in results] == [
+        ("fr", "no Akoma Ntoso version in fr on Fedlex (only pdf-a)"),
+        ("de", "no Akoma Ntoso version in de on Fedlex (only pdf-a)"),
+        ("it", "no Akoma Ntoso version in it on Fedlex (no file in it)"),
+    ]
+    assert {r.version_date for r in results} == {"2006-01-01"}
+    assert not any(r.ok or r.error for r in results)
+    # One formats query for the act, whatever the number of languages.
+    assert fake.format_queries == 1
+    assert fake.downloads == []
+
+
+@pytest.mark.parametrize(
+    ("formats", "error"),
+    [
+        # A Fedlex outage while checking: an error, never "not published".
+        (
+            FedlexError("POST https://fedlex... failed: HTTP 503"),
+            "no Akoma Ntoso file listed in it; checking what Fedlex "
+            "publishes failed: POST https://fedlex... failed: HTTP 503",
+        ),
+        # No version of an act in force: repealed since the catalogue.
+        (
+            PublishedFormats(sr="312.0"),
+            "Fedlex lists no version of SR 312.0 in force (repealed since "
+            "the catalogue was built?)",
+        ),
+        # The two answers disagree: the versions query missed a file.
+        (
+            PublishedFormats(
+                sr="312.0",
+                version_date="2025-04-01",
+                formats={"it": ("html", "xml")},
+            ),
+            "Fedlex lists an Akoma Ntoso file in it that the versions query "
+            "did not return",
+        ),
+    ],
+)
+def test_a_missing_language_is_an_error_unless_fedlex_confirms_it(
+    formats: PublishedFormats | Exception, error: str
+) -> None:
+    fake = FakeFedlex(
+        {"fr": {"xml": _file("fr")}},
+        {_file("fr").url: _fixture("cpp_fr_title10.xml")},
+        formats,
+    )
+    french, italian = import_act(fake, _cpp(), ["fr", "it"])  # type: ignore[arg-type]
+    assert french.ok
+    assert italian.error == error
+    assert italian.unpublished == ""
+    assert not italian.ok
+
+
+def test_no_formats_query_when_every_language_has_akoma_ntoso() -> None:
+    fake = FakeFedlex(
+        {"fr": {"xml": _file("fr")}},
+        {_file("fr").url: _fixture("cpp_fr_title10.xml")},
+        FedlexError("must not be asked"),
+    )
+    (french,) = import_act(fake, _cpp(), ["fr"])  # type: ignore[arg-type]
+    assert french.ok
+    assert fake.format_queries == 0
 
 
 def test_wrong_file_is_rejected() -> None:

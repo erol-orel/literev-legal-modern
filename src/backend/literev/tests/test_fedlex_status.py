@@ -34,8 +34,11 @@ PAST = (TODAY - dt.timedelta(days=1)).isoformat()
 
 
 class FakeIndices:
-    def __init__(self, exists: bool) -> None:
+    def __init__(
+        self, exists: bool, unpublished: dict[str, dict[str, str]]
+    ) -> None:
         self.present = exists
+        self.unpublished = unpublished
 
     def exists_alias(self, *, name: str) -> bool:
         return self.present
@@ -46,12 +49,24 @@ class FakeIndices:
     def exists(self, *, index: str) -> bool:
         return self.present
 
+    def get_mapping(self, *, index: str) -> dict[str, Any]:
+        meta: dict[str, Any] = {"lr_fedlex_mapping": 3}
+        if self.unpublished:
+            meta["lr_fedlex_unpublished"] = self.unpublished
+        return {f"{index}-1": {"mappings": {"_meta": meta}}}
+
 
 class FakeElasticsearch:
+    """The versions of ``keys`` behind the alias; ``unpublished`` is the
+    record of pairs not published on Fedlex in the index's mapping."""
+
     def __init__(
-        self, keys: list[dict[str, Any]], exists: bool = True
+        self,
+        keys: list[dict[str, Any]],
+        exists: bool = True,
+        unpublished: dict[str, dict[str, str]] | None = None,
     ) -> None:
-        self.indices = FakeIndices(exists)
+        self.indices = FakeIndices(exists, unpublished or {})
         self.keys = keys
         self.searched: list[str] = []
 
@@ -100,7 +115,8 @@ def test_everything_current() -> None:
     assert es.searched == ["fedlex_articles"]
     assert (
         f"Statute index 'fedlex_articles': {len(ACTS)} current, "
-        "0 expiring, 0 expired, 0 incomplete, 0 missing, 0 obsolete."
+        "0 expiring, 0 expired, 0 incomplete, 0 missing, 0 not published, "
+        "0 obsolete."
     ) in out
 
 
@@ -168,7 +184,7 @@ def test_acts_that_left_the_catalogue_fail() -> None:
         ),
     ):
         call_command("fedlex_status", "--languages", "fr", stdout=out)
-    assert "0 missing, 1 obsolete." in out.getvalue()
+    assert "0 missing, 0 not published, 1 obsolete." in out.getvalue()
 
 
 def test_problems_listed_in_the_error_are_capped() -> None:
@@ -246,6 +262,53 @@ def test_the_catalogue_file_in_use_is_reported(catalogue_path: Path) -> None:
     ) in out
     # The generated act is checked like the curated ones.
     assert f"{len(CATALOGUE) + 1} current" in out
+
+
+ORDINANCE = FedlexAct(
+    sr="172.010.1",
+    eli="eli/cc/1999/1",
+    abbreviations=(),
+    titles=(("fr", "Ordonnance"),),
+    kind="ordinance",
+)
+
+
+def test_acts_fedlex_does_not_publish_are_not_missing(
+    catalogue_path: Path,
+) -> None:
+    text = catalogue_json([ORDINANCE, LAMAL], on=dt.date(2026, 12, 8))
+    catalogue_path.write_text(text, encoding="utf-8")
+    # The last import found the ordinance without an Akoma Ntoso version.
+    es = FakeElasticsearch(
+        _all_current(),
+        unpublished={"172.010.1": {"fr": "2006-01-01", "de": "2006-01-01"}},
+    )
+    with pytest.raises(CommandError) as raised:
+        _run(es, "--languages", "fr", "-v", "2")
+    # LAMal, not indexed and not recorded, is missing; the ordinance is not.
+    message = str(raised.value)
+    assert message.startswith("1 act version(s) expired, incomplete")
+    assert "LAMal (SR 832.10) fr: not indexed" in message
+    assert "172.010.1" not in message
+
+    out = _run(
+        FakeElasticsearch(
+            [*_all_current(), _key("832.10", "fr", None)],
+            unpublished={"172.010.1": {"fr": "2006-01-01"}},
+        ),
+        "--languages",
+        "fr",
+        "-v",
+        "2",
+    )
+    assert (
+        "SR 172.010.1 fr: not published (no Akoma Ntoso version on Fedlex; "
+        "latest version 2006-01-01)"
+    ) in out
+    assert (
+        f"{len(CATALOGUE) + 1} current, 0 expiring, 0 expired, 0 incomplete, "
+        "0 missing, 1 not published, 0 obsolete."
+    ) in out
 
 
 def test_an_unusable_catalogue_file_fails(catalogue_path: Path) -> None:

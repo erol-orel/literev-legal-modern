@@ -389,14 +389,21 @@ into a new index and swaps the alias when every curated act imported, at most
 new index holds at least 90% of the served acts and articles
 (`--allow-shrink` overrides that); `--recreate --resume` continues a rebuild
 that stopped, and a lock in the new index's `_meta` keeps two rebuilds from
-running at once (`makim django.import-fedlex`). A whole-catalogue run exits
-non-zero only when more than `--max-failures` percent of the act/language pairs
-it considered failed (with `--stale`, those up to date included) or a curated
-act failed, and lists
+running at once (`makim django.import-fedlex`). An act and language Fedlex
+publishes no Akoma Ntoso version of (confirmed by a second SPARQL query that
+answered; a failed query is a failure) is "not published", not a failure: the
+summary counts it apart with a few examples, the index's mapping records it
+(`_meta.lr_fedlex_unpublished`) and `--stale` does not ask again until Fedlex
+has a newer version of the act; a curated act must be published. A
+whole-catalogue run exits non-zero only when more than `--max-failures` percent
+of the act/language pairs it considered failed (with `--stale`, those up to
+date included; the pairs not published left out) or a curated act failed, and
+lists
 the failures either way; an `--acts` run fails on any failure. `fedlex_status` lists
 the indexed versions that expired or expire within `--days` and exits non-zero
 when one expired, an act is missing or incomplete, or the index holds acts that
-left the catalogue (`makim django.fedlex-status`), for a scheduled re-import.
+left the catalogue (`makim django.fedlex-status`), for a scheduled re-import;
+the pairs recorded as not published are counted as such, not as missing.
 `build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`, run in the app
 container) lists the acts in force from Fedlex (`--on`, `--fine`, `--min-acts`,
 `--output`) and replaces the catalogue file atomically; nothing is written when

@@ -858,6 +858,29 @@ those migrated from Chroma wherever the two cuttings differ.
     the unresolved acts of those decisions and extend
     `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
     without their canton.
+48. **Acts Fedlex does not publish in Akoma Ntoso**: the first production
+    `import_fedlex --recreate` (2,641 acts) indexed 2,136 acts and counted 1,515
+    of 7,923 act/language pairs as failures ("no Akoma Ntoso version"), so it
+    needed `--max-failures 20`, which also hides real failures. Such a pair is
+    now "not published": confirmed by a second SPARQL query
+    (`FedlexClient.published_formats`, every file format of the act in force per
+    language) that must answer, list the act and no `xml` file in that language;
+    a failed query, an act Fedlex no longer lists in force or two answers that
+    disagree stay failures
+    ([docs/statutes.md](docs/statutes.md#acts-not-published-in-akoma-ntoso)).
+    Not published pairs count neither as failures nor in the total, are listed
+    apart in the summary, recorded in the index's `_meta.lr_fedlex_unpublished`
+    (shown as `not published` by `fedlex_status`) and skipped by `--stale` until
+    Fedlex has a newer version of the act. The formats query was only checked on
+    hand-made answers (Fedlex is unreachable from the build environment). On the
+    next full run (the weekly cron run, or `manage.py import_fedlex` by hand)
+    with the default `--max-failures 5`: check that about 1,500 pairs are
+    reported `not published` (with `only pdf-a` or similar) and almost none
+    fail; if they fail with `checking what Fedlex publishes failed` or
+    `Fedlex lists no version`, the query does not work on the real endpoint and
+    must be fixed before relying on it. Then `fedlex_status` should show them as
+    `not published` and no longer as `missing`, and drop `--max-failures 20`
+    from any cron entry or script that carries it.
 
 ## Frontend contract (still applies)
 
