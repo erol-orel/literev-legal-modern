@@ -20,11 +20,11 @@ from literev.libs.data_files import get_es_scores
 from literev.libs.pipeline import (
     update_pp_document,
 )
+from literev.libs.project_documents import ProjectDocuments
 from literev.libs.research.runner import execute_research
 from literev.libs.utils import (
     get_shared_projects_ids,
     is_corpus_project,
-    save_documents_to_db,
     update_es_scores_file,
     update_task_code,
 )
@@ -187,6 +187,7 @@ def back_get_documents(self, project_id: int) -> bool:
     )
 
     failed_indices = []
+    saved = ProjectDocuments(project)
 
     for index in indices:
         logger.info(f"Processing index: {index}")
@@ -200,7 +201,7 @@ def back_get_documents(self, project_id: int) -> bool:
                     project_query, start_date, end_date
                 )
 
-            save_documents_to_db(project, documents)
+            saved.save(index, documents)
 
             logger.info(f"Successfully saved documents for index: {index}")
 
@@ -211,6 +212,9 @@ def back_get_documents(self, project_id: int) -> bool:
                 type(e).__name__,
             )
             failed_indices.append(index)
+
+    # One document per decision held by two of the indexes.
+    saved.finish()
 
     if failed_indices:
         logger.error(
@@ -615,6 +619,7 @@ def back_get_update_documents(
     )
 
     failed_indices = []
+    saved = ProjectDocuments(new_project)
 
     for index in indices:
         logger.info(f"Processing index: {index}")
@@ -625,7 +630,7 @@ def back_get_update_documents(
                 new_project_query, start_date, end_date
             )
 
-            save_documents_to_db(new_project, documents)
+            saved.save(index, documents)
 
             logger.info(f"Successfully saved documents for index: {index}")
 
@@ -636,6 +641,9 @@ def back_get_update_documents(
                 type(e).__name__,
             )
             failed_indices.append(index)
+
+    # One document per decision held by two of the indexes.
+    saved.finish()
 
     if failed_indices:
         logger.error(
