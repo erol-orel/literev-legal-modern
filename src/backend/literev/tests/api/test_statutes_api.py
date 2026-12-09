@@ -7,6 +7,7 @@ from typing import Any
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import override_settings
 from django.urls import reverse
 from elastic_transport import ApiResponseMeta, HttpHeaders
@@ -304,6 +305,10 @@ class StatuteCitedByApiTests(APITestCase):
         self.es = FakeElasticsearch()
         self.case_law = mock.MagicMock()
         self.case_law.msearch.return_value = _citing_page(21)
+        # The service asks the shared client for one without retries.
+        self.case_law.options.return_value = self.case_law
+        cache.clear()
+        self.addCleanup(cache.clear)
         for target, value in (
             ("literev.libs.statutes.elasticsearch_client", self.es),
             (

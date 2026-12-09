@@ -129,6 +129,15 @@ class TestArticleCitingQuery:
             for rule in cantonal["intervals"]
         ] == ["Cst.", "vd"]
 
+    def test_excluded_indices(self) -> None:
+        query = article_citing_query(
+            ["art. 6"], ["CO", "OR"], excluded_indices=["echr"]
+        )
+        assert query["bool"]["must_not"] == [{"terms": {"_index": ["echr"]}}]
+        assert (
+            "must_not" not in article_citing_query(["art. 6"], ["CO"])["bool"]
+        )
+
     def test_designation_outside_the_free_indices(self) -> None:
         query = article_citing_query(
             ["art. 34"],

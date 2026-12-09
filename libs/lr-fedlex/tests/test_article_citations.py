@@ -18,6 +18,7 @@ from lr_fedlex import (
     article_references,
     find_act,
 )
+from lr_fedlex.article_citations import RENUMBERED
 
 # The paragraphs of art. 429 CPP and their letters.
 ART_429 = [("1", ["a", "b", "c"]), ("2", []), ("3", [])]
@@ -163,13 +164,55 @@ class TestArticleCitationForms:
         assert article_citation_forms(only_withheld, "61") is None
 
     def test_cantonal_suffixes_are_lower_case_words(self) -> None:
-        assert "vd" in CANTONAL_SUFFIXES
+        # « art. 36 Cst-GE » fills the Geneva decisions.
+        for code in ("vd", "ge", "ju", "ti", "ag", "ar", "zh"):
+            assert code in CANTONAL_SUFFIXES
         assert "genevoise" in CANTONAL_SUFFIXES
-        # Words and syllables are left to the parser: "l'art. 429 CPP ne
-        # s'applique pas", "StPO). Fr. 400", "StPO). Ge-mäss".
-        for word in ("ne", "so", "ai", "fr", "ge", "be", "ur"):
+        # Common words are left to the parser: "l'art. 429 CPP ne
+        # s'applique pas", "lu en relation avec", "StPO). Fr. 400",
+        # "StPO Ur-teil".
+        for word in ("ne", "so", "ai", "lu", "fr", "be", "ur"):
             assert word not in CANTONAL_SUFFIXES
         assert all(word == word.lower() for word in CANTONAL_SUFFIXES)
+
+    @pytest.mark.parametrize(
+        ("act", "article", "since"),
+        [
+            # The general part of the Criminal Code, revised in 2007: art.
+            # 41 was the suspended sentence.
+            ("CP", "41", "2007-01-01"),
+            ("CP", "110", "2007-01-01"),
+            ("CP", "333", "2007-01-01"),
+            ("CP", "111", ""),
+            ("CP", "393", ""),
+            # The adult protection law (2013) replaced guardianship.
+            ("CC", "360", "2013-01-01"),
+            ("CC", "426", "2013-01-01"),
+            ("CC", "456", "2013-01-01"),
+            ("CC", "457", ""),
+            ("CC", "8", ""),
+            ("CC", "1 Tit. fin.", ""),
+            # The act replaced the act its abbreviation named.
+            ("CPP", "429", "2011-01-01"),
+        ],
+    )
+    def test_since_when_the_article_means_this_one(
+        self, act: str, article: str, since: str
+    ) -> None:
+        forms = article_citation_forms(_act(act), article)
+        assert forms is not None
+        assert forms.since == since
+
+    def test_renumbered_ranges_are_dates(self) -> None:
+        for _, first, last, date in RENUMBERED:
+            assert first <= last
+            assert len(date) == 10 and date[4] == date[7] == "-"
+
+    def test_treaties_are_told_apart(self) -> None:
+        cedh = article_citation_forms(_act("CEDH"), "6")
+        cpp = article_citation_forms(_act("CPP"), "429")
+        assert cedh is not None and cedh.treaty
+        assert cpp is not None and not cpp.treaty
 
 
 class TestArticleReferences:
@@ -214,6 +257,25 @@ class TestArticleReferences:
         article = "36" if "Cst" in passage else "429"
         sr = "101" if "Cst" in passage else "312.0"
         assert article_references(passage, sr, article) == []
+
+    @pytest.mark.parametrize(
+        "passage",
+        [
+            # « or » is English, « Or, » opens a French sentence: not the
+            # Code of Obligations (OR), which is written in capitals.
+            "The applicant relied on Article 6 or Article 13 of the "
+            "Convention.",
+            "a violation of Article 6 or 14 of the Convention",
+            "selon l'art. 6. Or, le recourant",
+        ],
+    )
+    def test_a_word_is_no_two_letter_act(self, passage: str) -> None:
+        assert article_references(passage, "220", "6") == []
+
+    @pytest.mark.parametrize("passage", ["Art. 6 OR", "art. 6 al. 1 CO"])
+    def test_two_letter_acts_in_capitals(self, passage: str) -> None:
+        [reference] = article_references(passage, "220", "6")
+        assert passage[reference.start : reference.end] == passage
 
     def test_the_federal_constitution_beside_a_cantonal_one(self) -> None:
         passage = "Il invoque les art. 36 Cst./GE et 36 Cst."

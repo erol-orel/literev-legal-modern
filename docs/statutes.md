@@ -743,18 +743,30 @@ decisions citing the article, newest first, 20 per page (pages 1–50), each wit
 its outcome and the passages citing the article; `count=1` only counts them.
 `lr_fedlex.article_citation_forms` gives the words of those citations from the
 catalogue and the indexed article (its own paragraphs and letters, every
-abbreviation of the act in fr/de/it, withheld ones left out, and the date the
-act replaced an earlier one, before which decisions are not searched);
+abbreviation of the act in fr/de/it, withheld ones left out, and the date from
+which the citation means the article, before which decisions are not
+searched: the date the act replaced an earlier one, or the date a revision
+gave the number to this provision, from the `RENUMBERED` table of
+`lr_fedlex.article_citations`);
 `lr_search.article_citing_query` turns them into one `intervals` query of
 phrases with no gap (`art. 42 CPP` never matches art. 429), excluding a form
-followed by a canton (`CANTONAL_SUFFIXES`: `Cst./VD`, `Cst. genevoise`) and,
-for a generated act outside the federal sources, a decision whose text does
-not give the act's SR number or title. Every highlighted passage is then
-confirmed by `extract_references` (`lr_fedlex.article_references`); a decision
-without a confirmed passage is not shown. The canton codes that are also words
-or syllables (`NE`, `SO`, `FR` for francs, `GE` in `Ge-mäss`) are left to the
-parser: the search engine sees neither case nor punctuation. The shapes are in
+followed by a canton (`CANTONAL_SUFFIXES`: `Cst./VD`, `Cst-GE`, `Cst.
+genevoise`), the ECtHR's decisions for an act that is no treaty, and, for a
+generated act outside the federal sources, a decision whose text does not give
+the act's SR number or title. Every highlighted passage is then confirmed by
+`extract_references` (`lr_fedlex.article_references`); a decision without a
+confirmed passage is not shown and counted in `unconfirmed`. The canton codes
+that are common words (`NE`, `SO`, `AI`, `LU`, `FR` for francs, `BE` and `UR`
+in hyphenated words) are left to the parser: the search engine sees neither
+case nor punctuation, so `total` is an upper bound. Counts are cached ten
+minutes; a search stops after 10 seconds, without retries. The shapes are in
 [legal-research.md](legal-research.md#rest-api).
+
+| Act (SR)                 | Articles         | Meaning from | Before                                     |
+| ------------------------ | ---------------- | ------------ | ------------------------------------------ |
+| CP / StGB (311.0)        | 1–110, 333–392   | 2007-01-01   | the general part before its revision       |
+| CC / ZGB (210)           | 360–456          | 2013-01-01   | guardianship, replaced by adult protection |
+| CPP, CPC, LTF, Cst., LEI | all              | in force     | the act the abbreviation named before      |
 
 `GET /api/project/statutes/coverage/` gives the coverage page the number of
 acts and articles of the index in use, its build date (the creation date of
@@ -780,6 +792,12 @@ reference date, cached an hour (`{"statutes": null}` when the index is missing).
 - The kind of a generated act is read from its title; titles that start
   otherwise (a federal decree, an agreement, a regulation) are `other`, ranked
   like departmental ordinances.
+- « Décisions qui appliquent cet article » misses an article cited only in a
+  list or a range (« art. 426 et 429 CPP », « art. 429-431 CPP »); `RENUMBERED`
+  lists the two revisions that renumbered whole parts, not every article an
+  amendment moved.
+- Curated abbreviations of two capitals (`OR`, `CO`, `CC`, `CP`, `PA`) are read
+  only in capitals: a decision writing « art. 41 co » is missed.
 - Cantonal acts are withheld by name (`WITHHELD_ABBREVIATIONS`) only where the
   corpus showed a collision. Outside federal sources a generated abbreviation
   needs its SR number or title in the same text, but a federal decision (or the

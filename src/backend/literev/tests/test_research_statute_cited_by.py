@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from django.core.cache import cache
 from elasticsearch import ConnectionError as ESConnectionError
 
 from literev.libs.research import statute_cited_by as module
@@ -72,6 +73,13 @@ def _hit(index: str, record_key: str, *fragments: str, **source) -> dict:
 def _page(*hits: dict, total: int | None = None) -> dict:
     count = len(hits) if total is None else total
     return {"hits": {"total": {"value": count}, "hits": list(hits)}}
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache() -> Any:
+    cache.clear()
+    yield
+    cache.clear()
 
 
 @pytest.fixture
@@ -160,6 +168,8 @@ class TestStatuteCitedBy:
             "page": 1,
             "page_size": PAGE_SIZE,
             "total": 254,
+            # The Geneva decision's only passage cites the Geneva code.
+            "unconfirmed": 1,
             "has_more": True,
         }
         first, second, third = result["results"]
@@ -209,7 +219,41 @@ class TestStatuteCitedBy:
         assert result["results"] == []
         [_, body] = client.msearch.call_args.kwargs["searches"]
         assert body["size"] == 0
+        assert body["timeout"] == f"{module.SEARCH_TIMEOUT_S}s"
         assert "highlight" not in body
+
+    def test_a_count_is_cached(self, store: Any) -> None:
+        client = _client({"hits": {"total": {"value": 7}, "hits": []}})
+        first = statute_cited_by("CPP", "429", count_only=True, client=client)
+        again = statute_cited_by("CPP", "429", count_only=True, client=client)
+        assert first == again
+        assert first is not None and first["total"] == 7
+        client.msearch.assert_called_once()
+        store.get.assert_called_once()
+        # A page is not cached.
+        statute_cited_by("CPP", "429", client=_client(_page()))
+        assert store.get.call_count == 2
+
+    def test_the_shared_client_does_not_retry(self) -> None:
+        shared = MagicMock()
+        shared.options.return_value.msearch.return_value = {
+            "responses": [_page()]
+        }
+        with patch.object(module, "elasticsearch_client", return_value=shared):
+            statute_cited_by("CPP", "429", count_only=True)
+        options = shared.options.call_args.kwargs
+        assert options["max_retries"] == 0
+        assert options["retry_on_timeout"] is False
+        assert options["request_timeout"] <= 20
+        shared.options.return_value.msearch.assert_called_once()
+
+    def test_a_swiss_act_is_not_searched_in_the_ecthr(self) -> None:
+        client = _client(_page())
+        statute_cited_by("CPP", "429", client=client)
+        [_, body] = client.msearch.call_args.kwargs["searches"]
+        assert body["query"]["bool"]["must_not"] == [
+            {"terms": {"_index": ["echr"]}}
+        ]
 
     def test_unknown_article_is_none(self) -> None:
         client = _client()

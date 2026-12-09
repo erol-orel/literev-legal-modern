@@ -350,6 +350,7 @@ def article_citing_query(
     designations: Sequence[str] = (),
     designation_free_indices: Sequence[str] = (),
     since: str = "",
+    excluded_indices: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Decisions citing one statute article (``art. 429 al. 1 let. c CPP``).
 
@@ -385,6 +386,10 @@ def article_citing_query(
         Indexes (or aliases) whose decisions need no designation.
     since
         Decisions taken before this date (``YYYY-MM-DD``) do not count.
+    excluded_indices
+        Indexes (or aliases) whose decisions do not count (the ECtHR's for
+        a Swiss act: its English « Article 6 or Article 13 » would match
+        ``art. 6 OR``).
 
     Returns
     -------
@@ -429,7 +434,10 @@ def article_citing_query(
                 0, {"terms": {"_index": list(designation_free_indices)}}
             )
         filters.append({"bool": {"should": should, "minimum_should_match": 1}})
-    return {"bool": {"filter": filters}}
+    query: dict[str, Any] = {"filter": filters}
+    if excluded_indices:
+        query["must_not"] = [{"terms": {"_index": list(excluded_indices)}}]
+    return {"bool": query}
 
 
 def published_version_filter(

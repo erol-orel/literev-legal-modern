@@ -22,10 +22,19 @@ a number. The act is every abbreviation the catalogue resolves to it
 
 What the parser treats as a cantonal act must not count either:
 :data:`CANTONAL_SUFFIXES` are the words that, right after the act, make
-it a canton's (``art. 27 Cst./VD``, ``Cst. genevoise``) and that the
-search engine can tell from other words; it sees neither case nor
-punctuation, so the canton codes that are also words or syllables
-(``GE`` and ``Ge-mäss``) are left to the parser.
+it a canton's (``art. 27 Cst./VD``, ``art. 36 Cst-GE``, ``Cst.
+genevoise``) and that the search engine can tell from other words; it
+sees neither case nor punctuation, so the canton codes that are common
+words (``NE``: « l'art. 429 CPP ne s'applique pas ») are left to the
+parser, and the number of decisions the search matches is an upper bound
+of those it confirms.
+
+A decision taken before the article had its current meaning does not
+count (:attr:`ArticleCitationForms.since`): before the act replaced the
+act its abbreviation named (the CPP the cantonal codes, in 2011), or
+before a revision gave the article's number to another provision
+(:data:`RENUMBERED`: the general part of the Criminal Code in 2007, the
+adult protection law of the Civil Code in 2013).
 
 :func:`article_references` is that confirmation: the citations of the
 article in a passage, read by :func:`lr_fedlex.extract_references`. A
@@ -45,6 +54,7 @@ from .references import StatuteReference, extract_references
 
 __all__ = [
     "CANTONAL_SUFFIXES",
+    "RENUMBERED",
     "ArticleCitationForms",
     "article_citation_forms",
     "article_references",
@@ -76,22 +86,30 @@ _FINAL_TITLE_WORDS: tuple[str, ...] = ("Tit. fin.", "SchlT")
 
 #: Words that make the act before them a canton's, as the search engine
 #: sees them (lower case, without the dots or the slash): the adjectives
-#: the parser knows and the canton codes that are no word or syllable. The
-#: others are left to the parser, which reads their case and punctuation:
-#: ``ne`` / ``so`` / ``ai`` are words, ``fr`` francs (``StPO). Fr. 400``),
-#: and ``ge`` / ``be`` / ``ur`` / ``ar`` / ``ju`` / ``lu`` / ``ti`` / ``ag``
-#: start hyphenated words (``StPO). Ge-mäss``).
+#: the parser knows and the canton codes that are no common word. ``ge``
+#: is one (``Cst-GE`` fills the Geneva decisions), though a citation
+#: right before a German word hyphenated at a line break (``StPO Ge-
+#: mäss``) is then missed where the decision cites the article nowhere
+#: else. The others are left to the parser, which reads their case and
+#: punctuation: ``ne`` / ``so`` / ``ai`` / ``lu`` are words (« art. 429
+#: CPP ne … », « lu en relation avec »), ``fr`` francs (``StPO). Fr.
+#: 400``), ``be`` / ``ur`` start many hyphenated words (``Ur-teil``).
 CANTONAL_SUFFIXES: tuple[str, ...] = (
+    "ag",
+    "ar",
     "bl",
     "bs",
+    "ge",
     "gl",
     "gr",
+    "ju",
     "nw",
     "ow",
     "sg",
     "sh",
     "sz",
     "tg",
+    "ti",
     "vd",
     "vs",
     "zg",
@@ -118,7 +136,23 @@ CANTONAL_SUFFIXES: tuple[str, ...] = (
     "kantonales",
 )
 
+#: Articles whose number a revision gave to another provision: ``(sr,
+#: first, last, date)``. A decision taken before ``date`` citing one of
+#: them means the old provision, so it does not count.
+#:
+#: - SR 311.0, art. 1-110 and 333-392: the general part and the third book
+#:   of the Criminal Code, revised on 1 January 2007 (RO 2006 3459): art.
+#:   41 was the suspended sentence, art. 42 is now;
+#: - SR 210, art. 360-456: the adult protection law, which replaced
+#:   guardianship on 1 January 2013 (RO 2011 725).
+RENUMBERED: tuple[tuple[str, int, int, str], ...] = (
+    ("311.0", 1, 110, "2007-01-01"),
+    ("311.0", 333, 392, "2007-01-01"),
+    ("210", 360, 456, "2013-01-01"),
+)
+
 _LATIN_RE = re.compile(r"^(?P<number>\d+[a-z]?)(?P<latin>[a-z]{3,})$")
+_NUMBER_RE = re.compile(r"\d+")
 
 
 @dataclass(frozen=True)
@@ -156,10 +190,15 @@ class ArticleCitationForms:
         act (as :func:`lr_fedlex.extract_references` reads a text that is
         not federal). Empty for the curated acts, which count anywhere.
     since
-        The date (``YYYY-MM-DD``) the act replaced the act its
-        abbreviation named before (``2011-01-01`` for the CPP, which
-        replaced the cantonal codes): an earlier decision citing it means
-        the old act. Empty when there is none.
+        The date (``YYYY-MM-DD``) from which the citation means this
+        article: the act replaced the act its abbreviation named before
+        (``2011-01-01`` for the CPP, which replaced the cantonal codes),
+        or a revision gave the article's number to it (:data:`RENUMBERED`;
+        ``2007-01-01`` for art. 41 CP). An earlier decision citing it
+        means the old provision. Empty when there is none.
+    treaty
+        Whether the act is a treaty (the ECHR): the ECtHR's decisions cite
+        no Swiss act, only treaties.
     """
 
     sr: str
@@ -174,6 +213,7 @@ class ArticleCitationForms:
     bare_paragraphs: bool = False
     designations: tuple[str, ...] = ()
     since: str = ""
+    treaty: bool = False
 
     @property
     def examples(self) -> tuple[str, ...]:
@@ -205,6 +245,20 @@ def _article_words(article: str) -> tuple[str, ...]:
     return _unique(
         f"{word} {number}" for number in numbers for word in _ARTICLE_WORDS
     )
+
+
+def _since(act: FedlexAct, article: str) -> str:
+    """When citations of ``article`` (canonical) of ``act`` start meaning
+    it (:attr:`ArticleCitationForms.since`)."""
+    dates = [act.replaced_on] if act.replaced_on else []
+    number = _NUMBER_RE.match(article)
+    if number is not None and not article.endswith(f" {FINAL_TITLE}"):
+        dates.extend(
+            date
+            for sr, first, last, date in RENUMBERED
+            if sr == act.sr and first <= int(number[0]) <= last
+        )
+    return max(dates, default="")
 
 
 def article_citation_forms(
@@ -283,7 +337,8 @@ def article_citation_forms(
         following=_FOLLOWING,
         bare_paragraphs=act.is_treaty and bool(numbers),
         designations=designations,
-        since=act.replaced_on,
+        since=_since(act, canonical),
+        treaty=act.is_treaty,
     )
 
 

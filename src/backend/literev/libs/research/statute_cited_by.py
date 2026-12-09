@@ -12,22 +12,32 @@ first, and the highlighted fragments around them are the passages.
 The search engine sees neither case nor punctuation, so each passage is
 read again by the citation parser (``lr_fedlex.article_references``): a
 passage whose citation is not the article of the federal act (``art. 36
-Cst./GE``, a withheld abbreviation) is not shown, and a decision without
-any confirmed passage is left out of its page. ``total`` is the number of
-decisions the search matched.
+Cst./NE``, a withheld abbreviation) is not shown, and a decision without
+any confirmed passage is left out of its page (``unconfirmed`` counts
+them). ``total`` is the number of decisions the search matched, an upper
+bound of those that cite the article.
 
-A decision taken before the act replaced the act its abbreviation named
-(the CPP's cantonal codes before 2011, the 1874 Constitution) is not
-counted, and a cantonal decision cites an act outside the curated ones
-only when it also gives its SR number or title (``LPers``, the Geneva
-staff act, is not the federal one).
+A decision taken before the article had its current meaning is not
+counted (the CPP's cantonal codes before 2011, the 1874 Constitution, the
+Criminal Code's general part before its 2007 revision:
+``lr_fedlex.article_citations.RENUMBERED``), nor, for an act that is no
+treaty, a decision of the ECtHR; a cantonal decision cites an act outside
+the curated ones only when it also gives its SR number or title
+(``LPers``, the Geneva staff act, is not the federal one).
+
+A count is cached for :data:`COUNT_CACHE_TTL_S` (a decision page links
+many articles), and a search gives up after :data:`SEARCH_TIMEOUT_S`
+seconds without retrying, so a slow cluster never holds a worker long.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 from typing import Any
+
+from django.core.cache import cache
 
 from literev.libs.research.case_law import (
     CaseLawUnavailable,
@@ -65,8 +75,10 @@ from lr_search import (
 )
 
 __all__ = [
+    "COUNT_CACHE_TTL_S",
     "MAX_PAGE",
     "PAGE_SIZE",
+    "SEARCH_TIMEOUT_S",
     "article_forms",
     "statute_cited_by",
 ]
@@ -74,6 +86,25 @@ __all__ = [
 # A sentence break after « art. » makes a fragment start at its dot
 # (". 429 al. 1 let. a CPP pour les dépenses …").
 _CUT_ARTICLE_RE = re.compile(r"^\s*\.\s*\d")
+#: How long an article's count is cached, in seconds.
+COUNT_CACHE_TTL_S = 600
+#: How long one search may take, in seconds: Elasticsearch stops there
+#: (``timeout``) and the client waits a little longer, without retrying.
+SEARCH_TIMEOUT_S = 10
+
+
+def _count_key(act: str, article: str, lang: str) -> str:
+    digest = hashlib.sha256(f"{act}|{article}|{lang}".encode()).hexdigest()
+    return f"statute-cited-by-count:{digest[:32]}"
+
+
+def _case_law_client() -> Any:
+    """The shared case-law client, without retries and with a short wait."""
+    return elasticsearch_client().options(
+        request_timeout=SEARCH_TIMEOUT_S + 5,
+        max_retries=0,
+        retry_on_timeout=False,
+    )
 
 
 def article_forms(statute: StatuteArticle) -> ArticleCitationForms | None:
@@ -106,6 +137,13 @@ def _query(forms: ArticleCitationForms) -> dict[str, Any]:
             info.key for info in SOURCES if info.canton == "CH"
         ],
         since=forms.since,
+        excluded_indices=(
+            []
+            if forms.treaty
+            else [
+                info.key for info in SOURCES if info.level == "international"
+            ]
+        ),
     )
 
 
@@ -194,6 +232,11 @@ def statute_cited_by(
     CaseLawUnavailable
         When the case-law search fails.
     """
+    count_key = _count_key(act, article, lang)
+    if count_only:
+        cached = cache.get(count_key)
+        if isinstance(cached, dict):
+            return cached
     statute = get_statute_store(statute_client).get(act, article, lang=lang)
     if statute is None:
         return None
@@ -216,6 +259,7 @@ def statute_cited_by(
         "page": page,
         "page_size": PAGE_SIZE,
         "total": 0,
+        "unconfirmed": 0,
         "has_more": False,
         "results": [],
     }
@@ -232,7 +276,8 @@ def statute_cited_by(
             size=PAGE_SIZE,
         )
     )
-    es = client if client is not None else elasticsearch_client()
+    body["timeout"] = f"{SEARCH_TIMEOUT_S}s"
+    es = client if client is not None else _case_law_client()
     [item] = run_msearch(es, [case_law_header(), body])
     if item.get("error"):
         raise CaseLawUnavailable(
@@ -240,12 +285,12 @@ def statute_cited_by(
         )
     result["total"] = hits_total(item)
     if count_only:
+        cache.set(count_key, result, COUNT_CACHE_TTL_S)
         return result
-    decisions = (
-        _citing_decision(hit, forms)
-        for hit in (item.get("hits") or {}).get("hits") or []
-    )
+    hits = (item.get("hits") or {}).get("hits") or []
+    decisions = (_citing_decision(hit, forms) for hit in hits)
     result["results"] = [decision for decision in decisions if decision]
+    result["unconfirmed"] = len(hits) - len(result["results"])
     result["has_more"] = offset + PAGE_SIZE < min(
         result["total"], MAX_CITING_WINDOW
     )
