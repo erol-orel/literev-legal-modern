@@ -256,6 +256,19 @@ checks the memo against both texts. A quote found in the ATF is pinpointed in
 it (`consid. 3.1`); one found only in the judgment carries its docket
 (`6B_478/2016 consid. 4.1`).
 
+One decision held by two sources is one candidate too. The Geneva ATAS are in
+`chambre_administrative` (the court's export) and in `ge_cj_014`
+(entscheidsuche.ch), with different record keys. Before fusing,
+`case_law.merge_hits` calls `duplicates.merge_duplicates`, which matches hits
+of one court level by `lr_legal.identity_keys` over their `citation`: the
+decision number (`ATAS/1030/2014`), else the case number on the decision date;
+two different decision numbers never match, nor two hits of one source. Every
+copy becomes the richer hit (most of summary, title, URL, language and date,
+those it lacks filled from the other); a decision found twice in one search
+keeps its first place, the better score and the passages of both. The indexes
+are not changed. See
+[Duplicates across sources](federal-court-integration.md#duplicates-across-sources).
+
 The forum-scoped search does not raise a decision's rank among all decisions:
 it only counts in a separate `forum_score`, the decision's best contribution in
 any search (the first hit of a forum search scores 1, as the first hit of a

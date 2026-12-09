@@ -1,15 +1,20 @@
 # Geneva corpus: where it comes from and how to recover it
 
 The three Geneva Cour de justice sources (`chambre_civile`,
-`chambre_administrative`, `chambre_penale`) are the only case law this app
-cannot download: everything else comes from entscheidsuche.ch, Fedlex or HUDOC.
-There are two ways to get them back:
+`chambre_administrative`, `chambre_penale`) are the only case law whose history
+this app cannot download: everything else comes from entscheidsuche.ch, Fedlex
+or HUDOC, and entscheidsuche.ch publishes these chambers without the court's
+own records (HTML, outcome, parties). There are two ways to get them back:
 
 1. **From the court's export** (`decis_internet.json`): rebuild with
    `manage.py import_geneva_export`. This is the repeatable path; see
    [Rebuilding the Geneva chambers](services/elasticsearch.md#rebuilding-the-geneva-chambers).
 2. **From the previous production Elasticsearch VM**, through the Hetzner server
    image taken on 2026-12-07 (below). Use this when no export is at hand.
+
+The decisions taken after the export are added from entscheidsuche.ch, weekly:
+see
+[Keeping the chambers current](#keeping-the-chambers-current-from-entscheidsuchech).
 
 ## What the server image is
 
@@ -82,12 +87,74 @@ stop.
    Elasticsearch snapshot of the chambers exists in a second location, then
    decide whether to keep paying to store it.
 
+## Keeping the chambers current from entscheidsuche.ch
+
+The export stops in October 2025. entscheidsuche.ch publishes the same court,
+chamber by chamber (`GE_CJ_001` … `GE_CJ_015`), three to five weeks after the
+decisions are taken. `manage.py update_geneva_chambers` adds what the chambers
+do not hold yet:
+
+- **Mapping.** Nine entscheidsuche chambers feed the three sources under the
+  export's collection: `GE_CJ_001` acjc, `002` sommaires, `003` caph, `004`
+  cabl, `006` das, `007` dcso → `chambre_civile`; `009` parp, `011` pcpr →
+  `chambre_penale`; `013` ata → `chambre_administrative`. The evidence (series,
+  counts, matched decisions) is in
+  [federal-court-integration.md](federal-court-integration.md). The ATAS
+  (`GE_CJ_014`) and ACST (`GE_CJ_015`) stay the sources `ge_cj_014` and
+  `ge_cj_015`, kept current by `import_entscheidsuche`.
+- **Only what is missing.** A decision is skipped when its chamber holds a
+  record with its decision number (read from the header of the published text:
+  `ACJC/1352/2025`, `DCSO/868/26`), else with its case number on its date, or
+  the entscheidsuche record from an earlier run. Two upstream records of one
+  decision are added once.
+- **The chamber's shape.** `decision_type` is the decision number (empty when
+  the header has none), `procedure_type` the case number, `collector_name` the
+  collection, `descriptors` the abstract's keywords
+  (`SUSPENSION DE LA PROCÉDURE;PRINCIPE DE LA CÉLÉRITÉ`), `standards` its
+  provisions then the articles the text cites, `decision_date` the day. The
+  export's HTML (`document`), outcome (`result`), parties and appeals are left
+  empty, not guessed; the record also carries `citation`, `court`, `canton`,
+  `language`, `url` (the published PDF) and `title` like the other sources. Its
+  `record_key` is entscheidsuche's id (`GE_CJ_011_P-19546-2024_2025-10-07`),
+  which cannot meet the export's numeric `cle_fiche`.
+- **Incremental and resumable.** Each chamber is read from `--since`, by default
+  its newest decision minus `--overlap-days` (60, for decisions published late),
+  oldest first: an interrupted run resumes when run again, and a run with
+  nothing new writes nothing.
+- **Writing.** Through the chamber's alias, which must point at one index (the
+  command refuses otherwise, and refuses an index that maps `record_key` as a
+  number). The write block that `es-legal-setup` puts on the chambers is lifted
+  for the writing and put back afterwards, also on failure. A rebuild from a new
+  export (`import_geneva_export`) replaces these records with the court's own;
+  the next run adds back those taken after the new export's end.
+
+```bash
+# What a run would add, per chamber, and which collection holds the decisions
+# already present (checks the mapping on the production indexes)
+python manage.py update_geneva_chambers --dry-run
+# First run after the export: start before its end; the presence check skips
+# what the export holds
+python manage.py update_geneva_chambers --since 2025-01-01
+# Then weekly (or: makim django.update-geneva)
+python manage.py update_geneva_chambers
+```
+
+Weekly, on the VM of [deployment-hetzner.md](deployment-hetzner.md), after the
+other Geneva sources (every registered Geneva court, the last 90 days; deploy
+user's crontab, Monday morning):
+
+```cron
+# m h dom mon dow
+23 5 * * 1 cd ~/literev-legal-modern && micromamba run -n literev-legal sh -c 'makim federal.import --canton GE --from-date "$(date -d "-90 days" +\%F)" && makim django.update-geneva' >> ~/geneva-update.log 2>&1
+```
+
+The search page's source list (`/api/project/search/sources/`, each source's
+newest decision date) reads the new dates within an hour (its cache).
+
 ## Open questions for the owner
 
 - Who produces `decis_internet.json` (Pouvoir judiciaire or UNIGE), how often,
   and under which terms? With a regular export, schedule `import_geneva_export`
-  like the other importers. Until then the corpus is frozen at the date of the
-  last export.
-- Do the entscheidsuche Geneva Cour de justice chambers 001–013 duplicate these
-  sources? The per-collection counts above are the baseline for that check
-  ([federal-court-integration.md](federal-court-integration.md)).
+  like the other importers. Until then the decisions after the last export come
+  from entscheidsuche.ch (above), without the export's HTML, outcome and
+  parties.

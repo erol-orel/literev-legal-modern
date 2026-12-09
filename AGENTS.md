@@ -112,6 +112,7 @@ src/
         collectors.py      Elasticsearch integration
         entscheidsuche.py  Court and authority importer (entscheidsuche.ch): registry, mapping, dates, citations
         entscheidsuche_text.py Full text of decisions truncated upstream (HTML/PDF originals)
+        geneva_update.py   Geneva chambers kept current from entscheidsuche: feeds, chamber shape, presence check
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
@@ -124,6 +125,7 @@ src/
                                (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion)
         document_content.py  Text highlighting helpers
         search.py          Search sources, validation, preview, and project-launch helpers
+        project_documents.py Saves a project's documents, one per decision held by two sources
         project_listing.py Project list serialization, progress, sorting, and lifecycle helpers
         project_overview.py Project overview, refinements, filters, and cluster summary helpers
         project_workflows.py Shared project helpers: access checks, plot data, cluster grouping, RAG history removal
@@ -191,7 +193,7 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
   lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), minor/major
-                           extraction, legal references and Fedlex links
+                           extraction, legal references and Fedlex links, decision identity (duplicates)
   lr-research/             Legal research engine (framework-free, testable with fake ports)
   lr-fedlex/               Fedlex act catalogue, SPARQL client, parser, citation parser, statute store
   lr-echr/                 HUDOC (ECtHR) client, text extraction, citations, mapping
@@ -575,6 +577,7 @@ makim django.purge-research    # delete research and access logs past retention 
 makim echr.import               # import ECtHR judgments and decisions (HUDOC; --scope leading adds every State's leading cases)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim django.import-geneva-export --export F  # rebuild the Geneva chambers from the court export
+makim django.update-geneva      # add the Geneva decisions published since (entscheidsuche, weekly)
 makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search

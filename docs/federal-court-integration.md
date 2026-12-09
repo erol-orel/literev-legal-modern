@@ -373,53 +373,64 @@ source, keyed by its lower-cased `hierarchy[1]` code, labelled
   administrative source `ar_vb`.
 - **Aargau** files one AGVE entry of the Obergericht under `AG_JL` (« Justiz-
   leitung », the Obergericht's administration): it goes to `ag_og`.
-- **Geneva Cour de justice** (`GE_CJ`, 90,730 decisions in 15 chambers): its
-  chambers are told apart by the decision series in their texts. The `chambre_*`
-  sources come from the internal Geneva corpus, whose content is not visible
-  from here (the repository sample holds only `ATA` decisions of the Chambre
-  administrative; the evaluation sample cites a `CAPH` decision), so only the
-  chambers that are certainly not part of it are registered:
+- **Geneva Cour de justice** (`GE_CJ`, 90,839 decisions in 15 chambers,
+  December 2026): its chambers are told apart by the decision series their
+  headers give (`C/4866/2025 ACJC/1352/2025`). The `chambre_*` sources come from
+  the court's export ([geneva-corpus.md](geneva-corpus.md)), which stops in
+  October 2025; `manage.py update_geneva_chambers` adds the newer decisions from
+  the chambers below, mapped to the export's collection
+  ([`geneva_update.GENEVA_FEEDS`](../src/backend/literev/libs/geneva_update.py)):
 
-  | Chamber     | Name                                                            | Series   | Decisions | Decision                                                         |
-  | ----------- | --------------------------------------------------------------- | -------- | --------- | ---------------------------------------------------------------- |
-  | `GE_CJ_001` | Chambre civile                                                  | ACJC     | 8,346     | not registered: `chambre_civile`                                 |
-  | `GE_CJ_002` | Chambre civile (sommaires)                                      | ACJC     | 5,957     | not registered: `chambre_civile`                                 |
-  | `GE_CJ_003` | Chambre des prud'hommes                                         | CAPH     | 2,712     | not registered: Cour civile, possibly in `chambre_civile`        |
-  | `GE_CJ_004` | Chambre des baux et loyers                                      | ACJC     | 3,172     | not registered: same series as `chambre_civile`                  |
-  | `GE_CJ_005` | Assistance juridique                                            | DAAJ, AC | 1,830     | not registered: Cour civile, possibly in `chambre_civile`        |
-  | `GE_CJ_006` | Chambre de surveillance                                         | DAS      | 2,480     | not registered: Cour civile, possibly in `chambre_civile`        |
-  | `GE_CJ_007` | Chambre de surveillance des offices des poursuites et faillites | DCSO     | 4,693     | not registered: Cour civile, possibly in `chambre_civile`        |
-  | `GE_CJ_008` | Commission de taxation des honoraires d'avocats                 | ATAX     | 18        | not registered: Cour civile, possibly in `chambre_civile`        |
-  | `GE_CJ_009` | Chambre pénale d'appel et de révision                           | AARP     | 4,357     | not registered: `chambre_penale`                                 |
-  | `GE_CJ_010` | Chambre pénale (before 2011)                                    | ACJP     | 93        | not registered: possibly in `chambre_penale`                     |
-  | `GE_CJ_011` | Chambre pénale de recours                                       | ACPR     | 6,980     | not registered: `chambre_penale`                                 |
-  | `GE_CJ_012` | Chambre d'accusation (before 2011)                              | OCA      | 95        | not registered: possibly in `chambre_penale`                     |
-  | `GE_CJ_013` | Chambre administrative                                          | ATA      | 21,888    | not registered: `chambre_administrative`                         |
-  | `GE_CJ_014` | Chambre des assurances sociales                                 | ATAS     | 27,790    | **registered** as `ge_cj_014` (a chamber of its own, own series) |
-  | `GE_CJ_015` | Chambre constitutionnelle                                       | ACST     | 319       | **registered** as `ge_cj_015` (a chamber of its own, own series) |
+  | Chamber     | Name                                                            | Series     | Decisions | Since 2025-10 | Goes to                                   |
+  | ----------- | --------------------------------------------------------------- | ---------- | --------- | ------------- | ----------------------------------------- |
+  | `GE_CJ_001` | Chambre civile                                                  | ACJC       | 8,374     | 702           | `chambre_civile`, collection `acjc`       |
+  | `GE_CJ_002` | Chambre civile (sommaires)                                      | ACJC       | 5,983     | 1,166         | `chambre_civile`, `sommaires`             |
+  | `GE_CJ_003` | Chambre des prud'hommes                                         | CAPH, ACJC | 2,712     | 116           | `chambre_civile`, `caph`                  |
+  | `GE_CJ_004` | Chambre des baux et loyers                                      | ACJC       | 3,172     | 269           | `chambre_civile`, `cabl`                  |
+  | `GE_CJ_005` | Assistance juridique                                            | DAAJ       | 1,838     | 226           | none: not in the export                   |
+  | `GE_CJ_006` | Chambre de surveillance                                         | DAS        | 2,484     | 254           | `chambre_civile`, `das`                   |
+  | `GE_CJ_007` | Chambre de surveillance des offices des poursuites et faillites | DCSO       | 4,696     | 321           | `chambre_civile`, `dcso`                  |
+  | `GE_CJ_008` | Commission de taxation des honoraires d'avocats (until 2008)    | ATAX       | 18        | 0             | none                                      |
+  | `GE_CJ_009` | Chambre pénale d'appel et de révision                           | AARP, OARP | 4,371     | 456           | `chambre_penale`, `parp`                  |
+  | `GE_CJ_010` | Chambre pénale (before 2011)                                    | ACJP       | 93        | 0             | none                                      |
+  | `GE_CJ_011` | Chambre pénale de recours                                       | ACPR       | 7,005     | 1,208         | `chambre_penale`, `pcpr`                  |
+  | `GE_CJ_012` | Chambre d'accusation (before 2011)                              | OCA        | 95        | 0             | none                                      |
+  | `GE_CJ_013` | Chambre administrative                                          | ATA        | 21,888    | 1,077         | `chambre_administrative`, `ata`           |
+  | `GE_CJ_014` | Chambre des assurances sociales                                 | ATAS       | 27,791    | 1,244         | **registered** as `ge_cj_014`             |
+  | `GE_CJ_015` | Chambre constitutionnelle                                       | ACST       | 319       | 51            | **registered** as `ge_cj_015`             |
 
-  To settle the doubtful ones, check which series the production `chambre_*`
-  indexes hold (for example `GET chambre_civile/_count` with
-  `{"query": {"prefix": {"decision_type.keyword": "CAPH/"}}}` for each series);
-  a chamber whose series is absent can be registered like `GE_CJ_014`
-  (`_court("GE_CJ_0xx")` in `entscheidsuche.CANTONAL_COURTS` and a `SourceInfo`
-  in the registry).
+  The evidence for each line: the export's collections per chamber
+  (`lr_search.geneva_export.GENEVA_COLLECTIONS`: `chambre_civile` acjc,
+  sommaires, cabl, caph, das, dcso; `chambre_administrative` ata, dccr, cst,
+  atas; `chambre_penale` parp, pcpr), the series read in the headers of sampled
+  decisions of each chamber (`DCSO/868/26` has a two-digit year; the prud'hommes
+  rulings are `CAPH` until 2024 and `ACJC` since; `GE_CJ_009` also issues
+  ordinances, `OARP`), and three decisions of the export found upstream:
+  ACJC/1352/2025 = `GE_CJ_002_C-4866-2025_2025-10-06`, ACPR/813/2025 =
+  `GE_CJ_011_P-19546-2024_2025-10-07`, ATA/975/2025 =
+  `GE_CJ_013_A-2770-2025_2025-09-08`. A dry run of `update_geneva_chambers`
+  prints, per chamber, the collection of the records it found already present:
+  the check of this mapping on the production indexes.
 
-  The previous team's last load of the `chambre_*` indexes (issue 408 of the
-  previous repository, May 2026) lists their series by `coll_nom`:
-  `chambre_civile` acjc, sommaires, cabl, caph, das, dcso; `chambre_administrative`
-  ata, dccr, cst, atas; `chambre_penale` parp, pcpr
-  ([services/elasticsearch.md](services/elasticsearch.md#rebuilding-the-geneva-chambers)).
-  By that list, CAPH (003), the Chambre des baux et loyers (004), DAS (006) and
-  DCSO (007) are in `chambre_civile`, and **ATAS and ACST are in
-  `chambre_administrative`: `ge_cj_014` (26,459 `atas` decisions then) and
-  `ge_cj_015` (268 `cst`) probably duplicate it.** DAAJ/AC (005), ATAX (008),
-  ACJP (010) and OCA (012) are in none of them. Research reads one judgment
-  once even when two sources return it (its case number is the same), but a
-  project over both sources lists it twice. Confirm on production with a terms
-  aggregation on `collector_name.keyword` over `chambre_administrative` before
-  unregistering `ge_cj_014`/`ge_cj_015` (projects that stored them keep the
-  keys).
+  `GE_CJ_014` (ATAS) and `GE_CJ_015` (ACST) are also in the export's
+  `chambre_administrative` (collections `atas`, 26,458 decisions in May 2026,
+  and `cst`, 268): the same decisions in two sources. They stay registered (they
+  continue after the export, and about 4,484 `GE_CJ_014` records have no text
+  upstream, so some ATAS exist only in `chambre_administrative`); the copies are
+  merged where results are shown. 2,006 TAPI judgments (`ge_tapi`, JTAPI) were
+  also reported there, but the export has no TAPI collection, and in the
+  repository's samples a JTAPI number is only the appealed decision (`source`)
+  of an ATA ruling: a different decision, never merged. `GET
+  chambre_administrative/_count` with
+  `{"query": {"prefix": {"decision_type.keyword": "JTAPI/"}}}` settles it; any
+  JTAPI there is merged like the ATAS. The
+  Geneva courts with a series in
+  [`entscheidsuche.GENEVA_SERIES`](../src/backend/literev/libs/entscheidsuche.py)
+  (`ge_cj_014`, `ge_cj_015`, `ge_tapi`, `ge_capj`) are cited by the decision
+  number of their header (`citation_style="geneva"`: `citation` is
+  `ATAS/1030/2014`, `decision_type` keeps the case number `A/1951/2013`), so a
+  research search and a project read one decision once: see
+  [Duplicates across sources](#duplicates-across-sources).
 
 The registry tests (`test_cantonal_sources.py`) check every code of the live
 hierarchy aggregation (saved in
@@ -655,7 +666,7 @@ upstream counts as described under "One source per court".
 | `BE_UPL`    | 20        | user uploads of mixed origin, without a reliable court                                                                         |
 | `CH_UPL`    | 5         | user uploads of mixed origin, without a reliable court                                                                         |
 | `FR_UPL`    | 1         | user uploads of mixed origin, without a reliable court                                                                         |
-| `GE_CJ`     | 90,730    | chambers in or possibly in the chambre\_\* Geneva sources (internal corpus); GE_CJ_014 and GE_CJ_015 are registered separately |
+| `GE_CJ`     | 90,730    | chambers 001-004, 006, 007, 009, 011 and 013 feed the chambre\_\* Geneva sources (manage.py update_geneva_chambers); 005 (legal aid) and the former chambers 008, 010 and 012 are in no source; GE_CJ_014 and GE_CJ_015 are registered separately |
 | `LU_UPL`    | 1         | user uploads of mixed origin, without a reliable court                                                                         |
 | `OW_OG`     | 749       | abstracts only, cut at 250 characters: no decision text on entscheidsuche, whose copy of the original is empty                 |
 | `OW_UPL`    | 2         | user uploads of mixed origin, without a reliable court                                                                         |
@@ -690,6 +701,35 @@ Chambers left out of a registered body (`excluded_codes`):
 Registration makes a source **searchable**. Building its section embeddings is a
 separate, per-source step (`federal.embed`) whose cost/quality should be weighed
 per court; switch the source's `section_rag` on afterwards.
+
+### Duplicates across sources
+
+Two sources can hold one decision: the export's `chambre_administrative` holds
+the ATAS of `ge_cj_014` and the ACST of `ge_cj_015` (until October 2025).
+Nothing is deleted from either index: the copies are
+merged where results are shown, by the decision's identity
+([`lr_legal.decision_identity`](../libs/lr-legal/src/lr_legal/decision_identity.py)):
+
+- its **decision number**, a series of three to six capitals, the number and
+  the year, normalised (`ATAS/1030/2014`; `DCSO/868/26` = `DCSO/868/2026`);
+- else its **case number on its date** (`A/1951/2013` on 2014-09-29);
+- two records with different decision numbers are never one decision (a
+  merits ruling and a costs ruling in one case on one day), two records of one
+  source neither, and only records of one court level and canton meet.
+
+The richest record of a decision is kept: in research, the hit with most of
+summary, title, URL, language and date, filled with the others' (one call in
+`lr_research.case_law.merge_hits`, see
+[legal-research.md](legal-research.md)); in a project, the document with most
+of HTML, summary, descriptors, provisions, outcome, language and date (the
+export's), the others deleted from the project once every index is collected
+([`project_documents.py`](../src/backend/literev/libs/project_documents.py)).
+
+In a project the export's documents (decision number in `decision_type`, case
+number in `procedure_type`) meet the entscheidsuche documents by case number
+and date, so the ATAS and ACST are merged at once. Research hits carry only
+their `citation`: they meet once `ge_cj_014`, `ge_cj_015` and `ge_tapi` are
+re-imported with the `geneva` citation style (HANDOFF.md).
 
 ---
 
