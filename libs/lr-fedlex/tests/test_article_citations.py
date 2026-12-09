@@ -1,0 +1,232 @@
+"""How decisions cite one article: the search forms and their confirmation.
+
+The passages are trimmed from decisions of the corpus.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+import lr_fedlex.catalogue as catalogue_module
+
+from lr_fedlex import (
+    CANTONAL_SUFFIXES,
+    CATALOGUE,
+    ActCatalogue,
+    FedlexAct,
+    article_citation_forms,
+    article_references,
+    find_act,
+)
+
+# The paragraphs of art. 429 CPP and their letters.
+ART_429 = [("1", ["a", "b", "c"]), ("2", []), ("3", [])]
+
+LPERS = FedlexAct(
+    sr="172.220.1",
+    eli="eli/cc/2001/123",
+    abbreviations=(("fr", "LPers"), ("de", "BPG"), ("it", "LPers")),
+    titles=(
+        ("fr", "Loi sur le personnel de la Confédération"),
+        ("de", "Bundespersonalgesetz"),
+    ),
+    kind="act",
+)
+# A generated act named like a withheld (cantonal) abbreviation.
+WITHHELD = FedlexAct(
+    sr="999.9",
+    eli="eli/cc/2001/999",
+    abbreviations=(("fr", "LPA"), ("de", "XYG")),
+    titles=(("fr", "Loi fictive"),),
+    kind="act",
+)
+
+
+def _use(monkeypatch: pytest.MonkeyPatch, catalogue: ActCatalogue) -> None:
+    """Make ``catalogue`` the default catalogue for one test."""
+    monkeypatch.setattr(catalogue_module, "_path", "")
+    monkeypatch.setattr(
+        catalogue_module,
+        "_current",
+        catalogue_module.CatalogueSource(catalogue),
+    )
+
+
+def _act(name: str) -> FedlexAct:
+    act = find_act(name)
+    assert act is not None
+    return act
+
+
+class TestArticleCitationForms:
+    def test_criminal_procedure_code(self) -> None:
+        forms = article_citation_forms(_act("CPP"), "429", ART_429)
+
+        assert forms is not None
+        assert forms.sr == "312.0"
+        assert forms.article == "429"
+        assert forms.articles[0] == "art. 429"
+        assert forms.acts == ("CPP", "StPO")
+        assert forms.examples == ("art. 429 CPP", "art. 429 StPO")
+        assert forms.paragraphs == ("1", "2", "3")
+        assert forms.letters == ("a", "b", "c")
+        assert {"al.", "Abs.", "cpv."} <= set(forms.paragraph_markers)
+        assert {"let.", "lit.", "Bst.", "lett."} == set(forms.letter_markers)
+        assert {"ss", "ff.", "segg."} <= set(forms.following)
+        assert not forms.bare_paragraphs
+        # Curated acts count in any decision; the CPP replaced the
+        # cantonal codes in 2011.
+        assert forms.designations == ()
+        assert forms.since == "2011-01-01"
+
+    def test_every_abbreviation_and_alias(self) -> None:
+        forms = article_citation_forms(_act("101"), "29", [("1", [])])
+        assert forms is not None
+        assert forms.acts == ("Cst.", "BV", "Cost.", "Cst. féd.", "Cost. fed.")
+        assert forms.since == "2000-01-01"
+
+    def test_an_article_without_paragraphs_has_no_paragraph_form(
+        self,
+    ) -> None:
+        forms = article_citation_forms(_act("CO"), "41")
+        assert forms is not None
+        assert forms.paragraphs == ()
+        assert forms.paragraph_markers == ()
+        assert forms.letter_markers == ()
+
+    def test_treaty_paragraphs(self) -> None:
+        forms = article_citation_forms(
+            _act("CEDH"), "6", [("1", []), ("2", [])]
+        )
+        assert forms is not None
+        # "art. 6 par. 1 CEDH", "Art. 6 Ziff. 1 EMRK", "art. 6 § 1 CEDH".
+        assert {"par.", "Ziff.", "n."} <= set(forms.paragraph_markers)
+        assert "al." not in forms.paragraph_markers
+        assert forms.bare_paragraphs
+
+    @pytest.mark.parametrize(
+        ("article", "expected"),
+        [
+            ("269bis", {"art. 269bis", "art. 269 bis"}),
+            ("1", {"art. 1", "art. 1er"}),
+            ("5a", {"art. 5a"}),
+        ],
+    )
+    def test_article_designations(
+        self, article: str, expected: set[str]
+    ) -> None:
+        forms = article_citation_forms(_act("CP"), article)
+        assert forms is not None
+        assert expected <= set(forms.articles)
+        assert "Artikel " + article in forms.articles
+
+    def test_final_title_of_the_civil_code(self) -> None:
+        forms = article_citation_forms(_act("CC"), "1 Tit. fin.")
+        assert forms is not None
+        assert forms.article == "1 Tit. fin."
+        assert forms.articles[0] == "art. 1"
+        assert {"Tit. fin. CC", "SchlT ZGB"} <= set(forms.acts)
+
+    def test_no_article_no_forms(self) -> None:
+        assert article_citation_forms(_act("CPP"), "abc") is None
+
+    def test_generated_act_needs_a_designation_in_cantonal_decisions(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _use(monkeypatch, ActCatalogue(CATALOGUE, [LPERS]))
+        forms = article_citation_forms(LPERS, "34")
+        assert forms is not None
+        assert forms.acts == ("LPers", "BPG")
+        assert forms.designations == (
+            "RS 172.220.1",
+            "SR 172.220.1",
+            "Loi sur le personnel de la Confédération",
+            "Bundespersonalgesetz",
+        )
+        assert forms.since == ""
+
+    def test_withheld_abbreviation_is_never_searched(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _use(monkeypatch, ActCatalogue(CATALOGUE, [WITHHELD]))
+        forms = article_citation_forms(WITHHELD, "61")
+        assert forms is not None
+        assert forms.acts == ("XYG",)
+        only_withheld = FedlexAct(
+            sr="999.8",
+            eli="eli/cc/2001/998",
+            abbreviations=(("fr", "LPA"),),
+            titles=(("fr", "Loi fictive"),),
+            kind="act",
+        )
+        _use(monkeypatch, ActCatalogue(CATALOGUE, [only_withheld]))
+        assert article_citation_forms(only_withheld, "61") is None
+
+    def test_cantonal_suffixes_are_lower_case_words(self) -> None:
+        assert "vd" in CANTONAL_SUFFIXES
+        assert "genevoise" in CANTONAL_SUFFIXES
+        # Words and syllables are left to the parser: "l'art. 429 CPP ne
+        # s'applique pas", "StPO). Fr. 400", "StPO). Ge-mäss".
+        for word in ("ne", "so", "ai", "fr", "ge", "be", "ur"):
+            assert word not in CANTONAL_SUFFIXES
+        assert all(word == word.lower() for word in CANTONAL_SUFFIXES)
+
+
+class TestArticleReferences:
+    @pytest.mark.parametrize(
+        "passage",
+        [
+            "une indemnité au sens de l'art. 429 al. 1 let. c CPP d'un "
+            "montant de 200 fr.",
+            "Gemäss Art. 429 Abs. 1 lit. a StPO hat die beschuldigte Person "
+            "Anspruch auf Entschädigung.",
+            "ex art. 429 cpv. 1 lett. c CPP",
+            "Vgl. Art. 429 ff. StPO.",
+            "Les art. 426 et 429 CPP règlent les frais.",
+            "Artikel 429-434 StPO",
+        ],
+    )
+    def test_the_article_is_cited(self, passage: str) -> None:
+        [reference] = article_references(passage, "312.0", "429")
+        # The span is the citation; a later item of a list starts at its
+        # number ("429 CPP" in "art. 426 et 429 CPP").
+        cited = passage[reference.start : reference.end]
+        assert "429" in cited
+        assert cited.endswith(("CPP", "StPO", "ff."))
+        assert reference.sr == "312.0"
+
+    @pytest.mark.parametrize(
+        "passage",
+        [
+            # Another article, which begins like it.
+            "Selon l'art. 42 CPP, les autorités pénales",
+            "Selon l'art. 42 al. 9 CPP",
+            "art. 4290 CPP",
+            # Another act.
+            "art. 429 CP",
+            # A canton's constitution.
+            "art. 36 Cst./GE",
+            "art. 36 Cst-GE",
+            "art. 36 Cst. genevoise",
+        ],
+    )
+    def test_other_citations_are_not(self, passage: str) -> None:
+        article = "36" if "Cst" in passage else "429"
+        sr = "101" if "Cst" in passage else "312.0"
+        assert article_references(passage, sr, article) == []
+
+    def test_the_federal_constitution_beside_a_cantonal_one(self) -> None:
+        passage = "Il invoque les art. 36 Cst./GE et 36 Cst."
+        [reference] = article_references(passage, "101", "36")
+        assert passage[reference.start : reference.end] == "36 Cst."
+
+    def test_withheld_abbreviation_is_not_the_federal_act(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _use(monkeypatch, ActCatalogue(CATALOGUE, [WITHHELD]))
+        assert article_references("art. 61 al. 1 LPA", "999.9", "61") == []
+        assert article_references("Art. 61 XYG", "999.9", "61") != []
+
+    def test_no_text(self) -> None:
+        assert article_references(None, "312.0", "429") == []
+        assert article_references("art. 429 CPP", "312.0", "x") == []

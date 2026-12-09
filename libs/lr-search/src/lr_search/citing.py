@@ -7,6 +7,9 @@ name it (``143 IV 339`` for ``ATF/BGE/DTF 143 IV 339``, its docket number
 the citing decisions in tens of milliseconds. The highlighted fragment
 around the phrase is the citing passage.
 
+A statute article is cited the same way (``art. 429 al. 1 let. c CPP``):
+:func:`article_citing_query` finds the decisions that apply it.
+
 Pure dict builders and a highlight parser, unit-tested without a cluster.
 The application layer supplies the client, the index names, the phrases,
 the treatment cues and the appeal-clause words (``lr_legal``), and runs the
@@ -22,6 +25,7 @@ __all__ = [
     "HIGHLIGHT_PRE",
     "MAX_CITING_WINDOW",
     "appeal_candidates_body",
+    "article_citing_query",
     "cited_by_body",
     "cited_by_count_body",
     "citing_query",
@@ -323,6 +327,109 @@ def appeal_candidates_body(
         ],
         "_source": list(dict.fromkeys([*source_fields, TEXT_FIELD])),
     }
+
+
+def _sequence(*rules: dict[str, Any]) -> dict[str, Any]:
+    """Intervals that follow one another, no word between them."""
+    return {
+        "all_of": {"ordered": True, "max_gaps": 0, "intervals": list(rules)}
+    }
+
+
+def article_citing_query(
+    articles: Sequence[str],
+    acts: Sequence[str],
+    *,
+    paragraph_markers: Sequence[str] = (),
+    paragraphs: Sequence[str] = (),
+    letter_markers: Sequence[str] = (),
+    letters: Sequence[str] = (),
+    following: Sequence[str] = (),
+    bare_paragraphs: bool = False,
+    cantonal_suffixes: Sequence[str] = (),
+    designations: Sequence[str] = (),
+    designation_free_indices: Sequence[str] = (),
+    since: str = "",
+) -> dict[str, Any]:
+    """Decisions citing one statute article (``art. 429 al. 1 let. c CPP``).
+
+    A citation is the article, optionally a paragraph (and a letter) or
+    the following articles, then the act, each part one of its values and
+    the parts adjacent: a phrase without slop, whose parts are lists, as
+    ``intervals`` (``lr_fedlex.article_citation_forms`` gives the values).
+    A citation followed by one of ``cantonal_suffixes`` (``art. 36
+    Cst./GE``) does not count; a decision citing the article both ways
+    still does.
+
+    Parameters
+    ----------
+    articles
+        The article as cited (``art. 429``).
+    acts
+        The act's abbreviations (``CPP``, ``StPO``).
+    paragraph_markers, paragraphs
+        ``al.`` / ``Abs.`` ... and the article's paragraphs.
+    letter_markers, letters
+        ``let.`` / ``lit.`` ... and the article's letters.
+    following
+        ``ss`` / ``ff.``: the article and the following ones.
+    bare_paragraphs
+        A paragraph may follow the article without a marker (``§``).
+    cantonal_suffixes
+        Words that make the act before them a canton's.
+    designations
+        When set, a decision outside ``designation_free_indices`` counts
+        only when its text also contains one of these phrases (the SR
+        number or a title of the act).
+    designation_free_indices
+        Indexes (or aliases) whose decisions need no designation.
+    since
+        Decisions taken before this date (``YYYY-MM-DD``) do not count.
+
+    Returns
+    -------
+    dict
+        An Elasticsearch ``bool`` query; ``{"match_none": {}}`` without an
+        article or an act.
+    """
+    if not articles or not acts:
+        return {"match_none": {}}
+    article = _any_of(articles)
+    act = _any_of(acts)
+    if cantonal_suffixes:
+        # An act followed by a canton is a canton's act. Filtering the
+        # act's own intervals keeps the query fast: filtering the whole
+        # citation would match it twice.
+        act["any_of"]["filter"] = {
+            "not_contained_by": _sequence(
+                _any_of(acts), _any_of(cantonal_suffixes)
+            )
+        }
+    forms = [_sequence(article, act)]
+    if paragraphs and paragraph_markers:
+        numbered = (_any_of(paragraph_markers), _any_of(paragraphs))
+        forms.append(_sequence(article, *numbered, act))
+        if letters and letter_markers:
+            lettered = (_any_of(letter_markers), _any_of(letters))
+            forms.append(_sequence(article, *numbered, *lettered, act))
+    if paragraphs and bare_paragraphs:
+        forms.append(_sequence(article, _any_of(paragraphs), act))
+    if following:
+        forms.append(_sequence(article, _any_of(following), act))
+    citation = {"any_of": {"intervals": forms}}
+    filters: list[dict[str, Any]] = [{"intervals": {TEXT_FIELD: citation}}]
+    if since:
+        filters.append({"range": {"decision_date": {"gte": since}}})
+    if designations:
+        should: list[dict[str, Any]] = [
+            {"match_phrase": {TEXT_FIELD: phrase}} for phrase in designations
+        ]
+        if designation_free_indices:
+            should.insert(
+                0, {"terms": {"_index": list(designation_free_indices)}}
+            )
+        filters.append({"bool": {"should": should, "minimum_should_match": 1}})
+    return {"bool": {"filter": filters}}
 
 
 def published_version_filter(

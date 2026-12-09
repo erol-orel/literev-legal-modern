@@ -226,6 +226,12 @@ api_urlpatterns: list[URL] = [
         name="api-decision",
     ),
     # The act may contain a slash ("LPA/GE"): it then gets a JSON 404.
+    # Before api-statute-article, whose act would take "<act>/<article>".
+    re_path(
+        r"^statutes/(?P<act>.+)/(?P<article>[^/]+)/cited-by/$",
+        statutes_api.StatuteCitedByAPIView.as_view(),
+        name="api-statute-cited-by",
+    ),
     re_path(
         r"^statutes/(?P<act>.+)/(?P<article>[^/]+)/$",
         statutes_api.StatuteArticleAPIView.as_view(),

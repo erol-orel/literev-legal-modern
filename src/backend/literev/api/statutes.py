@@ -1,4 +1,5 @@
-"""Federal statute API: one article of a federal act, from Fedlex."""
+"""Federal statute API: one article of a federal act, from Fedlex, and the
+decisions that apply it."""
 
 from __future__ import annotations
 
@@ -9,8 +10,27 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from literev.libs.research.case_law import CaseLawUnavailable
+from literev.libs.research.statute_cited_by import MAX_PAGE, statute_cited_by
 from literev.libs.statutes import get_statute_store, statute_payload
 from lr_fedlex import LANGUAGES, StatuteIndexError
+
+STATUTES_UNAVAILABLE = "The statute index is unavailable."
+CASE_LAW_UNAVAILABLE = "The case-law search service is unavailable."
+NOT_FOUND = "Statute article not found."
+
+
+def _language(request: Request) -> str | None:
+    """The ``lang`` parameter (French by default), ``None`` when unknown."""
+    lang = (request.query_params.get("lang") or LANGUAGES[0]).lower()
+    return lang if lang in LANGUAGES else None
+
+
+def _bad_language() -> Response:
+    return Response(
+        {"detail": f"lang must be one of {', '.join(LANGUAGES)}."},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
 
 
 class StatuteArticleAPIView(APIView):
@@ -27,22 +47,69 @@ class StatuteArticleAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request, act: str, article: str) -> Response:
-        lang = (request.query_params.get("lang") or LANGUAGES[0]).lower()
-        if lang not in LANGUAGES:
-            return Response(
-                {"detail": f"lang must be one of {', '.join(LANGUAGES)}."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        lang = _language(request)
+        if lang is None:
+            return _bad_language()
         try:
             statute = get_statute_store().get(act, article, lang=lang)
         except (ApiError, TransportError, StatuteIndexError):
             return Response(
-                {"detail": "The statute index is unavailable."},
+                {"detail": STATUTES_UNAVAILABLE},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         if statute is None:
             return Response(
-                {"detail": "Statute article not found."},
-                status=status.HTTP_404_NOT_FOUND,
+                {"detail": NOT_FOUND}, status=status.HTTP_404_NOT_FOUND
             )
         return Response(statute_payload(statute), status=status.HTTP_200_OK)
+
+
+class StatuteCitedByAPIView(APIView):
+    """``GET /api/project/statutes/<act>/<article>/cited-by/?lang=fr&page=1``.
+
+    « Décisions qui appliquent cet article »: the case-law decisions citing
+    the article, most recent first, 20 per page, with the citing passages
+    and the outcome of each decision (see the "Statute cited-by object" of
+    docs/legal-research.md); ``count=1`` only counts them. ``act`` and
+    ``article`` are as for the article endpoint. 400 for an unknown
+    ``lang`` or a page outside 1..50, 404 when the article is not in the
+    statute index, 503 when the statute index or the case-law search is
+    unavailable.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request, act: str, article: str) -> Response:
+        lang = _language(request)
+        if lang is None:
+            return _bad_language()
+        raw_page = request.query_params.get("page") or "1"
+        try:
+            page = int(raw_page)
+        except ValueError:
+            page = 0
+        if not 1 <= page <= MAX_PAGE:
+            return Response(
+                {"detail": f"page must be an integer from 1 to {MAX_PAGE}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        count_only = request.query_params.get("count") in ("1", "true")
+        try:
+            result = statute_cited_by(
+                act, article, lang=lang, page=page, count_only=count_only
+            )
+        except (ApiError, TransportError, StatuteIndexError):
+            return Response(
+                {"detail": STATUTES_UNAVAILABLE},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except CaseLawUnavailable:
+            return Response(
+                {"detail": CASE_LAW_UNAVAILABLE},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        if result is None:
+            return Response(
+                {"detail": NOT_FOUND}, status=status.HTTP_404_NOT_FOUND
+            )
+        return Response(result, status=status.HTTP_200_OK)

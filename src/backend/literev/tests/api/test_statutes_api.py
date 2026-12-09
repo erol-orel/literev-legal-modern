@@ -1,4 +1,5 @@
-"""Statute API: ``GET /api/project/statutes/<act>/<article>/``."""
+"""Statute API: ``GET /api/project/statutes/<act>/<article>/`` and its
+``cited-by/``."""
 
 from __future__ import annotations
 
@@ -262,3 +263,138 @@ class StatuteArticleApiTests(APITestCase):
         store = get_statute_store()
         self.assertIsInstance(store, ElasticsearchStatuteStore)
         self.assertEqual(store.index, "fedlex_articles")
+
+
+def _citing_page(total: int) -> dict[str, Any]:
+    """One msearch response: a decision citing art. 429 CPP."""
+    passage = "une indemnité au sens de l'art. 429 CPP lui est allouée."
+    return {
+        "responses": [
+            {
+                "hits": {
+                    "total": {"value": total},
+                    "hits": [
+                        {
+                            "_index": "vd_tc",
+                            "_id": "VD_1",
+                            "_source": {
+                                "record_key": "VD_1",
+                                "citation": "CAPE 6 novembre 2026/327",
+                                "decision_date": "2026-11-06",
+                                "language": "fr",
+                            },
+                            "highlight": {"document_text": [passage]},
+                        }
+                    ],
+                }
+            }
+        ]
+    }
+
+
+class StatuteCitedByApiTests(APITestCase):
+    """``GET /api/project/statutes/<act>/<article>/cited-by/``."""
+
+    def setUp(self) -> None:
+        self.user = get_user_model().objects.create_user(
+            username="statute-cited-by-user",
+            email="statute-cited-by-user@example.com",
+            password="secure-password",
+        )
+        self.es = FakeElasticsearch()
+        self.case_law = mock.MagicMock()
+        self.case_law.msearch.return_value = _citing_page(21)
+        for target, value in (
+            ("literev.libs.statutes.elasticsearch_client", self.es),
+            (
+                "literev.libs.research.statute_cited_by.elasticsearch_client",
+                self.case_law,
+            ),
+        ):
+            patcher = mock.patch(target, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _get(self, act: str, article: str, **params: str) -> Any:
+        return self.client.get(
+            reverse("api-statute-cited-by", args=[act, article]), params
+        )
+
+    def test_unauthenticated_requests_are_rejected(self) -> None:
+        response = self._get("CPP", "429")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.case_law.msearch.assert_not_called()
+
+    def test_returns_the_citing_decisions(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(
+            reverse("api-statute-cited-by", args=["CPP", "429"]),
+            "/api/project/statutes/CPP/429/cited-by/",
+        )
+        response = self._get("StPO", "429", lang="de", page="2")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        payload = response.json()
+        self.assertEqual(
+            {key: payload[key] for key in ("sr", "act", "citation", "page")},
+            {
+                "sr": "312.0",
+                "act": "StPO",
+                "citation": "Art. 429 StPO",
+                "page": 2,
+            },
+        )
+        self.assertEqual((payload["total"], payload["has_more"]), (21, False))
+        [decision] = payload["results"]
+        self.assertEqual(decision["citation"], "CAPE 6 novembre 2026/327")
+        self.assertIsNone(decision["outcome"])
+        [passage] = decision["passages"]
+        start, end = passage["highlights"][0]
+        self.assertEqual(passage["text"][start:end], "art. 429 CPP")
+
+    def test_count_only(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        response = self._get("CPP", "429", count="1")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["results"], [])
+        [_, body] = self.case_law.msearch.call_args.kwargs["searches"]
+        self.assertEqual(body["size"], 0)
+
+    def test_bad_parameters_are_400(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        for params in (
+            {"lang": "en"},
+            {"page": "0"},
+            {"page": "51"},
+            {"page": "x"},
+        ):
+            response = self._get("CPP", "429", **params)
+            self.assertEqual(
+                response.status_code, status.HTTP_400_BAD_REQUEST, params
+            )
+        self.case_law.msearch.assert_not_called()
+
+    def test_unknown_article_is_404(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        for act, article in (("CPP", "999"), ("LPA/GE", "12")):
+            response = self._get(act, article)
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+            self.assertEqual(
+                response.json(), {"detail": "Statute article not found."}
+            )
+
+    def test_unavailable_indexes_are_503(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        self.case_law.msearch.side_effect = ESConnectionError("down")
+        response = self._get("CPP", "429")
+        self.assertEqual(
+            response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+        self.assertEqual(
+            response.json(),
+            {"detail": "The case-law search service is unavailable."},
+        )
+        self.es.index_exists = False
+        response = self._get("CPP", "429")
+        self.assertEqual(
+            response.json(), {"detail": "The statute index is unavailable."}
+        )

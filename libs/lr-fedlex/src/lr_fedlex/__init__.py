@@ -8,6 +8,8 @@
   generated part.
 * :mod:`lr_fedlex.references` - parse ``art. 429 al. 1 let. c CPP`` and the
   German/Italian forms into structured references.
+* :mod:`lr_fedlex.article_citations` - the words of the citations of one
+  article, to find the decisions that apply it.
 * :mod:`lr_fedlex.client` - find the current consolidated version of an act
   through the Fedlex SPARQL endpoint and download its Akoma Ntoso XML.
 * :mod:`lr_fedlex.parser` - split an act into articles and paragraphs.
@@ -19,6 +21,12 @@
 * :mod:`lr_fedlex.status` - indexed versions that expired or will expire.
 """
 
+from .article_citations import (
+    CANTONAL_SUFFIXES,
+    ArticleCitationForms,
+    article_citation_forms,
+    article_references,
+)
 from .articles import (
     FINAL_TITLE,
     article_sort_key,
@@ -118,6 +126,7 @@ from .store import (
 __all__ = [
     "ACT_KINDS",
     "ACT_KIND_WEIGHTS",
+    "CANTONAL_SUFFIXES",
     "CATALOGUE",
     "CATALOGUE_RECHECK_S",
     "FINAL_TITLE",
@@ -133,6 +142,7 @@ __all__ = [
     "VERSION_PREFIXES",
     "ActCatalogue",
     "ActImport",
+    "ArticleCitationForms",
     "CatalogueBuild",
     "CatalogueRefusal",
     "CatalogueSource",
@@ -151,8 +161,10 @@ __all__ = [
     "act_entry",
     "acts_from_rows",
     "ambiguous_abbreviation",
+    "article_citation_forms",
     "article_doc_id",
     "article_document",
+    "article_references",
     "article_sort_key",
     "article_text",
     "build_catalogue",
