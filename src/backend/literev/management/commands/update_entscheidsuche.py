@@ -31,17 +31,34 @@ the importer's document shape, under their ``record_key``:
    and a full text already indexed is never replaced by a cut one. An id
    listed twice is read once, in its newest scrape.
    Records that failed (rejected, or listed but not returned) are kept in
-   ``_meta`` by id and read again by id by the next runs, at most three,
-   then given up: named in the output, kept in ``_meta`` (the latest 20),
-   no longer read nor counted, even when listed again. More than 100
-   failing in one run are not all kept: the output gives the ``--since``
-   that reads the others again once the cause is fixed.
-   ``--forget-retries`` clears both lists by hand.
+   ``_meta`` by id, with their scrape date, and read again by id by the
+   next runs, at most three, then given up: named in the output with the
+   ``--since`` that lists them again, kept in ``_meta`` (the latest 20),
+   no longer read nor counted when listed again, unless entscheidsuche
+   scraped them again since (read again) or they were indexed whole
+   meanwhile (off the list). More than 100 failing in one run are not all
+   kept by id: the others hold the listing back instead (a floor in
+   ``_meta``: their oldest real scrape date, else their oldest decision
+   date for the decided window) until a run from it reads them all. A read
+   by id that ends before entscheidsuche's count is an upstream glitch, like
+   a short listing: the source fails, the mark stays, and its records are
+   read again next run without a failed run counted.
+   ``--forget-retries`` clears the retries, the given-up list and the floor
+   by hand.
 4. **Writing** through the source's alias (``require_alias``: a rebuild
    swapping it meanwhile is written into, never re-created), oldest scraped
    first, so an interrupted run resumes when run again. A source without an
    index is skipped with a message: the update never creates one (import it
    first with ``import_entscheidsuche``).
+
+One run at a time: every run that writes (an update, a baseline,
+``--since``, ``--forget-retries``) takes an exclusive lock on
+``LITEREV_CACHE_DIR/locks/update_entscheidsuche.lock`` without waiting, and
+exits with an error naming the lock file (and the process holding it) when
+another run holds it. A dry run writes nothing and reads without the lock.
+Each save also re-reads ``_meta`` first and keeps the records to read again
+and the given-up records the run did not touch (runs from hosts that do not
+share the lock file).
 
 Requests to entscheidsuche, a volunteer service, are spaced by ``--delay``
 seconds (0.5) across all sources and identify themselves like the importer
@@ -62,8 +79,8 @@ weekly (a cron line is in ``docs/federal-court-integration.md``)::
     python manage.py update_entscheidsuche --all --since 2023-01-01
     python manage.py update_entscheidsuche --all
 
-The command exits with an error when failed sources, short listings,
-rejected documents and records listed but not returned exceed
+The command exits with an error when failed sources, short listings or
+reads, rejected documents and records listed but not returned exceed
 ``--max-failures`` (default 0; a record given up after its last retry is
 not counted), or when the run stopped because entscheidsuche kept failing.
 """
@@ -73,9 +90,13 @@ from __future__ import annotations
 import collections
 import dataclasses
 import datetime
+import fcntl
 import logging
+import os
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Iterator, NamedTuple
 
 import requests
@@ -96,14 +117,19 @@ from literev.libs.entscheidsuche import (
 from literev.libs.entscheidsuche_update import (
     LISTING_FIELDS,
     PLACEHOLDER_SCRAPE_DATE,
-    RETRY_MAX,
     RETRY_RUNS,
+    Floor,
+    Retry,
     UpdateIndexError,
     UpdateState,
     WriteTarget,
     bulk_write,
+    earliest,
+    floor_of,
     held_records,
     ids_query,
+    iso_day,
+    keep_failed,
     needs_reading,
     newest_decision,
     newest_scraped,
@@ -145,6 +171,70 @@ _PREVIEWS = 3
 _LISTED = 20
 # Sources failing upstream in a row before the run stops.
 _UNAVAILABLE_AFTER = 3
+#: The lock of the runs that write, under ``LITEREV_CACHE_DIR``.
+LOCK_FILE = Path("locks") / "update_entscheidsuche.lock"
+
+
+@contextmanager
+def update_lock() -> Iterator[Path]:
+    """Hold the update's lock for the run, or refuse to start.
+
+    Two runs at once would each write back the records to read again as
+    they read them at their start. The lock is an exclusive ``flock`` on
+    :data:`LOCK_FILE` under ``LITEREV_CACHE_DIR``, taken without waiting and
+    released when the run ends, however it ends (the kernel releases it when
+    the process dies). The file names the process holding it.
+
+    Raises
+    ------
+    CommandError
+        When another run holds the lock, or the lock file cannot be opened.
+    """
+    path = Path(settings.LITEREV_CACHE_DIR) / LOCK_FILE
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = path.open("a+", encoding="utf-8")
+    except OSError as error:
+        raise CommandError(
+            f"cannot open the lock file {path}: {error}"
+        ) from error
+    with handle:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            handle.seek(0)
+            holder = handle.read().strip()
+            raise CommandError(
+                f"another update_entscheidsuche run holds the lock {path}"
+                + (f" ({holder})" if holder else "")
+                + ": nothing was read or written; run again once it has "
+                "finished."
+            ) from error
+        started = datetime.datetime.now(datetime.UTC).isoformat(
+            timespec="seconds"
+        )
+        handle.seek(0)
+        handle.truncate()
+        handle.write(f"pid {os.getpid()}, since {started}\n")
+        handle.flush()
+        try:
+            yield path
+        finally:
+            handle.seek(0)
+            handle.truncate()
+            handle.flush()
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _floor_text(
+    since: datetime.date | None, decided: datetime.date | None
+) -> str:
+    """``scraped since …, decided since …`` (the parts that are set)."""
+    return ", ".join(
+        f"{what} since {day.isoformat()}"
+        for what, day in (("scraped", since), ("decided", decided))
+        if day is not None
+    )
 
 
 class Wanted(NamedTuple):
@@ -172,21 +262,34 @@ class SourceRun:
     to_read: collections.Counter[str] = field(
         default_factory=collections.Counter
     )
-    # record_key → scrape date of the listed records to read, to order the
-    # retries of those that fail.
+    # record_key → scrape and decision dates of the listed records to
+    # read: the order and the floor of those that fail.
     dates: dict[str, str] = field(default_factory=dict)
+    decided: dict[str, str] = field(default_factory=dict)
     # Records rejected or listed but not returned in this run.
     problems: set[str] = field(default_factory=set)
+    # Records not returned by a read by id that ended short (no failed run
+    # counted), and the reads that ended short.
+    unread: set[str] = field(default_factory=set)
+    short_reads: int = 0
     # Records of earlier runs read again by id, and those held meanwhile.
     retried: set[str] = field(default_factory=set)
     settled: set[str] = field(default_factory=set)
-    # Records given up after their last retry (not counted), given-up
-    # records listed again and passed over, failed records beyond the
-    # retries kept (counted, read again with --since dropped_since).
+    # Records given up after their last retry (not counted) and the
+    # --since that lists them again; given-up records listed again and
+    # passed over, scraped again since (read again), or indexed whole
+    # meanwhile (off the list).
     given_up: list[str] = field(default_factory=list)
+    given_up_floor: Floor = field(default_factory=Floor)
     passed_over: int = 0
+    revived: set[str] = field(default_factory=set)
+    given_up_held: set[str] = field(default_factory=set)
+    # Failed records beyond the retries kept (counted): the floor of their
+    # dates, the floor the run started from, and the one it saved.
     dropped: list[str] = field(default_factory=list)
-    dropped_since: datetime.date | None = None
+    dropped_floor: Floor = field(default_factory=Floor)
+    floor: Floor = field(default_factory=Floor)
+    next_floor: Floor = field(default_factory=Floor)
     pending: int = 0
     scraped_through: datetime.date | None = None
     new: int = 0
@@ -200,8 +303,10 @@ class SourceRun:
     failed: int = 0
     limited: bool = False
     mark_kept: bool = False
-    # Why the listing is incomplete (it ended before the count), or "".
+    # Why the listing, or a read by id, is incomplete (it ended before the
+    # count), or "".
     short: str = ""
+    short_read: str = ""
     # The day this run finished a baseline; whether the source has one.
     baseline: datetime.date | None = None
     has_baseline: bool = False
@@ -376,9 +481,19 @@ class Command(BaseCommand):
             raise CommandError(str(error)) from error
 
     def handle(self, *args: Any, **options: Any) -> None:
+        courts = self._courts(options)
+        if options["dry_run"]:
+            # A dry run writes nothing: it reads beside a running update.
+            self._run(courts, options)
+            return
+        with update_lock():
+            self._run(courts, options)
+
+    def _run(
+        self, courts: list[EntscheidsucheCourt], options: dict[str, Any]
+    ) -> None:
         from elasticsearch import ApiError, TransportError
 
-        courts = self._courts(options)
         client = self._client()
         if not client.ping():
             raise CommandError(
@@ -429,6 +544,9 @@ class Command(BaseCommand):
         self._summary(runs, throttle, dry_run)
         problems = [f"{run.source}: {run.error}" for run in runs if run.error]
         problems += [f"{run.source}: {run.short}" for run in runs if run.short]
+        problems += [
+            f"{run.source}: {run.short_read}" for run in runs if run.short_read
+        ]
         failed_writes = sum(run.failed for run in runs)
         if failed_writes:
             problems.append(f"{failed_writes} document(s) rejected")
@@ -440,7 +558,10 @@ class Command(BaseCommand):
         given_up = sum(len(run.given_up) for run in runs)
         if given_up:
             problems.append(f"{given_up} given up, not counted")
-        failures = sum(bool(run.error) + bool(run.short) for run in runs)
+        failures = sum(
+            bool(run.error) + bool(run.short) + bool(run.short_read)
+            for run in runs
+        )
         failures += failed_writes + missing - given_up
         if stopped or failures > options["max_failures"]:
             raise CommandError(
@@ -456,7 +577,8 @@ class Command(BaseCommand):
         client: Any,
         dry_run: bool,
     ) -> None:
-        """Clear the records to read again and the given-up list."""
+        """Clear the records to read again, the given-up list and the
+        floor."""
         from elasticsearch import ApiError, TransportError
 
         failures: list[str] = []
@@ -467,7 +589,8 @@ class Command(BaseCommand):
             try:
                 target = write_target(client, court.source)
                 state = update_state(client, target.index)
-                if not state.retries and not state.given_up:
+                floor = _floor_text(state.dropped_since, state.dropped_decided)
+                if not state.retries and not state.given_up and not floor:
                     self.stdout.write(f"{court.source}: nothing to forget.")
                     continue
                 keys = ", ".join(sorted(state.retries))
@@ -476,7 +599,9 @@ class Command(BaseCommand):
                     + ("would forget " if dry_run else "forgot ")
                     + f"{len(state.retries)} record(s) to read again"
                     + (f" ({keys})" if keys else "")
-                    + f" and {len(state.given_up)} given up."
+                    + f", {len(state.given_up)} given up"
+                    + (f" and the floor ({floor})" if floor else "")
+                    + "."
                 )
                 if not dry_run:
                     # The mark and the baseline day are kept.
@@ -563,6 +688,13 @@ class Command(BaseCommand):
         if run.written:
             client.indices.refresh(index=target.name)
         self._check_listing(run)
+        if run.short_reads:
+            run.short_read = (
+                f"{run.short_reads} read(s) by id ended before the count "
+                f"entscheidsuche gave; the {len(run.unread)} record(s) not "
+                "returned are read again next run, no failed run counted; "
+                "the mark stays where it was"
+            )
         if not still_behind(client, target):
             raise UpdateIndexError(
                 f"'{target.name}' no longer points at {target.index} alone "
@@ -611,8 +743,17 @@ class Command(BaseCommand):
         # decision is scraped after it is taken.
         base = mark or newest
         run.default_start = base - overlap if base else None
-        run.decided_since = newest - overlap if newest else None
-        run.since = options["since"] or run.default_start
+        # The floor of the failed records not kept by id holds both windows
+        # back until a run from it reads them all.
+        run.floor = Floor(state.dropped_since, state.dropped_decided)
+        run.decided_since = earliest(
+            newest - overlap if newest else None,
+            state.dropped_since,
+            state.dropped_decided,
+        )
+        run.since = options["since"] or earliest(
+            run.default_start, state.dropped_since
+        )
         if run.since is None:
             raise UpdateIndexError(
                 "no dated decision to start from: give --since."
@@ -632,45 +773,57 @@ class Command(BaseCommand):
         state: UpdateState,
         today: datetime.date,
     ) -> None:
-        """Move the mark, and keep the records that failed to read them
-        again by id."""
-        retries = dict(state.retries)
+        """Move the mark, keep the records that failed to read them again
+        by id (the others behind the floor), and the given-up ones.
+
+        ``_meta`` is read again just before saving: the records to read
+        again and the given-up records this run did not touch stay as
+        another writer left them (a run from a host that does not share the
+        lock), and the later mark wins.
+        """
+        current = update_state(client, target.index)
+        retries = dict(current.retries)
         for key in run.settled:
             retries.pop(key, None)
-        for key in sorted(run.retried):
+        given_up: list[Retry] = []
+        # A record a read that ended short did not return is not counted.
+        for key in sorted(run.retried - run.unread):
             if key not in run.problems:
                 retries.pop(key, None)
                 continue
-            runs = retries.get(key, 1) + 1
-            if runs > RETRY_RUNS:
-                del retries[key]
+            before = state.retries.get(key, Retry(0))
+            if before.runs + 1 > RETRY_RUNS:
+                retries.pop(key, None)
                 run.given_up.append(key)
+                given_up.append(before)
             else:
-                retries[key] = runs
-        # Oldest scraped first, as they were listed.
-        new = sorted(
-            run.problems - run.retried,
-            key=lambda key: (run.dates.get(key, ""), key),
+                retries[key] = before._replace(runs=before.runs + 1)
+        run.given_up_floor = floor_of(
+            ((retry.scraped, "") for retry in given_up), today
         )
-        for key in new:
-            if len(retries) < RETRY_MAX:
-                retries[key] = 1
-            else:
-                run.dropped.append(key)
-        if run.dropped:
-            days = [
-                real_scrape_day(run.dates.get(key), today)
-                for key in run.dropped
+        run.dropped = keep_failed(
+            retries,
+            [
+                (key, Retry(1, run.dates.get(key, "")))
+                for key in run.problems - run.retried
             ]
-            # A record without a real scrape date is listed again only
-            # from the placeholder date on.
-            run.dropped_since = (
-                min(day for day in days if day)
-                if all(days)
-                else PLACEHOLDER_SCRAPE_DATE
-            )
+            + [
+                (key, Retry(0, run.dates.get(key, "")))
+                for key in run.unread - run.retried
+            ],
+        )
+        run.dropped_floor = floor_of(
+            (
+                (run.dates.get(key, ""), run.decided.get(key, ""))
+                for key in run.dropped
+            ),
+            today,
+        )
         run.pending = len(retries)
-        complete = not (run.limited or run.mark_kept or run.short)
+        complete = not (
+            run.limited or run.mark_kept or run.short or run.short_read
+        )
+        self._next_floor(run, state, current, complete)
         if (
             complete
             and not run.dropped
@@ -681,17 +834,51 @@ class Command(BaseCommand):
             run.baseline = today
             run.has_baseline = True
         day = today.isoformat()
+        off = run.revived | run.given_up_held
         save_update_state(
             client,
             target.index,
             UpdateState(
                 mark=run.scraped_through if complete else None,
                 retries=retries,
-                given_up=state.given_up
+                given_up=tuple(
+                    entry for entry in current.given_up if entry[0] not in off
+                )
                 + tuple((key, day) for key in run.given_up),
                 baseline=run.baseline,
+                dropped_since=run.next_floor.since,
+                dropped_decided=run.next_floor.decided,
             ),
         )
+
+    def _next_floor(
+        self,
+        run: SourceRun,
+        state: UpdateState,
+        current: UpdateState,
+        complete: bool,
+    ) -> None:
+        """The floor to save: lifted, or replaced by what this run left
+        over, once a complete run listed from it; else the earliest of the
+        held floor and this run's."""
+        from_floor = state.dropped_since is None or (
+            run.since is not None and run.since <= state.dropped_since
+        )
+        if complete and from_floor:
+            # Every record owed since the floor was listed again: what is
+            # left over is this run's.
+            since, decided = run.dropped_floor.since, run.dropped_floor.decided
+        else:
+            since = earliest(state.dropped_since, run.dropped_floor.since)
+            decided = earliest(
+                state.dropped_decided, run.dropped_floor.decided
+            )
+        # A floor another writer moved meanwhile is kept, never lifted.
+        if current.dropped_since != state.dropped_since:
+            since = earliest(current.dropped_since, since)
+        if current.dropped_decided != state.dropped_decided:
+            decided = earliest(current.dropped_decided, decided)
+        run.next_floor = Floor(since, decided)
 
     def _to_read(
         self,
@@ -709,7 +896,7 @@ class Command(BaseCommand):
         # Each id once per run: an id listed twice upstream is read once
         # (the read by id returns its newest scrape).
         wanted: set[str] = set()
-        given_up = {key for key, _ in state.given_up}
+        given_up = dict(state.given_up)
 
         def enough() -> bool:
             if limit and sum(run.to_read.values()) >= limit:
@@ -717,7 +904,13 @@ class Command(BaseCommand):
             return run.limited
 
         retries = sorted(state.retries)
-        held = held_records(client, index, retries)
+        held = held_records(client, index, sorted({*retries, *given_up}))
+        for key in given_up:
+            indexed = held.get(key)
+            if indexed is not None and not indexed.get("truncated"):
+                # Indexed whole meanwhile (an import, a rebuild).
+                run.given_up_held.add(key)
+        passed = set(given_up) - run.given_up_held
         for key in retries:
             wanted.add(key)
             reason = needs_reading(
@@ -733,13 +926,21 @@ class Command(BaseCommand):
                 return
         for page in iter_batches(listing, options["list_size"]):
             keys = [str(record.get("id") or "") for record in page]
+            for key, record in zip(keys, page):
+                scraped = real_scrape_day(record.get("scrapedate"), today)
+                since = iso_day(given_up.get(key))
+                if key in passed and scraped and since and scraped > since:
+                    # Scraped again since it was given up (corrected
+                    # upstream?): read again.
+                    passed.discard(key)
+                    run.revived.add(key)
             held = held_records(
                 client,
                 index,
                 [
                     key
                     for key in keys
-                    if key and key not in wanted and key not in given_up
+                    if key and key not in wanted and key not in passed
                 ],
             )
             for key, record in zip(keys, page):
@@ -750,7 +951,7 @@ class Command(BaseCommand):
                     )
                 if not key or key in wanted:
                     continue
-                if key in given_up:
+                if key in passed:
                     run.passed_over += 1
                     continue
                 indexed = held.get(key)
@@ -768,6 +969,7 @@ class Command(BaseCommand):
                 wanted.add(key)
                 run.to_read[reason] += 1
                 run.dates[key] = str(record.get("scrapedate") or "")
+                run.decided[key] = str(record.get("date") or "")
                 yield Wanted(key, reason, indexed)
                 if enough():
                     return
@@ -807,8 +1009,15 @@ class Command(BaseCommand):
             run.reading.matching += stats.matching
             run.reading.seen += stats.seen
             lost = set(items) - set(returned)
-            run.missing += len(lost)
-            run.problems.update(lost)
+            if stats.seen < stats.matching:
+                # The paging stopped at an empty page before the count: an
+                # upstream glitch, as for a listing that ends short. Its
+                # records are not counted as failed; read again next run.
+                run.short_reads += 1
+                run.unread.update(lost)
+            else:
+                run.missing += len(lost)
+                run.problems.update(lost)
             for key, record in returned.items():
                 document = self._document(
                     record, items[key], court, run, fetch, today
@@ -914,7 +1123,7 @@ class Command(BaseCommand):
         if run.error:
             self.stdout.write(self.style.WARNING(line))
             self.stderr.write(f"{run.source}: update failed: {run.error}")
-        elif run.failed or run.missing or run.short:
+        elif run.failed or run.missing or run.short or run.short_read:
             self.stdout.write(self.style.WARNING(line))
         else:
             self.stdout.write(self.style.SUCCESS(line))
@@ -927,6 +1136,8 @@ class Command(BaseCommand):
             )
         if run.error:
             return
+        if run.short_read:
+            self.stderr.write(f"{run.source}: {run.short_read}.")
         if run.short:
             self.stderr.write(f"{run.source}: {run.short}.")
         elif not run.limited and run.listing.seen > run.listing.matching:
@@ -951,42 +1162,109 @@ class Command(BaseCommand):
     def _report_retries(self, run: SourceRun) -> None:
         """What became of the records that failed."""
         if run.retried or run.settled:
-            again = len(run.retried) - len(run.retried & run.problems)
+            indexed = len(run.retried - run.problems - run.unread)
+            unread = len(run.retried & run.unread)
             self.stdout.write(
                 f"  {len(run.retried) + len(run.settled)} record(s) that "
-                f"failed before: {again + len(run.settled)} now indexed, "
-                f"{len(run.retried & run.problems)} failed again."
+                f"failed before: {indexed + len(run.settled)} now indexed, "
+                f"{len(run.retried & run.problems)} failed again"
+                + (
+                    f", {unread} not returned by a read that ended short"
+                    if unread
+                    else ""
+                )
+                + "."
             )
         if run.given_up:
-            shown = ", ".join(run.given_up[:_LISTED])
-            more = len(run.given_up) - _LISTED
-            self.stdout.write(
-                self.style.WARNING(
-                    f"  Given up after {RETRY_RUNS} more runs, no longer "
-                    f"read again nor counted: {shown}"
-                    + (f" and {more} more" if more > 0 else "")
-                    + "."
-                )
-            )
+            self._report_given_up(run)
         if run.passed_over:
             self.stdout.write(
                 f"  {run.passed_over} given-up record(s) listed again and "
                 "passed over (update_entscheidsuche --forget-retries reads "
                 "them again)."
             )
-        if run.dropped:
+        if run.revived:
             self.stdout.write(
-                self.style.WARNING(
-                    f"  {len(run.dropped)} failed record(s) beyond the "
-                    f"{RETRY_MAX} kept to read again by id: once the cause "
-                    "is fixed, run update_entscheidsuche --source "
-                    f"{run.source} --since {run.dropped_since}."
-                )
+                f"  {len(run.revived)} given-up record(s) scraped again since "
+                "they were given up: off the list, read again."
             )
+        if run.given_up_held:
+            self.stdout.write(
+                f"  {len(run.given_up_held)} given-up record(s) now indexed "
+                "with their full text: off the list."
+            )
+        self._report_floor(run)
         if run.pending:
             self.stdout.write(
                 f"  {run.pending} record(s) that failed (rejected or not "
                 "returned) are read again by id next run."
+            )
+
+    def _report_given_up(self, run: SourceRun) -> None:
+        """The records given up, and how to read them again."""
+        shown = ", ".join(run.given_up[:_LISTED])
+        more = len(run.given_up) - _LISTED
+        self.stdout.write(
+            self.style.WARNING(
+                f"  Given up after {RETRY_RUNS} more runs, no longer read "
+                f"again nor counted: {shown}"
+                + (f" and {more} more" if more > 0 else "")
+                + "."
+            )
+        )
+        floor = run.given_up_floor
+        if floor.since is None:
+            self.stdout.write(
+                "  None of them carries a real scrape date: after "
+                "update_entscheidsuche --forget-retries, only a baseline run "
+                "lists them again."
+            )
+            return
+        self.stdout.write(
+            "  Once the cause is fixed, update_entscheidsuche --source "
+            f"{run.source} --forget-retries, then --source {run.source} "
+            f"--since {floor.since.isoformat()}, reads them again"
+            + (
+                f" ({floor.undated} without a real scrape date: only a "
+                "baseline run lists those)"
+                if floor.undated
+                else ""
+            )
+            + "."
+        )
+
+    def _report_floor(self, run: SourceRun) -> None:
+        """The failed records not kept by id, and the floor."""
+        if run.dropped:
+            floor = _floor_text(run.next_floor.since, run.next_floor.decided)
+            undated = run.dropped_floor.undated
+            self.stdout.write(
+                self.style.WARNING(
+                    f"  {len(run.dropped)} failed record(s) beyond the "
+                    f"{run.pending} kept to read again by id"
+                    + (
+                        f": the next runs list from them again ({floor}) "
+                        "until one reads them all"
+                        if floor
+                        else ""
+                    )
+                    + (
+                        f"; {undated} carry neither a real scrape date nor "
+                        "a decision date: only a baseline run lists them "
+                        "again"
+                        if undated
+                        else ""
+                    )
+                    + "."
+                )
+            )
+        elif (run.floor.since or run.floor.decided) and not (
+            run.next_floor.since or run.next_floor.decided
+        ):
+            self.stdout.write(
+                "  The failed records behind the floor ("
+                + _floor_text(run.floor.since, run.floor.decided)
+                + ") were read: the floor is lifted."
             )
 
     def _summary(

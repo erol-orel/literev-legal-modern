@@ -18,8 +18,11 @@ registered source, in the importer's document shape) and
   importer read). Once set, no other writer (the importer, a run with a later
   ``--since``) moves it. Records that failed (rejected, or listed but not
   returned) are kept beside it by id and read again by id, in at most
-  :data:`RETRY_RUNS` runs, then given up. A rebuild carries this state into
-  the new index (:func:`carried_update_meta`). The Geneva chambers keep the
+  :data:`RETRY_RUNS` runs, then given up; beyond :data:`RETRY_MAX`, a floor
+  holds the listing back to the oldest of them instead. The importer keeps
+  the documents it had rejected the same way (:func:`record_failed`). A
+  rebuild carries this state into the new index
+  (:func:`carried_update_meta`). The Geneva chambers keep the
   older rule: the newest ``scraped_at`` of the documents written
   (:func:`start_date`).
 - **Writing** goes through the source's alias with ``require_alias`` when it
@@ -35,8 +38,8 @@ import datetime
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass, field, replace
+from typing import Any, NamedTuple
 
 from literev.libs.entscheidsuche import DECISION_INDEX_PREFIX
 from literev.libs.search import FRESHNESS_BODY
@@ -69,11 +72,12 @@ FULL_TEXT_MAX_ATTEMPTS = 3
 RETRY_RUNS = 3
 #: Failed records kept for retry per source. More in one run point at a
 #: cause to fix (a mapping conflict, an outage), not at records to chase one
-#: by one: the others are not kept, and the run gives the date to read them
-#: again from.
+#: by one: the others are not kept by id; the listing starts from the oldest
+#: of them instead (the floor, :class:`UpdateState`) until a run reads them.
 RETRY_MAX = 100
 #: Given-up records kept in ``_meta`` (the latest): named for the operator,
-#: and passed over when a later listing holds them again.
+#: and passed over when a later listing holds them again, unless scraped
+#: again since they were given up.
 GIVEN_UP_KEPT = 20
 _NUMERIC_TYPES = frozenset(
     {"long", "integer", "short", "byte", "double", "float", "unsigned_long"}
@@ -258,6 +262,23 @@ def newest_scraped(
     return iso_day((hits[0].get("_source") or {}).get("scraped_at"))
 
 
+class Retry(NamedTuple):
+    """A record kept to read again by its id.
+
+    Attributes
+    ----------
+    runs
+        The runs that failed it (rejected, or listed but not returned); 0
+        when it is only owed a read (a read by id that ended short).
+    scraped
+        Its scrape date as listed (``""`` when unknown): where a ``--since``
+        that lists it again starts.
+    """
+
+    runs: int
+    scraped: str = ""
+
+
 @dataclass(frozen=True, slots=True)
 class UpdateState:
     """Where ``update_entscheidsuche`` stands on one index.
@@ -266,23 +287,102 @@ class UpdateState:
     ----------
     mark
         ``scraped_through``: every record scraped before it (less the
-        overlap) was read, or was held when the update first ran.
+        overlap) was read, or was held when the update first ran, but for
+        the records kept below.
     retries
-        ``record_key`` → the runs that failed it (rejected, or listed but
-        not returned): read again by id by the next run, given up after
-        :data:`RETRY_RUNS` more failing runs.
+        ``record_key`` → its :class:`Retry`: read again by id by the next
+        run, given up after :data:`RETRY_RUNS` more failing runs.
     given_up
-        The latest records given up, as ``(record_key, day)``: never read
-        again, even when listed, until ``--forget-retries`` clears them.
+        The latest records given up, as ``(record_key, day)``: passed over
+        when listed, until scraped again after ``day``, found indexed whole,
+        or cleared by ``--forget-retries``.
     baseline
         The day a run listing every record (``--since 2023-01-01``) last
         finished.
+    dropped_since, dropped_decided
+        The floor (:class:`Floor`) of the failed records beyond the
+        :data:`RETRY_MAX` kept by id, listed again by date instead: the
+        listing and the decided window start no later than
+        ``dropped_since``, the decided window no later than
+        ``dropped_decided``, until a run from the floor ends with none left
+        over.
     """
 
     mark: datetime.date | None = None
-    retries: Mapping[str, int] = field(default_factory=dict)
+    retries: Mapping[str, Retry] = field(default_factory=dict)
     given_up: tuple[tuple[str, str], ...] = ()
     baseline: datetime.date | None = None
+    dropped_since: datetime.date | None = None
+    dropped_decided: datetime.date | None = None
+
+
+def earliest(*days: datetime.date | None) -> datetime.date | None:
+    """The earliest of ``days`` that are set, or ``None``."""
+    present = [day for day in days if day is not None]
+    return min(present) if present else None
+
+
+@dataclass(frozen=True, slots=True)
+class Floor:
+    """Where a listing starts to hold failed records again.
+
+    Attributes
+    ----------
+    since
+        The oldest real scrape date of the records (:func:`real_scrape_day`).
+    decided
+        The oldest decision date of those without one (placeholder, missing
+        or future scrape date).
+    undated
+        Records with neither: only a baseline run lists them again.
+    """
+
+    since: datetime.date | None = None
+    decided: datetime.date | None = None
+    undated: int = 0
+
+
+def floor_of(dates: Iterable[tuple[str, str]], today: datetime.date) -> Floor:
+    """The :class:`Floor` of records given as ``(scrape date, decision
+    date)``."""
+    since: list[datetime.date] = []
+    decided: list[datetime.date] = []
+    undated = 0
+    for scraped, decision in dates:
+        day = real_scrape_day(scraped, today)
+        if day is not None:
+            since.append(day)
+            continue
+        decision_day = iso_day(decision)
+        if decision_day is not None and decision_day <= today:
+            decided.append(decision_day)
+        else:
+            undated += 1
+    return Floor(earliest(*since), earliest(*decided), undated)
+
+
+def keep_failed(
+    retries: dict[str, Retry], failed: Iterable[tuple[str, Retry]]
+) -> list[str]:
+    """Keep ``failed`` records in ``retries``, oldest scraped first, up to
+    :data:`RETRY_MAX` in all; a record kept already stays as it is.
+
+    Returns
+    -------
+    list[str]
+        The records beyond :data:`RETRY_MAX`, not kept.
+    """
+    dropped = []
+    for key, retry in sorted(
+        failed, key=lambda item: (item[1].scraped, item[0])
+    ):
+        if key in retries:
+            continue
+        if len(retries) < RETRY_MAX:
+            retries[key] = retry
+        else:
+            dropped.append(key)
+    return dropped
 
 
 def _meta(client: Any, name: str) -> tuple[str, dict[str, Any]]:
@@ -305,11 +405,20 @@ def _meta(client: Any, name: str) -> tuple[str, dict[str, Any]]:
     return index, dict(meta) if isinstance(meta, dict) else {}
 
 
+def _runs(value: Any) -> int:
+    try:
+        return max(int(value), 0)
+    except (TypeError, ValueError):
+        return 1
+
+
 def _state(kept: Any) -> UpdateState:
     if not isinstance(kept, dict):
         return UpdateState()
     retries = {
-        str(entry["id"]): int(entry.get("runs") or 1)
+        str(entry["id"]): Retry(
+            _runs(entry.get("runs", 1)), str(entry.get("scraped") or "")
+        )
         for entry in kept.get("retries") or []
         if isinstance(entry, dict) and entry.get("id")
     }
@@ -323,6 +432,8 @@ def _state(kept: Any) -> UpdateState:
         retries=retries,
         given_up=given_up,
         baseline=iso_day(kept.get("baseline_completed")),
+        dropped_since=iso_day(kept.get("dropped_since")),
+        dropped_decided=iso_day(kept.get("dropped_decided_since")),
     )
 
 
@@ -336,8 +447,10 @@ def save_update_state(client: Any, name: str, state: UpdateState) -> None:
     """Keep ``state`` in the ``_meta`` of the index behind ``name``.
 
     The mark and the baseline day never move back (a state without them
-    keeps the held ones); the retries and the given-up records are written
-    as given (the latest :data:`GIVEN_UP_KEPT`). Elasticsearch replaces
+    keeps the held ones); the retries, the given-up records (the latest
+    :data:`GIVEN_UP_KEPT`) and the floor are written as given: a writer
+    that must keep another's entries merges them first (re-read with
+    :func:`update_state`). Elasticsearch replaces
     ``_meta`` as a whole, so its other keys (the case-law mapping version)
     are written back with it; ``name`` is resolved to its index first, so an
     alias never reads an empty ``_meta`` and writes it back without them.
@@ -351,8 +464,9 @@ def save_update_state(client: Any, name: str, state: UpdateState) -> None:
         kept["scraped_through"] = max(marks).isoformat()
     if state.retries:
         kept["retries"] = [
-            {"id": key, "runs": runs}
-            for key, runs in sorted(state.retries.items())
+            {"id": key, "runs": retry.runs}
+            | ({"scraped": retry.scraped} if retry.scraped else {})
+            for key, retry in sorted(state.retries.items())
         ]
     if state.given_up:
         kept["given_up"] = [
@@ -362,6 +476,10 @@ def save_update_state(client: Any, name: str, state: UpdateState) -> None:
     baselines = [day for day in (held.baseline, state.baseline) if day]
     if baselines:
         kept["baseline_completed"] = max(baselines).isoformat()
+    if state.dropped_since:
+        kept["dropped_since"] = state.dropped_since.isoformat()
+    if state.dropped_decided:
+        kept["dropped_decided_since"] = state.dropped_decided.isoformat()
     previous = meta.get(UPDATE_META_KEY)
     if not isinstance(previous, dict):
         previous = {}
@@ -372,6 +490,53 @@ def save_update_state(client: Any, name: str, state: UpdateState) -> None:
     )
     meta[UPDATE_META_KEY] = kept
     client.indices.put_mapping(index=index, meta=meta)
+
+
+def record_failed(
+    client: Any,
+    name: str,
+    failed: Mapping[str, tuple[str, str]],
+    today: datetime.date,
+) -> Floor:
+    """Keep the records an import failed to write, for the update to read
+    again: by id (:func:`keep_failed`), the others by their floor.
+
+    Parameters
+    ----------
+    client
+        The Elasticsearch client.
+    name
+        The source's index, or its alias (resolved to its one index).
+    failed
+        ``record_key`` → ``(scrape date, decision date)`` of the rejected
+        documents.
+    today
+        Scrape dates after it are no dates.
+
+    Returns
+    -------
+    Floor
+        The floor of the records beyond :data:`RETRY_MAX` (empty when all
+        were kept by id).
+    """
+    state = update_state(client, name)
+    retries = dict(state.retries)
+    dropped = keep_failed(
+        retries,
+        ((key, Retry(1, scraped)) for key, (scraped, _) in failed.items()),
+    )
+    floor = floor_of((failed[key] for key in dropped), today)
+    save_update_state(
+        client,
+        name,
+        replace(
+            state,
+            retries=retries,
+            dropped_since=earliest(state.dropped_since, floor.since),
+            dropped_decided=earliest(state.dropped_decided, floor.decided),
+        ),
+    )
+    return floor
 
 
 def carried_update_meta(client: Any, indices: Sequence[str]) -> dict[str, Any]:

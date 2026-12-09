@@ -1243,7 +1243,7 @@ groups:
             default: "0"
             required: false
           max-failures:
-            help: Failed sources, short listings, rejected documents and records listed but not returned allowed before the run fails (records given up after their last retry are not counted).
+            help: Failed sources, short listings or reads, rejected documents and records listed but not returned allowed before the run fails (records given up after their last retry are not counted).
             type: string
             default: "0"
             required: false
@@ -1252,7 +1252,7 @@ groups:
             type: bool
             action: store_true
           forget-retries:
-            help: Only clear the selected sources' records to read again and their given-up list (with dry-run, say what would be cleared).
+            help: Only clear the selected sources' records to read again, their given-up list and their floor (with dry-run, say what would be cleared).
             type: bool
             action: store_true
           dry-run:

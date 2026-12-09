@@ -270,25 +270,41 @@ start …: the mark stays where it was.`), nor a run stopped by `--limit`, nor
   for `--since`.
 - `retries`: the records a run could not write (rejected by Elasticsearch,
   or listed but not returned when read by id), by id, each with the number of
-  runs that failed it. The next runs read them by id first (`terms` on `id`
-  within the court), whatever the listing window: the window never widens for
-  them, and a record of 2001 does not make every run list 25 years of a
-  court. A record failing in its first run and in three retries is given up:
-  the run names it (`Given up after 3 more runs, no longer read again nor
-  counted: …`), and it no longer counts toward the exit status nor is read,
-  even when a later listing holds it again (`N given-up record(s) listed
-  again and passed over`). At most 100 records are kept to read again: more
-  failures in one run point at a cause (a mapping conflict, an outage), not
-  at records to chase one by one, and the others are left to the
-  `--since` run the output gives once the cause is fixed (their oldest scrape
-  date, or `2023-01-01` when one has none); they fail the run.
-- `given_up`: the latest 20 records given up, with the day.
+  runs that failed it and its scrape date. The next runs read them by id first
+  (`terms` on `id` within the court), whatever the listing window: the window
+  never widens for them, and a record of 2001 does not make every run list 25
+  years of a court. A record failing in its first run and in three retries is
+  given up: the run names it (`Given up after 3 more runs, no longer read
+  again nor counted: …`) with the way to read it again once the cause is fixed
+  (`--forget-retries`, then `--since` its oldest real scrape date; when none
+  has one, the output says so and names no date), and it no longer counts
+  toward the exit status nor is read when a later listing holds it again
+  (`N given-up record(s) listed again and passed over`). The importer keeps
+  the documents it had rejected here too (a rebuild swapped in under
+  `--max-failures`: the mark it carries vouches for records the new index
+  lacks).
+- `given_up`: the latest 20 records given up, with the day. A record leaves
+  the list when a listing holds it with a real scrape date after that day
+  (scraped again, perhaps corrected upstream: it is read again), or when the
+  index holds it whole (an import wrote it).
+- `dropped_since` / `dropped_decided_since`: the floor. At most 100 records are
+  kept by id: more failures in one run point at a cause (a mapping conflict,
+  an outage), not at records to chase one by one. The others are listed again
+  by date instead: the listing and the decided window start no later than
+  their oldest real scrape date (`dropped_since`), and the decided window no
+  later than the oldest decision date of those without one
+  (`dropped_decided_since`; placeholder, missing or future scrape dates are no
+  dates). The mark moves on meanwhile: the floor, not the mark, holds them,
+  since the decided window follows the newest decision. A complete run from
+  the floor that leaves none over lifts it (`The failed records behind the
+  floor (…) were read: the floor is lifted.`); a record with neither date is
+  named (`only a baseline run lists them again`), never given a made-up date.
 - `baseline_completed`: the day a run listing every record (`--since
 2023-01-01`) finished: not stopped by `--limit` or an error, its listing
   complete, no failure beyond the records kept to read again. An import of a
   whole court into a new index that listed and wrote every record records it
-  too. An interrupted baseline leaves it unset, and every run's summary names
-  the sources still without one
+  too. An interrupted baseline (or a short listing or read) leaves it unset,
+  and every run's summary names the sources still without one
   (`N source(s) without a completed baseline run …`).
 - `recorded_at`: when the state last changed.
 
@@ -299,9 +315,30 @@ behind the source's alias, beside the case-law mapping version
 `_meta` whole; an alias over two indexes fails the source.
 
 `update_entscheidsuche --source S --forget-retries` clears a source's records
-to read again and its given-up list by hand, keeping the mark and the baseline
-day (with `--dry-run`: what it would clear); a run with `--since` then reads
-the records again.
+to read again, its given-up list and its floor by hand, keeping the mark and
+the baseline day (with `--dry-run`: what it would clear); a run with `--since`
+then reads the records again.
+
+**One run at a time.** Two runs at once would each write back the records to
+read again as they read them at their start, the later one dropping what the
+other added. Every run that writes (an update, a baseline, `--since`,
+`--forget-retries`) takes an exclusive `flock` on
+`$LITEREV_CACHE_DIR/locks/update_entscheidsuche.lock` without waiting; while
+another run holds it, the command exits non-zero at once, before asking
+entscheidsuche or Elasticsearch anything:
+
+```
+CommandError: another update_entscheidsuche run holds the lock /opt/data/literev/cache/locks/update_entscheidsuche.lock (pid 4242, since 2026-12-09T05:13:00+00:00): nothing was read or written; run again once it has finished.
+```
+
+The kernel releases the lock when the run ends, however it ends (the file stays,
+emptied). A dry run writes nothing and reads without the lock, beside a running
+update. The lock covers runs that share `LITEREV_CACHE_DIR` (the app and Celery
+containers of one deployment mount the same volume); as a second guard, every
+save reads `_meta` again first and keeps the records to read again and the
+given-up records the run did not touch, the later mark and the earlier floor.
+The cron line's own `flock -n` only skips a cron run while the previous one is
+still going.
 
 **Rebuilds keep the state.** `reindex_case_law` and
 `import_entscheidsuche --recreate-index` create the new index with the old
@@ -419,7 +456,13 @@ asks nothing, does not break the count).
 **Resumable.** Records are read oldest scraped first, and the mark moves only
 at the end of a run, so an interrupted run (or one stopped by `--limit`) is
 resumed by running it again: what it wrote is held and skipped, the rest is
-read. Records that failed are read again by id.
+read. Records that failed are read again by id. A run that fails before its
+save (entscheidsuche or the index unreachable) changes no state: no retry is
+spent. A read by id that ends with an empty page before the count
+entscheidsuche gave is an upstream glitch, like a short listing: the source
+fails (`N read(s) by id ended before the count entscheidsuche gave …`), the
+mark stays, and its records are kept to read by id next run without a failed
+run counted (`runs: 0`).
 
 **Output and exit status.** One line per source, then a summary with the number
 of requests made:
@@ -438,23 +481,24 @@ texts not due adds how many. `--dry-run` lists and compares only: per source,
 how many records are listed, already indexed and would be read, and why
 (`would read 41 (41 new)`, `retried` for a record read again by id), with the
 first three record keys; it writes nothing, not even the seed. The command
-exits with an error when failed sources, short listings, rejected documents and
-records listed but not returned together exceed `--max-failures` (default 0; a
-record given up after its last retry is not counted), or when the run stopped
-because entscheidsuche kept failing; a skipped source is not a failure.
+exits with an error when failed sources, short listings or reads, rejected
+documents and records listed but not returned together exceed `--max-failures`
+(default 0; a record given up after its last retry is not counted), or when the
+run stopped because entscheidsuche kept failing; a skipped source is not a
+failure.
 
-| Option                            | Default     | Effect                                                                                                                                       |
-| --------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--source/--canton/--level/--all` | —           | Which sources, as for the importer (required).                                                                                               |
-| `--since YYYY-MM-DD`              | mark        | Read the records scraped on/after this date; a date after the default start keeps the mark.                                                  |
-| `--overlap-days N`                | 14          | Days read again before the mark (and before the newest decision, for the decision window).                                                   |
-| `--refresh-rescraped`             | off         | Also download the held records entscheidsuche scraped again.                                                                                 |
-| `--limit N`                       | 0           | Read at most N records per source (the mark then stays put).                                                                                 |
-| `--batch-size` / `--list-size`    | 100 / 1,000 | Records per reading / listing request.                                                                                                       |
-| `--delay S`                       | 0.5         | Seconds between requests to entscheidsuche.                                                                                                  |
-| `--max-failures N`                | 0           | Failed sources, short listings, rejected documents and records not returned allowed before the run fails (given-up records are not counted). |
-| `--forget-retries`                | off         | Only clear the records to read again and the given-up list of the selected sources (with `--dry-run`: say what).                             |
-| `--dry-run`                       | off         | List and compare; download and write nothing.                                                                                                |
+| Option                            | Default     | Effect                                                                                                                                                |
+| --------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--source/--canton/--level/--all` | —           | Which sources, as for the importer (required).                                                                                                        |
+| `--since YYYY-MM-DD`              | mark        | Read the records scraped on/after this date; a date after the default start keeps the mark.                                                           |
+| `--overlap-days N`                | 14          | Days read again before the mark (and before the newest decision, for the decision window).                                                            |
+| `--refresh-rescraped`             | off         | Also download the held records entscheidsuche scraped again.                                                                                          |
+| `--limit N`                       | 0           | Read at most N records per source (the mark then stays put).                                                                                          |
+| `--batch-size` / `--list-size`    | 100 / 1,000 | Records per reading / listing request.                                                                                                                |
+| `--delay S`                       | 0.5         | Seconds between requests to entscheidsuche.                                                                                                           |
+| `--max-failures N`                | 0           | Failed sources, short listings or reads, rejected documents and records not returned allowed before the run fails (given-up records are not counted). |
+| `--forget-retries`                | off         | Only clear the records to read again, the given-up list and the floor of the selected sources (with `--dry-run`: say what).                           |
+| `--dry-run`                       | off         | List and compare; download and write nothing.                                                                                                         |
 
 ```bash
 cd src/backend

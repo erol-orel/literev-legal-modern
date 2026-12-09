@@ -394,18 +394,28 @@ index's newest real `scraped_at` and then moved only by runs from the default
 start or earlier, never back, so neither a later `--since`, nor `--limit`, nor
 an import moves it, nor a listing that ends before the count entscheidsuche
 gave (which fails the source). Records a run could not write (rejected, or
-listed but not returned) are kept by id (`retries`) and read again by id by the
-next runs, never by widening the window; after three more failing runs they are
-given up (named, kept in `given_up`, no longer counted nor read); beyond 100 in
-one run the output gives the `--since` that reads the others again;
-`--forget-retries` (with `--dry-run`) clears both lists. The first run on a
+listed but not returned) are kept by id with their scrape date (`retries`) and
+read again by id by the next runs, never by widening the window; after three
+more failing runs they are given up (named with the `--since` that lists them
+again, kept in `given_up`, no longer counted nor read, unless scraped again
+since or indexed whole meanwhile); beyond 100 in one run the others hold the
+listing back by date (a floor, `dropped_since` / `dropped_decided_since`) until
+a run from it reads them all; a read by id that ends short fails the source
+without counting a failed run against its records; `--forget-retries` (with
+`--dry-run`) clears the retries, the given-up list and the floor. Every run that
+writes takes an exclusive, non-blocking `flock` on
+`$LITEREV_CACHE_DIR/locks/update_entscheidsuche.lock` and exits non-zero,
+naming the lock file and its holder, while another run holds it (a dry run
+reads without it); each save also re-reads `_meta` and keeps the entries the
+run did not touch. The first run on a
 deployment is `update_entscheidsuche --all --since 2023-01-01`, a baseline
 (about 1.5 hours, mostly the originals of the texts the imports left cut); a
 source records `baseline_completed` only when its baseline run finished, and
 the summary names the sources without one. `reindex_case_law` and
 `import_entscheidsuche --recreate-index` carry this state into the new index (a
-partial rebuild starts without it), and a whole-court import that wrote every
-record records the baseline. Records decided
+partial rebuild starts without it), a whole-court import that wrote every
+record records the baseline, and an import into a source's index keeps the
+documents it had rejected in `retries`. Records decided
 since the newest decision held (less the overlap) are listed too, for the
 placeholder scrape date `2023-01-01`, which never counts as a scrape date. It
 lists ids, scrape and decision dates only (1,000 per request), looks them up in
@@ -421,9 +431,9 @@ resumes. A source without an index is skipped, never created. One pace
 (`--delay`, 0.5 s) spaces every request of the run; three sources failing
 upstream in a row stop it. It prints a line per source (new, updated, skipped
 without text, full texts, failed, not returned) and a summary with the number
-of requests, and exits non-zero when failed sources, short listings, rejected
-documents and records not returned exceed `--max-failures` (0; given-up records
-are not counted). `--limit` and `--dry-run`
+of requests, and exits non-zero when failed sources, short listings or reads,
+rejected documents and records not returned exceed `--max-failures` (0; given-up
+records are not counted). `--limit` and `--dry-run`
 (per-source counts of what would be read) preview it; the machinery is in
 `libs/entscheidsuche_update.py`, shared with `update_geneva_chambers`. See
 [federal-court-integration.md](../federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche).

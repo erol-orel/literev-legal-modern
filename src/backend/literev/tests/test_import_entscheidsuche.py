@@ -21,13 +21,18 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
 
+from literev.libs import entscheidsuche_update
 from literev.libs.entscheidsuche import (
     ADMINISTRATIVE_BODIES,
     ALL_COURTS,
     COURTS_BY_SOURCE,
     FEDERAL_COURTS,
 )
-from literev.libs.entscheidsuche_update import UPDATE_META_KEY
+from literev.libs.entscheidsuche_update import (
+    UPDATE_META_KEY,
+    Retry,
+    update_state,
+)
 from literev.management.commands import import_entscheidsuche as command
 from literev.management.commands.import_entscheidsuche import (
     USER_AGENT,
@@ -615,7 +620,15 @@ def fake_streaming_bulk(
             if indices is not None and action["_index"] not in indices.aliases:
                 indices.indexes.add(action["_index"])
             if action["_id"].startswith(failing):
-                yield False, {"index": {"error": "mapper_parsing_exception"}}
+                yield (
+                    False,
+                    {
+                        "index": {
+                            "_id": action["_id"],
+                            "error": "mapper_parsing_exception",
+                        }
+                    },
+                )
             else:
                 yield True, {"index": {"_id": action["_id"]}}
 
@@ -887,7 +900,7 @@ def test_a_whole_import_into_a_new_index_records_the_update_baseline() -> None:
     }
 
 
-def test_an_incomplete_rebuild_carries_the_update_state_unchanged() -> None:
+def test_a_rebuild_under_max_failures_keeps_the_rejected_to_read() -> None:
     indices = aliased("zh_og")
     indices.meta["zh_og-1"] = {
         "lr_case_law_mapping": 1,
@@ -896,8 +909,8 @@ def test_an_incomplete_rebuild_carries_the_update_state_unchanged() -> None:
     rejected = {**record(ZH_OG), "id": "ZH_OG_rejected"}
     session = FakeSession([page([record(ZH_OG), rejected], 2)])
     patches = index_with([], indices, failing=("ZH_OG_rejected",))
-    with patches[0], patches[1]:
-        run(
+    with patches[0], patches[1], _today():
+        output, _ = run(
             "--source",
             "zh_og",
             "--recreate-index",
@@ -906,7 +919,44 @@ def test_an_incomplete_rebuild_carries_the_update_state_unchanged() -> None:
             session=session,
         )
     [new_index] = indices.aliases["zh_og"]
-    assert indices.meta[new_index][UPDATE_META_KEY] == UPDATE_STATE
+    # The mark is carried over, and vouches for every record but the one
+    # rejected: kept for update_entscheidsuche to read by its id.
+    assert update_state(FakeClient(indices), new_index).retries == {
+        "ZH_OG_lost": Retry(2),
+        "ZH_OG_rejected": Retry(1, "2026-07-05"),
+    }
+    assert indices.meta[new_index][UPDATE_META_KEY]["scraped_through"] == (
+        "2026-11-01"
+    )
+    assert (
+        "zh_og: 1 rejected record(s) kept for update_entscheidsuche to read "
+        "again." in output
+    )
+
+
+def test_rejected_records_beyond_those_kept_hold_the_listing_back() -> None:
+    indices = aliased("zh_og")
+    older = {**record(ZH_OG), "id": "ZH_OG_rejected_1"}
+    newer = {
+        **record(ZH_OG),
+        "id": "ZH_OG_rejected_2",
+        "scrapedate": "2026-08-01",
+    }
+    session = FakeSession([page([record(ZH_OG), older, newer], 3)])
+    patches = index_with([], indices, failing=("ZH_OG_rejected",))
+    with (
+        patches[0],
+        patches[1],
+        _today(),
+        mock.patch.object(entscheidsuche_update, "RETRY_MAX", 1),
+    ):
+        output, _ = run(
+            "--source", "zh_og", "--max-failures", "2", session=session
+        )
+    state = update_state(FakeClient(indices), "zh_og")
+    assert state.retries == {"ZH_OG_rejected_1": Retry(1, "2026-07-05")}
+    assert state.dropped_since == datetime.date(2026, 8, 1)
+    assert "by id, and those beyond the records kept by id by their" in output
 
 
 def test_a_partial_rebuild_starts_without_the_update_state() -> None:

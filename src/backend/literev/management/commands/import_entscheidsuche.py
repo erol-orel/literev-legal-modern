@@ -55,6 +55,9 @@ keeps in the index's ``_meta`` (mark, records to read again, baseline day);
 a rebuild with a subset (``--allow-partial-recreate``) starts without it.
 An import of a whole court into a new index (a first import, a rebuild)
 that listed and wrote every record is recorded as the update's baseline.
+The documents an import into a source's index had rejected (within
+``--max-failures``) are kept in that state for ``update_entscheidsuche`` to
+read again by id (beyond 100, by their dates).
 
 Documents are indexed under their ``record_key``, so a re-run overwrites
 rather than duplicates. The command exits with an error when a court fails
@@ -63,6 +66,7 @@ or when more bulk actions failed than ``--max-failures`` allows.
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import datetime
 import json
@@ -98,8 +102,10 @@ from literev.libs.entscheidsuche import (
 )
 from literev.libs.entscheidsuche_text import document_to_text
 from literev.libs.entscheidsuche_update import (
+    UpdateIndexError,
     UpdateState,
     carried_update_meta,
+    record_failed,
     save_update_state,
 )
 from literev.libs.sources import SOURCES_BY_KEY
@@ -926,18 +932,41 @@ class Command(BaseCommand):
         documents: Iterator[dict[str, Any]],
         bulk_size: int,
         stats: CourtStats,
-    ) -> None:
+    ) -> dict[str, tuple[str, str]]:
         """Index ``documents`` via the ES ``_bulk`` helper in chunks.
 
         Individual failed actions (e.g. a mapping conflict) are logged and
         counted; a transport failure that survives the retries aborts this
         court.
+
+        Returns
+        -------
+        dict[str, tuple[str, str]]
+            ``record_key`` → ``(scrape date, decision date)`` of the
+            documents rejected.
         """
         from elasticsearch.helpers import streaming_bulk
 
+        rejected: dict[str, tuple[str, str]] = {}
+        # The dates of the documents sent lately: a rejected action is
+        # answered with its chunk, never chunks later.
+        dates: collections.OrderedDict[str, tuple[str, str]] = (
+            collections.OrderedDict()
+        )
+
+        def remembered() -> Iterator[dict[str, Any]]:
+            for document in documents:
+                dates[str(document["record_key"])] = (
+                    str(document.get("scraped_at") or ""),
+                    str(document.get("decision_date") or ""),
+                )
+                while len(dates) > 4 * bulk_size:
+                    dates.popitem(last=False)
+                yield document
+
         for ok, item in streaming_bulk(
             client,
-            bulk_actions(index, documents),
+            bulk_actions(index, remembered()),
             chunk_size=bulk_size,
             raise_on_error=False,
             max_retries=3,
@@ -953,6 +982,12 @@ class Command(BaseCommand):
             else:
                 stats.failed += 1
                 logger.warning("Bulk index action failed: %s", item)
+                # {"index": {"_id": …, "error": …}}
+                for result in item.values():
+                    if isinstance(result, dict) and result.get("_id"):
+                        key = str(result["_id"])
+                        rejected[key] = dates.get(key, ("", ""))
+        return rejected
 
     # -- one court -------------------------------------------------------
 
@@ -1054,9 +1089,10 @@ class Command(BaseCommand):
             for _ in documents:
                 pass
         elif not rebuild and alias_state(client, target).exists:
-            self._bulk_index(
+            rejected = self._bulk_index(
                 client, target, documents, options["bulk_size"], stats
             )
+            self._record_failed(client, court, target, target, rejected)
         else:
             # A rebuild, or the first import: fill a new version of the
             # index and point the alias named after the source at it, so
@@ -1070,7 +1106,7 @@ class Command(BaseCommand):
             )
             try:
                 client.indices.create(index=write_index, **index_body)
-                self._bulk_index(
+                rejected = self._bulk_index(
                     client,
                     write_index,
                     documents,
@@ -1100,6 +1136,9 @@ class Command(BaseCommand):
                     )
                 if stats.indexed:
                     client.indices.refresh(index=write_index)
+                    self._record_failed(
+                        client, court, target, write_index, rejected
+                    )
                     self._record_baseline(
                         client, court, target, write_index, stats, options
                     )
@@ -1160,6 +1199,42 @@ class Command(BaseCommand):
         if not state.exists:
             return {}
         return carried_update_meta(client, list(state.indices))
+
+    def _record_failed(
+        self,
+        client: Any,
+        court: EntscheidsucheCourt,
+        target: str,
+        index: str,
+        rejected: dict[str, tuple[str, str]],
+    ) -> None:
+        """Keep the documents rejected by the import into a source's index
+        for ``update_entscheidsuche`` to read again: a rebuild swapped in
+        under ``--max-failures`` carries the update's mark, which vouches
+        for records the new index lacks."""
+        if not rejected or target != court.source:
+            return
+        try:
+            floor = record_failed(
+                client, index, rejected, timezone.localdate()
+            )
+        except UpdateIndexError as error:
+            self.stderr.write(
+                f"{target}: the {len(rejected)} rejected record(s) are not "
+                f"kept for update_entscheidsuche: {error}"
+            )
+            return
+        self.stdout.write(
+            f"{target}: {len(rejected)} rejected record(s) kept for "
+            "update_entscheidsuche to read again"
+            + (
+                " (by id, and those beyond the records kept by id by their "
+                "dates)"
+                if floor.since or floor.decided or floor.undated
+                else ""
+            )
+            + "."
+        )
 
     def _record_baseline(
         self,

@@ -1101,18 +1101,28 @@ those migrated from Chroma wherever the two cuttings differ.
     once from the newest real `scraped_at`, then moved only by runs from the
     default start, never by a later `--since`, `--limit` or an import) less 14
     days, plus the records decided since the newest decision held (placeholder
-    scrape dates). A listing that ends before entscheidsuche's count leaves the
-    mark and fails the source. Records it could not write (rejected, or listed
-    but not returned, which count toward `--max-failures`) are kept by id and
-    read again by id by the next three runs, then given up (named, kept in
-    `_meta`, no longer counted nor read; `--forget-retries` clears them); more
-    than 100 in one run fail it with the `--since` that reads them again.
-    `reindex_case_law` and `import_entscheidsuche --recreate-index` carry the
-    state into the new index. A text still cut is downloaded again at most every
-    28 days, three times in all, and never written over a full one; documents go
-    through the alias with `require_alias`. It lists ids first and downloads
-    only what an index lacks or holds truncated, at one request per 0.5 s, and
-    never creates an index
+    scrape dates). A listing, or a read by id, that ends before entscheidsuche's
+    count leaves the mark and fails the source (no failed run is counted against
+    the records of a short read). Records it could not write (rejected, or
+    listed but not returned, which count toward `--max-failures`) are kept by id
+    with their scrape date and read again by id by the next three runs, then
+    given up (named with the `--since` that lists them again, kept in `_meta`,
+    no longer counted nor read unless scraped again since or indexed whole
+    meanwhile; `--forget-retries` clears them); more than 100 in one run fail
+    it, and the others hold the listing back by date (a floor in `_meta`, lifted
+    once a run from it reads them all). `reindex_case_law` and
+    `import_entscheidsuche --recreate-index` carry the state into the new index,
+    and an import keeps the documents it had rejected there. Every run that
+    writes takes an exclusive, non-blocking `flock` on
+    `$LITEREV_CACHE_DIR/locks/update_entscheidsuche.lock`: a second run (a
+    manual one beside the cron) exits non-zero at once, naming the lock file and
+    the holder's pid; a dry run reads without it. Each save also re-reads
+    `_meta` and keeps what the run did not touch, for runs from a host that does
+    not share the cache volume. A text still cut is downloaded again at most
+    every 28 days, three times in all, and never written over a full one;
+    documents go through the alias with `require_alias`. It lists ids first and
+    downloads only what an index lacks or holds truncated, at one request per
+    0.5 s, and never creates an index
     ([docs/federal-court-integration.md](docs/federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche)).
     `import_echr --since-days 45 --skip-existing true` reads the recent Swiss
     cases weekly, `--scope leading --skip-existing true` the translations and
