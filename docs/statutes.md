@@ -230,7 +230,11 @@ abbreviation resolves only when:
   statute links and the `standards` of imported decisions pass the source's
   level. The research engine reads its plan's legal bases and its memo as
   federal text; the planning prompt asks for the canton after a cantonal act
-  (`art. 12 LPers/VD`), a form that never resolves to a federal act.
+  (`art. 12 LPers/VD`), a form that never resolves to a federal act. It reads
+  a decision's own text by its court (federal when its canton is `CH`): an act
+  withheld there is never the federal act of that abbreviation, so the legal
+  basis the reader gives an amount, or a memo citation backed only by the
+  decision that cites the article, needs the decision to cite the same act.
 
 Curated abbreviations resolve in every text. Cantonal forms (`LCD/GE`,
 `LCD-GE`, `LCD cant.`) never resolve, as for the curated acts. Withheld and
@@ -831,6 +835,7 @@ missing or failing. The view uses one cached Elasticsearch client.
   like departmental ordinances.
 - Cantonal acts are withheld by name (`WITHHELD_ABBREVIATIONS`) only where the
   corpus showed a collision. Outside federal sources a generated abbreviation
-  needs its SR number or title in the same text, but a federal decision (or the
-  research memo) citing a cantonal act by an abbreviation it shares with a
-  federal one, without naming the canton, still resolves to the federal act.
+  needs its SR number or title in the same text (the research engine reads a
+  decision it checks the same way), but a federal decision (or the research
+  memo) citing a cantonal act by an abbreviation it shares with a federal one,
+  without naming the canton, still resolves to the federal act.

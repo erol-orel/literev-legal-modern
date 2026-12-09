@@ -50,6 +50,7 @@ __all__ = [
     "parse_references",
     "same_act",
     "same_article",
+    "same_reference_act",
 ]
 
 
@@ -335,6 +336,27 @@ def same_act(first: str, second: str) -> bool:
     if one is not None and two is not None:
         return one.sr == two.sr
     return canonical_act(first).lower() == canonical_act(second).lower()
+
+
+def same_reference_act(
+    first: ArticleReference, second: ArticleReference
+) -> bool:
+    """Whether two parsed references name the same act.
+
+    Two references with an SR number compare by it. A reference without one
+    whose act the catalogue knows by that name was withheld by lr_fedlex: a
+    generated abbreviation in a text that is not federal (``art. 12 LPers``
+    in a Vaud decision is the canton's staff act). It is not the federal act
+    of the same name, so it never matches a reference with an SR number.
+    """
+    if first.sr and second.sr:
+        return first.sr == second.sr
+    for withheld, other in ((first, second), (second, first)):
+        if not withheld.sr and other.sr:
+            written = withheld.written_act or withheld.act
+            if find_act(written) is not None:
+                return False
+    return same_act(first.act, second.act)
 
 
 def same_article(first: str, second: str) -> bool:

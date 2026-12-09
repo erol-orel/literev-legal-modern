@@ -225,7 +225,12 @@ court standing for the court (« Tribunal fédéral à Lausanne », « recourir 
 Lausanne », « Bundesstrafgericht in Bellinzona ») names no forum. Its legal
 bases are read as federal references: the prompt asks it to write the canton
 after a cantonal act (`art. 12 LPers/VD`), which never resolves to the federal
-act of the same abbreviation.
+act of the same abbreviation. A decision's own text is read by its court,
+federal only when its canton is `CH` (a federal court or authority): the legal
+basis the reader gives an amount, and a memo citation of an article that no
+search retrieved but the reader's decision cites, count only when the decision
+cites the same act. `art. 12 LPers` in a Vaud decision is the canton's staff
+act and backs neither the federal LPers nor a citation of it.
 
 The case-law stage builds its searches in this order:
 

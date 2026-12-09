@@ -853,10 +853,12 @@ those migrated from Chroma wherever the two cuttings differ.
     a source that is not federal (cantonal courts and authorities, sports
     tribunals, the ECtHR) a generated abbreviation resolves only with its SR
     number or title in the same text (`art. 12 LPers` in a Vaud decision stays
-    unresolved); federal decisions and the research memo still read them as
-    federal, and the planner is asked to write the canton after a cantonal act.
-    After the first build, compare the abbreviations of the catalogue file with
-    the unresolved acts of those decisions and extend
+    unresolved), and the research engine reads a decision it checks the same way
+    (the reader's basis, a memo citation backed by the reader's decision).
+    Federal decisions and the memo's own prose still read them as federal, and
+    the planner is asked to write the canton after a cantonal act. After the
+    first build, compare the abbreviations of the catalogue file with the
+    unresolved acts of those decisions and extend
     `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
     without their canton.
 48. **Memo v2 is tested on fake ports only; score it with the real model on the
