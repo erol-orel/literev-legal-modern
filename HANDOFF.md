@@ -609,7 +609,8 @@ container:
 5. Take a new Elasticsearch snapshot of the chambers.
 6. Add the weekly cron line of
    [docs/geneva-corpus.md](docs/geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech)
-   (Geneva entscheidsuche sources, then `makim django.update-geneva`).
+   (`update_geneva_chambers`, Monday 03:37); the other Geneva sources are in the
+   courts' weekly `update_entscheidsuche --all` line (item 57).
 7. After any `import_geneva_export` rebuild (it drops what the updates wrote),
    run `update_geneva_chambers --since <a date before the new export's end>`
    once.
@@ -1111,7 +1112,6 @@ those migrated from Chroma wherever the two cuttings differ.
     browser until then. Item 20 (French RAG Word export headings and Fedlex
     links) belongs with that work. The German and Italian wording of the
     catalogs needs a native reader's pass.
-
 56. **Recall levers: what the model's choice reads is not measured.** Replayed
     on the server (9 plans, 41 gold decisions, the quota selection: the replay
     runs no model), main read 8 gold decisions (MRR 0.11) and this branch at
@@ -1137,6 +1137,82 @@ those migrated from Chroma wherever the two cuttings differ.
     set), and the 6 gold decisions no search finds (the diagnosis lists them as
     `depth` and `terms`). An ATF and its docket are still counted as two
     citations when neither is found and the ATF's index entry has no `aliases`.
+
+57. **Scheduled updates of the courts and the ECtHR: install the cron lines on
+    the server.** `update_entscheidsuche` (`makim federal.update`) keeps every
+    imported entscheidsuche source current by scrape date, from a high-water
+    mark kept in each index (`scraped_through` in the mapping's `_meta`: seeded
+    once from the newest real `scraped_at`, then moved only by runs from the
+    default start, never by a later `--since`, `--limit` or an import) less 14
+    days, plus the records decided since the newest decision held (placeholder
+    scrape dates). A listing, or a read by id, that ends before entscheidsuche's
+    count leaves the mark and fails the source (no failed run is counted against
+    the records of a short read). Records it could not write (rejected, or
+    listed but not returned, which count toward `--max-failures`) are kept by id
+    with their scrape date and read again by id by the next three runs, then
+    given up (named with the `--since` that lists them again, kept in `_meta`,
+    no longer counted nor read unless scraped again since or indexed whole
+    meanwhile; `--forget-retries` clears them); more than 100 in one run fail
+    it, and the others hold the listing back by date (a floor in `_meta`, lifted
+    once a run from it reads them all). `reindex_case_law` and
+    `import_entscheidsuche --recreate-index` carry the state into the new index,
+    and an import keeps the documents it had rejected there. Every run that
+    writes takes an exclusive, non-blocking `flock` on
+    `$LITEREV_CACHE_DIR/locks/update_entscheidsuche.lock`: a second run (a
+    manual one beside the cron) exits non-zero at once, naming the lock file and
+    the holder's pid; a dry run reads without it. Each save also re-reads
+    `_meta` and keeps what the run did not touch, for runs from a host that does
+    not share the cache volume. A text still cut is downloaded again at most
+    every 28 days, three times in all, and never written over a full one;
+    documents go through the alias with `require_alias`. It lists ids first and
+    downloads only what an index lacks or holds truncated, at one request per
+    0.5 s, and never creates an index
+    ([docs/federal-court-integration.md](docs/federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche)).
+    `import_echr --since-days 45 --skip-existing true` reads the recent Swiss
+    cases weekly, `--scope leading --skip-existing true` the translations and
+    leading cases monthly
+    ([docs/echr-integration.md](docs/echr-integration.md#keeping-the-index-current)).
+    Tested on fakes and a disposable Elasticsearch only; on the server:
+
+    1. Remove the former Monday `federal.import --canton GE --from-date …` line
+       if the crontab still has it (docs/geneva-corpus.md, « Migration »), so no
+       import moves the scrape dates the update starts from.
+    2. The baseline run, once:
+       `dc.sh exec -T literev python manage.py update_entscheidsuche --all --dry-run --since 2023-01-01`
+       shows what each source would read (sources listed as « skipped, no index
+       » are not imported), then the same without `--dry-run`: about 900 listing
+       requests plus one more try of the originals the imports left cut (about
+       10,000 downloads) and the records the indexes lack, so about 1.5 hours at
+       0.5 s, longer if many records are missing; run it in `tmux` or with
+       `nohup`. It lists every record and records a sound mark for every source;
+       without it, a source an import touched recently starts from that import's
+       scrape date and misses what was published late before it. Each source
+       records `baseline_completed` in its `_meta` only when its own run
+       finished: after an interruption the summary ends with « N source(s)
+       without a completed baseline run … » naming them, and the same command
+       resumes (what was written is skipped). Check the summary (requests, new,
+       failed, not returned), that no source is named as without a baseline, and
+       that it exits 0.
+    3. Add the Wednesday 05:13 line of docs/federal-court-integration.md.
+    4. Add the two ECtHR lines (Friday 05:31, the 2nd of the month 06:19). A
+       `/home/deploy/logs/` directory must exist; the locks are in `/tmp`. Not
+       refreshed by any of them: section embeddings (`<source>_sections`, for
+       the dense leg, `RESEARCH_DENSE_ENABLED`, off, and the project section RAG
+       with `HYBRID_RETRIEVAL_ENABLED`) and Chroma collections; new decisions
+       are cut at question time. Building their sections means
+       `embed_sections_to_es --reader es --source <key> --skip-existing` per
+       source, paid embedding calls: decide per source before scheduling it. A
+       decision published late whose record also carries the placeholder scrape
+       date `2023-01-01` and an old decision date is outside both windows; the
+       baseline run, repeated now and then, catches it.
+
+    The Geneva chambers' `update_geneva_chambers` still starts from their newest
+    `scraped_at` (no `_meta` mark): a run with a later `--since` there can move
+    its start past decisions not yet read. Use `--since` on the chambers only
+    with a date before their newest scrape date. Nor do the chambers keep
+    records to read again: a record rejected or not returned there is read again
+    only while it is in the scrape window, and a record held cut is tried again
+    each time it is listed (never written over a whole text).
 
 ## Frontend contract (still applies)
 

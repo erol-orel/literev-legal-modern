@@ -391,6 +391,60 @@ index of each registered court or authority (`--source`, `--canton`, `--level`
 `--dry-run`); its makim wrapper is `makim federal.import`. See
 [federal-court-integration.md](../federal-court-integration.md).
 
+`update_entscheidsuche` (`makim federal.update`, weekly) keeps the imported
+sources current (same selection as `import_entscheidsuche`, one of `--source`,
+`--canton`, `--level`, `--all` required; the Geneva chambers are refused). Per
+source it reads by scrape date from `--since`, by default the source's
+high-water mark less `--overlap-days` (14). The mark (`scraped_through` in the
+index mapping's `_meta`, `lr_entscheidsuche_update`) is seeded once from the
+index's newest real `scraped_at` and then moved only by runs from the default
+start or earlier, never back, so neither a later `--since`, nor `--limit`, nor
+an import moves it, nor a listing that ends before the count entscheidsuche
+gave (which fails the source). Records a run could not write (rejected, or
+listed but not returned) are kept by id with their scrape date (`retries`) and
+read again by id by the next runs, never by widening the window; after three
+more failing runs they are given up (named with the `--since` that lists them
+again, kept in `given_up`, no longer counted nor read, unless scraped again
+since or indexed whole meanwhile); beyond 100 in one run the others hold the
+listing back by date (a floor, `dropped_since` / `dropped_decided_since`) until
+a run from it reads them all; a read by id that ends short fails the source
+without counting a failed run against its records; `--forget-retries` (with
+`--dry-run`) clears the retries, the given-up list and the floor. Every run that
+writes takes an exclusive, non-blocking `flock` on
+`$LITEREV_CACHE_DIR/locks/update_entscheidsuche.lock` and exits non-zero,
+naming the lock file and its holder, while another run holds it (a dry run
+reads without it); each save also re-reads `_meta` and keeps the entries the
+run did not touch. The first run on a
+deployment is `update_entscheidsuche --all --since 2023-01-01`, a baseline
+(about 1.5 hours, mostly the originals of the texts the imports left cut); a
+source records `baseline_completed` only when its baseline run finished, and
+the summary names the sources without one. `reindex_case_law` and
+`import_entscheidsuche --recreate-index` carry this state into the new index (a
+partial rebuild starts without it), a whole-court import that wrote every
+record records the baseline, and an import into a source's index keeps the
+documents it had rejected in `retries`. Records decided
+since the newest decision held (less the overlap) are listed too, for the
+placeholder scrape date `2023-01-01`, which never counts as a scrape date. It
+lists ids, scrape and decision dates only (1,000 per request), looks them up in
+the index (a partial answer fails the source), and fetches by id
+(`--batch-size`, 100) only the new records, those indexed `truncated` whose
+original is due (every 28 days, three tries in all: `full_text_attempts`,
+`full_text_attempted`) and, with `--refresh-rescraped`, those scraped again,
+never writing a cut text over a full one; it writes them with `map_hit` under
+`record_key` through the alias with `require_alias` (lifting a write block), so
+a rebuild during the run fails the source instead of creating an index, oldest
+scraped first, and moves the mark only at the end, so an interrupted run
+resumes. A source without an index is skipped, never created. One pace
+(`--delay`, 0.5 s) spaces every request of the run; three sources failing
+upstream in a row stop it. It prints a line per source (new, updated, skipped
+without text, full texts, failed, not returned) and a summary with the number
+of requests, and exits non-zero when failed sources, short listings or reads,
+rejected documents and records not returned exceed `--max-failures` (0; given-up
+records are not counted). `--limit` and `--dry-run`
+(per-source counts of what would be read) preview it; the machinery is in
+`libs/entscheidsuche_update.py`, shared with `update_geneva_chambers`. See
+[federal-court-integration.md](../federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche).
+
 `import_fedlex` imports the current consolidated text of the federal acts of the
 `lr_fedlex` catalogue (the curated acts and every act in force listed in the
 catalogue file `settings.FEDLEX_CATALOGUE_PATH`) into the statute index (the alias
@@ -447,7 +501,10 @@ hold client facts: treat the export as confidential.
 judgments, decisions and Commission reports from HUDOC into the `echr` index:
 by default every Swiss case; with `--scope leading` also the Court's leading
 case law against every State (`--count-only` prints HUDOC's counts first,
-`--skip-existing` resumes). A failing document or search does not stop the
+`--skip-existing` resumes, also written `--skip-existing true`; `--since-days N`
+reads the documents dated in the last N days, for the weekly cron
+`--since-days 45 --skip-existing true`, beside a monthly
+`--scope leading --skip-existing true`). A failing document or search does not stop the
 run; the command exits with an error at the end when a document or a search
 failed, when documents HUDOC lists were not read, or as soon as HUDOC keeps
 refusing requests. The search preview reports
@@ -465,7 +522,8 @@ created before the case-law text analyzer (`--source a,b` or `--all`,
 `--migrate-concrete-index` for the Geneva chambers and `echr`, `--force`,
 `--dry-run`, which also lists the sources that need the flag): it copies each
 index inside Elasticsearch into a new version with
-`lr_search.case_law_index_body`, checks that the alias is unchanged and the
+`lr_search.case_law_index_body` (its `_meta` carrying over the state of
+`update_entscheidsuche`), checks that the alias is unchanged and the
 document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
 task before deleting the new index. See
 [elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
@@ -513,7 +571,9 @@ text of truncated records, and writes the rest in the chamber's document shape
 through its alias, lifting the write block for the writing only. `--dry-run`
 prints, per entscheidsuche chamber, what is present (and in which collection),
 what would be added or refreshed and how many lack a decision number. `--batch-size`, `--delay`,
-`--max-failures` and `--source-url` work as in `import_entscheidsuche`. See
+`--max-failures` and `--source-url` work as in `import_entscheidsuche`. Its
+scrape-date query, start date and writing are the helpers of
+`libs/entscheidsuche_update.py`, shared with `update_entscheidsuche`. See
 [../geneva-corpus.md](../geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech).
 
 ### Research retention

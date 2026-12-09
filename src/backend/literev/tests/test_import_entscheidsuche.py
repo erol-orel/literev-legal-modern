@@ -6,6 +6,7 @@ records are the real fixtures used by ``test_entscheidsuche``.
 
 from __future__ import annotations
 
+import copy
 import datetime
 import io
 import json
@@ -20,11 +21,17 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
 
+from literev.libs import entscheidsuche_update
 from literev.libs.entscheidsuche import (
     ADMINISTRATIVE_BODIES,
     ALL_COURTS,
     COURTS_BY_SOURCE,
     FEDERAL_COURTS,
+)
+from literev.libs.entscheidsuche_update import (
+    UPDATE_META_KEY,
+    Retry,
+    update_state,
 )
 from literev.management.commands import import_entscheidsuche as command
 from literev.management.commands.import_entscheidsuche import (
@@ -44,7 +51,7 @@ from literev.management.commands.import_entscheidsuche import (
     select_courts,
     source_session,
 )
-from lr_search import case_law_index_body
+from lr_search import CASE_LAW_MAPPING_VERSION, case_law_index_body
 
 DATA = Path(__file__).parent / "data" / "entscheidsuche"
 ZH_OG = "ZH_OG_002_UH110338_2013-01-08"
@@ -302,6 +309,25 @@ def test_iter_decisions_pages_until_an_empty_page() -> None:
     assert "attachment.content_length" in session.bodies[0]["_source"]
 
 
+def test_iter_decisions_can_stop_at_the_count_without_an_empty_page() -> None:
+    first = [record(ZH_OG)] * 2
+    # A short page below the count does not end the paging...
+    session = FakeSession([page(first, 3), page([record(TI_TRAP)], 3)])
+    results = _iterate(
+        session, CourtStats(), stop_at_total=True, fields=("id",)
+    )
+    assert len(results) == 3
+    # ...the count does: no third request for the empty page.
+    assert len(session.bodies) == 2
+    assert session.bodies[0]["_source"] == ["id"]
+    # An estimated count ("gte") is not trusted.
+    estimate = page(first, 2)
+    estimate.payload["hits"]["total"]["relation"] = "gte"
+    session = FakeSession([estimate])
+    assert len(_iterate(session, CourtStats(), stop_at_total=True)) == 2
+    assert len(session.bodies) == 2
+
+
 @pytest.mark.parametrize(
     "response",
     [
@@ -501,6 +527,8 @@ class FakeIndices:
         self.actions: list[list[dict[str, Any]]] = []
         self.deleted: list[str] = []
         self.created: dict[str, dict[str, Any]] = {}
+        # Each index's mapping _meta.
+        self.meta: dict[str, dict[str, Any]] = {}
 
     def exists(self, *, index: str) -> bool:
         return index in self.indexes or index in self.aliases
@@ -508,7 +536,27 @@ class FakeIndices:
     def create(self, *, index: str, **body: Any) -> None:
         assert not self.exists(index=index)
         self.created[index] = body
+        self.meta[index] = copy.deepcopy(body["mappings"]["_meta"])
         self.indexes.add(index)
+
+    def _names(self, index: str | list[str]) -> list[str]:
+        names = index if isinstance(index, list) else [index]
+        return sorted(
+            name for each in names for name in self.aliases.get(each, {each})
+        )
+
+    def get_mapping(self, *, index: str | list[str]) -> dict[str, Any]:
+        return {
+            name: {
+                "mappings": {"_meta": copy.deepcopy(self.meta.get(name, {}))}
+            }
+            for name in self._names(index)
+        }
+
+    def put_mapping(self, *, index: str, meta: dict[str, Any]) -> None:
+        # Elasticsearch replaces _meta as a whole.
+        for name in self._names(index):
+            self.meta[name] = copy.deepcopy(meta)
 
     def exists_alias(self, *, name: str) -> bool:
         return name in self.aliases
@@ -572,7 +620,15 @@ def fake_streaming_bulk(
             if indices is not None and action["_index"] not in indices.aliases:
                 indices.indexes.add(action["_index"])
             if action["_id"].startswith(failing):
-                yield False, {"index": {"error": "mapper_parsing_exception"}}
+                yield (
+                    False,
+                    {
+                        "index": {
+                            "_id": action["_id"],
+                            "error": "mapper_parsing_exception",
+                        }
+                    },
+                )
             else:
                 yield True, {"index": {"_id": action["_id"]}}
 
@@ -791,6 +847,156 @@ def test_recreate_index_swaps_in_a_new_version() -> None:
     assert (
         f"zh_og: alias now points to {new_index} (removed zh_og-1)." in output
     )
+
+
+#: The update's state of an index (``update_entscheidsuche``).
+UPDATE_STATE = {
+    "scraped_through": "2026-11-01",
+    "retries": [{"id": "ZH_OG_lost", "runs": 2}],
+    "recorded_at": "2026-11-02T00:00:00+00:00",
+}
+
+
+def _today() -> Any:
+    return mock.patch.object(
+        command.timezone, "localdate", return_value=datetime.date(2026, 12, 9)
+    )
+
+
+def test_a_whole_import_into_a_new_index_records_the_update_baseline() -> None:
+    indices = aliased("zh_og")
+    indices.meta["zh_og-1"] = {
+        "lr_case_law_mapping": 1,
+        UPDATE_META_KEY: UPDATE_STATE,
+    }
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    patches = index_with([], indices)
+    with patches[0], patches[1], _today():
+        run("--source", "zh_og", "--recreate-index", session=session)
+    [new_index] = indices.aliases["zh_og"]
+    # The mark is carried over; every record was listed and written: the
+    # baseline is recorded and nothing is left to read again.
+    assert indices.meta[new_index] == {
+        "lr_case_law_mapping": CASE_LAW_MAPPING_VERSION,
+        UPDATE_META_KEY: {
+            "scraped_through": "2026-11-01",
+            "baseline_completed": "2026-12-09",
+            "recorded_at": mock.ANY,
+        },
+    }
+    # A first import too.
+    indices = FakeIndices(set())
+    patches = index_with([], indices)
+    with patches[0], patches[1], _today():
+        run(
+            "--source",
+            "zh_og",
+            session=FakeSession([page([record(ZH_OG)], 1)]),
+        )
+    [new_index] = indices.aliases["zh_og"]
+    assert indices.meta[new_index][UPDATE_META_KEY] == {
+        "baseline_completed": "2026-12-09",
+        "recorded_at": mock.ANY,
+    }
+
+
+def test_a_rebuild_under_max_failures_keeps_the_rejected_to_read() -> None:
+    indices = aliased("zh_og")
+    indices.meta["zh_og-1"] = {
+        "lr_case_law_mapping": 1,
+        UPDATE_META_KEY: UPDATE_STATE,
+    }
+    rejected = {**record(ZH_OG), "id": "ZH_OG_rejected"}
+    session = FakeSession([page([record(ZH_OG), rejected], 2)])
+    patches = index_with([], indices, failing=("ZH_OG_rejected",))
+    with patches[0], patches[1], _today():
+        output, _ = run(
+            "--source",
+            "zh_og",
+            "--recreate-index",
+            "--max-failures",
+            "1",
+            session=session,
+        )
+    [new_index] = indices.aliases["zh_og"]
+    # The mark is carried over, and vouches for every record but the one
+    # rejected: kept for update_entscheidsuche to read by its id.
+    assert update_state(FakeClient(indices), new_index).retries == {
+        "ZH_OG_lost": Retry(2),
+        "ZH_OG_rejected": Retry(1, "2026-07-05"),
+    }
+    assert indices.meta[new_index][UPDATE_META_KEY]["scraped_through"] == (
+        "2026-11-01"
+    )
+    assert (
+        "zh_og: 1 rejected record(s) kept for update_entscheidsuche to read "
+        "again." in output
+    )
+
+
+def test_rejected_records_beyond_those_kept_hold_the_listing_back() -> None:
+    indices = aliased("zh_og")
+    older = {**record(ZH_OG), "id": "ZH_OG_rejected_1"}
+    newer = {
+        **record(ZH_OG),
+        "id": "ZH_OG_rejected_2",
+        "scrapedate": "2026-08-01",
+    }
+    session = FakeSession([page([record(ZH_OG), older, newer], 3)])
+    patches = index_with([], indices, failing=("ZH_OG_rejected",))
+    with (
+        patches[0],
+        patches[1],
+        _today(),
+        mock.patch.object(entscheidsuche_update, "RETRY_MAX", 1),
+    ):
+        output, _ = run(
+            "--source", "zh_og", "--max-failures", "2", session=session
+        )
+    state = update_state(FakeClient(indices), "zh_og")
+    assert state.retries == {"ZH_OG_rejected_1": Retry(1, "2026-07-05")}
+    assert state.dropped_since == datetime.date(2026, 8, 1)
+    assert "by id, and those beyond the records kept by id by their" in output
+
+
+def test_a_partial_rebuild_starts_without_the_update_state() -> None:
+    indices = aliased("zh_og")
+    indices.meta["zh_og-1"] = {
+        "lr_case_law_mapping": 1,
+        UPDATE_META_KEY: UPDATE_STATE,
+    }
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    patches = index_with([], indices)
+    with patches[0], patches[1]:
+        run(
+            "--source",
+            "zh_og",
+            "--recreate-index",
+            "--allow-partial-recreate",
+            "--from-date",
+            "2010-01-01",
+            session=session,
+        )
+    [new_index] = indices.aliases["zh_og"]
+    assert indices.meta[new_index] == {
+        "lr_case_law_mapping": CASE_LAW_MAPPING_VERSION
+    }
+
+
+def test_a_rebuild_whose_listing_ends_short_is_not_swapped_in() -> None:
+    indices = aliased("zh_og")
+    # entscheidsuche counts 5 records, then sends an empty page after one.
+    session = FakeSession([page([record(ZH_OG)], 5)])
+    indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed, indices)
+    with (
+        patches[0],
+        patches[1],
+        pytest.raises(CommandError, match="ended after 1 of the 5"),
+    ):
+        run("--source", "zh_og", "--recreate-index", session=session)
+    assert indices.aliases == {"zh_og": {"zh_og-1"}}
+    assert indices.deleted == [indexed[0]["_index"]]
 
 
 def test_recreate_index_refuses_a_concrete_index_before_fetching() -> None:

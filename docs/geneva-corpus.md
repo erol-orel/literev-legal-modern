@@ -101,7 +101,9 @@ do not hold yet:
   counts, matched decisions) is in
   [federal-court-integration.md](federal-court-integration.md). The ATAS
   (`GE_CJ_014`) and ACST (`GE_CJ_015`) stay the sources `ge_cj_014` and
-  `ge_cj_015`, kept current by `import_entscheidsuche`.
+  `ge_cj_015`, kept current like every other registered court by
+  `update_entscheidsuche`
+  ([federal-court-integration.md](federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche)).
 - **Only what is missing.** A decision is skipped when its chamber holds a
   record with its decision number (read from the header line of its case
   number: `ACJC/1352/2025`, `DCSO/868/26`; a number the text cites, such as the
@@ -111,7 +113,11 @@ do not hold yet:
   record from an earlier run. Two upstream records of one decision are added
   once. A record an earlier run wrote with a cut text or another decision
   number is written again (with the original's full text when it can be
-  downloaded).
+  downloaded), but a record held whole is never written again with a cut
+  text: when only the cut text can be had, it keeps its text and number
+  (« kept with their indexed full text ») until a run gets the original. A
+  record held cut is tried again each time it is listed: the chambers keep no
+  count of tries nor records to read again (`update_entscheidsuche` does).
 - **The chamber's shape.** `decision_type` is the decision number (empty when
   the header has none), `procedure_type` the case number, `collector_name` the
   collection, `descriptors` the abstract's keywords
@@ -129,7 +135,13 @@ do not hold yet:
   placeholder date is read the week it is scraped. Before the first run the
   default is the chamber's newest decision minus the overlap (a decision is
   scraped after it is taken). Oldest scraped first: an interrupted run resumes
-  when run again, and a run with nothing new writes nothing.
+  when run again, and a run with nothing new writes nothing. The scrape-date
+  query, the start date, the write block and the bulk writing are shared with
+  `update_entscheidsuche`
+  ([`entscheidsuche_update.py`](../src/backend/literev/libs/entscheidsuche_update.py));
+  the chambers keep their own command because the presence check and the
+  chamber's shape are theirs. Unlike the other sources, a chamber keeps no
+  `_meta` mark: its start comes from the records the updates wrote.
 - **Section RAG.** The chambers' section indexes (Chroma collections copied with
   the data, `<source>_sections` migrated from them) hold the export's decisions
   only. A project question over one chamber answers an added decision from its
@@ -140,8 +152,12 @@ do not hold yet:
   wherever the two cuttings differ.
 - **Writing.** Through the chamber's alias, which must point at one index (the
   command refuses otherwise, and refuses an index that maps `record_key` as a
-  number). The write block that `es-legal-setup` puts on the chambers is lifted
-  for the writing and put back afterwards, also on failure. A rebuild from a new
+  number). The documents are written to the alias with `require_alias`, so a
+  chamber whose alias a rebuild removed during the run refuses them instead of
+  becoming a new dynamic index. The write block that `es-legal-setup` puts on
+  the chambers is lifted for the writing and put back afterwards, also on
+  failure. The presence check must answer from every shard: a partial answer
+  fails the chamber rather than take present decisions for new ones. A rebuild from a new
   export (`import_geneva_export`) replaces these records with the court's own:
   run `update_geneva_chambers --since <a date before the new export's end>`
   once after it, so the decisions the new export lacks are read again (the
@@ -159,14 +175,26 @@ python manage.py update_geneva_chambers --since 2025-01-01
 python manage.py update_geneva_chambers
 ```
 
-Weekly, on the VM of [deployment-hetzner.md](deployment-hetzner.md), after the
-other Geneva sources (every registered Geneva court, the last 90 days; deploy
+Weekly, on the VM of [deployment-hetzner.md](deployment-hetzner.md) (deploy
 user's crontab, Monday morning):
 
 ```cron
 # m h dom mon dow
-23 5 * * 1 cd ~/literev-legal-modern && micromamba run -n literev-legal sh -c 'makim federal.import --canton GE --from-date "$(date -d "-90 days" +\%F)" && makim django.update-geneva' >> ~/geneva-update.log 2>&1
+37 3 * * 1 flock -n /tmp/literev-geneva-update.lock /home/deploy/deploy/dc.sh exec -T literev python manage.py update_geneva_chambers >> /home/deploy/logs/geneva-update.log 2>&1
 ```
+
+The other Geneva sources (`ge_cj_014`, `ge_cj_015`, `ge_tapi`, `ge_capj`, …)
+are updated with every other court by the Wednesday `update_entscheidsuche
+--all` line of
+[federal-court-integration.md](federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche).
+**Migration:** a crontab still holding the former Monday line
+(`makim federal.import --canton GE --from-date "$(date -d "-90 days" +\%F)" && makim django.update-geneva`,
+which downloaded every Geneva decision of the last 90 days each week) is
+replaced by the two lines; nothing else changes, and `update_geneva_chambers`
+reads and writes as before. Remove the former line before the courts' baseline
+run (`update_entscheidsuche --all --since 2023-01-01`, once), so no import moves
+the Geneva sources' scrape dates after it. Neither line builds section embeddings or Chroma
+collections (see the Section RAG item above).
 
 The search page's source list (`/api/project/search/sources/`, each source's
 newest decision date) reads the new dates within an hour (its cache).

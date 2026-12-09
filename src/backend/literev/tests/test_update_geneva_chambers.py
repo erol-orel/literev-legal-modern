@@ -27,22 +27,25 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from literev.libs.entscheidsuche import GENEVA_SERIES
+from literev.libs.entscheidsuche_update import (
+    newest_decision,
+    newest_scraped,
+    writable,
+)
 from literev.libs.geneva_update import (
     COLLECTION_CODES,
     EARLIER_RUN,
     GENEVA_CHAMBER_SOURCES,
     GENEVA_FEEDS,
     TO_REFRESH,
+    TO_RENUMBER,
     chamber_document,
     collection_series,
     document_series,
     feed_query,
     feeds_of,
-    newest_decision,
-    newest_scraped,
     present_records,
     split_abstract,
-    writable,
 )
 from literev.libs.search import FRESHNESS_BODY
 from literev.management.commands import update_geneva_chambers as command
@@ -386,13 +389,16 @@ class FakeCluster:
         }
 
     def streaming_bulk(
-        self, _client: Any, actions: Iterable[dict[str, Any]], **_: Any
+        self, _client: Any, actions: Iterable[dict[str, Any]], **kwargs: Any
     ) -> Iterator[tuple[bool, dict[str, Any]]]:
         for action in actions:
-            assert action["_index"] not in self.blocked
+            # Written through the chamber's alias, never creating an index.
+            assert kwargs["require_alias"] is True
+            [index] = self.aliases[action["_index"]]
+            assert index not in self.blocked
             if self.fail_writes:
                 raise RuntimeError("cluster gone")
-            self.store[action["_index"]][action["_id"]] = action["_source"]
+            self.store[index][action["_id"]] = action["_source"]
             self.written.append(action["_id"])
             yield True, {}
 
@@ -519,7 +525,7 @@ def test_a_record_of_an_earlier_run_is_refreshed_when_stale() -> None:
     }
     held.update(truncated=False, decision_type="")
     assert present_records(cluster, "chambre_civile", [document]) == {
-        ACJC: TO_REFRESH
+        ACJC: TO_RENUMBER
     }
 
 
@@ -690,6 +696,42 @@ def test_a_record_written_cut_or_misnumbered_is_written_again() -> None:
     )
     assert "refreshed" not in out
     assert cluster.written == [OARP, OARP, OARP]
+
+
+def test_a_whole_text_is_never_renumbered_with_a_cut_one() -> None:
+    record = geneva(OARP)
+    cluster = penal_cluster()
+    run(
+        cluster,
+        FakeSession({"penal": [record]}),
+        "--chamber",
+        "chambre_penale",
+    )
+    held = cluster.store["chambre_penale-1"][OARP]
+    assert held["truncated"] is False
+    # Held whole under another number; upstream now cuts its text and the
+    # original does not download: the whole text is kept.
+    held["decision_type"] = "AARP/98/2022"
+    cut = geneva(OARP)
+    cut["attachment"]["content_length"] = 100_000
+    session = FakeSession({"penal": [cut]})
+    out, _ = run(cluster, session, "--chamber", "chambre_penale")
+    assert session.downloads == [cut["attachment"]["content_url"]]
+    assert cluster.written == [OARP]
+    assert cluster.store["chambre_penale-1"][OARP] is held
+    assert "1 kept with their indexed full text" in out
+    assert "refreshed" not in out and "left truncated" not in out
+    # With the whole text upstream, it is renumbered.
+    out, _ = run(
+        cluster,
+        FakeSession({"penal": [geneva(OARP)]}),
+        "--chamber",
+        "chambre_penale",
+    )
+    assert cluster.store["chambre_penale-1"][OARP]["decision_type"] == (
+        "OARP/19/2022"
+    )
+    assert "1 refreshed" in out
 
 
 @pytest.mark.parametrize(

@@ -49,6 +49,16 @@ before aliases were used)::
     python manage.py import_entscheidsuche --canton VS --recreate-index \
         --migrate-concrete-index
 
+A rebuild is swapped in only when its listing reached the count
+entscheidsuche gave, and carries over the state ``update_entscheidsuche``
+keeps in the index's ``_meta`` (mark, records to read again, baseline day);
+a rebuild with a subset (``--allow-partial-recreate``) starts without it.
+An import of a whole court into a new index (a first import, a rebuild)
+that listed and wrote every record is recorded as the update's baseline.
+The documents an import into a source's index had rejected (within
+``--max-failures``) are kept in that state for ``update_entscheidsuche`` to
+read again by id (beyond 100, by their dates).
+
 Documents are indexed under their ``record_key``, so a re-run overwrites
 rather than duplicates. The command exits with an error when a court fails
 or when more bulk actions failed than ``--max-failures`` allows.
@@ -56,6 +66,7 @@ or when more bulk actions failed than ``--max-failures`` allows.
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import datetime
 import json
@@ -74,6 +85,7 @@ from django.core.management.base import (
     CommandError,
     CommandParser,
 )
+from django.utils import timezone
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -89,6 +101,13 @@ from literev.libs.entscheidsuche import (
     map_hit,
 )
 from literev.libs.entscheidsuche_text import document_to_text
+from literev.libs.entscheidsuche_update import (
+    UpdateIndexError,
+    UpdateState,
+    carried_update_meta,
+    record_failed,
+    save_update_state,
+)
 from literev.libs.sources import SOURCES_BY_KEY
 from lr_search import (
     AliasSwapRefused,
@@ -135,6 +154,21 @@ class PartialPage(SourceQueryError):
 
 class ImportFailed(RuntimeError):
     """A court's import did not complete; its index was left unchanged."""
+
+
+def _partial_options(options: dict[str, Any]) -> list[str]:
+    """The options that import a subset of a court."""
+    return [
+        name
+        for name, active in (
+            ("--query", bool(options["query"])),
+            ("--limit", bool(options["limit"])),
+            ("--language", options["language"] != "all"),
+            ("--from-date", bool(options["from_date"])),
+            ("--to-date", bool(options["to_date"])),
+        )
+        if active
+    ]
 
 
 @dataclass(slots=True)
@@ -388,13 +422,18 @@ def check_page(payload: Any, index_prefix: str) -> None:
 
 
 class Throttle:
-    """Keep at least ``delay`` seconds between upstream requests."""
+    """Keep at least ``delay`` seconds between upstream requests.
+
+    ``calls`` counts the requests it spaced.
+    """
 
     def __init__(self, delay: float) -> None:
         self.delay = delay
+        self.calls = 0
         self._last = 0.0
 
     def wait(self) -> None:
+        self.calls += 1
         pause = self._last + self.delay - time.monotonic()
         if pause > 0:
             time.sleep(pause)
@@ -450,6 +489,8 @@ def iter_decisions(
     stats: CourtStats,
     index_prefix: str = DECISION_INDEX_PREFIX,
     throttle: Throttle | None = None,
+    fields: Sequence[str] = SOURCE_FIELDS,
+    stop_at_total: bool = False,
 ) -> Iterator[dict[str, Any]]:
     """Yield the decision ``_source`` dicts matching ``body``, page by page.
 
@@ -457,14 +498,25 @@ def iter_decisions(
     empty. The number of matching decisions is stored in ``stats.matching``
     once the first page arrives and the number of records received in
     ``stats.seen``.
+
+    Parameters
+    ----------
+    fields
+        The ``_source`` fields read (default: what ``map_hit`` reads).
+    stop_at_total
+        Stop, without asking for the next page, once as many records
+        arrived as the first page counted (an exact count): saves the empty
+        page that ends every search, the one request of most searches of a
+        weekly update. A short page alone never ends the paging.
     """
     throttle = throttle or Throttle(0)
     search_after: list[Any] | None = None
+    exact = False
     while True:
         page: dict[str, Any] = {
             **body,
             "size": batch_size,
-            "_source": list(SOURCE_FIELDS),
+            "_source": list(fields),
             "track_total_hits": search_after is None,
         }
         if search_after is not None:
@@ -483,6 +535,9 @@ def iter_decisions(
             stats.matching = int(
                 total.get("value", 0) if isinstance(total, dict) else total
             )
+            exact = not isinstance(total, dict) or (
+                total.get("relation", "eq") == "eq"
+            )
         page_hits = hits.get("hits", [])
         if not page_hits:
             return
@@ -491,6 +546,8 @@ def iter_decisions(
             source = hit.get("_source")
             if isinstance(source, dict):
                 yield source
+        if stop_at_total and exact and stats.seen >= stats.matching:
+            return
         search_after = page_hits[-1].get("sort")
         if not search_after:
             raise SourceQueryError(
@@ -621,6 +678,40 @@ def is_complete_text(full_text: str, cut_text: str) -> bool:
     return letters >= _FULL_TEXT_MIN_RATIO * sum(
         char.isalpha() for char in cut_text
     )
+
+
+def complete_text(
+    document: dict[str, Any],
+    remap: Any,
+    fetch: Any,
+) -> dict[str, Any]:
+    """The document with the full text of a record cut upstream.
+
+    Parameters
+    ----------
+    document
+        The mapped document, ``truncated``.
+    remap
+        Maps the record again with a full text (``full_text -> document |
+        None``).
+    fetch
+        Downloads and extracts an original (``url -> text | None``).
+
+    Returns
+    -------
+    dict[str, Any]
+        The document mapped from the original's text when it downloads and
+        holds the cut text (:func:`is_complete_text`), else ``document``.
+    """
+    full_text = fetch(document["url"])
+    if full_text is None:
+        return document
+    complete = remap(full_text)
+    if complete is not None and is_complete_text(
+        complete["document_text"], document["document_text"]
+    ):
+        return complete
+    return document
 
 
 def _may_replace_concrete(
@@ -841,18 +932,41 @@ class Command(BaseCommand):
         documents: Iterator[dict[str, Any]],
         bulk_size: int,
         stats: CourtStats,
-    ) -> None:
+    ) -> dict[str, tuple[str, str]]:
         """Index ``documents`` via the ES ``_bulk`` helper in chunks.
 
         Individual failed actions (e.g. a mapping conflict) are logged and
         counted; a transport failure that survives the retries aborts this
         court.
+
+        Returns
+        -------
+        dict[str, tuple[str, str]]
+            ``record_key`` → ``(scrape date, decision date)`` of the
+            documents rejected.
         """
         from elasticsearch.helpers import streaming_bulk
 
+        rejected: dict[str, tuple[str, str]] = {}
+        # The dates of the documents sent lately: a rejected action is
+        # answered with its chunk, never chunks later.
+        dates: collections.OrderedDict[str, tuple[str, str]] = (
+            collections.OrderedDict()
+        )
+
+        def remembered() -> Iterator[dict[str, Any]]:
+            for document in documents:
+                dates[str(document["record_key"])] = (
+                    str(document.get("scraped_at") or ""),
+                    str(document.get("decision_date") or ""),
+                )
+                while len(dates) > 4 * bulk_size:
+                    dates.popitem(last=False)
+                yield document
+
         for ok, item in streaming_bulk(
             client,
-            bulk_actions(index, documents),
+            bulk_actions(index, remembered()),
             chunk_size=bulk_size,
             raise_on_error=False,
             max_retries=3,
@@ -868,6 +982,12 @@ class Command(BaseCommand):
             else:
                 stats.failed += 1
                 logger.warning("Bulk index action failed: %s", item)
+                # {"index": {"_id": …, "error": …}}
+                for result in item.values():
+                    if isinstance(result, dict) and result.get("_id"):
+                        key = str(result["_id"])
+                        rejected[key] = dates.get(key, ("", ""))
+        return rejected
 
     # -- one court -------------------------------------------------------
 
@@ -898,21 +1018,20 @@ class Command(BaseCommand):
                 stats.outside_dates += 1
                 continue
             if document["truncated"]:
-                full_text = fetch(document["url"])
-                if full_text is not None:
-                    complete = map_hit(
+                document = complete_text(
+                    document,
+                    lambda text, source=source: map_hit(
                         source,
                         collector_name=index,
                         court=court,
-                        full_text=full_text,
-                    )
-                    if complete is not None and is_complete_text(
-                        complete["document_text"], document["document_text"]
-                    ):
-                        document = complete
-                        stats.full_text += 1
+                        full_text=text,
+                    ),
+                    fetch,
+                )
                 if document["truncated"]:
                     stats.truncated += 1
+                else:
+                    stats.full_text += 1
             if options["dry_run"] and stats.mapped < 3:
                 preview = {
                     **document,
@@ -970,9 +1089,10 @@ class Command(BaseCommand):
             for _ in documents:
                 pass
         elif not rebuild and alias_state(client, target).exists:
-            self._bulk_index(
+            rejected = self._bulk_index(
                 client, target, documents, options["bulk_size"], stats
             )
+            self._record_failed(client, court, target, target, rejected)
         else:
             # A rebuild, or the first import: fill a new version of the
             # index and point the alias named after the source at it, so
@@ -980,11 +1100,13 @@ class Command(BaseCommand):
             # The version gets the case-law text analyzer (elision).
             write_index = versioned_index_name(target)
             removed: list[str] = []
+            index_body = case_law_index_body()
+            index_body["mappings"]["_meta"].update(
+                self._carried_meta(client, court, target, options)
+            )
             try:
-                client.indices.create(
-                    index=write_index, **case_law_index_body()
-                )
-                self._bulk_index(
+                client.indices.create(index=write_index, **index_body)
+                rejected = self._bulk_index(
                     client,
                     write_index,
                     documents,
@@ -1000,8 +1122,26 @@ class Command(BaseCommand):
                     raise ImportFailed(
                         f"nothing was imported; '{target}' was left unchanged."
                     )
+                if (
+                    rebuild
+                    and not stats.limited
+                    and stats.seen < stats.matching
+                ):
+                    # The paging stops at the first empty page: an upstream
+                    # glitch would drop the rest of the court.
+                    raise ImportFailed(
+                        f"the listing ended after {stats.seen} of the "
+                        f"{stats.matching} decisions entscheidsuche counted; "
+                        f"'{target}' was left unchanged."
+                    )
                 if stats.indexed:
                     client.indices.refresh(index=write_index)
+                    self._record_failed(
+                        client, court, target, write_index, rejected
+                    )
+                    self._record_baseline(
+                        client, court, target, write_index, stats, options
+                    )
                     removed = swap_alias(
                         client,
                         target,
@@ -1032,6 +1172,95 @@ class Command(BaseCommand):
             )
         return stats
 
+    # -- the scheduled update's state ---------------------------------------
+
+    def _carried_meta(
+        self,
+        client: Any,
+        court: EntscheidsucheCourt,
+        target: str,
+        options: dict[str, Any],
+    ) -> dict[str, Any]:
+        """The state ``update_entscheidsuche`` keeps in the ``_meta`` of the
+        index a rebuild replaces, for the new index.
+
+        A full rebuild reads every record of the court again, and is swapped
+        in only when its listing was complete: the update's mark (every
+        record scraped before it was read) and its records to read again
+        hold for the new index as they held for the old one. A rebuild with
+        a subset (``--allow-partial-recreate``) starts without state: its
+        index holds what the operator chose, not what the mark vouches for,
+        and the next update seeds the mark from its documents, as after a
+        first import.
+        """
+        if target != court.source or _partial_options(options):
+            return {}
+        state = alias_state(client, target)
+        if not state.exists:
+            return {}
+        return carried_update_meta(client, list(state.indices))
+
+    def _record_failed(
+        self,
+        client: Any,
+        court: EntscheidsucheCourt,
+        target: str,
+        index: str,
+        rejected: dict[str, tuple[str, str]],
+    ) -> None:
+        """Keep the documents rejected by the import into a source's index
+        for ``update_entscheidsuche`` to read again: a rebuild swapped in
+        under ``--max-failures`` carries the update's mark, which vouches
+        for records the new index lacks."""
+        if not rejected or target != court.source:
+            return
+        try:
+            floor = record_failed(
+                client, index, rejected, timezone.localdate()
+            )
+        except UpdateIndexError as error:
+            self.stderr.write(
+                f"{target}: the {len(rejected)} rejected record(s) are not "
+                f"kept for update_entscheidsuche: {error}"
+            )
+            return
+        self.stdout.write(
+            f"{target}: {len(rejected)} rejected record(s) kept for "
+            "update_entscheidsuche to read again"
+            + (
+                " (by id, and those beyond the records kept by id by their "
+                "dates)"
+                if floor.since or floor.decided or floor.undated
+                else ""
+            )
+            + "."
+        )
+
+    def _record_baseline(
+        self,
+        client: Any,
+        court: EntscheidsucheCourt,
+        target: str,
+        index: str,
+        stats: CourtStats,
+        options: dict[str, Any],
+    ) -> None:
+        """Record a complete import of the whole court as the update's
+        baseline: every record was listed and written, so the records left
+        to read again are cleared too. Partial or incomplete imports record
+        nothing."""
+        if (
+            target != court.source
+            or _partial_options(options)
+            or stats.limited
+            or stats.failed
+            or stats.seen != stats.matching
+        ):
+            return
+        save_update_state(
+            client, index, UpdateState(baseline=timezone.localdate())
+        )
+
     # -- entry point -----------------------------------------------------
 
     def _check_options(
@@ -1058,17 +1287,7 @@ class Command(BaseCommand):
             and options["from_date"] > options["to_date"]
         ):
             raise CommandError("--from-date is after --to-date.")
-        partial = [
-            name
-            for name, active in (
-                ("--query", bool(options["query"])),
-                ("--limit", bool(options["limit"])),
-                ("--language", options["language"] != "all"),
-                ("--from-date", bool(options["from_date"])),
-                ("--to-date", bool(options["to_date"])),
-            )
-            if active
-        ]
+        partial = _partial_options(options)
         if (
             options["recreate_index"]
             and partial
