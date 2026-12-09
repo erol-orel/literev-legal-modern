@@ -16,7 +16,10 @@ from lr_fedlex import (
     SPARQL_URL,
     FedlexClient,
     FedlexError,
+    PublishedFormats,
+    build_formats_query,
     build_versions_query,
+    published_formats,
     select_current,
 )
 
@@ -226,3 +229,118 @@ def test_current_files_pairs_xml_and_html_with_valid_until() -> None:
     } == {("2025-04-01", "2026-12-31")}
     assert len(session.calls) == 1
     assert "dateEndApplicability" in session.calls[0]["data"]["query"]
+
+
+def _formats_answer(*rows: dict[str, str]) -> bytes:
+    """A hand-made answer to the formats query (SPARQL JSON results; an
+    unbound variable is absent from its binding)."""
+    bindings = [
+        {
+            name: {"type": "literal", "value": value}
+            for name, value in row.items()
+        }
+        for row in rows
+    ]
+    return json.dumps(
+        {
+            "head": {"vars": ["lang", "format", "newest"]},
+            "results": {"bindings": bindings},
+        }
+    ).encode()
+
+
+def test_build_formats_query() -> None:
+    query = build_formats_query("172.010.1", dt.date(2026, 11, 30))
+    flat = " ".join(query.split())
+    # The act of the versions query: classified under the SR number, not
+    # repealed on the reference date, with a version applicable on it.
+    assert 'FILTER(STR(?notation) = "172.010.1")' in query
+    assert (
+        "FILTER NOT EXISTS { ?act jolux:dateNoLongerInForce ?repealed . "
+        'FILTER(?repealed <= "2026-11-30"^^xsd:date) }'
+    ) in flat
+    assert 'FILTER(?validFrom <= "2026-11-30"^^xsd:date)' in query
+    # Every format of a public file, and a row for a version without one.
+    assert "OPTIONAL {" in query
+    assert "jolux:isExemplifiedBy ?file" in query
+    assert "user-format/xml" not in query
+    assert "GROUP BY ?lang ?format" in query
+    assert "MAX(?validFrom) AS ?newest" in query
+    with pytest.raises(ValueError):
+        build_formats_query('1" } DROP', dt.date(2026, 1, 1))
+
+
+def test_published_formats_lists_the_formats_per_language() -> None:
+    rows = [
+        {"lang": "DEU", "format": "pdf-a", "newest": "2006-01-01"},
+        {"lang": "DEU", "format": "html", "newest": "2006-01-01"},
+        {"lang": "FRA", "format": "pdf-a", "newest": "2006-01-01"},
+        {"lang": "ENG", "format": "xml", "newest": "2006-01-01"},
+        # A later version without any file in fr, de or it.
+        {"newest": "2019-07-01"},
+    ]
+    published = published_formats("172.010.1", rows)
+    assert published == PublishedFormats(
+        sr="172.010.1",
+        version_date="2019-07-01",
+        formats={"fr": ("pdf-a",), "de": ("html", "pdf-a")},
+    )
+    assert published.found
+    # No row: Fedlex lists no version of an act in force.
+    assert not published_formats("172.010.1", []).found
+
+
+def test_published_formats_posts_the_formats_query() -> None:
+    session = FakeSession(
+        FakeResponse(
+            200,
+            _formats_answer(
+                {"lang": "FRA", "format": "pdf-a", "newest": "2006-01-01"},
+                {"lang": "ITA", "format": "xml", "newest": "2006-01-01"},
+            ),
+        )
+    )
+    client, _ = _client(session)
+    published = client.published_formats("172.010.1", on=dt.date(2026, 1, 1))
+    assert published.version_date == "2006-01-01"
+    assert published.formats == {"fr": ("pdf-a",), "it": ("xml",)}
+    (call,) = session.calls
+    assert call["method"] == "POST" and call["url"] == SPARQL_URL
+    assert "AS ?newest" in call["data"]["query"]
+
+
+def test_an_act_in_force_without_any_file() -> None:
+    # Shaped like what Fedlex answered for most acts the first rebuild
+    # could not import: a version in force, no file in any format.
+    session = FakeSession(
+        FakeResponse(
+            200, (FIXTURES / "sparql_formats_no_file.json").read_bytes()
+        )
+    )
+    client, _ = _client(session)
+    published = client.published_formats("172.010.1", on=dt.date(2026, 1, 1))
+    assert published == PublishedFormats(
+        sr="172.010.1", version_date="2008-01-01", formats={}
+    )
+    assert published.found
+
+
+@pytest.mark.parametrize(
+    "responses",
+    [
+        # Fedlex overloaded on every attempt.
+        (FakeResponse(503), FakeResponse(503), FakeResponse(503)),
+        # A network failure, then a proxy page instead of JSON.
+        (requests.ConnectionError("reset"), FakeResponse(200, b"<html/>")),
+        # A refused query.
+        (FakeResponse(400),),
+    ],
+)
+def test_a_failed_formats_query_raises(
+    responses: tuple[FakeResponse | Exception, ...],
+) -> None:
+    # Only an answer says what Fedlex does not publish: a failure is never
+    # an empty list of formats.
+    client, _ = _client(FakeSession(*responses))
+    with pytest.raises(FedlexError):
+        client.published_formats("172.010.1", on=dt.date(2026, 1, 1))

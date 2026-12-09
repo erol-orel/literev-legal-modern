@@ -44,12 +44,22 @@ rebuild runs, its index carries a lock with a heartbeat (see
 ``literev.libs.statutes``): another ``--recreate`` refuses to delete or
 resume it until the heartbeat is 15 minutes old.
 
+An act and language for which Fedlex publishes no Akoma Ntoso version (no
+file at all, or PDF only; checked by a second query, see
+``lr_fedlex.import_act``)
+is "not published", not a failure: the summary counts it apart, with a few
+examples, and the index's mapping records it (``_meta.lr_fedlex_unpublished``,
+read by ``fedlex_status``). ``--stale`` does not ask Fedlex about such a
+pair again until Fedlex lists a newer version of the act; the other runs
+check it again. A curated act must be published: one that is not fails.
+
 A failed act never stops the run; the failures are listed at the end. A run
 over the whole catalogue fails (exits non-zero) only when a curated act
 failed or more than ``--max-failures`` percent of the act/language pairs it
-considered did (with ``--stale``, the pairs found up to date count too: an
-ordinance that never imports is due every day, and must not fail the daily
-run alone); a run with ``--acts`` fails on any failure.
+considered did, the pairs not published left out (with ``--stale``, the
+pairs found up to date count too: an ordinance that never imports is due
+every day, and must not fail the daily run alone); a run with ``--acts``
+fails on any failure.
 
 Examples
 --------
@@ -99,7 +109,9 @@ from literev.libs.statutes import (
     prune_acts,
     rebuild_lock,
     release_rebuild_lock,
+    unpublished_versions,
     write_rebuild_lock,
+    write_unpublished_versions,
 )
 from lr_fedlex import (
     LANGUAGES,
@@ -135,6 +147,8 @@ from lr_search import (
 MAX_CONSECUTIVE_ERRORS = 10
 #: Failures listed in the final error message.
 MAX_LISTED_FAILURES = 50
+#: Acts named as examples of the pairs not published on Fedlex.
+MAX_UNPUBLISHED_EXAMPLES = 5
 #: Seconds between two heartbeats of a rebuild's lock.
 REBUILD_HEARTBEAT_S = 60.0
 
@@ -150,7 +164,9 @@ class _Target:
     ``owner`` is set while the run holds the rebuild lock of ``index``
     (last renewed at ``beat``, a ``time.monotonic()`` value); ``latest`` is
     Fedlex's latest version date per SR number (``--stale``), ``None`` when
-    it was not asked or could not be read.
+    it was not asked or could not be read. ``unpublished`` maps the pairs
+    not published on Fedlex to the act's latest version then: what the
+    index recorded (``recorded``), updated by the run.
     """
 
     es: Any = None
@@ -163,6 +179,12 @@ class _Target:
     owner: str = ""
     beat: float = 0.0
     latest: dict[str, str] | None = None
+    unpublished: dict[tuple[str, str], str] = dataclasses.field(
+        default_factory=dict
+    )
+    recorded: dict[tuple[str, str], str] = dataclasses.field(
+        default_factory=dict
+    )
 
 
 class _LockLost(CommandError):
@@ -174,7 +196,9 @@ class _Tally:
     """What a run did, for the summary and the swap decision.
 
     ``considered`` is the act/language pairs of the run (acts times
-    languages), ``attempted`` those it asked Fedlex about.
+    languages), ``attempted`` those it asked Fedlex about. ``unpublished``
+    are the pairs Fedlex publishes no Akoma Ntoso version of, ``known`` of
+    them recorded by an earlier run and not asked again (``--stale``).
     """
 
     total: int = 0
@@ -187,6 +211,10 @@ class _Tally:
         default_factory=list
     )
     messages: list[str] = dataclasses.field(default_factory=list)
+    unpublished: list[tuple[FedlexAct, str]] = dataclasses.field(
+        default_factory=list
+    )
+    known: int = 0
     not_pruned: str = ""
 
     def fail(self, act: FedlexAct, lang: str, message: str) -> None:
@@ -196,15 +224,41 @@ class _Tally:
     def refusal(self, max_failures: float) -> str:
         """Why the run failed as a whole (:func:`rebuild_refusal`), or ``""``.
 
-        The share of failures is taken over every pair the run considered:
-        a ``--stale`` run asks Fedlex only about the pairs that are due, and
+        The share of failures is taken over every pair the run considered,
+        except the pairs not published on Fedlex (nothing to import): a
+        ``--stale`` run asks Fedlex only about the pairs that are due, and
         one ordinance that never imports would otherwise be 100% of the
         daily run.
         """
         return rebuild_refusal(
             self.failed,
-            max(self.attempted, self.considered),
+            max(self.attempted, self.considered) - len(self.unpublished),
             max_share=max_failures / 100,
+        )
+
+    def unpublished_summary(self) -> str:
+        """The pairs not published on Fedlex: count and a few acts."""
+        languages: dict[FedlexAct, list[str]] = {}
+        for act, lang in self.unpublished:
+            languages.setdefault(act, []).append(lang)
+        examples = ", ".join(
+            f"{act.label(langs[0])} ({', '.join(langs)})"
+            for act, langs in list(languages.items())[
+                :MAX_UNPUBLISHED_EXAMPLES
+            ]
+        )
+        more = len(languages) - MAX_UNPUBLISHED_EXAMPLES
+        known = (
+            f"; {self.known} recorded by an earlier run, not asked again"
+            if self.known
+            else ""
+        )
+        return (
+            f"{len(self.unpublished)} act/language pair(s) of {len(languages)} "
+            "act(s) not published on Fedlex (no Akoma Ntoso version; not "
+            f"counted as failures{known}): {examples}"
+            + (f" and {more} more act(s)" if more > 0 else "")
+            + "."
         )
 
 
@@ -277,7 +331,9 @@ class Command(BaseCommand):
             help=(
                 "Percent of failed imports a run over the whole catalogue "
                 "may have and still succeed, and a rebuild still replace the "
-                "served index (default 5; curated acts must never fail)."
+                "served index (default 5; curated acts must never fail). "
+                "Acts and languages Fedlex publishes no Akoma Ntoso version "
+                "of are not imports and count neither way."
             ),
         )
         parser.add_argument(
@@ -421,6 +477,8 @@ class Command(BaseCommand):
             target.indexed = versions_by_act(
                 indexed_versions(es, target.index)
             )
+            target.recorded = unpublished_versions(es, target.index)
+            target.unpublished = dict(target.recorded)
 
     @staticmethod
     def _refuse_busy(es: Any, unfinished: list[str]) -> None:
@@ -529,7 +587,9 @@ class Command(BaseCommand):
                 target.latest = self._latest(fedlex)
             self._import(fedlex, acts, languages, target, tally, options)
             if target.es is not None:
-                if not _split(options["acts"]) and not target.fresh:
+                whole = not _split(options["acts"])
+                self._record_unpublished(acts if whole else None, target)
+                if whole and not target.fresh:
                     self._prune(acts, target, tally, options["max_pruned"])
                 target.es.indices.refresh(index=target.index)
         except BaseException:
@@ -562,22 +622,35 @@ class Command(BaseCommand):
         languages: list[str],
         target: _Target,
         stale: bool,
-    ) -> list[str]:
-        """Languages of ``act`` to import (``--stale`` keeps those due)."""
+    ) -> tuple[list[str], list[str]]:
+        """Languages of ``act`` to import (``--stale`` keeps those due), and
+        those ``--stale`` leaves out as not published: recorded so by an
+        earlier run, and Fedlex lists no newer version of the act since
+        (or its latest versions could not be read)."""
         if not stale:
-            return languages
+            return languages, []
         today = dt.date.today()
         latest = (target.latest or {}).get(act.sr, "")
-        due = []
+        due: list[str] = []
+        unpublished: list[str] = []
         for lang in languages:
             version = settled_version(target.indexed.get((act.sr, lang), []))
-            if (
-                version is None
-                or version_status(version.valid_until, today, 0) == "expired"
+            if version is None:
+                checked = target.unpublished.get((act.sr, lang))
+                if (
+                    checked is not None
+                    and act.kind != "core"
+                    and latest <= checked
+                ):
+                    unpublished.append(lang)
+                else:
+                    due.append(lang)
+            elif (
+                version_status(version.valid_until, today, 0) == "expired"
                 or latest > version.version_date
             ):
                 due.append(lang)
-        return due
+        return due, unpublished
 
     @staticmethod
     def _held(
@@ -611,9 +684,13 @@ class Command(BaseCommand):
         consecutive_errors = 0
         for position, act in enumerate(acts, start=1):
             self._beat(target)
-            wanted = self._wanted(act, languages, target, options["stale"])
+            wanted, known = self._wanted(
+                act, languages, target, options["stale"]
+            )
+            tally.unpublished.extend((act, lang) for lang in known)
+            tally.known += len(known)
+            tally.unchanged += len(languages) - len(wanted) - len(known)
             if not wanted:
-                tally.unchanged += len(languages)
                 continue
             tally.attempted += len(wanted)
             progress = f"[{position}/{len(acts)}]"
@@ -674,9 +751,21 @@ class Command(BaseCommand):
     ) -> None:
         """Report one act/language import and write it to the index."""
         label = f"{progress} {result.act.label(result.lang)} {result.lang}"
+        pair = (result.act.sr, result.lang)
+        if result.url:
+            # Fedlex lists an Akoma Ntoso version: no longer unpublished.
+            target.unpublished.pop(pair, None)
+        if result.unpublished and result.act.kind != "core":
+            tally.unpublished.append((result.act, result.lang))
+            target.unpublished[pair] = result.version_date
+            self.stdout.write(f"{label}: not published: {result.unpublished}")
+            return
         if not result.ok:
-            tally.fail(result.act, result.lang, result.error)
-            self.stderr.write(self.style.ERROR(f"{label}: {result.error}"))
+            error = result.error or (
+                f"{result.unpublished}; a curated act must be published"
+            )
+            tally.fail(result.act, result.lang, error)
+            self.stderr.write(self.style.ERROR(f"{label}: {error}"))
             return
         if result.unchanged:
             tally.unchanged += 1
@@ -735,6 +824,38 @@ class Command(BaseCommand):
             f"{label}: indexed {written.indexed} of {details}; "
             f"removed {written.deleted} stale"
         )
+
+    def _record_unpublished(
+        self, acts: list[FedlexAct] | None, target: _Target
+    ) -> None:
+        """Write the pairs not published on Fedlex into the index's mapping.
+
+        ``acts`` is the whole catalogue (pairs of acts that left it are
+        dropped), ``None`` for an ``--acts`` run. A failed write only warns:
+        ``fedlex_status`` then reports those pairs as missing, and the next
+        run asks Fedlex about them again.
+        """
+        if acts is not None:
+            known = {act.sr for act in acts}
+            target.unpublished = {
+                pair: version
+                for pair, version in target.unpublished.items()
+                if pair[0] in known
+            }
+        if target.unpublished == target.recorded:
+            return
+        try:
+            write_unpublished_versions(
+                target.es, target.index, target.unpublished
+            )
+        except Exception as exc:
+            self.stderr.write(
+                self.style.WARNING(
+                    f"Pairs not published on Fedlex not recorded: {exc}"
+                )
+            )
+            return
+        target.recorded = dict(target.unpublished)
 
     def _prune(
         self,
@@ -822,8 +943,11 @@ class Command(BaseCommand):
         )
         self.stdout.write(
             f"{tally.imported} act versions imported, {tally.unchanged} up "
-            f"to date, {len(tally.failed)} failed."
+            f"to date, {len(tally.unpublished)} not published, "
+            f"{len(tally.failed)} failed."
         )
+        if tally.unpublished:
+            self.stdout.write(tally.unpublished_summary())
         if tally.messages:
             failures = f"{len(tally.messages)} import(s) failed:\n" + _listed(
                 tally.messages

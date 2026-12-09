@@ -982,7 +982,33 @@ those migrated from Chroma wherever the two cuttings differ.
     words in Word: their short answers run to 10–11 sentences and they have six
     scenarios, where the v2 engine asks for 3–6 sentences and at most three
     scenarios. Check page 1 on new memos.
-50. **Article cited-by on the production indexes**: measured on the local
+50. **Acts Fedlex does not publish in Akoma Ntoso**: the first production
+    `import_fedlex --recreate` (2,641 acts) indexed 2,136 acts and counted 1,515
+    of 7,923 act/language pairs as failures ("no Akoma Ntoso version"), so it
+    needed `--max-failures 20`, which also hides real failures. Such a pair is
+    now "not published": confirmed by a second SPARQL query
+    (`FedlexClient.published_formats`, every file format of the act in force per
+    language) that must answer, list the act and no `xml` file in that language;
+    a failed query, an act Fedlex no longer lists in force or two answers that
+    disagree stay failures
+    ([docs/statutes.md](docs/statutes.md#acts-not-published-in-akoma-ntoso)).
+    Not published pairs count neither as failures nor in the total, are listed
+    apart in the summary, recorded in the index's `_meta.lr_fedlex_unpublished`
+    (shown as `not published` by `fedlex_status`) and skipped by `--stale` until
+    Fedlex has a newer version of the act. The formats query was run on the
+    server against the real endpoint (10 calls, 1.6 to 8.3 s, no error): the CC,
+    CPP, LPD and CO list `xml` in fr, de and it; of six acts the rebuild logged
+    without Akoma Ntoso, five have a version in force and no file in any format
+    (`no file in fr`), one PDF only (`only pdf-a`). The tests use answers shaped
+    like those (`sparql_formats_no_file.json`). On the next full run (the weekly
+    cron run, or `manage.py import_fedlex` by hand) with the default
+    `--max-failures 5`: check that about 1,500 pairs are reported
+    `not published` and almost none fail; failures reading
+    `checking what Fedlex publishes failed` are Fedlex outages and count as
+    such. Then `fedlex_status` should show them as `not published` and no longer
+    as `missing`, and drop `--max-failures 20` from any cron entry or script
+    that carries it.
+51. **Article cited-by on the production indexes**: measured on the local
     single-node index only (about 55k decisions, the 30 curated acts). On the
     server, time one count and one page of a busy article and check a generated
     act (only the curated acts are indexed locally):
@@ -1005,7 +1031,7 @@ those migrated from Chroma wherever the two cuttings differ.
     duplicate `chambre_administrative` until October 2025): it can show it
     twice, and `total` counts both; research and projects merge them, these
     lists do not.
-51. **Outcome badge coverage**: the operative-part rules were tuned on Geneva,
+52. **Outcome badge coverage**: the operative-part rules were tuned on Geneva,
     federal, Vaud and Ticino texts and fail closed; check a sample of other
     cantons (Zurich, Bern, Basel German operative parts) on the server and widen
     the rules only where a probe finds them right, adding the probe to
@@ -1016,7 +1042,7 @@ those migrated from Chroma wherever the two cuttings differ.
     and so does a partial award « im Mehrbetrag » (the claim's other part is
     admitted). ECtHR judgments (violation / no violation) have no outcome by
     design.
-52. **Coverage page on production**: the oldest dates come from the same
+53. **Coverage page on production**: the oldest dates come from the same
     `msearch` as the source picker's (cached an hour); a source with misdated
     decisions before 1848 or in the future no longer sets them. Check
     `curl …/api/project/search/sources/` and `…/api/project/statutes/coverage/`
