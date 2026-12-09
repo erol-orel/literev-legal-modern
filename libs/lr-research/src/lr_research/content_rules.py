@@ -606,9 +606,9 @@ def check_component(
     calculation's; the quantity only on what the line itself cites. Each
     end of a range is grounded like a single quantity, its lower end may be
     0, and its upper end a statute's maximum when the line's label or basis
-    says it is a ceiling (« au plus », « höchstens », « max. »). A range
-    whose two ends are the same is a single quantity. Returns the reason it
-    is not determined, or ``""``.
+    says it is a ceiling (« au plus », « höchstens », « max. »); a range
+    whose two ends are the same is thus a single quantity. Returns the
+    reason it is not determined, or ``""``.
     """
     rate = component.get("rate")
     low_rate = component.get("low_rate")
@@ -626,11 +626,10 @@ def check_component(
             return t("calculation.no_rate", language)
     unit = component.get("unit", "day")
     high_quantity = component.get("quantity_high")
-    # Two ends within the tolerance (274 and 274) are one quantity.
-    ranged = high_quantity is not None and abs(
-        float(high_quantity) - float(quantity)
-    ) > QUANTITY_TOLERANCE.get(unit, QUANTITY_TOLERANCE["day"])
-    if ranged and high_quantity is not None:
+    if high_quantity is None:
+        grounded = _quantity_ok(quantity, unit, ids, sources)
+    else:
+        # Both ends are the client's: 274 to 274 days is one quantity.
         low_end, high_end = sorted((float(quantity), float(high_quantity)))
         said = " ".join(
             str(component.get(key) or "") for key in ("label", "basis")
@@ -639,10 +638,6 @@ def check_component(
         grounded = _quantity_ok(
             low_end, unit, ids, sources, end="low"
         ) and _quantity_ok(high_end, unit, ids, sources, end=top)
-    else:
-        grounded = _quantity_ok(quantity, unit, ids, sources) and (
-            _quantity_ok(high_quantity, unit, ids, sources)
-        )
     if not grounded:
         component.update(low=None, high=None)
         return t("calculation.no_days", language)
