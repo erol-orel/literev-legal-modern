@@ -22,7 +22,17 @@ memos against the hand-made gold set ``scripts/research_gold_set.json``:
     names. A point counts as covered when at least half of its keywords occur
     in the memo. Points without such keywords are not scored.
   * **Verification** - the memo's own ratios (citations and quotes verified),
-    its warnings and its unsupported statements.
+    its warnings and its unsupported statements, and what the verifier
+    removed or left unverified.
+  * **Practice** - what a practising lawyer checks on the memo's shape
+    (docs/legal-research.md, "Content rules"): the words of page 1 (short
+    answer, assessment, next steps), whether the figure is computed
+    (``amounts.calculation`` determined), whether every deadline has its
+    trigger, at most four issues of at most 250 words, at most three
+    scenarios, gaps without issue ids or source keys, no « not verified »
+    label in the prose, and decisions on both sides. Each rule is reported
+    per memo and as the share of memos that meet it. These need no gold
+    answer: they also score memos of questions outside the gold set.
 
 Memos are read from a directory of ``<case id>.json`` files (the ``result``
 of a research, as stored by the API). With ``--ports``, the script first runs
@@ -70,6 +80,7 @@ from lr_research.references import (
     find_references,
     parse_references,
 )
+from lr_research.markers import MARKER_RE
 from lr_research.text import number_values, pinpoint_numbers
 
 _NUMBER_RE = re.compile(
@@ -299,6 +310,18 @@ class CaseScore:
     quotes_total: int = 0
     warnings: int = 0
     unsupported: int = 0
+    removed: int = 0
+    unverified: int = 0
+    page_one_words: int = 0
+    calculation: str = "none"
+    deadlines_with_trigger: int = 0
+    deadlines_total: int = 0
+    issues: int = 0
+    max_issue_words: int = 0
+    scenarios: int = 0
+    ids_in_gaps: int = 0
+    inline_marks: int = 0
+    sides: str = "-"
     missing_statutes: list[str] = field(default_factory=list)
     missing_decisions: list[str] = field(default_factory=list)
     uncovered_points: list[int] = field(default_factory=list)
@@ -380,7 +403,121 @@ def score_memo(case: dict[str, Any], memo: dict[str, Any]) -> CaseScore:
     score.unsupported = len(
         verification.get("unsupported_statements", []) or []
     )
+    score.removed = int(verification.get("removed", 0) or 0)
+    score.unverified = int(verification.get("unverified", 0) or 0)
+    score_practice(score, memo)
     return score
+
+
+# Practice ----------------------------------------------------------------------
+
+PAGE_ONE_WORDS = 350
+MAX_ISSUES = 4
+MAX_ISSUE_WORDS = 250
+MAX_SCENARIOS = 3
+# An issue id (« I3 ») or a source key (« ge_tp », « CH_BGer_006_… »).
+_ID_OR_KEY_RE = re.compile(
+    r"\bI\d{1,2}\b|\b[a-z]{2,}_[a-z0-9_]+\b|\b[A-Z]{2}_[A-Za-z]+_\d{3}\b"
+)
+_INLINE_MARK_RE = re.compile(
+    r"\((?:montant|durée|Betrag|Dauer|importo|durata|amount|duration) "
+    r"(?:non vérifiée?|nicht überprüft|non verificat[ao]|not verified)\)"
+)
+UNKNOWN_TRIGGER = (
+    "point de départ à confirmer",
+    "Fristbeginn zu bestätigen",
+    "decorrenza da confermare",
+    "starting point to be confirmed",
+)
+
+
+def _words(text: str) -> int:
+    return len(MARKER_RE.sub(" ", text or "").split())
+
+
+def score_practice(score: CaseScore, memo: dict[str, Any]) -> None:
+    """Fill the practice metrics of ``score`` from ``memo``, in place."""
+    assessment = memo.get("assessment") or {}
+    steps = memo.get("next_steps") or []
+    page_one = [memo.get("short_answer", "")]
+    page_one += [
+        (assessment.get(key) or {}).get("reason", "")
+        for key in ("chances", "confidence")
+    ]
+    page_one += [step.get("action", "") for step in steps]
+    score.page_one_words = sum(_words(text) for text in page_one)
+
+    calculation = (memo.get("amounts") or {}).get("calculation")
+    if calculation:
+        score.calculation = (
+            "determined" if calculation.get("determined") else "undetermined"
+        )
+
+    for step in [*steps, *(memo.get("procedure") or [])]:
+        if not step.get("deadline"):
+            continue
+        score.deadlines_total += 1
+        trigger = step.get("trigger", "")
+        if trigger and trigger not in UNKNOWN_TRIGGER:
+            score.deadlines_with_trigger += 1
+
+    issues = memo.get("issues") or []
+    score.issues = len(issues)
+    score.max_issue_words = max(
+        (
+            _words(
+                f"{issue.get('analysis', '')} {issue.get('conclusion', '')}"
+            )
+            for issue in issues
+        ),
+        default=0,
+    )
+    score.scenarios = len(assessment.get("scenarios") or [])
+    score.ids_in_gaps = sum(
+        len(_ID_OR_KEY_RE.findall(gap)) for gap in memo.get("gaps") or []
+    )
+    body = {
+        key: value
+        for key, value in memo.items()
+        if key not in {"verification", "search_trace", "case_law"}
+    }
+    score.inline_marks = sum(
+        len(_INLINE_MARK_RE.findall(text)) for text in _strings(body)
+    )
+    stances = {
+        record.get("stance")
+        for record in memo.get("case_law") or []
+        if record.get("cited_in_body", True)
+    }
+    favourable = bool(stances & {"favourable", "mixed"})
+    adverse = bool(stances & {"adverse", "mixed"})
+    score.sides = (
+        "both"
+        if favourable and adverse
+        else "for"
+        if favourable
+        else "against"
+        if adverse
+        else "-"
+    )
+
+
+PRACTICE_RULES: tuple[tuple[str, Callable[[CaseScore], bool]], ...] = (
+    ("page 1", lambda s: s.page_one_words <= PAGE_ONE_WORDS),
+    ("figure", lambda s: s.calculation == "determined"),
+    ("triggers", lambda s: s.deadlines_with_trigger == s.deadlines_total),
+    ("issues", lambda s: s.issues <= MAX_ISSUES),
+    ("issue words", lambda s: s.max_issue_words <= MAX_ISSUE_WORDS),
+    ("scenarios", lambda s: s.scenarios <= MAX_SCENARIOS),
+    ("clean gaps", lambda s: s.ids_in_gaps == 0),
+    ("no marks", lambda s: s.inline_marks == 0),
+    ("both sides", lambda s: s.sides == "both"),
+)
+
+
+def practice(score: CaseScore) -> dict[str, bool]:
+    """Which practice rules the memo meets."""
+    return {name: rule(score) for name, rule in PRACTICE_RULES}
 
 
 METRICS = (
@@ -409,6 +546,10 @@ def summarize(scores: list[CaseScore]) -> dict[str, float | None]:
     summary["unsupported"] = (
         sum(s.unsupported for s in done) / len(done) if done else None
     )
+    for name, rule in PRACTICE_RULES:
+        summary[f"practice: {name}"] = (
+            sum(1 for s in done if rule(s)) / len(done) if done else None
+        )
     return summary
 
 
@@ -459,6 +600,7 @@ def format_table(scores: list[CaseScore]) -> str:
 
     out = [line(headers), line(["-" * w for w in widths])]
     out += [line(row) for row in rows]
+    out += ["", format_practice(scores, summary)]
     for s in scores:
         if s.status != "ok":
             continue
@@ -474,6 +616,61 @@ def format_table(scores: list[CaseScore]) -> str:
         if missed:
             out.append(f"\n{s.id} missed")
             out += [f"  {item}" for item in missed]
+    return "\n".join(out)
+
+
+def format_practice(
+    scores: list[CaseScore], summary: dict[str, float | None]
+) -> str:
+    """The practice table: the measures, then the share of memos meeting
+    each rule."""
+    headers = [
+        "case",
+        "page 1 words",
+        "figure",
+        "triggers",
+        "issues",
+        "max words",
+        "scenarios",
+        "ids in gaps",
+        "marks",
+        "sides",
+        "removed",
+        "unverified",
+    ]
+    rows = [
+        [
+            s.id,
+            str(s.page_one_words),
+            s.calculation,
+            _cell(s.deadlines_with_trigger, s.deadlines_total),
+            str(s.issues),
+            str(s.max_issue_words),
+            str(s.scenarios),
+            str(s.ids_in_gaps),
+            str(s.inline_marks),
+            s.sides,
+            str(s.removed),
+            str(s.unverified),
+        ]
+        for s in scores
+        if s.status == "ok"
+    ]
+    widths = [
+        max(len(row[i]) for row in [headers, *rows])
+        for i in range(len(headers))
+    ]
+
+    def line(cells: Sequence[str]) -> str:
+        return "  ".join(c.ljust(w) for c, w in zip(cells, widths))
+
+    out = [line(headers), line(["-" * w for w in widths])]
+    out += [line(row) for row in rows]
+    met = ", ".join(
+        f"{name} {_percent(summary[f'practice: {name}'])}"
+        for name, _ in PRACTICE_RULES
+    )
+    out.append(f"memos meeting each rule: {met}")
     return "\n".join(out)
 
 

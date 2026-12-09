@@ -28,10 +28,13 @@ _ATF_NEXT_RE = re.compile(
     rf"\s*[;,]\s*(?:(?:ATF|BGE|DTF)\s+)?(?P<vol>\d{{1,3}})\s+"
     rf"(?P<part>{_ROMAN})\s+(?P<page>\d{{1,4}})\b"
 )
+# A range of lettered sub-headings (« E. 3b-c », « consid. 2a-b ») ends in a
+# bare letter: it belongs to the pinpoint, so dropping a wrong pinpoint does
+# not leave « -c » behind.
 PINPOINT_RE = re.compile(
     r"\s*,?\s*(?P<pin>(?:consid(?:érants?)?\.?|cons\.|c\.|E\.|Erw\.|§|"
     r"para\.?|par\.|n\.)\s*\d+(?:\.\d+)*[a-z]?(?:\s*(?:et|und|e|and|-|"
-    r"\N{EN DASH})\s*\d+(?:\.\d+)*[a-z]?)?)",
+    r"\N{EN DASH})\s*\d+(?:\.\d+)*[a-z]?|(?<=[a-z])[-\N{EN DASH}][a-z]\b)?)",
 )
 _DOCKET_RE = re.compile(
     r"\b(?P<chamber>\d{1,2}[A-Z]{1,2})[_.](?P<num>\d{1,5})/(?P<year>\d{4}|\d{2})\b"

@@ -20,10 +20,15 @@ source is removed or flagged, never passed through silently:
   or courts there are removed; the memo says so when no decision was found.
 * Assertions without any citation are listed; time limits must cite the
   statute whose text contains the figure; CHF/EUR amounts and day counts must
-  be grounded in the question or the retrieved sources.
+  be grounded in the question or the retrieved sources. An ungrounded figure
+  is reported in the warnings and counted, not marked in the prose.
 * A sentence that cites only practice (decisions of administrative
   authorities and private tribunals) and names no court does not call it
   case law: « jurisprudence » becomes « pratique administrative ».
+* The content rules of :mod:`lr_research.content_rules` (the calculation
+  checked and recomputed, one stance per decision, deadlines with their
+  trigger, the confidence, no issue ids) run last; ``verification`` counts
+  what was removed and what was left unverified.
 """
 
 from __future__ import annotations
@@ -31,7 +36,7 @@ from __future__ import annotations
 import re
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from lr_contracts.research import PRACTICE_LEVELS, StatuteArticle
@@ -45,6 +50,17 @@ from .citations import (
     name_words,
     names_match,
 )
+from .content_rules import (
+    CLIENT_RE,
+    CalculationSources,
+    check_calculation,
+    complete_triggers,
+    date_day_spans,
+    month_fractions,
+    one_stance,
+    scrub_issue_ids,
+    settle_confidence,
+)
 from .i18n import t
 from .markers import (
     DROPPED,
@@ -55,6 +71,7 @@ from .markers import (
     tidy_removed,
 )
 from .model import ReadDecision
+from .quantum import is_award
 from .references import (
     ArticleReference,
     FoundReference,
@@ -66,7 +83,6 @@ from .statutes import check_subdivision
 from .text import (
     MIN_SEGMENT_WORDS,
     QUOTE_MIN_SCORE,
-    Figure,
     apply_edits,
     best_quote_match,
     contains_normalized,
@@ -77,8 +93,10 @@ from .text import (
     find_days,
     find_money,
     fold,
+    money_values,
     normalize,
     number_values,
+    number_word_values,
     pinpoint_found,
     sentence_spans,
 )
@@ -102,11 +120,204 @@ _CASE_LAW_RE = re.compile(
     r"cour\s+de\s+justice|cour\s+d'appel)\b",
     re.IGNORECASE,
 )
+# What only case law can back: a sentence saying what the courts hold.
+# Naming a court as a forum (« recours à la Chambre pénale de recours dans
+# les 10 jours ») is procedure, which the statutes back.
+_CASE_LAW_CLAIM_RE = re.compile(
+    r"\b(?:jurisprudence|rechtsprechung|giurisprudenza|case[- ]law|"
+    r"praxis|pratique\s+(?:constante|judiciaire|des\s+tribunaux)|prassi|"
+    r"ATF|BGE|DTF|selon\s+le\s+TF|nach\s+(?:der\s+)?bundesgericht\w*|"
+    r"admet\s+que|hält\s+fest|a\s+jugé|hat\s+entschieden|"
+    r"ha\s+stabilito|has\s+held)\b",
+    re.IGNORECASE,
+)
+# A court said to decide something (« le Tribunal fédéral alloue 200 fr.
+# par jour », « die Gerichte gewähren in der Regel CHF 200 pro Tag », « i
+# tribunali riconoscono di regola »), or a rule ascribed to a court
+# (« selon les tribunaux »): what the courts hold, which only a decision
+# backs. A court that does what a statute lets it do (« le juge fixe
+# librement l'indemnité (art. 337c al. 3 CO) », « le tribunal fixe les
+# dépens selon le tarif cantonal ») states a rule, and one that ruled in
+# the client's case (« le Tribunal de police vous a alloué CHF 5'000 ») a
+# fact: see :func:`court_holds`. A court granting a time limit (« le
+# tribunal accorde un délai ») or deciding an appeal (« la Chambre admet
+# le recours ») is procedure.
+_COURT_WORD = (
+    r"(?:tribuna\w*|\w*gericht\w*|cour|cours|corte|corti|courts?|TF|BGer"
+    r"|chambre\s+p[ée]nale\w*|juges?|richter\w*|giudic[ei]|judges?"
+    r"|juridictions?|instances|instanz\w*|istanz[ae]|pretor[ei])"
+)
+_HOLDING_VERB = (
+    r"(?:allou\w*|accord\w*|octro\w*|retien\w*|retenu\w*|admet\w*|admis\w*"
+    r"|consid[èe]r\w*|estim\w*|jugé|juge\s+que|reconna[iî]\w*|reconnu\w*"
+    r"|confirm\w*|tient\s+compte|r[ée]dui\w*|fix\w*|appliqu\w*"
+    r"|sprich\w*|sprach\w*|sprechen|zugesprochen|gewähr\w*|anerkenn\w*"
+    r"|anerkannt\w*|erkenn\w*|erkannt\w*|hält|hielt\w*|bejah\w*|verneint\w*"
+    r"|bemisst|bemass\w*|bemessen|bestätig\w*|reduzier\w*|kürz\w*"
+    r"|gekürzt|setzt\w*|setzen|festgesetzt|entschied\w*|entscheid(?:et|en)"
+    r"|halten|vernein\w*|erachte\w*|billig\w*|veranschlag\w*"
+    # Separable verbs: « legen … fest », « gehen … von … aus ».
+    r"|leg(?:t|en)(?=[^.;:]*\bfest\b)|geh(?:t|en)(?=[^.;:]*\baus\b)"
+    r"|riconosc\w*|riconobbe|riduc\w*|ridott\w*|riduss\w*|fiss\w*"
+    # The verb, not the noun (« l'applicazione »).
+    r"|applic(?:a|ano|ava|avano|at[oaie]|ò)|conced\w*|concess\w*"
+    r"|ritien\w*|ritenut\w*|consider\w*|ammett\w*|ammess\w*|conferm\w*"
+    r"|dimezz\w*|stabilisc\w*|stabilit[oaie]|assegn\w*|calcol\w*"
+    r"|attribuisc\w*|liquid\w*|quantific\w*|awards?"
+    r"|awarded|grants?|granted|holds|held|considers|finds|found"
+    r"|recogni[sz]\w*|reduc\w*|appl(?:y|ies|ied))"
+)
+# What follows the verb when the court does not hold anything: a time
+# limit it grants, the appeal or the case it decides, the law it applies.
+_NOT_A_HOLDING = (
+    r"(?!\s+(?:\S+\s+){0,2}?(?:d[ée]lais?|prolongation|frist(?:en)?|nachfrist"
+    r"|fristerstreckung|termin[ei]|proroga|time)\b)"
+    r"(?!\s+(?:(?:d['\N{RIGHT SINGLE QUOTATION MARK}](?:office|ufficio)"
+    r"|librement|liberamente|frei|von\s+amtes\s+wegen|ex\s+officio)\s+)?"
+    r"(?:(?:le|la|les|l'|un|une|das|die|den|der|il|lo|the|a|an)\s*)?"
+    r"(?:recours|demande|requ[êe]te|cause|affaire|droit|dossier|appel"
+    r"|beschwerde|berufung|klage|gesuch|sache|recht|ricorso|appello"
+    r"|istanza|causa|diritto|appeal|case|law)\b)"
+)
+_COURT_VERB_RE = re.compile(
+    rf"\b(?P<court>{_COURT_WORD})\b[^.;:!?]{{0,40}}?"
+    rf"\b(?P<verb>{_HOLDING_VERB})\b{_NOT_A_HOLDING}",
+    re.IGNORECASE,
+)
+_VERB_COURT_RE = re.compile(
+    rf"\b(?P<verb>{_HOLDING_VERB})\b{_NOT_A_HOLDING}\s+(?:(?:le|la|les|l'"
+    rf"|das|der|die|il|lo|the)\s*)?(?:\w+\s+)?(?P<court>{_COURT_WORD})\b",
+    re.IGNORECASE,
+)
+# The courts whose holdings are case law as such: the Federal Court, the
+# European Court, the courts in general (« les tribunaux », « die
+# Gerichte », « i giudici »).
+_CASE_LAW_COURT_RE = re.compile(
+    r"(?:tribunal\s+f[ée]d[ée]ral|TF\b|bundesgericht|BGer\b|tribunale"
+    r"\s+federale|federal\s+supreme\s+court|cour\s+europ[ée]enne|cour\s?EDH"
+    r"|EGMR|ECtHR|corte\s+europea|tribunaux|juridictions|instances|juges"
+    r"|cours\b|gerichte\b|instanzen|tribunali|giudici|corti|istanze|courts"
+    r"|judges)",
+    re.IGNORECASE,
+)
+# A condition the court stands in: « si le Tribunal fédéral admet le
+# recours », « wenn das Bundesgericht … gutheisst ».
+_CONDITION_RE = re.compile(
+    r"(?:\b(?:si|wenn|falls|sofern|soweit|se|qualora|ove|if|when|lorsque"
+    r"|quand)\b|\b(?:s|lorsqu)['\N{RIGHT SINGLE QUOTATION MARK}])[^,;:]*$",
+    re.IGNORECASE,
+)
+# A court that may or must do something (« le juge peut l'estimer
+# équitablement ») is the statute's power, not a holding.
+_MODAL_RE = re.compile(
+    r"\b(?:peut|peuvent|pourrait|doit|doivent|kann|können|könnte|muss"
+    r"|müssen|darf|dürfen|soll|sollen|può|possono|deve|devono|may|can"
+    r"|could|must|shall|should)\b",
+    re.IGNORECASE,
+)
+# What the courts usually do: a practice, not a rule.
+_HABIT_RE = re.compile(
+    r"\b(?:habituellement|en\s+r[èe]gle\s+g[ée]n[ée]rale|g[ée]n[ée]ralement"
+    r"|r[ée]guli[èe]rement|syst[ée]matiquement|constamment|couramment"
+    r"|ordinairement|d'ordinaire|usuellement|in\s+der\s+regel"
+    r"|regelm[äa](?:ss|ß)ig\w*|praxisgem[äa](?:ss|ß)|in\s+der\s+praxis"
+    r"|[üu]blicherweise|gew[öo]hnlich|wiederholt|di\s+regola|di\s+norma"
+    r"|in\s+genere|generalmente|regolarmente|solitamente|abitualmente"
+    r"|costantemente|usually|generally|regularly|as\s+a\s+rule|routinely"
+    r"|consistently|typically)\b",
+    re.IGNORECASE,
+)
+# A standard only a court's practice sets: a daily rate, a share.
+_STANDARD_RE = re.compile(
+    r"\b(?:par\s+jour|pro\s+tag|al\s+giorno|per\s+day|journali\w*"
+    r"|giornalier\w*|daily|tagess[äa]tz\w*|moiti[ée]|un\s+tiers|deux\s+tiers"
+    r"|un\s+quart|h[äa]lfte|drittel\w*|viertel\w*|met[àa]|un\s+terzo"
+    r"|due\s+terzi|half|one\s+third|two\s+thirds)\b",
+    re.IGNORECASE,
+)
+# A rate or a percentage, unless the sentence is about interest (« au
+# taux de 5 % », art. 104 CO).
+_RATE_RE = re.compile(
+    r"\b(?:taux|ansatz\w*|ans[äa]tze|tass[oi]|rates?)\b"
+    r"|\d\s*(?:%|pour\s*cent|prozent|per\s*cento|percent)",
+    re.IGNORECASE,
+)
+_INTEREST_RE = re.compile(
+    r"\b(?:int[ée]r[êe]ts?|\w*zins\w*|interess[ei]|interest)\b", re.IGNORECASE
+)
+# A ruling told in the past: one event, not a practice.
+_PAST_RE = re.compile(
+    r"\b(?:a|ont|avait|avaient|eut|hat|haben|hatte|hatten|ha|hanno"
+    r"|aveva|avevano|has|had)\b",
+    re.IGNORECASE,
+)
+_SIMPLE_PAST_RE = re.compile(
+    r"(?:sprach|bemass|hielt|erkannte|entschied|gew[äa]hrte|k[üu]rzte"
+    r"|setzte|reduzierte|best[äa]tigte|anerkannte|riconobbe|accord[òo]"
+    r"|concesse|fiss[òo]|ridusse|conferm[òo]|awarded|granted|reduced|held"
+    r"|found)\w*",
+    re.IGNORECASE,
+)
+_ASCRIBED_RE = re.compile(
+    r"\b(?:selon|d'après|d\N{RIGHT SINGLE QUOTATION MARK}après|nach|gemäss"
+    r"|gemäß|laut|secondo|according\s+to)\s+(?:(?:le|la|les|l'|dem|der"
+    r"|den|die|il|lo|i|gli|the)\s*)?(?:\w+\s+){0,2}?(?:tribuna\w*|cours?"
+    r"|\w*gericht\w*|corte|corti|courts?|TF|BGer|juges?|richter\w*"
+    r"|giudic[ei]|judges?|juridictions?|instanz\w*)\b"
+    # « comme l'admet le Tribunal fédéral », « wie das Bundesgericht
+    # festhält », « comme le fait régulièrement le Tribunal fédéral »: a
+    # rule ascribed to a court.
+    r"|\b(?:comme|ainsi\s+que|wie|come)\s+"
+    rf"(?:l['\N{{RIGHT SINGLE QUOTATION MARK}}]\s*{_HOLDING_VERB}\s+"
+    rf"|{_HOLDING_VERB}\s+|(?:le|lo)\s+(?:fait|font|fa|fanno)\s+(?:\w+\s+)?)?"
+    rf"(?:le|la|les|l'|das|der|die|il|lo|i)\s*(?:\w+\s+)?{_COURT_WORD}\b",
+    re.IGNORECASE,
+)
+_PROCEDURE_RE = re.compile(
+    r"\b(?:recours|appel|d[ée]clar\w*|annonce\w*|saisi\w*|d[ée]pos\w*|"
+    r"requ[eê]te|demande|\w*beschwerde\w*|berufung|klage|einsprache|gesuch|"
+    r"einreich\w*|anmeld\w*|ricors\w*|appello|istanza|reclamo|appeal|"
+    r"file|filing|lodge|comp[ée]ten\w*|zust[äa]ndig\w*|competen\w*"
+    r"|jurisdiction|recevab\w*|zul[äa]ssig\w*|ricevibil\w*|admissib\w*"
+    r"|\w+frist(?!los)\w*)\b",
+    re.IGNORECASE,
+)
 _DEADLINE_RE = re.compile(
-    r"\b(?:d[ée]lais?|fristen?|termin[ei]|time[- ]limits?|deadlines?|"
+    r"\b(?:d[ée]lais?|frist(?:en)?|termin[ei]|time[- ]limits?|deadlines?|"
     r"dans\s+les|within|innert|binnen|entro|au\s+plus\s+tard|"
     r"sp[äa]testens)\b",
     re.IGNORECASE,
+)
+# The acts of procedure (canonical abbreviations, a cantonal suffix such as
+# « LPA-GE » aside): a sentence citing one of their articles about a court
+# is procedure, unless it says what the court holds.
+PROCEDURAL_ACTS = frozenset(
+    {
+        "CPP",
+        "CPC",
+        "LTF",
+        "PA",
+        "PCF",
+        "LTAF",
+        "LOAP",
+        "DPA",
+        "PPMin",
+        "LPA",
+        "LOJ",
+        "LJ",
+        "LPJA",
+        "LJPA",
+        "LPAdm",
+        "CPA",
+        "VRG",
+        "VRPG",
+        "VRP",
+        "GOG",
+    }
+)
+# « § 22 VRG »: a cantonal procedure act cited by paragraph.
+_PARAGRAPH_ACT_RE = re.compile(
+    r"§\s*\d+\w*[^.;§]{0,25}?\b(?:VRG|VRPG|VRP|GOG|ZPO|StPO|VwVG)\b"
 )
 _QUOTATION_RES = (
     re.compile(r"«\s*([^«»\n]{15,}?)\s*»"),
@@ -315,19 +526,38 @@ class _Unit:
     has_citations: bool
 
 
+def _unit(
+    container: dict[str, Any], names: tuple[str, ...], has_citations: bool
+) -> _Unit:
+    """A unit over the text fields ``container`` has (a memo written
+    before a field existed simply lacks it)."""
+    present = tuple(name for name in names if name in container)
+    return _Unit(container, present, has_citations)
+
+
+STEP_TEXTS = ("action", "deadline", "trigger", "authority")
+
+
 def _units(memo: dict[str, Any]) -> Iterator[_Unit]:
     yield _Unit(memo, ("title", "short_answer"), False)
     yield _Unit(memo["facts"], ("summary",), False)
+    for step in memo.get("next_steps", []):
+        yield _unit(step, STEP_TEXTS, True)
     for issue in memo["issues"]:
         yield _Unit(issue, ("question", "analysis", "conclusion"), True)
     yield _Unit(memo["amounts"], ("summary",), False)
+    calculation = memo["amounts"].get("calculation")
+    if calculation:
+        yield _unit(calculation, ("text", "interest"), True)
     for item in memo["amounts"]["items"]:
         yield _Unit(item, ("label", "value"), True)
     for side in ("for", "against"):
         for argument in memo["arguments"][side]:
             yield _Unit(argument, ("text",), True)
     for step in memo["procedure"]:
-        yield _Unit(step, ("step", "details", "deadline"), True)
+        yield _unit(
+            step, ("step", "details", "deadline", "trigger", "authority"), True
+        )
     assessment = memo.get("assessment")
     if assessment:
         for scenario in assessment["scenarios"]:
@@ -335,6 +565,8 @@ def _units(memo: dict[str, Any]) -> Iterator[_Unit]:
                 scenario, ("condition", "outcome", "amount_range"), True
             )
         yield _Unit(assessment["chances"], ("reason",), False)
+        if assessment.get("confidence"):
+            yield _unit(assessment["confidence"], ("reason",), False)
         yield _Unit(assessment["next_action"], ("action", "deadline"), True)
     if memo.get("draft"):
         yield _Unit(memo["draft"], ("title",), False)
@@ -349,8 +581,11 @@ def _string_lists(memo: dict[str, Any]) -> Iterator[list[str]]:
         "client_questions",
         "pleading_outline",
     ):
-        yield memo["court_preparation"][key]
+        if key in memo["court_preparation"]:
+            yield memo["court_preparation"][key]
     yield memo["risks"]
+    if "conclusions" in memo:
+        yield memo["conclusions"]
     yield memo["follow_up_questions"]
     if memo.get("draft"):
         yield memo["draft"]["outline"]
@@ -388,6 +623,8 @@ def _reader_fields(decision: dict[str, Any]) -> Iterator[_Field]:
     """The texts the reader wrote about one decision."""
     yield _Field(decision, "holding")
     yield _Field(decision, "relevance")
+    if "facts" in decision:
+        yield _Field(decision, "facts")
     for point in decision.get("points", []):
         yield _Field(point, "rule")
 
@@ -411,6 +648,10 @@ def _drop_empty_entries(memo: dict[str, Any]) -> None:
             step.get(k, "").strip() for k in ("step", "details", "deadline")
         )
     ]
+    if "next_steps" in memo:
+        memo["next_steps"] = [
+            step for step in memo["next_steps"] if step["action"].strip()
+        ]
     if memo.get("assessment"):
         memo["assessment"]["scenarios"] = [
             scenario
@@ -428,11 +669,35 @@ class _Log:
 
     language: str
     warnings: list[str] = field(default_factory=list)
+    counts: dict[str, int] = field(default_factory=dict)
 
     def add(self, key: str, **values: object) -> None:
         message = t(key, self.language, **values)
         if message not in self.warnings:
             self.warnings.append(message)
+            self.counts[key] = self.counts.get(key, 0) + 1
+
+    def count(self, keys: tuple[str, ...]) -> int:
+        """How many distinct warnings of ``keys`` were logged."""
+        return sum(self.counts.get(key, 0) for key in keys)
+
+
+# What ``verification.removed`` and ``verification.unverified`` count.
+REMOVED_KEYS = (
+    "warn.citation_dropped",
+    "warn.pinpoint_dropped",
+    "warn.unsupported_removed",
+    "warn.citation_removed",
+    "warn.quotation_removed",
+    "warn.case_law_from_memory",
+)
+UNVERIFIED_KEYS = (
+    "warn.number_unsourced",
+    "warn.deadline_unsourced",
+    "warn.deadline_figure",
+    "warn.calculation_undetermined",
+    "warn.calculation_figure_kept",
+)
 
 
 def _excerpt(text: str, limit: int = 140) -> str:
@@ -602,18 +867,195 @@ def check_text(
     return tidy_removed(apply_edits(text, all_edits), DROPPED)
 
 
-def remove_case_law_sentences(text: str, log: _Log) -> str:
-    """Drop sentences that rely on courts or case law (none was found)."""
+# The numbers of a subdivision or pinpoint: « al. 3 », « Abs. 2 »,
+# « let. c », « Ziff. 3 », « cpv. 1 », « consid. 2.1 », « E. 4 », « § 45 ».
+_SUBDIVISION_NUMBER_RE = re.compile(
+    r"(?:\b(?:art|artt|al|abs|let|lit|lett|ch|ziff|cpv|consid|cons|erw"
+    r"|para|nr|no|e|rz|n)\.|\b(?:rz|n|nn)\b|§)\s*\d+[a-z]?(?:\.\d+)*",
+    re.IGNORECASE,
+)
+
+
+def without_citations(text: str) -> str:
+    """``text`` with its statute and decision citations blanked, so the
+    numbers they hold are not read as figures."""
+    chars = list(text)
+    spans = [(found.start, found.end) for found in find_references(text)]
+    spans += [(c.start, c.stop) for c in find_decision_citations(text)]
+    for start, end in spans:
+        chars[start:end] = " " * (end - start)
+    return _SUBDIVISION_NUMBER_RE.sub(" ", "".join(chars))
+
+
+def court_holds(
+    sentence: str, statute_sums: frozenset[float] = frozenset()
+) -> bool:
+    """Whether ``sentence`` says what the courts hold.
+
+    A court (« le Tribunal fédéral », « les tribunaux », « die Gerichte »,
+    « le juge ») must be the subject of a holding verb, outside a condition
+    (« si le Tribunal fédéral admet … ») and not deciding the appeal or
+    granting a time limit. It holds something when it does so as a habit
+    (« en règle générale », « in der Regel », « di regola »), sets a
+    standard or a sum (a daily rate, a share, a percentage, a sum of money
+    no statute writes: ``statute_sums``), or is the Federal Court, the
+    European Court or the courts in general. A court that may or must do
+    something (« le juge peut l'estimer ») states the statute's power,
+    unless the sentence says it does so as a habit. A ruling in the
+    client's case (« le Tribunal de police vous a alloué CHF 5'000 », « das
+    Arbeitsgericht hat Ihrem Mandanten … zugesprochen »), or a ruling told
+    in the past by a court below the courts of case law, is a fact.
+
+    Parameters
+    ----------
+    sentence : str
+        One sentence of the memo.
+    statute_sums : frozenset[float]
+        The sums of money the memo's statutes write: a court applying one
+        (« jusqu'à 30 000 francs », art. 243 CPC) states a rule.
+
+    Returns
+    -------
+    bool
+        Whether only a decision can back the sentence.
+    """
+    habit = bool(_HABIT_RE.search(sentence))
+    figure = _holds_a_figure(sentence, statute_sums)
+    for match in (
+        *_COURT_VERB_RE.finditer(sentence),
+        *_VERB_COURT_RE.finditer(sentence),
+    ):
+        court = match.start("court")
+        first = min(court, match.start("verb"))
+        if _CONDITION_RE.search(sentence, 0, first):
+            continue
+        if _MODAL_RE.search(match.group(0)) and not habit:
+            continue
+        # The client in the ruling: near the verb, or anywhere in the
+        # clause of a ruling told in the past (« a confirmé en 2024
+        # l'indemnité de CHF 6'000 allouée à votre mandante »).
+        past = _past(sentence, match)
+        stop = min(len(sentence), match.end("verb") + 30)
+        if past:
+            stop = next(
+                (
+                    found.start()
+                    for found in re.finditer(r"[;:]", sentence)
+                    if found.start() > match.end("verb")
+                ),
+                len(sentence),
+            )
+        if CLIENT_RE.search(sentence, first, stop) and not habit:
+            continue
+        case_law = bool(_CASE_LAW_COURT_RE.match(sentence, court)) or (
+            match.group("court").lower() == "richter"
+            and sentence[:court].rstrip().lower().endswith("die")
+        )
+        if past and not (
+            habit or case_law or _CASE_LAW_RE.match(sentence, court)
+        ):
+            continue
+        if habit or figure or case_law:
+            return True
+    return False
+
+
+def _holds_a_figure(sentence: str, statute_sums: frozenset[float]) -> bool:
+    """Whether ``sentence`` states a standard or a sum only a court's
+    practice sets (see :func:`court_holds`)."""
+    if _STANDARD_RE.search(sentence):
+        return True
+    if not _INTEREST_RE.search(sentence) and _RATE_RE.search(sentence):
+        return True
+    return any(
+        value > 0 and all(abs(value - known) > 0.5 for known in statute_sums)
+        for figure in find_money(sentence)
+        for end in figure.values
+        for value in end
+    )
+
+
+def _past(sentence: str, match: re.Match[str]) -> bool:
+    """Whether the court's ruling in ``match`` is told in the past (« a
+    alloué », « hat … zugesprochen », « sprach … zu »)."""
+    verb = match.start("verb")
+    before = (
+        sentence[match.end("court") : verb]
+        if match.start("court") < verb
+        else sentence[max(0, verb - 15) : verb]
+    )
+    return bool(
+        _PAST_RE.search(before) or _SIMPLE_PAST_RE.fullmatch(match["verb"])
+    )
+
+
+def cites_procedure(sentence: str) -> bool:
+    """Whether ``sentence`` cites an article of an act of procedure (CPP,
+    CPC, LTF, PA, a cantonal LPA, LOJ or VRG…)."""
+    if _PARAGRAPH_ACT_RE.search(sentence):
+        return True
+    return any(
+        reference.act.split("-")[0] in PROCEDURAL_ACTS
+        for found in find_references(sentence)
+        for reference in found.references
+    )
+
+
+def remove_case_law_sentences(
+    text: str,
+    log: _Log,
+    *,
+    statute_backed: bool = False,
+    statute_sums: frozenset[float] = frozenset(),
+) -> str:
+    """Drop sentences that rely on courts or case law (none was found).
+
+    A sentence that says what the courts hold — « jurisprudence » or
+    « ATF », a court holding a practice, a standard or an amount (« le
+    Tribunal fédéral alloue 200 fr. par jour », « les tribunaux allouent
+    généralement … », :func:`court_holds`; ``statute_sums`` are the sums
+    the memo's statutes write), a rule ascribed to a court (« selon les
+    tribunaux ») — stays only with a decision's marker (``[S#]``; a
+    statute's ``[L#]`` alone does not back it). A court doing what a
+    statute lets it do (« le juge fixe librement l'indemnité ») and a
+    ruling in the client's case are no holdings. Any other sentence naming
+    a court stays with a citation marker, when it names the client (« Das
+    Obergericht reduzierte die Genugtuung Ihres Klienten »: a fact of the
+    case), when it cites an article of an act of procedure (« le Tribunal
+    cantonal est compétent, art. 429 al. 2 CPP »), or when a statute backs
+    it — cited in the sentence, or in the citations of its unit
+    (``statute_backed``) — and it speaks of procedure, competence or time
+    limits.
+    """
     spans = sentence_spans(text)
-    doomed = [
-        (start, end)
-        for start, end in spans
-        if _CASE_LAW_RE.search(text[start:end])
-        and not MARKER_RE.search(text[start:end])
+
+    def doomed(sentence: str) -> bool:
+        holds = bool(
+            _CASE_LAW_CLAIM_RE.search(sentence)
+            or _ASCRIBED_RE.search(sentence)
+        ) or court_holds(sentence, statute_sums)
+        ids = MARKER_RE.findall(sentence)
+        if holds:
+            return not any(i.startswith("S") for i in ids)
+        if not _CASE_LAW_RE.search(sentence) or ids:
+            return False
+        # A ruling in the client's case is a fact of the case.
+        if cites_procedure(sentence) or CLIENT_RE.search(sentence):
+            return False
+        backed = statute_backed or bool(find_references(sentence))
+        return not (
+            backed
+            and (
+                _PROCEDURE_RE.search(sentence) or _DEADLINE_RE.search(sentence)
+            )
+        )
+
+    doomed_spans = [
+        (start, end) for start, end in spans if doomed(text[start:end])
     ]
-    for start, end in doomed:
+    for start, end in doomed_spans:
         log.add("warn.case_law_from_memory", excerpt=_excerpt(text[start:end]))
-    return apply_edits(text, [(s, e, "") for s, e in doomed])
+    return apply_edits(text, [(s, e, "") for s, e in doomed_spans])
 
 
 def relabel_practice(text: str, index: SourceIndex, log: _Log) -> str:
@@ -739,16 +1181,19 @@ class Grounds:
     ``money`` holds the amounts extracted from the decisions read, the sums
     written next to a currency in the retrieved texts and every number of
     the question; ``days`` the durations of the question (in days) and the
-    numbers of days in the retrieved statutes; ``estimates`` the products of
-    a duration of the question and a daily rate the decisions awarded, so an
-    estimated range ("CHF 13'500 - 27'000") is grounded even when its
-    computation is not written out.
+    numbers of days in the retrieved statutes and decisions; ``estimates``
+    the products of a duration of the question and a daily rate the
+    decisions awarded, so an estimated range ("CHF 13'500 - 27'000") is
+    grounded even when its computation is not written out; ``factors`` the
+    other multipliers a written computation may use: the months the
+    statutes state and the parts of a month the question's dates leave.
     """
 
     money: frozenset[float]
     days: frozenset[float]
     question: frozenset[float]
     estimates: frozenset[float] = frozenset()
+    factors: frozenset[float] = frozenset()
 
 
 def _is_estimate(value: float, estimates: frozenset[float]) -> bool:
@@ -787,23 +1232,6 @@ def _figure_texts(
             yield item, [decision["id"]], ""
 
 
-def _figure_end(sentence: str, figure: Figure) -> int:
-    """Where the figure ends in ``sentence``, trailing spaces excluded."""
-    return figure.start + len(sentence[figure.start : figure.end].rstrip())
-
-
-def _insert_marks(
-    text: str, marks: list[tuple[int, str]], language: str
-) -> str:
-    """Put each ``(position, key)`` mark right after its figure, once."""
-    for position, key in sorted(set(marks), reverse=True):
-        flag = t(key, language)
-        if text[position:].lstrip().startswith(flag):
-            continue
-        text = f"{text[:position]} {flag}{text[position:]}"
-    return text
-
-
 def _check_deadline(
     sentence: str,
     statute_ids: list[str],
@@ -839,9 +1267,10 @@ def check_figures(
     """Flag time limits without their statute and ungrounded figures.
 
     A ``deadline`` field whose time limit is not stated by the statute it
-    cites is also marked "to be verified" in the memo itself, and so is
-    every ungrounded sum of money or number of days, right after the figure:
-    "CHF 7'777 (montant non vérifié)".
+    cites is also marked "to be verified" in the memo itself. An ungrounded
+    sum of money or number of days is reported in the warnings and counted
+    in ``verification.unverified``, never marked inside the prose (a lawyer
+    reads « (montant non vérifié) » next to a plain multiplication as noise).
     """
     for item, unit_citations, step in _figure_texts(memo):
         _check_field_figures(item, unit_citations, step, index, grounds, log)
@@ -858,7 +1287,6 @@ def _check_field_figures(
     """:func:`check_figures` on one text field."""
     text = item.get()
     doubtful = False
-    marks: list[tuple[int, str]] = []
     for start, end in sentence_spans(text):
         sentence = text[start:end]
         ids = marker_ids(sentence) or [
@@ -881,25 +1309,27 @@ def _check_field_figures(
             if source_id in index.decisions:
                 cited_days |= index.decisions[source_id].days
         # An explicit computation ("135 x 200 = CHF 27'000") is accepted
-        # when both operands are written in the sentence and grounded.
-        written = extract_numbers(MARKER_RE.sub(" ", sentence))
+        # when both operands are written in the sentence and grounded; the
+        # numbers of a citation (« al. 3 », « consid. 2 ») are no operands.
+        plain = without_citations(MARKER_RE.sub(" ", sentence))
+        written = extract_numbers(plain) | number_word_values(plain)
         operands = written & grounds.money
-        factors = written & (grounds.days | cited_days | grounds.question)
+        # A computation written out (« 5'600 x 2 », « 2 mois et 28/31 »):
+        # its small whole factors are visible to the reader.
+        factors = (
+            written
+            & (grounds.days | cited_days | grounds.question | grounds.factors)
+        ) | {v for v in written if v.is_integer() and 1 <= v <= 12}
         for figure in find_money(sentence):
             if all(
                 values & grounds.money
+                or 0.0 in values
                 or any(_is_product(v, operands, factors) for v in values)
                 or any(_is_estimate(v, grounds.estimates) for v in values)
                 for values in figure.values
             ):
                 continue
             log.add("warn.number_unsourced", value=figure.label)
-            marks.append(
-                (
-                    start + _figure_end(sentence, figure),
-                    "figure.unverified",
-                )
-            )
         if deadline:
             continue
         for figure in find_days(sentence):
@@ -909,15 +1339,6 @@ def _check_field_figures(
             ):
                 continue
             log.add("warn.number_unsourced", value=figure.label)
-            marks.append(
-                (
-                    start + _figure_end(sentence, figure),
-                    "figure.unverified_days",
-                )
-            )
-    if marks:
-        text = _insert_marks(text, marks, log.language)
-        item.set(text)
     if doubtful and item.key == "deadline":
         flag = t("deadline.to_verify", log.language)
         if not text.rstrip().endswith(flag):
@@ -932,7 +1353,12 @@ class VerificationInput:
     """What the verifying stage checks the memo against.
 
     ``issue_status`` gives, per issue id, ``retained`` (decisions read and
-    kept), ``not_read`` (decisions found but none read) or ``none``.
+    kept), ``not_read`` (decisions found but none read) or ``none``;
+    ``question`` is the lawyer's question (the calculation's quantities may
+    come from it); ``forum_canton`` the canton of the forum, or ``""``;
+    ``issue_titles`` the question of each issue by id, written in place of
+    an issue id in the texts; ``reader_dropped`` how many quotes, points and
+    amounts the reading checks removed.
     """
 
     language: str
@@ -941,6 +1367,10 @@ class VerificationInput:
     grounds: Grounds
     warnings: list[str]
     statements: list[str] = field(default_factory=list)
+    question: str = ""
+    forum_canton: str = ""
+    issue_titles: dict[str, str] = field(default_factory=dict)
+    reader_dropped: int = 0
 
 
 def _normalize_all_markers(
@@ -1012,6 +1442,16 @@ def _strip_reader_markers(decision: dict[str, Any]) -> None:
         )
 
 
+def _cites_statute(item: _Field) -> bool:
+    """Whether the unit of ``item`` cites a statute in its citations."""
+    if item.unit is None:
+        return False
+    return any(
+        str(i).startswith("L")
+        for i in item.unit.container.get("citations", [])
+    )
+
+
 def _state_gaps(
     memo: dict[str, Any],
     data: VerificationInput,
@@ -1028,9 +1468,21 @@ def _state_gaps(
     no_decision = t("statement.no_decision_issue", language)
     not_read = t("statement.decisions_not_read", language)
     statements = [*data.statements, no_decision, not_read]
+    statute_sums = frozenset(
+        money_values(
+            "\n".join(s.article.text for s in data.index.statutes.values())
+        )
+    )
     if not memo["case_law"]:
         for item in _fields(memo):
-            item.set(remove_case_law_sentences(item.get(), log))
+            item.set(
+                remove_case_law_sentences(
+                    item.get(),
+                    log,
+                    statute_backed=_cites_statute(item),
+                    statute_sums=statute_sums,
+                )
+            )
     for issue in memo["issues"]:
         status = data.issue_status.get(issue["id"], "none")
         cites_decision = any(
@@ -1038,9 +1490,18 @@ def _state_gaps(
         ) or any(i.startswith("S") and i in known for i in issue["citations"])
         if status == "retained" or cites_decision:
             continue
-        issue["analysis"] = remove_case_law_sentences(issue["analysis"], log)
+        backed = any(i.startswith("L") for i in issue["citations"])
+        issue["analysis"] = remove_case_law_sentences(
+            issue["analysis"],
+            log,
+            statute_backed=backed,
+            statute_sums=statute_sums,
+        )
         issue["conclusion"] = remove_case_law_sentences(
-            issue["conclusion"], log
+            issue["conclusion"],
+            log,
+            statute_backed=backed,
+            statute_sums=statute_sums,
         )
         # Something was deleted from an issue without decisions: what
         # remains was not enough for the model's own confidence.
@@ -1109,9 +1570,11 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
                 check_text(field_.get(), index, log, own_id=decision["id"])
             )
     statements = _state_gaps(memo, data, log, normalized)
+    _scrub_ids(memo, data)
 
     _drop_empty_entries(memo)
     _sync_citations(memo, index.known)
+    one_stance(memo, log.add)
 
     for source_id in report.dropped:
         log.add("warn.citation_dropped", id=source_id)
@@ -1119,16 +1582,81 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         log.add("warn.pinpoint_dropped", pinpoint=pinpoint, decision=source_id)
     if report.links_removed:
         log.add("warn.links_removed", count=report.links_removed)
-    check_figures(memo, index, data.grounds, log)
+    determined = check_calculation(
+        memo,
+        calculation_sources(memo, index, data.question),
+        log.add,
+        data.language,
+    )
+    grounds = data.grounds
+    if determined:
+        grounds = replace(grounds, money=grounds.money | determined)
+    check_figures(memo, index, grounds, log)
+    complete_triggers(memo, data.language)
+    settle_confidence(memo, data.forum_canton, data.language)
     quotes = [d for d in memo["case_law"] if d["quote"]]
     memo["verification"] = {
         "citations_total": total,
         "citations_verified": verified,
         "quotes_total": len(quotes),
         "quotes_verified": sum(1 for d in quotes if d["quote_verified"]),
+        "removed": data.reader_dropped + log.count(REMOVED_KEYS),
+        "unverified": log.count(UNVERIFIED_KEYS),
         "unsupported_statements": unsupported_statements(memo, statements),
         "warnings": log.warnings,
     }
+
+
+def _scrub_ids(memo: dict[str, Any], data: VerificationInput) -> None:
+    """No issue id in what a lawyer reads: the memo's texts and the
+    reader's texts about each decision."""
+    fields = [*_fields(memo)]
+    for decision in memo["case_law"]:
+        fields += _reader_fields(decision)
+    scrub_issue_ids(
+        ((item.get, item.set) for item in fields),
+        data.issue_titles,
+        data.language,
+    )
+
+
+def calculation_sources(
+    memo: dict[str, Any], index: SourceIndex, question: str
+) -> CalculationSources:
+    """What the memo's calculation may rest on: per decision, its verified
+    quote and points and the sums awarded the reading checked (with the
+    months of wages they amount to); per statute, its text; the question.
+    The sums the reading found awarded or claimed in each decision protect
+    a figure citing it. The facts the writer states never ground."""
+    texts: dict[str, list[str]] = {}
+    amounts: dict[str, frozenset[float]] = {}
+    for decision in memo["case_law"]:
+        own = [decision["quote"]] if decision.get("quote_verified") else []
+        own += [point["quote"] for point in decision.get("points", [])]
+        found: set[float] = set()
+        for amount in decision.get("amounts", []):
+            if is_award(amount) or amount.get("kind") == "claimed":
+                found.add(float(amount["amount"]))
+            if not is_award(amount):
+                continue
+            own.append(
+                f"{amount['currency']} {amount['amount']} — {amount['context']}"
+            )
+            if amount.get("months"):
+                own.append(f"{amount['months']} months")
+        texts[decision["id"]] = own
+        amounts[decision["id"]] = frozenset(found)
+    for source_id, source in index.statutes.items():
+        texts[source_id] = [source.article.text]
+    return CalculationSources(
+        rate_texts=texts,
+        question=question,
+        amounts=amounts,
+        keys={
+            source_id: source.keys
+            for source_id, source in index.decisions.items()
+        },
+    )
 
 
 def _merge(report: MarkerReport, local: MarkerReport) -> None:
@@ -1152,8 +1680,9 @@ def money_grounds(texts: list[str]) -> set[float]:
 
 
 def question_numbers(question: str) -> set[float]:
-    """Every number the lawyer wrote in the question."""
-    values: set[float] = set()
+    """Every number the lawyer wrote in the question, its sums written in
+    words or in thousands included (« quarante mille francs », « 30k »)."""
+    values: set[float] = money_values(question)
     for token in re.findall(
         r"\d+(?:['\N{RIGHT SINGLE QUOTATION MARK}]\d{3})*(?:[.,]\d+)?",
         question,
@@ -1202,11 +1731,13 @@ def figure_grounds(
     -------
     Grounds
         Money: the sums written next to a currency in the sources, the
-        amounts the reader extracted, the comparables' implied daily rates
-        (the engine's own computation) and the numbers of the question.
-        Days: the durations of the question and the days in the statutes.
+        amounts the reader extracted, the implied daily rates of the sums
+        awarded (the engine's own computation) and the numbers of the
+        question. Days: the durations of the question and the spans
+        between its dates, and the days in the statutes and decisions.
         Estimates: a duration of the question times a daily rate awarded
-        ("135 jours x 200 fr.").
+        ("135 jours x 200 fr."). Factors: the months the statutes state and
+        the parts of a month the question's dates leave.
     """
     statute_texts = [article.text for article in statutes]
     asked = question_numbers(question)
@@ -1223,13 +1754,17 @@ def figure_grounds(
     rates = {
         float(row["daily_rate"])
         for row in comparables
-        if row["daily_rate"] is not None
+        if row["daily_rate"] is not None and is_award(row)
     }
     money |= {round(rate, 2) for rate in rates}
-    asked_days = durations_in_days(question)
+    asked_days = durations_in_days(question) | date_day_spans(question)
     days = set(asked_days)
+    for text in statute_texts + [d.source_text for d in decisions]:
+        days |= day_values(text)
+    factors = set(month_fractions(question))
     for statute_text in statute_texts:
-        days |= day_values(statute_text)
+        factors |= durations_by_unit(statute_text).get("month", set())
+        factors |= number_word_values(statute_text)
     return Grounds(
         money=frozenset(money),
         days=frozenset(days),
@@ -1239,28 +1774,32 @@ def figure_grounds(
             for duration in asked_days
             for rate in rates
         ),
+        factors=frozenset(factors),
     )
 
 
 def check_reader_fields(
     decision: dict[str, Any],
     index: SourceIndex,
-    grounds: Grounds,
     language: str,
+    issue_titles: dict[str, str] | None = None,
 ) -> None:
     """Check one decision's reader texts the way the memo's are, in place.
 
-    The holding, relevance and rules of ``decision`` (a case-law record
-    whose ``id`` is in ``index``) go through what :func:`verify_memo` does
-    to them: markers and links removed; sentences citing a decision or an
-    article that neither ``index`` nor the decision's own text contains,
+    The holding, relevance, facts and rules of ``decision`` (a case-law
+    record whose ``id`` is in ``index``) go through what :func:`verify_memo`
+    does to them: markers and links removed; sentences citing a decision or
+    an article that neither ``index`` nor the decision's own text contains,
     and sentences with a quotation not found in the decision, removed;
-    ungrounded sums and day counts marked. For the partial results, before
-    the memo exists; the warnings are not kept.
+    issue ids replaced by the issue's question (``issue_titles``). For the
+    partial results, before the memo exists; the warnings are not kept.
     """
     log = _Log(language)
     _strip_reader_markers(decision)
     for field_ in _reader_fields(decision):
         field_.set(check_text(field_.get(), index, log, own_id=decision["id"]))
-    for field_ in _reader_fields(decision):
-        _check_field_figures(field_, [decision["id"]], "", index, grounds, log)
+    scrub_issue_ids(
+        ((item.get, item.set) for item in _reader_fields(decision)),
+        issue_titles or {},
+        language,
+    )

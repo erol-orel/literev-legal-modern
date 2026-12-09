@@ -858,7 +858,73 @@ those migrated from Chroma wherever the two cuttings differ.
     the unresolved acts of those decisions and extend
     `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
     without their canton.
-48. **Acts Fedlex does not publish in Akoma Ntoso**: the first production
+48. **Memo v2 is tested on fake ports only; score it with the real model on the
+    server.** The engine now writes `next_steps`, `assessment.confidence`, a
+    checked `amounts.calculation` (one line per head of claim), `conclusions`
+    instead of `draft`, deadlines with `trigger` and `authority`, and per
+    decision `outcome`, `facts`, `former_law_note` and `cited_in_body`; it adds
+    the forum's procedural articles to the plan (`procedure.py`, which also
+    answers item 42 for compensation and employment claims), keeps unverified
+    figures without inline labels and counts them in `verification.unverified` /
+    `removed` (docs/legal-research.md, « Memo v2 fields »). Each line of the
+    calculation is checked on its own; a figure is rewritten or blanked only
+    where it is exactly the model's (a range as a whole), never when it is
+    quoted, a sum the question states (in words too, « trente mille francs », «
+    30 000.- », « 30k »), a past award whose subject is not the client (« la
+    Chambre a alloué CHF 14'000 »), an amount a decision the sentence speaks of
+    awarded or claimed (a sentence naming a decision, with or without its
+    marker, or pointing at one, « cet arrêt »; a sum for another duration than
+    the client's, « pour 70 jours »), a sum of a statute the sentence cites, a
+    figure cited only to decisions the calculation does not use (but not a range
+    with one end the calculation gives: the client's estimate), a claim the
+    sentence makes (« X demande », « verlangt », « chiede »; not the noun «
+    demande » nor « geltend zu machen »; a passive claim only when it names the
+    client), or in another currency: such a figure stays and is counted in
+    `verification.unverified` (`warn.calculation_figure_kept`); a wrong figure
+    equal to a decision's award also gives `warn.calculation_figure_is_award`.
+    The question's halves count (« 4,5 mois », « quatre mois et demi », « 4½
+    Monate », « viereinhalb Monate », « quattro mesi e mezzo »: 4.5 months, read
+    as 126 to 140 days at 28 to 31 days a month, so G1's 137 days hold). Only
+    the question and the verified sources ground a figure: facts the writer adds
+    do not, a range with equal ends is one quantity, a decision's duration is
+    never an end of the client's range, a statute's maximum ends it only when
+    the line says it is a ceiling, and a statute duration counts only when the
+    provision sets one or the question's years of service pick its tier (art.
+    335c OR, art. 336c OR). A range recomputed to one sum is rewritten to read
+    as one (« se situe à », « liegt bei », « è di »). An undetermined total or
+    line becomes « [montant à chiffrer] » wherever the memo states it (page 1,
+    risks, conclusions, issues, arguments, court preparation, the draft's
+    outline and `amounts`), a determined line keeps its figure, a wrong figure
+    is rewritten with the recomputed one (in an undetermined calculation too),
+    and a decision argued on both sides gives a warning (nothing is deleted). In
+    an issue without decisions, a sentence stating what a statute provides or
+    about the client's own case stays and does not lower its confidence, while a
+    court's holding or practice (« Die Gerichte gewähren in der Regel … ») goes.
+    Still to watch on real runs: how often a figure is kept and reported rather
+    than rewritten (the warning count), and whether the model cites a statute
+    for a duration it took from the client's facts. The web page and the Word
+    memo must show these fields (« What the renderers must show »). What the
+    code checks is tested; what depends on the model is not: whether the short
+    answer states the computed figure and the decisive levers and agrees with
+    the issues, whether the planner stops branching on facts the question gives,
+    whether issues stay within 250 words, whether a statute that does not apply
+    (art. 337d OR for a dismissed employee) still produces a deadline, and
+    whether the reader fills `facts`, `outcome`, the amount kinds and
+    `former_law` with the provision. Run on the server, with a ports factory
+    that calls `django.setup()` and builds the Django adapters:
+    `python scripts/eval_research.py --ports my_ports:build --memos memos/ --only G1-crim-detention-compensation --only G2-employment-summary-dismissal`,
+    then the whole gold set
+    (`python scripts/eval_research.py --ports my_ports:build --memos memos/`)
+    and `python scripts/eval_research.py --memos memos/ --json scores.json`.
+    Compare the « practice » shares and the key points with the stored G1 and G2
+    memos (page 1 should give about 137 days × CHF 200 = CHF 27'400 with 5 %
+    interest for G1, and March remainder + April + May wages with the indemnity
+    as at most six months of salary, art. 337c al. 3 OR, for G2), on several
+    runs per case (item 44). Not covered by this work: the retrieval misses of
+    the lawyers' critique (4A_353/2024 on time recording, Geneva CPAR practice,
+    ATF 140 I 125) and court labels from the importer metadata (AN240008-L shown
+    as Obergericht, an Arbeitsgericht Zürich judgment).
+49. **Acts Fedlex does not publish in Akoma Ntoso**: the first production
     `import_fedlex --recreate` (2,641 acts) indexed 2,136 acts and counted 1,515
     of 7,923 act/language pairs as failures ("no Akoma Ntoso version"), so it
     needed `--max-failures 20`, which also hides real failures. Such a pair is
@@ -872,18 +938,18 @@ those migrated from Chroma wherever the two cuttings differ.
     apart in the summary, recorded in the index's `_meta.lr_fedlex_unpublished`
     (shown as `not published` by `fedlex_status`) and skipped by `--stale` until
     Fedlex has a newer version of the act. The formats query was run on the
-    server against the real endpoint (10 calls, 1.6 to 8.3 s, no error): the
-    CC, CPP, LPD and CO list `xml` in fr, de and it; of six acts the rebuild
-    logged without Akoma Ntoso, five have a version in force and no file in
-    any format (`no file in fr`), one PDF only (`only pdf-a`). The tests use
-    answers shaped like those (`sparql_formats_no_file.json`). On the next
-    full run (the weekly cron run, or `manage.py import_fedlex` by hand) with
-    the default `--max-failures 5`: check that about 1,500 pairs are reported
-    `not published` and almost none fail; failures reading `checking what
-    Fedlex publishes failed` are Fedlex outages and count as such. Then
-    `fedlex_status` should show them as `not published` and no longer as
-    `missing`, and drop `--max-failures 20` from any cron entry or script that
-    carries it.
+    server against the real endpoint (10 calls, 1.6 to 8.3 s, no error): the CC,
+    CPP, LPD and CO list `xml` in fr, de and it; of six acts the rebuild logged
+    without Akoma Ntoso, five have a version in force and no file in any format
+    (`no file in fr`), one PDF only (`only pdf-a`). The tests use answers shaped
+    like those (`sparql_formats_no_file.json`). On the next full run (the weekly
+    cron run, or `manage.py import_fedlex` by hand) with the default
+    `--max-failures 5`: check that about 1,500 pairs are reported
+    `not published` and almost none fail; failures reading
+    `checking what Fedlex publishes failed` are Fedlex outages and count as
+    such. Then `fedlex_status` should show them as `not published` and no longer
+    as `missing`, and drop `--max-failures 20` from any cron entry or script
+    that carries it.
 
 ## Frontend contract (still applies)
 
