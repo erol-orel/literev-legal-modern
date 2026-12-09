@@ -761,14 +761,28 @@ confirmed passage is not shown and counted in `unconfirmed`. The canton codes
 that are common words (`NE`, `SO`, `AI`, `LU`, `FR` for francs, `BE` and `UR`
 in hyphenated words) are left to the parser: the search engine sees neither
 case nor punctuation, so `total` is an upper bound. Counts are cached ten
-minutes; a search stops after 10 seconds, without retries. The shapes are in
-[legal-research.md](legal-research.md#rest-api).
+minutes; a search stops after 10 seconds, without retries, and one Elasticsearch
+stopped there says so (`timed_out`): it is not cached and the page shows no
+number for it. The shapes are in [legal-research.md](legal-research.md#rest-api).
 
-| Act (SR)                 | Articles         | Meaning from | Before                                     |
-| ------------------------ | ---------------- | ------------ | ------------------------------------------ |
-| CP / StGB (311.0)        | 1–110, 333–392   | 2007-01-01   | the general part before its revision       |
-| CC / ZGB (210)           | 360–456          | 2013-01-01   | guardianship, replaced by adult protection |
-| CPP, CPC, LTF, Cst., LEI | all              | in force     | the act the abbreviation named before      |
+| Act (SR)                 | Articles       | Meaning from | Before                                                    | Source       |
+| ------------------------ | -------------- | ------------ | --------------------------------------------------------- | ------------ |
+| CP / StGB (311.0)        | 1–110, 333–392 | 2007-01-01   | the general part and third book before their revision     | RO 2006 3459 |
+| CP / StGB (311.0)        | 137–172        | 1995-01-01   | the property offences before their revision               | RO 1994 2290 |
+| CP / StGB (311.0)        | 187–200        | 1992-10-01   | the offences against morals, replaced by sexual integrity | RO 1992 1670 |
+| CC / ZGB (210)           | 111–134        | 2000-01-01   | the celebration and nullity of marriage, now divorce      | RO 1999 1118 |
+| CC / ZGB (210)           | 159–251        | 1988-01-01   | the effects of marriage and matrimonial property of 1907  | RO 1986 122  |
+| CC / ZGB (210)           | 360–456        | 2013-01-01   | guardianship, replaced by adult protection                | RO 2011 725  |
+| CO / OR (220)            | 727–731a       | 2008-01-01   | the audit before its revision                             | RO 2007 4791 |
+| CO / OR (220)            | 772–827        | 2008-01-01   | the limited liability company before its revision         | RO 2007 4791 |
+| CO / OR (220)            | 927–943        | 2021-01-01   | the commercial register before its revision               | RO 2020 957  |
+| CO / OR (220)            | 957–964        | 2013-01-01   | the bookkeeping before the accounting law                 | RO 2012 6679 |
+| CPP, CPC, LTF, Cst., LEI | all            | in force     | the act the abbreviation named before                     | catalogue    |
+
+Each date is the revision's entry into force, read from its RO/AS reference;
+where a part was revised more than once, the date is the revision that gave the
+numbers their present meaning, the later one when in doubt (a decision left out
+is better than one citing another provision).
 
 `GET /api/project/statutes/coverage/` gives the coverage page the number of
 acts and articles of the index in use, its build date (the creation date of
@@ -796,8 +810,8 @@ reference date, cached an hour (`{"statutes": null}` when the index is missing).
   like departmental ordinances.
 - « Décisions qui appliquent cet article » misses an article cited only in a
   list or a range (« art. 426 et 429 CPP », « art. 429-431 CPP »); `RENUMBERED`
-  lists the two revisions that renumbered whole parts, not every article an
-  amendment moved.
+  lists the revisions that renumbered or rewrote whole parts of the CP, CC and
+  CO, not every article an amendment moved.
 - Curated abbreviations of two capitals (`OR`, `CO`, `CC`, `CP`, `PA`) are read
   only in capitals: a decision writing « art. 41 co » is missed.
 - Cantonal acts are withheld by name (`WITHHELD_ABBREVIATIONS`) only where the

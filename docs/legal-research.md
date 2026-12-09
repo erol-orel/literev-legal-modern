@@ -1108,7 +1108,10 @@ the SR number); `lang` picks the language of `citation`:
   the act came into force replacing an earlier one (CPP: 2011-01-01, Cst.:
   2000-01-01), or a revision gave the number to this provision
   (`lr_fedlex.article_citations.RENUMBERED`: art. 1–110 and 333–392 CP on
-  2007-01-01, art. 360–456 CC on 2013-01-01). Older decisions cite the old
+  2007-01-01, 137–172 CP on 1995-01-01, 187–200 CP on 1992-10-01, art.
+  111–134 CC on 2000-01-01, 159–251 CC on 1988-01-01, 360–456 CC on
+  2013-01-01, art. 727–731a and 772–827 CO on 2008-01-01, 927–943 CO on
+  2021-01-01, 957–964 CO on 2013-01-01). Older decisions cite the old
   provision and are not searched.
 - `outcome` is each decision's own outcome, as in the decision object.
 - `total` counts every decision the search matched, before the parser's
@@ -1121,15 +1124,15 @@ the SR number); `lang` picks the language of `citation`:
   article in the statute index, then runs one search in one `msearch`, which
   Elasticsearch stops after 10 seconds (`timeout`) and the client does not
   retry. `404` when the article is not in the statute index.
-- Not found by the search: an article cited only inside a list or a range of
-  another article (« art. 426 et 429 CPP », « art. 429-431 CPP », « art. 429
-  al. 1 let. a et c CPP »), which an `intervals` phrase cannot match without
 - `timed_out` is true when Elasticsearch stopped the search at that limit:
   `total` then counts only what its shards reached (a bound of nothing) and
   `results` may miss decisions. Such an answer is still `200`, but it is never
   cached; the link shows « (—) » instead of a number, and the list says the
   search stopped early, lists what it reached without « up to » or page
   numbers, and offers to search again.
+- Not found by the search: an article cited only inside a list or a range of
+  another article (« art. 426 et 429 CPP », « art. 429-431 CPP », « art. 429
+  al. 1 let. a et c CPP »), which an `intervals` phrase cannot match without
   a wildcard on the numbers; such a decision is listed when it also cites the
   article on its own, and the parser confirms the list or range then.
 

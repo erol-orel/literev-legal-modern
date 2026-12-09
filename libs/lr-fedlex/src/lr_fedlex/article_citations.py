@@ -34,7 +34,8 @@ count (:attr:`ArticleCitationForms.since`): before the act replaced the
 act its abbreviation named (the CPP the cantonal codes, in 2011), or
 before a revision gave the article's number to another provision
 (:data:`RENUMBERED`: the general part of the Criminal Code in 2007, the
-adult protection law of the Civil Code in 2013).
+adult protection law of the Civil Code in 2013, the matrimonial property
+in 1988, the accounting law of the Code of Obligations in 2013 ...).
 
 :func:`article_references` is that confirmation: the citations of the
 article in a passage, read by :func:`lr_fedlex.extract_references`. A
@@ -136,19 +137,50 @@ CANTONAL_SUFFIXES: tuple[str, ...] = (
     "kantonales",
 )
 
-#: Articles whose number a revision gave to another provision: ``(sr,
-#: first, last, date)``. A decision taken before ``date`` citing one of
-#: them means the old provision, so it does not count.
+#: Articles whose number a revision gave to another provision, or whose
+#: text a revision wrote anew: ``(sr, first, last, date)``, ``first`` and
+#: ``last`` read as numbers (``731a`` is 731). A decision taken before
+#: ``date`` citing one of them means the old provision, so it does not
+#: count. Each is the revision's entry into force, from its RO/AS
+#: reference; where several dates were possible, the later one:
 #:
 #: - SR 311.0, art. 1-110 and 333-392: the general part and the third book
 #:   of the Criminal Code, revised on 1 January 2007 (RO 2006 3459): art.
 #:   41 was the suspended sentence, art. 42 is now;
+#: - SR 311.0, art. 137-172: the property offences, revised on 1 January
+#:   1995 (Act of 17 June 1994, RO 1994 2290): art. 148 was fraud, it is
+#:   now the misuse of a cheque or credit card;
+#: - SR 311.0, art. 187-200: the sexual offences, revised on 1 October
+#:   1992 (Act of 21 June 1991, RO 1992 1670): art. 187 was rape, it is
+#:   now sexual acts with children;
+#: - SR 210, art. 111-134: divorce, which took these numbers from the
+#:   marriage ceremony and the nullity of marriage on 1 January 2000 (Act
+#:   of 26 June 1998, RO 1999 1118);
+#: - SR 210, art. 159-251: the effects of marriage and matrimonial
+#:   property, revised on 1 January 1988 (Act of 5 October 1984, RO 1986
+#:   122): the ordinary regime was the union of property, it is now the
+#:   participation in acquired property;
 #: - SR 210, art. 360-456: the adult protection law, which replaced
-#:   guardianship on 1 January 2013 (RO 2011 725).
+#:   guardianship on 1 January 2013 (RO 2011 725);
+#: - SR 220, art. 727-731a and 772-827: the audit and the limited
+#:   liability company, revised on 1 January 2008 (Act of 16 December 2005,
+#:   RO 2007 4791);
+#: - SR 220, art. 927-943: the commercial register, revised on 1 January
+#:   2021 (Act of 17 March 2017, RO 2020 957);
+#: - SR 220, art. 957-964: the accounting law, revised on 1 January 2013
+#:   (Act of 23 December 2011, RO 2012 6679).
 RENUMBERED: tuple[tuple[str, int, int, str], ...] = (
     ("311.0", 1, 110, "2007-01-01"),
+    ("311.0", 137, 172, "1995-01-01"),
+    ("311.0", 187, 200, "1992-10-01"),
     ("311.0", 333, 392, "2007-01-01"),
+    ("210", 111, 134, "2000-01-01"),
+    ("210", 159, 251, "1988-01-01"),
     ("210", 360, 456, "2013-01-01"),
+    ("220", 727, 731, "2008-01-01"),
+    ("220", 772, 827, "2008-01-01"),
+    ("220", 927, 943, "2021-01-01"),
+    ("220", 957, 964, "2013-01-01"),
 )
 
 _LATIN_RE = re.compile(r"^(?P<number>\d+[a-z]?)(?P<latin>[a-z]{3,})$")

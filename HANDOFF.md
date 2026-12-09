@@ -917,11 +917,15 @@ those migrated from Chroma wherever the two cuttings differ.
     not from `total`, labelled an upper bound; if lawyers see totals well above
     the listed decisions, sample the `unconfirmed` ones. An article cited only
     in a list or a range (« art. 426 et 429 CPP ») is not found, and
-    `RENUMBERED` holds only the 2007 CP and 2013 CC revisions. Like « Cited by
-    », the list does not merge a decision two sources hold (`ge_cj_014` and
-    `ge_cj_015` duplicate `chambre_administrative` until October 2025): it can
-    show it twice, and `total` counts both; research and projects merge them,
-    these lists do not.
+    `RENUMBERED` holds the revisions of whole parts of the CP (1992, 1995,
+    2007), CC (1988, 2000, 2013) and CO (2008, 2013, 2021) only: an article an
+    amendment moved on its own is still counted before its revision. If
+    `timed_out` answers show up in the logs of a busy article, raise
+    `SEARCH_TIMEOUT_S` or cache the count longer. Like « Cited by », the list
+    does not merge a decision two sources hold (`ge_cj_014` and `ge_cj_015`
+    duplicate `chambre_administrative` until October 2025): it can show it
+    twice, and `total` counts both; research and projects merge them, these
+    lists do not.
 49. **Outcome badge coverage**: the operative-part rules were tuned on Geneva,
     federal, Vaud and Ticino texts and fail closed; check a sample of other
     cantons (Zurich, Bern, Basel German operative parts) on the server and widen

@@ -5,6 +5,8 @@ The passages are trimmed from decisions of the corpus.
 
 from __future__ import annotations
 
+import itertools
+
 import pytest
 
 import lr_fedlex.catalogue as catalogue_module
@@ -192,6 +194,33 @@ class TestArticleCitationForms:
             ("CC", "457", ""),
             ("CC", "8", ""),
             ("CC", "1 Tit. fin.", ""),
+            # Divorce took the numbers of the celebration of marriage
+            # (2000); the matrimonial property was revised in 1988.
+            ("CC", "110", ""),
+            ("CC", "111", "2000-01-01"),
+            ("CC", "134", "2000-01-01"),
+            ("CC", "158", ""),
+            ("CC", "159", "1988-01-01"),
+            ("CC", "251", "1988-01-01"),
+            # The property (1995) and sexual (1992) offences.
+            ("CP", "137", "1995-01-01"),
+            ("CP", "172ter", "1995-01-01"),
+            ("CP", "187", "1992-10-01"),
+            ("CP", "200", "1992-10-01"),
+            ("CP", "201", ""),
+            # The audit and the limited liability company (2008), the
+            # commercial register (2021), the accounting law (2013).
+            ("CO", "726", ""),
+            ("CO", "727", "2008-01-01"),
+            ("CO", "731a", "2008-01-01"),
+            ("CO", "731b", "2008-01-01"),
+            ("CO", "772", "2008-01-01"),
+            ("CO", "827", "2008-01-01"),
+            ("CO", "927", "2021-01-01"),
+            ("CO", "943", "2021-01-01"),
+            ("CO", "957", "2013-01-01"),
+            ("CO", "964", "2013-01-01"),
+            ("CO", "97", ""),
             # The act replaced the act its abbreviation named.
             ("CPP", "429", "2011-01-01"),
         ],
@@ -207,6 +236,15 @@ class TestArticleCitationForms:
         for _, first, last, date in RENUMBERED:
             assert first <= last
             assert len(date) == 10 and date[4] == date[7] == "-"
+        # The ranges of one act do not overlap.
+        for sr in {sr for sr, *_ in RENUMBERED}:
+            ranges = sorted(
+                (first, last)
+                for act, first, last, _ in RENUMBERED
+                if act == sr
+            )
+            for (_, last), (first, _) in itertools.pairwise(ranges):
+                assert last < first, sr
 
     def test_treaties_are_told_apart(self) -> None:
         cedh = article_citation_forms(_act("CEDH"), "6")
