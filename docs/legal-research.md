@@ -208,12 +208,12 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian. |
-| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28, the issues taking turns so each keeps its first references.                                                                                             |
+| `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
+| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28, the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's search of the forum canton's courts and its keyword queries through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; the model chooses the decisions to read among the best 60 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
-| `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged.    |
+| `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
 
 ### Case-law searches
 
@@ -1128,8 +1128,11 @@ the SR number); `lang` picks the language of `citation`:
   none, while later pages still list some: `has_more` follows the search,
   and `unconfirmed` says how many of the page were left out. Pages stop after
   the first 1,000. `?count=1` returns the object with `total` only (empty
-  `results`), for a link's count, cached ten minutes. Each request reads the
-  article in the statute index, then runs one search in one `msearch`, which
+  `results`), for a link's count. A count and each page are cached an hour
+  (the case law changes once a week; the page of a much-cited article such
+  as art. 429 CPP takes seconds to search). Each request not cached reads
+  the article in the statute index, then runs one search in one `msearch`,
+  which
   Elasticsearch stops after 10 seconds (`timeout`) and the client does not
   retry. `404` when the article is not in the statute index.
 - `timed_out` is true when Elasticsearch stopped the search at that limit:
@@ -1144,8 +1147,10 @@ the SR number); `lang` picks the language of `citation`:
   a wildcard on the numbers; such a decision is listed when it also cites the
   article on its own, and the parser confirms the list or range then.
 
-Statute coverage object (`GET /api/project/statutes/coverage/`, cached an
-hour; `{"statutes": null}` when the index is missing or unreachable):
+Statute coverage object (`GET /api/project/statutes/coverage/`, cached a day
+and counted again by `import_fedlex` as each import ends, so no visitor waits
+the seconds the count takes; `{"statutes": null}` when the index is missing or
+unreachable):
 
 ```json
 {

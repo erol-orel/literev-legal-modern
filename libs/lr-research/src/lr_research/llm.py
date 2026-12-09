@@ -9,6 +9,8 @@ exception (network, quota, authentication) propagates unchanged.
 
 from __future__ import annotations
 
+import re
+
 from collections.abc import Callable
 from typing import Any, TypeVar
 
@@ -94,15 +96,26 @@ def _ask(
 # Coercion helpers shared by the stage validators ------------------------------
 
 
+# What a cut leaves of a source marker or a link at the end of a text:
+# « … la demeure [L12 », « … [S3](https://… ».
+_CUT_MARKER_RE = re.compile(r"\s*\[[^\[\]]{0,12}$|\s*\[[^\[\]]*\]\([^()]*$")
+
+
 def as_text(value: object, limit: int = 4000) -> str:
-    """Return ``value`` as stripped text (numbers allowed), capped."""
+    """Return ``value`` as stripped text (numbers allowed), capped.
+
+    A text cut at ``limit`` loses the marker the cut went through
+    (« [L12 »), so no half marker reaches the memo.
+    """
     if isinstance(value, str):
         text = value.strip()
     elif isinstance(value, (int, float)) and not isinstance(value, bool):
         text = str(value)
     else:
         return ""
-    return text[:limit]
+    if len(text) <= limit:
+        return text
+    return _CUT_MARKER_RE.sub("", text[:limit]).rstrip()
 
 
 def as_text_list(

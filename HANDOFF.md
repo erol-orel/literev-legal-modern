@@ -723,9 +723,12 @@ those migrated from Chroma wherever the two cuttings differ.
     signed-in users without an authenticator to the account page `/accounts/`
     (allauth has no setting for it), switched on by a new env flag such as
     `MFA_REQUIRED`.
-24. **The default cache is per-process (`LocMemCache`)**, so allauth's login
-    rate limits and its "TOTP code already used" marker hold per gunicorn
-    worker, not globally. A Redis default cache would make them global.
+24. **Resolved: the default cache is Redis**, shared by every gunicorn worker
+    and the Celery workers (key prefix `literev-cache`, apart from Celery's keys
+    in the same database), so allauth's login rate limits and its "TOTP code
+    already used" marker hold globally. Tests keep a per-process `LocMemCache`.
+    The coverage page's statute count is cached a day and counted again by
+    `import_fedlex`; an article's citing decisions are cached an hour per page.
 25. **Admin staff can read research questions.** The `LegalResearch` admin is
     read-only and logs each opening as a `view`, but staff still see the
     question and memo. Unregister it or restrict it to superusers if the firm
@@ -839,22 +842,23 @@ those migrated from Chroma wherever the two cuttings differ.
     console); a sentence whose citation the verifier removed can end in « …
     Voir. ». (Python bokeh is now pinned to 3.8, the vendored BokehJS version:
     environments that installed 3.9 must reinstall it.)
-42. **Remedies and their deadlines still miss the memo.** On the benchmark
-    question (gpt-6.2-astra, December 2026) the plan named 53 provisions for 28
-    places; since the cap is shared across issues (each keeps its first
-    references), the remedies issue keeps its first ones, but the planner ranks
-    art. 81, 83 and 84 CPP (content and notification of decisions) before art.
-    396 and 399 CPP and art. 100 LTF, so the memo cannot state an appeal
-    deadline and the verifier marks the right ones (« dix jours », « trente
-    jours ») « à vérifier ». Ask the planner to put first, for a question about
-    deadlines, the provisions that fix them, or reserve places for them.
-43. **Premises the search cannot reach.** A client's activity whose legal status
-    matters (prostitution and the lost earnings it yields) is decided in
-    judgments that never cite the provision at issue: ATF 147 IV 73 consid. 7.2
-    (fraud, art. 146 CP: a sex worker's claim to her fee has economic value) is
-    indexed but found by no query of the plan (« 429 CPP gain manqué
-    prostitution revenu net »). Let the planner add one query per such premise,
-    without the provision's number.
+42. **Remedies and their deadlines: the cap now keeps them; check on a run.** On
+    the benchmark question the plan named 53 provisions for 28 places, and the
+    remedies issue ranked art. 81, 83 and 84 CPP before art. 396 and 399 CPP and
+    art. 100 LTF; in the G1 run of 9 December the procedure issue listed a dozen
+    CPP articles before art. 100 LTF, which the cap cut, so the memo gave no
+    Federal Court deadline. Each issue's acts now take turns under the cap
+    (`statutes._act_turns`), so an issue's first LTF article comes before its
+    tenth CPP one. Not yet measured: whether the code's own remedy articles
+    (396, 399 CPP) still lose to the planner's earlier CPP ones on a long plan.
+43. **Premises the search cannot reach: one query without the article.** A
+    client's activity whose legal status matters (prostitution and the lost
+    earnings it yields) is decided in judgments that never cite the provision at
+    issue: ATF 147 IV 73 consid. 7.2 (fraud, art. 146 CP: a sex worker's claim
+    to her fee has economic value) is indexed but found by no query of the plan
+    (« 429 CPP gain manqué prostitution revenu net »). The planner now writes,
+    for such a side point, one query per language without the claim's article
+    (prompt examples deliberately not from G1). Not yet measured on a run.
 44. **Run-to-run variance of the memo.** Two runs of the same question on the
     same corpus and model scored 8 and 6 of the 9 gold key points, each finding
     leading decisions the other missed (ATF 146 IV 332 and 142 IV 237 against
@@ -1053,6 +1057,25 @@ those migrated from Chroma wherever the two cuttings differ.
     once deployed (`built_on` is the creation date of the index the
     `FEDLEX_INDEX` alias points to; `manage.py fedlex_status` lists the
     versions).
+54. **Compact the large section indexes into 10 segments, merge into one
+    later.** On the 15 GB VM the merge of `chambre_penale_sections` (542,594
+    chunks) into one segment ran for over 7 hours, reading the disk and writing
+    nothing; Elasticsearch cannot cancel a force merge (only a restart of the
+    node stops it). `reindex_sections` now takes `--max-segments N` (default 1)
+    and `--no-merge`. For indexes above about 500,000 chunks on a 15 GB host
+    (`chambre_civile`, `chambre_administrative`, and `chambre_penale` once its
+    merge ends or a restart stops it) run it with `--max-segments 10`: the
+    copy's own merges drop most of the recovery source, and a merge into 10
+    rewrites the recent, smallest segments that hold most of the rest. The
+    segments it leaves keep theirs: the command prints what a merge into one
+    segment would leave. That merge, which also speeds up kNN, can run later,
+    off-hours, one source at a time:
+    `python manage.py reindex_sections --source <source>` (`--dry-run` first
+    shows what it rewrites). Measured only on a scaled local model: right after
+    a 6-minute copy, recovery source still took a fifth of the old index's size,
+    and an eighth after a merge into 10. How much a production copy keeps, and
+    the kNN latency with 10 segments, are to be read on the VM. See
+    `docs/hybrid-retrieval.md` (Choosing the merge).
 
 ## Frontend contract (still applies)
 

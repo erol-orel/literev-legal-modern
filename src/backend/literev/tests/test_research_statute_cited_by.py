@@ -231,9 +231,17 @@ class TestStatuteCitedBy:
         assert first is not None and first["total"] == 7
         client.msearch.assert_called_once()
         store.get.assert_called_once()
-        # A page is not cached.
-        statute_cited_by("CPP", "429", client=_client(_page()))
+        # A page is cached apart from the count, each page on its own.
+        page = _client(_page())
+        first_page = statute_cited_by("CPP", "429", client=page)
+        assert statute_cited_by("CPP", "429", client=page) == first_page
+        assert page.msearch.call_count == 1
         assert store.get.call_count == 2
+        statute_cited_by("CPP", "429", page=2, client=page)
+        assert page.msearch.call_count == 2
+        # Another language is another entry.
+        statute_cited_by("CPP", "429", lang="de", client=page)
+        assert page.msearch.call_count == 3
 
     def test_a_count_cut_short_is_flagged_and_not_cached(
         self, store: Any
@@ -260,6 +268,11 @@ class TestStatuteCitedBy:
         result = statute_cited_by("CPP", "429", client=_client(page))
         assert result is not None
         assert result["timed_out"] is True
+        # Asked again, it is searched again.
+        client = _client(_page(total=2))
+        again = statute_cited_by("CPP", "429", client=client)
+        assert again is not None and again["timed_out"] is False
+        client.msearch.assert_called_once()
 
     def test_the_shared_client_does_not_retry(self) -> None:
         shared = MagicMock()

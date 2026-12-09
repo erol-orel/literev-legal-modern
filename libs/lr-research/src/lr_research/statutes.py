@@ -276,7 +276,9 @@ def resolve_statutes(
     if lookup.failures:
         warn(t("warn.statutes_unavailable", language))
     ordered = sorted(entries.values(), key=lambda e: not e.from_plan)
-    kept = _within_cap(ordered, [planned.get(i.id, []) for i in plan.issues])
+    kept = _within_cap(
+        ordered, [_act_turns(planned.get(i.id, [])) for i in plan.issues]
+    )
     if len(ordered) > len(kept):
         warn(
             t(
@@ -293,16 +295,40 @@ def resolve_statutes(
     )
 
 
+def _act_turns(keys: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """An issue's references, its acts taking turns in the order the
+    planner first cited them.
+
+    The issue on the procedure lists a dozen articles of the code of
+    procedure, then the appeal to the Federal Supreme Court (art. 100 LTF);
+    cut in the planner's order, the cap kept the code's tenth article and
+    lost the federal time limit. Each act's first references now come
+    before any act's later ones.
+    """
+    queues: dict[str, list[tuple[str, str]]] = {}
+    for key in keys:
+        queues.setdefault(key[0], []).append(key)
+    turns: list[tuple[str, str]] = []
+    rank = 0
+    while len(turns) < len(keys):
+        turns.extend(
+            queue[rank] for queue in queues.values() if rank < len(queue)
+        )
+        rank += 1
+    return turns
+
+
 def _within_cap(
     ordered: list[StatuteEntry], planned: list[list[tuple[str, str]]]
 ) -> list[StatuteEntry]:
     """Return the ``MAX_STATUTES`` entries to keep, in their order.
 
     The issues take turns, in plan order, each adding its next planner
-    reference not yet kept: a plan with more references than the cap keeps
-    the first references of every issue, not every reference of the first
-    issues (the last issue, often the remedies and their deadlines, lost
-    them all). Search hits fill the places left.
+    reference not yet kept (each issue's acts taking turns among its
+    references: :func:`_act_turns`): a plan with more references than the
+    cap keeps the first references of every issue, not every reference of
+    the first issues (the last issue, often the remedies and their
+    deadlines, lost them all). Search hits fill the places left.
 
     Parameters
     ----------

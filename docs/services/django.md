@@ -115,8 +115,7 @@ in-app navigation. The search workflow exposes dedicated DRF endpoints under
 each source's `documents`, `earliest_decision_date` and `latest_decision_date`
 (dates from 1848 to today only, so a misdated decision does not set them; the
 coverage page shows them), from one `msearch` cached
-an hour in the default cache, which is per process (LocMem), so each worker asks
-once; the `msearch` times out after 1 s and a failure is remembered for a
+an hour in the default cache (Redis, shared by every process); the `msearch` times out after 1 s and a failure is remembered for a
 minute, with `null` values; the source picker loads it lazily so no page render
 waits on it), the running/historical workflow exposes dedicated DRF endpoints
 under `/api/project/running/`, `/api/project/historical/`, and
@@ -291,8 +290,8 @@ Django by:
 | GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                               |
-| GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index, `503` when ES is unreachable |
-| GET    | `/api/project/statutes/coverage/`                                   | the statute index's acts, articles and build date for the coverage page (`{"statutes": null}` when the index is missing), cached an hour                                       |
+| GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; counts and pages cached an hour; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index, `503` when ES is unreachable |
+| GET    | `/api/project/statutes/coverage/`                                   | the statute index's acts, articles and build date for the coverage page (`{"statutes": null}` when the index is missing), cached a day and counted again when `import_fedlex` ends |
 
 Rules the endpoints enforce:
 
@@ -472,10 +471,16 @@ index(es) behind the alias by name and starts a new version; it refuses an alias
 that names an index which is not one of its versions. `reindex_sections`
 (`makim django.reindex-sections`) compacts the section indexes built before
 that mapping: same options as `reindex_case_law`, the same copy, checks and swap,
-plus a vector check before the swap and a force merge after it; a compact index
-in several segments is only merged. Its `--dry-run` prints each index's size,
-the disk used during and after, and the watermarks. See
-[../hybrid-retrieval.md](../hybrid-retrieval.md#compact-section-indexes-reindex_sections).
+plus a vector check before the swap and a force merge after it, into one segment
+per shard by default. `--max-segments N` merges into at most N per shard (only
+the smallest segments are rewritten: cheaper, but the others keep their recovery
+source; 10 for the indexes above about 500,000 chunks on a 15 GB host) and
+`--no-merge` skips the merge; running the command again later (off-hours)
+merges what is left. A compact index with more segments per shard than the merge
+leaves is only merged. Its `--dry-run` prints each index's size, the merge and
+its cost (for a compact index, the chunks and bytes it rewrites), the disk used
+during and after, and the watermarks. See
+[../hybrid-retrieval.md](../hybrid-retrieval.md#choosing-the-merge).
 
 `import_geneva_export <export> [--chamber a,b] [--min-ratio 0.95] [--migrate-concrete-index] [--dry-run]`
 (`makim django.import-geneva-export`) rebuilds the Geneva chamber sources from
