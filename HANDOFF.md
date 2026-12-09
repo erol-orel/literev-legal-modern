@@ -868,26 +868,26 @@ those migrated from Chroma wherever the two cuttings differ.
 48. **Recall levers measured once on the server, the last ones not yet.**
     Replayed on the server (9 plans, 41 gold decisions, quota selection): the
     deployed code read 8 (MRR 0.11, 230 s); co-citation authority, the search
-    budget by language (`MAX_SEARCHES` 96) and two forum searches per issue
-    read 13, put 21 in the chooser's pool and found 30 (MRR 0.21, 494 s);
-    without co-citation 6; with `SEARCH_SIZE` 40, 14, 24 and 33 (544 s).
+    budget by language (`MAX_SEARCHES` 96) and two forum searches per issue read
+    13, put 21 in the chooser's pool and found 30 (MRR 0.21, 494 s); without
+    co-citation 6; with `SEARCH_SIZE` 40, 14, 24 and 33 (544 s).
     `diagnose_gold.py` then gave: 1 not indexed, 13 read, 8 in the pool, 9
-    ranked high by one search but fused low, 6 below the hits a search keeps,
-    4 lacking query words. Three read before were lost (ATF 146 IV 332 and ATF
-    149 IV 289 in G1, BGE 135 III 405 in G2): the co-citation bonus raised the
+    ranked high by one search but fused low, 6 below the hits a search keeps, 4
+    lacking query words. Three read before were lost (ATF 146 IV 332 and ATF 149
+    IV 289 in G1, BGE 135 III 405 in G2): the co-citation bonus raised the
     quotas' floors above them. Added since, not yet measured there:
     `SEARCH_SIZE` 40; fusion on a quarter of the best contribution
-    (`BEST_SHARE`); the floors measured without the co-citation bonus; seats
-    for the 3 most cited decisions (`AUTHORITY_SEATS`: in the quotas, in the
+    (`BEST_SHARE`); the floors measured without the co-citation bonus; seats for
+    the 3 most cited decisions (`AUTHORITY_SEATS`: in the quotas, in the
     chooser's pool, kept in its pick) and the forum's 2 before the leading
     quota; the chooser shown each decision's best rank in a search, the forum
     and the issues. `LONG_QUERY_TERMS` (a looser match for long queries,
-    anchored on their article) is off: on the local G1 replay it lowered the
-    MRR from 0.21 to 0.12. Replay before and after with `--set` variants
-    (`docs/rag-evaluation.md`), keep what helps, delete `LONG_QUERY_TERMS` if
-    it does not. Still open: the replay scores the quota selection, not the
-    model's choice (`pool` says what it could choose); the case-law stage
-    takes about twice as long as the deployed one (more searches, 40 hits).
+    anchored on their article) is off: on the local G1 replay it lowered the MRR
+    from 0.21 to 0.12. Replay before and after with `--set` variants
+    (`docs/rag-evaluation.md`), keep what helps, delete `LONG_QUERY_TERMS` if it
+    does not. Still open: the replay scores the quota selection, not the model's
+    choice (`pool` says what it could choose); the case-law stage takes about
+    twice as long as the deployed one (more searches, 40 hits).
 
 ## Frontend contract (still applies)
 
