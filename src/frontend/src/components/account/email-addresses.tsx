@@ -21,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
+import { accountMessages } from "@/i18n/messages/account";
+import { useT } from "@/i18n/use-t";
 
 const EMAILS_KEY = ["account", "emails"] as const;
 
@@ -28,6 +30,7 @@ const ADD_FIELDS = ["email"] as const;
 
 /** The e-mail addresses of the account: confirm, make primary, add, remove. */
 export function EmailAddresses() {
+  const t = useT(accountMessages);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const emails = useQuery({
@@ -48,10 +51,10 @@ export function EmailAddresses() {
     if (error instanceof AuthError) {
       description =
         error.status === 403 && error.errors.length === 0
-          ? "A link went to this address a moment ago. Wait a few minutes before asking for another."
+          ? t("linkSentRecently")
           : error.message;
     }
-    toast({ variant: "destructive", title: "Not changed", description });
+    toast({ variant: "destructive", title: t("notChanged"), description });
   };
 
   const act = async (email: string, action: () => Promise<void>) => {
@@ -59,7 +62,7 @@ export function EmailAddresses() {
     try {
       await whileSignedIn(action());
     } catch (error) {
-      failed(error, "Something went wrong. Try again.");
+      failed(error, t("somethingWrong"));
     } finally {
       setBusy(null);
     }
@@ -70,15 +73,15 @@ export function EmailAddresses() {
       await resendEmailVerification(email);
       toast({
         variant: "success",
-        title: "Confirmation link sent",
-        description: `Open the link sent to ${email} to confirm it.`,
+        title: t("linkSent"),
+        description: t("openLinkSent", { email }),
       });
     });
 
   const makePrimary = (email: string) =>
     act(email, async () => {
       update(await makePrimaryEmail(email));
-      toast({ variant: "success", title: "Primary address changed" });
+      toast({ variant: "success", title: t("primaryChanged") });
     });
 
   const confirmRemove = async () => {
@@ -86,7 +89,7 @@ export function EmailAddresses() {
     const email = removing.email;
     await act(email, async () => {
       update(await removeEmailAddress(email));
-      toast({ variant: "success", title: "Address removed" });
+      toast({ variant: "success", title: t("addressRemoved") });
     });
     setRemoving(null);
   };
@@ -97,8 +100,8 @@ export function EmailAddresses() {
       update(await whileSignedIn(addEmailAddress(newEmail)));
       toast({
         variant: "success",
-        title: "Address added",
-        description: `Open the link sent to ${newEmail.trim()} to confirm it.`,
+        title: t("addressAdded"),
+        description: t("openLinkSent", { email: newEmail.trim() }),
       });
       setNewEmail("");
     });
@@ -108,19 +111,18 @@ export function EmailAddresses() {
     <AccountSection
       id="email"
       icon={Mail}
-      title="E-mail addresses"
-      description="Sign-in and password-reset e-mails go to your primary address. An address must be confirmed before it can be primary."
+      title={t("emailsTitle")}
+      description={t("emailsDescription")}
     >
       {emails.isPending ? (
         <div className="space-y-3">
           <Skeleton className="h-12 w-full" />
         </div>
       ) : emails.isError ? (
-        <FormErrors messages={["Your e-mail addresses could not be loaded."]} />
+        <FormErrors messages={[t("emailsFailed")]} />
       ) : emails.data.length === 0 ? (
         <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">
-          No address on this account yet. Add one below, then open the link we
-          send to confirm it.
+          {t("noAddress")}
         </p>
       ) : (
         <ul className="divide-y rounded-lg border">
@@ -132,11 +134,11 @@ export function EmailAddresses() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{address.email}</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
-                  {address.primary ? <Badge>Primary</Badge> : null}
+                  {address.primary ? <Badge>{t("primary")}</Badge> : null}
                   {address.verified ? (
-                    <Badge variant="success">Confirmed</Badge>
+                    <Badge variant="success">{t("confirmed")}</Badge>
                   ) : (
-                    <Badge variant="warning">Not confirmed</Badge>
+                    <Badge variant="warning">{t("notConfirmed")}</Badge>
                   )}
                 </div>
               </div>
@@ -149,7 +151,7 @@ export function EmailAddresses() {
                     disabled={busy !== null}
                     onClick={() => void resend(address.email)}
                   >
-                    Send link again
+                    {t("sendLinkAgain")}
                   </Button>
                 ) : null}
                 {address.verified && !address.primary ? (
@@ -159,7 +161,7 @@ export function EmailAddresses() {
                     disabled={busy !== null}
                     onClick={() => void makePrimary(address.email)}
                   >
-                    Make primary
+                    {t("makePrimary")}
                   </Button>
                 ) : null}
                 {!address.primary ? (
@@ -170,7 +172,7 @@ export function EmailAddresses() {
                     disabled={busy !== null}
                     onClick={() => setRemoving(address)}
                   >
-                    Remove
+                    {t("remove")}
                   </Button>
                 ) : null}
               </div>
@@ -184,11 +186,11 @@ export function EmailAddresses() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
             <FormField
-              label="Add an address"
+              label={t("addAddress")}
               name="email"
               type="email"
               autoComplete="email"
-              placeholder="name@example.ch"
+              placeholder={t("emailPlaceholder")}
               value={newEmail}
               onChange={(event) => setNewEmail(event.target.value)}
               errors={add.fieldErrors("email")}
@@ -201,20 +203,18 @@ export function EmailAddresses() {
             disabled={add.pending || !newEmail.trim()}
           >
             {add.pending ? <Spinner className="size-4" /> : <Plus aria-hidden />}
-            Add
+            {t("add")}
           </Button>
         </div>
       </form>
 
       <ConfirmDialog
         open={removing !== null}
-        title="Remove this address?"
+        title={t("removeTitle")}
         description={
-          removing
-            ? `${removing.email} will no longer receive e-mails for this account, nor can it be used to sign in.`
-            : undefined
+          removing ? t("removeBody", { email: removing.email }) : undefined
         }
-        confirmLabel="Remove"
+        confirmLabel={t("remove")}
         destructive
         loading={removing !== null && busy === removing.email}
         onConfirm={() => void confirmRemove()}

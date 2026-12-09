@@ -21,13 +21,15 @@ import {
   restartRunningProject,
   type ProjectListItem,
 } from "@/api/projects";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { routes } from "@/lib/routes";
-import { formatNumber } from "@/lib/utils";
 
 /** The projects still collecting, clustering or answering. */
 export function RunningPage() {
-  useDocumentTitle("Running projects");
+  const t = useT(corpusMessages);
+  useDocumentTitle(t("runningTitle"));
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -47,17 +49,17 @@ export function RunningPage() {
   const notifyError = (error: unknown) =>
     toast({
       variant: "destructive",
-      title: "Action failed",
+      title: t("actionFailed"),
       description:
         error instanceof ApiError
           ? error.messages.join(" ")
-          : "Unexpected error.",
+          : t("unexpectedError"),
     });
 
   const restart = useMutation({
     mutationFn: (id: number) => restartRunningProject(apiUrls, id),
     onSuccess: () => {
-      toast({ variant: "success", title: "Restart requested" });
+      toast({ variant: "success", title: t("restartRequested") });
       invalidate();
     },
     onError: notifyError,
@@ -66,7 +68,7 @@ export function RunningPage() {
   const remove = useMutation({
     mutationFn: (id: number) => deleteProject(apiUrls, id),
     onSuccess: () => {
-      toast({ variant: "success", title: "Project deleted" });
+      toast({ variant: "success", title: t("projectDeleted") });
       setPendingDelete(null);
       invalidate();
     },
@@ -78,8 +80,8 @@ export function RunningPage() {
   return (
     <>
       <PageHeader
-        title="Running projects"
-        description="Live status of collection, clustering and question-answering jobs. Refreshes automatically."
+        title={t("runningTitle")}
+        description={t("runningDescription")}
       />
 
       {running.isLoading ? (
@@ -90,21 +92,21 @@ export function RunningPage() {
         </div>
       ) : running.isError && !running.data ? (
         <Alert variant="destructive">
-          <AlertTitle>Could not load the running projects</AlertTitle>
+          <AlertTitle>{t("runningFailed")}</AlertTitle>
           <AlertDescription>
             {running.error instanceof ApiError
               ? running.error.messages.join(" ")
-              : "Please try again."}
+              : t("pleaseRetry")}
           </AlertDescription>
         </Alert>
       ) : projects.length === 0 ? (
         <EmptyState
           icon={Inbox}
-          title="Nothing running"
-          description="Start a new project to launch an analysis. Running jobs will appear here."
+          title={t("nothingRunning")}
+          description={t("nothingRunningBody")}
           action={
             <Button asChild>
-              <Link to={routes.newProject}>New project</Link>
+              <Link to={routes.newProject}>{t("newProject")}</Link>
             </Button>
           }
         />
@@ -119,21 +121,25 @@ export function RunningPage() {
                       {project.name}
                     </h2>
                     <Badge variant="secondary">{project.step_label}</Badge>
-                    {project.is_shared && <Badge variant="muted">Shared</Badge>}
+                    {project.is_shared && (
+                      <Badge variant="muted">{t("shared")}</Badge>
+                    )}
                   </div>
                   <div className="max-w-xl">
                     <ProgressDisplay progress={project.progress} />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {formatNumber(project.processed_documents)} /{" "}
-                    {formatNumber(project.total_documents)} documents
+                    {t("processedOf", {
+                      processed: project.processed_documents,
+                      total: project.total_documents,
+                    })}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {project.can_open_project && (
                     <Button asChild variant="outline" size="sm">
                       <Link to={project.project_url}>
-                        <FolderOpen className="size-4" /> Open
+                        <FolderOpen className="size-4" /> {t("open")}
                       </Link>
                     </Button>
                   )}
@@ -144,7 +150,7 @@ export function RunningPage() {
                       onClick={() => restart.mutate(project.id)}
                       disabled={restart.isPending}
                     >
-                      <RotateCcw className="size-4" /> Restart
+                      <RotateCcw className="size-4" /> {t("restart")}
                     </Button>
                   )}
                   {project.can_delete && (
@@ -153,7 +159,7 @@ export function RunningPage() {
                       size="icon"
                       className="text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                       onClick={() => setPendingDelete(project)}
-                      aria-label={`Delete ${project.name}`}
+                      aria-label={t("deleteNamed", { name: project.name })}
                     >
                       <Trash2 className="size-4" />
                     </Button>
@@ -167,13 +173,13 @@ export function RunningPage() {
 
       <ConfirmDialog
         open={pendingDelete !== null}
-        title="Delete this project?"
+        title={t("deleteProjectTitle")}
         description={
           pendingDelete
-            ? `“${pendingDelete.name}” and all its data will be permanently removed.`
+            ? t("deleteProjectBody", { name: pendingDelete.name })
             : ""
         }
-        confirmLabel="Delete"
+        confirmLabel={t("delete")}
         destructive
         loading={remove.isPending}
         onCancel={() => setPendingDelete(null)}

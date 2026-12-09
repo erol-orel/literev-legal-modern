@@ -11,6 +11,8 @@ import {
 import { useSourceStatus, type SourceStatus } from "@/api/search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { searchMessages } from "@/i18n/messages/search";
+import { useLocale, useT, type Translator } from "@/i18n/use-t";
 import type { Source } from "@/lib/context";
 import { groupSources, isAvailable, matchesSource } from "@/lib/sources";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
@@ -18,16 +20,20 @@ import { cn, formatDate, formatNumber } from "@/lib/utils";
 /** How many selected sources are listed as removable chips. */
 const MAX_CHIPS = 8;
 
+type SearchTranslator = Translator<typeof searchMessages>;
+
 /** Size and freshness of a source, next to its name. */
 const FRESHNESS = {
   short: (status: SourceStatus) =>
     status.latest_decision_date
       ? `${formatNumber(status.documents)} · ${formatDate(status.latest_decision_date)}`
       : formatNumber(status.documents),
-  long: (status: SourceStatus) =>
-    `${formatNumber(status.documents)} ${status.documents === 1 ? "decision" : "decisions"} indexed` +
+  long: (status: SourceStatus, t: SearchTranslator) =>
+    t("freshnessLong", { count: status.documents ?? 0 }) +
     (status.latest_decision_date
-      ? `, the latest of ${formatDate(status.latest_decision_date)}`
+      ? t("freshnessLatest", {
+          date: formatDate(status.latest_decision_date),
+        })
       : ""),
 };
 
@@ -49,6 +55,8 @@ interface SourcePickerProps {
  * exist in this deployment (`available: false`) are not offered.
  */
 export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
+  const t = useT(searchMessages);
+  const locale = useLocale();
   const status = useSourceStatus();
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(
@@ -67,7 +75,10 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
     () => offered.filter((source) => matchesSource(source, query)),
     [offered, query],
   );
-  const groups = useMemo(() => groupSources(visible), [visible]);
+  const groups = useMemo(
+    () => groupSources(visible, locale),
+    [visible, locale],
+  );
   const searching = query.trim().length > 0;
   const cantonal = groups.cantons.flatMap((group) => group.sources);
 
@@ -104,8 +115,8 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
-            aria-label="Filter sources"
-            placeholder="Filter by court or canton…"
+            aria-label={t("filterSources")}
+            placeholder={t("filterPlaceholder")}
             className="pl-8"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -123,7 +134,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
           }
           disabled={!visible.length}
         >
-          {searching ? "Select matching" : "Select all"}
+          {t(searching ? "selectMatching" : "selectAll")}
         </Button>
         <Button
           type="button"
@@ -132,26 +143,23 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
           onClick={() => onChange([])}
           disabled={!value.length}
         >
-          Clear
+          {t("clear")}
         </Button>
       </div>
 
       <p className="text-xs text-muted-foreground" aria-live="polite">
-        {formatNumber(value.length)} of {formatNumber(offered.length)} sources
-        selected
+        {t("selectedCount", { count: value.length, total: offered.length })}
         {searching &&
-          ` · ${formatNumber(visible.length)} matching “${query.trim()}”`}
+          t("matchingCount", { count: visible.length, query: query.trim() })}
       </p>
       {hidden > 0 && (
         <p className="text-xs text-muted-foreground">
-          {formatNumber(hidden)} registered{" "}
-          {hidden === 1 ? "source is" : "sources are"} not imported in this
-          deployment and not shown.
+          {t("hiddenSources", { count: hidden })}
         </p>
       )}
 
       {chips.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label="Selected sources">
+        <ul className="flex flex-wrap gap-1.5" aria-label={t("selectedSources")}>
           {chips.slice(0, MAX_CHIPS).map((source) => (
             <li
               key={source.value}
@@ -161,7 +169,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
               <button
                 type="button"
                 className="rounded-full p-0.5 hover:bg-primary/15"
-                aria-label={`Remove ${source.label}`}
+                aria-label={t("removeSource", { name: source.label })}
                 onClick={() => setMany([source.value], false)}
               >
                 <X className="size-3" />
@@ -170,7 +178,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
           ))}
           {chips.length > MAX_CHIPS && (
             <li className="px-1 py-0.5 text-xs text-muted-foreground">
-              +{chips.length - MAX_CHIPS} more
+              {t("moreCount", { count: chips.length - MAX_CHIPS })}
             </li>
           )}
         </ul>
@@ -179,17 +187,19 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
       <div className="max-h-104 divide-y overflow-y-auto rounded-lg border">
         {!offered.length && (
           <p className="p-3 text-sm text-muted-foreground">
-            No sources are available.
+            {t("noSources")}
           </p>
         )}
         {offered.length > 0 && !visible.length && (
           <p className="p-3 text-sm text-muted-foreground">
-            No source matches “{query.trim()}”.
+            {t("noSourceMatches", { query: query.trim() })}
           </p>
         )}
         {groups.federal.length > 0 && (
           <SourceGroup
-            title="Federal"
+            title={t("groupFederal")}
+            label={t("groupFederalLabel")}
+            selectAllLabel={t("groupFederalSelect")}
             sources={groups.federal}
             selected={selected}
             onSetMany={setMany}
@@ -204,7 +214,9 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
         )}
         {cantonal.length > 0 && (
           <SourceGroup
-            title="Cantonal"
+            title={t("groupCantonal")}
+            label={t("groupCantonalLabel")}
+            selectAllLabel={t("groupCantonalSelect")}
             sources={cantonal}
             selected={selected}
             onSetMany={setMany}
@@ -220,7 +232,7 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
                   <div key={group.canton}>
                     <div className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-accent/60">
                       <GroupCheckbox
-                        label={`Select all courts of ${group.name}`}
+                        label={t("selectCanton", { name: group.name })}
                         total={group.sources.length}
                         count={count}
                         onChange={(on) =>
@@ -233,7 +245,12 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
                       <button
                         type="button"
                         className="flex flex-1 items-center gap-1.5 text-left text-sm"
-                        aria-label={`${group.name} (${group.canton}), ${count} of ${group.sources.length} selected`}
+                        aria-label={t("cantonSummary", {
+                          name: group.name,
+                          canton: group.canton,
+                          count,
+                          total: group.sources.length,
+                        })}
                         aria-expanded={open}
                         aria-controls={listId}
                         onClick={() => toggleCanton(group.canton)}
@@ -270,7 +287,9 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
         )}
         {groups.international.length > 0 && (
           <SourceGroup
-            title="International"
+            title={t("groupInternational")}
+            label={t("groupInternationalLabel")}
+            selectAllLabel={t("groupInternationalSelect")}
             sources={groups.international}
             selected={selected}
             onSetMany={setMany}
@@ -285,10 +304,10 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
         )}
         {groups.administrative.length > 0 && (
           <SourceGroup
-            title="Administrative practice"
-            label="Administrative practice"
-            selectAllLabel="Select all administrative authorities"
-            note="Governments and administrative authorities, not courts: their decisions are practice, not case law."
+            title={t("groupAdministrative")}
+            label={t("groupAdministrative")}
+            selectAllLabel={t("groupAdministrativeSelect")}
+            note={t("groupAdministrativeNote")}
             sources={groups.administrative}
             selected={selected}
             onSetMany={setMany}
@@ -303,10 +322,10 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
         )}
         {groups.arbitration.length > 0 && (
           <SourceGroup
-            title="Arbitration"
-            label="Arbitral tribunals"
-            selectAllLabel="Select all arbitral tribunals"
-            note="Private sports tribunals, not state courts."
+            title={t("groupArbitration")}
+            label={t("groupArbitrationLabel")}
+            selectAllLabel={t("groupArbitrationSelect")}
+            note={t("groupArbitrationNote")}
             sources={groups.arbitration}
             selected={selected}
             onSetMany={setMany}
@@ -326,8 +345,8 @@ export function SourcePicker({ sources, value, onChange }: SourcePickerProps) {
 
 function SourceGroup({
   title,
-  label = `${title} courts`,
-  selectAllLabel = `Select all ${title.toLowerCase()} courts`,
+  label,
+  selectAllLabel,
   note,
   sources,
   selected,
@@ -335,9 +354,9 @@ function SourceGroup({
   children,
 }: {
   title: string;
-  /** Accessible name of the group (`<title> courts` by default). */
-  label?: string;
-  selectAllLabel?: string;
+  /** Accessible name of the group (« Tribunaux fédéraux »). */
+  label: string;
+  selectAllLabel: string;
   /** What the group's sources are, under its title. */
   note?: string;
   sources: Source[];
@@ -385,6 +404,7 @@ function SourceList({
   status?: Map<string, SourceStatus>;
   onSetMany: (values: string[], on: boolean) => void;
 }) {
+  const t = useT(searchMessages);
   // Unique per list: the same source may be listed twice on a page.
   const idPrefix = useId();
   return (
@@ -414,10 +434,10 @@ function SourceList({
               <span
                 id={freshnessId}
                 className="shrink-0 pt-px text-[11px] tabular-nums text-muted-foreground"
-                title={FRESHNESS.long(freshness)}
+                title={FRESHNESS.long(freshness, t)}
               >
                 <span aria-hidden="true">{FRESHNESS.short(freshness)}</span>
-                <span className="sr-only">{FRESHNESS.long(freshness)}</span>
+                <span className="sr-only">{FRESHNESS.long(freshness, t)}</span>
               </span>
             )}
           </li>

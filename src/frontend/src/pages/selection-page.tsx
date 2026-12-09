@@ -64,10 +64,15 @@ import {
   type TableSelectionFilters,
   type Verdict,
 } from "@/api/table-selection";
+import { rich, type TextKey } from "@/i18n/catalog";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { routes } from "@/lib/routes";
 import { sanitizeHtml } from "@/lib/sanitize";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { formatDate, formatDecimal, formatNumber } from "@/lib/utils";
+
+type CorpusKey = TextKey<typeof corpusMessages>;
 
 const DEFAULT_SORT = "es_score";
 
@@ -97,6 +102,7 @@ function isCurrentSelection(url: string, pathname: string, search: string) {
  * are in the query string (`routes.selection`).
  */
 export function SelectionPage() {
+  const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const location = useLocation();
@@ -160,7 +166,9 @@ export function SelectionPage() {
   }
 
   useDocumentTitle(
-    data?.project.name ? `${data.project.name} · Selection` : "Selection",
+    data?.project.name
+      ? t("selectionOf", { name: data.project.name })
+      : t("selection"),
   );
 
   const currentSelection = useMemo(
@@ -168,12 +176,14 @@ export function SelectionPage() {
     [verdicts],
   );
 
-  const notifyError = (title: string) => (error: unknown) =>
+  const notifyError = (title: CorpusKey) => (error: unknown) =>
     toast({
       variant: "destructive",
-      title,
+      title: t(title),
       description:
-        error instanceof ApiError ? error.messages.join(" ") : "Unexpected error.",
+        error instanceof ApiError
+          ? error.messages.join(" ")
+          : t("unexpectedError"),
     });
 
   const invalidate = () =>
@@ -206,7 +216,7 @@ export function SelectionPage() {
       return buildPath(args.page, args.orderBy);
     },
     onSuccess: (path) => navigate(path),
-    onError: notifyError("Could not update the page"),
+    onError: notifyError("pageUpdateFailed"),
   });
 
   const checkAll = useMutation({
@@ -219,10 +229,13 @@ export function SelectionPage() {
         mode,
       }),
     onSuccess: (result) => {
-      toast({ variant: "success", title: result.detail || "Selection updated" });
+      toast({
+        variant: "success",
+        title: result.detail || t("selectionUpdated"),
+      });
       invalidate();
     },
-    onError: notifyError("Could not update the selection"),
+    onError: notifyError("selectionUpdateFailed"),
   });
 
   const activate = useMutation({
@@ -234,7 +247,7 @@ export function SelectionPage() {
         orderBy: data?.table.sort_by,
       }),
     onSuccess: (result) => navigate(result.url),
-    onError: notifyError("Could not open the iteration"),
+    onError: notifyError("iterationOpenFailed"),
   });
 
   const removeIteration = useMutation({
@@ -246,10 +259,13 @@ export function SelectionPage() {
         orderBy: data?.table.sort_by,
       }),
     onSuccess: (result) => {
-      toast({ variant: "success", title: result.detail || "Iteration removed" });
+      toast({
+        variant: "success",
+        title: result.detail || t("iterationRemoved"),
+      });
       navigate(result.url);
     },
-    onError: notifyError("Could not remove the iteration"),
+    onError: notifyError("iterationRemoveFailed"),
   });
 
   const iterate = useMutation({
@@ -261,7 +277,7 @@ export function SelectionPage() {
         selection: currentSelection,
       }),
     onSuccess: (result) => navigate(result.url),
-    onError: notifyError("Could not iterate"),
+    onError: notifyError("iterateFailed"),
   });
 
   const reset = useMutation({
@@ -271,7 +287,7 @@ export function SelectionPage() {
         refinementId: refinementId as string,
       }),
     onSuccess: (result) => navigate(result.url),
-    onError: notifyError("Could not reset iterations"),
+    onError: notifyError("resetFailed"),
   });
 
   const askSelected = useMutation({
@@ -283,7 +299,7 @@ export function SelectionPage() {
         selection: currentSelection,
       }),
     onSuccess: (result) => navigate(result.url),
-    onError: notifyError("Could not prepare the questions"),
+    onError: notifyError("prepareQuestionsFailed"),
   });
 
   const exportCsv = useMutation({
@@ -304,7 +320,7 @@ export function SelectionPage() {
       link.remove();
       window.URL.revokeObjectURL(objectUrl);
     },
-    onError: notifyError("Could not export the selection"),
+    onError: notifyError("exportFailed"),
   });
 
   const busy =
@@ -320,13 +336,10 @@ export function SelectionPage() {
   if (!projectId || !refinementId) {
     return (
       <>
-        <PageHeader title="Results table" />
+        <PageHeader title={t("resultsTable")} />
         <Alert variant="destructive">
-          <AlertTitle>Invalid link</AlertTitle>
-          <AlertDescription>
-            This selection link is malformed. Open it again from your
-            project's refinements.
-          </AlertDescription>
+          <AlertTitle>{t("invalidLink")}</AlertTitle>
+          <AlertDescription>{t("invalidSelectionLink")}</AlertDescription>
         </Alert>
       </>
     );
@@ -335,7 +348,7 @@ export function SelectionPage() {
   if (stateQuery.isLoading) {
     return (
       <>
-        <PageHeader title="Results table" />
+        <PageHeader title={t("resultsTable")} />
         <div className="space-y-4">
           <Skeleton className="h-40 w-full" />
           {[0, 1, 2].map((i) => (
@@ -349,13 +362,13 @@ export function SelectionPage() {
   if (stateQuery.isError || !data) {
     return (
       <>
-        <PageHeader title="Results table" />
+        <PageHeader title={t("resultsTable")} />
         <Alert variant="destructive">
-          <AlertTitle>Could not load the results table</AlertTitle>
+          <AlertTitle>{t("resultsLoadFailed")}</AlertTitle>
           <AlertDescription>
             {stateQuery.error instanceof ApiError
               ? stateQuery.error.messages.join(" ")
-              : "Please try again."}
+              : t("pleaseRetry")}
           </AlertDescription>
         </Alert>
       </>
@@ -368,7 +381,7 @@ export function SelectionPage() {
     <div className="flex flex-wrap items-center gap-2">
       <Button asChild variant="outline" size="sm">
         <Link to={routes.project(projectId)}>
-          <ArrowLeft className="size-4" /> Back to project
+          <ArrowLeft className="size-4" /> {t("backToProject")}
         </Link>
       </Button>
       {project.can_iterate && (
@@ -379,7 +392,7 @@ export function SelectionPage() {
           disabled={busy}
         >
           {iterate.isPending ? <Spinner className="size-4" /> : <Repeat className="size-4" />}
-          Iterate
+          {t("iterate")}
         </Button>
       )}
       <Button
@@ -389,7 +402,7 @@ export function SelectionPage() {
         disabled={busy}
       >
         {reset.isPending ? <Spinner className="size-4" /> : <RotateCcw className="size-4" />}
-        Reset
+        {t("reset")}
       </Button>
       <Button
         variant="outline"
@@ -398,7 +411,7 @@ export function SelectionPage() {
         disabled={busy}
       >
         {exportCsv.isPending ? <Spinner className="size-4" /> : <Download className="size-4" />}
-        Export selected
+        {t("exportSelected")}
       </Button>
       <Button size="sm" onClick={() => askSelected.mutate()} disabled={busy}>
         {askSelected.isPending ? (
@@ -406,7 +419,7 @@ export function SelectionPage() {
         ) : (
           <MessagesSquare className="size-4" />
         )}
-        Ask selected
+        {t("askSelected")}
       </Button>
     </div>
   );
@@ -414,8 +427,8 @@ export function SelectionPage() {
   return (
     <>
       <PageHeader
-        title="Results table"
-        description="Triage the retrieved decisions, then iterate on the neighbours or ask your selection."
+        title={t("resultsTable")}
+        description={t("resultsDescription")}
         actions={actionBar}
       />
 
@@ -423,7 +436,7 @@ export function SelectionPage() {
         <Card>
           <CardContent className="flex items-center justify-center gap-3 py-16 text-muted-foreground">
             <Loader2 className="size-5 animate-spin text-primary-text" />
-            <span className="text-sm">Processing new results…</span>
+            <span className="text-sm">{t("processingResults")}</span>
           </CardContent>
         </Card>
       ) : (
@@ -467,7 +480,7 @@ export function SelectionPage() {
           {rows.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                No documents on this page.
+                {t("noDocumentsOnPage")}
               </CardContent>
             </Card>
           ) : (
@@ -499,7 +512,7 @@ export function SelectionPage() {
           <Card>
             <CardContent className="flex items-center justify-between gap-3 py-4">
               <p className="text-sm text-muted-foreground">
-                Documents checked:{" "}
+                {t("documentsChecked")}{" "}
                 <span className="font-semibold text-foreground">
                   {formatNumber(counts.chosen ?? 0)}
                 </span>
@@ -525,21 +538,22 @@ function ProjectDetails({
     processed_documents: number;
   };
 }) {
+  const t = useT(corpusMessages);
   const rows: [string, React.ReactNode][] = [
-    ["Project", project.name],
-    ["Created", formatDate(project.creation_date)],
-    ["Query", project.query],
+    [t("project"), project.name],
+    [t("created"), formatDate(project.creation_date)],
+    [t("query"), project.query],
     [
-      "Date range",
+      t("dateRange"),
       `${formatDate(project.range_begin_date)} → ${formatDate(project.range_end_date)}`,
     ],
-    ["Documents", formatNumber(project.processed_documents)],
+    [t("documents"), formatNumber(project.processed_documents)],
   ];
 
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Details</CardTitle>
+        <CardTitle className="text-base">{t("details")}</CardTitle>
       </CardHeader>
       <CardContent>
         <dl className="divide-y text-sm">
@@ -566,16 +580,20 @@ function SelectionSummary({
   busy: boolean;
   onCheckAll: (mode: Exclude<Verdict, "no">) => void;
 }) {
+  const t = useT(corpusMessages);
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Selection</CardTitle>
+        <CardTitle className="text-base">{t("selection")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <div className="grid grid-cols-3 gap-2 text-center">
-          <SummaryStat label="Initial" value={counts.initial ?? 0} />
-          <SummaryStat label="New neighbours" value={counts.neighbour ?? 0} />
-          <SummaryStat label="Checked" value={counts.chosen ?? 0} />
+          <SummaryStat label={t("initial")} value={counts.initial ?? 0} />
+          <SummaryStat
+            label={t("newNeighbours")}
+            value={counts.neighbour ?? 0}
+          />
+          <SummaryStat label={t("checked")} value={counts.chosen ?? 0} />
         </div>
 
         {filters &&
@@ -584,14 +602,14 @@ function SelectionSummary({
               {filters.groups.length > 0 && (
                 <div>
                   <p className="font-medium text-muted-foreground">
-                    Refinement criteria
+                    {t("refinementCriteria")}
                   </p>
                   <ul className="space-y-1">
                     {filters.groups.map((group, index) => (
                       <li key={index}>
                         {index > 0 && (
                           <span className="mr-1 font-medium text-muted-foreground">
-                            or
+                            {t("or")}
                           </span>
                         )}
                         <CriteriaList criteria={group} joiner="and" />
@@ -602,7 +620,7 @@ function SelectionSummary({
               )}
               {filters.excluded.length > 0 && (
                 <div>
-                  <p className="font-medium text-muted-foreground">Excluded</p>
+                  <p className="font-medium text-muted-foreground">{t("excluded")}</p>
                   <CriteriaList criteria={filters.excluded} joiner="or" />
                 </div>
               )}
@@ -616,7 +634,7 @@ function SelectionSummary({
             onClick={() => onCheckAll("yes")}
             disabled={busy}
           >
-            <Check className="size-4 text-success" /> All to Yes
+            <Check className="size-4 text-success" /> {t("allToYes")}
           </Button>
           <Button
             variant="outline"
@@ -624,7 +642,8 @@ function SelectionSummary({
             onClick={() => onCheckAll("maybe")}
             disabled={busy}
           >
-            <HelpCircle className="size-4 text-muted-foreground" /> All to Maybe
+            <HelpCircle className="size-4 text-muted-foreground" />{" "}
+            {t("allToMaybe")}
           </Button>
         </div>
       </CardContent>
@@ -649,12 +668,13 @@ function CriteriaList({
   criteria: SelectionFilter[];
   joiner: "and" | "or";
 }) {
+  const t = useT(corpusMessages);
   return (
     <span className="text-foreground">
       {criteria.map((criterion, index) => (
         <span key={`${criterion.label}-${criterion.value}-${index}`}>
           {index > 0 && (
-            <span className="text-muted-foreground"> {joiner} </span>
+            <span className="text-muted-foreground"> {t(joiner)} </span>
           )}
           <span className="text-muted-foreground">{criterion.label}:</span>{" "}
           <span title={criterion.hint || undefined}>{criterion.value}</span>
@@ -675,6 +695,7 @@ function IterationTrail({
   onActivate: (id: number) => void;
   onDelete: (id: number) => void;
 }) {
+  const t = useT(corpusMessages);
   if (!iterations.length) return null;
 
   return (
@@ -704,7 +725,7 @@ function IterationTrail({
                 className="size-7 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                 onClick={() => onDelete(iteration.id)}
                 disabled={busy}
-                aria-label={`Delete ${iteration.name}`}
+                aria-label={t("deleteNamed", { name: iteration.name })}
               >
                 <X className="size-3.5" />
               </Button>
@@ -736,10 +757,13 @@ function TableToolbar({
   onSortChange: (value: string) => void;
   onApply: () => void;
 }) {
+  const t = useT(corpusMessages);
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-2">
-        <span className="text-sm font-medium text-muted-foreground">Sort by</span>
+        <span className="text-sm font-medium text-muted-foreground">
+          {t("sortBy")}
+        </span>
         <Select value={sortValue} onValueChange={onSortChange}>
           <SelectTrigger className="w-56">
             <SelectValue />
@@ -753,13 +777,17 @@ function TableToolbar({
           </SelectContent>
         </Select>
         <Button size="sm" onClick={onApply} disabled={busy}>
-          Apply
+          {t("apply")}
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Page{" "}
-        <span className="font-semibold text-foreground">{currentPage}</span> /{" "}
-        {totalPages}
+        {rich(t("pageOf", { pages: totalPages }), {
+          page: (
+            <span className="font-semibold text-foreground">
+              {formatNumber(currentPage)}
+            </span>
+          ),
+        })}
       </p>
     </div>
   );
@@ -776,6 +804,7 @@ function PaginationControls({
   busy: boolean;
   onNavigate: (page: number) => void;
 }) {
+  const t = useT(corpusMessages);
   if (totalPages <= 1) return null;
 
   return (
@@ -786,7 +815,7 @@ function PaginationControls({
         onClick={() => onNavigate(currentPage - 1)}
         disabled={busy || currentPage <= 1}
       >
-        Previous
+        {t("previous")}
       </Button>
       <Button
         variant="outline"
@@ -794,7 +823,7 @@ function PaginationControls({
         onClick={() => onNavigate(currentPage + 1)}
         disabled={busy || currentPage >= totalPages}
       >
-        Next
+        {t("next")}
       </Button>
     </div>
   );
@@ -802,18 +831,18 @@ function PaginationControls({
 
 const VERDICT_OPTIONS: {
   value: Verdict;
-  label: string;
+  label: CorpusKey;
   icon: typeof Check;
   activeClass: string;
 }[] = [
-  { value: "yes", label: "Yes", icon: Check, activeClass: "bg-success text-white" },
+  { value: "yes", label: "yes", icon: Check, activeClass: "bg-success text-white" },
   {
     value: "maybe",
-    label: "Maybe",
+    label: "maybe",
     icon: HelpCircle,
     activeClass: "bg-secondary text-secondary-foreground",
   },
-  { value: "no", label: "No", icon: X, activeClass: "bg-destructive text-white" },
+  { value: "no", label: "no", icon: X, activeClass: "bg-destructive text-white" },
 ];
 
 function VerdictSelector({
@@ -825,10 +854,11 @@ function VerdictSelector({
   documentId: number;
   onChange: (value: Verdict) => void;
 }) {
+  const t = useT(corpusMessages);
   return (
     <div
       role="radiogroup"
-      aria-label="Document verdict"
+      aria-label={t("documentVerdict")}
       className="grid grid-cols-3 gap-1 rounded-lg border bg-muted/40 p-1 sm:grid-cols-1"
     >
       {VERDICT_OPTIONS.map((option) => {
@@ -849,7 +879,7 @@ function VerdictSelector({
             }`}
           >
             <Icon className="size-4" />
-            {option.label}
+            {t(option.label)}
           </button>
         );
       })}
@@ -870,6 +900,7 @@ function DocumentRow({
   hasHdbscanScores: boolean;
   onVerdict: (value: Verdict) => void;
 }) {
+  const t = useT(corpusMessages);
   return (
     <Card>
       <CardContent className="grid gap-4 p-5 sm:grid-cols-[10rem_1fr]">
@@ -884,19 +915,21 @@ function DocumentRow({
             <div className="flex flex-wrap items-center gap-2">
               {hasEsScores && row.es_score !== undefined && (
                 <Badge variant="secondary">
-                  Query relevance {Number(row.es_score).toFixed(2)}
+                  {t("queryRelevance", {
+                    score: formatDecimal(Number(row.es_score), 2),
+                  })}
                 </Badge>
               )}
               {row.is_initial === false && (
                 <Badge variant="warning">
-                  <FilePlus2 className="size-3.5" /> New neighbour
+                  <FilePlus2 className="size-3.5" /> {t("newNeighbour")}
                 </Badge>
               )}
             </div>
             <Button asChild variant="outline" size="sm">
               <Link to={row.content_url}>
                 <FileText className="size-4" />
-                {row.procedure_type || "Open document"}
+                {row.procedure_type || t("openDocument")}
               </Link>
             </Button>
           </div>
@@ -905,17 +938,21 @@ function DocumentRow({
             <span className="font-semibold">{row.decision_type || "—"}</span>
             {row.decision_date ? `, ${formatDate(row.decision_date)}` : ""}
             {"  "}
-            <span className="text-muted-foreground">Result:</span>{" "}
+            <span className="text-muted-foreground">{t("resultLabel")}</span>{" "}
             {row.result || "—"}
           </div>
 
           <div className="text-sm">
-            <span className="font-semibold text-muted-foreground">Norms:</span>{" "}
+            <span className="font-semibold text-muted-foreground">
+              {t("normsLabel")}
+            </span>{" "}
             {row.standards || "—"}
           </div>
 
           <div className="text-sm">
-            <span className="font-semibold text-muted-foreground">Excerpt:</span>{" "}
+            <span className="font-semibold text-muted-foreground">
+              {t("excerptLabel")}
+            </span>{" "}
             {/* Server-rendered excerpt, sanitized before injection. */}
             <span
               className="text-foreground/90"

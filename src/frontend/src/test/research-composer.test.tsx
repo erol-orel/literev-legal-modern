@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QuestionComposer } from "@/components/research/question-composer";
 import { ApiError } from "@/lib/api-client";
 import { __setAppContextForTests, type Source } from "@/lib/context";
+import { formatNumber } from "@/lib/utils";
 import { TestProviders } from "@/test/research-test-utils";
 
 const SOURCES: Source[] = [
@@ -64,7 +65,7 @@ function renderComposer(
       />
     </TestProviders>,
   );
-  return { onSubmit, textbox: screen.getByLabelText("Your legal question") };
+  return { onSubmit, textbox: screen.getByLabelText("Votre question juridique") };
 }
 
 beforeEach(() => {
@@ -94,17 +95,17 @@ describe("QuestionComposer", () => {
   it("validates the question on submit", async () => {
     const user = userEvent.setup();
     const { onSubmit, textbox } = renderComposer();
-    await user.click(screen.getByRole("button", { name: "Start research" }));
+    await user.click(screen.getByRole("button", { name: "Lancer la recherche" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Type your legal question first.",
+      "Saisissez d’abord votre question juridique.",
     );
     expect(textbox).toHaveAttribute("aria-invalid", "true");
     expect(onSubmit).not.toHaveBeenCalled();
 
     await user.type(textbox, "Bail ?");
-    await user.click(screen.getByRole("button", { name: "Start research" }));
+    await user.click(screen.getByRole("button", { name: "Lancer la recherche" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
-      /at least 10 characters/,
+      /au moins 10 caractères/,
     );
 
     await user.type(textbox, " Résiliation anticipée");
@@ -134,35 +135,35 @@ describe("QuestionComposer", () => {
   it("groups sources by level and sends the selected subset", async () => {
     const user = userEvent.setup();
     const { onSubmit, textbox } = renderComposer();
-    const toggle = screen.getByRole("button", { name: /Filters/ });
+    const toggle = screen.getByRole("button", { name: /Filtres/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveTextContent("All sources — FR · DE · IT");
+    expect(toggle).toHaveTextContent("Toutes les sources — FR · DE · IT");
     await user.click(toggle);
 
     // The same grouped picker as the search page: federal, cantonal by
     // canton, international.
     expect(
-      screen.getByRole("region", { name: "Federal courts" }),
+      screen.getByRole("region", { name: "Tribunaux fédéraux" }),
     ).toBeInTheDocument();
-    const cantonal = screen.getByRole("region", { name: "Cantonal courts" });
+    const cantonal = screen.getByRole("region", { name: "Tribunaux cantonaux" });
     expect(
       within(cantonal).getByRole("button", { name: /Vaud \(VD\)/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("region", { name: "International courts" }),
+      screen.getByRole("region", { name: "Tribunaux internationaux" }),
     ).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux fédéraux" }),
     );
-    await user.click(screen.getByRole("checkbox", { name: "German" }));
-    expect(toggle).toHaveTextContent("3 of 5 sources — FR · IT");
+    await user.click(screen.getByRole("checkbox", { name: "Allemand" }));
+    expect(toggle).toHaveTextContent("3 sur 5 sources — FR · IT");
 
     await user.type(
       textbox,
       "Quelle indemnité pour une détention injustifiée ?",
     );
-    await user.click(screen.getByRole("button", { name: "Start research" }));
+    await user.click(screen.getByRole("button", { name: "Lancer la recherche" }));
     expect(onSubmit).toHaveBeenCalledWith({
       question: "Quelle indemnité pour une détention injustifiée ?",
       sources: ["chambre_penale", "vd_tc", "echr"],
@@ -182,21 +183,23 @@ describe("QuestionComposer", () => {
     });
     const user = userEvent.setup();
     const { onSubmit, textbox } = renderComposer();
-    const toggle = screen.getByRole("button", { name: /Filters/ });
-    expect(toggle).toHaveTextContent("All sources — FR · DE · IT");
+    const toggle = screen.getByRole("button", { name: /Filtres/ });
+    expect(toggle).toHaveTextContent("Toutes les sources — FR · DE · IT");
     await user.click(toggle);
-    expect(screen.getByText(/4 of 4 sources selected/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/4 sur 4 sources sélectionnées/),
+    ).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux fédéraux" }),
     );
-    expect(toggle).toHaveTextContent("2 of 4 sources");
+    expect(toggle).toHaveTextContent("2 sur 4 sources");
 
     await user.type(
       textbox,
       "Quelle indemnité pour une détention injustifiée ?",
     );
-    await user.click(screen.getByRole("button", { name: "Start research" }));
+    await user.click(screen.getByRole("button", { name: "Lancer la recherche" }));
     expect(onSubmit).toHaveBeenCalledWith({
       question: "Quelle indemnité pour une détention injustifiée ?",
       sources: ["vd_tc", "echr"],
@@ -207,20 +210,20 @@ describe("QuestionComposer", () => {
   it("refuses to search with no language selected", async () => {
     const user = userEvent.setup();
     const { onSubmit, textbox } = renderComposer();
-    await user.click(screen.getByRole("button", { name: /Filters/ }));
-    for (const name of ["French", "German", "Italian"]) {
+    await user.click(screen.getByRole("button", { name: /Filtres/ }));
+    for (const name of ["Français", "Allemand", "Italien"]) {
       await user.click(screen.getByRole("checkbox", { name }));
     }
     await user.type(
       textbox,
       "Quelle indemnité pour une détention injustifiée ?",
     );
-    await user.click(screen.getByRole("button", { name: "Start research" }));
+    await user.click(screen.getByRole("button", { name: "Lancer la recherche" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Choose at least one search language.",
+      "Choisissez au moins une langue de recherche.",
     );
     expect(onSubmit).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("checkbox", { name: "French" }));
+    await user.click(screen.getByRole("checkbox", { name: "Français" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -233,7 +236,7 @@ describe("QuestionComposer", () => {
         { detail: "You already have 3 research jobs in progress." },
       ),
     });
-    expect(screen.getByLabelText("Your legal question")).toHaveValue(
+    expect(screen.getByLabelText("Votre question juridique")).toHaveValue(
       "Question reprise",
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -251,7 +254,7 @@ describe("QuestionComposer", () => {
     });
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent(
-      /server is not responding right now \(error 502\)/,
+      /serveur ne répond pas pour le moment \(erreur 502\)/,
     );
     expect(alert).not.toHaveTextContent("<h1>");
   });
@@ -272,15 +275,19 @@ describe("QuestionComposer", () => {
     const { onSubmit, textbox } = renderComposer();
     // Runs of spaces count once, as on the server.
     fireEvent.change(textbox, { target: { value: "Bail   à   loyer ?" } });
-    expect(screen.getByText("14 / 2,000 characters")).toBeInTheDocument();
+    expect(
+      screen.getByText(`14 / ${formatNumber(2000)} caractères`),
+    ).toBeInTheDocument();
 
     fireEvent.change(textbox, { target: { value: "x".repeat(2001) } });
-    expect(screen.getByText("2,001 / 2,000 characters")).toHaveClass(
+    expect(
+      screen.getByText(`${formatNumber(2001)} / ${formatNumber(2000)} caractères`),
+    ).toHaveClass(
       "text-destructive-text",
     );
-    await user.click(screen.getByRole("button", { name: "Start research" }));
+    await user.click(screen.getByRole("button", { name: "Lancer la recherche" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Keep the question to 2,000 characters or fewer (currently 2,001).",
+      `Limitez la question à ${formatNumber(2000)} caractères (actuellement ${formatNumber(2001)}).`,
     );
     expect(onSubmit).not.toHaveBeenCalled();
 
@@ -288,12 +295,12 @@ describe("QuestionComposer", () => {
     fireEvent.change(textbox, {
       target: { value: `  ${"y".repeat(1000)}    ${"z".repeat(999)}  ` },
     });
-    await user.click(screen.getByRole("button", { name: "Start research" }));
+    await user.click(screen.getByRole("button", { name: "Lancer la recherche" }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("disables the submit button while starting", () => {
     renderComposer({ submitting: true });
-    expect(screen.getByRole("button", { name: /Starting/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Lancement…/ })).toBeDisabled();
   });
 });

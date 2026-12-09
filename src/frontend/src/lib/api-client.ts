@@ -5,7 +5,11 @@
  * out — while giving callers typed responses and a single `ApiError` to catch.
  */
 
+import { translator } from "@/i18n/use-t";
+
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+const t = translator();
 
 /** Django puts the CSRF token in a meta tag on the server-rendered shell. */
 export function getCsrfToken(): string {
@@ -19,7 +23,7 @@ export function getCsrfToken(): string {
  */
 function toErrorMessages(data: unknown): string[] {
   if (data == null) {
-    return ["Request failed."];
+    return [`${t("requestFailed")}.`];
   }
 
   if (typeof data === "object" && "detail" in data) {
@@ -51,7 +55,10 @@ export class ApiError extends Error {
   readonly data: unknown;
 
   constructor(status: number, messages: string[], data: unknown) {
-    super(messages.join(" ") || `Request failed (${status}).`);
+    super(
+      messages.join(" ") ||
+        t("requestFailedStatus", { status: String(status) }),
+    );
     this.name = "ApiError";
     this.status = status;
     this.messages = messages;

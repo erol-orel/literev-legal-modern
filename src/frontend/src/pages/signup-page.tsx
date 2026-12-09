@@ -9,6 +9,9 @@ import { useAuthForm } from "@/components/auth/use-auth-form";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
+import { rich } from "@/i18n/catalog";
+import { authMessages } from "@/i18n/messages/auth";
+import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 
 const FIELDS = ["email", "username", "password", "secret_code"] as const;
@@ -24,6 +27,7 @@ const LINK =
  */
 export function SignupPage() {
   const { auth } = useAppContext();
+  const t = useT(authMessages);
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
   const [email, setEmail] = useState("");
@@ -38,8 +42,8 @@ export function SignupPage() {
   if (!auth.signupOpen) {
     return (
       <AuthLayout
-        title="Sign-up is closed"
-        description="New accounts need a sign-up code from your administrator, and none is available at the moment. Ask your administrator for access."
+        title={t("signupClosedTitle")}
+        description={t("signupClosedDescription")}
       >
         <div className="flex size-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">
           <LockKeyhole className="size-6" aria-hidden />
@@ -47,7 +51,7 @@ export function SignupPage() {
         <Button asChild variant="outline" className="mt-6 w-full">
           <Link to={routes.login()}>
             <ArrowLeft aria-hidden />
-            Back to sign in
+            {t("backToSignIn")}
           </Link>
         </Button>
       </AuthLayout>
@@ -57,20 +61,18 @@ export function SignupPage() {
   if (confirmEmail) {
     return (
       <AuthLayout
-        title="Confirm your e-mail address"
-        description={
-          <>
-            Your account is created. We have sent a confirmation link to{" "}
+        title={t("confirmEmailTitle")}
+        description={rich(t("accountCreatedConfirm"), {
+          email: (
             <span className="font-medium text-foreground">{email.trim()}</span>
-            : open it, then sign in.
-          </>
-        }
+          ),
+        })}
       >
         <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary-text">
           <MailCheck className="size-6" aria-hidden />
         </div>
         <Button asChild variant="outline" className="mt-6 w-full">
-          <Link to={routes.login()}>Go to sign in</Link>
+          <Link to={routes.login()}>{t("goToSignIn")}</Link>
         </Button>
       </AuthLayout>
     );
@@ -95,12 +97,12 @@ export function SignupPage() {
 
   return (
     <AuthLayout
-      title="Create an account"
+      title={t("signupTitle")}
       description={
         <>
-          Already have an account?{" "}
+          {t("alreadyHaveAccount")}{" "}
           <Link to={routes.login()} className={LINK}>
-            Sign in
+            {t("signIn")}
           </Link>
         </>
       }
@@ -108,7 +110,7 @@ export function SignupPage() {
       <form className="space-y-5" onSubmit={onSubmit} noValidate>
         <FormErrors messages={form.formErrors} />
         <FormField
-          label="E-mail"
+          label={t("email")}
           name="email"
           type="email"
           autoComplete="email"
@@ -119,7 +121,7 @@ export function SignupPage() {
           errors={form.fieldErrors("email")}
         />
         <FormField
-          label="Username"
+          label={t("username")}
           name="username"
           autoComplete="username"
           autoCapitalize="none"
@@ -130,33 +132,33 @@ export function SignupPage() {
           errors={form.fieldErrors("username")}
         />
         <FormField
-          label="Password"
+          label={t("password")}
           name="password"
           password
           autoComplete="new-password"
           required
-          hint="At least 8 characters, not only digits, not a common password."
+          hint={t("passwordHint")}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           errors={form.fieldErrors("password")}
         />
         <FormField
-          label="Password (again)"
+          label={t("passwordAgain")}
           name="password2"
           password
           autoComplete="new-password"
           required
           value={confirmation}
           onChange={(event) => setConfirmation(event.target.value)}
-          errors={mismatch ? ["The two passwords differ."] : []}
+          errors={mismatch ? [t("passwordsDiffer")] : []}
         />
         <FormField
-          label="Sign-up code"
+          label={t("signupCode")}
           name="secret_code"
           autoComplete="off"
           spellCheck={false}
           required
-          hint="The code your administrator gave you."
+          hint={t("signupCodeHint")}
           value={secretCode}
           onChange={(event) => setSecretCode(event.target.value)}
           errors={form.fieldErrors("secret_code")}
@@ -175,7 +177,7 @@ export function SignupPage() {
           }
         >
           {form.pending ? <Spinner className="size-4" /> : null}
-          Create account
+          {t("createAccount")}
         </Button>
       </form>
     </AuthLayout>

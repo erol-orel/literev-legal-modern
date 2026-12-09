@@ -17,6 +17,8 @@ import {
   type DocumentContent,
   type DocumentMeta,
 } from "@/api/documents";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { routes } from "@/lib/routes";
 import { sanitizeHtml } from "@/lib/sanitize";
@@ -27,6 +29,7 @@ import { formatDate } from "@/lib/utils";
  * about it), the passages that answer cited are highlighted.
  */
 export function DocumentPage() {
+  const t = useT(corpusMessages);
   const { documentId = "" } = useParams();
   const [searchParams] = useSearchParams();
   const answerId = searchParams.get("answer") ?? "";
@@ -41,12 +44,12 @@ export function DocumentPage() {
     enabled: Boolean(documentId),
   });
   const document = query.data?.document;
-  useDocumentTitle(document ? document.procedure_type || "Decision" : "Decision");
+  useDocumentTitle(document?.procedure_type || t("decision"));
 
   if (query.isLoading) {
     return (
       <>
-        <PageHeader title="Decision" />
+        <PageHeader title={t("decision")} />
         <Card>
           <CardContent className="space-y-3 py-6">
             <Skeleton className="h-6 w-48" />
@@ -62,13 +65,13 @@ export function DocumentPage() {
   if (query.isError || !query.data || !document) {
     return (
       <>
-        <PageHeader title="Decision" />
+        <PageHeader title={t("decision")} />
         <Alert variant="destructive">
-          <AlertTitle>Could not load the decision</AlertTitle>
+          <AlertTitle>{t("decisionLoadFailed")}</AlertTitle>
           <AlertDescription>
             {query.error instanceof ApiError
               ? query.error.messages.join(" ")
-              : "Please try again."}
+              : t("pleaseRetry")}
           </AlertDescription>
         </Alert>
       </>
@@ -80,15 +83,17 @@ export function DocumentPage() {
   if (answerId && String(document.id) !== documentId) {
     return (
       <>
-        <PageHeader title="Decision" />
+        <PageHeader title={t("decision")} />
         <Alert>
-          <AlertTitle>This answer is about another decision</AlertTitle>
+          <AlertTitle>{t("answerAboutOther")}</AlertTitle>
           <AlertDescription>
             <Link
               className="font-medium text-primary-text underline-offset-2 hover:underline"
               to={routes.document(document.id, answerId)}
             >
-              Open {document.procedure_type || "that decision"}
+              {t("openNamed", {
+                name: document.procedure_type || t("thatDecision"),
+              })}
             </Link>
           </AlertDescription>
         </Alert>
@@ -102,13 +107,11 @@ export function DocumentPage() {
   return (
     <>
       <PageHeader
-        title={document.procedure_type || "Decision"}
+        title={document.procedure_type || t("decision")}
         description={
           !answerId
             ? undefined
-            : highlights
-              ? "The passages the answer cited are highlighted."
-              : "The passages the answer cited could not be found in the text."
+            : t(highlights ? "passagesHighlighted" : "passagesNotFound")
         }
       />
       <Card>
@@ -123,6 +126,7 @@ export function DocumentPage() {
 }
 
 function DocumentMetadata({ document }: { document: DocumentMeta }) {
+  const t = useT(corpusMessages);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -136,11 +140,13 @@ function DocumentMetadata({ document }: { document: DocumentMeta }) {
         <span className="font-semibold">{document.decision_type || "—"}</span>
         {document.decision_date ? `, ${formatDate(document.decision_date)}` : ""}
         {"  "}
-        <span className="text-muted-foreground">Result:</span>{" "}
+        <span className="text-muted-foreground">{t("resultLabel")}</span>{" "}
         {document.result || "—"}
       </p>
       <p className="text-sm">
-        <span className="font-semibold text-muted-foreground">Norms:</span>{" "}
+        <span className="font-semibold text-muted-foreground">
+          {t("normsLabel")}
+        </span>{" "}
         {document.standards_refs && document.standards_refs.length > 0 ? (
           document.standards_refs.map((ref, index) => (
             <span key={`${ref.token}-${index}`}>
@@ -153,7 +159,7 @@ function DocumentMetadata({ document }: { document: DocumentMeta }) {
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-0.5 text-primary-text underline-offset-2 hover:underline"
-                  title="Open the statute on Fedlex"
+                  title={t("openOnFedlex")}
                 >
                   {ref.label}
                   <ExternalLink className="size-3 shrink-0" />
@@ -178,6 +184,7 @@ function DocumentBody({
   content: DocumentContent;
   highlights: boolean;
 }) {
+  const t = useT(corpusMessages);
   // Server-rendered HTML/text, sanitized before injection (the corpus includes
   // externally scraped decisions). `legal-prose` styling lives in index.css so
   // both themes read well. The highlighted text is the plain text with the
@@ -213,8 +220,8 @@ function DocumentBody({
   return (
     <EmptyState
       icon={FileText}
-      title="No content available"
-      description="This document has no readable text to display."
+      title={t("noContent")}
+      description={t("noContentBody")}
     />
   );
 }

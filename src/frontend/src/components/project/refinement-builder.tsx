@@ -23,6 +23,9 @@ import {
   previewProjectFilters,
   type FilterTypeDefinition,
 } from "@/api/project-overview";
+import { rich } from "@/i18n/catalog";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { formatNumber } from "@/lib/utils";
 import {
@@ -42,6 +45,7 @@ export function RefinementBuilder({
   limit: number;
   count: number;
 }) {
+  const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -120,9 +124,11 @@ export function RefinementBuilder({
   const notifyError = (error: unknown) =>
     toast({
       variant: "destructive",
-      title: "Refinement failed",
+      title: t("refinementFailed"),
       description:
-        error instanceof ApiError ? error.messages.join(" ") : "Unexpected error.",
+        error instanceof ApiError
+          ? error.messages.join(" ")
+          : t("unexpectedError"),
     });
 
   const preview = useMutation({
@@ -143,8 +149,8 @@ export function RefinementBuilder({
     onSuccess: (data) => {
       toast({
         variant: "success",
-        title: "Refinement created",
-        description: `${formatNumber(data.number_documents)} documents.`,
+        title: t("refinementCreated"),
+        description: `${t("documentCount", { count: data.number_documents })}.`,
       });
       navigate(data.url);
     },
@@ -155,15 +161,15 @@ export function RefinementBuilder({
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Wand2 className="size-4 text-primary-text" /> New refinement
+          <Wand2 className="size-4 text-primary-text" /> {t("newRefinement")}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="refinement-name">Name</Label>
+          <Label htmlFor="refinement-name">{t("name")}</Label>
           <Input
             id="refinement-name"
-            placeholder="e.g. Rejected appeals only"
+            placeholder={t("refinementPlaceholder")}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -171,7 +177,7 @@ export function RefinementBuilder({
 
         <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
           <Label className="text-xs uppercase tracking-wide text-muted-foreground">
-            Add a filter
+            {t("addFilter")}
           </Label>
           <Select
             value={field}
@@ -181,7 +187,7 @@ export function RefinementBuilder({
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Field" />
+              <SelectValue placeholder={t("field")} />
             </SelectTrigger>
             <SelectContent>
               {filterTypes.map((type) => (
@@ -197,15 +203,15 @@ export function RefinementBuilder({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="filter-union">Include</SelectItem>
-              <SelectItem value="filter-exclude">Exclude</SelectItem>
+              <SelectItem value="filter-union">{t("include")}</SelectItem>
+              <SelectItem value="filter-exclude">{t("exclude")}</SelectItem>
             </SelectContent>
           </Select>
 
           {activeType?.options && activeType.options.length > 0 ? (
             <Select value={value} onValueChange={setValue}>
               <SelectTrigger>
-                <SelectValue placeholder="Value" />
+                <SelectValue placeholder={t("value")} />
               </SelectTrigger>
               <SelectContent>
                 {activeType.options.map((option) => (
@@ -217,7 +223,7 @@ export function RefinementBuilder({
             </Select>
           ) : (
             <Input
-              placeholder={activeType?.placeholder ?? "Value"}
+              placeholder={activeType?.placeholder ?? t("value")}
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {
@@ -237,7 +243,7 @@ export function RefinementBuilder({
             disabled={!value.trim()}
           >
             <Plus className="size-4" />{" "}
-            {mode === "filter-exclude" ? "Exclude" : "Add to group"}
+            {t(mode === "filter-exclude" ? "exclude" : "addToGroup")}
           </Button>
           <Button
             variant="ghost"
@@ -245,9 +251,9 @@ export function RefinementBuilder({
             className="w-full"
             onClick={startNewGroup}
             disabled={!currentGroupHasFilters}
-            title="Start a new OR group: documents matching this group OR the previous ones"
+            title={t("newOrGroupHint")}
           >
-            <Layers className="size-4" /> New OR group
+            <Layers className="size-4" /> {t("newOrGroup")}
           </Button>
         </div>
 
@@ -257,7 +263,7 @@ export function RefinementBuilder({
               <div key={group.id}>
                 {index > 0 && (
                   <div className="flex items-center gap-2 py-1 text-xs font-semibold uppercase text-muted-foreground">
-                    <span className="h-px flex-1 bg-border" /> or{" "}
+                    <span className="h-px flex-1 bg-border" /> {t("or")}{" "}
                     <span className="h-px flex-1 bg-border" />
                   </div>
                 )}
@@ -275,7 +281,7 @@ export function RefinementBuilder({
                     >
                       {fIndex > 0 && (
                         <span className="text-[10px] font-semibold uppercase text-muted-foreground">
-                          and
+                          {t("and")}
                         </span>
                       )}
                       <Badge variant="default" className="gap-1">
@@ -283,7 +289,9 @@ export function RefinementBuilder({
                         <button
                           type="button"
                           onClick={() => removeFilter(filter)}
-                          aria-label={`Remove ${filter.fieldLabel} ${filter.valueLabel ?? filter.value}`}
+                          aria-label={t("removeNamed", {
+                            name: `${filter.fieldLabel} ${filter.valueLabel ?? filter.value}`,
+                          })}
                           className="ml-0.5 rounded-full hover:text-foreground"
                         >
                           <X className="size-3" />
@@ -298,7 +306,7 @@ export function RefinementBuilder({
             {excludeFilters.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-semibold uppercase text-muted-foreground">
-                  and not
+                  {t("andNot")}
                 </span>
                 {excludeFilters.map((filter, index) => (
                   <Badge
@@ -310,7 +318,9 @@ export function RefinementBuilder({
                     <button
                       type="button"
                       onClick={() => removeFilter(filter)}
-                      aria-label={`Remove ${filter.fieldLabel} ${filter.valueLabel ?? filter.value}`}
+                      aria-label={t("removeNamed", {
+                        name: `${filter.fieldLabel} ${filter.valueLabel ?? filter.value}`,
+                      })}
                       className="ml-0.5 rounded-full hover:text-foreground"
                     >
                       <X className="size-3" />
@@ -324,17 +334,19 @@ export function RefinementBuilder({
 
         {previewCount !== null && (
           <p className="text-sm text-muted-foreground">
-            Matches:{" "}
-            <span className="font-semibold text-foreground">
-              {formatNumber(previewCount)}
-            </span>{" "}
-            documents
+            {rich(t("previewMatches", { count: previewCount }), {
+              number: (
+                <span className="font-semibold text-foreground">
+                  {formatNumber(previewCount)}
+                </span>
+              ),
+            })}
           </p>
         )}
 
         {atLimit && (
           <p className="text-xs text-warning">
-            Refinement limit reached ({count}/{limit}).
+            {t("refinementLimit", { used: count, limit })}
           </p>
         )}
 
@@ -346,7 +358,7 @@ export function RefinementBuilder({
             disabled={preview.isPending || applied.length === 0}
           >
             {preview.isPending && <Spinner className="size-4" />}
-            Preview
+            {t("preview")}
           </Button>
           <Button
             className="flex-1"
@@ -354,7 +366,7 @@ export function RefinementBuilder({
             disabled={create.isPending || atLimit || !name.trim() || applied.length === 0}
           >
             {create.isPending && <Spinner className="size-4" />}
-            Create
+            {t("create")}
           </Button>
         </div>
       </CardContent>

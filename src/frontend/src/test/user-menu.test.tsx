@@ -42,11 +42,11 @@ describe("UserMenu", () => {
   it("shows who is signed in and links to the account page", async () => {
     renderMenu();
 
-    await userEvent.click(screen.getByRole("button", { name: /account menu/i }));
+    await userEvent.click(screen.getByRole("button", { name: /Menu du compte/i }));
 
     const menu = await screen.findByRole("menu");
     expect(within(menu).getByText("lawyer@example.com")).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /^account/i })).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: /^compte/i })).toHaveAttribute(
       "href",
       "/accounts/",
     );
@@ -59,9 +59,9 @@ describe("UserMenu", () => {
     }));
     renderMenu();
 
-    await userEvent.click(screen.getByRole("button", { name: /account menu/i }));
+    await userEvent.click(screen.getByRole("button", { name: /Menu du compte/i }));
     await userEvent.click(
-      await screen.findByRole("menuitem", { name: /sign out/i }),
+      await screen.findByRole("menuitem", { name: /Se déconnecter/i }),
     );
 
     await waitFor(() => expect(assignLocation).toHaveBeenCalledWith("/"));
@@ -76,9 +76,9 @@ describe("UserMenu", () => {
     mockFetch(() => ({ status: 500, body: {} }));
     renderMenu();
 
-    await userEvent.click(screen.getByRole("button", { name: /account menu/i }));
+    await userEvent.click(screen.getByRole("button", { name: /Menu du compte/i }));
     await userEvent.click(
-      await screen.findByRole("menuitem", { name: /sign out/i }),
+      await screen.findByRole("menuitem", { name: /Se déconnecter/i }),
     );
 
     await waitFor(() =>

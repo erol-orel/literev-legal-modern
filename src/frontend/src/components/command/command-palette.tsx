@@ -2,6 +2,7 @@ import {
   CornerDownLeft,
   CornerDownRight,
   FileText,
+  Languages,
   Moon,
   Search,
   ShieldCheck,
@@ -30,6 +31,14 @@ import { ResearchStatusBadge } from "@/components/research/research-status-badge
 import { Spinner } from "@/components/ui/spinner";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useTheme } from "@/hooks/use-theme";
+import { rich } from "@/i18n/catalog";
+import {
+  LOCALE_NAMES,
+  LOCALES,
+  setLocale,
+} from "@/i18n/locale";
+import { paletteMessages } from "@/i18n/messages/palette";
+import { useLocale, useT, type Translator } from "@/i18n/use-t";
 import { QUESTION_MAX_LENGTH } from "@/lib/question";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { routes } from "@/lib/routes";
@@ -43,12 +52,14 @@ const SEARCH_DEBOUNCE_MS = 250;
 
 type GroupKey = "pages" | "ask" | "research" | "actions";
 
-const GROUP_LABELS: Record<GroupKey, string> = {
-  pages: "Go to",
-  ask: "Ask the assistant",
-  research: "Recent research",
-  actions: "Actions",
-};
+const GROUP_LABELS = {
+  pages: "paletteGroupPages",
+  ask: "paletteGroupAsk",
+  research: "paletteGroupResearch",
+  actions: "paletteGroupActions",
+} as const satisfies Record<GroupKey, string>;
+
+type PaletteTranslate = Translator<typeof paletteMessages>;
 
 /**
  * Commands that match what is typed come first, then "Ask" (the typed text as
@@ -85,6 +96,7 @@ function matches(command: Command, query: string): boolean {
 function researchCommand(
   entry: ResearchSummary,
   go: (to: string) => void,
+  t: PaletteTranslate,
 ): Command {
   return {
     id: `research-${entry.id}`,
@@ -92,7 +104,7 @@ function researchCommand(
     label: entry.title || entry.question,
     hint: [
       formatRelativeTime(entry.created_at),
-      entry.parent != null ? "Follow-up" : "",
+      entry.parent != null ? t("paletteFollowUp") : "",
     ]
       .filter(Boolean)
       .join(" · "),
@@ -118,6 +130,8 @@ function Kbd({ children }: { children: ReactNode }) {
  */
 function PaletteBody({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
+  const t = useT(paletteMessages);
+  const locale = useLocale();
   const { theme, toggleTheme } = useTheme();
   const ids = useId();
   const [query, setQuery] = useState("");
@@ -135,11 +149,11 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       (item): Command => ({
         id: `page-${item.to}`,
         group: "pages",
-        label: item.label,
+        label: t(item.label),
         hint:
           item === RESEARCH_NAV || item === COVERAGE_NAV
-            ? item.description
-            : `${CORPUS_GROUP_LABEL} · ${item.description}`,
+            ? t(item.description)
+            : `${t(CORPUS_GROUP_LABEL)} · ${t(item.description)}`,
         icon: item.icon,
         keywords: item.keywords,
         run: () => go(item.to),
@@ -148,10 +162,24 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     {
       id: "page-account",
       group: "pages",
-      label: "Account",
-      hint: "E-mail, password, two-factor authentication",
+      label: t("navAccount"),
+      hint: t("navAccountHint"),
       icon: ShieldCheck,
-      keywords: ["2fa", "mfa", "password", "account", "email", "security"],
+      keywords: [
+        "2fa",
+        "mfa",
+        "password",
+        "account",
+        "email",
+        "security",
+        "compte",
+        "mot de passe",
+        "sécurité",
+        "konto",
+        "passwort",
+        "sicherheit",
+        "sicurezza",
+      ],
       run: () => go(routes.account),
     },
   ];
@@ -160,14 +188,43 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     {
       id: "action-theme",
       group: "actions",
-      label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme",
+      label: t(theme === "dark" ? "switchToLight" : "switchToDark"),
       icon: theme === "dark" ? Sun : Moon,
-      keywords: ["theme", "dark", "light", "mode", "appearance"],
+      keywords: [
+        "theme",
+        "dark",
+        "light",
+        "mode",
+        "appearance",
+        "thème",
+        "sombre",
+        "clair",
+        "design",
+        "dunkel",
+        "hell",
+        "tema",
+        "scuro",
+        "chiaro",
+      ],
       run: () => {
         toggleTheme();
         onClose();
       },
     },
+    ...LOCALES.filter((code) => code !== locale).map(
+      (code): Command => ({
+        id: `action-language-${code}`,
+        group: "actions",
+        label: LOCALE_NAMES[code],
+        hint: t("interfaceLanguage"),
+        icon: Languages,
+        keywords: ["language", "langue", "sprache", "lingua", code],
+        run: () => {
+          setLocale(code);
+          onClose();
+        },
+      }),
+    ),
   ];
 
   const ask: Command[] = trimmed
@@ -175,8 +232,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         {
           id: "ask",
           group: "ask",
-          label: `Ask: “${trimmed}”`,
-          hint: "Opens the composer with this question",
+          label: t("paletteAsk", { question: trimmed }),
+          hint: t("paletteAskHint"),
           icon: Sparkles,
           run: () =>
             go(
@@ -191,7 +248,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   // Rows of the previous filter stay on screen while the server filters:
   // keep only those that still match what is typed.
   const recent = (research.data?.pages[0]?.results ?? [])
-    .map((entry) => researchCommand(entry, go))
+    .map((entry) => researchCommand(entry, go, t))
     .filter((command) => !trimmed || matches(command, trimmed))
     .slice(0, RESEARCH_LIMIT);
 
@@ -248,14 +305,14 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           aria-controls={`${ids}-listbox`}
           aria-autocomplete="list"
           aria-activedescendant={activeId}
-          aria-label="Search pages and research, or ask a question"
+          aria-label={t("paletteInput")}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          placeholder="Jump to a page or research, or type a question…"
+          placeholder={t("palettePlaceholder")}
           autoComplete="off"
           spellCheck={false}
           className="h-14 min-w-0 flex-1 bg-transparent text-[0.95rem] text-foreground outline-hidden placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
@@ -266,7 +323,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       <div
         role="listbox"
         id={`${ids}-listbox`}
-        aria-label="Results"
+        aria-label={t("paletteResults")}
         className="max-h-[min(60vh,26rem)] overflow-y-auto overscroll-contain p-2"
       >
         {groups.map((group) => (
@@ -281,7 +338,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
               role="presentation"
               className="px-2.5 pb-1 pt-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
             >
-              {GROUP_LABELS[group.key]}
+              {t(GROUP_LABELS[group.key])}
             </div>
             {group.items.map((command, item) => {
               const position = group.start + item;
@@ -347,24 +404,29 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         >
           {research.isLoading ? (
             <>
-              <Spinner className="size-3.5" /> Loading recent research…
+              <Spinner className="size-3.5" /> {t("paletteLoadingResearch")}
             </>
           ) : (
-            "Nothing matches. Type a question to ask the assistant."
+            t("paletteNothing")
           )}
         </p>
       )}
 
       <div className="flex items-center gap-4 border-t bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd> to move
+          {rich(t("paletteMove"), {
+            keys: (
+              <>
+                <Kbd>↑</Kbd> <Kbd>↓</Kbd>
+              </>
+            ),
+          })}
         </span>
         <span className="flex items-center gap-1.5">
-          <Kbd>↵</Kbd> to open
+          {rich(t("paletteOpen"), { key: <Kbd>↵</Kbd> })}
         </span>
         <span className="ml-auto flex items-center gap-1.5">
-          <Kbd>Esc</Kbd> to close
+          {rich(t("paletteClose"), { key: <Kbd>Esc</Kbd> })}
         </span>
       </div>
     </>
@@ -383,17 +445,17 @@ export function CommandPalette({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const t = useT(paletteMessages);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content className="fixed left-1/2 top-[10vh] z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-elevated duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:top-[14vh]">
           <DialogPrimitive.Title className="sr-only">
-            Command palette
+            {t("paletteTitle")}
           </DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">
-            Jump to a page or a recent research, ask a new question, or change
-            the theme.
+            {t("paletteDescription")}
           </DialogPrimitive.Description>
           <PaletteBody onClose={() => onOpenChange(false)} />
         </DialogPrimitive.Content>

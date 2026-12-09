@@ -38,10 +38,10 @@ describe("ErrorBoundary", () => {
     const user = userEvent.setup();
     render(<Harness />);
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Something went wrong on this page",
+      "Une erreur s’est produite sur cette page",
     );
     shouldThrow = false;
-    await user.click(screen.getByRole("button", { name: /Try again/ }));
+    await user.click(screen.getByRole("button", { name: /Réessayer/ }));
     expect(screen.getByText("Recovered content")).toBeInTheDocument();
   });
 

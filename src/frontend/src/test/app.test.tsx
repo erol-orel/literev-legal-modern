@@ -50,7 +50,7 @@ describe("App routing", () => {
     renderApp("/");
     expect(
       await screen.findByRole("heading", {
-        name: /ask a legal question\. get a verified research memo\./i,
+        name: /posez une question juridique\. recevez un mémo de recherche vérifié\./i,
       }),
     ).toBeInTheDocument();
   });
@@ -59,9 +59,9 @@ describe("App routing", () => {
     __setAppContextForTests(SIGNED_IN);
     renderApp(routes.newProject);
     expect(
-      await screen.findByRole("heading", { name: /new project/i }),
+      await screen.findByRole("heading", { name: /Nouveau projet/i }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/project name/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nom du projet/i)).toBeInTheDocument();
   });
 
   it("serves the projects page at /projects/", async () => {
@@ -71,7 +71,7 @@ describe("App routing", () => {
     }));
     renderApp(routes.projects);
     expect(
-      await screen.findByRole("heading", { name: "Projects" }),
+      await screen.findByRole("heading", { name: "Projets" }),
     ).toBeInTheDocument();
   });
 
@@ -81,9 +81,9 @@ describe("App routing", () => {
     // network (the state query stays off).
     renderApp("/project/x/selection/y/");
     expect(
-      await screen.findByRole("heading", { name: /results table/i }),
+      await screen.findByRole("heading", { name: /Tableau des résultats/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/invalid link/i)).toBeInTheDocument();
+    expect(screen.getByText(/Lien invalide/i)).toBeInTheDocument();
   });
 
   it("shows the messages Django queued as toasts", async () => {

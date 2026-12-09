@@ -40,6 +40,8 @@ import {
   isProcessing,
   type RagHistoryEntry,
 } from "@/api/rag";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { routes } from "@/lib/routes";
 import { cn, formatDate } from "@/lib/utils";
@@ -49,6 +51,7 @@ import { cn, formatDate } from "@/lib/utils";
  * progress, its summary and per-decision answers, and the earlier questions.
  */
 export function AskPage() {
+  const t = useT(corpusMessages);
   const { projectId = "", ragId } = useParams();
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
@@ -66,7 +69,9 @@ export function AskPage() {
     queryFn: () => fetchRagContext(apiUrls, projectId, ragId),
   });
   useDocumentTitle(
-    context.data ? `Ask · ${context.data.project.name}` : "Ask the corpus",
+    context.data
+      ? t("askDocumentTitle", { name: context.data.project.name })
+      : t("askTitle"),
   );
 
   // Seed the question box from the project's natural-language query, once
@@ -96,11 +101,11 @@ export function AskPage() {
   const notifyError = (error: unknown) =>
     toast({
       variant: "destructive",
-      title: "Request failed",
+      title: t("requestFailed"),
       description:
         error instanceof ApiError
           ? error.messages.join(" ")
-          : "Unexpected error.",
+          : t("unexpectedError"),
     });
 
   const ask = useMutation({
@@ -122,8 +127,8 @@ export function AskPage() {
       // One question at a time per project: open the one being answered.
       setComposerOpen(false);
       toast({
-        title: "A question is already being answered",
-        description: "Its answers will appear here when it finishes.",
+        title: t("alreadyAnswering"),
+        description: t("alreadyAnsweringBody"),
       });
       navigate(routes.ask(projectId, activeId));
     },
@@ -132,7 +137,7 @@ export function AskPage() {
   const remove = useMutation({
     mutationFn: (id: number) => deleteRagEntry(apiUrls, projectId, id),
     onSuccess: (_data, id) => {
-      toast({ variant: "success", title: "Question removed" });
+      toast({ variant: "success", title: t("questionRemoved") });
       setPendingDelete(null);
       queryClient.invalidateQueries({ queryKey: ["rag-context", projectId] });
       if (String(id) === ragId) navigate(routes.ask(projectId));
@@ -145,10 +150,10 @@ export function AskPage() {
   if (context.isError || !context.data) {
     return (
       <>
-        <PageHeader title="Ask the corpus" />
+        <PageHeader title={t("askTitle")} />
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            This workspace could not be loaded.
+            {t("workspaceFailed")}
           </CardContent>
         </Card>
       </>
@@ -175,14 +180,14 @@ export function AskPage() {
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit();
         }}
-        placeholder="e.g. Can the landlord terminate the lease early?"
+        placeholder={t("askPlaceholder")}
         autoFocus={viewingResult}
       />
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
           {data.number_documents === 0
-            ? "No documents selected — select documents first."
-            : `Runs across ${data.number_documents} document${data.number_documents === 1 ? "" : "s"}. ⌘/Ctrl + Enter to ask.`}
+            ? t("noDocumentsSelected")
+            : t("runsAcross", { count: data.number_documents })}
         </p>
         <Button onClick={submit} disabled={!canAsk}>
           {ask.isPending ? (
@@ -190,7 +195,7 @@ export function AskPage() {
           ) : (
             <Send className="size-4" />
           )}
-          Ask
+          {t("ask")}
         </Button>
       </div>
     </div>
@@ -202,12 +207,15 @@ export function AskPage() {
         breadcrumb={
           <Button asChild variant="ghost" size="sm" className="-ml-2 h-7">
             <Link to={routes.project(projectId)}>
-              <ArrowLeft className="size-4" /> Back to project
+              <ArrowLeft className="size-4" /> {t("backToProject")}
             </Link>
           </Button>
         }
-        title="Ask the corpus"
-        description={`${data.number_documents} selected document${data.number_documents === 1 ? "" : "s"} · ${data.project.name}`}
+        title={t("askTitle")}
+        description={t("selectedDocuments", {
+          count: data.number_documents,
+          name: data.project.name,
+        })}
       />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
@@ -225,7 +233,7 @@ export function AskPage() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <p className="text-sm font-medium text-foreground">
-                        Ask a new question
+                        {t("askNewQuestion")}
                       </p>
                       <Button
                         variant="ghost"
@@ -233,7 +241,7 @@ export function AskPage() {
                         className="h-7"
                         onClick={() => setComposerOpen(false)}
                       >
-                        Cancel
+                        {t("cancel")}
                       </Button>
                     </div>
                     {composer}
@@ -243,7 +251,7 @@ export function AskPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                          Question
+                          {t("question")}
                         </p>
                         <p className="mt-0.5 text-sm font-medium text-foreground">
                           {current?.query || "—"}
@@ -258,7 +266,7 @@ export function AskPage() {
                           setComposerOpen(true);
                         }}
                       >
-                        <Pencil className="size-3.5" /> New question
+                        <Pencil className="size-3.5" /> {t("newQuestion")}
                       </Button>
                     </div>
                     {completed && data.current && (
@@ -278,11 +286,8 @@ export function AskPage() {
           ) : (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Your question</CardTitle>
-                <CardDescription>
-                  Ask an open or closed-ended question. Answers cite the source
-                  decisions.
-                </CardDescription>
+                <CardTitle className="text-base">{t("yourQuestion")}</CardTitle>
+                <CardDescription>{t("yourQuestionHint")}</CardDescription>
               </CardHeader>
               <CardContent>{composer}</CardContent>
             </Card>
@@ -315,8 +320,8 @@ export function AskPage() {
           {!ragId && (
             <EmptyState
               icon={MessagesSquare}
-              title="Ask your first question"
-              description="The general summary and per-document answers will appear here as soon as your question is analyzed."
+              title={t("askFirstQuestion")}
+              description={t("askFirstQuestionBody")}
             />
           )}
         </div>
@@ -333,11 +338,13 @@ export function AskPage() {
 
       <ConfirmDialog
         open={pendingDelete !== null}
-        title="Remove this question?"
+        title={t("removeQuestionTitle")}
         description={
-          pendingDelete ? `“${pendingDelete.query}” will be removed.` : ""
+          pendingDelete
+            ? t("questionWillBeRemoved", { query: pendingDelete.query })
+            : ""
         }
-        confirmLabel="Remove"
+        confirmLabel={t("remove")}
         destructive
         loading={remove.isPending}
         onCancel={() => setPendingDelete(null)}
@@ -354,6 +361,7 @@ function AnalyzingState({
   statusDisplay: string;
   numDocuments: number;
 }) {
+  const t = useT(corpusMessages);
   return (
     <div className="space-y-3">
       <Card className="border-primary/30 bg-primary/5">
@@ -361,11 +369,10 @@ function AnalyzingState({
           <Loader2 className="size-5 shrink-0 animate-spin text-primary-text" />
           <div>
             <p className="text-sm font-medium text-foreground">
-              Analyzing {numDocuments} document{numDocuments === 1 ? "" : "s"}…
+              {t("analyzing", { count: numDocuments })}
             </p>
             <p className="text-xs text-muted-foreground">
-              {statusDisplay} — the general summary and per-document answers
-              will appear here automatically.
+              {t("analyzingHint", { status: statusDisplay })}
             </p>
           </div>
         </CardContent>
@@ -380,6 +387,7 @@ function AnalyzingState({
 }
 
 function FailedState({ onRetry }: { onRetry: () => void }) {
+  const t = useT(corpusMessages);
   return (
     <Card className="border-destructive/40">
       <CardContent className="flex items-center justify-between gap-3 py-4">
@@ -387,15 +395,15 @@ function FailedState({ onRetry }: { onRetry: () => void }) {
           <span className="size-2.5 shrink-0 rounded-full bg-destructive" />
           <div>
             <p className="text-sm font-medium text-foreground">
-              This run failed
+              {t("runFailed")}
             </p>
             <p className="text-xs text-destructive-text">
-              No answers were generated. Try asking again.
+              {t("runFailedBody")}
             </p>
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={onRetry}>
-          <RotateCcw className="size-3.5" /> Retry
+          <RotateCcw className="size-3.5" /> {t("retry")}
         </Button>
       </CardContent>
     </Card>
@@ -413,15 +421,16 @@ function HistoryList({
   history: RagHistoryEntry[];
   onDelete: (entry: RagHistoryEntry) => void;
 }) {
+  const t = useT(corpusMessages);
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Previous questions</CardTitle>
+        <CardTitle className="text-base">{t("previousQuestions")}</CardTitle>
       </CardHeader>
       <CardContent>
         {history.length === 0 ? (
           <p className="py-2 text-sm text-muted-foreground">
-            No previous questions.
+            {t("noPreviousQuestions")}
           </p>
         ) : (
           <ul className="space-y-1.5">
@@ -449,7 +458,7 @@ function HistoryList({
                   <button
                     type="button"
                     onClick={() => onDelete(entry)}
-                    aria-label={`Remove ${entry.query}`}
+                    aria-label={t("removeNamed", { name: entry.query })}
                     className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive-text group-hover:opacity-100"
                   >
                     <Trash2 className="size-3.5" />

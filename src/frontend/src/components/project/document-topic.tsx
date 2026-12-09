@@ -1,11 +1,7 @@
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
-
-/** UI copy of the document topic block, in one place for translation. */
-const TEXT = {
-  keywords: "Keywords:",
-  topicScore: "Topic score",
-} as const;
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
+import { cn, formatPercent } from "@/lib/utils";
 
 /**
  * A document's cluster on the table-selection page: the topic badge (the
@@ -25,6 +21,7 @@ export function DocumentTopic({
   color?: string;
   score?: number;
 }) {
+  const t = useT(corpusMessages);
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -39,12 +36,12 @@ export function DocumentTopic({
           {topic}
         </span>
         <Badge variant="muted">
-          {TEXT.topicScore} {Number(score || 0).toFixed(1)}%
+          {t("topicScore", { score: formatPercent(Number(score || 0), 1) })}
         </Badge>
       </div>
       {keywords && (
         <p className="text-xs text-muted-foreground">
-          <span className="font-semibold">{TEXT.keywords}</span> {keywords}
+          <span className="font-semibold">{t("keywordsLabel")}</span> {keywords}
         </p>
       )}
     </div>

@@ -15,6 +15,8 @@ import { useAuthForm } from "@/components/auth/use-auth-form";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
+import { authMessages } from "@/i18n/messages/auth";
+import { useT } from "@/i18n/use-t";
 import { assignLocation } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
 
@@ -28,6 +30,7 @@ type Step = "password" | Exclude<SignInStep, "signedIn">;
  */
 export function LoginPage() {
   const { user, auth } = useAppContext();
+  const t = useT(authMessages);
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
   const [step, setStep] = useState<Step>("password");
@@ -44,8 +47,8 @@ export function LoginPage() {
   if (step === "verifyEmail") {
     return (
       <AuthLayout
-        title="Confirm your e-mail address"
-        description="This account's e-mail address is not confirmed yet. We have sent it a confirmation link: open it, then sign in."
+        title={t("confirmEmailTitle")}
+        description={t("verifyEmailDescription")}
       >
         <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary-text">
           <MailCheck className="size-6" aria-hidden />
@@ -56,7 +59,7 @@ export function LoginPage() {
           onClick={() => setStep("password")}
         >
           <ArrowLeft aria-hidden />
-          Back to sign in
+          {t("backToSignIn")}
         </Button>
       </AuthLayout>
     );
@@ -82,6 +85,7 @@ function PasswordStep({
   signupOpen: boolean;
   onStep: (step: Step) => void;
 }) {
+  const t = useT(authMessages);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const form = useAuthForm(PASSWORD_FIELDS);
@@ -97,16 +101,16 @@ function PasswordStep({
 
   return (
     <AuthLayout
-      title="Sign in to LiteRev Legal"
+      title={t("signInTitle")}
       footer={
         signupOpen ? (
           <p>
-            New to LiteRev Legal?{" "}
+            {t("newHere")}{" "}
             <Link
               to={routes.signup}
               className="font-medium text-primary-text underline-offset-4 hover:underline"
             >
-              Create an account
+              {t("createAnAccount")}
             </Link>
           </p>
         ) : null
@@ -115,7 +119,7 @@ function PasswordStep({
       <form className="space-y-5" onSubmit={onSubmit} noValidate>
         <FormErrors messages={form.formErrors} />
         <FormField
-          label="E-mail or username"
+          label={t("emailOrUsername")}
           name="login"
           autoComplete="username"
           autoCapitalize="none"
@@ -127,7 +131,7 @@ function PasswordStep({
           errors={[...form.fieldErrors("username"), ...form.fieldErrors("email")]}
         />
         <FormField
-          label="Password"
+          label={t("password")}
           name="password"
           password
           autoComplete="current-password"
@@ -140,7 +144,7 @@ function PasswordStep({
               to={routes.passwordReset}
               className="text-xs font-medium text-primary-text underline-offset-4 hover:underline"
             >
-              Forgot password?
+              {t("forgotPassword")}
             </Link>
           }
         />
@@ -151,7 +155,7 @@ function PasswordStep({
           disabled={form.pending || !identifier.trim() || !password}
         >
           {form.pending ? <Spinner className="size-4" /> : null}
-          Sign in
+          {t("signIn")}
         </Button>
       </form>
     </AuthLayout>
@@ -161,6 +165,7 @@ function PasswordStep({
 const CODE_FIELDS = ["code"] as const;
 
 function CodeStep({ next, onCancel }: { next: string; onCancel: () => void }) {
+  const t = useT(authMessages);
   const [code, setCode] = useState("");
   const form = useAuthForm(CODE_FIELDS);
 
@@ -180,8 +185,8 @@ function CodeStep({ next, onCancel }: { next: string; onCancel: () => void }) {
 
   return (
     <AuthLayout
-      title="Two-factor authentication"
-      description="Enter the 6-digit code from your authenticator app, or one of your recovery codes."
+      title={t("twoFactorTitle")}
+      description={t("twoFactorDescription")}
     >
       <form className="space-y-5" onSubmit={onSubmit} noValidate>
         <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary-text">
@@ -189,7 +194,7 @@ function CodeStep({ next, onCancel }: { next: string; onCancel: () => void }) {
         </div>
         <FormErrors messages={form.formErrors} />
         <FormField
-          label="Authentication code"
+          label={t("authenticationCode")}
           name="code"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -208,7 +213,7 @@ function CodeStep({ next, onCancel }: { next: string; onCancel: () => void }) {
           disabled={form.pending || !code.trim()}
         >
           {form.pending ? <Spinner className="size-4" /> : null}
-          Verify and sign in
+          {t("verifyAndSignIn")}
         </Button>
         <Button
           type="button"
@@ -218,7 +223,7 @@ function CodeStep({ next, onCancel }: { next: string; onCancel: () => void }) {
           disabled={form.pending}
         >
           <ArrowLeft aria-hidden />
-          Use another account
+          {t("useAnotherAccount")}
         </Button>
       </form>
     </AuthLayout>

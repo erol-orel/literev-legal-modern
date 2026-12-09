@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 
+import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { Logo } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { authMessages } from "@/i18n/messages/auth";
+import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 
 /**
@@ -22,6 +25,7 @@ export function AuthLayout({
   /** Below the form: links to the other account pages. */
   footer?: ReactNode;
 }) {
+  const t = useT(authMessages);
   useDocumentTitle(title);
 
   return (
@@ -41,15 +45,14 @@ export function AuthLayout({
         <div className="relative max-w-md">
           <div aria-hidden className="mb-8 h-1 w-12 rounded-full bg-primary" />
           <p className="font-serif text-3xl leading-snug text-balance text-sidebar-accent-foreground xl:text-4xl">
-            Swiss case law, statutes and ECtHR judgments, researched and cited.
+            {t("brandHeadline")}
           </p>
           <p className="mt-5 text-sm leading-relaxed">
-            Every citation, quote and figure in a research memo is checked
-            against its source.
+            {t("brandBody")}
           </p>
         </div>
         <p className="relative text-xs text-sidebar-foreground/70">
-          LiteRev Legal · Legal research for Swiss law
+          {t("brandFooter")}
         </p>
       </aside>
 
@@ -58,7 +61,10 @@ export function AuthLayout({
           <a href={routes.home} className="rounded-md lg:invisible">
             <Logo />
           </a>
-          <ThemeToggle />
+          <div className="flex items-center gap-1">
+            <LanguageSwitcher />
+            <ThemeToggle />
+          </div>
         </div>
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300">

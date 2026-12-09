@@ -35,20 +35,20 @@ describe("LandingPage", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "Ask a legal question. Get a verified research memo.",
+        name: "Posez une question juridique. Recevez un mémo de recherche vérifié.",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Swiss legal research")).toBeInTheDocument();
+    expect(screen.getByText("Recherche juridique suisse")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Federal statutes from Fedlex, federal and cantonal case law in French, German and Italian, and ECtHR judgments — every citation, quote and figure checked against the source.",
+        "Les lois fédérales de Fedlex, la jurisprudence fédérale et cantonale en français, en allemand et en italien, et les arrêts de la CourEDH — chaque référence, citation et chiffre vérifié à la source.",
       ),
     ).toBeInTheDocument();
   });
 
   it("sends every sign-in button to the login page", () => {
     renderLanding();
-    const signIns = screen.getAllByRole("link", { name: /^Sign in/ });
+    const signIns = screen.getAllByRole("link", { name: /^Se connecter/ });
     expect(signIns.length).toBeGreaterThanOrEqual(2);
     for (const link of signIns) {
       expect(link).toHaveAttribute("href", "/accounts/login/");
@@ -64,21 +64,21 @@ describe("LandingPage", () => {
         .map((link) => link.getAttribute("href")),
     ).toEqual(["#how-it-works", "#verification", "#practice", "#corpus-review"]);
     for (const [name, id] of [
-      ["Statutes and case law, together", "how-it-works"],
-      ["Every citation verified", "verification"],
-      ["Built for practice", "practice"],
-      ["Corpus review", "corpus-review"],
+      ["Lois et jurisprudence, réunies", "how-it-works"],
+      ["Chaque référence vérifiée", "verification"],
+      ["Conçu pour la pratique", "practice"],
+      ["Analyse de corpus", "corpus-review"],
     ]) {
       const section = screen.getByRole("region", { name });
       expect(section).toHaveAttribute("id", id);
     }
-    const practice = screen.getByRole("region", { name: "Built for practice" });
+    const practice = screen.getByRole("region", { name: "Conçu pour la pratique" });
     for (const feature of [
-      "Scenarios",
-      "Procedure and deadlines",
-      "Comparable awards",
-      "Court preparation",
-      "Word export",
+      "Scénarios",
+      "Procédure et délais",
+      "Montants comparables",
+      "Préparation de l’audience",
+      "Export Word",
     ]) {
       expect(within(practice).getByText(feature)).toBeInTheDocument();
     }
