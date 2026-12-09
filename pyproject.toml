@@ -57,7 +57,7 @@ dependencies = [
   "langchain >=0.3.6,<0.4.0", # rago 0.14 and ragas import its 0.3 modules
   "django-filter >=24.3",
   "jsbeautifier ==2.0.3",
-  "blis <1.2",
+  "blis <1.4",
   "numpy >=2", # align with rago
   "torch >=2.5.1",
   "torchvision >=0.20.0",
