@@ -70,7 +70,6 @@ ECHR_CREDIT = "© ECHR-CEDH"
 BODY_COMPARABLES = 5
 ESSENTIAL_TODO = 5
 ESSENTIAL_AMOUNT_ITEMS = 3
-HOLDING_LINE_CHARS = 160
 # Share of a facts summary's words the question must contain for the
 # summary to add nothing.
 SUMMARY_OVERLAP = 0.5
@@ -84,6 +83,8 @@ _KINDS = ("awarded", "claimed", "costs", "other")
 _CONFIDENCES = ("high", "medium", "low")
 _RATINGS = ("good", "uncertain", "poor")
 _STANCES = ("favourable", "adverse", "mixed", "neutral")
+# What a case-law search looked for; ``similar`` is a semantic search.
+_SEARCH_KINDS = ("forum", "rule", "adverse", "echr", "similar")
 
 _MARKER = re.compile(r"\[\s*([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\](?!\()")
 _MARKER_ID = re.compile(r"[LS]\d+")
@@ -104,6 +105,11 @@ _ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
 _LEADING_NUMBER = re.compile(r"^\s*\d{1,2}[.)]\s+")
 _VERSION = re.compile(r"[?&]version=(\d{8})\b")
 _WORD = re.compile(r"[^\W\d_]{4,}")
+# The number (or range, en dash or hyphen) a figure ends with: ``11'200``,
+# ``0-33'600``.
+_FIGURE_TAIL = re.compile(
+    r"(\d[\d'\u2019.,]*(?:\s*[\u2013-]\s*\d[\d'\u2019.,]*)?)$"
+)
 
 _MONTHS: dict[str, tuple[str, ...]] = {
     "fr": (
@@ -176,6 +182,7 @@ _NUMBER_FORMATS: dict[str, tuple[str, str, int]] = {
 _TABLE_STYLE = "Light Grid Accent 1"
 _EN_DASH = " \u2013 "
 _TIMES = " \u00d7 "
+_EM_DASH = " \u2014 "
 
 Memo = dict[str, Any]
 
@@ -187,15 +194,29 @@ Memo = dict[str, Any]
 
 @lru_cache(maxsize=1)
 def label_table() -> dict[str, Any]:
-    """The label and order table shared with the web page."""
-    with LABELS_FILE.open(encoding="utf-8") as handle:
-        table: dict[str, Any] = json.load(handle)
+    """The label and order table shared with the web page.
+
+    Raises
+    ------
+    RuntimeError
+        When the file is not where the source tree puts it (an image that
+        copies ``src/backend`` without ``src/frontend/src/lib``).
+    """
+    try:
+        with LABELS_FILE.open(encoding="utf-8") as handle:
+            table: dict[str, Any] = json.load(handle)
+    except FileNotFoundError as error:
+        raise RuntimeError(
+            f"The memo label table {LABELS_FILE} is missing: the Word memo "
+            "reads the web page's labels, so src/frontend/src/lib/"
+            "memo-labels.json must ship beside src/backend."
+        ) from error
     return table
 
 
 def memo_language(language: Any) -> str:
     """``fr``, ``de`` or ``it`` for a memo in that language, else ``en``."""
-    code = as_text(language).lower()[:2]
+    code = text_of(language).lower()[:2]
     return code if code in ("fr", "de", "it") else "en"
 
 
@@ -252,7 +273,7 @@ def format_number(value: float, language: str) -> str:
 
 def format_date(value: Any, language: str) -> str:
     """``1 mars 2021`` / ``1. März 2021``; the raw value when not a date."""
-    text = as_text(value)
+    text = text_of(value)
     match = _ISO_DATE.match(text)
     if not match:
         return text
@@ -276,6 +297,31 @@ def canton_name(code: str, language: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def text_of(value: Any) -> str:
+    """Readable text of a memo value, never a Python repr.
+
+    A string as written, a number, the values of a list (``, ``) or of an
+    object (`` — ``) joined; ``None`` and booleans are no text. The same
+    reading as ``str`` in ``src/frontend/src/api/research.ts``.
+    """
+    if value is None or isinstance(value, bool):
+        return ""
+    if isinstance(value, dict):
+        return _EM_DASH.join(
+            text for text in (text_of(item) for item in value.values()) if text
+        )
+    if isinstance(value, (list, tuple)):
+        return ", ".join(
+            text for text in (text_of(item) for item in value) if text
+        )
+    if isinstance(value, float):
+        if value != value or abs(value) == float("inf"):
+            return ""
+        if value.is_integer() and abs(value) < 1e15:
+            return str(int(value))
+    return as_text(value)
+
+
 def _record(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
@@ -289,7 +335,7 @@ def _records(value: Any) -> list[dict[str, Any]]:
 def _strings(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
-    return [text for text in (as_text(item) for item in value) if text]
+    return [text for text in (text_of(item) for item in value) if text]
 
 
 def _finite(value: Any) -> float | None:
@@ -317,7 +363,7 @@ def _one_of(value: Any, allowed: Sequence[str], fallback: str | None) -> Any:
 
 
 def _url(value: Any) -> str:
-    text = as_text(value)
+    text = text_of(value)
     return text if re.match(r"^https?://", text, re.IGNORECASE) else ""
 
 
@@ -325,27 +371,27 @@ def _decision(raw: dict[str, Any]) -> dict[str, Any]:
     former_law = raw.get("former_law") is True
     cited_in_body = raw.get("cited_in_body")
     return {
-        "id": as_text(raw.get("id")),
-        "source": as_text(raw.get("source")),
-        "record_key": as_text(raw.get("record_key")),
-        "court": as_text(raw.get("court")),
+        "id": text_of(raw.get("id")),
+        "source": text_of(raw.get("source")),
+        "record_key": text_of(raw.get("record_key")),
+        "court": text_of(raw.get("court")),
         "level": _one_of(raw.get("level"), LEVELS, "cantonal"),
-        "canton": as_text(raw.get("canton")),
-        "citation": as_text(raw.get("citation")),
-        "decision_date": as_text(raw.get("decision_date")),
+        "canton": text_of(raw.get("canton")),
+        "citation": text_of(raw.get("citation")),
+        "decision_date": text_of(raw.get("decision_date")),
         "url": _url(raw.get("url")),
-        "holding": as_text(raw.get("holding")),
-        "outcome": as_text(raw.get("outcome")),
-        "facts": as_text(raw.get("facts")),
-        "relevance": as_text(raw.get("relevance")),
-        "pinpoint": as_text(raw.get("pinpoint")),
-        "quote": as_text(raw.get("quote")),
+        "holding": text_of(raw.get("holding")),
+        "outcome": text_of(raw.get("outcome")),
+        "facts": text_of(raw.get("facts")),
+        "relevance": text_of(raw.get("relevance")),
+        "pinpoint": text_of(raw.get("pinpoint")),
+        "quote": text_of(raw.get("quote")),
         "quote_verified": raw.get("quote_verified") is True,
         "points": [
             {
-                "rule": as_text(point.get("rule")),
-                "quote": as_text(point.get("quote")),
-                "pinpoint": as_text(point.get("pinpoint")),
+                "rule": text_of(point.get("rule")),
+                "quote": text_of(point.get("quote")),
+                "pinpoint": text_of(point.get("pinpoint")),
                 "quote_verified": point.get("quote_verified") is True,
             }
             for point in _records(raw.get("points"))
@@ -354,13 +400,13 @@ def _decision(raw: dict[str, Any]) -> dict[str, Any]:
         "amounts": [
             {
                 "amount": _finite(amount.get("amount")),
-                "currency": as_text(amount.get("currency")),
+                "currency": text_of(amount.get("currency")),
                 "unit": _one_of(amount.get("unit"), _UNITS, "total"),
                 "kind": _one_of(amount.get("kind"), _KINDS, None),
-                "context": as_text(amount.get("context")),
+                "context": text_of(amount.get("context")),
                 "days": _count(amount.get("days")),
                 "months": _count(amount.get("months")),
-                "basis": as_text(amount.get("basis")),
+                "basis": text_of(amount.get("basis")),
             }
             for amount in _records(raw.get("amounts"))
             if _finite(amount.get("amount")) is not None
@@ -372,7 +418,7 @@ def _decision(raw: dict[str, Any]) -> dict[str, Any]:
         "issues": _strings(raw.get("issues")),
         "leading": raw.get("leading") is True,
         "former_law": former_law,
-        "former_law_note": as_text(raw.get("former_law_note"))
+        "former_law_note": text_of(raw.get("former_law_note"))
         if former_law
         else "",
         "cited_in_body": cited_in_body
@@ -388,7 +434,7 @@ def _rate(raw: Any) -> dict[str, Any] | None:
         return None
     return {
         "amount": amount,
-        "currency": as_text(rate.get("currency")),
+        "currency": text_of(rate.get("currency")),
         "unit": _one_of(rate.get("unit"), _RATE_UNITS, "per_day"),
         "citations": _strings(rate.get("citations")),
     }
@@ -405,8 +451,8 @@ def _calculation(raw: Any) -> dict[str, Any] | None:
 
     components = [
         {
-            "label": as_text(item.get("label")),
-            "basis": as_text(item.get("basis")),
+            "label": text_of(item.get("label")),
+            "basis": text_of(item.get("basis")),
             "quantity": _count(item.get("quantity")),
             "quantity_high": _count(item.get("quantity_high")),
             "unit": _one_of(item.get("unit"), _QUANTITY_UNITS, "day"),
@@ -419,19 +465,19 @@ def _calculation(raw: Any) -> dict[str, Any] | None:
         for item in _records(raw.get("components"))
     ]
     calculation = {
-        "text": as_text(raw.get("text")),
-        "basis": as_text(raw.get("basis")),
+        "text": text_of(raw.get("text")),
+        "basis": text_of(raw.get("basis")),
         "components": [c for c in components if c["label"] or c["rate"]],
         "days": _count(raw.get("days")),
         "rate": _rate(raw.get("rate")),
         "low_rate": _rate(raw.get("low_rate")),
         "low": figure(raw.get("low")),
         "high": figure(raw.get("high")),
-        "currency": as_text(raw.get("currency")),
-        "interest": as_text(raw.get("interest")),
+        "currency": text_of(raw.get("currency")),
+        "interest": text_of(raw.get("interest")),
         "citations": _strings(raw.get("citations")),
         "determined": determined,
-        "reason": as_text(raw.get("reason")),
+        "reason": text_of(raw.get("reason")),
     }
     has_figure = (
         calculation["low"] is not None or calculation["high"] is not None
@@ -490,10 +536,10 @@ def _assessment(raw: Any) -> dict[str, Any]:
             scenario
             for scenario in (
                 {
-                    "id": as_text(item.get("id")),
-                    "condition": as_text(item.get("condition")),
-                    "outcome": as_text(item.get("outcome")),
-                    "amount_range": as_text(item.get("amount_range")),
+                    "id": text_of(item.get("id")),
+                    "condition": text_of(item.get("condition")),
+                    "outcome": text_of(item.get("outcome")),
+                    "amount_range": text_of(item.get("amount_range")),
                     "citations": _strings(item.get("citations")),
                 }
                 for item in _records(assessment.get("scenarios"))
@@ -502,32 +548,45 @@ def _assessment(raw: Any) -> dict[str, Any]:
         ],
         "chances": {
             "rating": chances["rating"],
-            "reason": as_text(chances.get("reason")),
+            "reason": text_of(chances.get("reason")),
         }
         if chances.get("rating") in _RATINGS
         else None,
         "confidence": {
             "level": confidence["level"],
-            "reason": as_text(confidence.get("reason")),
+            "reason": text_of(confidence.get("reason")),
         }
         if confidence.get("level") in _CONFIDENCES
         else None,
         "next_action": {
-            "action": as_text(next_action.get("action")),
-            "deadline": as_text(next_action.get("deadline")),
+            "action": text_of(next_action.get("action")),
+            "deadline": text_of(next_action.get("deadline")),
             "trigger": "",
             "authority": "",
             "citations": _strings(next_action.get("citations")),
         }
-        if as_text(next_action.get("action"))
+        if text_of(next_action.get("action"))
         else None,
     }
+
+
+def _search_queries(value: Any) -> list[dict[str, Any]]:
+    queries = [
+        {
+            "language": text_of(query.get("language")),
+            "query": text_of(query.get("query")),
+            "kind": _one_of(query.get("kind"), _SEARCH_KINDS, None),
+            "issues": _strings(query.get("issues")),
+        }
+        for query in _records(value)
+    ]
+    return [query for query in queries if query["query"]]
 
 
 def _texted(value: Any, key: str = "text") -> list[dict[str, Any]]:
     return [
         {
-            "text": as_text(item.get(key)),
+            "text": text_of(item.get(key)),
             "citations": _strings(item.get("citations")),
         }
         for item in _records(value)
@@ -555,38 +614,38 @@ def normalize_memo(raw: Any) -> Memo:
             continue
         comparables.append(
             {
-                "source_id": as_text(row.get("source_id")),
-                "court": as_text(row.get("court")),
+                "source_id": text_of(row.get("source_id")),
+                "court": text_of(row.get("court")),
                 "year": _count(row.get("year")),
                 "amount": amount,
-                "currency": as_text(row.get("currency")),
+                "currency": text_of(row.get("currency")),
                 "unit": _one_of(row.get("unit"), _UNITS, "total"),
-                "canton": as_text(row.get("canton")),
+                "canton": text_of(row.get("canton")),
                 "kind": _one_of(row.get("kind"), _KINDS, None),
                 "days": _count(row.get("days")),
                 "months": _count(row.get("months")),
                 "daily_rate": _finite(row.get("daily_rate")),
-                "basis": as_text(row.get("basis")),
-                "context": as_text(row.get("context")),
+                "basis": text_of(row.get("basis")),
+                "context": text_of(row.get("context")),
             }
         )
     levels = _record(trace.get("levels"))
     return {
-        "language": as_text(memo.get("language")) or "fr",
-        "title": as_text(memo.get("title")),
-        "short_answer": as_text(memo.get("short_answer")),
+        "language": text_of(memo.get("language")) or "fr",
+        "title": text_of(memo.get("title")),
+        "short_answer": text_of(memo.get("short_answer")),
         "assessment": _assessment(memo.get("assessment")),
         "facts": {
-            "summary": as_text(facts.get("summary")),
+            "summary": text_of(facts.get("summary")),
             "assumptions": _strings(facts.get("assumptions")),
             "missing_facts": _strings(facts.get("missing_facts")),
         },
         "issues": [
             {
-                "id": as_text(issue.get("id")),
-                "question": as_text(issue.get("question")),
-                "analysis": as_text(issue.get("analysis")),
-                "conclusion": as_text(issue.get("conclusion")),
+                "id": text_of(issue.get("id")),
+                "question": text_of(issue.get("question")),
+                "analysis": text_of(issue.get("analysis")),
+                "conclusion": text_of(issue.get("conclusion")),
                 "confidence": _one_of(
                     issue.get("confidence"), _CONFIDENCES, "medium"
                 ),
@@ -596,18 +655,18 @@ def normalize_memo(raw: Any) -> Memo:
         ],
         "legal_bases": [
             {
-                "id": as_text(basis.get("id")),
-                "label": as_text(basis.get("label")),
-                "act": as_text(basis.get("act")),
-                "article": as_text(basis.get("article")),
-                "paragraph": as_text(basis.get("paragraph")),
-                "letter": as_text(basis.get("letter")),
-                "heading": as_text(basis.get("heading")),
+                "id": text_of(basis.get("id")),
+                "label": text_of(basis.get("label")),
+                "act": text_of(basis.get("act")),
+                "article": text_of(basis.get("article")),
+                "paragraph": text_of(basis.get("paragraph")),
+                "letter": text_of(basis.get("letter")),
+                "heading": text_of(basis.get("heading")),
                 # Line breaks separate the paragraphs: keep them.
                 "text": clean_text(str(basis.get("text") or "")).strip(),
                 "url": _url(basis.get("url")),
-                "sr": as_text(basis.get("sr")),
-                "relevance": as_text(basis.get("relevance")),
+                "sr": text_of(basis.get("sr")),
+                "relevance": text_of(basis.get("relevance")),
             }
             for basis in _records(memo.get("legal_bases"))
         ],
@@ -615,15 +674,15 @@ def normalize_memo(raw: Any) -> Memo:
             _decision(item) for item in _records(memo.get("case_law"))
         ],
         "amounts": {
-            "summary": as_text(amounts.get("summary")),
+            "summary": text_of(amounts.get("summary")),
             "calculation": _calculation(amounts.get("calculation")),
             "items": [
                 {
-                    "label": as_text(item.get("label")),
-                    "value": as_text(item.get("value")),
+                    "label": text_of(item.get("label")),
+                    "value": text_of(item.get("value")),
                     "citations": _strings(item.get("citations")),
                     "days": _count(item.get("days")),
-                    "basis": as_text(item.get("basis")),
+                    "basis": text_of(item.get("basis")),
                 }
                 for item in _records(amounts.get("items"))
             ],
@@ -635,11 +694,11 @@ def normalize_memo(raw: Any) -> Memo:
         },
         "procedure": [
             {
-                "step": as_text(step.get("step")),
-                "details": as_text(step.get("details")),
-                "deadline": as_text(step.get("deadline")),
-                "trigger": as_text(step.get("trigger")),
-                "authority": as_text(step.get("authority")),
+                "step": text_of(step.get("step")),
+                "details": text_of(step.get("details")),
+                "deadline": text_of(step.get("deadline")),
+                "trigger": text_of(step.get("trigger")),
+                "authority": text_of(step.get("authority")),
                 "citations": _strings(step.get("citations")),
             }
             for step in _records(memo.get("procedure"))
@@ -655,20 +714,20 @@ def normalize_memo(raw: Any) -> Memo:
         },
         "next_steps": [
             {
-                "action": as_text(step.get("action")),
-                "deadline": as_text(step.get("deadline")),
-                "trigger": as_text(step.get("trigger")),
-                "authority": as_text(step.get("authority")),
+                "action": text_of(step.get("action")),
+                "deadline": text_of(step.get("deadline")),
+                "trigger": text_of(step.get("trigger")),
+                "authority": text_of(step.get("authority")),
                 "forfeiture": step.get("forfeiture") is True,
                 "citations": _strings(step.get("citations")),
             }
             for step in _records(memo.get("next_steps"))
-            if as_text(step.get("action"))
+            if text_of(step.get("action"))
         ],
         "risks": _strings(memo.get("risks")),
         "conclusions": _strings(memo.get("conclusions")),
         "draft": {
-            "title": as_text(draft.get("title")),
+            "title": text_of(draft.get("title")),
             "outline": _strings(draft.get("outline")),
         }
         if _strings(draft.get("outline"))
@@ -677,14 +736,17 @@ def normalize_memo(raw: Any) -> Memo:
         "follow_up_questions": _strings(memo.get("follow_up_questions")),
         "verification": _verification(memo.get("verification")),
         "search_trace": {
-            "forum_canton": as_text(trace.get("forum_canton")),
+            "queries": _search_queries(trace.get("queries")),
+            "dropped": _search_queries(trace.get("dropped")),
+            "similar": _search_queries(trace.get("similar")),
+            "forum_canton": text_of(trace.get("forum_canton")),
             "regime_changes": [
                 {
-                    "act": as_text(change.get("act")),
-                    "since": as_text(change.get("since")),
+                    "act": text_of(change.get("act")),
+                    "since": text_of(change.get("since")),
                 }
                 for change in _records(trace.get("regime_changes"))
-                if as_text(change.get("since"))
+                if text_of(change.get("since"))
             ],
             "sources_searched": _strings(trace.get("sources_searched")),
             "sources_without_results": _strings(
@@ -701,7 +763,7 @@ def normalize_memo(raw: Any) -> Memo:
             "decisions_considered": _count(trace.get("decisions_considered")),
             "statutes_considered": _count(trace.get("statutes_considered")),
         },
-        "disclaimer": as_text(memo.get("disclaimer")),
+        "disclaimer": text_of(memo.get("disclaimer")),
     }
 
 
@@ -1115,6 +1177,32 @@ def _count_warnings(memo: Memo, group: str) -> dict[str, int]:
     return counts
 
 
+def _figure_key(before: str) -> str:
+    """What a marked figure is: its last number, else its last three words."""
+    text = re.sub(r"(\s*\[[^\]]*\])+\s*$", "", before)
+    text = re.sub(r"[*_]", "", text).strip()
+    tail = _FIGURE_TAIL.search(text)
+    if tail:
+        key = re.sub(r"[\s'\u2019]", "", tail.group(1)).replace("\u2013", "-")
+        return re.sub(r"[.,]$", "", key)
+    return " ".join(text.lower().split()[-3:])
+
+
+def _count_figures(texts: Iterable[str], marker: str) -> int:
+    """How many distinct figures a marker flags (older memos).
+
+    An amount the answer, the calculation and a scenario all repeat is one
+    figure to check.
+    """
+    keys: set[str] = set()
+    for text in texts:
+        at = text.find(marker)
+        while at != -1:
+            keys.add(_figure_key(text[max(0, at - 80) : at]))
+            at = text.find(marker, at + len(marker))
+    return len(keys)
+
+
 def removal_counts(memo: Memo) -> dict[str, int]:
     """How many amounts, pinpoints, quotes… the verifier removed."""
     return _count_warnings(memo, "verifierRemovals")
@@ -1159,9 +1247,7 @@ def verification_line(memo: Memo) -> tuple[str, list[str]]:
         texts = body_texts(memo)
         markers = labels["unverifiedMarkers"]
         for kind in ("amount", "duration", "deadline"):
-            to_verify_counts[kind] = sum(
-                text.count(markers[kind]) for text in texts
-            )
+            to_verify_counts[kind] = _count_figures(texts, markers[kind])
     else:
         found = _count_warnings(memo, "verifierUnverified")
         to_verify_counts["figure"] = found.get("figure", 0)
@@ -1340,17 +1426,32 @@ def limits_section(memo: Memo) -> list[str]:
     return [gap for gap in memo["gaps"] if source_list_note(gap) is None]
 
 
-def conclusions_section(memo: Memo) -> tuple[str, Any] | None:
-    """Drafted conclusions, else the older draft and pleading outlines."""
-    if memo["conclusions"]:
-        return "conclusions", [
-            strip_numbering(item) for item in memo["conclusions"]
-        ]
-    draft = memo["draft"]
+def conclusions_section(
+    memo: Memo,
+) -> tuple[str, Any, list[str]] | None:
+    """« Projet d'acte »: the conclusions (or older draft) and the pleading.
+
+    Returns the kind (``conclusions`` or ``draft``), the numbered
+    conclusions or the draft, and the pleading outline, whichever the memo
+    has.
+    """
     pleading = memo["court_preparation"]["pleading_outline"]
+    if memo["conclusions"]:
+        conclusions = [strip_numbering(item) for item in memo["conclusions"]]
+        return "conclusions", conclusions, pleading
+    draft = memo["draft"]
     if not draft and not pleading:
         return None
-    return "draft", (draft, pleading)
+    return "draft", draft, pleading
+
+
+def conclusions_title(memo: Memo, labels: dict[str, Any]) -> str:
+    """« Projet de conclusions » for conclusions alone, else « Projet d'acte »."""
+    alone = (
+        memo["conclusions"]
+        and not memo["court_preparation"]["pleading_outline"]
+    )
+    return str(labels["sections"]["conclusions" if alone else "draft"])
 
 
 def present_sections(memo: Memo, question: str) -> list[str]:
@@ -1365,6 +1466,7 @@ def present_sections(memo: Memo, question: str) -> list[str]:
         ),
         "amounts": bool(
             memo["amounts"]["summary"]
+            or memo["amounts"]["calculation"]
             or memo["amounts"]["items"]
             or body_comparables(memo)[0]
         ),
@@ -1396,10 +1498,18 @@ def case_law_annex(
     )
 
 
-def statutes_annex(memo: Memo) -> list[dict[str, Any]]:
-    """The articles the body cites, in memo order."""
+def statutes_annex(
+    memo: Memo,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Appendix B: the articles the body cites, then those it does not.
+
+    Older memos kept the articles the search found without citing them.
+    """
     ids = body_citation_ids(memo)
-    return [basis for basis in memo["legal_bases"] if basis["id"] in ids]
+    return (
+        [basis for basis in memo["legal_bases"] if basis["id"] in ids],
+        [basis for basis in memo["legal_bases"] if basis["id"] not in ids],
+    )
 
 
 def _letter_excerpt(paragraph: str, letter: str) -> str:
@@ -1465,9 +1575,12 @@ def present_annexes(memo: Memo) -> list[tuple[str, str]]:
     trace = memo["search_trace"]
     has = {
         "caseLaw": bool(memo["case_law"]),
-        "statutes": bool(statutes_annex(memo)),
+        "statutes": bool(memo["legal_bases"]),
         "amounts": bool(annex_amounts(memo)),
         "method": memo["verification"] is not None
+        or bool(trace["queries"])
+        or bool(trace["similar"])
+        or bool(trace["dropped"])
         or bool(trace["sources_searched"])
         or any(source_list_note(gap) for gap in memo["gaps"]),
     }
@@ -1506,6 +1619,17 @@ def former_law_label(decision: dict[str, Any], labels: dict[str, Any]) -> str:
             labels["formerLawBecause"], note=decision["former_law_note"]
         )
     return str(labels["formerLaw"])
+
+
+def other_decision_assessment(
+    decision: dict[str, Any], labels: dict[str, Any]
+) -> str:
+    """The assessment column of the other decisions: stance, former law."""
+    parts = [
+        labels["stances"][decision["stance"]] if decision["stance"] else "",
+        former_law_label(decision, labels),
+    ]
+    return " · ".join(part for part in parts if part)
 
 
 def issue_numbers_label(
@@ -1575,14 +1699,24 @@ def verified_passage(decision: dict[str, Any]) -> tuple[str, str] | None:
     return None
 
 
-def shorten(text: str, limit: int) -> str:
-    """``text`` cut at a word boundary near ``limit`` characters."""
-    clean = re.sub(r"\s+", " ", text).strip()
-    if len(clean) <= limit:
-        return clean
-    cut = clean[:limit]
-    space = cut.rfind(" ")
-    return f"{(cut[:space] if space > limit * 0.6 else cut).rstrip()}…"
+def other_points(decision: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every point beyond the main passage; its rule stays when it quotes it."""
+    passage = verified_passage(decision)
+    points = []
+    for point in decision["points"]:
+        quote = (
+            "" if passage and point["quote"] == passage[0] else point["quote"]
+        )
+        if not point["rule"] and not quote:
+            continue
+        points.append(
+            {
+                **point,
+                "quote": quote,
+                "quote_verified": bool(quote) and point["quote_verified"],
+            }
+        )
+    return points
 
 
 def format_amount(
@@ -1635,13 +1769,66 @@ def component_formula(
     return _TIMES.join(part for part in (quantity, rate_text) if part)
 
 
+def _single_line_row(
+    calc: dict[str, Any], labels: dict[str, Any], language: str
+) -> dict[str, Any]:
+    """A calculation on one line (``days`` x ``rate``, no components).
+
+    Its formula, or its text once determined; an undetermined one says so
+    and why, never with a figure.
+    """
+    formula = component_formula(
+        {
+            "quantity": calc["days"],
+            "quantity_high": None,
+            "unit": "day",
+            "rate": calc["rate"],
+            "low_rate": calc["low_rate"],
+        },
+        labels,
+        language,
+    )
+    undetermined = labels["colon"].join(
+        part for part in (labels["amountUndetermined"], calc["reason"]) if part
+    )
+    calculation = (
+        formula or calc["text"]
+        if calc["determined"]
+        else _EM_DASH.join(part for part in (formula, undetermined) if part)
+    )
+    return {
+        "label": labels["amount"],
+        "basis": calc["basis"],
+        "calculation": calculation,
+        "days": None,
+        "low": calc["low"],
+        "high": calc["high"],
+        "currency": (calc["rate"] or {}).get("currency") or calc["currency"],
+        "citations": list(
+            dict.fromkeys(
+                calc["citations"]
+                + (calc["rate"] or {}).get("citations", [])
+                + (calc["low_rate"] or {}).get("citations", [])
+            )
+        ),
+    }
+
+
 def quantum_rows(
     memo: Memo, labels: dict[str, Any], language: str
 ) -> list[dict[str, Any]]:
-    """« Chiffrage »: one row per head of claim, then the other items."""
+    """« Chiffrage »: one row per head of claim, then the other items.
+
+    A calculation on one line has one row.
+    """
     calc = memo["amounts"]["calculation"] or {}
     components = calc.get("components", [])
-    rows = [
+    rows: list[dict[str, Any]] = (
+        []
+        if components or not calc
+        else [_single_line_row(calc, labels, language)]
+    )
+    rows += [
         {
             "label": component["label"],
             "basis": component["basis"],
@@ -1681,15 +1868,38 @@ def quantum_rows(
 
 
 def undetermined_reason(calc: dict[str, Any]) -> str:
-    """Why there is no figure: ``reason``, else the text without its lead."""
-    if calc["reason"]:
-        return str(calc["reason"])
-    text = str(calc["text"])
-    for language in ("fr", "de", "it", "en"):
-        lead = str(memo_labels(language)["amountUndetermined"])
-        if text.lower().startswith(lead.lower()):
-            return re.sub(r"^\s*:\s*", "", text[len(lead) :])
-    return text
+    """Why there is no figure: ``reason`` only.
+
+    The text may carry the figure the engine did not confirm, so it never
+    stands in for the reason.
+    """
+    return "" if calc["determined"] else str(calc["reason"])
+
+
+def search_query_groups(
+    memo: Memo, labels: dict[str, Any]
+) -> list[tuple[str, list[dict[str, Any]]]]:
+    """Appendix D's searches: run, semantic, left out by the cap."""
+    trace = memo["search_trace"]
+    groups = [
+        (labels["queries"], trace["queries"]),
+        (labels["similarSearches"], trace["similar"]),
+        (labels["droppedQueries"], trace["dropped"]),
+    ]
+    return [(label, queries) for label, queries in groups if queries]
+
+
+def search_query_line(
+    query: dict[str, Any], labels: dict[str, Any], numbers: dict[str, int]
+) -> str:
+    """``FR · Règle · indemnité détention · question 1``: one search."""
+    parts = [
+        query["language"].upper(),
+        labels["searchKinds"][query["kind"]] if query["kind"] else "",
+        query["query"],
+        issue_numbers_label(query["issues"], numbers, labels),
+    ]
+    return " · ".join(part for part in parts if part)
 
 
 def _show_count(value: float | None, language: str) -> str:
@@ -1914,7 +2124,10 @@ class _Writer:
                             + self.refs(s["citations"], s["outcome"])
                         ),
                     ),
-                    (labels["columnRange"], lambda s: s["amount_range"]),
+                    (
+                        labels["columnRange"],
+                        lambda s: self.resolve(s["amount_range"]),
+                    ),
                 ],
                 a["scenarios"],
             )
@@ -1971,12 +2184,16 @@ class _Writer:
             calc["low"], calc["high"], calc["currency"], self.language
         )
         sources = calc["citations"] + (calc["rate"] or {}).get("citations", [])
-        if calc["determined"] and figure:
+        if calc["determined"]:
             text = " — ".join(
-                part for part in (f"**{figure}**", calc["text"]) if part
+                part
+                for part in (f"**{figure}**" if figure else "", calc["text"])
+                if part
             )
         else:
-            # Never a figure the engine could not determine: the reason.
+            # Only an explicitly determined calculation shows a figure;
+            # otherwise its reason, never its text (which may carry the
+            # figure the engine did not confirm).
             reason = undetermined_reason(calc)
             undetermined = f"**{labels['amountUndetermined']}**"
             text = (
@@ -2253,18 +2470,17 @@ class _Writer:
         section = conclusions_section(self.memo)
         if section is None:
             return
-        kind, content = section
+        kind, content, pleading = section
+        self.heading(conclusions_title(self.memo, labels), 1)
         if kind == "conclusions":
-            self.heading(labels["sections"]["conclusions"], 1)
+            if pleading:
+                self.field_label(labels["sections"]["conclusions"])
             for number, item in enumerate(content, start=1):
                 self.numbered(number, self.resolve(item))
-            return
-        self.heading(labels["sections"]["draft"], 1)
-        draft, pleading = content
-        if draft:
-            if draft["title"]:
-                self.field_label(self.plain(draft["title"]))
-            for number, part in enumerate(draft["outline"], start=1):
+        elif content:
+            if content["title"]:
+                self.field_label(self.plain(content["title"]))
+            for number, part in enumerate(content["outline"], start=1):
                 self.numbered(number, self.resolve(strip_numbering(part)))
         if pleading:
             self.field_label(labels["pleadingOutline"])
@@ -2301,17 +2517,26 @@ class _Writer:
                         labels["columnDate"],
                         lambda d: format_date(d["decision_date"], language),
                     ),
+                    (labels["outcome"], lambda d: self.plain(d["outcome"])),
+                    (labels["columnHolding"], self.other_holding),
                     (
-                        labels["columnHolding"],
-                        lambda d: shorten(
-                            self.plain(d["holding"]), HOLDING_LINE_CHARS
-                        ),
+                        labels["columnAssessment"],
+                        lambda d: other_decision_assessment(d, labels),
                     ),
                 ],
                 ordered,
             )
             if any(d["source"] == ECHR_SOURCE for d in others):
                 self.note(ECHR_CREDIT)
+
+    def other_holding(self, decision: dict[str, Any]) -> str:
+        """The holding, whole, and the facts of a decision in the table."""
+        holding = self.plain(decision["holding"])
+        facts = self.plain(decision["facts"])
+        if not facts:
+            return holding
+        line = f"*{self.labels['decisionFacts']}{self.labels['colon']}{facts}*"
+        return f"{holding}\n{line}" if holding else line
 
     def decision_card(self, decision: dict[str, Any]) -> None:
         labels = self.labels
@@ -2332,6 +2557,29 @@ class _Writer:
             para.add_run(f"« {quote} »").italic = True
             if pinpoint:
                 para.add_run(f" ({pinpoint})")
+        points = other_points(decision)
+        if points:
+            # Every point the reader recorded, as the page shows it.
+            self.field_label(labels["otherPassages"])
+            for point in points:
+                para = self.document.add_paragraph(style="List Bullet")
+                if point["rule"]:
+                    self.inline(para, self.resolve(point["rule"]))
+                if point["pinpoint"]:
+                    para.add_run(
+                        f" ({point['pinpoint']})"
+                        if point["rule"]
+                        else f"({point['pinpoint']})"
+                    )
+                if point["quote"]:
+                    status = labels[
+                        "quoteVerified"
+                        if point["quote_verified"]
+                        else "quoteUnverified"
+                    ]
+                    para.add_run().add_break()
+                    para.add_run(f"« {point['quote']} »").italic = True
+                    para.add_run(f" — {status}")
         flags = assessment_labels(decision, labels, self.issue_numbers)
         if flags:
             self.labelled(labels["assessment"], " · ".join(flags))
@@ -2347,7 +2595,8 @@ class _Writer:
     def statutes(self, title: str) -> None:
         labels = self.labels
         self.heading(title, 1)
-        for basis in statutes_annex(self.memo):
+        cited_bases, uncited = statutes_annex(self.memo)
+        for basis in cited_bases:
             paragraph = self.document.add_paragraph()
             heading = statute_label(basis)
             if basis["sr"]:
@@ -2356,14 +2605,34 @@ class _Writer:
             if basis["heading"]:
                 heading = f"{heading} — {basis['heading']}"
             paragraph.add_run(heading).bold = True
-            cited, _ = statute_excerpt(basis)
+            cited, partial = statute_excerpt(basis)
             for line in cited.split("\n"):
                 if line.strip():
                     self.document.add_paragraph(line.strip())
+            if partial:
+                # The whole article, as the printed page has it.
+                self.field_label(labels["fullArticle"])
+                for line in basis["text"].split("\n"):
+                    if line.strip():
+                        self.document.add_paragraph(line.strip())
             if basis["relevance"]:
                 self.labelled(labels["relevance"], basis["relevance"])
             if basis["url"]:
                 self.document.add_paragraph(basis["url"])
+        if uncited:
+            self.field_label(labels["uncitedStatutes"])
+            self.bullets(
+                _EM_DASH.join(
+                    part
+                    for part in (
+                        statute_label(basis),
+                        basis["heading"],
+                        basis["relevance"],
+                    )
+                    if part
+                )
+                for basis in uncited
+            )
 
     def amounts_annex(self, title: str) -> None:
         labels, language = self.labels, self.language
@@ -2457,7 +2726,19 @@ class _Writer:
         v = memo["verification"]
         if v is None:
             self.note(labels["verificationUnavailable"])
-            return
+        else:
+            self.verification(v)
+        # The searches, one line each: the printed page lists them too.
+        for label, queries in search_query_groups(memo, labels):
+            self.field_label(f"{label} ({len(queries)})")
+            for query in queries:
+                self.paragraph(
+                    search_query_line(query, labels, self.issue_numbers),
+                    "List Bullet",
+                ).paragraph_format.space_after = 0
+
+    def verification(self, v: dict[str, Any]) -> None:
+        labels = self.labels
         self.document.add_paragraph(
             fill(
                 labels["citationsChecked"],

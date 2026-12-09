@@ -43,9 +43,9 @@ function CopyButton({ text, labels }: { text: string; labels: MemoLabels }) {
 }
 
 /**
- * 15. « Projet de conclusions »: the drafted, quantified conclusions, with
- * one-click copy. Older memos have a draft outline and a pleading outline
- * instead: they show here, under « Projet d'acte ».
+ * 15. « Projet d'acte »: the drafted, quantified conclusions (older memos:
+ * the draft outline), with one-click copy, and the pleading outline beside
+ * them. Conclusions alone are headed « Projet de conclusions ».
  */
 export function ConclusionsSection({
   memo,
@@ -85,6 +85,9 @@ export function ConclusionsSection({
                 <p className="text-sm font-semibold text-foreground">
                   {section.draft.title}
                 </p>
+              ) : section.kind === "conclusions" &&
+                section.pleading.length > 0 ? (
+                <FieldLabel>{labels.sections.conclusions}</FieldLabel>
               ) : (
                 <span />
               )}
@@ -99,7 +102,7 @@ export function ConclusionsSection({
             </ol>
           </div>
         )}
-        {section.kind === "draft" && section.pleading.length > 0 && (
+        {section.pleading.length > 0 && (
           <div className="space-y-1.5">
             <FieldLabel>{labels.pleadingOutline}</FieldLabel>
             <MarkdownList items={section.pleading} />

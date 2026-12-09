@@ -15,6 +15,7 @@ import type {
   MemoVerification,
   PracticeLevel,
   ResearchMemo,
+  SearchTraceQuery,
 } from "@/api/research";
 import { decisionPath, ECHR_CREDIT, ECHR_SOURCE } from "@/api/research";
 import { markdownToText } from "@/lib/markdown";
@@ -599,11 +600,39 @@ export interface VerificationLine {
   parts: string[];
 }
 
-function countOccurrences(texts: string[], marker: string): number {
-  return texts.reduce(
-    (total, text) => total + text.split(marker).length - 1,
-    0,
-  );
+/** The number (or range) a figure ends with: `11'200`, `0–33'600`. */
+const FIGURE_TAIL = /(\d[\d'’.,]*(?:\s*[–-]\s*\d[\d'’.,]*)?)$/;
+
+/** What a marked figure is: its last number, else its last three words. */
+function figureKey(before: string): string {
+  const text = before
+    .replace(/(\s*\[[^\]]*\])+\s*$/, "")
+    .replace(/[*_]/g, "")
+    .trim();
+  const tail = FIGURE_TAIL.exec(text)?.[1];
+  if (tail) {
+    return tail
+      .replace(/[\s'’]/g, "")
+      .replace(/–/g, "-")
+      .replace(/[.,]$/, "");
+  }
+  return text.toLowerCase().split(/\s+/).slice(-3).join(" ");
+}
+
+/**
+ * How many distinct figures a marker flags (older memos): an amount the
+ * answer, the calculation and a scenario all repeat is one figure to check.
+ */
+function countFigures(texts: string[], marker: string): number {
+  const keys = new Set<string>();
+  for (const text of texts) {
+    let at = text.indexOf(marker);
+    while (at !== -1) {
+      keys.add(figureKey(text.slice(Math.max(0, at - 80), at)));
+      at = text.indexOf(marker, at + marker.length);
+    }
+  }
+  return keys.size;
 }
 
 type RemovalKind = keyof MemoLabels["removedKinds"];
@@ -696,15 +725,15 @@ export function verificationLine(memo: ResearchMemo): VerificationLine {
   > = {};
   if (v.unverified === null) {
     // Older memos marked unverified figures in the text itself.
-    toVerifyCounts.amount = countOccurrences(
+    toVerifyCounts.amount = countFigures(
       texts,
       labels.unverifiedMarkers.amount,
     );
-    toVerifyCounts.duration = countOccurrences(
+    toVerifyCounts.duration = countFigures(
       texts,
       labels.unverifiedMarkers.duration,
     );
-    toVerifyCounts.deadline = countOccurrences(
+    toVerifyCounts.deadline = countFigures(
       texts,
       labels.unverifiedMarkers.deadline,
     );
@@ -890,31 +919,40 @@ export function limitsSection(memo: ResearchMemo): string[] {
 }
 
 /**
- * « Projet de conclusions »: the drafted conclusions; for older memos the
- * draft outline and the pleading outline instead (under « Projet d'acte »).
+ * « Projet d'acte »: the drafted conclusions (older memos: the draft
+ * outline), and beside them the pleading outline, whichever the memo has.
  */
 export function conclusionsSection(
   memo: ResearchMemo,
 ):
-  | { kind: "conclusions"; items: string[] }
+  | { kind: "conclusions"; items: string[]; pleading: string[] }
   | { kind: "draft"; draft: MemoDraft | null; pleading: string[] }
   | null {
-  if (memo.conclusions.length) {
-    return { kind: "conclusions", items: memo.conclusions.map(stripNumbering) };
-  }
   const pleading = memo.court_preparation.pleading_outline;
+  if (memo.conclusions.length) {
+    return {
+      kind: "conclusions",
+      items: memo.conclusions.map(stripNumbering),
+      pleading,
+    };
+  }
   if (!memo.draft?.outline.length && !memo.draft?.title && !pleading.length) {
     return null;
   }
   return { kind: "draft", draft: memo.draft, pleading };
 }
 
-/** Heading of section 15: drafted conclusions, or the older draft outline. */
+/**
+ * Heading of section 15: « Projet de conclusions » when the conclusions are
+ * all it holds, else « Projet d'acte » (conclusions or draft outline, and
+ * the pleading outline).
+ */
 export function conclusionsTitle(
   memo: ResearchMemo,
   labels: MemoLabels,
 ): string {
-  return memo.conclusions.length
+  return memo.conclusions.length &&
+    !memo.court_preparation.pleading_outline.length
     ? labels.sections.conclusions
     : labels.sections.draft;
 }
@@ -933,6 +971,7 @@ export function presentSections(
       Boolean(client.factsSummary),
     amounts:
       Boolean(memo.amounts.summary) ||
+      memo.amounts.calculation !== null ||
       memo.amounts.items.length > 0 ||
       bodyComparables(memo).rows.length > 0,
     analysis: memo.issues.length > 0 || memo.arguments.for.length > 0,
@@ -967,10 +1006,19 @@ export function caseLawAnnex(memo: ResearchMemo): {
   };
 }
 
-/** The articles the body cites, in memo order (uncited ones are left out). */
-export function statutesAnnex(memo: ResearchMemo): MemoLegalBasis[] {
+/**
+ * Appendix B: the articles the body cites, in memo order, then the ones the
+ * memo lists without citing them (older memos kept what the search found).
+ */
+export function statutesAnnex(memo: ResearchMemo): {
+  cited: MemoLegalBasis[];
+  uncited: MemoLegalBasis[];
+} {
   const ids = bodyCitationIds(memo);
-  return memo.legal_bases.filter((basis) => ids.has(basis.id));
+  return {
+    cited: memo.legal_bases.filter((basis) => ids.has(basis.id)),
+    uncited: memo.legal_bases.filter((basis) => !ids.has(basis.id)),
+  };
 }
 
 /**
@@ -1115,6 +1163,38 @@ export function methodSources(ctx: MemoContext): {
   };
 }
 
+/**
+ * The searches of appendix D, in groups: those run, the semantic searches
+ * of the dense leg, those the cap left out.
+ */
+export function searchQueryGroups(
+  memo: ResearchMemo,
+  labels: MemoLabels,
+): Array<{ label: string; queries: SearchTraceQuery[] }> {
+  const trace = memo.search_trace;
+  return [
+    { label: labels.queries, queries: trace.queries },
+    { label: labels.similarSearches, queries: trace.similar },
+    { label: labels.droppedQueries, queries: trace.dropped },
+  ].filter((group) => group.queries.length > 0);
+}
+
+/** One search on one line: `FR · Règle · indemnité détention · question 1`. */
+export function searchQueryLine(
+  query: SearchTraceQuery,
+  labels: MemoLabels,
+  issueNumbers: ReadonlyMap<string, number>,
+): string {
+  return [
+    query.language.toUpperCase(),
+    query.kind ? labels.searchKinds[query.kind] : "",
+    query.query,
+    issueNumbersLabel(query.issues, issueNumbers, labels),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** Appendix sections that have something to show, with their letter. */
 export function presentAnnexes(
   memo: ResearchMemo,
@@ -1122,11 +1202,13 @@ export function presentAnnexes(
   const trace = memo.search_trace;
   const has: Record<(typeof MEMO_ANNEX_SECTIONS)[number], boolean> = {
     caseLaw: memo.case_law.length > 0,
-    statutes: statutesAnnex(memo).length > 0,
+    statutes: memo.legal_bases.length > 0,
     amounts: annexAmounts(memo).length > 0,
     method:
       memo.verification !== null ||
       trace.queries.length > 0 ||
+      trace.similar.length > 0 ||
+      trace.dropped.length > 0 ||
       trace.sources_searched.length > 0 ||
       memo.gaps.some((gap) => sourceListNote(gap) !== null),
   };
@@ -1192,6 +1274,23 @@ export function formerLawLabel(
   return decision.former_law_note
     ? fill(labels.formerLawBecause, { note: decision.former_law_note })
     : labels.formerLaw;
+}
+
+/**
+ * The assessment column of the other decisions' table, as text: the
+ * reader's stance and the former law the court applied (« défavorable ·
+ * ancien droit : art. 429 CPP, modifié le 1.1.2024 »).
+ */
+export function otherDecisionAssessment(
+  decision: MemoCaseLaw,
+  labels: MemoLabels,
+): string {
+  return [
+    decision.stance ? labels.stances[decision.stance] : "",
+    formerLawLabel(decision, labels),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Court levels in reading order. */
@@ -1267,8 +1366,14 @@ export function decisionReference(
     .join(", ");
 }
 
-/** A decision's holding on one line, markers left out (the compact table). */
-export function holdingLine(holding: string, max = 160): string {
+/**
+ * A decision's holding on one line, markers left out (the compact table),
+ * whole unless `max` cuts it.
+ */
+export function holdingLine(
+  holding: string,
+  max = Number.POSITIVE_INFINITY,
+): string {
   return shorten(
     markdownToText(
       holding,
@@ -1279,12 +1384,24 @@ export function holdingLine(holding: string, max = 160): string {
   );
 }
 
-/** Points of a decision other than the passage its card quotes. */
-export function otherPoints(decision: MemoCaseLaw) {
+/**
+ * The decision's points beyond its main passage: every rule the reader
+ * recorded, with its quote unless the card already quotes it as the main
+ * passage (the rule stays).
+ */
+export function otherPoints(decision: MemoCaseLaw): MemoCaseLaw["points"] {
   const passage = verifiedPassage(decision);
-  return decision.points.filter(
-    (point) => point.rule && !(passage && point.quote === passage.quote),
-  );
+  return decision.points.flatMap((point) => {
+    const quote = passage && point.quote === passage.quote ? "" : point.quote;
+    if (!point.rule && !quote) return [];
+    return [
+      {
+        ...point,
+        quote,
+        quote_verified: quote ? point.quote_verified : false,
+      },
+    ];
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1293,7 +1410,10 @@ export function otherPoints(decision: MemoCaseLaw) {
 
 /** `137 jours × CHF 100 – 200 par jour`: a component's quantity × rate. */
 export function componentFormula(
-  component: CalculationComponent,
+  component: Pick<
+    CalculationComponent,
+    "quantity" | "quantity_high" | "unit" | "rate" | "low_rate"
+  >,
   labels: MemoLabels,
 ): string {
   const unit = component.unit === "month" ? labels.monthsUnit : labels.daysUnit;
@@ -1330,8 +1450,48 @@ export interface QuantumRow {
 }
 
 /**
- * « Chiffrage »: one row per head of claim of the checked calculation, then
- * the amount items it does not already cover (older memos: the items only).
+ * The row of a calculation written on one line (`days` × `rate`, no
+ * components): its formula, or its text once determined; an undetermined
+ * one says so and why, never with a figure.
+ */
+function singleLineRow(calc: AmountCalculation, labels: MemoLabels): QuantumRow {
+  const formula = componentFormula(
+    {
+      quantity: calc.days,
+      quantity_high: null,
+      unit: "day",
+      rate: calc.rate,
+      low_rate: calc.low_rate,
+    },
+    labels,
+  );
+  const undetermined = [labels.amountUndetermined, calc.reason]
+    .filter(Boolean)
+    .join(labels.colon);
+  return {
+    label: labels.amount,
+    basis: calc.basis,
+    calculation: calc.determined
+      ? formula || calc.text
+      : [formula, undetermined].filter(Boolean).join(" — "),
+    days: null,
+    low: calc.low,
+    high: calc.high,
+    currency: calc.rate?.currency || calc.currency,
+    citations: [
+      ...new Set([
+        ...calc.citations,
+        ...(calc.rate?.citations ?? []),
+        ...(calc.low_rate?.citations ?? []),
+      ]),
+    ],
+  };
+}
+
+/**
+ * « Chiffrage »: one row per head of claim of the checked calculation (one
+ * row for a calculation on one line), then the amount items it does not
+ * already cover (older memos: the items only).
  */
 export function quantumRows(
   memo: ResearchMemo,
@@ -1339,6 +1499,12 @@ export function quantumRows(
 ): QuantumRow[] {
   const calc = memo.amounts.calculation;
   const components = calc?.components ?? [];
+  if (calc && components.length === 0) {
+    return [
+      singleLineRow(calc, labels),
+      ...amountItemRows(memo.amounts.items, new Set()),
+    ];
+  }
   const rows: QuantumRow[] = components.map((component) => ({
     label: component.label,
     basis: component.basis,
@@ -1356,9 +1522,17 @@ export function quantumRows(
     ],
   }));
   const covered = new Set(components.map((c) => dedupeKey(c.label)));
-  for (const item of memo.amounts.items) {
-    if (covered.has(dedupeKey(item.label))) continue;
-    rows.push({
+  return [...rows, ...amountItemRows(memo.amounts.items, covered)];
+}
+
+/** The amount items whose label no component already covers. */
+function amountItemRows(
+  items: ResearchMemo["amounts"]["items"],
+  covered: ReadonlySet<string>,
+): QuantumRow[] {
+  return items
+    .filter((item) => !covered.has(dedupeKey(item.label)))
+    .map((item) => ({
       label: item.label,
       basis: item.basis,
       calculation: item.value,
@@ -1367,26 +1541,16 @@ export function quantumRows(
       high: null,
       currency: "",
       citations: item.citations,
-    });
-  }
-  return rows;
+    }));
 }
 
 /**
- * Why an undetermined calculation has no figure: its `reason`, else its text
- * without the engine's « Montant non déterminé : » lead.
+ * Why an undetermined calculation has no figure: its `reason` only. Its text
+ * may carry a figure the engine did not confirm, so it never stands in for
+ * the reason.
  */
 export function undeterminedReason(calc: AmountCalculation): string {
-  if (calc.reason) return calc.reason;
-  const leads = ["fr", "de", "it", "en"].map(
-    (language) => memoLabels(language).amountUndetermined,
-  );
-  const lead = leads.find((label) =>
-    calc.text.toLowerCase().startsWith(label.toLowerCase()),
-  );
-  return lead
-    ? calc.text.slice(lead.length).replace(/^\s*:\s*/, "")
-    : calc.text;
+  return calc.determined ? "" : calc.reason;
 }
 
 /** `CHF 13 700 – 27 400`: the calculation's range ("" when none). */
@@ -1499,7 +1663,7 @@ export function memoToText(
             [
               md(s.condition),
               `→ ${withRefs(s.outcome, s.citations)}`,
-              s.amount_range && `(${s.amount_range})`,
+              s.amount_range && `(${md(s.amount_range)})`,
             ]
               .filter(Boolean)
               .join(" "),
@@ -1522,10 +1686,11 @@ export function memoToText(
           todo.map((row) =>
             [
               withRefs(row.action, row.citations),
-              row.deadline &&
-                `${labels.columnDeadline}${c}${md(row.deadline)}${
-                  row.forfeiture ? ` (${labels.forfeiture})` : ""
-                }`,
+              row.deadline
+                ? `${labels.columnDeadline}${c}${md(row.deadline)}${
+                    row.forfeiture ? ` (${labels.forfeiture})` : ""
+                  }`
+                : row.forfeiture && labels.forfeiture,
               row.trigger && `${labels.columnTrigger}${c}${md(row.trigger)}`,
               row.authority &&
                 `${labels.columnAuthority}${c}${md(row.authority)}`,
@@ -1663,23 +1828,23 @@ export function memoToText(
 
   const conclusions = conclusionsSection(memo);
   if (conclusions) {
+    const numbered = (items: string[]) =>
+      items.map((item, i) => `${i + 1}. ${md(stripNumbering(item))}`);
     add(
       conclusionsTitle(memo, labels),
-      conclusions.kind === "conclusions"
-        ? conclusions.items.map((item, i) => `${i + 1}. ${md(item)}`).join("\n")
-        : [
-            conclusions.draft &&
-              lines(
-                conclusions.draft.title,
-                ...conclusions.draft.outline.map(
-                  (part, i) => `${i + 1}. ${md(stripNumbering(part))}`,
-                ),
-              ),
-            conclusions.pleading.length &&
-              `${labels.pleadingOutline}\n${bullets(conclusions.pleading.map(md))}`,
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
+      [
+        conclusions.kind === "conclusions"
+          ? lines(
+              conclusions.pleading.length > 0 && labels.sections.conclusions,
+              ...numbered(conclusions.items),
+            )
+          : conclusions.draft &&
+            lines(conclusions.draft.title, ...numbered(conclusions.draft.outline)),
+        conclusions.pleading.length &&
+          `${labels.pleadingOutline}\n${bullets(conclusions.pleading.map(md))}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
     );
   }
 
@@ -1693,6 +1858,20 @@ export function memoToText(
       const card = (decision: MemoCaseLaw) => {
         const passage = verifiedPassage(decision);
         const flags = assessmentLabels(decision, labels, issueNumbers);
+        // Every point the reader recorded, as the page shows it.
+        const points = otherPoints(decision).map((point) =>
+          lines(
+            [md(point.rule), point.pinpoint && `(${point.pinpoint})`]
+              .filter(Boolean)
+              .join(" "),
+            point.quote &&
+              `« ${point.quote} » — ${
+                point.quote_verified
+                  ? labels.quoteVerified
+                  : labels.quoteUnverified
+              }`,
+          ),
+        );
         return lines(
           decisionReference(decision, labels),
           decision.outcome && `${labels.outcome}${c}${md(decision.outcome)}`,
@@ -1700,6 +1879,7 @@ export function memoToText(
           decision.holding && `${labels.holding}${c}${md(decision.holding)}`,
           passage &&
             `« ${passage.quote} »${passage.pinpoint ? ` (${passage.pinpoint})` : ""}`,
+          points.length > 0 && `${labels.otherPassages}\n${bullets(points)}`,
           flags.length > 0 && `${labels.assessment}${c}${flags.join(" · ")}`,
           decision.relevance &&
             `${labels.relevance}${c}${md(decision.relevance)}`,
@@ -1721,14 +1901,21 @@ export function memoToText(
           others.length &&
             lines(
               `${labels.otherDecisions}\n${bullets(
-                others.map((decision) =>
-                  [
-                    decisionReference(decision, labels),
-                    holdingLine(ctx.clean(decision.holding)),
-                  ]
-                    .filter(Boolean)
-                    .join(" — "),
-                ),
+                others.map((decision) => {
+                  const appraisal = otherDecisionAssessment(decision, labels);
+                  return lines(
+                    [
+                      decisionReference(decision, labels),
+                      decision.outcome && md(decision.outcome),
+                    ]
+                      .filter(Boolean)
+                      .join(" — "),
+                    decision.holding && holdingLine(ctx.clean(decision.holding)),
+                    decision.facts &&
+                      `${labels.decisionFacts}${c}${md(decision.facts)}`,
+                    appraisal && `${labels.columnAssessment}${c}${appraisal}`,
+                  );
+                }),
               )}`,
               others.some((decision) => decision.source === ECHR_SOURCE) &&
                 ECHR_CREDIT,
@@ -1738,18 +1925,35 @@ export function memoToText(
           .join("\n\n"),
       );
     } else if (key === "statutes") {
+      const { cited, uncited } = statutesAnnex(memo);
       add(
         title,
-        statutesAnnex(memo)
-          .map((basis) =>
-            lines(
+        [
+          ...cited.map((basis) => {
+            const excerpt = statuteExcerpt(basis);
+            return lines(
               `${statuteLabel(basis)}${basis.heading ? ` — ${basis.heading}` : ""}`,
-              statuteExcerpt(basis).cited,
+              excerpt.cited,
+              excerpt.partial && `${labels.fullArticle}\n${basis.text}`,
               basis.relevance &&
                 `${labels.relevance}${c}${md(basis.relevance)}`,
               basis.url,
-            ),
-          )
+            );
+          }),
+          uncited.length > 0 &&
+            `${labels.uncitedStatutes}\n${bullets(
+              uncited.map((basis) =>
+                [
+                  statuteLabel(basis),
+                  basis.heading,
+                  basis.relevance && md(basis.relevance),
+                ]
+                  .filter(Boolean)
+                  .join(" — "),
+              ),
+            )}`,
+        ]
+          .filter(Boolean)
           .join("\n\n"),
       );
     } else if (key === "amounts") {
@@ -1798,6 +2002,14 @@ export function memoToText(
             `${labels.unsupportedStatements}\n${bullets(v.unsupported_statements.map(md))}`,
           v?.warnings.length &&
             `${labels.warnings}\n${bullets(v.warnings.map(ctx.clean))}`,
+          ...searchQueryGroups(memo, labels).map(
+            (group) =>
+              `${group.label} (${group.queries.length})\n${bullets(
+                group.queries.map((query) =>
+                  searchQueryLine(query, labels, issueNumbers),
+                ),
+              )}`,
+          ),
         ]
           .filter(Boolean)
           .join("\n\n"),

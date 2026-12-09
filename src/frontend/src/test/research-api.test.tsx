@@ -255,6 +255,7 @@ describe("research API types", () => {
     expect(memo.search_trace).toEqual({
       queries: [],
       dropped: [],
+      similar: [],
       forum_canton: "",
       regime_changes: [],
       sources_searched: [],

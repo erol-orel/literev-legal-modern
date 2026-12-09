@@ -218,8 +218,11 @@ function StatuteCard({
         <FetchedArticle basis={basis} language={language} labels={labels} />
       )}
       {partial && (
-        <Disclosure label={labels.fullArticle} printHidden>
-          <p className="mt-2 whitespace-pre-line rounded-md bg-muted/20 p-3 font-serif text-sm leading-relaxed text-foreground/80">
+        <Disclosure label={labels.fullArticle}>
+          <FieldLabel className="mt-2 hidden print:block">
+            {labels.fullArticle}
+          </FieldLabel>
+          <p className="mt-2 whitespace-pre-line rounded-md bg-muted/20 p-3 font-serif text-sm leading-relaxed text-foreground/80 print:mt-1 print:p-0">
             {basis.text}
           </p>
         </Disclosure>
@@ -242,10 +245,56 @@ function StatuteCard({
   );
 }
 
+/** An article the memo lists without citing it: one line, its link. */
+function UncitedStatute({
+  basis,
+  labels,
+}: {
+  basis: MemoLegalBasis;
+  labels: MemoLabels;
+}) {
+  const target = useCitationTarget(basis.id);
+  return (
+    <li
+      {...target}
+      className="scroll-mt-24 rounded outline-hidden data-[highlighted=true]:bg-primary/5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary/40"
+    >
+      {basis.url ? (
+        <a
+          href={basis.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-primary-text hover:underline"
+        >
+          {statuteLabel(basis)}
+          <span className="sr-only">{labels.newTab}</span>
+        </a>
+      ) : (
+        <span className="font-medium text-foreground">
+          {statuteLabel(basis)}
+        </span>
+      )}
+      {basis.heading && (
+        <span className="italic text-muted-foreground">
+          {" — "}
+          {basis.heading}
+        </span>
+      )}
+      {basis.relevance && (
+        <span className="text-foreground/90">
+          {" — "}
+          <Markdown source={basis.relevance} inline />
+        </span>
+      )}
+    </li>
+  );
+}
+
 /**
  * Appendix B, « Textes légaux »: each article the memo cites, its cited
- * paragraph (or letter) in full and the rest of the article collapsed.
- * Articles the memo does not cite are left out.
+ * paragraph (or letter) in full and the rest of the article collapsed on
+ * screen, printed in full; then, one line each, the articles the memo lists
+ * without citing them (older memos kept what the search found).
  */
 export function StatutesAnnex({
   memo,
@@ -256,18 +305,40 @@ export function StatutesAnnex({
   labels: MemoLabels;
   title: string;
 }) {
-  const bases = statutesAnnex(memo);
+  const { cited, uncited } = statutesAnnex(memo);
   return (
-    <MemoSection id="memo-annex-statutes" title={title} count={bases.length}>
-      <div className="space-y-3">
-        {bases.map((basis, index) => (
-          <StatuteCard
-            key={basis.id || index}
-            basis={basis}
-            language={memo.language}
-            labels={labels}
-          />
-        ))}
+    <MemoSection
+      id="memo-annex-statutes"
+      title={title}
+      count={cited.length + uncited.length}
+    >
+      <div className="space-y-4">
+        {cited.length > 0 && (
+          <div className="space-y-3">
+            {cited.map((basis, index) => (
+              <StatuteCard
+                key={basis.id || index}
+                basis={basis}
+                language={memo.language}
+                labels={labels}
+              />
+            ))}
+          </div>
+        )}
+        {uncited.length > 0 && (
+          <div className="space-y-1.5">
+            <FieldLabel>{labels.uncitedStatutes}</FieldLabel>
+            <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed marker:text-muted-foreground">
+              {uncited.map((basis, index) => (
+                <UncitedStatute
+                  key={basis.id || index}
+                  basis={basis}
+                  labels={labels}
+                />
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </MemoSection>
   );

@@ -328,16 +328,16 @@ export function ProcedureSection({ memo, labels }: SectionProps) {
 }
 
 /** A checklist the lawyer can tick while preparing (not saved). */
-function Checklist({ items, label }: { items: string[]; label: string }) {
+function Checklist({ items }: { items: string[] }) {
   const { clean } = useMemoCitations();
   const [checked, setChecked] = useState<Set<number>>(() => new Set());
   const baseId = useId();
   return (
     <div className="space-y-2">
+      {/* Each checkbox says its own state: the count is for the eye. */}
       <p
         className="text-right text-xs tabular-nums text-muted-foreground print:hidden"
-        aria-live="polite"
-        aria-label={label}
+        aria-hidden="true"
       >
         {checked.size}/{items.length}
       </p>
@@ -392,10 +392,7 @@ export function EvidenceSection({ memo, labels }: SectionProps) {
       title={labels.sections.evidence}
       icon={ClipboardCheck}
     >
-      <Checklist
-        items={evidenceSection(memo)}
-        label={labels.sections.evidence}
-      />
+      <Checklist items={evidenceSection(memo)} />
     </MemoSection>
   );
 }

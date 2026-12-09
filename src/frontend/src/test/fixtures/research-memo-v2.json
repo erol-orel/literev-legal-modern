@@ -128,7 +128,20 @@
       "pinpoint": "consid. 2.1",
       "quote": "un montant de 200 francs par jour",
       "quote_verified": true,
-      "points": [],
+      "points": [
+        {
+          "rule": "CHF 200 par jour pour une courte détention.",
+          "quote": "un montant de 200 francs par jour",
+          "pinpoint": "consid. 2.1",
+          "quote_verified": true
+        },
+        {
+          "rule": "Le taux diminue pour une longue détention.",
+          "quote": "le montant journalier peut être réduit",
+          "pinpoint": "consid. 2.3",
+          "quote_verified": false
+        }
+      ],
       "cited": [],
       "amounts": [
         {
@@ -141,7 +154,7 @@
           "basis": "art. 429 al. 1 let. c CPP"
         }
       ],
-      "stance": "supports",
+      "stance": "favourable",
       "relevance_level": "high",
       "issues": ["I1"],
       "leading": true,
@@ -219,7 +232,7 @@
       "language": "fr",
       "url": "",
       "outcome": "recours rejeté",
-      "holding": "L'indemnité pour tort moral suppose une atteinte d'une certaine gravité.",
+      "holding": "L'indemnité pour tort moral suppose une atteinte d'une certaine gravité ; une détention de quelques jours n'y suffit pas sans circonstances particulières, telles qu'une large diffusion de l'arrestation dans la presse locale.",
       "relevance": "Principe.",
       "pinpoint": "",
       "quote": "",
@@ -227,14 +240,14 @@
       "points": [],
       "cited": [],
       "amounts": [],
-      "stance": null,
+      "stance": "adverse",
       "relevance_level": "low",
       "issues": [],
       "leading": false,
-      "former_law": false,
+      "former_law": true,
       "cited_in_body": false,
-      "former_law_note": "",
-      "facts": ""
+      "former_law_note": "art. 429 CPP, modifié le 1.1.2024",
+      "facts": "Dix jours de détention, procédure classée."
     }
   ],
   "amounts": {
@@ -410,7 +423,10 @@
     "client_questions": [
       "Quelles sont les dates exactes d'arrestation et de libération ?"
     ],
-    "pleading_outline": []
+    "pleading_outline": [
+      "Rappeler l'acquittement et la durée de la détention [L1].",
+      "Plaider le taux de CHF 200 par jour pour une courte détention [S1]."
+    ]
   },
   "risks": [
     "Prétention perdue si elle n'est pas chiffrée dans le délai fixé [L2].",
@@ -440,8 +456,30 @@
   },
   "search_trace": {
     "forum_canton": "GE",
-    "queries": [],
-    "dropped_queries": [],
+    "queries": [
+      {
+        "language": "fr",
+        "query": "indemnité détention provisoire injustifiée tort moral",
+        "kind": "rule",
+        "issues": ["I1"]
+      }
+    ],
+    "dropped": [
+      {
+        "language": "de",
+        "query": "Genugtuung Untersuchungshaft Tagessatz",
+        "kind": "forum",
+        "issues": ["I1"]
+      }
+    ],
+    "similar": [
+      {
+        "language": "fr",
+        "query": "Indemnité pour 137 jours de détention provisoire après un acquittement",
+        "kind": "similar",
+        "issues": []
+      }
+    ],
     "sources_searched": ["bundesgericht", "chambre_penale", "vd_tc"],
     "levels": {
       "federal": {

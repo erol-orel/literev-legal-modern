@@ -297,7 +297,7 @@ export function CitationChip({
           <Icon className="size-2.5 shrink-0 print:hidden" aria-hidden />
           {!compact && (
             // On paper the reader cannot hover: the reference in brackets.
-            <span className="truncate">
+            <span className="truncate" title={target.label}>
               <span className="hidden print:inline">(</span>
               {target.label}
               <span className="hidden print:inline">)</span>

@@ -441,6 +441,7 @@
       "columnKind": "Nature",
       "columnContext": "Contexte",
       "columnHolding": "Ce qui a été jugé",
+      "columnAssessment": "Appréciation",
       "amountKinds": {
         "awarded": "alloué",
         "claimed": "demandé",
@@ -521,6 +522,7 @@
       "inertCitation": "Cette référence ne fait pas partie des sources du mémo",
       "newTab": " (s'ouvre dans un nouvel onglet)",
       "fullArticle": "Texte complet de l'article",
+      "uncitedStatutes": "Autres dispositions trouvées, non citées",
       "classifiedNumber": "RS {sr}",
       "articleNotIndexed": "Le texte de l'article n'est pas encore dans la base légale.",
       "articleUnavailable": "Le texte de l'article n'a pas pu être chargé.",
@@ -540,12 +542,14 @@
       "warnings": "Remarques du contrôle automatique",
       "queries": "Requêtes",
       "droppedQueries": "Requêtes non lancées (plafond)",
+      "similarSearches": "Recherches sémantiques",
       "showQueries": "Afficher les requêtes",
       "searchKinds": {
         "forum": "For",
         "rule": "Règle",
         "adverse": "Contraire",
-        "echr": "CEDH"
+        "echr": "CEDH",
+        "similar": "Sémantique"
       },
       "showAll": "Tout afficher ({count})",
       "showLess": "Afficher moins",
@@ -727,6 +731,7 @@
       "columnKind": "Art",
       "columnContext": "Kontext",
       "columnHolding": "Kernaussage",
+      "columnAssessment": "Einschätzung",
       "amountKinds": {
         "awarded": "zugesprochen",
         "claimed": "gefordert",
@@ -807,6 +812,7 @@
       "inertCitation": "Dieser Verweis gehört nicht zu den Quellen des Memos",
       "newTab": " (öffnet in neuem Tab)",
       "fullArticle": "Ganzer Artikel",
+      "uncitedStatutes": "Weitere gefundene, nicht zitierte Bestimmungen",
       "classifiedNumber": "SR {sr}",
       "articleNotIndexed": "Der Artikeltext ist noch nicht in der Gesetzesdatenbank.",
       "articleUnavailable": "Der Artikeltext konnte nicht geladen werden.",
@@ -826,12 +832,14 @@
       "warnings": "Hinweise der automatischen Prüfung",
       "queries": "Suchanfragen",
       "droppedQueries": "Nicht ausgeführte Suchanfragen (Obergrenze)",
+      "similarSearches": "Semantische Suchen",
       "showQueries": "Suchanfragen anzeigen",
       "searchKinds": {
         "forum": "Gerichtsstand",
         "rule": "Regel",
         "adverse": "Gegenteilig",
-        "echr": "EGMR"
+        "echr": "EGMR",
+        "similar": "Semantisch"
       },
       "showAll": "Alle anzeigen ({count})",
       "showLess": "Weniger anzeigen",
@@ -1013,6 +1021,7 @@
       "columnKind": "Natura",
       "columnContext": "Contesto",
       "columnHolding": "Cosa è stato deciso",
+      "columnAssessment": "Valutazione",
       "amountKinds": {
         "awarded": "accordato",
         "claimed": "richiesto",
@@ -1093,6 +1102,7 @@
       "inertCitation": "Questo riferimento non fa parte delle fonti del memo",
       "newTab": " (si apre in una nuova scheda)",
       "fullArticle": "Testo completo dell'articolo",
+      "uncitedStatutes": "Altre disposizioni trovate, non citate",
       "classifiedNumber": "RS {sr}",
       "articleNotIndexed": "Il testo dell'articolo non è ancora nella banca dati legislativa.",
       "articleUnavailable": "Non è stato possibile caricare il testo dell'articolo.",
@@ -1112,12 +1122,14 @@
       "warnings": "Osservazioni del controllo automatico",
       "queries": "Ricerche",
       "droppedQueries": "Ricerche non eseguite (limite)",
+      "similarSearches": "Ricerche semantiche",
       "showQueries": "Mostra le ricerche",
       "searchKinds": {
         "forum": "Foro",
         "rule": "Regola",
         "adverse": "Contraria",
-        "echr": "CEDU"
+        "echr": "CEDU",
+        "similar": "Semantica"
       },
       "showAll": "Mostra tutto ({count})",
       "showLess": "Mostra meno",
@@ -1299,6 +1311,7 @@
       "columnKind": "Kind",
       "columnContext": "Context",
       "columnHolding": "What was decided",
+      "columnAssessment": "Assessment",
       "amountKinds": {
         "awarded": "awarded",
         "claimed": "claimed",
@@ -1379,6 +1392,7 @@
       "inertCitation": "This reference is not part of the memo's sources",
       "newTab": " (opens in a new tab)",
       "fullArticle": "Full article",
+      "uncitedStatutes": "Other provisions found, not cited",
       "classifiedNumber": "SR {sr}",
       "articleNotIndexed": "The article text is not in the statute index yet.",
       "articleUnavailable": "The article text could not be loaded.",
@@ -1398,12 +1412,14 @@
       "warnings": "Notes from the automatic check",
       "queries": "Queries",
       "droppedQueries": "Queries not run (search cap)",
+      "similarSearches": "Semantic searches",
       "showQueries": "Show the queries",
       "searchKinds": {
         "forum": "Forum",
         "rule": "Rule",
         "adverse": "Adverse",
-        "echr": "ECHR"
+        "echr": "ECHR",
+        "similar": "Semantic"
       },
       "showAll": "Show all ({count})",
       "showLess": "Show less",

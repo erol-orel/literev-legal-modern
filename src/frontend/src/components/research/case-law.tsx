@@ -49,6 +49,7 @@ import {
   groupCaseLaw,
   holdingLine,
   issueNumberMap,
+  otherDecisionAssessment,
   otherPoints,
   practiceLevel,
   verifiedPassage,
@@ -326,15 +327,16 @@ function DecisionCard({
           <ul className="mt-2 space-y-2.5">
             {points.map((point, index) => (
               <li key={index} className="space-y-1 text-sm">
-                <p className="font-medium text-foreground">
-                  {point.rule}
-                  {point.pinpoint && (
-                    <span className="font-normal text-muted-foreground">
-                      {" "}
-                      ({point.pinpoint})
-                    </span>
-                  )}
-                </p>
+                {(point.rule || point.pinpoint) && (
+                  <p className="font-medium text-foreground">
+                    {point.rule}
+                    {point.pinpoint && (
+                      <span className="font-normal text-muted-foreground">
+                        {point.rule ? " " : ""}({point.pinpoint})
+                      </span>
+                    )}
+                  </p>
+                )}
                 {point.quote && (
                   <Quote
                     text={point.quote}
@@ -536,15 +538,39 @@ export function CaseLawAnnex({
                   className: "whitespace-nowrap",
                 },
                 {
+                  key: "outcome",
+                  header: labels.outcome,
+                  cell: (row) => <Markdown source={row.outcome} inline />,
+                  has: (row) => Boolean(row.outcome),
+                },
+                {
                   key: "holding",
                   header: labels.columnHolding,
                   cell: (row) => (
-                    <span className="text-foreground/90">
-                      {holdingLine(clean(row.holding))}
+                    <span className="block space-y-0.5">
+                      {row.holding && (
+                        // Three lines on screen; paper has it whole.
+                        <span className="line-clamp-3 text-foreground/90 print:line-clamp-none">
+                          {holdingLine(clean(row.holding))}
+                        </span>
+                      )}
+                      {row.facts && (
+                        <span className="block text-xs text-muted-foreground">
+                          {labels.decisionFacts}
+                          {labels.colon}
+                          {holdingLine(clean(row.facts))}
+                        </span>
+                      )}
                     </span>
                   ),
-                  has: (row) => Boolean(row.holding),
-                  className: "sm:w-[45%]",
+                  has: (row) => Boolean(row.holding || row.facts),
+                  className: "sm:w-[40%]",
+                },
+                {
+                  key: "assessment",
+                  header: labels.columnAssessment,
+                  cell: (row) => otherDecisionAssessment(row, labels),
+                  has: (row) => otherDecisionAssessment(row, labels) !== "",
                 },
               ]}
             />

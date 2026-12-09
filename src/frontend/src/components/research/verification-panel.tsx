@@ -121,8 +121,8 @@ function SourceNames({
 /**
  * Appendix D, « Méthode et vérification »: what was searched (court names,
  * coverage per level), what the automatic check confirmed and what it did
- * not — in a lawyer's words — and, collapsed and never printed, the search
- * queries.
+ * not — in a lawyer's words — and the search queries (collapsed on screen,
+ * printed).
  */
 export function MethodAnnex({
   memo,
@@ -297,7 +297,7 @@ export function MethodAnnex({
         )}
 
         <SearchQueries
-          trace={trace}
+          memo={memo}
           labels={labels}
           issueNumbers={issueNumberMap(memo)}
         />

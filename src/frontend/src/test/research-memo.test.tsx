@@ -25,6 +25,9 @@ import {
 import {
   bodyComparables,
   memoToText,
+  otherPoints,
+  presentAnnexes,
+  quantumRows,
   todoRows,
   verificationLine,
 } from "@/lib/research-memo";
@@ -38,6 +41,15 @@ import { TestProviders } from "@/test/research-test-utils";
 
 /** A memo with every field of the v2 layout (shared with the Word tests). */
 const v2Memo = (): ResearchMemo => normalizeMemo(v2Fixture);
+
+/**
+ * The body headings of the v2 fixture: its conclusions and pleading outline
+ * go under « Projet d'acte ».
+ */
+const v2Sections = (labels: ReturnType<typeof memoLabels>): string[] =>
+  MEMO_SECTIONS.map((key) =>
+    key === "conclusions" ? labels.sections.draft : labels.sections[key],
+  );
 
 /** A verification report with nothing removed or left to check. */
 const CLEAN = {
@@ -163,7 +175,7 @@ describe("MemoView order", () => {
     renderMemo(v2Memo());
     const labels = memoLabels("fr");
     expect(h2s()).toEqual([
-      ...MEMO_SECTIONS.map((key) => labels.sections[key]),
+      ...v2Sections(labels),
       labels.sections.annex,
       "A. Jurisprudence",
       "B. Textes légaux",
@@ -214,9 +226,7 @@ describe("MemoView order", () => {
     for (const language of ["de", "it", "en"] as const) {
       const labels = memoLabels(language);
       const { unmount } = renderMemo({ ...v2Memo(), language });
-      expect(h2s().slice(0, 9)).toEqual(
-        MEMO_SECTIONS.map((key) => labels.sections[key]),
-      );
+      expect(h2s().slice(0, 9)).toEqual(v2Sections(labels));
       expect(h2s()).toContain(labels.sections.annex);
       expect(h2s()).toContain(`A. ${labels.annexSections.caseLaw}`);
       unmount();
@@ -428,10 +438,9 @@ describe("Body sections", () => {
 
   it("numbers the conclusions and the analysis once", () => {
     renderMemo(v2Memo());
-    const conclusions = screen.getByRole("region", {
-      name: "Projet de conclusions",
-    });
-    expect(within(conclusions).getAllByRole("listitem")).toHaveLength(2);
+    const conclusions = screen.getByRole("region", { name: "Projet d'acte" });
+    const [numbered] = within(conclusions).getAllByRole("list");
+    expect(within(numbered).getAllByRole("listitem")).toHaveLength(2);
     const procedure = screen.getByRole("region", {
       name: "Procédure et délais",
     });
@@ -549,7 +558,9 @@ describe("Amounts", () => {
       },
     });
     const table = screen.getByRole("table", { name: "Décisions comparables" });
-    expect(within(table).getByText("Mois")).toBeInTheDocument();
+    expect(
+      within(table).getByRole("columnheader", { name: "Mois" }),
+    ).toBeInTheDocument();
     expect(table).toHaveTextContent(/CHF 11'200 au total.*2/);
   });
 });
@@ -615,11 +626,19 @@ describe("Appendix", () => {
     ).toBe("TR");
   });
 
-  it("lists only the articles the memo cites", () => {
+  it("lists the cited articles in full, then the others on one line", () => {
     renderMemo(v2Memo());
     const statutes = screen.getByRole("region", { name: "B. Textes légaux" });
     expect(statutes).toHaveTextContent("Art. 396 al. 1 CPP");
-    expect(statutes).not.toHaveTextContent("Art. 431 al. 2 CPP");
+    const uncited = within(statutes)
+      .getByText("Autres dispositions trouvées, non citées")
+      .closest("div") as HTMLElement;
+    expect(uncited).toHaveTextContent(
+      "Art. 431 al. 2 CPP — Mesures de contrainte illicites",
+    );
+    expect(
+      (document.getElementById("memo-ref-L5") as HTMLElement).tagName,
+    ).toBe("LI");
   });
 
   it("gives each article its number in the classified compilation", () => {
@@ -681,7 +700,7 @@ describe("Appendix", () => {
     ]);
   });
 
-  it("keeps the search queries collapsed and off paper", async () => {
+  it("keeps the search queries collapsed on screen, printed", async () => {
     const user = userEvent.setup();
     renderMemo();
     const method = screen.getByRole("region", {
@@ -691,6 +710,8 @@ describe("Appendix", () => {
       /indemnité détention provisoire injustifiée/,
     );
     expect(query).not.toBeVisible();
+    expect(query.closest(".print\\:hidden")).toBeNull();
+    expect(query.closest(".print\\:block\\!")).not.toBeNull();
     await user.click(
       within(method).getByRole("button", { name: /Afficher les requêtes/ }),
     );
@@ -909,7 +930,7 @@ describe("memoToText", () => {
     });
     const labels = memoLabels("fr");
     const headings = [
-      ...MEMO_SECTIONS.map((key) => labels.sections[key]),
+      ...v2Sections(labels),
       labels.sections.annex,
       "A. Jurisprudence",
       "B. Textes légaux",
@@ -938,5 +959,279 @@ describe("memoToText", () => {
     expect(text).toContain(
       "2. Tort moral : CHF 200 par jour, subsidiairement CHF 100 par jour (6B_1234/2020; AARP/567/2021)",
     );
+  });
+});
+
+/** A calculation whose figure the engine did not confirm. */
+const UNCONFIRMED = {
+  text: "137 jours × CHF 200 = CHF 27'400",
+  days: 137,
+  rate: { amount: 200, currency: "CHF", unit: "per_day" },
+  low: 13700,
+  high: 27400,
+  currency: "CHF",
+};
+
+describe("Nothing left out of the page, the print or the copy", () => {
+  it("shows the pleading outline beside the conclusions", () => {
+    renderMemo(v2Memo());
+    const section = screen.getByRole("region", { name: "Projet d'acte" });
+    expect(section).toHaveTextContent(
+      /Projet de conclusions.*Allouer à la prévenue.*Plan de plaidoirie.*Rappeler l'acquittement/,
+    );
+    expect(memoToText(v2Memo(), FIXTURE_QUESTION)).toMatch(
+      /PROJET D'ACTE\n\nProjet de conclusions\n1\. Allouer[^\n]*\n2\. [^\n]*\n\nPlan de plaidoirie\n- Rappeler l'acquittement et la durée de la détention \(Art\. 429/,
+    );
+  });
+
+  it("heads conclusions alone « Projet de conclusions »", () => {
+    const memo = v2Memo();
+    renderMemo({
+      ...memo,
+      court_preparation: { ...memo.court_preparation, pleading_outline: [] },
+    });
+    const section = screen.getByRole("region", {
+      name: "Projet de conclusions",
+    });
+    expect(section).not.toHaveTextContent(/Plan de plaidoirie/);
+  });
+
+  it("keeps every point of a decision, its rule even when it quotes the main passage", () => {
+    const [s1] = v2Memo().case_law;
+    expect(otherPoints(s1).map((point) => [point.rule, point.quote])).toEqual([
+      ["CHF 200 par jour pour une courte détention.", ""],
+      [
+        "Le taux diminue pour une longue détention.",
+        "le montant journalier peut être réduit",
+      ],
+    ]);
+    renderMemo(v2Memo());
+    const card = document.getElementById("memo-ref-S1") as HTMLElement;
+    expect(card).toHaveTextContent(
+      "CHF 200 par jour pour une courte détention. (consid. 2.1)",
+    );
+    // The main passage is quoted once.
+    expect(
+      within(card).getAllByText(/un montant de 200 francs par jour/),
+    ).toHaveLength(1);
+    expect(memoToText(v2Memo(), FIXTURE_QUESTION)).toContain(
+      [
+        "Autres passages",
+        "- CHF 200 par jour pour une courte détention. (consid. 2.1)",
+        "- Le taux diminue pour une longue détention. (consid. 2.3)",
+        "  « le montant journalier peut être réduit » — Extrait non vérifié",
+      ].join("\n"),
+    );
+  });
+
+  it.each([
+    ["without determined", {}],
+    ["whose determined is text", { determined: "true" }],
+  ])("shows no figure for a calculation %s", (_name, extra) => {
+    const memo = normalizeMemo({
+      language: "fr",
+      short_answer: "Réponse.",
+      amounts: { calculation: { ...UNCONFIRMED, ...extra } },
+    });
+    renderMemo(memo);
+    const page = screen.getByRole("region", { name: "L'essentiel" });
+    expect(page).toHaveTextContent(/Montant\s*Montant non déterminé/);
+    expect(page).not.toHaveTextContent(/27.400|13.700/);
+    expect(memoToText(memo, FIXTURE_QUESTION)).not.toMatch(/27.400|13.700/);
+  });
+
+  it("prints the whole article and copies it", () => {
+    renderMemo(v2Memo());
+    const l1 = document.getElementById("memo-ref-L1") as HTMLElement;
+    const whole = within(l1).getByText(/b\. une indemnité pour le dommage/);
+    expect(whole).not.toBeVisible();
+    expect(whole.closest(".print\\:hidden")).toBeNull();
+    expect(memoToText(v2Memo(), FIXTURE_QUESTION)).toMatch(
+      /Texte complet de l'article\n1 Si le prévenu est acquitté[^\n]*\na\. une indemnité/,
+    );
+  });
+
+  it("prints and copies the searches, semantic and dropped ones included", () => {
+    renderMemo(v2Memo());
+    const method = screen.getByRole("region", {
+      name: "D. Méthode et vérification",
+    });
+    for (const heading of [
+      "Requêtes (1)",
+      "Recherches sémantiques (1)",
+      "Requêtes non lancées (plafond) (1)",
+    ]) {
+      const label = within(method).getByText(heading);
+      expect(label.closest(".print\\:hidden")).toBeNull();
+    }
+    const text = memoToText(v2Memo(), FIXTURE_QUESTION);
+    expect(text).toContain(
+      "Requêtes (1)\n- FR · Règle · indemnité détention provisoire injustifiée tort moral · question 1",
+    );
+    expect(text).toContain(
+      "Recherches sémantiques (1)\n- FR · Sémantique · Indemnité pour 137 jours de détention provisoire après un acquittement",
+    );
+    expect(text).toContain(
+      "Requêtes non lancées (plafond) (1)\n- DE · For · Genugtuung Untersuchungshaft Tagessatz · question 1",
+    );
+  });
+
+  it("keeps outcome, facts, stance and former law in the other decisions' table", () => {
+    renderMemo(v2Memo());
+    const row = document.getElementById("memo-ref-S3") as HTMLElement;
+    expect(row).toHaveTextContent("recours rejeté");
+    expect(row).toHaveTextContent(
+      "Faits : Dix jours de détention, procédure classée.",
+    );
+    expect(row).toHaveTextContent(
+      "défavorable · ancien droit : art. 429 CPP, modifié le 1.1.2024",
+    );
+    // The holding is whole (three lines on screen, all of it on paper).
+    expect(row).toHaveTextContent("dans la presse locale.");
+    const text = memoToText(v2Memo(), FIXTURE_QUESTION);
+    expect(text).toContain(
+      "telles qu'une large diffusion de l'arrestation dans la presse locale.",
+    );
+    expect(text).toContain(
+      "Appréciation : défavorable · ancien droit : art. 429 CPP, modifié le 1.1.2024",
+    );
+  });
+
+  it("keeps the articles found but not cited in appendix B", () => {
+    const memo = v2Memo();
+    const uncited = memo.legal_bases.filter((basis) => basis.id === "L5");
+    expect(
+      presentAnnexes({ ...memo, legal_bases: uncited }).map((a) => a.key),
+    ).toContain("statutes");
+    expect(memoToText(memo, FIXTURE_QUESTION)).toContain(
+      "Autres dispositions trouvées, non citées\n- Art. 431 al. 2 CPP — Mesures de contrainte illicites — Non cité dans le mémo.",
+    );
+  });
+
+  it("counts each figure an older memo marked unverified once", () => {
+    const labels = memoLabels("fr");
+    const amount = labels.unverifiedMarkers.amount;
+    const duration = labels.unverifiedMarkers.duration;
+    const line = verificationLine({
+      ...v2Memo(),
+      short_answer: `Perte de gain CHF 11'200 ${amount} ; en sus CHF 0–33'600 ${amount}.`,
+      risks: [
+        `CHF 5'600 × deux = CHF 11'200 [S1] ${amount}.`,
+        `Plafond CHF 33'600 ${amount}, puis CHF 0–33'600 ${amount}.`,
+        `Deux à trois jours ${duration} ; deux à trois jours ${duration}.`,
+      ],
+      verification: { ...CLEAN, removed: null, unverified: null },
+    });
+    expect(line.parts).toContain("À vérifier : 3 montants, 1 durée");
+  });
+
+  it("writes an object in a list as its values, never « [object Object] »", () => {
+    const memo = normalizeMemo({
+      language: "fr",
+      short_answer: "Réponse.",
+      risks: [{ text: "Risque A", note: "grave" }, "Risque B", 3, null, true],
+      gaps: [["x", "y"]],
+    });
+    expect(memo.risks).toEqual(["Risque A — grave", "Risque B", "3"]);
+    expect(memo.gaps).toEqual(["x, y"]);
+    renderMemo(memo);
+    expect(document.body.textContent).not.toContain("[object Object]");
+    expect(memoToText(memo, "Q")).not.toContain("[object Object]");
+  });
+
+  it("keeps a table a table on a phone, and does not announce the checklist count", () => {
+    renderMemo(v2Memo());
+    const table = screen.getByRole("table", { name: "Chiffrage" });
+    const [cell] = within(table).getAllByRole("cell");
+    // The column name, shown on a phone where the header row is hidden.
+    expect(cell.firstElementChild).toHaveTextContent("Poste");
+    expect(cell.firstElementChild).toHaveClass("sm:hidden");
+    const evidence = screen.getByRole("region", { name: "Pièces à réunir" });
+    const counter = within(evidence).getByText(/^0\/\d+$/);
+    expect(counter).toHaveAttribute("aria-hidden", "true");
+    expect(counter).not.toHaveAttribute("aria-live");
+  });
+
+  it("marks a step that forfeits a right even without a deadline", () => {
+    const memo = v2Memo();
+    const text = memoToText(
+      { ...memo, next_steps: [{ ...memo.next_steps[1], deadline: "" }] },
+      FIXTURE_QUESTION,
+    );
+    expect(text).toMatch(
+      /- Chiffrer et documenter les prétentions[^\n]* — droit perdu si le délai est manqué/,
+    );
+  });
+
+  it("resolves the markers of a scenario's range", () => {
+    const memo = v2Memo();
+    const withRange: ResearchMemo = {
+      ...memo,
+      assessment: memo.assessment && {
+        ...memo.assessment,
+        scenarios: [
+          {
+            id: "A",
+            condition: "Acquittement",
+            outcome: "Indemnité",
+            amount_range: "CHF 13'700 – 27'400 [S1]",
+            citations: [],
+          },
+        ],
+      },
+    };
+    renderMemo(withRange);
+    const scenarios = screen.getByRole("table", { name: "Scénarios" });
+    expect(scenarios).not.toHaveTextContent("[S1]");
+    expect(scenarios).toHaveTextContent("6B_1111/2022");
+    expect(memoToText(withRange, FIXTURE_QUESTION)).toContain(
+      "(CHF 13'700 – 27'400 (6B_1111/2022))",
+    );
+  });
+
+  it("shows a calculation on one line in the quantum", () => {
+    const memo = normalizeMemo({
+      language: "fr",
+      short_answer: "Réponse.",
+      amounts: {
+        calculation: {
+          ...UNCONFIRMED,
+          low_rate: { amount: 100, currency: "CHF", unit: "per_day" },
+          determined: true,
+          citations: ["S1"],
+        },
+      },
+    });
+    const [row, ...rest] = quantumRows(memo, memoLabels("fr"));
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      label: "Montant",
+      calculation: "137 jours × CHF 100 – 200 par jour",
+      low: 13700,
+      high: 27400,
+    });
+    renderMemo(memo);
+    expect(
+      screen.getByRole("region", { name: "Chiffrage" }),
+    ).toHaveTextContent(/Montant.*137 jours × CHF 100 – 200 par jour/);
+  });
+
+  it("gives a chip whose label may be cut its whole label as a tooltip", () => {
+    renderMemo(v2Memo());
+    const label = document.querySelector("[data-citation='S1'] span[title]");
+    expect(label).toHaveAttribute("title", "6B_1111/2022");
+  });
+
+  it("lists the method appendix for searches alone, as the Word file does", () => {
+    const similar = normalizeMemo({
+      search_trace: {
+        similar: [{ language: "fr", query: "q", kind: "similar" }],
+      },
+    });
+    expect(presentAnnexes(similar).map((a) => a.key)).toEqual(["method"]);
+    const dropped = normalizeMemo({
+      search_trace: { dropped: [{ language: "fr", query: "q" }] },
+    });
+    expect(presentAnnexes(dropped).map((a) => a.key)).toEqual(["method"]);
   });
 });

@@ -18,9 +18,10 @@ export interface MemoColumn<T> {
 
 /**
  * A memo table. On a phone each row becomes a small block whose cells carry
- * their column name, so nothing scrolls sideways. With `limit`, rows past it
- * are collapsed behind « Tout afficher (n) » — on screen only: the printed
- * page shows them all.
+ * their column name, so nothing scrolls sideways; explicit roles keep it a
+ * table for screen readers, whose cells then read their column name as
+ * text. With `limit`, rows past it are collapsed behind « Tout afficher
+ * (n) » — on screen only: the printed page shows them all.
  */
 export function MemoTable<T>({
   columns,
@@ -54,13 +55,20 @@ export function MemoTable<T>({
       <div className="rounded-md border max-sm:border-0">
         {/* On a phone the table, its body and rows are blocks: a wide cell
             must wrap, never widen the page. */}
-        <table className="w-full border-collapse text-left text-sm max-sm:block">
+        <table
+          role="table"
+          className="w-full border-collapse text-left text-sm max-sm:block"
+        >
           <caption className="sr-only">{caption}</caption>
-          <thead className="bg-muted/40 text-xs text-muted-foreground max-sm:hidden">
-            <tr>
+          <thead
+            role="rowgroup"
+            className="bg-muted/40 text-xs text-muted-foreground max-sm:hidden"
+          >
+            <tr role="row">
               {shown.map((column) => (
                 <th
                   key={column.key}
+                  role="columnheader"
                   scope="col"
                   className={cn(
                     "px-3 py-2 align-bottom font-medium",
@@ -74,6 +82,7 @@ export function MemoTable<T>({
           </thead>
           <tbody
             id={bodyId}
+            role="rowgroup"
             className="divide-y max-sm:block max-sm:divide-y-0"
           >
             {rows.map((row, index) => {
@@ -81,6 +90,7 @@ export function MemoTable<T>({
               return (
                 <tr
                   key={rowKey(row, index)}
+                  role="row"
                   {...rowProps?.(row)}
                   // Collapsed rows stay on paper.
                   style={collapsed ? { display: "none" } : undefined}
@@ -94,15 +104,20 @@ export function MemoTable<T>({
                   {shown.map((column) => (
                     <td
                       key={column.key}
-                      data-label={column.header}
+                      role="cell"
                       className={cn(
-                        "px-3 py-2 max-sm:flex max-sm:gap-3 max-sm:p-0 max-sm:before:w-28 max-sm:before:shrink-0 max-sm:before:text-xs max-sm:before:font-medium max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]",
+                        "px-3 py-2 max-sm:flex max-sm:gap-3 max-sm:p-0",
                         column.has && !column.has(row) && "max-sm:hidden",
                         column.numeric &&
                           "text-right tabular-nums max-sm:text-left",
                         column.className,
                       )}
                     >
+                      {/* The column name on a phone, where the header row
+                          is hidden. */}
+                      <span className="w-28 shrink-0 text-xs font-medium text-muted-foreground sm:hidden">
+                        {column.header}
+                      </span>
                       <div className="min-w-0 break-words max-sm:flex-1 max-sm:hyphens-auto">
                         {column.cell(row)}
                       </div>

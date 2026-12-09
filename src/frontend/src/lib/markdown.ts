@@ -529,16 +529,14 @@ export function parseInline(text: string, depth = 0): InlineNode[] {
               .slice(end + 2, close)
               .trim()
               .split(/\s+/)[0] ?? "";
-          const label = inner(i + 1, end);
           const href = safeHref(target.replace(/^<|>$/g, ""));
           if (href) {
-            push({ type: "link", href, children: label });
-          } else {
-            flush();
-            nodes.push(...label);
+            push({ type: "link", href, children: inner(i + 1, end) });
+            i = close + 1;
+            continue;
           }
-          i = close + 1;
-          continue;
+          // Not a link anyone can follow (« [montant à chiffrer](art. 429
+          // CPP) »): the text stays as written, brackets included.
         }
       }
     }

@@ -374,8 +374,17 @@ export interface MemoVerification {
   warnings: string[];
 }
 
-/** What a case-law search looked for (see docs/legal-research.md). */
-export const SEARCH_KINDS = ["forum", "rule", "adverse", "echr"] as const;
+/**
+ * What a case-law search looked for (see docs/legal-research.md): `similar`
+ * is a semantic search of the dense leg.
+ */
+export const SEARCH_KINDS = [
+  "forum",
+  "rule",
+  "adverse",
+  "echr",
+  "similar",
+] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 export interface SearchTraceQuery {
@@ -404,6 +413,8 @@ export interface MemoSearchTrace {
   queries: SearchTraceQuery[];
   /** Searches the cap on the number of searches left out. */
   dropped: SearchTraceQuery[];
+  /** Semantic searches of the dense leg; empty when it was off. */
+  similar: SearchTraceQuery[];
   /** Canton whose courts the forum searches covered; "" for none. */
   forum_canton: string;
   regime_changes: RegimeChange[];
@@ -648,9 +659,19 @@ function asRecord(value: unknown): Loose {
     : {};
 }
 
+/**
+ * Readable text of a memo value: a string as written, a number, the values
+ * of a list or an object joined; never « [object Object] ».
+ */
 function str(value: unknown): string {
-  if (value == null) return "";
-  return typeof value === "string" ? value : String(value);
+  if (typeof value === "string") return value;
+  if (typeof value === "number")
+    return Number.isFinite(value) ? String(value) : "";
+  if (Array.isArray(value)) return value.map(str).filter(Boolean).join(", ");
+  if (value && typeof value === "object") {
+    return Object.values(value).map(str).filter(Boolean).join(" — ");
+  }
+  return "";
 }
 
 /** A finite number, or a string that is exactly one; otherwise null. */
@@ -1054,6 +1075,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
     search_trace: {
       queries: searchQueries(trace.queries),
       dropped: searchQueries(trace.dropped),
+      similar: searchQueries(trace.similar),
       forum_canton: str(trace.forum_canton),
       regime_changes: list(trace.regime_changes, (change) => ({
         act: str(change.act),

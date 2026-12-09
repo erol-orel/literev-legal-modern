@@ -24,6 +24,7 @@ import pytest
 from docx import Document
 
 from literev.libs.research.report import (
+    LABELS_FILE,
     annex_sections,
     body_comparables,
     build_research_docx,
@@ -254,11 +255,16 @@ def _expected_headings(memo: dict[str, Any], language: str) -> list[str]:
     labels = memo_labels(language)
     document = _document({**memo, "language": language})
     present = set(_headings(document))
-    body = [
-        labels["sections"][key]
+    # Conclusions beside a pleading outline are headed « Projet d'acte ».
+    titles = {
+        key: labels["sections"][
+            "draft"
+            if key == "conclusions" and labels["sections"]["draft"] in present
+            else key
+        ]
         for key in memo_sections()
-        if labels["sections"][key] in present
-    ]
+    }
+    body = [titles[key] for key in memo_sections() if titles[key] in present]
     annexes = [
         labels["annexSections"][key]
         for key in annex_sections()
@@ -295,7 +301,8 @@ class TestOrder:
             "Procédure et délais",
             "Pièces à réunir",
             "Limites de la recherche",
-            "Projet de conclusions",
+            # Conclusions and the pleading outline.
+            "Projet d'acte",
             "Annexes",
             "A. Jurisprudence",
             "B. Textes légaux",
@@ -608,9 +615,7 @@ class TestText:
 
     def test_courts_with_no_results_go_to_the_method_appendix(self) -> None:
         document = _document(_v2())
-        limits = _between(
-            document, "Limites de la recherche", "Projet de conclusions"
-        )
+        limits = _between(document, "Limites de la recherche", "Projet d'acte")
         assert "La pratique genevoise récente" in limits
         assert "Aucune décision trouvée" not in limits
         method = _between(
@@ -679,15 +684,68 @@ class TestCalculation:
         rows = _between(_document(memo), "Chiffrage", "Analyse")
         assert "CHF 13'700 |" not in rows
 
-    def test_the_reason_is_read_from_the_text_when_absent(self) -> None:
+    def test_without_a_reason_the_line_is_bare(self) -> None:
         memo = _v2()
         memo["amounts"]["calculation"].update(
             determined=False,
-            text="Montant non déterminé : durée inconnue.",
+            text="Montant non déterminé : 137 jours, CHF 27'400.",
             reason="",
         )
-        page = _page_one(_document(memo))
-        assert "Montant : Montant non déterminé : durée inconnue." in page
+        page = _page_one(_document(memo)).split("\n")
+        line = next(line for line in page if line.startswith("Montant : "))
+        # The label and the sources, never the calculation's text.
+        assert line.startswith("Montant : Montant non déterminé (Art. 429")
+        assert "27'400" not in line
+        assert "137 jours" not in line
+
+    @pytest.mark.parametrize(
+        "flag", [{}, {"determined": "true"}, {"determined": 1}]
+    )
+    def test_only_an_explicit_true_shows_a_figure(
+        self, flag: dict[str, Any]
+    ) -> None:
+        memo = {
+            "language": "fr",
+            "short_answer": "Réponse.",
+            "amounts": {
+                "calculation": {
+                    "text": f"137 jours {TIMES} CHF 200 = CHF 27'400",
+                    "days": 137,
+                    "rate": {"amount": 200, "currency": "CHF"},
+                    "low": 13700,
+                    "high": 27400,
+                    "currency": "CHF",
+                    **flag,
+                }
+            },
+        }
+        text = _text(_document(memo))
+        assert "Montant : Montant non déterminé" in text
+        assert "27'400" not in text
+        assert "13'700" not in text
+
+    def test_a_calculation_on_one_line_has_its_row(self) -> None:
+        memo = {
+            "language": "fr",
+            "short_answer": "Réponse.",
+            "amounts": {
+                "calculation": {
+                    "text": "137 jours à CHF 100 à 200 par jour",
+                    "days": 137,
+                    "rate": {"amount": 200, "currency": "CHF"},
+                    "low_rate": {"amount": 100, "currency": "CHF"},
+                    "low": 13700,
+                    "high": 27400,
+                    "currency": "CHF",
+                    "determined": True,
+                }
+            },
+        }
+        amounts = _between(_document(memo), "Chiffrage", None)
+        assert (
+            f"Montant | 137 jours {TIMES} CHF 100 {DASH} 200 par jour | "
+            "CHF 13'700 | CHF 27'400"
+        ) in amounts
 
 
 class TestComparables:
@@ -816,11 +874,11 @@ class TestAppendix:
         assert "c. une réparation du tort moral." in text
         assert "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_429" in text
 
-    def test_method_names_sources_and_never_lists_queries(self) -> None:
+    def test_method_names_sources_and_lists_every_search(self) -> None:
         memo = _v2()
-        memo["search_trace"]["queries"] = [
+        memo["search_trace"]["queries"].append(
             {"level": "federal", "language": "fr", "query": "tort AND moral"}
-        ]
+        )
         document = _document(memo)
         method = _between(
             document,
@@ -830,8 +888,194 @@ class TestAppendix:
         assert "Décisions examinées : 28" in method
         assert "Jurisprudence fédérale | 20 | 2 | 2" in method
         assert "Tribunal fédéral" in method
-        assert "tort AND moral" not in _text(document)
         assert "Références : 9 sur 9" in method
+        # One line each, with what it looked for and the issues it served.
+        assert (
+            "Requêtes (2)\n"
+            "FR · Règle · indemnité détention provisoire injustifiée tort "
+            "moral · question 1\n"
+            "FR · tort AND moral\n"
+            "Recherches sémantiques (1)\n"
+            "FR · Sémantique · Indemnité pour 137 jours de détention "
+            "provisoire après un acquittement\n"
+            "Requêtes non lancées (plafond) (1)\n"
+            "DE · For · Genugtuung Untersuchungshaft Tagessatz · question 1"
+        ) in method
+
+    def test_searches_alone_make_the_method_appendix(self) -> None:
+        memo = {
+            "language": "fr",
+            "short_answer": "Réponse.",
+            "search_trace": {
+                "similar": [
+                    {"language": "fr", "query": "q", "kind": "similar"}
+                ]
+            },
+        }
+        assert "A. Méthode et vérification" in _headings(_document(memo))
+
+
+# ---------------------------------------------------------------------------
+# Nothing the page shows is left out of the Word memo
+# ---------------------------------------------------------------------------
+
+
+class TestComplete:
+    def test_the_pleading_outline_stands_beside_the_conclusions(self) -> None:
+        section = _between(_document(_v2()), "Projet d'acte", "Annexes").split(
+            "\n"
+        )
+        start = section.index("Projet de conclusions")
+        assert section[start + 1].startswith("1. Allouer à la prévenue")
+        pleading = section.index("Plan de plaidoirie")
+        assert pleading > start
+        assert section[pleading + 1].startswith(
+            "Rappeler l'acquittement et la durée de la détention (Art. 429"
+        )
+
+    def test_conclusions_alone_keep_their_heading(self) -> None:
+        memo = _v2()
+        memo["court_preparation"]["pleading_outline"] = []
+        headings = _headings(_document(memo))
+        assert "Projet de conclusions" in headings
+        assert "Projet d'acte" not in headings
+
+    def test_every_point_of_a_decision_is_written(self) -> None:
+        text = _between(
+            _document(_v2()), "A. Jurisprudence", "B. Textes légaux"
+        )
+        assert "Autres passages" in text
+        # The point that quotes the main passage keeps its rule.
+        assert "CHF 200 par jour pour une courte détention. (consid. 2.1)" in (
+            text
+        )
+        assert (
+            "Le taux diminue pour une longue détention. (consid. 2.3)\n"
+            "« le montant journalier peut être réduit » — Extrait non vérifié"
+        ) in text
+        assert text.count("« un montant de 200 francs par jour »") == 1
+
+    def test_the_other_decisions_keep_outcome_facts_and_assessment(
+        self,
+    ) -> None:
+        rows = _between(
+            _document(_v2()), "A. Jurisprudence", "B. Textes légaux"
+        ).split("\n")
+        header = rows.index(
+            "Décision | Tribunal | Date | Issue | Ce qui a été jugé | "
+            "Appréciation"
+        )
+        row = "\n".join(rows[header + 1 : header + 3])
+        assert row.startswith(
+            "6B_3333/2019 | Tribunal fédéral | 10 septembre 2019 | "
+            "recours rejeté | L'indemnité pour tort moral"
+        )
+        # The holding is whole, the facts under it.
+        assert (
+            "dans la presse locale.\n"
+            "Faits : Dix jours de détention, procédure classée. | "
+            "défavorable · ancien droit : art. 429 CPP, modifié le 1.1.2024"
+        ) in row
+
+    def test_appendix_b_has_the_whole_article_and_the_uncited_ones(
+        self,
+    ) -> None:
+        statutes = _between(
+            _document(_v2()),
+            "B. Textes légaux",
+            "C. Tableau complet des montants",
+        )
+        assert (
+            "Texte complet de l'article\n1 Si le prévenu est acquitté"
+        ) in statutes
+        assert "b. une indemnité pour le dommage économique" in statutes
+        assert (
+            "Autres dispositions trouvées, non citées\n"
+            "Art. 431 al. 2 CPP — Mesures de contrainte illicites — "
+            "Non cité dans le mémo."
+        ) in statutes
+
+    def test_uncited_articles_alone_make_appendix_b(self) -> None:
+        memo = {
+            "language": "fr",
+            "short_answer": "Réponse.",
+            "legal_bases": [{"id": "L5", "label": "Art. 431 al. 2 CPP"}],
+        }
+        assert "A. Textes légaux" in _headings(_document(memo))
+
+    def test_a_scenario_range_has_references_not_markers(self) -> None:
+        memo = _v2()
+        memo["assessment"]["scenarios"] = [
+            {
+                "id": "A",
+                "condition": "Acquittement",
+                "outcome": "Indemnité",
+                "amount_range": f"CHF 13'700 {DASH} 27'400 [S1]",
+            }
+        ]
+        page = _page_one(_document(memo))
+        assert f"CHF 13'700 {DASH} 27'400 (6B_1111/2022)" in page
+        assert "[S1]" not in page
+
+    def test_a_forfeiting_step_without_deadline_says_so(self) -> None:
+        memo = _v2()
+        memo["next_steps"] = [{**memo["next_steps"][1], "deadline": ""}]
+        page = _page_one(_document(memo))
+        assert "droit perdu si le délai est manqué" in page
+
+    def test_each_figure_an_old_memo_marked_is_counted_once(self) -> None:
+        markers = memo_labels("fr")["unverifiedMarkers"]
+        amount, duration = markers["amount"], markers["duration"]
+        memo = {
+            **_v2(),
+            "short_answer": f"Perte de gain CHF 11'200 {amount} ; en sus "
+            f"CHF 0{DASH}33'600 {amount}.",
+            "risks": [
+                f"CHF 5'600 {TIMES} deux = CHF 11'200 [S1] {amount}.",
+                f"Plafond CHF 33'600 {amount}, puis CHF 0{DASH}33'600 {amount}.",
+                f"Deux à trois jours {duration} ; deux à trois jours {duration}.",
+            ],
+            "verification": {
+                "citations_total": 9,
+                "citations_verified": 9,
+                "quotes_total": 1,
+                "quotes_verified": 1,
+            },
+        }
+        _, parts = verification_line(normalize_memo(memo))
+        assert "À vérifier : 3 montants, 1 durée" in parts
+
+    def test_an_object_in_a_list_reads_as_its_values(self) -> None:
+        memo = normalize_memo(
+            {
+                "risks": [{"text": "Risque A", "note": "grave"}, "B", 3, None],
+                "gaps": [["x", "y"]],
+            }
+        )
+        assert memo["risks"] == ["Risque A — grave", "B", "3"]
+        assert memo["gaps"] == ["x, y"]
+        text = _text(_document({"risks": [{"a": 1}, {"text": "x"}]}))
+        assert "{" not in text
+
+
+class TestLabelFile:
+    def test_the_table_ships_beside_the_backend(self) -> None:
+        assert LABELS_FILE.is_file()
+        assert label_table()["labels"]["fr"]["sections"]["essentials"]
+
+    def test_a_missing_table_says_where_it_should_be(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        label_table.cache_clear()
+        monkeypatch.setattr(
+            "literev.libs.research.report.LABELS_FILE",
+            tmp_path / "memo-labels.json",
+        )
+        try:
+            with pytest.raises(RuntimeError, match=r"memo-labels\.json"):
+                label_table()
+        finally:
+            label_table.cache_clear()
 
 
 # ---------------------------------------------------------------------------

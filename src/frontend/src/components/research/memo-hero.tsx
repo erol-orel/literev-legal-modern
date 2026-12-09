@@ -126,15 +126,21 @@ function AmountLine({
   labels: MemoLabels;
 }) {
   const range = calculationRange(calculation, labels);
-  const determined = calculation.determined && range !== "";
-  // Never a figure when the engine could not determine it: the reason.
+  // Only an explicitly determined calculation shows a figure; otherwise
+  // « Montant non déterminé » and its reason, never its text (which may
+  // carry the figure the engine did not confirm).
+  const { determined } = calculation;
   const text = determined ? calculation.text : undeterminedReason(calculation);
   return (
     <div className="space-y-1">
       <FieldLabel>{labels.amount}</FieldLabel>
       <p className="text-sm leading-relaxed text-foreground">
         {determined ? (
-          <strong className="mr-1.5 font-semibold tabular-nums">{range}</strong>
+          range && (
+            <strong className="mr-1.5 font-semibold tabular-nums">
+              {range}
+            </strong>
+          )
         ) : (
           <strong className="mr-1.5 font-semibold">
             {labels.amountUndetermined}
@@ -301,7 +307,7 @@ export function EssentialsSection({
                 {
                   key: "range",
                   header: labels.columnRange,
-                  cell: (row) => row.amount_range,
+                  cell: (row) => <Markdown source={row.amount_range} inline />,
                   has: (row) => Boolean(row.amount_range),
                   className: "sm:w-[18%]",
                 },
