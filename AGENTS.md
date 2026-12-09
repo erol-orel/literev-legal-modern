@@ -117,7 +117,8 @@ src/
         geneva_update.py   Geneva chambers kept current from entscheidsuche: feeds, chamber shape, presence check
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
-        coverage.py        Statute index size and build date for the coverage page (cached an hour)
+        coverage.py        Statute index size and build date for the coverage page (cached a day,
+                           counted again when import_fedlex ends)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
         account_emails.py  Records User.email as an allauth address at sign-in (users made outside allauth)
         research/          Legal research assistant: ES case-law port, similar-decision (dense) port,

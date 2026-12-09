@@ -724,9 +724,12 @@ those migrated from Chroma wherever the two cuttings differ.
     signed-in users without an authenticator to the account page `/accounts/`
     (allauth has no setting for it), switched on by a new env flag such as
     `MFA_REQUIRED`.
-24. **The default cache is per-process (`LocMemCache`)**, so allauth's login
-    rate limits and its "TOTP code already used" marker hold per gunicorn
-    worker, not globally. A Redis default cache would make them global.
+24. **Resolved: the default cache is Redis**, shared by every gunicorn worker
+    and the Celery workers (key prefix `literev-cache`, apart from Celery's keys
+    in the same database), so allauth's login rate limits and its "TOTP code
+    already used" marker hold globally. Tests keep a per-process `LocMemCache`.
+    The coverage page's statute count is cached a day and counted again by
+    `import_fedlex`; an article's citing decisions are cached an hour per page.
 25. **Admin staff can read research questions.** The `LegalResearch` admin is
     read-only and logs each opening as a `view`, but staff still see the
     question and memo. Unregister it or restrict it to superusers if the firm
