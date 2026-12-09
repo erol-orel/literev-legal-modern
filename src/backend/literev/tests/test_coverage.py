@@ -17,7 +17,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.libs import coverage
-from literev.libs.coverage import statute_coverage
+from literev.libs.coverage import refresh_statute_coverage, statute_coverage
 from lr_fedlex import IndexedVersion
 from lr_search import AliasState
 
@@ -61,7 +61,7 @@ def test_acts_articles_and_build_date() -> None:
         ) as versions,
     ):
         found = statute_coverage(client)
-        # Cached: the index is read once an hour.
+        # Cached: the index is read once a day.
         assert statute_coverage(client) == found
 
     versions.assert_called_once_with(client, "fedlex_articles")
@@ -95,6 +95,41 @@ def test_unavailable_index_is_none_for_a_minute() -> None:
         assert statute_coverage(_client()) is None
         assert statute_coverage(_client()) is None
     state.assert_called_once()
+
+
+def test_a_refresh_counts_again_whatever_is_cached() -> None:
+    client = _client()
+    newer = [*VERSIONS, IndexedVersion("220", "fr", "2027-02-01", "", 9, 9)]
+    with (
+        mock.patch.object(coverage, "alias_state", return_value=ALIAS),
+        mock.patch.object(
+            coverage,
+            "indexed_versions",
+            side_effect=[iter(VERSIONS), iter(newer)],
+        ),
+    ):
+        first = statute_coverage(client)
+        refresh_statute_coverage(client)
+        refreshed = statute_coverage(client)
+    assert first is not None and refreshed is not None
+    assert (first["acts"], refreshed["acts"]) == (2, 3)
+    assert refreshed["latest_version_date"] == "2027-02-01"
+
+
+def test_a_failed_refresh_keeps_the_cached_coverage() -> None:
+    with (
+        mock.patch.object(coverage, "alias_state", return_value=ALIAS),
+        mock.patch.object(
+            coverage, "indexed_versions", return_value=iter(VERSIONS)
+        ),
+    ):
+        found = statute_coverage(_client())
+    with mock.patch.object(
+        coverage, "alias_state", side_effect=ESConnectionError("down")
+    ):
+        refresh_statute_coverage(_client())
+    assert found is not None
+    assert statute_coverage(_client()) == found
 
 
 class StatuteCoverageApiTests(APITestCase):

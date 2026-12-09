@@ -44,5 +44,10 @@ os.environ["CELERY_RESULT_BACKEND"] = "cache+memory://"
 from config.settings.dev import *  # noqa: F403
 
 SERVICE_NAME = "literev-tests"
+# Each test process keeps its own cache: tests never share cached answers.
+CACHES = {
+    **CACHES,  # noqa: F405
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+}
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True

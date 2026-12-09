@@ -1128,8 +1128,11 @@ the SR number); `lang` picks the language of `citation`:
   none, while later pages still list some: `has_more` follows the search,
   and `unconfirmed` says how many of the page were left out. Pages stop after
   the first 1,000. `?count=1` returns the object with `total` only (empty
-  `results`), for a link's count, cached ten minutes. Each request reads the
-  article in the statute index, then runs one search in one `msearch`, which
+  `results`), for a link's count. A count and each page are cached an hour
+  (the case law changes once a week; the page of a much-cited article such
+  as art. 429 CPP takes seconds to search). Each request not cached reads
+  the article in the statute index, then runs one search in one `msearch`,
+  which
   Elasticsearch stops after 10 seconds (`timeout`) and the client does not
   retry. `404` when the article is not in the statute index.
 - `timed_out` is true when Elasticsearch stopped the search at that limit:
@@ -1144,8 +1147,10 @@ the SR number); `lang` picks the language of `citation`:
   a wildcard on the numbers; such a decision is listed when it also cites the
   article on its own, and the parser confirms the list or range then.
 
-Statute coverage object (`GET /api/project/statutes/coverage/`, cached an
-hour; `{"statutes": null}` when the index is missing or unreachable):
+Statute coverage object (`GET /api/project/statutes/coverage/`, cached a day
+and counted again by `import_fedlex` as each import ends, so no visitor waits
+the seconds the count takes; `{"statutes": null}` when the index is missing or
+unreachable):
 
 ```json
 {

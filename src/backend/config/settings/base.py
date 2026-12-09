@@ -478,9 +478,16 @@ RESPONSE_CACHE_ENABLED = os.environ.get(
 ).strip().lower() in ("1", "true", "yes", "on")
 RESPONSE_CACHE_TTL = _env_int("RESPONSE_CACHE_TTL", 300)
 
+# The default cache is shared by every web process and the Celery workers:
+# allauth's sign-in rate limits hold across processes, and an expensive
+# answer (the coverage page, an article's citing decisions) is computed once
+# for all. The key prefix keeps its keys apart from Celery's in the same
+# Redis database.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+        "KEY_PREFIX": "literev-cache",
     },
     "documents": (
         {

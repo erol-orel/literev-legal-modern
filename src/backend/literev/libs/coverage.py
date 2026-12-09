@@ -5,7 +5,9 @@ the dates of its oldest and newest ones (``libs.search.get_source_status``,
 ``GET /api/project/search/sources/``) and, here, the federal statute index:
 its acts and articles, when it was built and the date of the catalogue of
 acts in force it was built from (what ``manage.py fedlex_status`` reports).
-Both are cached for an hour.
+The sources are cached for an hour. Counting the statute index reads every
+act version (several seconds), so it is cached for a day and computed again
+by ``import_fedlex`` when an import ends (:func:`refresh_statute_coverage`).
 """
 
 from __future__ import annotations
@@ -23,13 +25,19 @@ from literev.libs.statutes import elasticsearch_client
 from lr_fedlex import article_count, catalogue_source, indexed_versions
 from lr_search import alias_state
 
-__all__ = ["STATUTE_COVERAGE_TTL", "StatuteCoverage", "statute_coverage"]
+__all__ = [
+    "STATUTE_COVERAGE_TTL",
+    "StatuteCoverage",
+    "refresh_statute_coverage",
+    "statute_coverage",
+]
 
 logger = logging.getLogger(__name__)
 
 STATUTE_COVERAGE_CACHE_KEY = "literev:coverage:statutes"
-# The index changes when an import runs: an hour old is fresh enough.
-STATUTE_COVERAGE_TTL = 3600
+# The index changes only when an import runs, and the import computes the
+# coverage again as it ends: a day is the longest it can be out of date.
+STATUTE_COVERAGE_TTL = 24 * 3600
 # A failing cluster is asked again after a minute.
 STATUTE_COVERAGE_FAILURE_TTL = 60
 
@@ -80,6 +88,20 @@ def statute_coverage(client: Any | None = None) -> StatuteCoverage | None:
     cached = cache.get(STATUTE_COVERAGE_CACHE_KEY)
     if isinstance(cached, dict):
         return cached.get("statutes")
+    return _compute(client)
+
+
+def refresh_statute_coverage(client: Any | None = None) -> None:
+    """Count the statute index again and cache it, whatever is cached:
+    ``import_fedlex`` calls it when an import ends, so no visitor of the
+    coverage page waits for the count. A count that fails keeps what is
+    cached."""
+    _compute(client, refresh=True)
+
+
+def _compute(
+    client: Any | None, *, refresh: bool = False
+) -> StatuteCoverage | None:
     es = client if client is not None else elasticsearch_client()
     alias = settings.FEDLEX_INDEX
     try:
@@ -88,6 +110,8 @@ def statute_coverage(client: Any | None = None) -> StatuteCoverage | None:
         built_on = _built_on(es, state.indices) if state.exists else None
     except (ApiError, TransportError) as error:
         logger.warning("Statute coverage unknown: %s", type(error).__name__)
+        if refresh and isinstance(cache.get(STATUTE_COVERAGE_CACHE_KEY), dict):
+            return None
         cache.set(
             STATUTE_COVERAGE_CACHE_KEY,
             {"statutes": None},

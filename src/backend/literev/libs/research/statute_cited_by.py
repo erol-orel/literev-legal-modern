@@ -25,8 +25,10 @@ treaty, a decision of the ECtHR; a cantonal decision cites an act outside
 the curated ones only when it also gives its SR number or title
 (``LPers``, the Geneva staff act, is not the federal one).
 
-A count is cached for :data:`COUNT_CACHE_TTL_S` (a decision page links
-many articles), and a search gives up after :data:`SEARCH_TIMEOUT_S`
+A count and a page are cached for :data:`CACHE_TTL_S` (a decision page
+links many articles, and the page of a much-cited article takes seconds to
+search; the case law changes once a week), and a search gives up after
+:data:`SEARCH_TIMEOUT_S`
 seconds without retrying, so a slow cluster never holds a worker long.
 A search Elasticsearch cut short (``timed_out``) counted only what its
 shards reached by then: its answer says so (``timed_out``), the page
@@ -78,7 +80,7 @@ from lr_search import (
 )
 
 __all__ = [
-    "COUNT_CACHE_TTL_S",
+    "CACHE_TTL_S",
     "MAX_PAGE",
     "PAGE_SIZE",
     "SEARCH_TIMEOUT_S",
@@ -89,16 +91,19 @@ __all__ = [
 # A sentence break after « art. » makes a fragment start at its dot
 # (". 429 al. 1 let. a CPP pour les dépenses …").
 _CUT_ARTICLE_RE = re.compile(r"^\s*\.\s*\d")
-#: How long an article's count is cached, in seconds.
-COUNT_CACHE_TTL_S = 600
+#: How long an article's count or page is cached, in seconds.
+CACHE_TTL_S = 3600
 #: How long one search may take, in seconds: Elasticsearch stops there
 #: (``timeout``) and the client waits a little longer, without retrying.
 SEARCH_TIMEOUT_S = 10
 
 
-def _count_key(act: str, article: str, lang: str) -> str:
+def _cache_key(act: str, article: str, lang: str, page: int | None) -> str:
+    """The key of an article's count (``page`` ``None``) or of a page."""
     digest = hashlib.sha256(f"{act}|{article}|{lang}".encode()).hexdigest()
-    return f"statute-cited-by-count:{digest[:32]}"
+    if page is None:
+        return f"statute-cited-by-count:{digest[:32]}"
+    return f"statute-cited-by-page:{digest[:32]}:{page}"
 
 
 def _case_law_client() -> Any:
@@ -235,16 +240,15 @@ def statute_cited_by(
     CaseLawUnavailable
         When the case-law search fails.
     """
-    count_key = _count_key(act, article, lang)
-    if count_only:
-        cached = cache.get(count_key)
-        if isinstance(cached, dict):
-            return cached
+    page = max(1, min(int(page), MAX_PAGE))
+    key = _cache_key(act, article, lang, None if count_only else page)
+    cached = cache.get(key)
+    if isinstance(cached, dict):
+        return cached
     statute = get_statute_store(statute_client).get(act, article, lang=lang)
     if statute is None:
         return None
     forms = article_forms(statute)
-    page = max(1, min(int(page), MAX_PAGE))
     offset = (page - 1) * PAGE_SIZE
     result: dict[str, Any] = {
         "sr": statute.sr,
@@ -291,15 +295,14 @@ def statute_cited_by(
     # A search cut short counted only what its shards reached by then:
     # the number is no bound of anything, and is kept for no one.
     result["timed_out"] = item.get("timed_out") is True
-    if count_only:
-        if not result["timed_out"]:
-            cache.set(count_key, result, COUNT_CACHE_TTL_S)
-        return result
-    hits = (item.get("hits") or {}).get("hits") or []
-    decisions = (_citing_decision(hit, forms) for hit in hits)
-    result["results"] = [decision for decision in decisions if decision]
-    result["unconfirmed"] = len(hits) - len(result["results"])
-    result["has_more"] = offset + PAGE_SIZE < min(
-        result["total"], MAX_CITING_WINDOW
-    )
+    if not count_only:
+        hits = (item.get("hits") or {}).get("hits") or []
+        decisions = (_citing_decision(hit, forms) for hit in hits)
+        result["results"] = [decision for decision in decisions if decision]
+        result["unconfirmed"] = len(hits) - len(result["results"])
+        result["has_more"] = offset + PAGE_SIZE < min(
+            result["total"], MAX_CITING_WINDOW
+        )
+    if not result["timed_out"]:
+        cache.set(key, result, CACHE_TTL_S)
     return result
