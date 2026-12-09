@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from .i18n import t
 from .model import Plan, PlannedBasis, PlannedIssue
 from .references import parse_reference, same_act
+from .text import fold
 
 # Acts in the memo language: (fr, de, it, en).
 _ACT_NAMES: dict[str, dict[str, str]] = {
@@ -39,6 +40,9 @@ class Supplement:
     articles: range
     provisions: tuple[tuple[str, str], ...]
     why: str  # i18n key: the articles' relevance in the memo
+    # A plan showing that these provisions do not govern (public-law
+    # employment is not heard under the CPC).
+    excluded_by: re.Pattern[str] | None = None
 
 
 SUPPLEMENTS: tuple[Supplement, ...] = (
@@ -80,13 +84,29 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("LTF", "74"),
         ),
         why="procedure.why.employment",
+        excluded_by=re.compile(
+            r"\b(?:LPers|BPG|LPAC|PG|personalgesetz\w*"
+            r"|personalrecht\w*|personalverordnung|loi sur le personnel"
+            r"|statut du personnel|legge sul personale|LORD|fonctionnaires?"
+            r"|beamt\w*|staatspersonal|offentlich-rechtlich\w*"
+            r"|impiegat\w* pubblic\w*|dipendent\w* pubblic\w*"
+            r"|(?:public|civil) servants?)\b",
+            re.IGNORECASE,
+        ),
     ),
 )
 
+# An issue about the procedure: « Quelle procédure suivre ? », « Welche
+# Rechtsmittel und Fristen gelten? ». Not « fristlose Entlassung », not the
+# end of a contract (« termine »), not a notice period (« délai de congé »).
 _PROCEDURE_WORDS = re.compile(
-    r"\b(?:proc[ée]dure|recours|appel|d[ée]lais?|prescription|verfahren|"
-    r"rechtsmittel|frist\w*|verj[äa]hrung|procedura|ricors\w*|termin\w*|"
-    r"prescrizione|procedure|remed\w*|time[- ]limits?|limitation)\b",
+    r"\b(?:proc[ée]dures?|recours|appel|voies? de droit"
+    r"|d[ée]lais?(?! de (?:cong[ée]|r[ée]siliation|pr[ée]avis|carence"
+    r"|protection)| d'attente)|prescription|verfahren\w*|rechtsmittel\w*"
+    r"|frist(?:en)?|klag\w*|verj[äa]hrung|zust[äa]ndig\w*|procedura|ricors[oi]"
+    r"|rimedi|termini(?! di (?:disdetta|preavviso))|termine (?:di|per) "
+    r"(?:ricorso|ricorrere|impugnazione|appello)|prescrizione|procedures?"
+    r"|remed(?:y|ies)|appeals?|time[- ]limits?|limitation)\b",
     re.IGNORECASE,
 )
 _NUMBER_RE = re.compile(r"^(\d+)")
@@ -139,8 +159,19 @@ def add_procedural_bases(plan: Plan) -> list[str]:
         return []
     language = plan.language
     added: list[str] = []
+    told = " ".join(
+        [
+            plan.facts,
+            *(i.question for i in plan.issues),
+            *(b.reference for i in plan.issues for b in i.bases),
+        ]
+    )
     for supplement in SUPPLEMENTS:
         if not any(_shows_area(i, supplement) for i in plan.issues):
+            continue
+        if supplement.excluded_by and supplement.excluded_by.search(
+            fold(told)
+        ):
             continue
         target = _target(plan)
         why = t(supplement.why, language)

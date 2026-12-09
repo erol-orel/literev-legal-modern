@@ -3,13 +3,15 @@
 What the writing prompt asks and the engine can check is checked here, on
 the memo dict, after the citation checks of :mod:`lr_research.verifying`:
 
-- ``amounts.calculation``: the rate must be written in a verified quote or
-  point of a cited decision, in a cited statute or in the question; the
-  quantity (days, months) must come from the question, its dates or a cited
-  source; the arithmetic is recomputed. Otherwise the figure is not
-  determined and the short answer does not state it.
-- one stance per decision: a decision is not argued for and against the
-  client;
+- ``amounts.calculation``: the rate must be written in a verified quote,
+  point or award of a cited decision, in a cited statute or, as a sum of
+  money, in the question; the quantity (days, months) must be a duration
+  or a span of dates of the question or the facts, or a duration a cited
+  source writes; the arithmetic is recomputed and a wrong total is
+  corrected where page 1 states it. Otherwise the figure is not determined
+  and page 1 and the conclusions do not state it;
+- one stance per decision: a decision the reader found favourable or
+  adverse and argued on both sides is reported (never deleted);
 - every deadline has the event it runs from;
 - ``assessment.confidence`` agrees with what was found (forum practice, any
   decision at all);
@@ -25,11 +27,13 @@ import re
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from .i18n import canton_name, t
 from .markers import MARKER_RE, marker_ids
 from .text import (
+    Figure,
     apply_edits,
     durations_by_unit,
     durations_in_days,
@@ -38,8 +42,6 @@ from .text import (
     fold,
     format_number,
     money_values,
-    number_word_values,
-    sentence_spans,
 )
 
 # Relative tolerance when comparing a figure with its recomputation.
@@ -76,37 +78,94 @@ _MONTHS = {
 _DATE_RE = re.compile(
     r"\b(?P<day>[1-3]?\d)(?:\.|er|er\.)?\s*(?P<month>"
     + "|".join(sorted(_MONTHS, key=len, reverse=True))
-    + r")\b"
+    + r")\b\.?(?:\s+(?P<year>(?:19|20)\d{2})\b)?"
+)
+# « 15.11.2023 », « 3.3.2024 »: a numeric date needs its year.
+_NUMERIC_DATE_RE = re.compile(
+    r"(?<![\d.])(?P<day>[0-3]?\d)\.(?P<month>[01]?\d)\."
+    r"(?P<year>(?:19|20)\d{2})(?![\d])"
 )
 
+# A date of the question: day, month and, when written, year.
+Date = tuple[int, int, int | None]
 
-def question_dates(text: str) -> list[tuple[int, int]]:
-    """The ``(day, month)`` dates written in ``text`` (« 3. März »,
-    « 12 février », « le 1er mai »), in order."""
+
+def question_dates(text: str) -> list[Date]:
+    """The dates written in ``text`` (« 3. März », « 12 février 2024 »,
+    « le 1er mai », « 15.11.2023 »), in order, with their year when it is
+    written."""
+    folded = fold(text or "")
+    found: list[tuple[int, Date]] = []
+    for match in _DATE_RE.finditer(folded):
+        year = int(match.group("year")) if match.group("year") else None
+        found.append(
+            (
+                match.start(),
+                (int(match.group("day")), _MONTHS[match.group("month")], year),
+            )
+        )
+    for match in _NUMERIC_DATE_RE.finditer(folded):
+        found.append(
+            (
+                match.start(),
+                (
+                    int(match.group("day")),
+                    int(match.group("month")),
+                    int(match.group("year")),
+                ),
+            )
+        )
     dates = []
-    for match in _DATE_RE.finditer(fold(text or "")):
-        day, month = int(match.group("day")), _MONTHS[match.group("month")]
-        if 1 <= day <= calendar.monthrange(2023, month)[1] or (
-            month == 2 and day == 29
-        ):
-            dates.append((day, month))
+    for _, (day, month, year) in sorted(found):
+        if 1 <= month <= 12 and 1 <= day <= _month_length(month, year):
+            dates.append((day, month, year))
     return dates
 
 
+def _month_length(month: int, year: int | None) -> int:
+    # Without a year, February may have 29 days.
+    return calendar.monthrange(2024 if year is None else year, month)[1]
+
+
+def _days_between(first: Date, second: Date, base: int) -> int | None:
+    """Days between two dates; a missing year is the one (around the
+    written year, or ``base``) that makes the span shortest, so « du 15
+    novembre au 30 mars » is 136 days, not 230."""
+    one_year, two_year = first[2], second[2]
+    pairs: list[tuple[int, int]]
+    if one_year and two_year:
+        pairs = [(one_year, two_year)]
+    elif one_year:
+        pairs = [(one_year, one_year + shift) for shift in (-1, 0, 1)]
+    elif two_year:
+        pairs = [(two_year + shift, two_year) for shift in (-1, 0, 1)]
+    else:
+        pairs = [(base, base + shift) for shift in (-1, 0, 1)]
+    spans = []
+    for year_one, year_two in pairs:
+        try:
+            one = date(year_one, first[1], first[0])
+            two = date(year_two, second[1], second[0])
+        except ValueError:
+            continue
+        spans.append(abs((two - one).days))
+    return min(spans) if spans else None
+
+
 def date_day_spans(text: str) -> set[float]:
-    """Days between two dates of ``text``, in a common and a leap year
-    (« 12. Februar » to « 3. März »: 19 or 20 days)."""
+    """Days between two dates of ``text``, counted both ways (without the
+    first day, and with it: detention days are counted inclusively), in a
+    common and a leap year when the year is not written (« 12. Februar » to
+    « 3. März »: 19 to 21 days; « du 15 novembre 2023 au 30 mars 2024 »:
+    136 or 137 days)."""
     dates = question_dates(text)
     spans: set[float] = set()
-    for year in (2023, 2024):
-        ordinals = [
-            sum(calendar.monthrange(year, m)[1] for m in range(1, month)) + day
-            for day, month in dates
-        ]
-        for i, first in enumerate(ordinals):
-            for second in ordinals[i + 1 :]:
-                if first != second:
-                    spans.add(float(abs(first - second)))
+    for i, first in enumerate(dates):
+        for second in dates[i + 1 :]:
+            for base in (2023, 2024):
+                days = _days_between(first, second, base)
+                if days:
+                    spans |= {float(days), float(days + 1)}
     return spans
 
 
@@ -115,11 +174,14 @@ def month_fractions(text: str) -> set[float]:
     that month, counted from the date or from the day after (« 3. März »:
     29/31 or 28/31 of March)."""
     fractions: set[float] = set()
-    for day, month in question_dates(text):
-        length = calendar.monthrange(2023, month)[1]
-        for rest in (length - day, length - day + 1):
-            if 0 < rest <= length:
-                fractions.add(round(rest / length, 4))
+    for day, month, year in question_dates(text):
+        lengths = (
+            {_month_length(month, year)} if year or month != 2 else {28, 29}
+        )
+        for length in lengths:
+            for rest in (length - day, length - day + 1):
+                if 0 < rest <= length:
+                    fractions.add(round(rest / length, 4))
     return fractions
 
 
@@ -144,39 +206,58 @@ def _rate_ok(
     rate: dict[str, Any] | None,
     ids: list[str],
     sources: CalculationSources,
+    currency: str,
 ) -> bool:
+    """Whether the rate is written in a cited source (a verified quote,
+    point or award, a statute's text) or, as a sum of money, in the
+    question (a salary), in the calculation's currency."""
     if not rate:
         return True
+    if (rate.get("currency") or currency) != currency:
+        return False
     value = float(rate["amount"])
     texts = [text for i in ids for text in sources.rate_texts.get(i, [])]
-    written: set[float] = set()
+    written: set[float] = set(money_values(sources.question))
     for text in texts:
         written |= money_values(text) | extract_numbers(text)
-    written |= extract_numbers(sources.question)
-    return any(_close(value, known, 0.0) for known in written)
+    return round(value, 2) in {round(known, 2) for known in written}
+
+
+# How far a quantity may be from a duration the sources give: one day (a
+# span counted with or without its first day), or 0.02 month (rounding of
+# 28/31 to 2.9).
+QUANTITY_TOLERANCE = {"day": 1.0, "month": 0.02}
 
 
 def _quantities(
     unit: str, ids: list[str], sources: CalculationSources
 ) -> set[float]:
-    """The days or months a quantity may be: those of the question and the
-    facts (and, for days, the spans between their dates), those the cited
-    sources write, and the sum of two of them (2 months + 28/31 of March)."""
+    """The days or months a quantity may be.
+
+    Only durations count, never a bare number (a year, a salary, the day of
+    a date): for days, the durations of the question and the facts (months
+    as 28 to 31 days each), the spans between their dates, and the days the
+    cited sources write; for months, the months of the question, the facts
+    and the cited sources (« Kündigungsfrist von zwei Monaten », « deux à
+    trois mois de salaire »), alone or plus the rest of the month a date of
+    the question leaves (2 months + 28/31 of March).
+    """
     told = f"{sources.question}\n{sources.facts}"
     texts = [text for i in ids for text in sources.rate_texts.get(i, [])]
-    found: set[float] = set(extract_numbers(sources.question))
     if unit == "month":
+        months: set[float] = set()
         for text in [told, *texts]:
-            found |= durations_by_unit(text).get("month", set())
-            found |= number_word_values(text)
-        found |= month_fractions(told)
-    else:
-        found |= durations_in_days(told) | date_day_spans(told)
-        for text in texts:
-            found |= durations_by_unit(text).get("day", set())
-    values = sorted(found)
-    sums = {round(a + b, 4) for i, a in enumerate(values) for b in values[i:]}
-    return found | sums
+            months |= durations_by_unit(text).get("month", set())
+        fractions = month_fractions(told)
+        return (
+            months
+            | fractions
+            | {round(m + f, 4) for m in months for f in fractions}
+        )
+    days = durations_in_days(told) | date_day_spans(told)
+    for text in texts:
+        days |= durations_by_unit(text).get("day", set())
+    return days
 
 
 def _quantity_ok(
@@ -187,8 +268,10 @@ def _quantity_ok(
 ) -> bool:
     if value is None:
         return True
+    tolerance = QUANTITY_TOLERANCE.get(unit, QUANTITY_TOLERANCE["day"])
     return any(
-        _close(value, known, 0.02) for known in _quantities(unit, ids, sources)
+        abs(float(value) - known) <= tolerance
+        for known in _quantities(unit, ids, sources)
     )
 
 
@@ -197,6 +280,7 @@ def check_component(
     calculation_ids: list[str],
     sources: CalculationSources,
     language: str,
+    currency: str = "CHF",
 ) -> str:
     """Check and recompute one line of the calculation, in place.
 
@@ -212,7 +296,9 @@ def check_component(
         dict.fromkeys([*component.get("citations", []), *calculation_ids])
     )
     for given in (rate, low_rate):
-        if given and not _rate_ok(given, given["citations"] or ids, sources):
+        if given and not _rate_ok(
+            given, given["citations"] or ids, sources, currency
+        ):
             component.update(low=None, high=None)
             return t("calculation.no_rate", language)
     unit = component.get("unit", "day")
@@ -230,6 +316,188 @@ def check_component(
     return ""
 
 
+def _proposed(calculation: dict[str, Any]) -> list[tuple[float, str]]:
+    """The figures the model proposed, before any check: its totals, each
+    line's, the products of each line's quantities and rates, and the sums
+    its text states other than the rates. Each with what it stands for:
+    ``low``/``high`` (the totals) or ``c<n>low``/``c<n>high`` (line n)."""
+    proposed: list[tuple[float, str]] = []
+    for key in ("low", "high"):
+        if calculation.get(key):
+            proposed.append((float(calculation[key]), key))
+    rates: set[float] = set()
+    for number, component in enumerate(calculation.get("components", [])):
+        for key in ("low", "high"):
+            if component.get(key):
+                proposed.append((float(component[key]), f"c{number}{key}"))
+        quantities = [
+            float(q)
+            for q in (
+                component.get("quantity"),
+                component.get("quantity_high"),
+            )
+            if q is not None
+        ]
+        for rate in (component.get("rate"), component.get("low_rate")):
+            if rate:
+                rates.add(float(rate["amount"]))
+                proposed += [
+                    (q * float(rate["amount"]), "") for q in quantities
+                ]
+    for figure in find_money(calculation.get("text", "")):
+        for end in figure.values:
+            proposed += [(value, "") for value in end if value not in rates]
+    return [(value, key) for value, key in proposed if value > 0]
+
+
+# Approximation words written before a figure (« environ CHF 27'000 »).
+_APPROX_RE = re.compile(
+    r"(?<!['\N{RIGHT SINGLE QUOTATION MARK}])\b(?:environ|env\."
+    r"|approximativement|quelque|plus\s+de|pr[eè]s\s+de"
+    r"|rund|ungef[äa]hr|etwa|circa|ca\.|zirka|knapp|[üu]ber|mehr\s+als"
+    r"|approssimativamente|oltre|quasi|about|approximately|approx\."
+    r"|around|roughly|some|over|more\s+than)\s*$",
+    re.IGNORECASE,
+)
+# A figure the model rounded is still its figure: within 5 %, or 15 %
+# after an approximation word.
+_ROUNDING = 0.05
+_ROUNDING_APPROX = 0.15
+
+
+def _figure_span(text: str, figure: Figure) -> tuple[int, int, bool]:
+    """Where ``figure`` stands in ``text``, the approximation word before
+    it included, and whether it has one."""
+    start = figure.start + text[figure.start : figure.end].find(figure.label)
+    end = start + len(figure.label)
+    approx = _APPROX_RE.search(text, 0, start)
+    if approx:
+        return approx.start(), end, True
+    return start, end, False
+
+
+def _rewrite_figures(
+    text: str, choose: Callable[[float, bool], str | None]
+) -> tuple[str, bool]:
+    """``text`` with each sum of money for which ``choose(value,
+    approximate)`` returns a text replaced by it (a range as a whole, with
+    the approximation word before it)."""
+    edits: list[tuple[int, int, str]] = []
+    for figure in find_money(text):
+        start, end, approximate = _figure_span(text, figure)
+        replacement = next(
+            (
+                new
+                for end_values in figure.values
+                for value in sorted(end_values)
+                if (new := choose(value, approximate)) is not None
+            ),
+            None,
+        )
+        if replacement is not None:
+            edits.append((start, end, replacement))
+    if not edits:
+        return text, False
+    return apply_edits(text, edits), True
+
+
+def _page_one_fields(
+    memo: dict[str, Any],
+) -> Iterable[tuple[Callable[[], str], Callable[[str], None]]]:
+    """Getters and setters of what page 1 states, and the conclusions."""
+
+    def item(container: dict[str, Any], key: str) -> tuple[Any, Any]:
+        def put(value: str) -> None:
+            container[key] = value
+
+        return (lambda: container.get(key) or ""), put
+
+    assessment = memo.get("assessment") or {}
+    for scenario in assessment.get("scenarios", []):
+        yield item(scenario, "outcome")
+        yield item(scenario, "amount_range")
+    for key in ("chances", "confidence"):
+        if isinstance(assessment.get(key), dict):
+            yield item(assessment[key], "reason")
+    if isinstance(assessment.get("next_action"), dict):
+        yield item(assessment["next_action"], "action")
+    for step in memo.get("next_steps", []):
+        yield item(step, "action")
+    conclusions = memo.get("conclusions")
+    if isinstance(conclusions, list):
+        for index in range(len(conclusions)):
+
+            def get(index: int = index) -> str:
+                return str(conclusions[index])
+
+            def put(value: str, index: int = index) -> None:
+                conclusions[index] = value
+
+            yield get, put
+
+
+def _near(value: float, figure: float, approximate: bool) -> bool:
+    share = _ROUNDING_APPROX if approximate else _ROUNDING
+    return abs(value - figure) <= max(0.5, share * figure)
+
+
+def _scrub_undetermined(
+    memo: dict[str, Any],
+    proposed: list[tuple[float, str]],
+    asked: set[float],
+    statement: str,
+    language: str,
+) -> None:
+    """Replace, on page 1 and in the conclusions, each figure the model
+    proposed (or rounded) by a placeholder; the short answer also says why.
+    Sums the question states (a salary) are left alone."""
+    figures = [value for value, _ in proposed]
+    placeholder = t("calculation.placeholder", language)
+
+    def choose(value: float, approximate: bool) -> str | None:
+        if value in asked:
+            return None
+        if any(_near(value, figure, approximate) for figure in figures):
+            return placeholder
+        return None
+
+    short, changed = _rewrite_figures(memo.get("short_answer", ""), choose)
+    if changed and fold(statement) not in fold(short):
+        short = f"{short.rstrip()} {statement}"
+    memo["short_answer"] = short
+    for get, put in _page_one_fields(memo):
+        text, changed = _rewrite_figures(get(), choose)
+        if changed:
+            put(text)
+
+
+def _rewrite_recomputed(
+    memo: dict[str, Any],
+    corrections: dict[float, float],
+    currency: str,
+) -> None:
+    """Write the recomputed figure where the model wrote its own wrong
+    total: page 1, the conclusions and the calculation's text."""
+
+    def choose(value: float, approximate: bool) -> str | None:
+        for wrong, right in corrections.items():
+            if _close(value, wrong):
+                return f"{currency} {format_number(right)}"
+        return None
+
+    memo["short_answer"], _ = _rewrite_figures(
+        memo.get("short_answer", ""), choose
+    )
+    calculation = memo["amounts"]["calculation"]
+    calculation["text"], _ = _rewrite_figures(
+        calculation.get("text", ""), choose
+    )
+    for get, put in _page_one_fields(memo):
+        text, changed = _rewrite_figures(get(), choose)
+        if changed:
+            put(text)
+
+
 def check_calculation(
     memo: dict[str, Any],
     sources: CalculationSources,
@@ -239,33 +507,30 @@ def check_calculation(
     """Check ``amounts.calculation`` in place; return the figures it
     determines (its totals and each line's), to ground them elsewhere.
 
-    The model's totals are replaced by the recomputed ones. When a line
-    cannot be checked, the calculation is not determined: ``low`` and
-    ``high`` become ``None``, ``text`` says why, and the sentences of the
-    short answer stating a figure the model proposed are replaced by that
-    statement.
+    The model's totals are replaced by the recomputed ones, and where page
+    1, the conclusions or the calculation's text state a total the model
+    got wrong, the recomputed one is written instead. When a line cannot be
+    checked, the calculation is not determined: ``low`` and ``high`` become
+    ``None``, ``text`` says why, and every figure the model proposed (or a
+    rounding of it) is replaced on page 1 and in the conclusions by a
+    placeholder, the short answer saying why.
     """
     calculation = memo.get("amounts", {}).get("calculation")
     if not calculation:
         return set()
-    proposed = {
-        float(value)
-        for value in (calculation.get("low"), calculation.get("high"))
-        if value
-    }
-    for component in calculation.get("components", []):
-        proposed |= {
-            float(value)
-            for value in (component.get("low"), component.get("high"))
-            if value
-        }
+    currency = calculation.get("currency") or "CHF"
+    proposed = _proposed(calculation)
+    components = calculation.get("components", [])
     reason = ""
-    for component in calculation.get("components", []):
+    for component in components:
         found = check_component(
-            component, calculation.get("citations", []), sources, language
+            component,
+            calculation.get("citations", []),
+            sources,
+            language,
+            currency,
         )
         reason = reason or found
-    components = calculation.get("components", [])
     if not components:
         reason = t("calculation.incomplete", language)
     if reason:
@@ -275,21 +540,37 @@ def check_calculation(
         statement = t("calculation.undetermined", language, reason=reason)
         calculation["text"] = statement
         warn("warn.calculation_undetermined", reason=reason)
-        memo["short_answer"] = _without_figures(
-            memo["short_answer"], proposed, statement
+        _scrub_undetermined(
+            memo,
+            proposed,
+            money_values(sources.question),
+            statement,
+            language,
         )
         return set()
     low = sum(float(c["low"]) for c in components)
     high = sum(float(c["high"]) for c in components)
-    given = (calculation.get("low"), calculation.get("high"))
-    if any(
-        value is not None and not _close(float(value), computed)
-        for value, computed in zip(given, (low, high), strict=True)
-    ):
+    computed = {"low": low, "high": high}
+    for number, component in enumerate(components):
+        computed[f"c{number}low"] = float(component["low"])
+        computed[f"c{number}high"] = float(component["high"])
+    corrections = {
+        value: computed[key]
+        for value, key in proposed
+        if key and not _close(value, computed[key])
+    }
+    # A wrong figure that is also a right one elsewhere stays.
+    corrections = {
+        wrong: right
+        for wrong, right in corrections.items()
+        if not any(_close(wrong, value) for value in computed.values())
+    }
+    if corrections:
         warn(
             "warn.calculation_recomputed",
             result=_money(calculation, low, high),
         )
+        _rewrite_recomputed(memo, corrections, currency)
     calculation.update(
         determined=True, reason="", low=_number(low), high=_number(high)
     )
@@ -314,74 +595,41 @@ def _money(calculation: dict[str, Any], low: float, high: float) -> str:
     return f"{currency} {format_number(low)} \N{EN DASH} {format_number(high)}"
 
 
-def _without_figures(text: str, figures: set[float], statement: str) -> str:
-    """``text`` without the sentences stating one of ``figures``, and with
-    ``statement`` instead (once)."""
-    edits = []
-    for start, end in sentence_spans(text):
-        values = {
-            value
-            for figure in find_money(text[start:end])
-            for end_values in figure.values
-            for value in end_values
-        }
-        if any(
-            _close(value, figure) for value in values for figure in figures
-        ):
-            edits.append((start, end, ""))
-    if not edits:
-        return text
-    cleaned = apply_edits(text, edits).strip()
-    if fold(statement) in fold(cleaned):
-        return cleaned
-    return f"{cleaned} {statement}".strip()
-
-
 # One stance per decision -----------------------------------------------------
 
 
-def _drop_citing(item: dict[str, Any], source_id: str) -> None:
-    """Remove from an argument the sentences citing ``source_id``."""
-    text = item["text"]
-    marker = f"[{source_id}]"
-    edits = [
-        (start, end, "")
-        for start, end in sentence_spans(text)
-        if marker in text[start:end]
-    ]
-    item["text"] = apply_edits(text, edits).strip()
-    item["citations"] = [i for i in item["citations"] if i != source_id]
-
-
 def one_stance(memo: dict[str, Any], warn: Callable[..., None]) -> None:
-    """A decision cited both for and against the client stays on one side:
-    ``against`` when the reader found it adverse, ``for`` when favourable,
-    the first side otherwise. Arguments left empty are dropped."""
+    """Warn when a decision the reader found clearly favourable or adverse
+    is argued both for and against the client.
+
+    Nothing is deleted: a decision may support one point and defeat
+    another, and a sentence citing it often cites other decisions too. A
+    ``mixed`` or ``neutral`` decision may stand on both sides.
+    """
     sides = memo["arguments"]
 
-    def cited(side: str) -> list[str]:
-        ids: list[str] = []
+    def cited(side: str) -> set[str]:
+        ids: set[str] = set()
         for item in sides[side]:
-            for source_id in [*marker_ids(item["text"]), *item["citations"]]:
-                if source_id.startswith("S") and source_id not in ids:
-                    ids.append(source_id)
+            ids |= {
+                source_id
+                for source_id in [
+                    *marker_ids(item["text"]),
+                    *item["citations"],
+                ]
+                if source_id.startswith("S")
+            }
         return ids
 
     stances = {d["id"]: d.get("stance", "") for d in memo["case_law"]}
     labels = {d["id"]: d.get("citation") or d["id"] for d in memo["case_law"]}
-    against = set(cited("against"))
-    for source_id in cited("for"):
-        if source_id not in against:
-            continue
-        lose = "for" if stances.get(source_id) == "adverse" else "against"
-        for item in sides[lose]:
-            if (
-                source_id in item["citations"]
-                or f"[{source_id}]" in item["text"]
-            ):
-                _drop_citing(item, source_id)
-        sides[lose] = [item for item in sides[lose] if item["text"]]
-        warn("warn.stance_conflict", decision=labels.get(source_id, source_id))
+    both = cited("for") & cited("against")
+    for source_id in sorted(both, key=lambda i: (len(i), i)):
+        if stances.get(source_id) in {"favourable", "adverse"}:
+            warn(
+                "warn.stance_conflict",
+                decision=labels.get(source_id, source_id),
+            )
 
 
 # Deadlines, confidence, issue ids -------------------------------------------------

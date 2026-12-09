@@ -129,6 +129,46 @@ _CASE_LAW_CLAIM_RE = re.compile(
     r"ha\s+stabilito|has\s+held)\b",
     re.IGNORECASE,
 )
+# A court said to decide something (« le Tribunal fédéral alloue 200 fr.
+# par jour », « das Bundesgericht spricht … zu », « il Tribunale federale
+# riconosce », « comme l'admet le Tribunal fédéral »), or a rule ascribed
+# to a court (« selon le Tribunal fédéral »): what the courts hold, which
+# only a decision backs, whatever article the sentence names. The court
+# must be the verb's subject, next to it: « si le prévenu estime …, il
+# peut recourir à la Chambre pénale de recours » is procedure. A court
+# granting a time limit (« le tribunal accorde un délai ») is procedure.
+_COURT_WORD = (
+    r"(?:tribunal\w*|\w*gericht\w*|cour|corte|court|TF|BGer"
+    r"|chambre\s+p[ée]nale\w*)"
+)
+_HOLDING_VERB = (
+    r"(?:alloue\w*|accorde\w*|octroie\w*|retien\w*|admet\w*"
+    r"|consid[èe]re\w*|estime\w*|jugé|juge\s+que|reconna[iî]t\w*"
+    r"|confirme\w*|tient\s+compte|spricht|sprach|gewährt\w*|anerkenn\w*"
+    r"|erkennt|erkannte|hält|hielt|bejaht\w*|verneint\w*|bemisst|bemass"
+    r"|geht\s+davon\s+aus|bestätigt\w*|riconosce\w*|riconobbe"
+    r"|accorda\w*|concede\w*|ritiene|ritenuto|considera\w*|ammette\w*"
+    r"|conferma\w*|awards?|awarded|grants?|granted|holds|held|considers"
+    r"|finds|recogni[sz]es)"
+)
+_NOT_A_TIME_LIMIT = (
+    r"(?!\s+(?:\S+\s+){0,2}?(?:d[ée]lais?|prolongation|frist(?:en)?|nachfrist"
+    r"|fristerstreckung|termin[ei]|proroga|time))"
+)
+_COURT_HOLDS_RE = re.compile(
+    rf"\b{_COURT_WORD}\b[^.;:!?]{{0,40}}?\b{_HOLDING_VERB}\b"
+    rf"{_NOT_A_TIME_LIMIT}"
+    rf"|\b{_HOLDING_VERB}\b{_NOT_A_TIME_LIMIT}\s+(?:(?:le|la|les|l'|das"
+    rf"|der|die|il|lo|the)\s*)?(?:\w+\s+)?{_COURT_WORD}\b",
+    re.IGNORECASE,
+)
+_ASCRIBED_RE = re.compile(
+    r"\b(?:selon|d'après|d\N{RIGHT SINGLE QUOTATION MARK}après|nach|gemäss"
+    r"|gemäß|laut|secondo|according\s+to)\s+(?:(?:le|la|les|l'|dem|der"
+    r"|il|lo|the)\s*)?(?:\w+\s+){0,2}?(?:tribunal|cour|\w*gericht\w*"
+    r"|tribunale|corte|court|TF|BGer)\b",
+    re.IGNORECASE,
+)
 _PROCEDURE_RE = re.compile(
     r"\b(?:recours|appel|d[ée]clar\w*|annonce\w*|saisi\w*|d[ée]pos\w*|"
     r"requ[eê]te|demande|beschwerde|berufung|klage|einsprache|gesuch|"
@@ -137,7 +177,7 @@ _PROCEDURE_RE = re.compile(
     re.IGNORECASE,
 )
 _DEADLINE_RE = re.compile(
-    r"\b(?:d[ée]lais?|fristen?|termin[ei]|time[- ]limits?|deadlines?|"
+    r"\b(?:d[ée]lais?|frist(?:en)?|termin[ei]|time[- ]limits?|deadlines?|"
     r"dans\s+les|within|innert|binnen|entro|au\s+plus\s+tard|"
     r"sp[äa]testens)\b",
     re.IGNORECASE,
@@ -689,6 +729,26 @@ def check_text(
     return tidy_removed(apply_edits(text, all_edits), DROPPED)
 
 
+# The numbers of a subdivision or pinpoint: « al. 3 », « Abs. 2 »,
+# « let. c », « Ziff. 3 », « cpv. 1 », « consid. 2.1 », « E. 4 », « § 45 ».
+_SUBDIVISION_NUMBER_RE = re.compile(
+    r"(?:\b(?:art|artt|al|abs|let|lit|lett|ch|ziff|cpv|consid|cons|erw"
+    r"|para|nr|no|e)\.|§)\s*\d+[a-z]?(?:\.\d+)*",
+    re.IGNORECASE,
+)
+
+
+def without_citations(text: str) -> str:
+    """``text`` with its statute and decision citations blanked, so the
+    numbers they hold are not read as figures."""
+    chars = list(text)
+    spans = [(found.start, found.end) for found in find_references(text)]
+    spans += [(c.start, c.stop) for c in find_decision_citations(text)]
+    for start, end in spans:
+        chars[start:end] = " " * (end - start)
+    return _SUBDIVISION_NUMBER_RE.sub(" ", "".join(chars))
+
+
 def remove_case_law_sentences(
     text: str, log: _Log, *, statute_backed: bool = False
 ) -> str:
@@ -697,19 +757,25 @@ def remove_case_law_sentences(
     A sentence with a citation marker stays. So does a procedural sentence
     that names a court as the forum (« recours à la Chambre pénale de
     recours, art. 396 CPP ») when a statute backs it — cited in the
-    sentence, or in the citations of its unit (``statute_backed``) — and it
-    says nothing of what the courts hold (« jurisprudence », « ATF »…).
+    sentence, or in the citations of its unit (``statute_backed``) — when
+    it speaks of procedure or time limits, and when it says nothing of what
+    the courts hold: no « jurisprudence » or « ATF », no court said to
+    decide (« le Tribunal fédéral alloue 200 fr. par jour »), no rule
+    ascribed to a court (« selon le Tribunal fédéral »).
     """
     spans = sentence_spans(text)
 
     def procedural(sentence: str) -> bool:
-        if _CASE_LAW_CLAIM_RE.search(sentence):
+        if (
+            _CASE_LAW_CLAIM_RE.search(sentence)
+            or _ASCRIBED_RE.search(sentence)
+            or _COURT_HOLDS_RE.search(sentence)
+        ):
             return False
         backed = statute_backed or bool(find_references(sentence))
         return backed and (
             bool(_PROCEDURE_RE.search(sentence))
             or bool(_DEADLINE_RE.search(sentence))
-            or bool(find_references(sentence))
         )
 
     doomed = [
@@ -975,8 +1041,9 @@ def _check_field_figures(
             if source_id in index.decisions:
                 cited_days |= index.decisions[source_id].days
         # An explicit computation ("135 x 200 = CHF 27'000") is accepted
-        # when both operands are written in the sentence and grounded.
-        plain = MARKER_RE.sub(" ", sentence)
+        # when both operands are written in the sentence and grounded; the
+        # numbers of a citation (« al. 3 », « consid. 2 ») are no operands.
+        plain = without_citations(MARKER_RE.sub(" ", sentence))
         written = extract_numbers(plain) | number_word_values(plain)
         operands = written & grounds.money
         # A computation written out (« 5'600 x 2 », « 2 mois et 28/31 »):

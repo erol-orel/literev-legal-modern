@@ -652,6 +652,12 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "decorrenza da confermare",
         "en": "starting point to be confirmed",
     },
+    "calculation.placeholder": {
+        "fr": "[montant à chiffrer]",
+        "de": "[Betrag zu beziffern]",
+        "it": "[importo da quantificare]",
+        "en": "[amount to be quantified]",
+    },
     "calculation.undetermined": {
         "fr": "Montant non déterminé : {reason}.",
         "de": "Betrag nicht bestimmt: {reason}.",
@@ -661,7 +667,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
     "calculation.no_rate": {
         "fr": "le taux retenu ne figure dans aucun extrait vérifié des "
         "décisions ni dans les dispositions citées",
-        "de": "der angenommene Ansatz steht in keinem überprüften Auszug der "
+        "de": "Der angenommene Ansatz steht in keinem überprüften Auszug der "
         "zitierten Entscheide oder Bestimmungen",
         "it": "la tariffa adottata non figura in alcun estratto verificato "
         "delle decisioni o delle disposizioni citate",
@@ -671,7 +677,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
     "calculation.no_days": {
         "fr": "la durée retenue ne correspond à aucune durée indiquée dans "
         "la question ou les faits",
-        "de": "die angenommene Dauer entspricht keiner Dauer aus der Frage "
+        "de": "Die angenommene Dauer entspricht keiner Dauer aus der Frage "
         "oder dem Sachverhalt",
         "it": "la durata adottata non corrisponde ad alcuna durata indicata "
         "nella domanda o nei fatti",
@@ -680,7 +686,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
     },
     "calculation.incomplete": {
         "fr": "le calcul n'indique pas la durée et le taux qui le fondent",
-        "de": "die Berechnung nennt nicht die Dauer und den Ansatz, auf "
+        "de": "Die Berechnung nennt nicht die Dauer und den Ansatz, auf "
         "denen sie beruht",
         "it": "il calcolo non indica la durata e la tariffa su cui si fonda",
         "en": "the computation does not give the duration and the rate it "
@@ -743,14 +749,14 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "{provision}, amended since",
     },
     "warn.stance_conflict": {
-        "fr": "{decision} était cité à la fois pour et contre le client : "
-        "conservé d'un seul côté.",
-        "de": "{decision} wurde für und gegen den Mandanten zitiert: nur auf "
-        "einer Seite belassen.",
-        "it": "{decision} era citata a favore e contro il cliente: mantenuta "
-        "da un solo lato.",
-        "en": "{decision} was cited both for and against the client: kept on "
-        "one side only.",
+        "fr": "{decision} est cité à la fois pour et contre le client : "
+        "vérifier les deux arguments.",
+        "de": "{decision} wird für und gegen den Mandanten zitiert: beide "
+        "Argumente prüfen.",
+        "it": "{decision} è citata a favore e contro il cliente: verificare "
+        "i due argomenti.",
+        "en": "{decision} is cited both for and against the client: check "
+        "both arguments.",
     },
     "statute.cited_for": {
         "fr": "Citée pour la question « {question} ».",

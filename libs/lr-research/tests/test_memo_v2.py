@@ -7,6 +7,8 @@ anonymised: no test calls a model.
 
 from __future__ import annotations
 
+import copy
+
 from typing import Any
 
 import pytest
@@ -21,9 +23,11 @@ from lr_research.content_rules import (
     date_day_spans,
     month_fractions,
     one_stance,
+    question_dates,
     scrub_issue_ids,
     settle_confidence,
 )
+from lr_research.i18n import t
 from lr_research.memo import engine_gaps, mark_cited_in_body, merged
 from lr_research.model import (
     Amount,
@@ -46,11 +50,17 @@ from lr_research.reading import (
 from lr_research.statutes import resolve_statutes
 from lr_research.text import (
     day_values,
+    extract_numbers,
     heading_before,
     money_values,
     pinpoint_found,
 )
-from lr_research.verifying import _Log, remove_case_law_sentences
+from lr_research.verifying import (
+    _Log,
+    remove_case_law_sentences,
+    without_citations,
+)
+from lr_research.writing import validate_written
 
 # Figures and pinpoints -----------------------------------------------------
 
@@ -75,6 +85,21 @@ def test_swiss_money_formats_are_read(text: str, value: float) -> None:
 def test_centimes_are_not_days() -> None:
     assert 30.0 in day_values("11'183 fr. 90 et 30 jours")
     assert money_values("11'183 fr. 30 jours") == {11183.0}
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        # Review: the next sum's thousands were read as centimes.
+        ("5'000 fr. 10 000 fr. ont été versés", {5000.0, 10000.0}),
+        # Review: the day of a date was read as centimes.
+        ("1'000 fr. 12 décembre", {1000.0}),
+    ],
+)
+def test_centimes_are_not_the_next_figure(
+    text: str, values: set[float]
+) -> None:
+    assert money_values(text) == values
 
 
 @pytest.mark.parametrize(
@@ -103,6 +128,17 @@ def test_old_letter_pinpoints_are_found() -> None:
     assert not pinpoint_found("consid. 3c", OLD_DECISION)
 
 
+def test_a_list_inside_a_sentence_has_no_letter_headings() -> None:
+    # Review: « consid. 2b » was accepted from a list in a modern decision.
+    modern = (
+        "Considérant en droit :\n\n2.\nLe recourant soutient que les "
+        "conditions suivantes ne sont pas remplies : a) une détention "
+        "injustifiée ; b) une atteinte grave.\n\n2.1 Selon la jurisprudence."
+    )
+    assert pinpoint_found("consid. 2", modern)
+    assert not pinpoint_found("consid. 2b", modern)
+
+
 def test_a_bare_number_opening_a_line_is_not_a_considerant() -> None:
     # G2: « consid. 70 » of a 2001 judgment was a line number.
     text = "1.\nFaits.\n2.\nDroit.\n70 Le travailleur a droit au salaire.\n"
@@ -112,18 +148,37 @@ def test_a_bare_number_opening_a_line_is_not_a_considerant() -> None:
     )
 
 
-def test_a_high_number_needs_the_heading_before_it() -> None:
-    # « consid. 45 » out of a numbered list inside considérant 2.
-    listed = "1.\nFaits.\n2.\nDroit.\n45. Le montant est dû.\n"
-    assert (
-        heading_before(listed, listed.index("Le montant"), paragraphs=False)
-        == "2"
-    )
+ATF_EXTRACT = (
+    "Regeste\nArt. 429 StPO; Genugtuung.\n\nAus den Erwägungen:\n\n3.\n"
+    "3.1 Die beschuldigte Person hat Anspruch auf Genugtuung.\n3.2 Weiteres."
+    "\n\n4.\n4.1 Nach der Rechtsprechung ist ein Tagessatz von 200 Franken "
+    "angemessen.\n\n11.\n11.1 Die Kosten sind aufzuerlegen.\n11.2 Hier ist "
+    "eine Reduktion der Genugtuung geboten.\n"
+)
+
+
+def test_a_heading_never_falls_back_to_an_earlier_one() -> None:
+    # Review: a quote in E. 11.2 was pinned to E. 4 (heading 11 was taken
+    # for a list item because it was higher than 10).
+    text = ATF_EXTRACT
+    position = text.index("Hier ist eine Reduktion")
+    assert heading_before(text, position, paragraphs=False) == "11.2"
     numbered = "\n".join(f"{n}.\nTexte {n}." for n in range(1, 13)) + "\nFin."
     assert (
         heading_before(numbered, numbered.index("Fin"), paragraphs=False)
         == "12"
     )
+
+
+def test_a_dash_closed_heading_is_a_heading() -> None:
+    # Review: after « 9.- » the quote in considérant 10 was pinned to 8.
+    text = (
+        "EN DROIT\n\n8. Le recours est recevable.\n\n9.- Selon la "
+        "jurisprudence...\n\n10. La recourante a droit à 200 fr. par jour.\n"
+    )
+    position = text.index("La recourante")
+    assert heading_before(text, position, paragraphs=False) == "10"
+    assert heading_before(text, text.index("Selon"), paragraphs=False) == "9"
 
 
 # Reading ---------------------------------------------------------------------------
@@ -138,6 +193,31 @@ def test_a_high_number_needs_the_heading_before_it() -> None:
         ("awarded", "restitution de EUR 4'000 saisis", "other"),
         ("", "montant réclamé par le recourant", "claimed"),
         ("awarded", "tort moral pour 70 jours de détention", "awarded"),
+        # Review: words of the context overrode the amount's own phrase.
+        (
+            "awarded",
+            "salario dovuto fino alla fine del periodo di disdetta",
+            "awarded",
+        ),
+        (
+            "awarded",
+            "Genugtuung pro Hafttag, reduziert wegen tieferer "
+            "Lebenshaltungskosten im Wohnsitzstaat",
+            "awarded",
+        ),
+        (
+            "awarded",
+            "Entschädigung nach Art. 337c Abs. 3 OR; Busse wegen "
+            "Arbeitszeitbetrugs nicht ausgesprochen",
+            "awarded",
+        ),
+        (
+            "awarded",
+            "indemnité pour frais de défense (art. 429 al. 1 let. a CPP)",
+            "awarded",
+        ),
+        ("awarded", "Gerichtskosten des Berufungsverfahrens", "costs"),
+        ("awarded", "Busse von CHF 500 wegen Übertretung", "other"),
     ],
 )
 def test_amount_kinds(kind: str, context: str, expected: str) -> None:
@@ -146,9 +226,41 @@ def test_amount_kinds(kind: str, context: str, expected: str) -> None:
 
 
 def test_a_split_grouped_number_is_made_whole() -> None:
-    assert written_amount(795.0, {69795.0, 200.0}) == 69795.0
-    assert written_amount(200.0, {69795.0, 200.0}) == 200.0
-    assert written_amount(7777.0, {69795.0}) is None
+    text = "Une indemnité de 69 795 fr. est allouée, et 200 fr. de frais."
+    money = money_values(text)
+    assert money == {69795.0, 200.0}
+    assert written_amount(795.0, money, text) == 69795.0
+    assert written_amount(200.0, money, text) == 200.0
+    assert written_amount(7777.0, money, text) is None
+
+
+@pytest.mark.parametrize(
+    ("amount", "text", "unit"),
+    [
+        # Review: 500 became 2'500 (costs) because 2500 % 1000 == 500.
+        (
+            500.0,
+            "Les frais, arrêtés à CHF 2'500, sont mis à la charge de l'Etat. "
+            "L'indemnité est fixée à CHF 9'000.",
+            "total",
+        ),
+        # Review: a rate of 200 a day became the total of 27'200.
+        (
+            200.0,
+            "Le Tribunal alloue 27 200 francs pour 136 jours de détention.",
+            "per_day",
+        ),
+        (
+            200.0,
+            "Le Tribunal alloue 27'200 francs pour 136 jours de détention.",
+            "total",
+        ),
+    ],
+)
+def test_an_amount_the_decision_does_not_write_is_never_invented(
+    amount: float, text: str, unit: str
+) -> None:
+    assert written_amount(amount, money_values(text), text, unit=unit) is None
 
 
 def test_the_reader_states_comparability_facts() -> None:
@@ -173,7 +285,7 @@ def test_the_reader_states_comparability_facts() -> None:
     )
 
 
-CHANGE = RegimeChange("CPP", "2024-01-01", ("art. 429",))
+CHANGE = RegimeChange("CPP", "2024-01-01", ("art. 429 al. 1 let. a",))
 
 
 def test_former_law_names_the_provision_and_the_date() -> None:
@@ -181,26 +293,38 @@ def test_former_law_names_the_provision_and_the_date() -> None:
     note = former_law_note(
         {"provision": "art. 429 al. 1 let. a CPP", "since": ""},
         [CHANGE],
-        "2016-05-03",
+        "fr",
+    )
+    assert note == "art. 429 al. 1 let. a CPP, modifié le 1.1.2024"
+
+
+def test_a_decision_after_the_change_keeps_its_former_law_flag() -> None:
+    # Review: a 2025 decision applying the former art. 429 (transitional
+    # law, art. 453 CPP) lost its flag because of its date.
+    note = former_law_note(
+        {"provision": "art. 429 al. 1 let. a CPP", "since": "2024-01-01"},
+        [CHANGE],
         "fr",
     )
     assert note == "art. 429 al. 1 let. a CPP, modifié le 1.1.2024"
 
 
 @pytest.mark.parametrize(
-    ("former", "date"),
+    "former",
     [
-        # Moral damages (art. 431) did not change in 2024.
-        ({"provision": "art. 431 al. 2 CPP", "since": "2024-01-01"}, "2016"),
-        # Decided under the current version.
-        ({"provision": "art. 429 CPP", "since": "2024-01-01"}, "2025-02-01"),
-        (None, "2016-05-03"),
+        # Review: art. 431 al. 1 matched the listed « 429 al. 1 » by its
+        # paragraph number. Moral damages did not change in 2024.
+        {"provision": "art. 431 al. 1 CPP", "since": "2024-01-01"},
+        # Another act altogether.
+        {"provision": "art. 336c Abs. 1 OR", "since": ""},
+        {"provision": "art. 429 CP", "since": ""},
+        None,
     ],
 )
 def test_no_former_law_flag_without_a_changed_provision(
-    former: dict[str, str] | None, date: str
+    former: dict[str, str] | None,
 ) -> None:
-    assert former_law_note(former, [CHANGE], date, "fr") == ""
+    assert former_law_note(former, [CHANGE], "fr") == ""
 
 
 # The calculation --------------------------------------------------------------------
@@ -284,37 +408,86 @@ def test_g1_detention_is_computed_from_the_question() -> None:
     assert warnings == []
 
 
-def test_g2_wages_and_indemnity_in_months() -> None:
-    # G2: the rest of March and two months of notice (art. 335c OR), and
-    # an indemnity of two to three monthly wages (art. 337c al. 3 OR).
-    rest = 2 + 28 / 31
+G2_SOURCES = {
+    "L1": [
+        "Kündigungsfrist von zwei Monaten im zweiten bis neunten Dienstjahr"
+    ],
+    "S1": ["Die Entschädigung beträgt zwei bis drei Monatslöhne"],
+}
+
+
+def _g2(wage_months: float, sources: dict[str, list[str]]) -> dict[str, Any]:
     memo = _calc_memo(
         [
-            _component(rest, 5600, unit="month", ids=["L1"]),
+            _component(wage_months, 5600, unit="month", ids=["L1"]),
             _component(2, 5600, unit="month", high=3, ids=["S1"]),
         ]
     )
     check_calculation(
         memo,
-        CalculationSources(
-            {
-                "L1": [
-                    "Kündigungsfrist von zwei Monaten im zweiten bis "
-                    "neunten Dienstjahr"
-                ],
-                "S1": ["Die Entschädigung beträgt zwei bis drei Monatslöhne"],
-            },
-            G2_QUESTION,
-        ),
+        CalculationSources(sources, G2_QUESTION),
         lambda key, **values: None,
         "de",
     )
-    calculation = memo["amounts"]["calculation"]
+    calculation: dict[str, Any] = memo["amounts"]["calculation"]
+    return calculation
+
+
+def test_g2_wages_and_indemnity_in_months() -> None:
+    # G2: the rest of March and two months of notice (art. 335c OR), and
+    # an indemnity of two to three monthly wages (art. 337c al. 3 OR).
+    calculation = _g2(2 + 28 / 31, G2_SOURCES)
     assert calculation["determined"] is True
     wages, indemnity = calculation["components"]
     assert wages["low"] == pytest.approx(16258, abs=1)
     assert (indemnity["low"], indemnity["high"]) == (11200, 16800)
     assert calculation["low"] == pytest.approx(27458, abs=1)
+
+
+@pytest.mark.parametrize("months", [3.4, 6.0, 2.5])
+def test_g2_a_duration_nothing_states_is_undetermined(months: float) -> None:
+    # Review: 6 months of wages (and 3.4) passed a relative tolerance and
+    # sums of the quantities with themselves.
+    calculation = _g2(months, G2_SOURCES)
+    assert calculation["determined"] is False
+    assert calculation["low"] is calculation["high"] is None
+
+
+def test_g2_without_sources_the_months_are_undetermined() -> None:
+    # Review: nothing but the sources states two months of notice.
+    calculation = _g2(2 + 28 / 31, {"L1": [""], "S1": [""]})
+    assert calculation["determined"] is False
+
+
+def test_g1_twice_the_detention_is_undetermined() -> None:
+    # Review: 274 days (twice the 4,5 months) passed as 137 + 137.
+    memo = _calc_memo(
+        [_component(274, 200, rate_ids=["S3"])],
+        short_answer="Elle peut prétendre à CHF 54'800 [S3].",
+    )
+    check_calculation(
+        memo,
+        CalculationSources(
+            {"S3": ["une indemnité de 200 fr. par jour de détention"]},
+            G1_QUESTION,
+        ),
+        lambda key, **values: None,
+        "fr",
+    )
+    assert memo["amounts"]["calculation"]["determined"] is False
+    assert "54'800" not in memo["short_answer"]
+
+
+def test_a_rate_in_another_currency_is_not_the_rate() -> None:
+    memo = _calc_memo([_component(137, 200, rate_ids=["S3"])])
+    memo["amounts"]["calculation"]["components"][0]["rate"]["currency"] = "EUR"
+    check_calculation(
+        memo,
+        CalculationSources({"S3": ["EUR 200 saisis"]}, G1_QUESTION),
+        lambda key, **values: None,
+        "fr",
+    )
+    assert memo["amounts"]["calculation"]["determined"] is False
 
 
 def test_an_unsourced_rate_leaves_the_figure_undetermined() -> None:
@@ -342,29 +515,234 @@ def test_an_unsourced_rate_leaves_the_figure_undetermined() -> None:
     assert warnings == ["warn.calculation_undetermined"]
 
 
+def _page_one(
+    short_answer: str, figure: str, *, low: float | None = 27400
+) -> dict[str, Any]:
+    memo = _calc_memo(
+        [_component(137, 200, rate_ids=["S3"])], short_answer=short_answer
+    )
+    component = memo["amounts"]["calculation"]["components"][0]
+    component["low"] = component["high"] = low
+    memo["assessment"] = {
+        "scenarios": [
+            {
+                "id": "A",
+                "condition": "Acquittement",
+                "outcome": f"Tort moral d'environ CHF {figure} [S3].",
+                "amount_range": f"CHF {figure}",
+                "citations": ["S3"],
+            }
+        ],
+        "chances": {"rating": "good", "reason": f"CHF {figure} probables."},
+        "confidence": {"level": "medium", "reason": ""},
+        "next_action": {
+            "action": f"Réclamer CHF {figure}",
+            "deadline": "",
+            "citations": [],
+        },
+    }
+    memo["next_steps"] = [{"action": f"Chiffrer CHF {figure}"}]
+    memo["conclusions"] = [f"Allouer CHF {figure} à titre de tort moral."]
+    return memo
+
+
+def _page_one_texts(memo: dict[str, Any]) -> list[str]:
+    assessment = memo["assessment"]
+    scenario = assessment["scenarios"][0]
+    return [
+        memo["short_answer"],
+        scenario["outcome"],
+        scenario["amount_range"],
+        assessment["chances"]["reason"],
+        assessment["next_action"]["action"],
+        memo["next_steps"][0]["action"],
+        *memo["conclusions"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("language", "short_answer", "figure", "low", "placeholder"),
+    [
+        # Review: a rounded figure stayed on page 1.
+        (
+            "fr",
+            "Le tort moral s'élève à environ CHF 27'000 [S3].",
+            "27'000",
+            27400,
+            "[montant à chiffrer]",
+        ),
+        # Review: with empty low and high, nothing was scrubbed.
+        (
+            "fr",
+            "Le tort moral s'élève à CHF 27'400 [S3].",
+            "27'400",
+            None,
+            "[montant à chiffrer]",
+        ),
+        (
+            "de",
+            "Die Genugtuung beträgt rund CHF 27'000 [S3].",
+            "27'000",
+            27400,
+            "[Betrag zu beziffern]",
+        ),
+        # Review: Italian was not scrubbed.
+        (
+            "it",
+            "L'indennità ammonta a CHF 27'400 [S3].",
+            "27'400",
+            27400,
+            "[importo da quantificare]",
+        ),
+    ],
+)
+def test_an_undetermined_figure_leaves_page_one_and_the_conclusions(
+    language: str,
+    short_answer: str,
+    figure: str,
+    low: float | None,
+    placeholder: str,
+) -> None:
+    memo = _page_one(short_answer, figure, low=low)
+    check_calculation(
+        memo,
+        CalculationSources({"S3": ["sans taux"]}, G1_QUESTION),
+        lambda key, **values: None,
+        language,
+    )
+    assert memo["amounts"]["calculation"]["determined"] is False
+    texts = _page_one_texts(memo)
+    assert not any(figure in text for text in texts)
+    assert all(placeholder in text for text in texts)
+
+
+def test_a_figure_in_words_leaves_page_one() -> None:
+    memo = _page_one(
+        "L'indemnité s'élève à plus de 27 mille francs [S3].", "27'400"
+    )
+    check_calculation(
+        memo,
+        CalculationSources({"S3": ["sans taux"]}, G1_QUESTION),
+        lambda key, **values: None,
+        "fr",
+    )
+    assert "27 mille" not in memo["short_answer"]
+    assert "[montant à chiffrer]" in memo["short_answer"]
+
+
+def test_a_recomputed_total_replaces_the_written_one() -> None:
+    # Review: the engine corrected the total but the old one stayed on
+    # page 1 and in the calculation's text.
+    memo = _page_one(
+        "Le tort moral s'élève à CHF 30'000 (137 jours à CHF 200) [S3].",
+        "30'000",
+        low=30000,
+    )
+    calculation = memo["amounts"]["calculation"]
+    calculation["text"] = "137 jours x CHF 200 = CHF 30'000 [S3]"
+    calculation["low"] = calculation["high"] = 30000
+    warnings: list[str] = []
+    check_calculation(
+        memo,
+        CalculationSources({"S3": ["200 fr. par jour"]}, G1_QUESTION),
+        lambda key, **values: warnings.append(key),
+        "fr",
+    )
+    assert calculation["determined"] is True
+    assert (calculation["low"], calculation["high"]) == (27400, 27400)
+    texts = [calculation["text"], *_page_one_texts(memo)]
+    assert not any("30'000" in text for text in texts)
+    assert all("27'400" in text for text in texts)
+    assert "(137 jours à CHF 200)" in memo["short_answer"]
+    assert warnings == ["warn.calculation_recomputed"]
+
+
 def test_dates_of_the_question_give_days_and_parts_of_a_month() -> None:
-    assert date_day_spans(G2_QUESTION) == {19.0, 20.0}
+    # « am 3. März » … « am 12. Februar »: 19 days in a common year, 20 in
+    # a leap year, one more counting both days.
+    assert date_day_spans(G2_QUESTION) == {19.0, 20.0, 21.0}
     assert month_fractions("am 3. März") == {
         round(28 / 31, 4),
         round(29 / 31, 4),
     }
 
 
+@pytest.mark.parametrize(
+    ("text", "days"),
+    [
+        # Review: the years were ignored (230 days, not 137).
+        (
+            "Détention provisoire du 15 novembre 2023 au 30 mars 2024.",
+            {136.0, 137.0},
+        ),
+        ("vom 1. März 2023 bis 1. März 2024", {366.0, 367.0}),
+        ("du 15.11.2023 au 30.3.2024", {136.0, 137.0}),
+    ],
+)
+def test_dates_with_years_give_their_span(text: str, days: set[float]) -> None:
+    assert date_day_spans(text) == days
+
+
+def test_the_question_dates_keep_their_years() -> None:
+    assert question_dates("du 15 novembre 2023 au 30 mars 2024") == [
+        (15, 11, 2023),
+        (30, 3, 2024),
+    ]
+
+
+def test_a_span_with_years_determines_the_detention() -> None:
+    question = (
+        "Ma cliente a été détenue du 15 novembre 2023 au 30 mars 2024, puis "
+        "acquittée. Quelle indemnité ?"
+    )
+    for days, determined in ((137, True), (230, False)):
+        memo = _calc_memo([_component(days, 200, rate_ids=["S3"])])
+        check_calculation(
+            memo,
+            CalculationSources({"S3": ["200 fr. par jour"]}, question),
+            lambda key, **values: None,
+            "fr",
+        )
+        assert memo["amounts"]["calculation"]["determined"] is determined
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["calculation.no_rate", "calculation.no_days", "calculation.incomplete"],
+)
+def test_german_reasons_start_with_a_capital(key: str) -> None:
+    # « Betrag nicht bestimmt: Der angenommene Ansatz … »
+    assert t(key, "de")[0].isupper()
+
+
 # Stance, triggers, confidence, ids ------------------------------------------------
 
 
-def test_one_stance_per_decision() -> None:
+def test_one_stance_is_reported_never_deleted() -> None:
+    # Review: the argument citing an adverse decision on the client's side
+    # was deleted, with the other decisions it cited; a mixed decision
+    # (principle for, reduction against) lost a correct argument.
     memo = {
-        "case_law": [{"id": "S1", "stance": "adverse", "citation": "ATF 1"}],
+        "case_law": [
+            {"id": "S1", "stance": "adverse", "citation": "ATF 1"},
+            {"id": "S2", "stance": "mixed", "citation": "ATF 2"},
+            {"id": "S3", "stance": "neutral", "citation": "ATF 3"},
+        ],
         "arguments": {
-            "for": [{"text": "Pour le client [S1].", "citations": ["S1"]}],
-            "against": [{"text": "Contre [S1].", "citations": ["S1"]}],
+            "for": [
+                {"text": "Le principe [S1] et le taux [S2].", "citations": []},
+                {"text": "La règle [S3].", "citations": ["S3"]},
+            ],
+            "against": [
+                {"text": "Contre [S1].", "citations": ["S1"]},
+                {"text": "Réduction [S2] [S3].", "citations": ["S2", "S3"]},
+            ],
         },
     }
+    before = copy.deepcopy(memo)
     warned: list[dict[str, Any]] = []
     one_stance(memo, lambda key, **values: warned.append(values))
-    assert memo["arguments"]["for"] == []
-    assert memo["arguments"]["against"][0]["citations"] == ["S1"]
+    assert memo == before
     assert warned == [{"decision": "ATF 1"}]
 
 
@@ -439,6 +817,66 @@ def test_statute_backed_procedure_is_kept_without_decisions() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        # Review: claims from memory were kept because they cite an article.
+        "Le Tribunal fédéral alloue en règle générale 200 fr. par jour de "
+        "détention injustifiée (art. 429 al. 1 let. c CPP).",
+        "Selon le Tribunal fédéral, la demande d'indemnité est perdue si elle "
+        "n'est pas présentée avant la clôture (art. 429 al. 2 CPP).",
+        "Das Bundesgericht spricht bei Untersuchungshaft in der Regel CHF 200 "
+        "pro Tag zu (Art. 429 Abs. 1 lit. c StPO).",
+        "Il Tribunale federale riconosce di regola fr. 200 al giorno "
+        "(art. 429 cpv. 1 lett. c CPP).",
+        "Le Tribunal fédéral a jugé que l'art. 429 CPP s'applique.",
+        "In der Regel spricht das Bundesgericht CHF 200 pro Tag zu "
+        "(Art. 429 StPO).",
+        "Comme l'admet le Tribunal fédéral, le délai court dès la "
+        "notification (art. 100 LTF).",
+        # A statute, a court, nothing about procedure or time limits.
+        "Le Tribunal fédéral fixe le montant en équité (art. 49 CO).",
+    ],
+)
+def test_a_court_holding_from_memory_goes_even_with_an_article(
+    sentence: str,
+) -> None:
+    log = _Log("fr")
+    assert remove_case_law_sentences(sentence, log).strip() == ""
+    assert (
+        remove_case_law_sentences(sentence, log, statute_backed=True).strip()
+        == ""
+    )
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Le recours au Tribunal fédéral doit être déposé dans les 30 jours "
+        "(art. 100 LTF).",
+        "Die Beschwerde an das Bundesgericht ist innert 30 Tagen einzureichen "
+        "(Art. 100 BGG).",
+        # The one who « estime » is the accused, not the court.
+        "Si le prévenu estime l'indemnité insuffisante, il peut recourir à "
+        "la Chambre pénale de recours dans les 10 jours (art. 396 al. 1 CPP).",
+        # A court granting a time limit is procedure.
+        "Le Tribunal cantonal accorde un délai de 10 jours pour compléter "
+        "la demande (art. 132 CPC).",
+    ],
+)
+def test_procedure_before_a_court_stays(sentence: str) -> None:
+    assert remove_case_law_sentences(sentence, _Log("fr")) == sentence
+
+
+def test_citation_numbers_are_not_figures() -> None:
+    # Review: « al. 3 » counted as a factor of the computation.
+    plain = without_citations(
+        "Deux mois de salaire, soit CHF 11'200 (art. 337c al. 3 CO ; "
+        "ATF 123 III 86 consid. 2b ; Ziff. 4)."
+    )
+    assert extract_numbers(plain) == {11200.0}
+
+
 # Procedure provisions -------------------------------------------------------------
 
 
@@ -491,6 +929,99 @@ def test_unrelated_plans_get_nothing() -> None:
     assert add_procedural_bases(_plan("fr", "art. 271 CO")) == []
 
 
+def _issues_plan(language: str, *issues: tuple[str, list[str]]) -> Plan:
+    plan = _plan(language)
+    plan.issues = [
+        PlannedIssue(f"I{n}", question, [PlannedBasis(b, "") for b in bases])
+        for n, (question, bases) in enumerate(issues, start=1)
+    ]
+    return plan
+
+
+def _added_to(plan: Plan) -> list[str]:
+    return [i.id for i in plan.issues if any(b.added for b in i.bases)]
+
+
+@pytest.mark.parametrize(
+    ("language", "issues", "target"),
+    [
+        # Review: « fristlose » matched « frist\w* », so the procedure went
+        # to the issue on the dismissal.
+        (
+            "de",
+            [
+                (
+                    "War die fristlose Entlassung gerechtfertigt?",
+                    ["Art. 337 OR"],
+                ),
+                ("Welcher Lohnersatz steht zu?", ["Art. 337c OR"]),
+                ("Wo und wie ist zu klagen, welche Fristen gelten?", []),
+            ],
+            "I3",
+        ),
+        (
+            "de",
+            [
+                (
+                    "War die fristlose Entlassung gerechtfertigt?",
+                    ["Art. 337 OR"],
+                ),
+                ("Welche Frist gilt?", []),
+            ],
+            "I2",
+        ),
+        # « termine di reazione » is no procedure.
+        (
+            "it",
+            [
+                (
+                    "Il licenziamento immediato era giustificato e il termine "
+                    "di reazione rispettato?",
+                    ["art. 337 CO"],
+                ),
+                ("Quali procedure?", ["art. 337c CO"]),
+            ],
+            "I2",
+        ),
+        # « délai de congé » is a notice period, not a time limit to act.
+        (
+            "fr",
+            [
+                ("Le délai de congé a-t-il été respecté ?", ["art. 335c CO"]),
+                ("Quelle procédure suivre ?", ["art. 336 CO"]),
+            ],
+            "I2",
+        ),
+    ],
+)
+def test_the_procedure_goes_to_the_issue_about_procedure(
+    language: str, issues: list[tuple[str, list[str]]], target: str
+) -> None:
+    plan = _issues_plan(language, *issues)
+    assert add_procedural_bases(plan)
+    assert _added_to(plan) == [target]
+
+
+@pytest.mark.parametrize(
+    "issues",
+    [
+        [
+            (
+                "Licenciement d'un fonctionnaire fédéral",
+                ["art. 34c LPers", "art. 336c CO"],
+            )
+        ],
+        [("Kündigung nach Personalgesetz", ["Art. 337 OR"])],
+    ],
+)
+def test_public_staff_law_gets_no_civil_procedure(
+    issues: list[tuple[str, list[str]]],
+) -> None:
+    # Review: public-law employment is not heard under the CPC (art. 243
+    # CPC, art. 74 LTF do not govern it).
+    assert add_procedural_bases(_issues_plan("fr", *issues)) == []
+
+
 def test_an_added_provision_the_index_lacks_is_skipped_silently() -> None:
     plan = _plan("fr", "art. 429 al. 1 let. c CPP")
     add_procedural_bases(plan)
@@ -522,6 +1053,40 @@ def test_gaps_name_questions_and_forum_never_keys() -> None:
         "Aucune décision pertinente trouvée sur cette question : Droit.",
     ]
     assert not any("ge_tp" in gap or "I1" in gap for gap in gaps)
+
+
+@pytest.mark.parametrize(
+    ("extra", "key", "expected"),
+    [
+        (
+            {"next_steps": {"action": "Recourir", "deadline": "10 jours"}},
+            "next_steps",
+            [("Recourir", "10 jours")],
+        ),
+        (
+            {"next_steps": "Recourir dans les 10 jours"},
+            "next_steps",
+            [("Recourir dans les 10 jours", "")],
+        ),
+        ({"next_steps": 3}, "next_steps", []),
+        (
+            {"conclusions": {"1": "Allouer CHF 27'400.", "2": "Dépens."}},
+            "conclusions",
+            ["Allouer CHF 27'400.", "Dépens."],
+        ),
+        ({"conclusions": "Allouer."}, "conclusions", ["Allouer."]),
+    ],
+)
+def test_malformed_optional_fields_are_read_tolerantly(
+    extra: dict[str, Any], key: str, expected: list[Any]
+) -> None:
+    # Review: a step or the conclusions as an object or a string failed
+    # the whole memo (SchemaError).
+    written = validate_written({"short_answer": "Oui.", "issues": [], **extra})
+    if key == "next_steps":
+        assert [(s["action"], s["deadline"]) for s in written[key]] == expected
+    else:
+        assert written[key] == expected
 
 
 def test_client_questions_merge_into_missing_facts() -> None:
@@ -561,6 +1126,25 @@ def test_the_question_names_its_forum() -> None:
     assert canton_in(G1_QUESTION) == "GE"
     assert canton_in("Zürcher Arbeitsgericht") == "ZH"
     assert canton_in("Genève ou Lausanne ?") == ""
+
+
+@pytest.mark.parametrize(
+    ("question", "canton"),
+    [
+        # Review: the seats of the federal courts set the forum.
+        ("Puis-je recourir au Tribunal fédéral à Lausanne ?", ""),
+        ("Kann ich ans Bundesstrafgericht in Bellinzona gelangen?", ""),
+        ("Faut-il recourir à Lausanne ?", ""),
+        (
+            "Licencié à Genève, faut-il aller au Tribunal fédéral à Lausanne ?",
+            "GE",
+        ),
+        ("Tribunal d'arrondissement de Lausanne", "VD"),
+        ("Un locataire de Bellinzona peut-il contester ?", "TI"),
+    ],
+)
+def test_a_federal_seat_is_no_forum(question: str, canton: str) -> None:
+    assert canton_in(question) == canton
 
 
 def _decision(source_id: str, canton: str, *amounts: Amount) -> ReadDecision:

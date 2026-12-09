@@ -414,7 +414,8 @@ def _heads_here(text: str, start: int) -> bool:
 
 
 _HEADING_NUMBER_RE = re.compile(
-    r"(?<![\w.])(\d{1,3}(?:\.\d{1,2})*[a-z]?)(?:\.|\))?(?=\s)"
+    r"(?<![\w.])(\d{1,3}(?:\.\d{1,2})*[a-z]?)"
+    r"(?:\.\s?[-\N{EN DASH}\N{EM DASH}]{1,2}|\.|\))?(?=\s)"
 )
 # The running number of a published leading decision in its volume, which
 # opens the decision's header: "28. Extrait de l'arrêt de la Cour de droit
@@ -456,17 +457,15 @@ def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
     Notes
     -----
     A considérant number must look like one: a whole number is followed by
-    ``.`` or ``)`` (``3.``, ``3)``, ``3.-``), never bare, so a page or line
-    number opening a line (``70``) is not taken; and a top-level number of
-    10 or more counts only after the heading before it (``12`` after
-    ``11``), so the running numbers of a list or of the paragraphs of an
-    exhibit do not become « consid. 70 ».
+    ``.``, ``)`` or, in older decisions, ``.-`` (``3.``, ``3)``, ``3.-``),
+    never bare, so a page number or the number of a wrapped line (``70``,
+    ``45 giorni``) is not taken. A heading never falls back to an earlier
+    one: the nearest number that looks like a heading is taken.
     """
     found = ""
-    tops: set[int] = set()
     for match in _HEADING_NUMBER_RE.finditer(text, 0, max(0, position)):
         number = match.group(1)
-        closed = match.group(0).endswith((".", ")"))
+        closed = len(match.group(0)) > len(number)
         if paragraphs:
             # "45. The Court" or "§ 45": a bare number opening a wrapped line
             # ("paragraphs 1, 2,\n3 or 4") is not a paragraph number.
@@ -478,14 +477,10 @@ def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
             whole = re.fullmatch(r"\d+", number) is not None
             if top > 99 or (whole and not closed):
                 continue
-            if top >= 10 and not {top, top - 1} & tops:
-                continue
         if _heads_here(text, match.start()) and not _is_publication_number(
             text, match
         ):
             found = number
-            if not paragraphs:
-                tops.add(int(re.split(r"\D", number, maxsplit=1)[0]))
     return found
 
 
@@ -530,13 +525,17 @@ def _letter_heading_found(number: str, text: str) -> bool:
 
     Older decisions (ATF before about 2000) number their considérants
     ``2.-`` and split them into ``a)``, ``b)``…; their pinpoints read
-    ``consid. 2b`` or ``E. 3c``. The letter must open a line or a sentence,
-    or follow the heading itself (``2.- a)``), before the next heading.
+    ``consid. 2b`` or ``E. 3c``. The letter must open a line, or follow the
+    heading itself (``2.- a)``), before the next heading; a list inside a
+    sentence (« les conditions suivantes : a) …; b) … ») is not a heading.
+    A considérant divided the modern way (``2.1``) has no letter headings.
     """
     match = re.fullmatch(r"(\d{1,2}(?:\.\d{1,2})*)([a-z])", number.lower())
     if not match:
         return False
     digits, letter = match.groups()
+    if any(True for _ in _heading_positions(f"{digits}.1", text)):
+        return False
     letter_re = re.compile(rf"(?<![\w.]){letter}\)(?=\s)")
     opening = re.compile(
         rf"{re.escape(digits)}\.?\s?[-\N{{EN DASH}}\N{{EM DASH}}]*"
@@ -549,7 +548,12 @@ def _letter_heading_found(number: str, text: str) -> bool:
                 break
         for found in letter_re.finditer(text, start, stop):
             before = text[start : found.start()].rstrip()
-            if _heads_here(text, found.start()) or opening.fullmatch(before):
+            line_start = text[: found.start()].rstrip(" \t")
+            if (
+                not line_start
+                or line_start.endswith("\n")
+                or opening.fullmatch(before)
+            ):
                 return True
     return False
 
@@ -720,7 +724,8 @@ _CURRENCY_AFTER = (
 )
 _MULTIPLIER = (
     r"(?:\s*(?P<{name}>millions?|milliards?|Millionen|Million|Milliarden?"
-    r"|Mio\.?|Mia\.?|Mrd\.?|milion[ei]|miliard[oi]|mln\.?|bn|billion)\b\.?)?"
+    r"|Mio\.?|Mia\.?|Mrd\.?|milion[ei]|miliard[oi]|mln\.?|bn|billion"
+    r"|mille|[Tt]ausend|mila)\b\.?)?"
 )
 _RANGE_WORDS = r"(?:[-\N{EN DASH}\N{EM DASH}]|\bà\b|\ba\b|\bbis\b|\bto\b|\bet\b|\bund\b|\be\b|\band\b)"
 _DASH_SUFFIX = r"(?:\s*\.[-\N{EN DASH}\N{EM DASH}]{1,2})?"
@@ -729,8 +734,12 @@ _OF = r"(?:\s*(?:de|d'|di)\s*)?"
 # 12'021.40 (two digits that are not a number of days or a percentage).
 _CENTIMES = (
     r"(?:(?<=[fF]r\.)\s?(?P<c>\d{2})(?![\d'\N{RIGHT SINGLE QUOTATION MARK}]"
-    r"|[.,]\d|\s*(?:%|jours?\b|tagen?\b|giorn[io]\b|days?\b|mois\b|monat"
-    r"|mes[ei]\b|ans?\b|jahr|ann[io]\b|semaines?\b|wochen?\b)))?"
+    r"|[.,]\d|[ \N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}]\d"
+    r"|\s*(?:%|jours?\b|tagen?\b|giorn[io]\b|days?\b|mois\b|monat"
+    r"|mes[ei]\b|ans?\b|jahr|ann[io]\b|semaines?\b|wochen?\b"
+    r"|janv|f[ée]vr|mars\b|avr|mai\b|juin|juil|ao[uû]t|sept|oct|nov|d[ée]c"
+    r"|jan|feb|m[äa]rz|apr|jun|jul|aug|dez|genn|febb|marzo|apri|magg"
+    r"|giug|lugl|agos|sett|otto|dice)))?"
 )
 
 
@@ -762,12 +771,19 @@ def _money_re() -> re.Pattern[str]:
 
 _MONEY_RE = _money_re()
 _MILLIONS = re.compile(r"^(?:million|mio|milion|mln)", re.IGNORECASE)
+_THOUSANDS = re.compile(r"^(?:mille|tausend|mila)", re.IGNORECASE)
 
 
 def _scaled(token: str, multiplier: str | None) -> frozenset[float]:
     values = number_values(token)
     if multiplier:
-        factor = 1e6 if _MILLIONS.match(multiplier) else 1e9
+        factor = (
+            1e3
+            if _THOUSANDS.match(multiplier)
+            else 1e6
+            if _MILLIONS.match(multiplier)
+            else 1e9
+        )
         values = {round(value * factor, 2) for value in values}
     return frozenset(values)
 
@@ -861,17 +877,22 @@ _DAYS_RE = re.compile(
     rf"(?<![\d.,'])(?P<lo>{_FOLDED_NUMBER})\s*"
     rf"(?:{_DAY_RANGE_WORDS}\s*(?P<hi>{_FOLDED_NUMBER})\s*)?{_DAY_UNIT}"
 )
+# « deux à trois mois de salaire », « zwei bis drei Monatslöhne »: both
+# ends of a range of durations count.
 _DURATION_RE = re.compile(
-    rf"(?<![\d.,'])(?P<n>{_FOLDED_NUMBER})\s*(?:de\s+|di\s+)?"
+    rf"(?<![\d.,'])(?P<n>{_FOLDED_NUMBER})\s*"
+    rf"(?:{_DAY_RANGE_WORDS}\s*(?P<hi>{_FOLDED_NUMBER})\s*)?"
+    r"(?:de\s+|di\s+)?"
     r"(?P<unit>jours?|(?:arbeits|werk)?tag(?:en?)?|giorni|giorno|days?"
     r"|semaines?|wochen?"
-    r"|settiman[ae]|weeks?|mois|monaten?|mesi|mese|months?|ans|annees?"
+    r"|settiman[ae]|weeks?|mois|monatsl(?:o|oe)hne?n?|monatsgehalt(?:er|e)?"
+    r"|monaten?|mensilita|mesi|mese|months?|ans|annees?"
     r"|jahren?|anni|anno|years?)\b"
 )
 _UNIT_FAMILIES = (
     ("day", ("jour", "tag", "giorn", "day")),
     ("week", ("semaine", "woche", "settiman", "week")),
-    ("month", ("mois", "monat", "mes", "month")),
+    ("month", ("mois", "monat", "mensil", "mes", "month")),
     ("year", ("an", "annee", "jahr", "ann", "year")),
 )
 
@@ -934,10 +955,16 @@ def durations_by_unit(text: str) -> dict[str, set[float]]:
     found: dict[str, set[float]] = {}
     for match in _DURATION_RE.finditer(fold(text or "")):
         family = _unit_family(match.group("unit"))
-        found.setdefault(family, set()).update(
-            _folded_values(match.group("n"))
-        )
+        found.setdefault(family, set()).update(_duration_values(match))
     return found
+
+
+def _duration_values(match: re.Match[str]) -> frozenset[float]:
+    """Both ends of a duration (« deux à trois mois »: 2 and 3)."""
+    values = _folded_values(match.group("n"))
+    if match.group("hi"):
+        values |= _folded_values(match.group("hi"))
+    return values
 
 
 def durations_in_days(text: str) -> set[float]:
@@ -949,7 +976,7 @@ def durations_in_days(text: str) -> set[float]:
     days: set[float] = set()
     for match in _DURATION_RE.finditer(fold(text or "")):
         family = _unit_family(match.group("unit"))
-        for value in _folded_values(match.group("n")):
+        for value in _duration_values(match):
             if family == "day":
                 days.add(value)
             elif family == "week":

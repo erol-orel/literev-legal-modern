@@ -458,9 +458,31 @@ _CANTON_RES = {
 }
 
 
+# The seats of the federal courts name no forum when they stand for the
+# court: « Tribunal fédéral à Lausanne », « Bundesstrafgericht in
+# Bellinzona », « recourir à Lausanne » (the Federal Court), « aller à
+# Bellinzone ». Folded text.
+_SEATS = (
+    r"(?:lausanne|bellinzon[ae]|st\.? gallen|saint-gall|san gallo|luzern"
+    r"|lucerne)"
+)
+_FEDERAL_SEAT_RE = re.compile(
+    r"\b(?:(?:tribunal|tribunale|court|gericht)\w*[^.;\n]{0,30}?"
+    r"(?:federa\w*|supreme)|bundes\w*gericht\w*|tf|bger|tpf|taf|bstger"
+    r"|bvger)\b[^.;\n]{0,25}?\b" + _SEATS + r"\b"
+    r"|\b(?:recour\w*|recours|aller|monter|weiterzieh\w*|gelangen|gehen"
+    r"|ricorrere|ricorso|appeal\w*)\s+(?:jusqu'\s*)?(?:a|au|nach|in|fino a"
+    r"|to)\s+" + _SEATS + r"\b"
+)
+
+
 def canton_in(question: str) -> str:
     """The canton the question names (« à Genève », « Zürcher
-    Arbeitsgericht »), when it names exactly one; ``""`` otherwise."""
-    folded = fold(question or "")
+    Arbeitsgericht »), when it names exactly one; ``""`` otherwise.
+
+    A federal court's seat does not name a forum: « recours au Tribunal
+    fédéral à Lausanne » leaves the canton unknown.
+    """
+    folded = _FEDERAL_SEAT_RE.sub(" ", fold(question or ""))
     found = [code for code, name in _CANTON_RES.items() if name.search(folded)]
     return found[0] if len(found) == 1 else ""

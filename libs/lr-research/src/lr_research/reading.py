@@ -55,6 +55,7 @@ from .model import (
 )
 from .prompts import reading_messages
 from .references import (
+    ArticleReference,
     find_references,
     parse_reference,
     same_act,
@@ -130,8 +131,11 @@ _COSTS_RE = re.compile(
     r"\b(?:frais (?:de (?:la )?)?(?:procedure|justice|defense|recours"
     r"|d'avocat|judiciaires?|de premiere instance)|frais et depens|depens"
     r"|emoluments?|honoraires?|debours|tva|indemnite de procedure"
-    r"|\w*kosten(?:vorschuss)?\b(?<!heilungskosten)|parteientschadigung\w*"
-    r"|\w*gebuhr\w*|mwst|mehrwertsteuer|honorar\w*|spese (?:giudiziarie"
+    r"|(?:gerichts|verfahrens|prozess|anwalts|partei|vertretungs"
+    r"|untersuchungs)kosten|kosten des (?:verfahrens|prozesses)"
+    r"|kostenvorschuss|parteientschadigung\w*|prozessentschadigung\w*"
+    r"|(?:gerichts|entscheid|spruch)gebuhr\w*|mwst|mehrwertsteuer"
+    r"|anwaltshonorar\w*|honorar(?:e|note)?|spese (?:giudiziarie"
     r"|processuali|di procedura|legali)|ripetibili|tassa di giustizia|iva"
     r"|onorari\w*|court costs|legal (?:costs|fees)|costs of the proceedings"
     r"|vat)\b"
@@ -142,10 +146,22 @@ _COSTS_RE = re.compile(
 _OTHER_RE = re.compile(
     r"\b(?:jours?[- ]amendes?|peine pecuniaire|amendes?|restitu\w*"
     r"|confiscation|creance compensatrice|tagess[a]tz\w*|tagessatze\w*"
-    r"|geldstrafe|busse|ruckerstatt\w*|einziehung|ersatzforderung"
+    r"|geldstrafe|bussen?|ruckerstatt\w*|einziehung|ersatzforderung"
     r"|aliquot\w* giornalier\w*|pena pecuniaria|multa|confisca"
-    r"|day[- ]fines?|fine|confiscat\w*)\b"
+    r"|day[- ]fines?|fines|fined|criminal fine|a fine of|confiscat\w*)\b"
 )
+# The head of an award: an indemnity for defence costs (art. 429 al. 1
+# let. a CPP) is an award to the client, not the costs of the decision.
+_AWARD_HEAD_RE = re.compile(
+    r"^(?:(?:une?|l'|la|le|die|der|das|eine?|un[ao]?|the|an?)\s*)?"
+    r"(?:indemnite|entschadigung|indennita|compensation|tort moral"
+    r"|genugtuung|riparazione|dommages?|schaden\w*|danni|damages|salaire"
+    r"|lohn\w*|salario|wages?)\b(?! de procedure| pour les depens)"
+)
+# Where the amount's own phrase ends: the rest of a context describes
+# something else (« Entschädigung nach Art. 337c OR; Busse … nicht
+# ausgesprochen »).
+_PHRASE_END_RE = re.compile(r"[;,(:]|\s[-\N{EN DASH}\N{EM DASH}]\s")
 # A sum a party asked for, when the reader gave no kind.
 _CLAIMED_RE = re.compile(
     r"\b(?:reclam\w*|concl\w*|demand\w*|pretend\w*|requis\w*|verlangt\w*"
@@ -453,18 +469,23 @@ def _amounts(value: object) -> list[dict[str, Any]]:
 def amount_kind(value: object, context: str) -> str:
     """What a sum is: the reader's ``kind``, corrected by its context.
 
-    A context naming court or party costs, fees or VAT makes the sum
-    ``costs`` whatever the reader said, and one naming a day-fine rate, a
-    fine, a restitution or a confiscation makes it ``other``; without a
-    valid kind, a context naming a claim makes it ``claimed``, and anything
-    else ``awarded`` (the reader is asked for the sums the court awarded).
+    When the amount's own phrase (the context up to its first comma,
+    semicolon, bracket or colon) names court or party costs, fees or VAT
+    the sum is ``costs`` whatever the reader said, and when it names a
+    day-fine rate, a fine, a restitution or a confiscation it is ``other``,
+    unless that phrase is headed by an award (« indemnité pour frais de
+    défense », an award under art. 429 al. 1 let. a CPP); without a valid
+    kind, a context naming a claim makes it ``claimed``, and anything else
+    ``awarded`` (the reader is asked for the sums the court awarded).
     """
     kind = as_text(value, 20).lower()
-    folded = fold(context)
-    if _COSTS_RE.search(folded):
-        return "costs"
-    if _OTHER_RE.search(folded):
-        return "other"
+    folded = fold(context).strip()
+    head = _PHRASE_END_RE.split(folded, maxsplit=1)[0]
+    if not _AWARD_HEAD_RE.match(head):
+        if _COSTS_RE.search(head):
+            return "costs"
+        if _OTHER_RE.search(head):
+            return "other"
     if kind in AMOUNT_KINDS:
         return kind
     if _CLAIMED_RE.search(folded):
@@ -544,13 +565,22 @@ def _former_law(value: object) -> dict[str, str] | None:
     return {"provision": provision, "since": since}
 
 
-_ARTICLE_NUMBER_RE = re.compile(r"\b(\d{1,4}[a-z]?)\b")
+def _same_provision(
+    reference: ArticleReference, provision: str, act: str
+) -> bool:
+    """Whether ``provision`` (from the plan, its act possibly left out)
+    is the article of ``reference``: same act, same article."""
+    other = parse_reference(provision) or parse_reference(f"{provision} {act}")
+    return (
+        other is not None
+        and same_act(reference.act, other.act)
+        and same_article(reference.article, other.article)
+    )
 
 
 def former_law_note(
     former: dict[str, str] | None,
     changes: list[RegimeChange],
-    decision_date: str,
     language: str,
 ) -> str:
     """The note on a decision that applied a former version of the law
@@ -558,32 +588,33 @@ def former_law_note(
 
     The reader must name the provision. When the planner listed the
     provisions a change concerns, the reader's must be one of them (same
-    article number), and the change's date is the planner's. A decision
-    given on or after that date applied the current law: no flag.
+    act and same article, ``art. 431 CPP`` is not ``art. 429 CPP``), and
+    the change's date is the planner's; a provision that did not change
+    gets no flag. The decision's date never clears the flag on its own:
+    under transitional law (art. 453 CPP) courts apply the former version
+    after the change.
     """
     if former is None:
         return ""
-    numbers = set(_ARTICLE_NUMBER_RE.findall(former["provision"]))
+    reference = parse_reference(former["provision"])
     since = former["since"]
     listed = [change for change in changes if change.provisions]
     if listed:
         matching = [
             change
             for change in listed
-            if numbers
-            & {
-                number
+            if reference is not None
+            and any(
+                _same_provision(reference, provision, change.act)
                 for provision in change.provisions
-                for number in _ARTICLE_NUMBER_RE.findall(provision)
-            }
+            )
         ]
         if not matching:
             return ""
         since = matching[0].since
-    elif changes and not since:
-        since = changes[0].since
-    if since and decision_date and decision_date[:10] >= since:
-        return ""
+    elif not since and reference is not None:
+        same = [c for c in changes if same_act(reference.act, c.act)]
+        since = same[0].since if same else ""
     when = swiss_date(since) if since else ""
     return t(
         "decision.former_law_note"
@@ -843,7 +874,12 @@ def _read(
             value: float | None = round(entry["amount"], 2)
             found = value in evidence.percents
         else:
-            value = written_amount(entry["amount"], evidence.money)
+            value = written_amount(
+                entry["amount"],
+                evidence.money,
+                evidence.text,
+                unit=entry["unit"],
+            )
             found = value is not None
         if not found or value is None:
             shown = format_number(entry["amount"])
@@ -880,12 +916,7 @@ def _read(
                 else None,
             )
         )
-    note = former_law_note(
-        data["former_law"],
-        plan.regime_changes,
-        hit.decision_date or "",
-        language,
-    )
+    note = former_law_note(data["former_law"], plan.regime_changes, language)
     return ReadDecision(
         candidate=candidate,
         ok=True,
@@ -915,26 +946,32 @@ def _month_values(text: str) -> set[float]:
     return durations_by_unit(text).get("month", set())
 
 
-def written_amount(amount: float, money: set[float]) -> float | None:
+def written_amount(
+    amount: float, money: set[float], text: str = "", *, unit: str = "total"
+) -> float | None:
     """The sum the decision writes for the reader's ``amount``, or ``None``.
 
     ``money`` holds every sum the decision writes, read the Swiss ways
     (``69'795``, ``69 795``, ``69'795.-``, ``12'021 fr. 40``). A reader that
-    split a grouped number (``795`` out of ``69 795 fr.``) gets the whole
-    number back when the decision writes no sum equal to the part.
+    split a number grouped with a space (``795`` out of ``69 795 fr.``) gets
+    the whole number back, but only when ``text`` writes the reader's
+    number as the last group of that sum, and never for a daily rate.
     """
-    value = round(amount, 2)
+    value = round(float(amount), 2)
     if value in money:
         return value
-    if value.is_integer() and 0 < value < 1000:
-        wholes = [
-            whole
-            for whole in money
-            if whole >= 1000 and whole.is_integer() and whole % 1000 == value
-        ]
-        if len(wholes) == 1:
-            return wholes[0]
-    return None
+    if unit == "per_day" or not (value.is_integer() and 0 < value < 1000):
+        return None
+    group = re.compile(
+        r"(?<![\d'\N{RIGHT SINGLE QUOTATION MARK}.,])(\d{1,3})"
+        r"[ \N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}\N{THIN SPACE}]"
+        rf"({int(value):03d})(?![\d'\N{{RIGHT SINGLE QUOTATION MARK}}]|[.,]\d)"
+    )
+    wholes = {
+        float(match.group(1) + match.group(2))
+        for match in group.finditer(text or "")
+    } & money
+    return wholes.pop() if len(wholes) == 1 else None
 
 
 def read_decisions(

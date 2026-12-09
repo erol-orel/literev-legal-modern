@@ -182,7 +182,13 @@ def step_order(step: dict[str, Any]) -> int:
 
 def _next_steps(value: object) -> list[dict[str, Any]]:
     """The next steps, most urgent first (stable within a rank), at most
-    ``MEMO_MAX_NEXT_STEPS``."""
+    ``MEMO_MAX_NEXT_STEPS``.
+
+    An optional v2 field read tolerantly: one step given as an object or a
+    sentence instead of a list is kept, anything else is dropped.
+    """
+    if isinstance(value, (dict, str)):
+        value = [value]
     steps: list[dict[str, Any]] = []
     for entry in value if isinstance(value, list) else []:
         if isinstance(entry, str):
@@ -333,9 +339,11 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
         _list(arguments, key)
     _list(amounts, "items")
     _list(raw, "procedure")
-    _list(raw, "next_steps")
-    for key in ("risks", "follow_up_questions", "gaps", "conclusions"):
+    for key in ("risks", "follow_up_questions", "gaps"):
         _list(raw, key, strings=True)
+    conclusions = raw.get("conclusions")
+    if isinstance(conclusions, dict):  # {"1": "…", "2": "…"}: optional, v2
+        conclusions = list(conclusions.values())
     _list(draft, "outline", strings=True)
     return {
         "title": as_text(raw.get("title"), 200),
@@ -381,7 +389,7 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
             ),
         },
         "conclusions": _unnumbered(
-            as_text_list(raw.get("conclusions"), limit=5, size=3000)
+            as_text_list(conclusions, limit=5, size=3000)
         ),
         "risks": as_text_list(raw.get("risks")),
         "gaps": as_text_list(raw.get("gaps")),
