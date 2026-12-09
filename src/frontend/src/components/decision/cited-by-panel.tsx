@@ -11,12 +11,17 @@ import type {
   CitingPassage,
 } from "@/api/decisions";
 import { DECISION_LINK_STATE, decisionPath } from "@/api/research";
+import { OutcomeBadge } from "@/components/decision/outcome-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { codePointToUtf16, textPieces } from "@/lib/decision-text";
+import {
+  citedText,
+  codePointToUtf16,
+  textPieces,
+} from "@/lib/decision-text";
 import { errorMessage } from "@/lib/errors";
 import { scrollToElement } from "@/lib/scroll";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
@@ -119,11 +124,11 @@ function TreatmentBadge({
 }
 
 /** A passage with the citation marked (offsets in code points). */
-function Passage({
+export function Passage({
   passage,
   language,
 }: {
-  passage: CitingPassage;
+  passage: Pick<CitingPassage, "text" | "highlights">;
   language: string;
 }) {
   const nodes = useMemo(() => {
@@ -153,15 +158,6 @@ function Passage({
   );
 }
 
-/** The text of the citation in a passage, to find it once the decision opens. */
-function citedText(item: CitingDecision): string {
-  const passage = item.passages[0];
-  const span = passage?.highlights[0];
-  if (!passage || !span) return "";
-  const toUtf16 = codePointToUtf16(passage.text);
-  return passage.text.slice(toUtf16(span[0]), toUtf16(span[1]));
-}
-
 function CitingItem({ item }: { item: CitingDecision }) {
   const explanationId = useId();
   const { explanation } = TREATMENTS[item.treatment];
@@ -180,10 +176,12 @@ function CitingItem({ item }: { item: CitingDecision }) {
           treatment={item.treatment}
           describedBy={explanation ? explanationId : undefined}
         />
-        {appeal && (
+        {appeal ? (
           <Badge variant={appeal.variant} data-appeal={item.appeal?.outcome}>
             {appeal.label}
           </Badge>
+        ) : (
+          <OutcomeBadge outcome={item.outcome} language={item.language} />
         )}
       </div>
       {explanation && (

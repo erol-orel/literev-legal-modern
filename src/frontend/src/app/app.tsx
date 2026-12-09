@@ -50,6 +50,9 @@ const ResearchDetailPage = lazy(() =>
 const DecisionPage = lazy(() =>
   import("@/pages/decision-page").then((m) => ({ default: m.DecisionPage })),
 );
+const CoveragePage = lazy(() =>
+  import("@/pages/coverage-page").then((m) => ({ default: m.CoveragePage })),
+);
 const LoginPage = lazy(() =>
   import("@/pages/login-page").then((m) => ({ default: m.LoginPage })),
 );
@@ -137,6 +140,7 @@ export function App() {
               element={<ResearchDetailPage />}
             />
             <Route path="/decision/:source/*" element={<DecisionPage />} />
+            <Route path="/coverage" element={<CoveragePage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/running" element={<RunningPage />} />
             <Route path="/projects" element={<ProjectsPage />} />

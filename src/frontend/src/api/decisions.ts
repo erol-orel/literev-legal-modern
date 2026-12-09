@@ -69,6 +69,36 @@ const APPEAL_OUTCOMES: readonly AppealOutcome[] = [
   "dismissed",
 ];
 
+/**
+ * What a decision did with the appeal or claim before it
+ * (`lr_legal.DecisionOutcome`).
+ */
+export type OutcomeValue =
+  | "admitted"
+  | "partly_admitted"
+  | "dismissed"
+  | "inadmissible"
+  | "moot";
+
+export const OUTCOME_VALUES: readonly OutcomeValue[] = [
+  "admitted",
+  "partly_admitted",
+  "dismissed",
+  "inadmissible",
+  "moot",
+];
+
+/**
+ * A decision's own outcome: read from its operative part (`basis`
+ * "operative", `passage` its words), else the court's own classification
+ * (`basis` "court", no passage). Absent when neither says it.
+ */
+export interface DecisionOutcome {
+  value: OutcomeValue;
+  basis: "operative" | "court";
+  passage: string;
+}
+
 /** The outcome of an appeal and the operative words that decide it. */
 export interface AppealRuling {
   outcome: AppealOutcome;
@@ -98,6 +128,8 @@ export interface CitingDecision {
   passages: CitingPassage[];
   /** Set when this decision rules on an appeal against the cited one. */
   appeal: AppealRuling | null;
+  /** The citing decision's own outcome, when its text says it. */
+  outcome: DecisionOutcome | null;
 }
 
 /** The leading decision (ATF) that publishes a Federal Court judgment. */
@@ -200,6 +232,19 @@ function appealRuling(value: unknown): AppealRuling | null {
   return item && outcome ? { outcome, passage: str(item.passage) } : null;
 }
 
+/** A decision's outcome; null when missing or unknown. */
+export function normalizeOutcome(raw: unknown): DecisionOutcome | null {
+  const item = record(raw);
+  if (!item || !OUTCOME_VALUES.includes(item.value as OutcomeValue)) {
+    return null;
+  }
+  return {
+    value: item.value as OutcomeValue,
+    basis: item.basis === "court" ? "court" : "operative",
+    passage: str(item.passage),
+  };
+}
+
 /** The usable links of a decision, in text order, without overlaps. */
 export function normalizeLinks(raw: unknown): DecisionLink[] {
   const links: DecisionLink[] = [];
@@ -244,7 +289,8 @@ export function normalizeSections(raw: unknown): DecisionSections | null {
   return Object.keys(known).length ? known : null;
 }
 
-function normalizeCiting(item: Loose): CitingDecision {
+/** A decision citing another one (or a statute article). */
+export function normalizeCiting(item: Loose): CitingDecision {
   return {
     source: str(item.source),
     record_key: str(item.record_key),
@@ -267,6 +313,7 @@ function normalizeCiting(item: Loose): CitingDecision {
       treatment: treatment(passage.treatment),
     })),
     appeal: appealRuling(item.appeal),
+    outcome: normalizeOutcome(item.outcome),
   };
 }
 
