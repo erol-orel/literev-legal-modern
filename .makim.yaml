@@ -650,13 +650,16 @@ groups:
         help: |
           Compact the section indexes (<source>_sections) inside
           Elasticsearch: copy each without the vector in _source (nothing is
-          embedded again), swap its alias, then merge the copy. A compact
-          index in several segments (built by embed-sections) is only
-          merged. Run --all --dry-run first: smallest first, it prints each
-          index's size, the disk used during and after, the free disk and
-          the watermarks. Indexes built before aliases need
+          embedded again), swap its alias, then merge the copy (into one
+          segment per shard; --max-segments N leaves N, --no-merge none). A
+          compact index in more segments than that (built by embed-sections,
+          or left unmerged) is only merged. Run --all --dry-run first:
+          smallest first, it prints each index's size, the merge and its
+          cost, the disk used during and after, the free disk and the
+          watermarks. Indexes built before aliases need
           --migrate-concrete-index. See docs/hybrid-retrieval.md.
           e.g. makim django.reindex-sections --source atf --migrate-concrete-index
+          e.g. makim django.reindex-sections --source chambre_civile --migrate-concrete-index --max-segments 10
         env-files: .env
         args:
           source:
@@ -676,8 +679,17 @@ groups:
             help: Rebuild indexes on the current mapping too (never a compact one).
             type: bool
             action: store_true
+          max-segments:
+            help: Merge into at most N segments per shard (empty = 1, which frees all the disk; 10 for the largest indexes on a small host).
+            type: string
+            default: ""
+            required: false
+          no-merge:
+            help: Swap each copy in without merging it (run again later to merge).
+            type: bool
+            action: store_true
           dry-run:
-            help: Report sizes, free disk and the plan, change nothing.
+            help: Report sizes, the merge, free disk and the plan, change nothing.
             type: bool
             action: store_true
         run: |
@@ -685,9 +697,13 @@ groups:
           if [[ -n "${{ args.source }}" ]]; then
             CMD="$CMD --source ${{ args.source }}"
           fi
+          if [[ -n "${{ args.max_segments }}" ]]; then
+            CMD="$CMD --max-segments ${{ args.max_segments }}"
+          fi
           CMD="$CMD ${{ '--all' if args.all else '' }}"
           CMD="$CMD ${{ '--migrate-concrete-index' if args.migrate_concrete_index else '' }}"
           CMD="$CMD ${{ '--force' if args.force else '' }}"
+          CMD="$CMD ${{ '--no-merge' if args.no_merge else '' }}"
           CMD="$CMD ${{ '--dry-run' if args.dry_run else '' }}"
 
           if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then

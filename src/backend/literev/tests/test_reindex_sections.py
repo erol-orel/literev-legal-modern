@@ -48,6 +48,7 @@ class FakeIndices:
         self.put: list[tuple[str, dict[str, Any]]] = []
         self.flushed: list[str] = []
         self.merged: list[str] = []
+        self.merged_into: list[int] = []
 
     def exists(self, *, index: str) -> bool:
         return index in self.cluster.docs or index in self.cluster.aliases
@@ -94,20 +95,23 @@ class FakeIndices:
             lease = 0 if self.cluster.leases_stuck else last + 1
             copy = {
                 "routing": {"primary": True},
+                "docs": {"count": len(self.cluster.docs[name])},
+                "segments": {"count": self.cluster.segments[name]},
                 "seq_no": {"max_seq_no": last},
                 "retention_leases": {"leases": [{"retaining_seq_no": lease}]},
             }
-            return {"shards": {"0": [copy]}}
+            # Its replicas: their segments are not the primary's.
+            replicas = int(self.cluster.settings[name]["number_of_replicas"])
+            replica = {**copy, "routing": {"primary": False}, "segments": {}}
+            return {"shards": {"0": [copy] + [replica] * replicas}}
 
-        if level == "shards":
-            return {
-                "indices": {
-                    name: shards(name) for name in self.cluster.resolve(index)
-                }
-            }
         return {
             "indices": {
-                name: entry(name) for name in self.cluster.resolve(index)
+                name: {
+                    **entry(name),
+                    **(shards(name) if level == "shards" else {}),
+                }
+                for name in self.cluster.resolve(index)
             }
         }
 
@@ -136,12 +140,13 @@ class FakeIndices:
     def forcemerge(
         self, *, index: str, max_num_segments: int, wait_for_completion: bool
     ) -> dict[str, str]:
-        assert (max_num_segments, wait_for_completion) == (1, False)
+        assert wait_for_completion is False
         assert index in self.cluster.docs
         self.merged.append(index)
+        self.merged_into.append(max_num_segments)
         if not self.cluster.merge_fails:
-            self.cluster.segments[index] = int(
-                self.cluster.settings[index].get("number_of_shards", 1)
+            self.cluster.segments[index] = min(
+                self.cluster.segments[index], max_num_segments
             )
         return {"task": "node:2"}
 
@@ -226,6 +231,26 @@ class FakeClusterApi:
 
 
 class FakeCat:
+    def __init__(self, cluster: FakeCluster) -> None:
+        self.cluster = cluster
+
+    def segments(
+        self, *, index: str, format: str, bytes: str
+    ) -> list[dict[str, Any]]:
+        """Each primary's segments: its chunks and store split evenly."""
+        rows = []
+        for name in self.cluster.resolve(index):
+            count = self.cluster.segments[name]
+            chunks = len(self.cluster.docs[name])
+            size = self.cluster.sizes.get(name, 0)
+            for i in range(count):
+                row = {"shard": "0", "prirep": "p"}
+                row["docs.count"] = str(chunks // count + (i < chunks % count))
+                row["size"] = str(size // count + (i == 0) * (size % count))
+                rows.append(row)
+                rows.append({**row, "prirep": "r"})  # never counted
+        return rows
+
     def allocation(self, *, format: str, bytes: str) -> list[dict[str, Any]]:
         return [
             {
@@ -252,7 +277,7 @@ class FakeCluster:
         self.indices = FakeIndices(self)
         self.tasks = FakeTasks(self)
         self.cluster = FakeClusterApi(self)
-        self.cat = FakeCat()
+        self.cat = FakeCat(self)
         self.health = "green"
         self.replicas_stuck = False
         self.lose_vector = False
@@ -493,6 +518,144 @@ def test_a_failed_merge_keeps_the_copy_and_is_merged_by_a_rerun() -> None:
     assert f"atf_sections: {new_index} merged into 1 segment(s)" in output
 
 
+def test_max_segments_merges_into_that_many_and_plans_by_shard() -> None:
+    cluster = FakeCluster()
+    cluster.add("atf_sections", 3)
+    compact = section_index_mapping(4)["mappings"]
+    # Compact: one with more segments than the merge leaves, one with fewer.
+    cluster.add("vd_tc_sections", 1, mappings=compact, segments=12)
+    cluster.add("zh_og_sections", 1, mappings=compact, segments=7)
+
+    output, _ = run(
+        cluster,
+        "--source",
+        "atf,vd_tc,zh_og",
+        "--migrate-concrete-index",
+        "--max-segments",
+        "10",
+    )
+
+    new_index = _version_of(cluster, "atf_sections")
+    assert cluster.indices.merged == [new_index, "vd_tc_sections"]
+    assert cluster.indices.merged_into == [10, 10]
+    # The leases are waited for and the copy flushed as for one segment.
+    assert cluster.indices.flushed == [new_index, "vd_tc_sections"]
+    assert cluster.segments["vd_tc_sections"] == 10
+    assert "zh_og_sections: already up to date, skipped." in output
+    assert f"{new_index} merged into 4 segment(s)" in output
+
+
+def test_dry_run_shows_what_merging_a_compact_index_rewrites() -> None:
+    """Its segments are known: the merge's work, and the disk it frees."""
+    cluster = FakeCluster()
+    compact = section_index_mapping(4)["mappings"]
+    # Swapped in unmerged (--no-merge, or a merge Elasticsearch dropped).
+    cluster.add(
+        "chambre_penale_sections-1",
+        12,
+        alias="chambre_penale_sections",
+        mappings=compact,
+        replicas=0,
+        size=12_000_000_000,
+        segments=12,
+    )
+
+    output, _ = run(
+        cluster,
+        "--source",
+        "chambre_penale",
+        "--dry-run",
+        "--max-segments",
+        "10",
+    )
+
+    # The 3 smallest of its 12 segments are rewritten, the 9 largest left.
+    assert output.splitlines()[1:3] == [
+        "  merge into at most 10 segments per shard: rewrites 3 chunks in 3 "
+        "segment(s) (3.0 GB now, about 0.0 GB merged), leaves 9.0 GB as it "
+        "is; the HNSW graph is built again over 3 chunks in one shard, "
+        "reading their int8 vectors (0.0 GB) at random: minutes to hours "
+        "while they fit in the page cache, days when they do not. It cannot "
+        "be cancelled.",
+        "  disk used: about 222.0 GB (76%) at the peak, 219.0 GB (74%) after.",
+    ]
+    assert cluster.indices.merged == []
+
+
+def test_a_large_index_left_in_segments_says_what_a_full_merge_frees() -> None:
+    cluster = FakeCluster()
+    cluster.add("vd_tc_sections", 4, replicas=0)
+    run(cluster, "--source", "vd_tc", "--migrate-concrete-index", "--no-merge")
+    new_index = _version_of(cluster, "vd_tc_sections")
+    # 4 chunks of 4 dims are about 4 KB once merged: 1 GB of recovery source.
+    cluster.sizes[new_index] = 1_000_000_000
+
+    # Its 4 segments are not above 4: nothing to merge.
+    output, _ = run(cluster, "--source", "vd_tc", "--max-segments", "4")
+    assert output.splitlines() == [
+        "vd_tc_sections: already up to date, skipped.",
+        "Nothing to rebuild.",
+    ]
+    output, _ = run(cluster, "--source", "vd_tc", "--max-segments", "3")
+    assert (
+        f"vd_tc_sections: {new_index} merged into 3 segment(s): store 1.0 GB "
+        "primaries, 1.0 GB total. About 0.0 GB total once merged into one "
+        "segment per shard: run the command again for this source "
+        "(--max-segments 1, the default), off-hours." in output
+    )
+    output, _ = run(cluster, "--source", "vd_tc")
+    assert f"{new_index} merged into 1 segment(s): store 1.0 GB" in output
+    assert "About" not in output
+
+
+def test_no_merge_swaps_the_copy_in_and_a_rerun_merges_it() -> None:
+    cluster = FakeCluster()
+    cluster.add("atf_sections", 3)
+
+    output, _ = run(
+        cluster, "--source", "atf", "--migrate-concrete-index", "--no-merge"
+    )
+
+    # Copied, checked and swapped as always; no lease wait, flush or merge.
+    new_index = _version_of(cluster, "atf_sections")
+    assert "atf_sections" not in cluster.docs
+    assert cluster.cluster.waited == [(new_index, "green")]
+    assert cluster.indices.flushed == []
+    assert cluster.indices.merged == []
+    assert cluster.segments[new_index] == 4
+    assert (
+        f"atf_sections: 3 documents, alias now points to {new_index} "
+        f"(removed atf_sections). {new_index} not merged (--no-merge): store "
+        "0.0 GB primaries, 0.0 GB total." in output
+    )
+
+    # Compact now: --no-merge leaves it alone, a run without merges it.
+    output, _ = run(cluster, "--source", "atf", "--no-merge")
+    assert "atf_sections: already up to date, skipped." in output
+    output, _ = run(cluster, "--source", "atf")
+    assert cluster.indices.merged == [new_index]
+    assert cluster.indices.merged_into == [1]
+    assert list(cluster.indices.created) == [new_index]
+    assert f"atf_sections: {new_index} merged into 1 segment(s)" in output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("--no-merge", "--max-segments", "3"),
+        ("--max-segments", "0"),
+        ("--max-segments", "ten"),
+    ],
+)
+def test_merge_options_are_checked(args: tuple[str, ...]) -> None:
+    cluster = FakeCluster()
+    cluster.add("atf_sections", 1)
+
+    with pytest.raises(CommandError):
+        run(cluster, "--source", "atf", *args)
+    assert cluster.indices.created == {}
+
+
 def test_retention_leases_that_lag_leave_the_copy_unmerged() -> None:
     cluster = FakeCluster()
     cluster.add("atf_sections", 3)
@@ -500,11 +663,12 @@ def test_retention_leases_that_lag_leave_the_copy_unmerged() -> None:
 
     with (
         mock.patch.object(command, "LEASES_TIMEOUT_S", 0),
-        pytest.raises(CommandError, match="retention leases of 1 shard"),
+        pytest.raises(CommandError, match="retention leases of 2 shard"),
     ):
         run(cluster, "--source", "atf", "--migrate-concrete-index")
 
-    # A merge now would keep the recovery source: not started.
+    # Neither the primary nor its replica: a merge now would keep the
+    # recovery source, so it is not started.
     assert cluster.indices.merged == []
     assert _version_of(cluster, "atf_sections") in cluster.docs
 
@@ -564,24 +728,100 @@ def test_smallest_first_and_dry_run_sizes() -> None:
 
     output, _ = run(cluster, "--all", "--dry-run", "--migrate-concrete-index")
 
-    # Disk used: 222 GB of 294 GB; each source's peak and what is left.
+    def graph(chunks: int) -> str:
+        return (
+            f"the HNSW graph is built again over {chunks} chunks in one "
+            "shard, reading their int8 vectors (0.0 GB) at random: minutes "
+            "to hours while they fit in the page cache, days when they do "
+            "not. It cannot be cancelled."
+        )
+
+    def one_segment(chunks: int) -> str:
+        return (
+            "  merge into one segment per shard: every chunk is rewritten and "
+            + graph(chunks)
+        )
+
+    # Disk used: 222 GB of 294 GB; each source's peak and what is left. The
+    # segments of the compact index are known: what its merge rewrites too.
     assert output.splitlines() == [
         "bundesgericht_sections: would merge bundesgericht_sections-1 "
-        "(7 segments, 1 shard(s)): 3 chunks of 4 dims, 0 replica(s); store "
-        "1.0 GB primaries, 1.0 GB total; about 0.0 GB total once compacted.",
+        "(7 segments in its largest shard, 1 shard(s)): 3 chunks of 4 dims, "
+        "0 replica(s); store 1.0 GB primaries, 1.0 GB total; about 0.0 GB "
+        "total once compacted.",
+        "  merge into one segment per shard: rewrites 3 chunks in 7 "
+        "segment(s) (1.0 GB now, about 0.0 GB merged); " + graph(3),
         "  disk used: about 222.0 GB (76%) at the peak, 221.0 GB (75%) after.",
         "atf_sections: would compact atf_sections: 2 chunks of 4 dims, "
         "1 replica(s); store 16.0 GB primaries, 32.0 GB total; about 0.0 GB "
         "total once compacted.",
+        one_segment(2),
         "  disk used: about 253.0 GB (86%) at the peak, 189.0 GB (64%) after.",
         "chambre_civile_sections: would compact chambre_civile_sections: 4 "
         "chunks of 4 dims, 0 replica(s); store 62.4 GB primaries, 62.4 GB "
         "total; about 0.0 GB total once compacted.",
+        one_segment(4),
         "  disk used: about 251.4 GB (86%) at the peak, 126.6 GB (43%) after.",
         "disk of es-1: 72.0 GB free of 294.0 GB (75 % used).",
         "disk watermarks: low 85%, high 88%, flood_stage 95%.",
     ]
     assert cluster.indices.created == {}
+    assert cluster.indices.merged == []
+
+    # Merging into ten segments per shard: the compact index in seven is
+    # left alone, and the copies may keep their size, so the disk after
+    # each source is a range and the peaks count the worst case.
+    output, _ = run(
+        cluster,
+        "--all",
+        "--dry-run",
+        "--migrate-concrete-index",
+        "--max-segments",
+        "10",
+    )
+    ten = (
+        "  merge into at most 10 segments per shard: only the smallest "
+        "segments of a shard are rewritten, as many as it takes to leave 10, "
+        "the most recent ones, which hold most of the recovery source left "
+        "after the copy. Cheaper than one segment, but the segments left "
+        "keep theirs."
+    )
+    assert output.splitlines() == [
+        "bundesgericht_sections: already up to date, skipped.",
+        "atf_sections: would compact atf_sections: 2 chunks of 4 dims, "
+        "1 replica(s); store 16.0 GB primaries, 32.0 GB total; about 0.0 GB "
+        "total once compacted.",
+        ten,
+        "  disk used: about 254.0 GB (86%) at the peak, between 190.0 GB "
+        "(65%) and 222.0 GB (76%) after.",
+        "chambre_civile_sections: would compact chambre_civile_sections: 4 "
+        "chunks of 4 dims, 0 replica(s); store 62.4 GB primaries, 62.4 GB "
+        "total; about 0.0 GB total once compacted.",
+        ten,
+        "  disk used: about 284.4 GB (97%) at the peak, between 127.6 GB "
+        "(43%) and 222.0 GB (76%) after.",
+        "disk of es-1: 72.0 GB free of 294.0 GB (75 % used).",
+        "disk watermarks: low 85%, high 88%, flood_stage 95%.",
+    ]
+
+    output, _ = run(
+        cluster, "--all", "--dry-run", "--migrate-concrete-index", "--no-merge"
+    )
+    lines = output.splitlines()
+    assert lines[0] == "bundesgericht_sections: already up to date, skipped."
+    assert (
+        lines[2]
+        == lines[5]
+        == (
+            "  no merge (--no-merge): every segment keeps the recovery source it "
+            "holds until the command, run again for this source, merges it "
+            "(--dry-run then shows what that merge rewrites)."
+        )
+    )
+    assert lines[6] == (
+        "  disk used: about 284.4 GB (97%) at the peak, between 127.6 GB "
+        "(43%) and 222.0 GB (76%) after."
+    )
     assert cluster.indices.merged == []
 
     output, _ = run(cluster, "--all", "--migrate-concrete-index")
@@ -602,9 +842,16 @@ def test_the_estimate_counts_five_bytes_per_dimension() -> None:
         segments=1,
         primaries=0,
         total=0,
+        shard_segments=1,
+        shard_chunks=2_205_569,
     )
     assert 35e9 < size.estimate < 37e9
     assert size.estimate_total == 2 * size.estimate
+    # What a merge into one segment reads at random: 6.8 GB of int8 vectors.
+    assert (
+        "2,205,569 chunks in one shard, reading their int8 vectors (6.8 GB)"
+        in (command._graph_cost(size.shard_chunks, size.dims))
+    )
 
 
 # -- against a disposable cluster ---------------------------------------------
@@ -716,13 +963,16 @@ def test_compacts_a_real_index(es: tuple[Any, str]) -> None:
     assert "refresh_interval" not in settings["index"]
 
 
-def test_merging_drops_the_recovery_source(es: tuple[Any, str]) -> None:
-    """A compact index in several segments is merged, never copied.
+def _recovery_source(client: Any, index: str) -> int:
+    """Bytes of ``index``'s ``_recovery_source`` (read from every segment)."""
+    fields = client.indices.disk_usage(index=index, run_expensive_tasks=True)[
+        index
+    ]["fields"]
+    return int(fields.get("_recovery_source", {}).get("total_in_bytes", 0))
 
-    Its chunks were indexed with a filtered ``_source``, so Elasticsearch
-    kept each one's whole source as ``_recovery_source`` until the merge.
-    """
-    client, alias = es
+
+def _compact_index(client: Any, alias: str) -> str:
+    """A compact index behind ``alias``, one chunk per segment (3)."""
     index = f"{alias}-1"
     client.indices.create(
         index=index,
@@ -731,17 +981,87 @@ def test_merging_drops_the_recovery_source(es: tuple[Any, str]) -> None:
     )
     client.indices.put_alias(index=index, name=alias)
     _write_chunks(client, alias, refresh_each=True)
+    return index
 
-    def recovery_source() -> int:
-        fields = client.indices.disk_usage(
-            index=index, run_expensive_tasks=True
-        )[index]["fields"]
-        return int(fields.get("_recovery_source", {}).get("total_in_bytes", 0))
 
-    assert recovery_source() > 0
+def test_merging_drops_the_recovery_source(es: tuple[Any, str]) -> None:
+    """A compact index in several segments is merged, never copied.
+
+    Its chunks were indexed with a filtered ``_source``, so Elasticsearch
+    kept each one's whole source as ``_recovery_source`` until the merge.
+    """
+    client, alias = es
+    index = _compact_index(client, alias)
+    assert _recovery_source(client, index) > 0
 
     output = _run_real(client)
 
     assert _check_search(client, alias) == index
     assert f"{alias}: {index} merged into 1 segment(s)" in output
-    assert recovery_source() == 0
+    assert _recovery_source(client, index) == 0
+
+
+def test_a_merge_into_several_segments_keeps_the_rest(
+    es: tuple[Any, str],
+) -> None:
+    """Only the segments a merge rewrites lose their recovery source.
+
+    Into 2 segments, Elasticsearch merges the 2 smallest of the 3 and
+    leaves the third as it is; a run with the default merges it.
+    """
+    client, alias = es
+    index = _compact_index(client, alias)
+    before = _recovery_source(client, index)
+    # The dry run reads the segments: 2 of the 3 one-chunk segments.
+    assert (
+        "merge into at most 2 segments per shard: rewrites 2 chunks in 2 "
+        "segment(s)" in _run_real(client, "--max-segments", "2", "--dry-run")
+    )
+
+    output = _run_real(client, "--max-segments", "2")
+
+    assert f"{alias}: {index} merged into 2 segment(s)" in output
+    assert 0 < _recovery_source(client, index) < before
+    assert f"{alias}: already up to date, skipped." in _run_real(
+        client, "--max-segments", "2"
+    )
+    output = _run_real(client)
+    assert f"{alias}: {index} merged into 1 segment(s)" in output
+    assert _check_search(client, alias) == index
+    assert _recovery_source(client, index) == 0
+
+
+def test_no_merge_swaps_a_real_copy_in_and_leaves_it_whole(
+    es: tuple[Any, str],
+) -> None:
+    """The copy is searchable unmerged; a later run merges it."""
+    client, alias = es
+    client.indices.create(
+        index=alias,
+        mappings=OLD_MAPPINGS,
+        settings={"number_of_replicas": 0},
+    )
+    _write_chunks(client, alias, refresh_each=False)
+
+    output = _run_real(client, "--migrate-concrete-index", "--no-merge")
+
+    (index,) = client.indices.get_alias(name=alias)
+    assert f"{index} not merged (--no-merge)" in output
+    assert _recovery_source(client, index) > 0
+    # A chunk written since, as embed_sections_to_es would: a 2nd segment.
+    client.index(
+        index=alias,
+        id="4",
+        document={
+            "record_key": "ATF-2",
+            "source": "atf",
+            "section": "Conclusion",
+            "text": "chunk 4",
+            VECTOR: [0.0, 0.0, 0.0, 1.0],
+        },
+        refresh=True,
+    )
+    output = _run_real(client)
+    assert f"{alias}: {index} merged into 1 segment(s)" in output
+    assert _check_search(client, alias) == index
+    assert _recovery_source(client, index) == 0
