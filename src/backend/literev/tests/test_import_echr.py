@@ -9,6 +9,7 @@ in-memory fake that implements what ``streaming_bulk`` and ``scan`` call.
 
 from __future__ import annotations
 
+import datetime
 import json
 import re
 
@@ -766,6 +767,52 @@ def test_skip_existing_does_not_download_indexed_documents() -> None:
     assert es.indices.created == {}
 
 
+@pytest.mark.parametrize("value", ["true", "TRUE", "yes"])
+def test_skip_existing_takes_the_makim_form(value: str) -> None:
+    es = FakeElasticsearch()
+    es.indexes["echr"] = {"001-231077": {"record_key": "001-231077"}}
+    hudoc = FakeHudoc(GOOD_ROWS)
+    output = run(hudoc, es, "--skip-existing", value)
+    assert "001-231077" not in hudoc.texts_fetched
+    assert "1 already indexed" in output
+    # false downloads everything again.
+    hudoc = FakeHudoc(GOOD_ROWS)
+    run(hudoc, es, "--skip-existing", "false")
+    assert "001-231077" in hudoc.texts_fetched
+
+
+def test_since_days_reads_the_last_days_for_a_scheduled_run() -> None:
+    hudoc = FakeHudoc([IL2_FRE])
+    es = FakeElasticsearch()
+    with mock.patch.object(
+        import_echr.timezone,
+        "localdate",
+        return_value=datetime.date(2026, 12, 9),
+    ):
+        output = run(
+            hudoc, es, "--since-days", "45", "--skip-existing", "true"
+        )
+    assert "Documents dated on or after 2026-10-25 (--since-days 45)." in (
+        output
+    )
+    assert (
+        'kpdate>="2026-10-25T00:00:00.0Z"' in hudoc.search_params[0]["query"]
+    )
+    # The same window applies to every search of the leading scope.
+    hudoc = FakeHudoc([IL2_FRE])
+    with mock.patch.object(
+        import_echr.timezone,
+        "localdate",
+        return_value=datetime.date(2026, 12, 9),
+    ):
+        run(hudoc, es, "--scope", "leading", "--since-days", "45")
+    searches = [p for p in hudoc.search_params if p.get("select") != "itemid"]
+    assert searches
+    assert all(
+        'kpdate>="2026-10-25T00:00:00.0Z"' in p["query"] for p in searches
+    )
+
+
 def test_itemid_option_refreshes_chosen_documents() -> None:
     es = FakeElasticsearch()
     hudoc = FakeHudoc(GOOD_ROWS)
@@ -970,6 +1017,10 @@ def test_elasticsearch_unavailable_fails_before_downloading() -> None:
         (["--collections", "judgements"], "collection"),
         (["--since", "12.01.2021"], "--since"),
         (["--since", "2021-02-01", "--until", "2021-01-01"], "since"),
+        (["--since", "2021-02-01", "--since-days", "45"], "--since-days"),
+        (["--since-days", "-1"], "--since-days"),
+        (["--since-days", "a week"], "--since-days"),
+        (["--skip-existing", "maybe"], "--skip-existing"),
         (["--itemid", "231077"], "itemid"),
         (["--respondent", ""], "respondent"),
         (["--importance", "key"], "importance"),

@@ -35,6 +35,13 @@ reading the full list but downloading only documents not yet indexed::
 
     python manage.py import_echr --skip-existing
 
+Weekly from cron, the Swiss documents of the last 45 days (no date
+arithmetic in the crontab), and monthly the whole leading scope, which also
+finds the translations HUDOC dates with the judgment::
+
+    python manage.py import_echr --since-days 45 --skip-existing
+    python manage.py import_echr --scope leading --skip-existing
+
 Re-download documents whose text HUDOC corrected::
 
     python manage.py import_echr --itemid 001-231077,001-231359
@@ -63,6 +70,7 @@ field); commercial use needs the Court's prior written permission. See
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import json
 import logging
@@ -77,6 +85,7 @@ from django.core.management.base import (
     CommandError,
     CommandParser,
 )
+from django.utils import timezone
 
 from lr_echr import (
     COLLECTIONS,
@@ -127,6 +136,50 @@ def _date(value: str | None, option: str) -> datetime.date | None:
         ) from exc
 
 
+def _days(value: str) -> int:
+    """A number of days for ``--since-days`` (0 or more)."""
+    try:
+        days = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"a number of days, got {value!r}"
+        ) from exc
+    if days < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more: {value}")
+    return days
+
+
+def _flag(value: str) -> bool:
+    """``true``/``false`` after a flag that also stands alone, so the makim
+    form (``--skip-existing true``) works on the command too."""
+    word = value.strip().lower()
+    if word in {"true", "yes", "1"}:
+        return True
+    if word in {"false", "no", "0"}:
+        return False
+    raise argparse.ArgumentTypeError(f"true or false, got {value!r}")
+
+
+def since_date(options: dict[str, Any]) -> datetime.date | None:
+    """The first date ``--since`` or ``--since-days`` asks for.
+
+    ``--since-days N`` is today (the server's date) less N days, so a
+    crontab needs no date arithmetic.
+
+    Raises
+    ------
+    CommandError
+        For an invalid ``--since``, or both options.
+    """
+    since = _date(options["since"], "--since")
+    days = options.get("since_days")
+    if days is None:
+        return since
+    if since is not None:
+        raise CommandError("--since-days cannot be combined with --since.")
+    return timezone.localdate() - datetime.timedelta(days=days)
+
+
 def _respondents(value: str | None) -> tuple[str, ...]:
     """ISO codes of ``--respondent``; ``all`` means no respondent filter."""
     if value is None:
@@ -158,8 +211,9 @@ def build_parts(options: dict[str, Any]) -> tuple[ScopePart, ...]:
     """Return the HUDOC searches described by the command ``options``.
 
     ``--scope leading`` gives the searches of :func:`lr_echr.leading_scope`
-    (``--languages``, ``--since``, ``--until`` and ``--article`` apply to
-    each); otherwise one search built from the filter options.
+    (``--languages``, ``--since`` or ``--since-days``, ``--until`` and
+    ``--article`` apply to each); otherwise one search built from the
+    filter options.
 
     Raises
     ------
@@ -168,7 +222,7 @@ def build_parts(options: dict[str, Any]) -> tuple[ScopePart, ...]:
         option it sets itself.
     """
     languages = tuple(code.upper() for code in _csv(options["languages"]))
-    since = _date(options["since"], "--since")
+    since = since_date(options)
     until = _date(options["until"], "--until")
     articles = _csv(options["article"] or "")
     try:
@@ -312,6 +366,15 @@ class Command(BaseCommand):
             help="Only documents dated on or after this ISO date.",
         )
         parser.add_argument(
+            "--since-days",
+            type=_days,
+            default=None,
+            help=(
+                "Only documents dated in the last N days (today less N; "
+                "for scheduled runs, not with --since)."
+            ),
+        )
+        parser.add_argument(
             "--until",
             default=None,
             help="Only documents dated on or before this ISO date.",
@@ -345,8 +408,14 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             "--skip-existing",
-            action="store_true",
-            help="Skip documents already in the index (no re-download).",
+            nargs="?",
+            const=True,
+            default=False,
+            type=_flag,
+            help=(
+                "Skip documents already in the index (no re-download); "
+                "also --skip-existing true/false."
+            ),
         )
         parser.add_argument(
             "--bulk-size",
@@ -695,6 +764,11 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         parts = build_parts(options)
+        if options["since_days"] is not None:
+            self.stdout.write(
+                f"Documents dated on or after {since_date(options)} "
+                f"(--since-days {options['since_days']})."
+            )
         itemids = _csv(options["itemid"] or "")
         if itemids:
             try:

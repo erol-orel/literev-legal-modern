@@ -9,7 +9,8 @@ decision the chamber holds under its decision number, under its case number
 on its date, or from an earlier run is skipped (see
 :mod:`literev.libs.geneva_update`). A record of an earlier run stored with a
 cut text or another decision number than it now gives is written again,
-with the original's full text when it can be downloaded.
+with the original's full text when it can be downloaded; a record stored
+whole is never written again with a cut text.
 
 Each chamber is read by scrape date (entscheidsuche's ``scrapedate``), from
 ``--since`` on, by default from the newest scrape date of the records an
@@ -22,9 +23,10 @@ run that finds nothing new writes nothing, so it is safe to run weekly.
 After an ``import_geneva_export`` rebuild, which drops the records the
 updates wrote, run once with ``--since`` before the export's end.
 
-The chamber's index is written through its alias, which must point at one
-index; its write block (``es-legal-setup``) is lifted for the writing and
-put back afterwards.
+The chamber's index is written through its alias (``require_alias``: a
+rebuild swapping it meanwhile is never re-created as an index), which must
+point at one index; its write block (``es-legal-setup``) is lifted for the
+writing and put back afterwards.
 
 Examples
 --------
@@ -46,7 +48,7 @@ import datetime
 import logging
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Iterator
+from typing import Any, Iterator
 
 import requests
 
@@ -58,22 +60,26 @@ from django.core.management.base import (
 )
 
 from literev.libs.entscheidsuche import DEFAULT_SOURCE_URL
+from literev.libs.entscheidsuche_update import (
+    UpdateIndexError,
+    WriteTarget,
+    bulk_write,
+    start_date,
+    writable,
+    write_target,
+)
 from literev.libs.geneva_update import (
     EARLIER_RUN,
     GENEVA_CHAMBER_SOURCES,
     TO_REFRESH,
-    ChamberIndexError,
+    TO_RENUMBER,
     GenevaFeed,
     chamber_document,
     document_keys,
     feed_for_record,
     feed_query,
     feeds_of,
-    newest_decision,
-    newest_scraped,
     present_records,
-    writable,
-    write_index,
 )
 from literev.management.commands.import_entscheidsuche import (
     CourtStats,
@@ -83,13 +89,13 @@ from literev.management.commands.import_entscheidsuche import (
     _non_negative_float,
     _non_negative_int,
     _positive_int,
-    bulk_actions,
+    complete_text,
     fetch_full_text,
-    is_complete_text,
     iter_decisions,
     source_session,
 )
 from lr_legal import same_decision
+from lr_search import iter_batches
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +104,7 @@ _DEFAULT_BATCH_SIZE = 100
 _DEFAULT_DELAY_S = 0.5
 _REQUEST_TIMEOUT_S = 120
 _PREVIEWS = 3
+_BULK_SIZE = 500
 
 
 @dataclass(slots=True)
@@ -114,6 +121,7 @@ class FeedStats:
     without_number: int = 0
     full_text: int = 0
     truncated: int = 0
+    kept_full: int = 0
 
 
 @dataclass(slots=True)
@@ -127,19 +135,6 @@ class ChamberRun:
     indexed: int = 0
     failed: int = 0
     limited: bool = False
-
-
-def _batches(
-    items: Iterable[dict[str, Any]], size: int
-) -> Iterator[list[dict[str, Any]]]:
-    batch: list[dict[str, Any]] = []
-    for item in items:
-        batch.append(item)
-        if len(batch) >= size:
-            yield batch
-            batch = []
-    if batch:
-        yield batch
 
 
 class Command(BaseCommand):
@@ -266,7 +261,7 @@ class Command(BaseCommand):
             except (
                 requests.RequestException,
                 SourceQueryError,
-                ChamberIndexError,
+                UpdateIndexError,
                 ApiError,
                 TransportError,
             ) as error:
@@ -290,14 +285,7 @@ class Command(BaseCommand):
     ) -> datetime.date | None:
         if options["since"] is not None:
             return options["since"]
-        newest = newest_scraped(client, chamber) or newest_decision(
-            client, chamber
-        )
-        if newest is None:
-            raise ChamberIndexError(
-                "no dated decision to start from: give --since."
-            )
-        return newest - datetime.timedelta(days=options["overlap_days"])
+        return start_date(client, chamber, options["overlap_days"])
 
     def _update(
         self,
@@ -308,7 +296,7 @@ class Command(BaseCommand):
     ) -> None:
         feeds = feeds_of(run.chamber)
         run.feeds = {feed.code: FeedStats() for feed in feeds}
-        index = write_index(client, run.chamber)
+        target = write_target(client, run.chamber)
         run.since = self._since(client, run.chamber, options)
         throttle = Throttle(options["delay"])
         records = iter_decisions(
@@ -340,9 +328,9 @@ class Command(BaseCommand):
                     )
                 run.indexed += 1
             return
-        with writable(client, index):
-            self._write(client, index, documents, run)
-            client.indices.refresh(index=index)
+        with writable(client, target.index):
+            self._write(client, target, documents, run)
+            client.indices.refresh(index=target.index)
 
     def _new_documents(
         self,
@@ -356,7 +344,7 @@ class Command(BaseCommand):
         """The documents of ``records`` the chamber does not hold yet."""
         written: dict[str, frozenset[str]] = {}
         added = 0
-        for batch in _batches(records, options["batch_size"]):
+        for batch in iter_batches(records, options["batch_size"]):
             mapped: list[
                 tuple[dict[str, Any], GenevaFeed, dict[str, Any]]
             ] = []
@@ -384,18 +372,30 @@ class Command(BaseCommand):
                     if key in written
                 ):
                     holder = "this run"
-                if holder is not None and holder != TO_REFRESH:
+                refresh = holder in (TO_REFRESH, TO_RENUMBER)
+                if holder is not None and not refresh:
                     stats.present[holder or "?"] += 1
                     continue
                 if document["truncated"]:
-                    document = self._complete(record, feed, document, fetch)
-                    if document["truncated"]:
-                        stats.truncated += 1
-                    else:
+                    document = complete_text(
+                        document,
+                        lambda text, record=record, feed=feed: (
+                            chamber_document(record, feed, full_text=text)
+                        ),
+                        fetch,
+                    )
+                    if not document["truncated"]:
                         stats.full_text += 1
+                if document["truncated"] and holder == TO_RENUMBER:
+                    # Held whole: a cut text never replaces it.
+                    stats.present[EARLIER_RUN] += 1
+                    stats.kept_full += 1
+                    continue
+                if document["truncated"]:
+                    stats.truncated += 1
                 for key in keys:
                     written[key] = keys
-                if holder == TO_REFRESH:
+                if refresh:
                     stats.present[EARLIER_RUN] += 1
                     stats.refreshed += 1
                     yield document
@@ -409,47 +409,25 @@ class Command(BaseCommand):
                     run.limited = True
                     return
 
-    def _complete(
-        self,
-        record: dict[str, Any],
-        feed: GenevaFeed,
-        document: dict[str, Any],
-        fetch: Any,
-    ) -> dict[str, Any]:
-        """The document with the full text of a record cut upstream."""
-        full_text = fetch(document["url"])
-        if full_text is None:
-            return document
-        complete = chamber_document(record, feed, full_text=full_text)
-        if complete is not None and is_complete_text(
-            complete["document_text"], document["document_text"]
-        ):
-            return complete
-        return document
-
     def _write(
         self,
         client: Any,
-        index: str,
+        target: WriteTarget,
         documents: Iterator[dict[str, Any]],
         run: ChamberRun,
     ) -> None:
-        from elasticsearch.helpers import streaming_bulk
-
-        for ok, item in streaming_bulk(
+        written, failed = bulk_write(
             client,
-            bulk_actions(index, documents),
-            chunk_size=500,
-            raise_on_error=False,
-            max_retries=3,
-            initial_backoff=2,
-            request_timeout=_REQUEST_TIMEOUT_S,
-        ):
-            if ok:
-                run.indexed += 1
-            else:
-                run.failed += 1
-                logger.warning("Bulk index action failed: %s", item)
+            target.name,
+            documents,
+            chunk_size=_BULK_SIZE,
+            on_failure=lambda item: logger.warning(
+                "Bulk index action failed: %s", item
+            ),
+            require_alias=target.through_alias,
+        )
+        run.indexed += written
+        run.failed += failed
 
     def _report(self, run: ChamberRun, dry_run: bool) -> None:
         since = run.since.isoformat() if run.since else "-"
@@ -474,6 +452,11 @@ class Command(BaseCommand):
                     f", full text downloaded for {stats.full_text}, "
                     f"{stats.truncated} left truncated"
                     if stats.full_text or stats.truncated
+                    else ""
+                )
+                + (
+                    f", {stats.kept_full} kept with their indexed full text"
+                    if stats.kept_full
                     else ""
                 )
                 + "."
