@@ -839,22 +839,23 @@ those migrated from Chroma wherever the two cuttings differ.
     console); a sentence whose citation the verifier removed can end in « …
     Voir. ». (Python bokeh is now pinned to 3.8, the vendored BokehJS version:
     environments that installed 3.9 must reinstall it.)
-42. **Remedies and their deadlines still miss the memo.** On the benchmark
-    question (gpt-6.2-astra, December 2026) the plan named 53 provisions for 28
-    places; since the cap is shared across issues (each keeps its first
-    references), the remedies issue keeps its first ones, but the planner ranks
-    art. 81, 83 and 84 CPP (content and notification of decisions) before art.
-    396 and 399 CPP and art. 100 LTF, so the memo cannot state an appeal
-    deadline and the verifier marks the right ones (« dix jours », « trente
-    jours ») « à vérifier ». Ask the planner to put first, for a question about
-    deadlines, the provisions that fix them, or reserve places for them.
-43. **Premises the search cannot reach.** A client's activity whose legal status
-    matters (prostitution and the lost earnings it yields) is decided in
-    judgments that never cite the provision at issue: ATF 147 IV 73 consid. 7.2
-    (fraud, art. 146 CP: a sex worker's claim to her fee has economic value) is
-    indexed but found by no query of the plan (« 429 CPP gain manqué
-    prostitution revenu net »). Let the planner add one query per such premise,
-    without the provision's number.
+42. **Remedies and their deadlines: the cap now keeps them; check on a run.** On
+    the benchmark question the plan named 53 provisions for 28 places, and the
+    remedies issue ranked art. 81, 83 and 84 CPP before art. 396 and 399 CPP and
+    art. 100 LTF; in the G1 run of 9 December the procedure issue listed a dozen
+    CPP articles before art. 100 LTF, which the cap cut, so the memo gave no
+    Federal Court deadline. Each issue's acts now take turns under the cap
+    (`statutes._act_turns`), so an issue's first LTF article comes before its
+    tenth CPP one. Not yet measured: whether the code's own remedy articles
+    (396, 399 CPP) still lose to the planner's earlier CPP ones on a long plan.
+43. **Premises the search cannot reach: one query without the article.** A
+    client's activity whose legal status matters (prostitution and the lost
+    earnings it yields) is decided in judgments that never cite the provision at
+    issue: ATF 147 IV 73 consid. 7.2 (fraud, art. 146 CP: a sex worker's claim
+    to her fee has economic value) is indexed but found by no query of the plan
+    (« 429 CPP gain manqué prostitution revenu net »). The planner now writes,
+    for such a side point, one query per language without the claim's article
+    (prompt examples deliberately not from G1). Not yet measured on a run.
 44. **Run-to-run variance of the memo.** Two runs of the same question on the
     same corpus and model scored 8 and 6 of the 9 gold key points, each finding
     leading decisions the other missed (ATF 146 IV 332 and 142 IV 237 against
