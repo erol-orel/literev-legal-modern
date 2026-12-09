@@ -539,6 +539,14 @@ def _packaged_catalogue() -> Iterator[None]:
     statutes_lib.use_catalogue_setting()
 
 
+@pytest.fixture(autouse=True)
+def coverage_refresh() -> Iterator[mock.Mock]:
+    """The coverage page's count, refreshed when an import ends (the fake
+    cluster has no aggregations to count with)."""
+    with mock.patch(f"{COMMAND}.refresh_statute_coverage") as refresh:
+        yield refresh
+
+
 def _lock(es: FakeElasticsearch, index: str) -> dict[str, Any] | None:
     """The rebuild lock in the mapping of ``index``."""
     lock = es.index_store[index].mappings["_meta"].get("lr_fedlex_rebuild")
@@ -630,6 +638,48 @@ def test_incremental_import_updates_in_place_and_removes_stale() -> None:
     assert docs["312.0:de:429"]["text"] == "old 429"
     assert es.deleted_by_query == ["fedlex_articles-1"]
     assert "removed 1 stale" in out
+
+
+def test_an_import_refreshes_the_coverage_page(
+    coverage_refresh: mock.Mock,
+) -> None:
+    es = FakeElasticsearch()
+    _run(_session("fr"), es, "--acts", "CPP", "--languages", "fr")
+    coverage_refresh.assert_called_once_with(es)
+
+
+def test_a_failed_coverage_refresh_does_not_fail_the_import(
+    coverage_refresh: mock.Mock,
+) -> None:
+    coverage_refresh.side_effect = RuntimeError("cluster gone")
+    es = FakeElasticsearch()
+    out, err, _ = _run(
+        _session("fr"), es, "--acts", "CPP", "--languages", "fr"
+    )
+    assert "Indexed 2 articles of 1 acts (fr)" in out
+    assert "Coverage page not refreshed (RuntimeError)" in err
+    assert sorted(es.documents()) == ["312.0:fr:429", "312.0:fr:430"]
+
+
+def test_a_dry_run_or_another_alias_leaves_the_coverage_page(
+    coverage_refresh: mock.Mock,
+) -> None:
+    _run(
+        _session("fr"), None, "--acts", "CPP", "--languages", "fr", "--dry-run"
+    )
+    es = FakeElasticsearch()
+    es.add_index("statutes_test-1", [], alias="statutes_test")
+    _run(
+        _session("fr"),
+        es,
+        "--acts",
+        "CPP",
+        "--languages",
+        "fr",
+        "--index",
+        "statutes_test",
+    )
+    coverage_refresh.assert_not_called()
 
 
 def test_custom_index_alias() -> None:

@@ -65,7 +65,7 @@ DJANGO_SETTINGS_MODULE=config.settings.dev
 | Variable                                                                              | Description                           |
 | ------------------------------------------------------------------------------------- | ------------------------------------- |
 | `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | primary database connection           |
-| `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_USERNAME`, `REDIS_PASSWORD`            | Celery broker and cache configuration |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_USERNAME`, `REDIS_PASSWORD`            | Celery broker and the default Django cache (allauth rate limits, the coverage page, an article's citing decisions; key prefix `literev-cache`) |
 
 ### Elasticsearch
 

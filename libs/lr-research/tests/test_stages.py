@@ -438,7 +438,48 @@ def test_the_statute_cap_keeps_the_first_provisions_of_every_issue(
         ("CPP", "396"),
     ]
     assert [e.id for e in result.entries] == ["L1", "L2", "L3", "L4"]
-    assert result.considered == 6
+
+
+def test_the_statute_cap_keeps_each_acts_first_provision(
+    monkeypatch: Any,
+) -> None:
+    # G1: the procedure issue listed the code's articles, then the appeal
+    # to the Federal Supreme Court, which the cap cut.
+    monkeypatch.setattr(statutes_stage, "MAX_STATUTES", 4)
+    plan = _plan(
+        PlannedIssue(
+            "I1",
+            "Indemnité",
+            bases=[
+                PlannedBasis("art. 429 CPP", ""),
+                PlannedBasis("art. 430 CPP", ""),
+            ],
+        ),
+        PlannedIssue(
+            "I2",
+            "Délais",
+            bases=[
+                PlannedBasis("art. 396 CPP", ""),
+                PlannedBasis("art. 431 CPP", ""),
+                PlannedBasis("art. 100 LTF", ""),
+            ],
+        ),
+    )
+    result = resolve_statutes(
+        plan,
+        FakeStatutes([ART_429, ART_430, ART_431, ART_396, ART_100_LTF]),
+        languages=["fr"],
+        on_step=lambda d, n: None,
+    )
+    assert [
+        (e.article.act_abbr, e.article.article) for e in result.entries
+    ] == [
+        ("CPP", "429"),
+        ("CPP", "430"),
+        ("CPP", "396"),
+        ("LTF", "100"),
+    ]
+    assert result.considered == 5
 
 
 def test_written_memo_optional_parts_are_normalized() -> None:

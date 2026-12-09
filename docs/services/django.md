@@ -115,8 +115,7 @@ in-app navigation. The search workflow exposes dedicated DRF endpoints under
 each source's `documents`, `earliest_decision_date` and `latest_decision_date`
 (dates from 1848 to today only, so a misdated decision does not set them; the
 coverage page shows them), from one `msearch` cached
-an hour in the default cache, which is per process (LocMem), so each worker asks
-once; the `msearch` times out after 1 s and a failure is remembered for a
+an hour in the default cache (Redis, shared by every process); the `msearch` times out after 1 s and a failure is remembered for a
 minute, with `null` values; the source picker loads it lazily so no page render
 waits on it), the running/historical workflow exposes dedicated DRF endpoints
 under `/api/project/running/`, `/api/project/historical/`, and
@@ -295,8 +294,8 @@ Django by:
 | GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                               |
-| GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index, `503` when ES is unreachable |
-| GET    | `/api/project/statutes/coverage/`                                   | the statute index's acts, articles and build date for the coverage page (`{"statutes": null}` when the index is missing), cached an hour                                       |
+| GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; counts and pages cached an hour; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index, `503` when ES is unreachable |
+| GET    | `/api/project/statutes/coverage/`                                   | the statute index's acts, articles and build date for the coverage page (`{"statutes": null}` when the index is missing), cached a day and counted again when `import_fedlex` ends |
 
 Rules the endpoints enforce:
 

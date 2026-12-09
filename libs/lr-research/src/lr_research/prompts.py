@@ -169,7 +169,14 @@ combine it with the article and the specific terms. No full sentences, no \
 boolean operators, no quotation marks, no names of private parties. Vary the \
 angle: one query on the principle, one on how amounts or consequences are \
 computed, one on the specific facts of the matter, one on the courts' \
-practice (rates, interest, tariffs, time limits).{international}
+practice (rates, interest, tariffs, time limits). When an issue turns on a \
+point the courts decide apart from the claim's own article (whether the \
+client's activity or income is lawful, whether a contract is valid or void, \
+how a loss is proved without accounts), make one of the queries that point \
+alone, without the claim's article: its own provision if it has one and its \
+terms of art (fr "travail non déclaré perte de gain preuve revenu", de \
+"Schwarzarbeit Erwerbsausfall Beweis Einkommen"). The decisions on such a \
+point rarely cite the claim's article.{international}
 
 6. Adverse authority. A good brief looks as hard for the decisions that hurt \
 the client as for those that help. For each issue also write one or two \

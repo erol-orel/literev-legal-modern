@@ -208,6 +208,11 @@ new packages such as `dompurify`) and collects static assets, restarts the app
 + Celery, then polls `/status/` until healthy. Flags: `--skip-deps` and
 `--skip-build` for fast, code-only restarts; `BRANCH=<name>` to deploy a branch.
 
+A server that runs the app from the images (`sugar compose build`, then
+restart) needs no Node: the image builds the frontend of the commit it is built
+from (see [containers](services/containers.md)), so rebuild the `literev` and
+`literev-celery` images after every merge that touches `src/frontend/`.
+
 ### What each merged change needs on redeploy
 
 | Change | What the redeploy must do | Covered by `deploy_now.sh`? |
