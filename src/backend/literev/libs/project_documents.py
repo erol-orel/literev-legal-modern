@@ -8,8 +8,10 @@ cluster and ask about the decision twice. :class:`ProjectDocuments` saves
 the documents index by index, as they are collected, and keeps only the
 identity of each (not its text); once every index is saved,
 :meth:`ProjectDocuments.finish` deletes the poorer copies of each decision
-(:func:`lr_legal.duplicate_groups`, by decision number or by case number on
-the date) and writes the Elasticsearch scores of the rest.
+(:func:`lr_legal.duplicate_groups`, by decision number, or by case number
+on the date within the series of one court) and writes the Elasticsearch
+scores of the rest. Research merges its results by the same rule
+(``lr_research.duplicates``).
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import joblib
 from django.conf import settings
 
 from literev.libs.collectors import MetaData
+from literev.libs.geneva_update import document_series
 from literev.libs.pipeline import create_document_db
 from literev.libs.sources import source_info
 from literev.models import Document, Project
@@ -50,17 +53,26 @@ def decision_record(source: str, document: MetaData) -> DecisionRecord:
 
     Its decision number and case number are ``decision_type`` and
     ``procedure_type`` in a Geneva chamber (``ATAS/1030/2014``,
-    ``A/1951/2013``) and the case number in ``decision_type`` in an
-    entscheidsuche source; the canton and level are the source's.
+    ``A/1951/2013``); an entscheidsuche source holds the case number in
+    ``decision_type`` and the decision number in ``citation``
+    (``ge_cj_014``). A case number counts within the series of the court
+    (:func:`~literev.libs.geneva_update.document_series`): the TAPI's
+    judgment and the Chambre administrative's ruling in one case on one day
+    are two decisions. The canton and level are the source's.
     """
     info = source_info(source)
     return DecisionRecord(
         source=source,
         level=info.level if info else "",
         keys=identity_keys(
-            [document.decision_type, document.procedure_type],
+            [
+                document.citation,
+                document.decision_type,
+                document.procedure_type,
+            ],
             canton=info.canton if info else "",
             decision_date=document.decision_date,
+            series=document_series(source, document.chamber),
         ),
         richness=_richness(document),
     )
