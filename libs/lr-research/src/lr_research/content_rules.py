@@ -1011,6 +1011,72 @@ _DECISION_REFERENCE_RE = re.compile(
     r"|\b(?:this|that|the\s+cited|the\s+same)\s+(?:decision|judgment|ruling)\b",
     re.IGNORECASE,
 )
+# A clause, or the label before it, telling what a case held without
+# naming it: a comparable (« Comparable : », « Cas de référence : »,
+# « dans un cas proche », « Vergleichsfall: », « Caso analogo: », « in a
+# similar case »; « comparable » and « précédent » as nouns only), case law
+# as the subject (« la jurisprudence genevoise retient »), or an award told
+# in the passive or inverted (« a été jugée adéquate », « Zugesprochen
+# wurden », « wurde als angemessen erachtet », « è stata ritenuta »). Like a
+# sentence pointing at a decision, it speaks of the decisions it cites: a
+# figure stays only when one of them holds it, and never when its clause
+# names the client.
+_TOLD_OF_A_CASE_RE = re.compile(
+    r"(?:^\s*|\b(?:un|une|le|les|des|du|ce|ces|a|the|another)\s+)"
+    r"comparables?\b"
+    r"|\b(?:un|le|les|des|ce|ces)\s+précédents?\b|\b(?:a|the)\s+precedents?\b"
+    r"|\b(?:un|il|i)\s+precedent[ei]\b"
+    r"|\bcas\s+(?:de\s+référence|analogue|similaire|proche|voisin|comparable"
+    r"|semblable)s?\b"
+    r"|\b(?:affaire|décision|arrêt|jugement)s?\s+(?:analogue|similaire|proche"
+    r"|voisine?|comparable|semblable)s?\b"
+    r"|\bdans\s+(?:un|une)\s+(?:autre\s+)?(?:cas|affaire)\b"
+    r"|\bla\s+jurisprudence\b[^.;:]{0,40}?\b(?:retient|retenait|a\s+retenu"
+    r"|alloue|allouait|accorde|accordait|admet|admettait|fixe|fixait)\b"
+    r"|\b(?:a|ont|avait|avaient)\s+été\s+(?:[\w'\N{RIGHT SINGLE QUOTATION MARK}]+"
+    r"\s+){0,2}?(?:jugé|retenu|considéré|estimé|admis|tenu)e?s?\b"
+    r"|\bVergleichsf(?:all|älle)\w*|\bReferenzfall\w*|\bPräjudiz\w*"
+    r"|\b(?:vergleichbar|ähnlich|analog)\w*\s+Fall\w*"
+    r"|\bin\s+einem\s+(?:anderen|ähnlichen|vergleichbaren)\s+(?:Fall|Verfahren)\b"
+    r"|\b(?:zugesprochen|zuerkannt|gewährt|zugebilligt|festgesetzt)\s+"
+    r"(?:wurden?|worden)\b"
+    r"|\b(?:wurden?|worden)\b[^.;:]{0,80}?\b(?:erachtet|befunden|angesehen)\b"
+    r"|\bcas[oi]\s+(?:analog|simil|comparabil|di\s+riferimento|vicin)\w*"
+    r"|\bin\s+un\s+(?:altro\s+)?caso\b"
+    r"|\b(?:è|sono|era|erano)\s+stat[oaie]\s+(?:\w+\s+){0,2}?"
+    r"(?:ritenut|giudicat|considerat|stimat)[oaie]\b"
+    r"|\b(?:similar|analogous|comparable)\s+cases?\b"
+    r"|\bin\s+(?:a|another)\s+(?:similar\s+|comparable\s+|analogous\s+)?case\b"
+    r"|\b(?:was|were|has\s+been|had\s+been)\s+(?:\w+\s+){0,2}?"
+    r"(?:held|found|considered|deemed)\b",
+    re.IGNORECASE,
+)
+
+
+def _label(text: str, start: int, figure: Figure) -> str:
+    """The label a colon puts before the clause of ``figure`` in the
+    sentence starting at ``start`` (« Comparable : CHF 14'000 »,
+    « Vergleichsfall: … »), or ``""``."""
+    colon = text.rfind(":", start, figure.start)
+    if colon < 0:
+        return ""
+    before = max(text.rfind(";", start, colon), text.rfind(":", start, colon))
+    return text[before + 1 if before >= 0 else start : colon]
+
+
+def _told_of_a_case(
+    text: str, start: int, clause: str, figure: Figure
+) -> bool:
+    """Whether the clause of ``figure``, or the label before it, tells what
+    a case held (:data:`_TOLD_OF_A_CASE_RE`), the client not named."""
+    if CLIENT_RE.search(clause):
+        return False
+    return bool(
+        _TOLD_OF_A_CASE_RE.search(clause)
+        or _TOLD_OF_A_CASE_RE.search(_label(text, start, figure))
+    )
+
+
 # A sum given for another duration than the client's: « CHF 14'000 pour
 # 70 jours », « CHF 15'000 für 150 Tage », « fr. 14'000 per 70 giorni ».
 _FOR_RE = re.compile(
@@ -1115,11 +1181,15 @@ class _Guard:
             values = [value for found in figure.values for value in found]
             # A sentence naming or pointing at a decision speaks of the
             # decisions it cites; a sum for another duration, of any
-            # decision holding it; any other, of its statutes only.
+            # decision holding it; a clause telling what a case held (the
+            # client not named), of the decisions it cites; any other, of
+            # its statutes only.
             if named or _DECISION_REFERENCE_RE.search(sentence):
                 holders = ids
             elif self._for_another_duration(text, figure):
                 holders = (*ids, *self.sources.amounts)
+            elif _told_of_a_case(text, start, clause, figure):
+                holders = ids
             else:
                 holders = tuple(i for i in markers if i.startswith("L"))
             kept = (

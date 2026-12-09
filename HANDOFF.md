@@ -875,12 +875,14 @@ those migrated from Chroma wherever the two cuttings differ.
     Chambre a alloué CHF 14'000 »), an amount a decision the sentence speaks of
     awarded or claimed (a sentence naming a decision, with or without its
     marker, or pointing at one, « cet arrêt »; a sum for another duration than
-    the client's, « pour 70 jours »), a sum of a statute the sentence cites, a
-    figure cited only to decisions the calculation does not use (but not a range
-    with one end the calculation gives: the client's estimate), a claim the
-    sentence makes (« X demande », « verlangt », « chiede »; not the noun «
-    demande » nor « geltend zu machen »; a passive claim only when it names the
-    client), or in another currency: such a figure stays and is counted in
+    the client's, « pour 70 jours »; a clause telling what a comparable held, «
+    Comparable : », « a été jugée adéquate », « Zugesprochen wurden », the
+    client not named), a sum of a statute the sentence cites, a figure cited
+    only to decisions the calculation does not use (but not a range with one end
+    the calculation gives: the client's estimate), a claim the sentence makes («
+    X demande », « verlangt », « chiede »; not the noun « demande » nor «
+    geltend zu machen »; a passive claim only when it names the client), or in
+    another currency: such a figure stays and is counted in
     `verification.unverified` (`warn.calculation_figure_kept`); a wrong figure
     equal to a decision's award also gives `warn.calculation_figure_is_award`.
     The question's halves count (« 4,5 mois », « quatre mois et demi », « 4½
