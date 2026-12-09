@@ -161,7 +161,7 @@ def _calculation(value: object) -> dict[str, Any] | None:
         "low": _figure(value.get("low")),
         "high": _figure(value.get("high")),
         "currency": as_text(value.get("currency"), 10).upper() or "CHF",
-        "interest": as_text(value.get("interest"), 300),
+        "interest": as_text(value.get("interest"), 1000),
         "citations": citation_ids(value.get("citations")),
     }
     if not (calculation["text"] or components):

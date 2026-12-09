@@ -814,6 +814,16 @@ def check_text(
 
     def retarget(start: int, right: str, label: str) -> None:
         match = _ADJACENT_MARKER_RE.match(text, start)
+        # « art. 318 et 429 al. 2 CPP [L22] [L6] »: a group of markers after
+        # a citation names each of its sources; the citation's source in
+        # the group is no wrong marker.
+        group = []
+        following = match
+        while following:
+            group.append(following.group(1))
+            following = _ADJACENT_MARKER_RE.match(text, following.end())
+        if right in group:
+            return
         if match and match.group(1)[0] == right[0] and match.group(1) != right:
             edits.append((match.start(1), match.end(1), right))
             log.add(
