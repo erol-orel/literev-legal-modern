@@ -1,9 +1,10 @@
 """Case-law stage: run the planned searches, merge, rank and select.
 
 Every query runs in its own language against the Swiss sources (and, in
-English and French, against the ECHR). Each issue's search of the forum
-canton's courts runs first and is never cut by ``MAX_SEARCHES``. Hits are
-merged by ``(source, record_key)``,
+English and French, against the ECHR). Each issue's searches of the forum
+canton's courts run first and are never cut by ``MAX_SEARCHES``; the other
+searches share that budget by language (``lr_research.search_budget``).
+Hits are merged by ``(source, record_key)``,
 except that an ATF and the Federal Court docket it was published from (its
 ``aliases``) are one decision, kept under the ATF. Each search gives a
 decision a rank-based contribution, computed within its court level; a
@@ -16,7 +17,9 @@ contributions would let them crowd out the leading decisions of a larger
 pool. A small bonus goes to decisions ranking high for several issues;
 decisions in another language than the question's (leading ones excepted)
 then keep ``OTHER_LANGUAGE_FACTOR`` of their score; leading decisions (ATF /
-BGE / DTF, ECtHR Grand Chamber) get a bonus. Decisions of administrative
+BGE / DTF, ECtHR Grand Chamber) get a bonus, and so do the decisions the
+decisions found keep citing (``lr_research.authority``, which also adds the
+most cited of them when no search found them). Decisions of administrative
 authorities and private tribunals (``model.PRACTICE_LEVELS``: practice, not
 case law) keep ``PRACTICE_FACTOR`` of theirs, so they rank below the court
 decisions ranked as high in their own searches.
@@ -82,10 +85,14 @@ logger = logging.getLogger(__name__)
 INTERNATIONAL_SOURCES: tuple[str, ...] = ("echr",)
 
 SEARCH_SIZE = 20
-# Keyword searches run at most; the forum searches (one per issue at
-# most) come on top. The keyword searches beyond the cap are reported as
-# dropped.
-MAX_SEARCHES = 60
+# Keyword searches run at most, shared by language
+# (``search_budget.budget_searches``); the forum searches (``FORUM_QUERIES``
+# per issue at most) come on top. The keyword searches beyond the cap are
+# reported as dropped.
+MAX_SEARCHES = 96
+# An issue's first queries in a language of the forum's courts, each also
+# run on those courts alone.
+FORUM_QUERIES = 2
 # A search contributes (RANK_K + 1) / (RANK_K + 1 + rank): 1.0 for the first
 # decision of a court level, about 0.5 for the seventh.
 RANK_K = 5
@@ -169,7 +176,8 @@ class CaseLawResult:
 
     ``searches`` lists the searches run, the ``similar`` ones (the dense
     leg) last; ``dropped`` the keyword searches of the plan that
-    ``MAX_SEARCHES`` left out.
+    ``MAX_SEARCHES`` left out; ``results`` each search's hits, in the order
+    of ``searches`` (empty for a failed one).
     """
 
     selected: list[Candidate]
@@ -179,6 +187,7 @@ class CaseLawResult:
     sources_without_results: list[str]
     warnings: list[str] = field(default_factory=list)
     dropped: list[Search] = field(default_factory=list)
+    results: list[list[CaseLawHit]] = field(default_factory=list)
 
 
 class SearchUnavailable(Exception):
@@ -215,6 +224,41 @@ def canton_of(hit: CaseLawHit) -> str:
         prefix = hit.source.split("_", 1)[0].upper()
         return prefix if prefix in CANTON_LANGUAGES else ""
     return ""
+
+
+def forum_decisions(
+    ranked: list[Candidate], forum: str, *, skip: set[tuple[str, str]]
+) -> list[Candidate]:
+    """The forum canton's court decisions a search found, best first.
+
+    Parameters
+    ----------
+    ranked
+        Candidates, best first.
+    forum
+        The forum canton's code (``""``: none).
+    skip
+        Keys of candidates to leave out.
+
+    Returns
+    -------
+    list[Candidate]
+        The cantonal decisions of ``forum`` with a ``forum_score``, not in
+        ``skip``, best ``forum_score`` first (ties in ``ranked`` order). A
+        decision found by the forum's searches alone has no score of its
+        own and ranks last in ``ranked``.
+    """
+    if not forum:
+        return []
+    local = [
+        candidate
+        for candidate in ranked
+        if candidate.key not in skip
+        and candidate.forum_score > 0
+        and candidate.hit.level == "cantonal"
+        and canton_of(candidate.hit) == forum
+    ]
+    return sorted(local, key=lambda candidate: -candidate.forum_score)
 
 
 def search_kind(search: Search) -> str:
@@ -288,10 +332,11 @@ def _query_key(language: str, query: str) -> tuple[str, frozenset[str]]:
     return language, frozenset(words or {fold(query).strip()})
 
 
-def _forum_query(
+def _forum_queries(
     issue: PlannedIssue, plan: Plan, languages: list[str]
-) -> tuple[str, str] | None:
-    """The issue's first keyword query in a language of the forum's courts.
+) -> tuple[str, list[str]] | None:
+    """The issue's first ``FORUM_QUERIES`` keyword queries in a language of
+    the forum's courts.
 
     The question's language is preferred when the forum's courts use it.
     """
@@ -301,7 +346,7 @@ def _forum_query(
     for lang in order:
         queries = issue.queries.get(lang, [])
         if lang in languages and queries:
-            return lang, queries[0]
+            return lang, queries[:FORUM_QUERIES]
     return None
 
 
@@ -329,10 +374,14 @@ def build_searches(
     -------
     tuple[list[Search], list[Search]]
         The searches to run, best first, and the keyword searches the cap
-        left out. Each issue's search of the forum canton's courts comes
-        first and is never dropped. The keyword searches follow, queries with the same words merged, each issue's
-        first query in every language before any second query, so the cap
-        of ``MAX_SEARCHES`` trims the least useful ones.
+        left out. Each issue's searches of the forum canton's courts (its
+        first ``FORUM_QUERIES`` queries in the forum's language) come first
+        and are never dropped. The keyword searches follow, queries with the
+        same words merged, each issue's first query in every language before
+        any second query; :func:`~lr_research.search_budget.budget_searches`
+        merges the near duplicates and keeps ``MAX_SEARCHES`` of them, each
+        query language (and the ECHR) its share, so the cap trims each
+        language's least useful ones.
     """
     international = tuple(
         s for s in INTERNATIONAL_SOURCES if sources is None or s in sources
@@ -356,9 +405,11 @@ def build_searches(
             )
 
     for issue in plan.issues:
-        forum = _forum_query(issue, plan, languages)
-        if forum is not None:
-            lang, query = forum
+        forum = _forum_queries(issue, plan, languages)
+        if forum is None:
+            continue
+        lang, queries = forum
+        for query in queries:
             add(
                 Search(
                     lang,
@@ -414,8 +465,13 @@ def build_searches(
                             "ch",
                         )
     searches = [merged[key] for key in order]
-    cap = priority + MAX_SEARCHES
-    return searches[:cap], searches[cap:]
+    # Imported here: the budget builds on this module's searches.
+    from .search_budget import budget_searches
+
+    kept, dropped = budget_searches(
+        searches[priority:], language=plan.language, limit=MAX_SEARCHES
+    )
+    return searches[:priority] + kept, dropped
 
 
 def _shortened(text: str, limit: int) -> str:
@@ -467,22 +523,26 @@ def similar_searches(
     ]
 
 
-def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
-    """Run one search; Swiss keyword searches must match most terms.
+def search_arguments(search: Search) -> dict[str, Any]:
+    """The keyword arguments of ``port.search`` for ``search``'s query.
 
-    Requiring most terms was measured on the Swiss searches only
-    (``docs/rag-evaluation.md``); the ECHR queries match on any term.
+    Swiss keyword searches must match most terms: requiring them was
+    measured on the Swiss searches only (``docs/rag-evaluation.md``); the
+    ECHR queries match on any term. ``scripts/diagnose_gold.py`` probes a
+    search with the same arguments.
     """
-    return list(
-        port.search(
-            search.query,
-            languages=(search.language,),
-            sources=search.sources,
-            size=SEARCH_SIZE,
-            cantons=search.cantons or None,
-            require_most_terms=search_kind(search) != "echr",
-        )
-    )
+    return {
+        "languages": (search.language,),
+        "sources": search.sources,
+        "size": SEARCH_SIZE,
+        "cantons": search.cantons or None,
+        "require_most_terms": search_kind(search) != "echr",
+    }
+
+
+def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
+    """Run one keyword search (:func:`search_arguments`)."""
+    return list(port.search(search.query, **search_arguments(search)))
 
 
 def _run_similar(
@@ -552,14 +612,21 @@ def _fused(contributions: list[float]) -> float:
 
 
 def final_score(candidate: Candidate) -> float:
-    """Ranking score of a merged decision."""
+    """Ranking score of a merged decision.
+
+    The fused score with the issue bonus, times the language and practice
+    factors, plus the leading bonus and the co-citation ``authority``
+    (``lr_research.authority``).
+    """
     extra = max(0, len(_strong_issues(candidate)) - 1)
     bonus = min(MAX_ISSUE_BONUS, ISSUE_BONUS * extra)
     factor = candidate.language_factor
     if is_practice(candidate.hit):
         factor *= PRACTICE_FACTOR
-    return (candidate.score + bonus) * factor + (
-        LEADING_BONUS if candidate.leading else 0
+    return (
+        (candidate.score + bonus) * factor
+        + (LEADING_BONUS if candidate.leading else 0)
+        + candidate.authority
     )
 
 
@@ -1012,6 +1079,9 @@ def run_searches(
 
     ``plan`` gives the question's language, the issues, the forum canton
     and the regime changes; ``dropped`` the searches the cap left out.
+    After the merge, :func:`lr_research.authority.add_authorities` ranks
+    the decisions the decisions found keep citing higher, and adds the
+    most cited of them that no search found (looked up through ``port``).
     ``scripts/replay_retrieval.py`` runs a stored research's searches
     (rebuilt with :func:`search_from_record`) through it.
 
@@ -1106,6 +1176,17 @@ def run_searches(
     ranked = apply_regime_changes(
         merge_hits(searches, results, language=plan.language), plan
     )
+    # Imported here: the co-citation step builds on this module's ranking.
+    from .authority import add_authorities
+
+    ranked = add_authorities(
+        ranked,
+        port,
+        sources=sources,
+        max_workers=max_workers,
+        forum=plan.forum_canton,
+        language=plan.language,
+    )
     selected = select_decisions(
         ranked,
         max_decisions=max_decisions,
@@ -1129,4 +1210,5 @@ def run_searches(
         sources_without_results=without,
         warnings=warnings,
         dropped=dropped,
+        results=results,
     )

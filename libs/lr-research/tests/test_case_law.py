@@ -115,14 +115,17 @@ def test_build_searches_deduplicates_and_scopes_languages() -> None:
     ) in (searches)
     assert [s.query for s in searches].count("tort moral détention") == 1
     assert len(searches) == 7
-    assert [search_kind(s) for s in searches] == [
-        "rule",
-        "rule",
-        "adverse",
-        "echr",
-        "echr",
-        "rule",
-        "rule",
+    # Each language (and the ECHR) gives a search in turn, the question's
+    # language first; within a language, rule before adverse queries and
+    # first queries before second ones.
+    assert [(search_kind(s), s.language) for s in searches] == [
+        ("rule", "fr"),
+        ("rule", "de"),
+        ("echr", "en"),
+        ("adverse", "fr"),
+        ("echr", "fr"),
+        ("rule", "fr"),
+        ("rule", "fr"),
     ]
 
 

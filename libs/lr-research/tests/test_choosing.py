@@ -7,7 +7,12 @@ from typing import Any
 import pytest
 
 from lr_contracts.research import CaseLawHit
-from lr_research.choosing import choose_decisions, parse_pick
+from lr_research.choosing import (
+    choose_decisions,
+    chooser_pool,
+    keep_forum,
+    parse_pick,
+)
 from lr_research.llm import SchemaError
 from lr_research.model import Candidate, Plan, PlannedIssue
 from lr_research.prompts import choosing_messages
@@ -29,6 +34,25 @@ def _candidate(index: int) -> Candidate:
         passages=(f"passage {index}",),
     )
     return Candidate(hit=hit, order=index)
+
+
+def _local(index: int, forum_score: float) -> Candidate:
+    """A Geneva decision found by the forum's searches alone."""
+    hit = CaseLawHit(
+        source="chambre_penale",
+        record_key=f"ge{index}",
+        court="Chambre pénale d'appel et de révision",
+        level="cantonal",
+        citation=f"AARP/{index}/2021",
+        decision_date="2021-01-01",
+        language="fr",
+        title=f"Arrêt {index}",
+        summary="",
+        url="",
+        score=1.0,
+        canton="GE",
+    )
+    return Candidate(hit=hit, order=100 + index, forum_score=forum_score)
 
 
 def _plan() -> Plan:
@@ -150,3 +174,62 @@ def test_the_prompt_carries_issues_forum_and_candidates() -> None:
     assert "FORUM CANTON\nGE" in user
     assert "[c1] ATF 101 IV 1 (federal, 2020-01-01) Titre 1" in user
     assert "passage 1" in user
+
+
+def test_the_prompt_names_the_canton_and_the_citing_count() -> None:
+    cited = _candidate(1)
+    cited.cited_by, cited.authority = 4, 0.5
+    local = _local(1, 0.3)
+
+    _, user = choosing_messages("Q", _plan(), [cited, local, _candidate(2)], 1)
+
+    assert "(federal, 2020-01-01, cited by 4)" in user
+    assert "(cantonal GE, 2021-01-01)" in user
+    assert "[c2] ATF 102 IV 2 (federal, 2020-01-01) Titre 2" in user
+
+
+def test_the_forum_decisions_join_the_pool() -> None:
+    weak, strong = _local(1, 0.2), _local(2, 0.6)
+    ranked = [*RANKED, weak, strong]
+
+    pool = chooser_pool(ranked, "GE", pool=4)
+
+    assert pool == [*RANKED[:4], strong, weak]
+    assert chooser_pool(ranked, "", pool=4) == RANKED[:4]
+    assert chooser_pool(ranked, "GE", pool=0) == []
+
+
+def test_the_model_sees_the_forum_decisions_beyond_the_pool() -> None:
+    llm = _LLM({"pick": ["c4", "c0"]})
+    local = _local(1, 0.4)
+
+    chosen = choose_decisions(
+        llm,
+        "Q",
+        _plan(),
+        [*RANKED, local],
+        SELECTED,
+        max_decisions=2,
+        pool=4,
+    )
+
+    assert "[c4] AARP/1/2021 (cantonal GE" in llm.calls[0][1]
+    assert chosen == [local, RANKED[0]]
+
+
+def test_forum_decisions_the_model_leaves_out_are_put_back() -> None:
+    first, second = _local(1, 0.5), _local(2, 0.4)
+    selected = [RANKED[0], first, second]
+    chosen = [RANKED[3], RANKED[4], first]
+
+    kept = keep_forum(chosen, selected, "GE")
+
+    # Two forum decisions are reserved: the last pick of another court
+    # makes room for the missing one.
+    assert kept == [RANKED[3], first, second]
+    assert keep_forum(chosen, selected, "") == chosen
+    assert keep_forum([first, second, RANKED[1]], selected, "GE") == [
+        first,
+        second,
+        RANKED[1],
+    ]

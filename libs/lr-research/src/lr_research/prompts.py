@@ -280,11 +280,14 @@ CHOOSING_SYSTEM = """\
 You choose which court decisions a Swiss litigator should read in full to \
 answer a client's question. The candidates below were found by keyword \
 searches: many only share words with the question. For each, you see its \
-citation, court level, date, title and the passages that matched.
+citation, court level (with the canton of a cantonal court), date, title and \
+the passages that matched. "cited by N" means that N of the decisions found \
+cite it: the courts rely on it for the point searched.
 
 Choose the {count} candidates most worth reading, best first:
 - decisions that decide the same legal issue in a comparable situation, and \
-the leading decisions (ATF / BGE / DTF, Grand Chamber) on that issue;
+the leading decisions (ATF / BGE / DTF, Grand Chamber, the decisions most \
+cited by the others) on that issue;
 - for every issue listed, at least one decision on it, when there is one;
 - decisions that refused or reduced such claims, so the memo can face the \
 other side's authority;
@@ -348,9 +351,15 @@ def choosing_messages(
                 :CHOOSING_PASSAGES
             ]
         )
+        level = level_label(hit.level)
+        if hit.level == "cantonal" and hit.canton:
+            level = f"{level} {hit.canton}"
+        cited = (
+            f", cited by {candidate.cited_by}" if candidate.authority else ""
+        )
         parts.append(
-            f"[c{index}] {candidate.display} ({level_label(hit.level)}, "
-            f"{hit.decision_date or 'no date'}) "
+            f"[c{index}] {candidate.display} ({level}, "
+            f"{hit.decision_date or 'no date'}{cited}) "
             f"{clip(hit.title or '', CHOOSING_TITLE_CHARS)}"
         )
         if passages:
