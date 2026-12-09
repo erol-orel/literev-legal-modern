@@ -850,14 +850,25 @@ dispositif of the lower court (« comme suit », « en ce sens que », « wie
 folgt », « come segue », « statuant à nouveau », « Di conseguenza ») is not
 read, except a later « Confirme le jugement pour le surplus » (« Annule le
 chiffre 5 … Confirme le jugement pour le surplus » is `partly_admitted`). Of
-the ordinary appeal and the subsidiary constitutional appeal of one party, one
-inadmissible, the other decides. « Rejeté dans la mesure où il est recevable »
-is `dismissed`; admitted and dismissed for the rest, « admis en partie »,
-« zum Teil gutgeheissen », « accolto limitatamente » and « admis dans une
-faible mesure » are `partly_admitted`. On 188 Geneva decisions labelled by the
-court, the reading agrees with the label 180 times, gives none 7 times and
-differs once (ATA/1133/2022, labelled `REJETE`, whose operative part declares
-the appeal inadmissible).
+the ordinary appeal and the subsidiary constitutional appeal of the same party,
+one inadmissible, the other decides (of two parties, they are two appeals ruled
+differently). « Rejeté dans la mesure où il est recevable » is `dismissed`;
+admitted and dismissed for the rest, « admis en partie », « zum Teil
+gutgeheissen », « accolto limitatamente » and « admis dans une faible mesure »
+are `partly_admitted`; « in quanto » is partial only before what the ruling
+covers (« in quanto ammissibile »), not as a cause (« irricevibile in quanto
+tardivo »), and an appeal moot « en tant qu'il émane de B » gives none. A
+clause on the claim (« Klage », « petizione ») does not give the outcome of an
+appeal decision (it restates or replaces the first instance's ruling) nor of a
+criminal judgment (the civil claim joined to the case). Past the closing, only a
+second set of rulings opened by a decree (the Zurich « Beschluss » followed by
+its « Urteil »: « mit nachfolgendem Urteil … Es wird erkannt: », « und erkennt
+sodann: ») is read, like the first; a ruling there without one, or a judgment
+announced and not read, gives none, while instructions and notes (deadlines,
+the Federal Court, a dissent) are not rulings. On 188 Geneva decisions labelled
+by the court, the reading agrees with the label 180 times, gives none 7 times
+and differs once (ATA/1133/2022, labelled `REJETE`, whose operative part
+declares the appeal inadmissible).
 
 `credit` is the attribution the viewer must display with the text
 (`© ECHR-CEDH` for ECHR documents, or the translator's credit of an unofficial

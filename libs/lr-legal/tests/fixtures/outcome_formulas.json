@@ -1055,5 +1055,771 @@
     "ruling": "1. L'appello è accolto ai sensi dei considerandi.\n\n2. Visto l'esito dell'appello, gli oneri processuali sono posti a carico dello Stato.",
     "expected": "admitted",
     "note": ""
+  },
+  {
+    "name": "TF fr admis + renvoi + frais/dépens",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis. La cause est renvoyée à l'autorité cantonale pour nouvelle décision au sens des considérants.\n\n2. Il n'est pas perçu de frais judiciaires.\n\n3. Le canton de Genève versera au recourant une indemnité de 3'000 fr. à titre de dépens pour la procédure devant le Tribunal fédéral.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "TF fr admis, annulé, renvoi; effet suspensif sans objet",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis, l'arrêt attaqué est annulé et la cause est renvoyée à la cour cantonale pour nouvelle décision.\n\n2. La requête d'effet suspensif est sans objet.\n\n3. Il n'est pas perçu de frais judiciaires.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "TF fr rejeté recevable; AJ rejetée; frais",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté dans la mesure où il est recevable.\n\n2. La demande d'assistance judiciaire est rejetée.\n\n3. Les frais judiciaires, arrêtés à 1'200 fr., sont mis à la charge du recourant.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "TF fr admis au sens des considérants",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis au sens des considérants.\n\n2. Les frais judiciaires, arrêtés à 2'000 fr., sont mis à la charge de l'intimée.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "TF fr frais only on recours costs (admis sur frais) + rejet surplus",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis en tant qu'il porte sur les frais et dépens de la procédure cantonale; le chiffre 3 du dispositif de l'arrêt attaqué est annulé et la cause renvoyée à l'autorité cantonale pour nouvelle décision sur ce point. Pour le surplus, le recours est rejeté.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "TF de teilweise gutgeheissen soweit einzutreten",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird teilweise gutgeheissen, soweit darauf einzutreten ist. Das Urteil des Obergerichts vom 3. Mai 2023 wird aufgehoben und die Sache zu neuer Beurteilung an die Vorinstanz zurückgewiesen. Im Übrigen wird die Beschwerde abgewiesen.\n\n2. Die Gerichtskosten von Fr. 3'000.-- werden den Parteien je zur Hälfte auferlegt.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "TF de gutgeheissen + Kosten + Entschädigung",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen und der Entscheid des Kantonsgerichts vom 3. März 2023 aufgehoben. Die Sache wird zur Neubeurteilung an die Vorinstanz zurückgewiesen.\n\n2. Es werden keine Gerichtskosten erhoben.\n\n3. Der Kanton Bern hat den Beschwerdeführer für das bundesgerichtliche Verfahren mit Fr. 3'000.-- zu entschädigen.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "TF de abgewiesen; UR gutgeheissen",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird abgewiesen.\n\n2. Das Gesuch um unentgeltliche Rechtspflege und Verbeiständung wird gutgeheissen.\n\n3. Es werden keine Gerichtskosten erhoben.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "TF it respinto nella misura ammissibile (order)",
+    "lang": "it",
+    "ruling": "1. Il ricorso è respinto, nella misura in cui è ammissibile.\n\n2. Le spese giudiziarie di fr. 3'000.-- sono poste a carico del ricorrente.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "TF it parzialmente accolto, annullata, rinviata; per il resto respinto",
+    "lang": "it",
+    "ruling": "1. Nella misura in cui è ammissibile, il ricorso in materia penale è parzialmente accolto, la sentenza impugnata è annullata e la causa è rinviata all'autorità cantonale per nuovo giudizio. Per il resto il ricorso è respinto.\n\n2. Le spese giudiziarie di fr. 1'000.-- sono poste a carico del ricorrente.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "TF fr joint causes, A partly, B rejeté",
+    "lang": "fr",
+    "ruling": "1. Les causes 4A_100/2023 et 4A_102/2023 sont jointes.\n\n2. Le recours de A (4A_100/2023) est partiellement admis et l'arrêt attaqué est réformé.\n\n3. Le recours de B (4A_102/2023) est rejeté.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "TF fr joint causes, recours rejetés",
+    "lang": "fr",
+    "ruling": "1. Les causes 6B_10/2023 et 6B_11/2023 sont jointes.\n\n2. Les recours sont rejetés dans la mesure où ils sont recevables.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "TF fr ordinary A irrecevable, subsidiary B admis (two parties)",
+    "lang": "fr",
+    "ruling": "1. Le recours en matière civile de A est irrecevable.\n\n2. Le recours constitutionnel subsidiaire de B est admis.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "TF de Revisionsgesuch abgewiesen soweit",
+    "lang": "de",
+    "ruling": "1. Das Revisionsgesuch wird abgewiesen, soweit darauf einzutreten ist.\n\n2. Die Gerichtskosten von Fr. 1'000.-- werden dem Gesuchsteller auferlegt.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "TF fr demande de révision irrecevable",
+    "lang": "fr",
+    "ruling": "1. La demande de révision est irrecevable.\n\n2. Les frais judiciaires sont mis à la charge du requérant.",
+    "expected": "inadmissible",
+    "note": ""
+  },
+  {
+    "name": "TF fr demande de rectification rejetée",
+    "lang": "fr",
+    "ruling": "1. La demande d'interprétation et de rectification est rejetée.",
+    "expected": null,
+    "note": "the review accepts None or dismissed"
+  },
+  {
+    "name": "fr demande de récusation rejetée",
+    "lang": "fr",
+    "ruling": "1. La demande de récusation est rejetée.\n\n2. Les frais sont mis à la charge du requérant.",
+    "expected": null,
+    "note": "the review accepts None or dismissed"
+  },
+  {
+    "name": "de Ausstandsgesuch abgewiesen",
+    "lang": "de",
+    "ruling": "1. Das Ausstandsgesuch wird abgewiesen.\n\n2. Die Kosten werden dem Gesuchsteller auferlegt.",
+    "expected": null,
+    "note": "the review accepts None or dismissed"
+  },
+  {
+    "name": "fr récusation rejetée then recours admis",
+    "lang": "fr",
+    "ruling": "1. La demande de récusation est rejetée.\n\n2. Le recours est admis.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "fr recours rayé du rôle (bare)",
+    "lang": "fr",
+    "ruling": "1. Le recours est rayé du rôle.\n\n2. Il n'est pas perçu de frais judiciaires.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr prend acte du retrait, raye",
+    "lang": "fr",
+    "ruling": "1. Prend acte du retrait du recours et raye la cause du rôle.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr sans objet et rayé",
+    "lang": "fr",
+    "ruling": "1. Le recours est devenu sans objet et la cause est rayée du rôle.",
+    "expected": "moot",
+    "note": ""
+  },
+  {
+    "name": "it stralciato dai ruoli (bare)",
+    "lang": "it",
+    "ruling": "1. Il ricorso è stralciato dai ruoli.\n\n2. Non si prelevano spese.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "it stralciato privo d'oggetto",
+    "lang": "it",
+    "ruling": "1. Il ricorso è stralciato dai ruoli in quanto divenuto privo d'oggetto.",
+    "expected": "moot",
+    "note": ""
+  },
+  {
+    "name": "it A moot (in quanto privo), B respinto",
+    "lang": "it",
+    "ruling": "1. Il ricorso di A è stralciato dai ruoli in quanto divenuto privo d'oggetto.\n\n2. Il ricorso di B è respinto.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr A sans objet en tant qu'il émane de A; rejeté pour B",
+    "lang": "fr",
+    "ruling": "1. Le recours est sans objet en tant qu'il émane de A.\n\n2. Il est rejeté en tant qu'il émane de B.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "de Verfahren abgeschrieben Rückzug",
+    "lang": "de",
+    "ruling": "1. Das Verfahren wird zufolge Rückzugs der Beschwerde abgeschrieben.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "de gegenstandslos abgeschrieben + keine Kosten",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird als gegenstandslos abgeschrieben.\n\n2. Es werden keine Gerichtskosten erhoben.",
+    "expected": "moot",
+    "note": ""
+  },
+  {
+    "name": "GE TP conviction+acquittal+429 rejected",
+    "lang": "fr-ge",
+    "ruling": "Déclare A______ coupable de vol (art. 139 ch. 1 CP) et de dommages à la propriété (art. 144 al. 1 CP).\n\nAcquitte A______ de violation de domicile (art. 186 CP).\n\nCondamne A______ à une peine pécuniaire de 90 jours-amende.\n\nRejette les conclusions en indemnisation de A______ (art. 429 CPP).\n\nCondamne A______ aux frais de la procédure.",
+    "expected": null,
+    "note": "",
+    "body": "LE TRIBUNAL DE POLICE\n\nstatuant contradictoirement :"
+  },
+  {
+    "name": "GE TCO acquittal + civil claims rejected",
+    "lang": "fr-ge",
+    "ruling": "Acquitte A______ de viol (art. 190 CP).\n\nDéboute B______ de ses conclusions civiles.\n\nCondamne l'Etat de Genève à verser à A______ CHF 15'000.- (art. 429 al. 1 let. a CPP).",
+    "expected": null,
+    "note": "",
+    "body": "LE TRIBUNAL CORRECTIONNEL\n\nstatuant contradictoirement :"
+  },
+  {
+    "name": "ZH BezG Schuldspruch, Freispruch, Zivilklage verwiesen",
+    "lang": "de-zh",
+    "ruling": "Es wird erkannt:\n\n1. Der Beschuldigte ist schuldig des Diebstahls im Sinne von Art. 139 Ziff. 1 StGB.\n\n2. Vom Vorwurf der Sachbeschädigung wird der Beschuldigte freigesprochen.\n\n3. Der Beschuldigte wird bestraft mit einer Geldstrafe von 90 Tagessätzen zu Fr. 30.--.\n\n4. Die Zivilklage der Privatklägerin wird auf den Zivilweg verwiesen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "ZH BezG verurteilt; Klage der Privatklägerin abgewiesen",
+    "lang": "de-zh",
+    "ruling": "Es wird erkannt:\n\n1. Der Beschuldigte A wird der mehrfachen einfachen Körperverletzung schuldig gesprochen und verurteilt zu einer Geldstrafe von 60 Tagessätzen.\n\n2. Die Klage der Privatklägerin auf Schadenersatz wird abgewiesen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "ZH BezG freigesprochen; Genugtuungsforderung abgewiesen",
+    "lang": "de-zh",
+    "ruling": "Es wird erkannt:\n\n1. Der Beschuldigte wird freigesprochen.\n\n2. Die Genugtuungsforderung der Privatklägerin wird abgewiesen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "TI first instance condanna/proscioglie",
+    "lang": "it",
+    "ruling": "1. A è riconosciuto autore colpevole di furto.\n\n2. È condannato alla pena pecuniaria di 90 aliquote giornaliere.\n\n3. È prosciolto dall'accusa di danneggiamento.\n\n4. L'azione civile è respinta.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "ACJC appel rejeté + appel joint partiellement admis",
+    "lang": "fr-ge",
+    "ruling": "A la forme :\n\nDéclare recevables l'appel interjeté le 3 mai 2023 par A______ et l'appel joint interjeté le 2 juin 2023 par B______ contre le jugement JTPI/1234/2023 rendu le 20 mars 2023 par le Tribunal de première instance dans la cause C/5678/2022-5.\n\nAu fond :\n\nRejette l'appel principal.\n\nAdmet partiellement l'appel joint.\n\nAnnule le chiffre 4 du dispositif du jugement attaqué et, statuant à nouveau sur ce point :\n\nCondamne A______ à verser à B______ 2'000 fr.\n\nConfirme le jugement attaqué pour le surplus.\n\nSur les frais :\n\nArrête les frais judiciaires d'appel à 3'000 fr.",
+    "expected": null,
+    "note": "",
+    "body": "La Chambre civile :"
+  },
+  {
+    "name": "ACJC confirme le jugement entrepris",
+    "lang": "fr-ge",
+    "ruling": "A la forme :\n\nDéclare recevable l'appel interjeté le 3 mai 2023 par A______ contre le jugement JTPI/1234/2023.\n\nAu fond :\n\nConfirme le jugement entrepris.\n\nDéboute les parties de toutes autres conclusions.",
+    "expected": "dismissed",
+    "note": "",
+    "body": "La Chambre civile :"
+  },
+  {
+    "name": "ACJC annule, renvoie pour instruction",
+    "lang": "fr-ge",
+    "ruling": "A la forme :\n\nDéclare recevable l'appel interjeté par A______ contre le jugement JTPI/1234/2023.\n\nAu fond :\n\nAnnule le jugement JTPI/1234/2023.\n\nRenvoie la cause au Tribunal de première instance pour instruction complémentaire et nouvelle décision dans le sens des considérants.",
+    "expected": "admitted",
+    "note": "",
+    "body": "La Chambre civile :"
+  },
+  {
+    "name": "ACJC appel irrecevable (one) + recevable (other) + rejette",
+    "lang": "fr-ge",
+    "ruling": "A la forme :\n\nDéclare irrecevable l'appel interjeté par A______ contre l'ordonnance OTPI/12/2023.\n\nDéclare recevable l'appel interjeté par B______ contre le jugement JTPI/1234/2023.\n\nAu fond :\n\nRejette l'appel de B______.",
+    "expected": "dismissed",
+    "note": "the review accepts None or dismissed",
+    "body": "La Chambre civile :"
+  },
+  {
+    "name": "AARP admet, acquitte, indemnise",
+    "lang": "fr-ge",
+    "ruling": "Reçoit l'appel formé par A______ contre le jugement JTDP/123/2023 rendu le 3 mars 2023 par le Tribunal de police dans la procédure P/1234/2022.\n\nL'admet.\n\nAnnule ce jugement.\n\nEt statuant à nouveau :\n\nAcquitte A______ de lésions corporelles simples (art. 123 ch. 1 CP).\n\nCondamne l'Etat de Genève à verser à A______ 5'000 fr. à titre d'indemnité pour ses frais de défense (art. 429 al. 1 let. a CPP).\n\nLaisse les frais de la procédure à la charge de l'Etat.",
+    "expected": "admitted",
+    "note": "",
+    "body": "LA COUR :"
+  },
+  {
+    "name": "AARP MP appeal rejected, judgment confirmed",
+    "lang": "fr-ge",
+    "ruling": "Reçoit l'appel formé par le Ministère public contre le jugement JTCO/45/2023 rendu le 3 mars 2023 par le Tribunal correctionnel dans la procédure P/1234/2022.\n\nLe rejette.\n\nConfirme le jugement entrepris.\n\nLaisse les frais de la procédure d'appel à la charge de l'Etat.",
+    "expected": "dismissed",
+    "note": "",
+    "body": "LA COUR :"
+  },
+  {
+    "name": "AARP A partly + MP appel joint rejected",
+    "lang": "fr-ge",
+    "ruling": "Reçoit l'appel formé par A______ et l'appel joint formé par le Ministère public contre le jugement JTCO/45/2023.\n\nAdmet partiellement l'appel de A______.\n\nRejette l'appel joint du Ministère public.\n\nAnnule le jugement entrepris.\n\nEt statuant à nouveau :\n\nCondamne A______ à une peine privative de liberté de 18 mois.",
+    "expected": null,
+    "note": "",
+    "body": "LA COUR :"
+  },
+  {
+    "name": "ATA le rejette + émolument + instructions",
+    "lang": "fr-ge",
+    "ruling": "à la forme :\n\ndéclare recevable le recours interjeté le 2 mai 2023 par A______ contre le jugement du Tribunal administratif de première instance du 28 mars 2023 ;\n\nau fond :\n\nle rejette ;\n\nmet un émolument de CHF 400.- à la charge de A______ ;\n\ndit qu'aucune indemnité de procédure n'est allouée ;\n\ndit que, conformément aux art. 82 ss de la loi fédérale sur le Tribunal fédéral du 17 juin 2005, le présent arrêt peut être porté dans les trente jours qui suivent sa notification par-devant le Tribunal fédéral ;",
+    "expected": "dismissed",
+    "note": "",
+    "body": "LA CHAMBRE ADMINISTRATIVE"
+  },
+  {
+    "name": "ATA l'admet, annule, renvoie",
+    "lang": "fr-ge",
+    "ruling": "à la forme :\n\ndéclare recevable le recours interjeté le 2 mai 2023 par A______ contre la décision de l'office cantonal de la population et des migrations du 3 mars 2023 ;\n\nau fond :\n\nl'admet ;\n\nannule la décision de l'office cantonal de la population et des migrations du 3 mars 2023 ;\n\nrenvoie la cause à l'office cantonal de la population et des migrations pour nouvelle décision au sens des considérants ;\n\nalloue à A______ une indemnité de procédure de CHF 1'000.- ;",
+    "expected": "admitted",
+    "note": "",
+    "body": "LA CHAMBRE ADMINISTRATIVE"
+  },
+  {
+    "name": "JTAPI le rejette",
+    "lang": "fr-ge",
+    "ruling": "1. déclare recevable le recours interjeté le 3 mars 2023 par A______ contre la décision de l'office cantonal de la population et des migrations du 1er février 2023 ;\n\n2. le rejette ;\n\n3. met à la charge du recourant un émolument de CHF 500.-, lequel est couvert par l'avance de frais ;\n\n4. dit qu'il n'est pas alloué d'indemnité de procédure ;",
+    "expected": "dismissed",
+    "note": "",
+    "body": "LE TRIBUNAL ADMINISTRATIF\nDE PREMIÈRE INSTANCE"
+  },
+  {
+    "name": "JTAPI admet partiellement; annule en tant que; confirme pour le surplus",
+    "lang": "fr-ge",
+    "ruling": "1. déclare recevable le recours interjeté le 3 mars 2023 par A______ ;\n\n2. l'admet partiellement ;\n\n3. annule la décision de l'office cantonal de la population et des migrations du 1er février 2023 en tant qu'elle prononce le renvoi de Suisse de A______ ;\n\n4. la confirme pour le surplus ;",
+    "expected": "partly_admitted",
+    "note": "",
+    "body": "LE TRIBUNAL ADMINISTRATIF\nDE PREMIÈRE INSTANCE"
+  },
+  {
+    "name": "ACPR rejette + frais",
+    "lang": "fr-ge",
+    "ruling": "Rejette le recours.\n\nCondamne A______ aux frais de la procédure de recours, qui comprennent un émolument de CHF 1'000.-.\n\nNotifie le présent arrêt, en copie, au recourant, soit pour lui son conseil, et au Ministère public.",
+    "expected": "dismissed",
+    "note": "",
+    "body": "LA COUR :"
+  },
+  {
+    "name": "ACPR admet, annule ONEM, renvoie",
+    "lang": "fr-ge",
+    "ruling": "Admet le recours.\n\nAnnule l'ordonnance de non-entrée en matière du 3 mars 2023 et renvoie la cause au Ministère public pour qu'il ouvre une instruction.\n\nLaisse les frais de la procédure de recours à la charge de l'Etat.",
+    "expected": "admitted",
+    "note": "",
+    "body": "LA COUR :"
+  },
+  {
+    "name": "ACPR irrecevable",
+    "lang": "fr-ge",
+    "ruling": "Déclare irrecevable le recours.\n\nCondamne A______ aux frais de la procédure de recours, arrêtés à CHF 500.-.",
+    "expected": "inadmissible",
+    "note": "",
+    "body": "LA COUR :"
+  },
+  {
+    "name": "VD CAPE partiellement admis, modifié comme il suit, quoted",
+    "lang": "fr",
+    "ruling": "I. L'appel est partiellement admis.\n\nII. Le jugement rendu le 3 mars 2023 par le Tribunal de police de l'arrondissement de Lausanne est modifié comme il suit aux chiffres I et III de son dispositif, le dispositif du jugement étant désormais le suivant :\n\n\"I. libère A de l'accusation de lésions corporelles simples; II. constate que A s'est rendu coupable de voies de fait; III. condamne A à une amende de 500 francs; IV. rejette les conclusions civiles de B.\"\n\nIII. Une indemnité de défenseur d'office pour la procédure d'appel d'un montant de 1'500 fr. est allouée à Me X.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "VD CAPE rejeté, confirmé selon dispositif suivant",
+    "lang": "fr",
+    "ruling": "I. L'appel est rejeté.\n\nII. Le jugement rendu le 3 mars 2023 par le Tribunal correctionnel de l'arrondissement de Lausanne est confirmé selon le dispositif suivant :\n\n\"I. constate que A s'est rendu coupable de vol; II. condamne A à une peine privative de liberté de 12 mois; III. admet les conclusions civiles de B.\"\n\nIII. Les frais d'appel, par 2'000 fr., sont mis à la charge de A.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "VD CREC admis, réformée en ce sens que mainlevée rejetée",
+    "lang": "fr",
+    "ruling": "I. Le recours est admis.\n\nII. La décision est réformée en ce sens que la requête de mainlevée provisoire est rejetée.\n\nIII. Les frais judiciaires de deuxième instance, arrêtés à 450 fr., sont mis à la charge de l'intimée.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "VD CACI partiellement admis, réformé comme il suit, confirmé surplus",
+    "lang": "fr",
+    "ruling": "I. L'appel est partiellement admis.\n\nII. Le jugement est réformé au chiffre III de son dispositif comme il suit :\n\nIII. dit que B doit verser à A la somme de 10'000 fr.\n\nLe jugement est confirmé pour le surplus.\n\nIII. Les frais judiciaires de deuxième instance sont mis à la charge de l'appelant.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "VD CDAP admis, annulée, renvoyée",
+    "lang": "fr",
+    "ruling": "I. Le recours est admis.\n\nII. La décision du Service de la population du 3 mars 2023 est annulée, la cause lui étant renvoyée pour nouvelle décision dans le sens des considérants.\n\nIII. Il n'est pas perçu d'émolument.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "VD CREP rejeté, ordonnance confirmée",
+    "lang": "fr",
+    "ruling": "I. Le recours est rejeté.\n\nII. L'ordonnance du 3 mars 2023 est confirmée.\n\nIII. Les frais d'arrêt, par 1'100 fr., sont mis à la charge de A.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "TI CRP reclamo respinto + tassa",
+    "lang": "it",
+    "ruling": "1. Il reclamo è respinto.\n\n2. La tassa di giustizia e le spese, di complessivi fr. 800.-, sono poste a carico del reclamante.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "TI CARP parzialmente accolto, riformato come segue (quoted)",
+    "lang": "it",
+    "ruling": "1. L'appello è parzialmente accolto.\n\n2. Di conseguenza il dispositivo della sentenza impugnata è riformato come segue: \"1. AP 1 è prosciolto dall'imputazione di danneggiamento. 2. AP 1 è riconosciuto autore colpevole di furto.\"",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "TI CARP appello respinto, appello incidentale accolto",
+    "lang": "it",
+    "ruling": "1. L'appello di AP 1 è respinto.\n\n2. L'appello incidentale del procuratore pubblico è accolto.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "TI TRAM accolto, di conseguenza annullata",
+    "lang": "it",
+    "ruling": "1. Il ricorso è accolto.\n\n2. Di conseguenza la decisione del Consiglio di Stato del 3 marzo 2023 è annullata.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "TI In accoglimento del ricorso",
+    "lang": "it",
+    "ruling": "1. In accoglimento del ricorso, la decisione impugnata è annullata e gli atti sono rinviati all'autorità inferiore per nuovo giudizio.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "TI irricevibile",
+    "lang": "it",
+    "ruling": "1. Il ricorso è irricevibile.\n\n2. Le spese sono a carico del ricorrente.",
+    "expected": "inadmissible",
+    "note": ""
+  },
+  {
+    "name": "TI ricorso respinto, sentenza del pretore recita quoted",
+    "lang": "it",
+    "ruling": "1. Il ricorso è respinto.\n\n2. La sentenza del pretore, il cui dispositivo recita: «1. La petizione è accolta.», è confermata.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "ZH OG Berufung abgewiesen, bestätigt, Kosten",
+    "lang": "de-zh",
+    "ruling": "Es wird erkannt:\n\n1. Die Berufung wird abgewiesen und das Urteil des Bezirksgerichts Zürich vom 3. März 2023 bestätigt.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 5'000.-- festgesetzt.\n\n3. Die Gerichtskosten für das zweitinstanzliche Verfahren werden dem Kläger auferlegt.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "ZH OG festgestellt Rechtskraft, then Schuldspruch",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Es wird festgestellt, dass das Urteil des Bezirksgerichts Zürich vom 3. März 2023 bezüglich der Dispositivziffern 1 (Schuldspruch), 3 und 4 in Rechtskraft erwachsen ist.\n\nEs wird erkannt:\n\n1. Der Beschuldigte A ist schuldig der einfachen Körperverletzung.\n\n2. Der Beschuldigte wird bestraft mit einer Geldstrafe von 60 Tagessätzen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "ZH OG Beschwerde gutgeheissen, Verfügung aufgehoben",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Die Beschwerde wird gutgeheissen, die Einstellungsverfügung der Staatsanwaltschaft vom 3. März 2023 aufgehoben und die Sache zur Fortführung der Untersuchung an die Staatsanwaltschaft zurückgewiesen.\n\n2. Die Gerichtskosten fallen ausser Ansatz.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "ZH OG Beschluss partial Nichteintreten + Rechtsmittelbelehrung mit nachfolgendem Urteil, Urteil abgewiesen",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Berufung wird nicht eingetreten, soweit damit die Abänderung von Dispositivziffer 3 verlangt wird.\n\n2. Schriftliche Mitteilung und Rechtsmittelbelehrung mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird abgewiesen und das Urteil des Bezirksgerichts bestätigt.\n\n2. Die Gerichtskosten werden dem Berufungskläger auferlegt.",
+    "expected": "dismissed",
+    "note": "the review accepts None or dismissed"
+  },
+  {
+    "name": "ZH OG Beschluss partial Nichteintreten + Mitteilung mit nachfolgendem Urteil, Urteil teilweise gutgeheissen",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Berufung wird nicht eingetreten, soweit damit die Abänderung von Dispositivziffer 3 verlangt wird.\n\n2. Schriftliche Mitteilung und Rechtsmittel mit nachfolgendem Erkenntnis.\n\nEs wird erkannt:\n\n1. In teilweiser Gutheissung der Berufung wird Dispositivziffer 2 des Urteils des Bezirksgerichts aufgehoben.",
+    "expected": null,
+    "note": "the review accepts None or partly_admitted"
+  },
+  {
+    "name": "BE OG Zivil teilweise gutgeheissen, neu gefasst",
+    "lang": "de-zh",
+    "ruling": "Die Zivilabteilung entscheidet:\n\n1. Die Berufung wird teilweise gutgeheissen.\n\n2. Ziffer 3 des Entscheids des Regionalgerichts Bern-Mittelland vom 3. März 2023 wird aufgehoben und wie folgt neu gefasst: \"3. Der Beklagte hat der Klägerin Fr. 10'000.-- zu bezahlen.\"\n\n3. Im Übrigen wird die Berufung abgewiesen.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "BE OG Strafkammer festgestellt + freigesprochen",
+    "lang": "de-zh",
+    "ruling": "Die 1. Strafkammer erkennt:\n\nI. Es wird festgestellt, dass das Urteil des Regionalgerichts Bern-Mittelland vom 3. März 2023 in Rechtskraft erwachsen ist, soweit damit A vom Vorwurf der Drohung freigesprochen wurde.\n\nII. A wird freigesprochen vom Vorwurf der einfachen Körperverletzung.\n\nIII. Die Zivilklage wird abgewiesen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "BE VG abgewiesen soweit eingetreten",
+    "lang": "de-zh",
+    "ruling": "Das Verwaltungsgericht entscheidet:\n\n1. Die Beschwerde wird abgewiesen, soweit darauf eingetreten wird.\n\n2. Die Verfahrenskosten werden dem Beschwerdeführer auferlegt.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "de Berufung abgewiesen, bestätigt mit quoted Klage gutgeheissen",
+    "lang": "de-zh",
+    "ruling": "Es wird erkannt:\n\n1. Die Berufung wird abgewiesen, und das Urteil des Bezirksgerichts vom 3. März 2023 wird bestätigt:\n\n\"1. Die Klage wird gutgeheissen.\n\n2. Der Beklagte wird verpflichtet, der Klägerin Fr. 5'000.-- zu bezahlen.\"\n\n2. Die Kosten werden dem Beklagten auferlegt.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "fr admis; réformé en ce sens que le recours ... est rejeté",
+    "lang": "fr",
+    "ruling": "1. Le recours est admis.\n\n2. L'arrêt attaqué est réformé en ce sens que le recours formé le 3 mars 2023 par A contre la décision du Département est rejeté.",
+    "expected": "admitted",
+    "note": ""
+  },
+  {
+    "name": "AARP confirme le jugement dont le dispositif est le suivant",
+    "lang": "fr-ge",
+    "ruling": "Reçoit l'appel formé par A______ contre le jugement JTDP/123/2023.\n\nLe rejette.\n\nConfirme le jugement entrepris, dont le dispositif est le suivant : « Déclare A______ coupable de vol. Acquitte A______ de dommages à la propriété. Rejette les conclusions en indemnisation de A______. »",
+    "expected": "dismissed",
+    "note": "",
+    "body": "LA COUR :"
+  },
+  {
+    "name": "fr TF rejeté; lower dispositif quoted without colon marker",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté. Le jugement de première instance, qui prononçait « 1. Le recours est admis. 2. La décision est annulée. », est ainsi confirmé.",
+    "expected": null,
+    "note": "the review accepts None or dismissed"
+  },
+  {
+    "name": "ECHR en admissible + violation",
+    "lang": "en",
+    "ruling": "1. Declares the application admissible;\n\n2. Holds that there has been a violation of Article 8 of the Convention;\n\n3. Dismisses the remainder of the applicant's claim for just satisfaction.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "ECHR fr déclare la requête irrecevable",
+    "lang": "fr",
+    "ruling": "Déclare la requête irrecevable.",
+    "expected": "inadmissible",
+    "note": ""
+  },
+  {
+    "name": "fr rejeté ; « admet » the opposing party's costs",
+    "lang": "fr",
+    "ruling": "1. Le recours est rejeté.\n\n2. Le recourant versera à l'intimée une indemnité de 2'000 fr. à titre de dépens, ce que celle-ci admet.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "de Aufsichtsbeschwerde abgewiesen + Beschwerde gutgeheissen",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird gutgeheissen.\n\n2. Die Aufsichtsbeschwerde wird abgewiesen.",
+    "expected": null,
+    "note": "the review accepts None or admitted"
+  },
+  {
+    "name": "fr admis; recours joint rejeté",
+    "lang": "fr",
+    "ruling": "1. Le recours principal est admis.\n\n2. Le recours joint est rejeté.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "fr Le Tribunal fédéral rejette le recours (verb first, no number)",
+    "lang": "fr",
+    "ruling": "Le Tribunal fédéral rejette le recours dans la mesure où il est recevable, sans frais.",
+    "expected": "dismissed",
+    "note": ""
+  },
+  {
+    "name": "de Revisionsgesuch gutgeheissen, Urteil aufgehoben",
+    "lang": "de",
+    "ruling": "1. Das Revisionsgesuch wird gutgeheissen und das Urteil 4A_1/2022 vom 3. März 2022 aufgehoben.\n\n2. Die Beschwerde wird abgewiesen.",
+    "expected": null,
+    "note": ""
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Mitteilung mit nachfolgendem Urteil »: cross-appeal inadmissible, appeal partly admitted",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Anschlussberufung wird nicht eingetreten.\n\n2. Schriftliche Mitteilung mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird teilweise gutgeheissen und Dispositivziffer 2 aufgehoben.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": null,
+    "note": "the review accepts None or partly_admitted"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Mitteilung mit nachfolgendem Urteil »: appeal inadmissible in part, dismissed for the rest",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Berufung wird nicht eingetreten, soweit damit die Abänderung von Dispositivziffer 3 verlangt wird.\n\n2. Schriftliche Mitteilung mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird abgewiesen und das Urteil des Bezirksgerichts bestätigt.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": "dismissed",
+    "note": "the review accepts None or dismissed"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Mitteilung mit nachfolgendem Urteil »: legal aid refused, appeal admitted",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Das Gesuch um unentgeltliche Rechtspflege wird abgewiesen.\n\n2. Schriftliche Mitteilung mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird gutgeheissen.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": "admitted",
+    "note": "the review accepts None or admitted"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Mitteilung und Rechtsmittel mit nachfolgendem Urteil »: cross-appeal inadmissible, appeal partly admitted",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Anschlussberufung wird nicht eingetreten.\n\n2. Schriftliche Mitteilung und Rechtsmittel mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird teilweise gutgeheissen und Dispositivziffer 2 aufgehoben.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": null,
+    "note": "the review accepts None or partly_admitted"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Mitteilung und Rechtsmittel mit nachfolgendem Urteil »: appeal inadmissible in part, dismissed for the rest",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Berufung wird nicht eingetreten, soweit damit die Abänderung von Dispositivziffer 3 verlangt wird.\n\n2. Schriftliche Mitteilung und Rechtsmittel mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird abgewiesen und das Urteil des Bezirksgerichts bestätigt.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": "dismissed",
+    "note": "the review accepts None or dismissed"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Mitteilung und Rechtsmittel mit nachfolgendem Urteil »: legal aid refused, appeal admitted",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Das Gesuch um unentgeltliche Rechtspflege wird abgewiesen.\n\n2. Schriftliche Mitteilung und Rechtsmittel mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird gutgeheissen.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": "admitted",
+    "note": "the review accepts None or admitted"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Rechtsmittelbelehrung gemäss nachfolgendem Erkenntnis »: cross-appeal inadmissible, appeal partly admitted",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Anschlussberufung wird nicht eingetreten.\n\n2. Schriftliche Mitteilung und Rechtsmittelbelehrung gemäss nachfolgendem Erkenntnis.\n\nEs wird erkannt:\n\n1. Die Berufung wird teilweise gutgeheissen und Dispositivziffer 2 aufgehoben.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": null,
+    "note": "the review accepts None or partly_admitted"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Rechtsmittelbelehrung gemäss nachfolgendem Erkenntnis »: appeal inadmissible in part, dismissed for the rest",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Berufung wird nicht eingetreten, soweit damit die Abänderung von Dispositivziffer 3 verlangt wird.\n\n2. Schriftliche Mitteilung und Rechtsmittelbelehrung gemäss nachfolgendem Erkenntnis.\n\nEs wird erkannt:\n\n1. Die Berufung wird abgewiesen und das Urteil des Bezirksgerichts bestätigt.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": "dismissed",
+    "note": "the review accepts None or dismissed"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Rechtsmittelbelehrung gemäss nachfolgendem Erkenntnis »: legal aid refused, appeal admitted",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Das Gesuch um unentgeltliche Rechtspflege wird abgewiesen.\n\n2. Schriftliche Mitteilung und Rechtsmittelbelehrung gemäss nachfolgendem Erkenntnis.\n\nEs wird erkannt:\n\n1. Die Berufung wird gutgeheissen.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": "admitted",
+    "note": "the review accepts None or admitted"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Mitteilung an die Parteien mit nachfolgendem Urteil »: cross-appeal inadmissible, appeal partly admitted",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Anschlussberufung wird nicht eingetreten.\n\n2. Mitteilung an die Parteien mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird teilweise gutgeheissen und Dispositivziffer 2 aufgehoben.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": null,
+    "note": "the review accepts None or partly_admitted"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Mitteilung an die Parteien mit nachfolgendem Urteil »: appeal inadmissible in part, dismissed for the rest",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Berufung wird nicht eingetreten, soweit damit die Abänderung von Dispositivziffer 3 verlangt wird.\n\n2. Mitteilung an die Parteien mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird abgewiesen und das Urteil des Bezirksgerichts bestätigt.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": "dismissed",
+    "note": "the review accepts None or dismissed"
+  },
+  {
+    "name": "zh Beschluss + Urteil, « Mitteilung an die Parteien mit nachfolgendem Urteil »: legal aid refused, appeal admitted",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Das Gesuch um unentgeltliche Rechtspflege wird abgewiesen.\n\n2. Mitteilung an die Parteien mit nachfolgendem Urteil.\n\nEs wird erkannt:\n\n1. Die Berufung wird gutgeheissen.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 3'000.-- festgesetzt.",
+    "expected": "admitted",
+    "note": "the review accepts None or admitted"
+  },
+  {
+    "name": "zh_hg: Beschluss, then « und erkennt sodann: »",
+    "lang": "de-zh",
+    "ruling": "Das Handelsgericht beschliesst:\n\n1. Auf die Klage wird nicht eingetreten, soweit sie die Feststellung der Nichtigkeit verlangt.\n\n2. Schriftliche Mitteilung und Rechtsmittelbelehrung mit nachfolgendem Erkenntnis.\n\nund erkennt sodann:\n\n1. Die Klage wird abgewiesen.\n\n2. Die Gerichtsgebühr wird festgesetzt auf CHF 9'000.–.\n\n3. Schriftliche Mitteilungen an die Parteien.\n\n4. Eine bundesrechtliche Beschwerde gegen diesen Entscheid ist innerhalb von 30 Tagen von der Zustellung an beim Schweizerischen Bundesgericht einzureichen.",
+    "expected": "dismissed",
+    "note": "the second set of rulings is read; the instructions on appeal close it"
+  },
+  {
+    "name": "zh_hg: the claim above the amount awarded dismissed",
+    "lang": "de-zh",
+    "ruling": "Das Handelsgericht erkennt:\n\n1. Die Beklagte wird verpflichtet, der Klägerin Fr. 5'000.– zu bezahlen.\n\n2. Im Mehrbetrag wird die Klage abgewiesen.\n\n3. Die Widerklage wird abgewiesen.",
+    "expected": null,
+    "note": "the claim partly awarded: « im Mehrbetrag » is the rest of it; the counterclaim is a side matter"
+  },
+  {
+    "name": "zh_og: Beschluss on the prosecution's appeal, Urteil on the merits",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Berufung der Staatsanwaltschaft wird nicht eingetreten.\n\n2. Gegen Ziffer 1 dieses Beschlusses kann bundesrechtliche Beschwerde in Strafsachen erhoben werden.\n\nEs wird erkannt:\n\n1. Der Beschuldigte A. ist schuldig des Angriffs im Sinne von Art. 134 StGB.\n\n2. Das erstinstanzliche Kostendispositiv wird bestätigt.",
+    "expected": null,
+    "note": "the Urteil rules on the appeal in terms the rules cannot read"
+  },
+  {
+    "name": "zh_og: the claim in an appeal decision",
+    "lang": "de-zh",
+    "ruling": "Es wird erkannt:\n\n1. Auf die Klage wird nicht eingetreten.\n\n2. Die zweitinstanzliche Entscheidgebühr wird auf Fr. 1'500.– festgesetzt.",
+    "expected": null,
+    "note": "the appeal court rules on the claim in place of the court below: the appeal's outcome is not said"
+  },
+  {
+    "name": "zh: instructions on appeal after the closing",
+    "lang": "de-zh",
+    "ruling": "Es wird erkannt:\n\n1. Die Klage wird gutgeheissen.\n\n2. Schriftliche Mitteilung an die Parteien.\n\n3. Gegen dieses Urteil kann innert 10 Tagen Berufung angemeldet werden. Bei verspäteten Berufungsanmeldungen wird auf die Berufung ohne Weiterungen nicht eingetreten.",
+    "expected": "admitted",
+    "note": "the instructions on appeal are no ruling"
+  },
+  {
+    "name": "gr_vg: placeholders and a note on the appeal to the Federal Court",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird abgewiesen.\n\n[Rechtsmittelbelehrung]\n\n4. [Mitteilungen]\n\nDie an das Bundesgericht erhobene Beschwerde wurde mit Urteil vom 8. August 2016 gutgeheissen (9C_704/2015).",
+    "expected": "dismissed",
+    "note": "the court's own closing left out in square brackets; the note is no ruling"
+  },
+  {
+    "name": "sz_kg: placeholder in a restated judgment",
+    "lang": "de",
+    "ruling": "1. In teilweiser Gutheissung der Berufung wird das Urteil des Strafgerichts aufgehoben und wie folgt neu gefasst:\n\n1. A. ist schuldig der Drohung.\n\n6.-7. [Zustellung und Rechtsmittel].\n\nIm Übrigen wird die Berufung abgewiesen.",
+    "expected": "partly_admitted",
+    "note": "the placeholder of a restated point does not close the rulings"
+  },
+  {
+    "name": "a ruling after the closing",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde von A. wird gutgeheissen.\n\n2. Mitteilung an die Parteien.\n\n3. Die Beschwerde von B. wird abgewiesen.",
+    "expected": null,
+    "note": "rulings after the closing are not read: no outcome"
+  },
+  {
+    "name": "sz_vg: an aside in brackets does not close",
+    "lang": "de",
+    "ruling": "1. Die Beschwerde wird teilweise gutgeheissen. Die Vorinstanz wird über den Vollzug neu zu befinden haben (mit Rechtsmittelmöglichkeit). Im Übrigen wird die Beschwerde abgewiesen.",
+    "expected": "partly_admitted",
+    "note": ""
+  },
+  {
+    "name": "zh_vg: a dissent after the closing",
+    "lang": "de-zh",
+    "ruling": "Es wird erkannt:\n\n1. Die Beschwerde wird gutgeheissen.\n\n2. Mitteilung an die Parteien.\n\nAbweichende Meinung einer Minderheit der Kammer: Nach dem Gesagten ist die Beschwerde abzuweisen.",
+    "expected": "admitted",
+    "note": "the dissent is not read"
+  },
+  {
+    "name": "gr_kg: criminal appeal, the civil claim referred",
+    "lang": "de",
+    "ruling": "1. Im Übrigen wird die Berufung teilweise gutgeheissen und das angefochtene Urteil aufgehoben.\n\n2. X. wird vom Vorwurf der Urkundenfälschung freigesprochen.\n\n3. Auf die Adhäsionsklage von Y. wird nicht eingetreten und die Klage wird auf den Zivilweg verwiesen.",
+    "expected": "partly_admitted",
+    "note": "the civil claim in a criminal appeal is no ruling on the appeal"
+  },
+  {
+    "name": "zh: recorded, the lower ruling in brackets",
+    "lang": "de",
+    "ruling": "1. Es wird festgestellt, dass Ziffer 2 des Entscheids (Abweisung der Beschwerde von B.) in Rechtskraft erwachsen ist.\n\n2. Die Beschwerde von A. wird gutgeheissen.",
+    "expected": "admitted",
+    "note": "what the court records of the judgment under appeal is no ruling"
+  },
+  {
+    "name": "bl_kg: a note « hat gegen diesen Entscheid Beschwerde … erhoben »",
+    "lang": "de",
+    "ruling": "1. Die Berufung wird abgewiesen.\n\n2. Die Gerichtsgebühr wird der Berufungsklägerin auferlegt.\n\nDie Berufungsklägerin hat gegen diesen Entscheid Beschwerde an das Bundesgericht erhoben (5A_123/2016).",
+    "expected": "dismissed",
+    "note": "the note on the appeal against this decision closes the rulings"
+  },
+  {
+    "name": "zh Beschluss « mit nachfolgendem Urteil », the Urteil not reached",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Anschlussberufung wird nicht eingetreten.\n\n2. Schriftliche Mitteilung mit nachfolgendem Urteil.",
+    "expected": null,
+    "note": "the judgment announced decides the appeal, and it is not read"
+  },
+  {
+    "name": "zh Beschluss « mit nachfolgendem Urteil », the Urteil without its formula",
+    "lang": "de-zh",
+    "ruling": "Es wird beschlossen:\n\n1. Auf die Anschlussberufung wird nicht eingetreten.\n\n2. Schriftliche Mitteilung mit nachfolgendem Urteil.\n\n1. Die Berufung wird teilweise gutgeheissen.",
+    "expected": null,
+    "note": "a ruling follows the closing without a decree formula"
   }
 ]

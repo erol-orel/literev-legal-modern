@@ -495,9 +495,19 @@ add a daily cron line running `manage.py purge_research` (or
   random local decisions per source (16 sources, 3,046 decisions) it gives an
   outcome for 2,159, against 2,193 before the review (`vd_tc` 184 → 175,
   `ti_carp` 168 → 163, `ne_tc` 176 → 170, `fr_tc` 177 → 171, `zh_og` 61 → 57,
-  `bundesgericht` 186 → 189, `ge_cj_014` 178 → 178). The viewer labels it in the
-  decision's language; the badge takes the focus and is described by its
-  operative words.
+  `bundesgericht` 186 → 189, `ge_cj_014` 178 → 178). The second review added the
+  Zurich « Beschluss » + « Urteil » (a second set of rulings after a decree
+  formula, read like the first; a ruling after the closing without one, or a
+  judgment announced and not read, gives none), the same-party check of the
+  ordinary and subsidiary appeals, the causal « in quanto », the claim of an
+  appeal or criminal judgment (not the outcome) and party-scoped moot appeals:
+  107 more probes (258 in all), the 188 Geneva decisions unchanged, and on 200
+  random local decisions of 35 sources (5,081 decisions) 3,187 → 3,188 outcomes
+  without any changed to another (Zurich: `zh_og` 57 → 54 and `zh_hg` 30 → 28,
+  each loss a « Mehrbetrag » residual, a claim in an appeal, a counterclaim, a
+  request moot in part or a Beschluss whose Urteil is not read; `bl_kg` 101 →
+  103, `sz_vg` 111 → 113). The viewer labels it in the decision's language; the
+  badge takes the focus and is described by its operative words.
 - **« Décisions qui appliquent cet article »** (from the old app):
   `GET /api/project/statutes/<act>/<article>/cited-by/` lists the decisions
   citing a federal article (one `intervals` query of the catalogue's citation
@@ -916,9 +926,11 @@ those migrated from Chroma wherever the two cuttings differ.
     cantons (Zurich, Bern, Basel German operative parts) on the server and widen
     the rules only where a probe finds them right, adding the probe to
     `outcome_formulas.json`. Deliberate choices: the ordinary and the subsidiary
-    constitutional appeal of one party, one inadmissible, take the other's
+    constitutional appeal of the same party, one inadmissible, take the other's
     outcome; « Le recours est admis. Le jugement est confirmé pour le surplus »
-    gives none. ECtHR judgments (violation / no violation) have no outcome by
+    gives none; a Zurich « Beschluss » whose « Urteil » is not read gives none,
+    and so does a partial award « im Mehrbetrag » (the claim's other part is
+    admitted). ECtHR judgments (violation / no violation) have no outcome by
     design.
 50. **Coverage page on production**: the oldest dates come from the same
     `msearch` as the source picker's (cached an hour); a source with misdated

@@ -6,9 +6,10 @@ their reasoning and the region of their operative part: federal judgments
 chamber (with the court's own result label), the Geneva social insurance
 chamber, Zurich, Vaud, Ticino and the ECtHR. The decisions of
 ``structure_cases.json`` are read too. ``outcome_formulas.json`` holds
-operative parts alone (French, German, Italian), set in a decision by
-``TEMPLATES``: the review's adversarial formulas and the regressions found
-on a sample of every source.
+operative parts alone (French, German, Italian, English), set in a
+decision by ``TEMPLATES`` (federal, Geneva, Zurich, ECtHR): the reviews'
+adversarial formulas and the regressions found on a sample of every
+source.
 """
 
 from __future__ import annotations
@@ -97,7 +98,35 @@ IT = (
     "{ruling}\n\nComunicazione alle parti.\n\n"
     "Losanna, 1° gennaio 2024\n"
 )
-TEMPLATES = {"fr": FR, "de": DE, "it": IT}
+# Geneva: the formula after « PAR CES MOTIFS » (``body``), lower-case
+# rulings, no communication clause.
+GE = (
+    "EN FAIT\n\nA. A______ a recouru contre la décision. "
+    + "Il a formé recours dans le délai. " * 5
+    + "\n\nEN DROIT\n\n1. Le recours est recevable. "
+    + "La décision attaquée est examinée librement. " * 12
+    + "\n\n* * * * *\n\nPAR CES MOTIFS\n{body}\n\n{ruling}\n\n"
+    "Siégeant : Madame X, présidente ; Messieurs Y et Z, juges.\n"
+)
+# Zurich: no formula, the rulings start with « Es wird beschlossen: » or
+# « Es wird erkannt: ».
+ZH = (
+    "Sachverhalt:\n\nA. Die Klägerin erhob Klage. "
+    + "Sie verlangte Schadenersatz. " * 5
+    + "\n\nErwägungen:\n\n1. Die Berufung ist zulässig. "
+    + "Das Obergericht prüft frei. " * 12
+    + "\n\n{ruling}\n\nZürich, 1. Januar 2024\n\n"
+    "OBERGERICHT DES KANTONS ZÜRICH\n"
+)
+EN = (
+    "THE FACTS\n\n1. The applicant complained. "
+    + "He lodged an application. " * 5
+    + "\n\nTHE LAW\n\n1. The Court examines the complaint. "
+    + "The Court considers the facts. " * 12
+    + "\n\nFOR THESE REASONS, THE COURT, UNANIMOUSLY,\n\n{ruling}\n\n"
+    "Done in English, and notified in writing on 1 January 2024.\n"
+)
+TEMPLATES = {"fr": FR, "de": DE, "it": IT, "fr-ge": GE, "de-zh": ZH, "en": EN}
 
 
 def _outcome(text: str) -> str | None:
@@ -141,7 +170,9 @@ def test_geneva_label_agrees_when_an_outcome_is_read(
     "case", FORMULAS, ids=[case["name"] for case in FORMULAS]
 )
 def test_outcome_formulas(case: dict[str, Any]) -> None:
-    text = TEMPLATES[case["lang"]].format(ruling=case["ruling"])
+    text = TEMPLATES[case["lang"]].format(
+        ruling=case["ruling"], body=case.get("body", "")
+    )
     assert _outcome(text) == case["expected"], case["note"]
 
 
@@ -210,6 +241,33 @@ def test_a_bare_ruling_comes_with_the_clause_naming_the_appeal() -> None:
     assert ruling.outcome is DecisionOutcome.DISMISSED
     assert ruling.passage.startswith("Reçoit l'appel formé par A")
     assert ruling.passage.endswith("Le rejette.")
+
+
+@pytest.mark.parametrize(
+    ("ruling", "passage"),
+    [
+        (
+            "1. Le recours est admis.\n\n2. La décision est réformée en ce "
+            "sens que la requête de mainlevée est rejetée.",
+            "Le recours est admis. La décision est réformée en ce sens que "
+            "la requête de mainlevée est rejetée.",
+        ),
+        (
+            "I. L'appel est partiellement admis.\n\nII. Le jugement est "
+            "modifié comme il suit à son chiffre I : « I. condamne A à "
+            "une peine pécuniaire »",
+            "L'appel est partiellement admis. Le jugement est modifié comme "
+            "il suit à son chiffre I …",
+        ),
+    ],
+)
+def test_the_passage_ends_the_sentence_of_a_restatement(
+    ruling: str, passage: str
+) -> None:
+    """The sentence restating a dispositif is shown to its colon, then « … »."""
+    read = decision_outcome(FR.format(ruling=ruling))
+    assert read is not None
+    assert read.passage == passage
 
 
 def test_passage_starts_at_the_ruling() -> None:
