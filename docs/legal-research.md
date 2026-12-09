@@ -219,7 +219,10 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 
 The planner may name a `forum_canton`: the two-letter code of the canton whose
 courts would hear the matter (`GE` for « … à Genève »), empty when the question
-does not say; an unknown canton becomes empty.
+does not say; an unknown canton becomes empty. Its legal bases are read as
+federal references: the prompt asks it to write the canton after a cantonal act
+(`art. 12 LPers/VD`), which never resolves to the federal act of the same
+abbreviation.
 
 The case-law stage builds its searches in this order:
 
@@ -818,7 +821,11 @@ in one search over `atf`, `atf_avant_1954` and `bundesgericht`, to an indexed
 decision other than this one; a citation that does not resolve stays plain
 text. A `statute` link is a federal article of the Fedlex catalogue
 (`art. 429 al. 1 let. c CPP`); `sr` is what the statute endpoint is asked for.
-At most 300 citations are resolved per decision.
+In a decision of a source that is not federal (a cantonal court or authority, a
+sports tribunal, the ECtHR), an act generated from Fedlex links only when the text also gives
+its SR number or title (`art. 12 LPers` in a Vaud decision is the canton's
+staff act); the curated acts (CPP, CO, Cst., …) link in every decision. At most
+300 citations are resolved per decision.
 
 Cited-by object (`GET .../cited-by/?page=`), the decisions citing this one, the
 most recent first, 20 per page:

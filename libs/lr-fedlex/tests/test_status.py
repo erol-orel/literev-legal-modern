@@ -11,10 +11,13 @@ import pytest
 from lr_fedlex import (
     CATALOGUE,
     IndexedVersion,
+    IndexSize,
+    index_size,
     indexed_versions,
     obsolete_srs,
     prune_refusal,
     settled_version,
+    shrink_refusal,
     version_status,
     versions_by_act,
 )
@@ -150,7 +153,41 @@ def test_obsolete_acts_and_pruning() -> None:
         "999.1"
     ]
     assert prune_refusal([], 0) == ""
-    assert prune_refusal(["1", "2", "3"], 10) == ""
-    assert prune_refusal([str(n) for n in range(4)], 100) == ""
-    refusal = prune_refusal([str(n) for n in range(30)], 60)
-    assert refusal.startswith("30 of 60 indexed acts are not in the catalogue")
+    # Repeals come a few at a time: up to 25 acts, whatever the share.
+    assert prune_refusal([str(n) for n in range(25)], 30) == ""
+    refusal = prune_refusal([str(n) for n in range(26)], 5000)
+    assert refusal == (
+        "26 of 5000 indexed acts are not in the catalogue, more than 25; is "
+        "the catalogue file up to date (`manage.py fedlex_status` names it)? "
+        "If they really left it, run again with --max-pruned 26"
+    )
+    assert prune_refusal([str(n) for n in range(26)], 30, max_acts=26) == ""
+    assert prune_refusal(["1"], 30, max_acts=0).startswith("1 of 30")
+
+
+def test_index_size_counts_acts_and_articles() -> None:
+    keys = [
+        {"sr": sr, "lang": lang, "version_date": "2025-01-01"}
+        for sr in ("101", "210")
+        for lang in ("fr", "de")
+    ]
+    # Every bucket of the fake holds 7 documents.
+    assert index_size(FakeAggregations(keys), "x") == IndexSize(2, 28)
+    assert index_size(FakeAggregations([]), "x") == IndexSize(0, 0)
+
+
+def test_shrink_refusal() -> None:
+    served = IndexSize(acts=5000, articles=200000)
+    assert shrink_refusal(IndexSize(4500, 180000), served) == ""
+    assert shrink_refusal(IndexSize(5200, 210000), served) == ""
+    assert shrink_refusal(IndexSize(30, 9000), served) == (
+        "the rebuilt index holds 30 acts instead of 5000 and 9000 articles "
+        "instead of 200000 in the served one (less than 90%)"
+    )
+    assert shrink_refusal(IndexSize(5000, 150000), served) == (
+        "the rebuilt index holds 150000 articles instead of 200000 in the "
+        "served one (less than 90%)"
+    )
+    assert shrink_refusal(IndexSize(30, 9000), served, min_share=0) == ""
+    # Nothing served yet: nothing to shrink.
+    assert shrink_refusal(IndexSize(0, 0), IndexSize(0, 0)) == ""

@@ -6,7 +6,9 @@ SPARQL endpoint, and the files themselves in a public filestore:
 * the act (``jolux:ConsolidationAbstract``) is classified under its SR number
   (``jolux:classifiedByTaxonomyEntry/skos:notation``). An SR number can be
   shared by a repealed act and its successor (SR 312.0 is both the 1934 PPF
-  and the 2007 CPP), so acts with ``jolux:dateNoLongerInForce`` are excluded;
+  and the 2007 CPP), so acts whose ``jolux:dateNoLongerInForce`` is on or
+  before the reference date are excluded (an act whose repeal is still ahead
+  is in force; its successor has no version applicable yet);
 * each consolidated version (``jolux:Consolidation``) has a
   ``jolux:dateApplicability``. Versions are published ahead of their
   applicability date (the CPP already has a 2027 version), so the current
@@ -105,7 +107,10 @@ SELECT ?act ?lang ?validFrom ?format (SAMPLE(?file) AS ?url)
   ?act a jolux:ConsolidationAbstract ;
        jolux:classifiedByTaxonomyEntry/skos:notation ?notation .
   FILTER(STR(?notation) = "{sr}")
-  FILTER NOT EXISTS {{ ?act jolux:dateNoLongerInForce ?repealed }}
+  FILTER NOT EXISTS {{
+    ?act jolux:dateNoLongerInForce ?repealed .
+    FILTER(?repealed <= "{on.isoformat()}"^^xsd:date)
+  }}
   ?consolidation jolux:isMemberOf ?act ;
                  jolux:dateApplicability ?validFrom ;
                  jolux:isRealizedBy ?expression .

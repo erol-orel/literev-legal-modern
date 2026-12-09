@@ -10,7 +10,7 @@ from typing import Any, Mapping, Sequence
 from lr_contracts import StatuteArticle
 
 from .articles import normalize_article
-from .catalogue import LANGUAGES, default_catalogue
+from .catalogue import LANGUAGES, _written_key, default_catalogue
 from .index import INDEX_NAME, article_doc_id, statute_from_source
 
 __all__ = [
@@ -176,7 +176,10 @@ class ElasticsearchStatuteStore:
         in ``lang`` the other languages are tried, French first. An
         abbreviation the catalogue refuses to resolve (two acts use it, or it
         is withheld, such as ``LPA``) finds nothing: the SR number names
-        such an act.
+        such an act. Like the catalogue, the abbreviation of an act other
+        than the curated ones matches only as written: ``LPAC`` (a Geneva
+        act) does not find the Water Protection Act, whose Italian
+        abbreviation is ``LPAc``.
         """
         designation = normalize_article(article)
         if not designation or not act or not str(act).strip():
@@ -234,6 +237,9 @@ class ElasticsearchStatuteStore:
         return self._search(search_body(text, language, size))
 
     def _search(self, body: dict[str, Any]) -> list[StatuteArticle]:
+        return [statute_from_source(source) for source in self._sources(body)]
+
+    def _sources(self, body: dict[str, Any]) -> list[Mapping[str, Any]]:
         try:
             response = self.client.search(index=self.index, **body)
         except Exception as exc:
@@ -251,7 +257,7 @@ class ElasticsearchStatuteStore:
             )
         hits = payload.get("hits", {}).get("hits", [])
         return [
-            statute_from_source(hit["_source"])
+            hit["_source"]
             for hit in hits
             if isinstance(hit, Mapping)
             and isinstance(hit.get("_source"), Mapping)
@@ -270,6 +276,9 @@ class ElasticsearchStatuteStore:
     ) -> StatuteArticle | None:
         """Lookup by an abbreviation that is not in the catalogue.
 
+        The index matches abbreviations in any case; an article of an act
+        other than the curated ones is kept only when the act has the
+        abbreviation as written (case kept, dots and spaces ignored).
         Nothing is returned when indexed articles of several acts carry the
         abbreviation: picking one would be a guess.
         """
@@ -284,7 +293,16 @@ class ElasticsearchStatuteStore:
                 }
             },
         }
-        results = self._search(body)
+        written = _written_key(act.strip())
+        results = [
+            statute_from_source(source)
+            for source in self._sources(body)
+            if source.get("act_kind") == "core"
+            or any(
+                _written_key(str(abbreviation)) == written
+                for abbreviation in source.get("act_abbrs") or ()
+            )
+        ]
         if len({result.sr for result in results}) > 1:
             return None
         for code in preference:

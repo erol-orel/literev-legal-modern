@@ -10,7 +10,7 @@ from typing import Any, Mapping, Sequence
 from .catalogue import ActCatalogue, FedlexAct, default_catalogue
 from .client import FedlexClient, FedlexError
 from .htmlcheck import repair_articles
-from .index import article_doc_id, article_document
+from .index import act_entry, article_doc_id, article_document
 from .parser import FedlexParseError, parse_act
 
 __all__ = [
@@ -281,6 +281,9 @@ def import_act(
                 version_date=manifestation.version_date,
                 valid_until=manifestation.valid_until,
                 version_articles=len(articles),
+                # The catalogue entry's fingerprint, whatever ELI the links
+                # use: the next run finds the act settled (_held).
+                entry=act_entry(act),
             )
             for article in articles
         )

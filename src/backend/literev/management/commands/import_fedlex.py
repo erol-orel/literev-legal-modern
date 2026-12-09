@@ -3,11 +3,14 @@
 For each act of the ``lr_fedlex`` catalogue (the curated acts and every act
 of the internal Classified Compilation in force listed in the catalogue
 file ``settings.FEDLEX_CATALOGUE_PATH`` that ``build_fedlex_catalogue``
-writes, or the acts given with ``--acts``) and each language, the current consolidated version is found through the Fedlex
-SPARQL endpoint, its Akoma Ntoso XML is downloaded and split into articles
-(words the XML glued together are split again from the HTML of the same
-version), and one document per article is written to the statute index
-(``settings.FEDLEX_INDEX``, an alias, ``fedlex_articles`` by default).
+writes, or the acts given with ``--acts``) and each language, the current
+consolidated version is found through the Fedlex SPARQL endpoint, its Akoma
+Ntoso XML is downloaded and split into articles (words the XML glued
+together are split again from the HTML of the same version), and one
+document per article is written to the statute index
+(``settings.FEDLEX_INDEX``, an alias, ``fedlex_articles`` by default). A
+run over the whole catalogue is refused while the catalogue file is missing
+or unusable: the curated acts alone would shrink the index.
 
 An incremental import writes into the index behind the alias: documents
 have stable ids (``312.0:fr:429``), so re-running updates articles in place,
@@ -15,26 +18,36 @@ and articles that are no longer part of the current version are removed -
 unless Fedlex returned an older version than the indexed one, or the new
 version would remove more than a few percent of the act's articles (a
 partial parse looks like that), in which case the act is left untouched and
-the command fails. An act whose current version is already indexed whole
+counts as failed. An act whose current version is already indexed whole
 (same version and end date, every article present, built from the act's
 current catalogue entry) is not downloaded again (``--force`` re-imports
 it), so an interrupted run resumes where it stopped when it is started
-again. A run over the whole catalogue also removes the
-acts that left it (repealed since the catalogue was generated), unless they
-are more than a few percent of the index. ``--stale`` only imports the acts
-and languages that are missing, incomplete or whose indexed version has
-expired, without asking Fedlex about the others: the daily cron run.
+again. A run over the whole catalogue also removes the acts that left it
+(repealed since the catalogue was generated), at most ``--max-pruned`` (25)
+of them: more is what a partial catalogue looks like. ``--stale`` only
+imports the acts and languages that are missing, incomplete, expired, or
+older than the latest version Fedlex lists for the act (one query per first
+digit of the SR number, which also catches a new version of an act indexed
+without an end date), without asking Fedlex about the others: the daily
+cron run.
 
 ``--recreate`` rebuilds everything into a new index and moves the alias to
 it at the end, so the API keeps serving the previous index during the
 rebuild; it is the way to apply a mapping change and to replace an index
 created before aliases were used. The alias moves when every curated act
-imported and at most ``--max-failures`` percent of the imports failed; the
-failures are listed and the command fails either way. A rebuild that stops
-(interrupted, or refused) keeps its index: ``--recreate --resume``
-continues filling it, while a new ``--recreate`` deletes it first.
+imported, at most ``--max-failures`` percent of the imports failed, the new
+index has the current mapping and holds at least 90% of the served index's
+acts and articles (``--allow-shrink`` lifts the last check). A rebuild that
+stops (interrupted, or refused) keeps its index: ``--recreate --resume``
+continues filling it, while a new ``--recreate`` deletes it first. While a
+rebuild runs, its index carries a lock with a heartbeat (see
+``literev.libs.statutes``): another ``--recreate`` refuses to delete or
+resume it until the heartbeat is 15 minutes old.
 
-A failed act never stops the run; it is reported at the end.
+A failed act never stops the run; the failures are listed at the end. A run
+over the whole catalogue fails (exits non-zero) only when a curated act
+failed or more than ``--max-failures`` percent of its imports did; a run
+with ``--acts`` fails on any failure.
 
 Examples
 --------
@@ -46,7 +59,7 @@ Update the whole catalogue in French, German and Italian::
 
     python manage.py import_fedlex
 
-Import what is missing or expired (daily)::
+Import what is missing, expired or superseded (daily)::
 
     python manage.py import_fedlex --stale
 
@@ -61,6 +74,10 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import json
+import os
+import socket
+import time
+import uuid
 
 from typing import Any
 
@@ -78,9 +95,13 @@ from literev.libs.statutes import (
     elasticsearch_client,
     index_act_import,
     prune_acts,
+    rebuild_lock,
+    release_rebuild_lock,
+    write_rebuild_lock,
 )
 from lr_fedlex import (
     LANGUAGES,
+    MAX_PRUNED_ACTS,
     ActImport,
     FedlexAct,
     FedlexClient,
@@ -88,12 +109,15 @@ from lr_fedlex import (
     act_entry,
     catalogue_source,
     import_act,
+    index_size,
     indexed_versions,
+    latest_versions,
     obsolete_srs,
     prune_refusal,
     rebuild_refusal,
     resolve_acts,
     settled_version,
+    shrink_refusal,
     version_status,
     versions_by_act,
 )
@@ -109,6 +133,8 @@ from lr_search import (
 MAX_CONSECUTIVE_ERRORS = 10
 #: Failures listed in the final error message.
 MAX_LISTED_FAILURES = 50
+#: Seconds between two heartbeats of a rebuild's lock.
+REBUILD_HEARTBEAT_S = 60.0
 
 
 def _split(value: str | None) -> list[str]:
@@ -117,7 +143,13 @@ def _split(value: str | None) -> list[str]:
 
 @dataclasses.dataclass
 class _Target:
-    """The index the run writes to and what it already holds."""
+    """The index the run writes to and what it already holds.
+
+    ``owner`` is set while the run holds the rebuild lock of ``index``
+    (last renewed at ``beat``, a ``time.monotonic()`` value); ``latest`` is
+    Fedlex's latest version date per SR number (``--stale``), ``None`` when
+    it was not asked or could not be read.
+    """
 
     es: Any = None
     index: str = ""
@@ -126,6 +158,9 @@ class _Target:
     indexed: dict[tuple[str, str], list[IndexedVersion]] = dataclasses.field(
         default_factory=dict
     )
+    owner: str = ""
+    beat: float = 0.0
+    latest: dict[str, str] | None = None
 
 
 @dataclasses.dataclass
@@ -152,6 +187,11 @@ def _listed(messages: list[str]) -> str:
     shown = messages[:MAX_LISTED_FAILURES]
     more = len(messages) - len(shown)
     return "\n".join(shown) + (f"\n... and {more} more" if more else "")
+
+
+def _owner() -> str:
+    """Identifies this run in a rebuild lock."""
+    return f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
 
 
 class Command(BaseCommand):
@@ -196,8 +236,8 @@ class Command(BaseCommand):
             "--stale",
             action="store_true",
             help=(
-                "Only import acts and languages that are missing, incomplete "
-                "or expired in the index."
+                "Only import acts and languages that are missing, incomplete, "
+                "expired or older than Fedlex's latest version."
             ),
         )
         parser.add_argument(
@@ -210,9 +250,26 @@ class Command(BaseCommand):
             type=float,
             default=5.0,
             help=(
-                "Percent of failed imports a rebuild may have and still "
-                "replace the served index (default 5; curated acts must "
-                "never fail)."
+                "Percent of failed imports a run over the whole catalogue "
+                "may have and still succeed, and a rebuild still replace the "
+                "served index (default 5; curated acts must never fail)."
+            ),
+        )
+        parser.add_argument(
+            "--max-pruned",
+            type=int,
+            default=MAX_PRUNED_ACTS,
+            help=(
+                "Most acts that left the catalogue a run removes from the "
+                f"index (default {MAX_PRUNED_ACTS}); above, none is removed."
+            ),
+        )
+        parser.add_argument(
+            "--allow-shrink",
+            action="store_true",
+            help=(
+                "With --recreate: replace the served index even when the "
+                "rebuild holds fewer than 90%% of its acts or articles."
             ),
         )
         parser.add_argument(
@@ -226,12 +283,12 @@ class Command(BaseCommand):
         source = catalogue_source()
         self.stdout.write(describe_catalogue(source))
         names = _split(options["acts"])
-        if source.error and not names:
+        if source.path and source.packaged and not names:
             # The packaged acts alone would shrink the index.
+            state = f"unusable ({source.error})" if source.error else "missing"
             raise CommandError(
-                f"catalogue file {source.path} is unusable ({source.error}); "
-                "run `manage.py build_fedlex_catalogue`, or import single "
-                "acts with --acts"
+                f"catalogue file {source.path} is {state}; run `manage.py "
+                "build_fedlex_catalogue`, or import single acts with --acts"
             )
         try:
             acts = resolve_acts(names, source.catalogue)
@@ -245,25 +302,15 @@ class Command(BaseCommand):
                 f"got {options['languages']!r}"
             )
         alias = options["index"] or settings.FEDLEX_INDEX
-        target = (
-            _Target() if options["dry_run"] else self._target(alias, options)
-        )
+        target = _Target()
         tally = _Tally(total=len(acts))
         try:
-            self._import(acts, languages, target, tally, options)
-            if target.es is not None:
-                if not _split(options["acts"]) and not target.fresh:
-                    self._prune(acts, target, tally)
-                target.es.indices.refresh(index=target.index)
-        except BaseException:
-            if target.pending_swap:
-                self.stderr.write(
-                    f"Stopped; '{alias}' still serves the previous index. "
-                    f"'{target.index}' is kept: continue it with "
-                    "`import_fedlex --recreate --resume`."
-                )
-            raise
-        self._finish(alias, languages, target, tally, options)
+            if not options["dry_run"]:
+                self._target(alias, options, target)
+            self._run(alias, acts, languages, target, tally, options)
+            self._finish(alias, languages, target, tally, options)
+        finally:
+            self._unlock(target)
 
     @staticmethod
     def _check_options(options: dict[str, Any]) -> None:
@@ -287,12 +334,17 @@ class Command(BaseCommand):
             )
         if not 0 <= options["max_failures"] <= 100:
             raise CommandError("--max-failures must be between 0 and 100")
+        if options["max_pruned"] < 0:
+            raise CommandError("--max-pruned must not be negative")
 
-    def _target(self, alias: str, options: dict[str, Any]) -> _Target:
-        """The index to write to: the served one, or a (resumed) rebuild."""
+    def _target(
+        self, alias: str, options: dict[str, Any], target: _Target
+    ) -> None:
+        """Set the index to write to: the served one, or a (resumed)
+        rebuild, locked."""
         es = elasticsearch_client()
         state = alias_state(es, alias)
-        target = _Target(es=es)
+        target.es = es
         if options["recreate"] or not state.exists:
             # A legacy concrete statute index is replaced; any other index
             # behind the alias is not deleted.
@@ -300,6 +352,7 @@ class Command(BaseCommand):
             if refusal:
                 raise CommandError(refusal)
             unfinished = detached_versions(es, alias)
+            self._refuse_busy(es, unfinished)
             if options["resume"]:
                 if not unfinished:
                     raise CommandError(
@@ -322,6 +375,7 @@ class Command(BaseCommand):
             if state.exists:
                 # A rebuild that replaces an index swaps the alias at the end.
                 target.pending_swap = True
+                self._lock(alias, target)
             else:
                 # First import: nothing to protect, serve as it fills.
                 swap_alias(es, alias, target.index)
@@ -342,7 +396,128 @@ class Command(BaseCommand):
             target.indexed = versions_by_act(
                 indexed_versions(es, target.index)
             )
-        return target
+
+    @staticmethod
+    def _refuse_busy(es: Any, unfinished: list[str]) -> None:
+        """Refuse to touch an unfinished rebuild another run is filling."""
+        for index in unfinished:
+            lock = rebuild_lock(es, index)
+            if lock is not None and lock.fresh():
+                raise CommandError(
+                    f"'{index}' is being rebuilt by {lock.owner} (last "
+                    f"heartbeat {lock.heartbeat.isoformat()}); wait for that "
+                    "run to finish, or, if it was killed, until its heartbeat "
+                    "is 15 minutes old"
+                )
+
+    def _lock(self, alias: str, target: _Target) -> None:
+        """Take the rebuild lock of ``target.index``.
+
+        Two rebuilds started at the same moment both see no lock; the one
+        whose index is newer gives way (its index is deleted when it created
+        it), so the older one continues alone.
+        """
+        target.owner = _owner()
+        write_rebuild_lock(target.es, target.index, target.owner)
+        target.beat = time.monotonic()
+        for index in detached_versions(target.es, alias):
+            if index >= target.index:
+                continue
+            lock = rebuild_lock(target.es, index)
+            if lock is None or not lock.fresh() or lock.owner == target.owner:
+                continue
+            owner, target.owner = target.owner, ""
+            if target.fresh:
+                target.es.indices.delete(index=target.index)
+            else:
+                release_rebuild_lock(target.es, target.index, owner)
+            raise CommandError(
+                f"another rebuild started at the same time ({lock.owner}, "
+                f"index '{index}'); this one stops"
+            )
+
+    def _beat(self, target: _Target) -> None:
+        """Renew the rebuild lock; stop when another run took it over."""
+        if (
+            not target.owner
+            or time.monotonic() - target.beat < REBUILD_HEARTBEAT_S
+        ):
+            return
+        try:
+            lock = rebuild_lock(target.es, target.index)
+        except Exception as exc:
+            # The cluster may be briefly unavailable; the swap checks again.
+            self.stderr.write(
+                self.style.WARNING(f"Rebuild lock not renewed: {exc}")
+            )
+            return
+        if lock is None or lock.owner != target.owner:
+            holder = lock.owner if lock else "nobody"
+            target.owner = ""
+            raise CommandError(
+                f"'{target.index}' is no longer this run's rebuild (its lock "
+                f"is held by {holder}); stopping"
+            )
+        write_rebuild_lock(target.es, target.index, target.owner)
+        target.beat = time.monotonic()
+
+    def _unlock(self, target: _Target) -> None:
+        """Release the rebuild lock, so ``--resume`` can continue at once."""
+        if not target.owner:
+            return
+        owner, target.owner = target.owner, ""
+        try:
+            release_rebuild_lock(target.es, target.index, owner)
+        except Exception as exc:
+            self.stderr.write(
+                self.style.WARNING(
+                    f"Rebuild lock of '{target.index}' not released ({exc}); "
+                    "it lapses 15 minutes after the last heartbeat."
+                )
+            )
+
+    def _run(
+        self,
+        alias: str,
+        acts: list[FedlexAct],
+        languages: list[str],
+        target: _Target,
+        tally: _Tally,
+        options: dict[str, Any],
+    ) -> None:
+        """Import, prune and refresh; say what is kept when it stops."""
+        try:
+            fedlex = FedlexClient()
+            if options["stale"]:
+                target.latest = self._latest(fedlex)
+            self._import(fedlex, acts, languages, target, tally, options)
+            if target.es is not None:
+                if not _split(options["acts"]) and not target.fresh:
+                    self._prune(acts, target, tally, options["max_pruned"])
+                target.es.indices.refresh(index=target.index)
+        except BaseException:
+            if target.pending_swap:
+                self.stderr.write(
+                    f"Stopped; '{alias}' still serves the previous index. "
+                    f"'{target.index}' is kept: continue it with "
+                    "`import_fedlex --recreate --resume`."
+                )
+            raise
+
+    def _latest(self, fedlex: FedlexClient) -> dict[str, str] | None:
+        """Fedlex's latest version date per SR number, ``None`` on failure
+        (``--stale`` then goes by the end dates alone)."""
+        try:
+            return latest_versions(fedlex)
+        except Exception as exc:
+            self.stderr.write(
+                self.style.WARNING(
+                    "Latest versions not read from Fedlex "
+                    f"({type(exc).__name__}: {exc}); importing the missing, "
+                    "incomplete and expired versions only."
+                )
+            )
+            return None
 
     @staticmethod
     def _wanted(
@@ -355,12 +530,14 @@ class Command(BaseCommand):
         if not stale:
             return languages
         today = dt.date.today()
+        latest = (target.latest or {}).get(act.sr, "")
         due = []
         for lang in languages:
             version = settled_version(target.indexed.get((act.sr, lang), []))
             if (
                 version is None
                 or version_status(version.valid_until, today, 0) == "expired"
+                or latest > version.version_date
             ):
                 due.append(lang)
         return due
@@ -386,6 +563,7 @@ class Command(BaseCommand):
 
     def _import(
         self,
+        fedlex: FedlexClient,
         acts: list[FedlexAct],
         languages: list[str],
         target: _Target,
@@ -393,9 +571,9 @@ class Command(BaseCommand):
         options: dict[str, Any],
     ) -> None:
         """Import every act and language; failures go to ``tally``."""
-        fedlex = FedlexClient()
         consecutive_errors = 0
         for position, act in enumerate(acts, start=1):
+            self._beat(target)
             wanted = self._wanted(act, languages, target, options["stale"])
             if not wanted:
                 tally.unchanged += len(languages)
@@ -519,14 +697,20 @@ class Command(BaseCommand):
         )
 
     def _prune(
-        self, acts: list[FedlexAct], target: _Target, tally: _Tally
+        self,
+        acts: list[FedlexAct],
+        target: _Target,
+        tally: _Tally,
+        max_pruned: int,
     ) -> None:
         """Delete the acts of the index that left the catalogue."""
         indexed_srs = {sr for sr, _ in target.indexed}
         obsolete = obsolete_srs(indexed_srs, acts)
         if not obsolete:
             return
-        refusal = prune_refusal(obsolete, len(indexed_srs))
+        refusal = prune_refusal(
+            obsolete, len(indexed_srs), max_acts=max_pruned
+        )
         if refusal:
             tally.not_pruned = refusal
             self.stderr.write(self.style.ERROR(f"Not pruned: {refusal}"))
@@ -537,6 +721,39 @@ class Command(BaseCommand):
             f"the catalogue (SR {', '.join(obsolete)})."
         )
 
+    def _swap_refusal(
+        self,
+        alias: str,
+        target: _Target,
+        tally: _Tally,
+        options: dict[str, Any],
+    ) -> str:
+        """Why the rebuilt index must not replace the served one, or ``""``."""
+        refusal = rebuild_refusal(
+            tally.failed,
+            tally.attempted,
+            max_share=options["max_failures"] / 100,
+        )
+        if refusal:
+            return refusal
+        problem = check_mapping(target.es, target.index)
+        if problem:
+            return problem
+        lock = rebuild_lock(target.es, target.index)
+        if lock is None or lock.owner != target.owner:
+            holder = lock.owner if lock else "nobody"
+            target.owner = ""
+            return (
+                f"'{target.index}' is no longer this run's rebuild (its lock "
+                f"is held by {holder})"
+            )
+        if options["allow_shrink"]:
+            return ""
+        shrink = shrink_refusal(
+            index_size(target.es, target.index), index_size(target.es, alias)
+        )
+        return f"{shrink}; --allow-shrink replaces it anyway" if shrink else ""
+
     def _finish(
         self,
         alias: str,
@@ -546,13 +763,9 @@ class Command(BaseCommand):
         options: dict[str, Any],
     ) -> None:
         """Swap the alias after a rebuild, print the summary, fail on
-        failures."""
+        failures beyond the threshold."""
         if target.pending_swap:
-            refusal = rebuild_refusal(
-                tally.failed,
-                tally.attempted,
-                max_share=options["max_failures"] / 100,
-            )
+            refusal = self._swap_refusal(alias, target, tally, options)
             if refusal:
                 raise CommandError(
                     f"{refusal}; '{alias}' still serves the previous index. "
@@ -576,9 +789,29 @@ class Command(BaseCommand):
             f"to date, {len(tally.failed)} failed."
         )
         if tally.messages:
-            raise CommandError(
-                f"{len(tally.messages)} import(s) failed:\n"
-                + _listed(tally.messages)
+            failures = f"{len(tally.messages)} import(s) failed:\n" + _listed(
+                tally.messages
             )
+            whole = not _split(options["acts"])
+            refusal = (
+                rebuild_refusal(
+                    tally.failed,
+                    tally.attempted,
+                    max_share=options["max_failures"] / 100,
+                )
+                if whole
+                else ""
+            )
+            if whole and not refusal:
+                self.stderr.write(
+                    self.style.WARNING(
+                        f"{failures}\n(within --max-failures "
+                        f"{options['max_failures']:g}%: the run succeeds)"
+                    )
+                )
+            else:
+                raise CommandError(
+                    f"{refusal}; {failures}" if refusal else failures
+                )
         if tally.not_pruned:
             raise CommandError(f"Not pruned: {tally.not_pruned}")

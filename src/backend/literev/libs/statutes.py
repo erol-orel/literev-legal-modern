@@ -21,11 +21,18 @@ see a half-built index; a rebuild that stops keeps its index for
 used (a concrete index named like the alias) is replaced by the first full
 rebuild. The alias helpers are shared with the court importer
 (``lr_search.aliases``).
+
+A rebuild holds a lock in its index's mapping (``_meta.lr_fedlex_rebuild``:
+the run that fills it and when it last said so, :class:`RebuildLock`), so
+a second ``--recreate`` neither deletes nor resumes an index another run
+is filling; a lock without a heartbeat for :data:`REBUILD_LOCK_TTL` is left
+by a run that was killed and no longer counts.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import functools
 
 from typing import Any
@@ -50,16 +57,25 @@ from lr_fedlex import (
 from lr_search import versioned_index_name
 
 __all__ = [
+    "REBUILD_LOCK_TTL",
     "IndexWrite",
+    "RebuildLock",
     "create_versioned_index",
     "describe_catalogue",
     "elasticsearch_client",
     "get_statute_store",
     "index_act_import",
     "prune_acts",
+    "rebuild_lock",
+    "release_rebuild_lock",
     "statute_payload",
     "use_catalogue_setting",
+    "write_rebuild_lock",
 ]
+
+#: Time without a heartbeat after which a rebuild lock no longer counts.
+REBUILD_LOCK_TTL = dt.timedelta(minutes=15)
+_LOCK_KEY = "lr_fedlex_rebuild"
 
 
 def use_catalogue_setting() -> None:
@@ -153,11 +169,73 @@ def _body(response: Any) -> dict[str, Any]:
     return body if isinstance(body, dict) else {}
 
 
+def _mappings(client: Any, index: str) -> dict[str, Any]:
+    entry = _body(client.indices.get_mapping(index=index)).get(index, {})
+    mappings = entry.get("mappings") if isinstance(entry, dict) else None
+    return mappings if isinstance(mappings, dict) else {}
+
+
 def index_mapping_version(client: Any, index: str) -> int:
     """``lr_fedlex`` mapping version of ``index`` (0 for older indexes)."""
-    mappings = _body(client.indices.get_mapping(index=index))
-    entry = mappings.get(index, {})
-    return mapping_version(entry.get("mappings", {}))
+    return mapping_version(_mappings(client, index))
+
+
+@dataclasses.dataclass(frozen=True)
+class RebuildLock:
+    """The run filling a rebuild index and its last heartbeat (UTC)."""
+
+    owner: str
+    heartbeat: dt.datetime
+
+    def fresh(self, now: dt.datetime | None = None) -> bool:
+        """Whether the run gave a sign of life within the TTL of ``now``
+        (the current time by default)."""
+        moment = now or dt.datetime.now(dt.UTC)
+        return moment - self.heartbeat < REBUILD_LOCK_TTL
+
+
+def _meta(client: Any, index: str) -> dict[str, Any]:
+    meta = _mappings(client, index).get("_meta")
+    return dict(meta) if isinstance(meta, dict) else {}
+
+
+def rebuild_lock(client: Any, index: str) -> RebuildLock | None:
+    """The lock in ``index``'s mapping, ``None`` when there is none."""
+    lock = _meta(client, index).get(_LOCK_KEY)
+    if not isinstance(lock, dict):
+        return None
+    try:
+        heartbeat = dt.datetime.fromisoformat(str(lock.get("heartbeat")))
+    except ValueError:
+        return None
+    if heartbeat.tzinfo is None:
+        heartbeat = heartbeat.replace(tzinfo=dt.UTC)
+    return RebuildLock(str(lock.get("owner") or ""), heartbeat)
+
+
+def write_rebuild_lock(
+    client: Any, index: str, owner: str, now: dt.datetime | None = None
+) -> None:
+    """Record ``owner`` as the run filling ``index``, alive at ``now``.
+
+    The other ``_meta`` entries (the mapping version) are kept.
+    """
+    meta = _meta(client, index)
+    moment = now or dt.datetime.now(dt.UTC)
+    meta[_LOCK_KEY] = {
+        "owner": owner,
+        "heartbeat": moment.isoformat(timespec="seconds"),
+    }
+    client.indices.put_mapping(index=index, meta=meta)
+
+
+def release_rebuild_lock(client: Any, index: str, owner: str) -> None:
+    """Remove the lock of ``index`` when ``owner`` holds it."""
+    meta = _meta(client, index)
+    lock = meta.get(_LOCK_KEY)
+    if isinstance(lock, dict) and lock.get("owner") == owner:
+        del meta[_LOCK_KEY]
+        client.indices.put_mapping(index=index, meta=meta)
 
 
 def create_versioned_index(client: Any, alias: str) -> str:

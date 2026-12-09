@@ -24,7 +24,8 @@ come from the file :func:`use_catalogue_file` names (the app passes the one
 ``manage.py build_fedlex_catalogue`` writes) when it exists and is valid,
 else from the packaged ``catalogue_acts.json`` (a placeholder without acts).
 The file is read once per process and again when it changes on disk
-(checked every :data:`CATALOGUE_RECHECK_S` seconds).
+(checked every :data:`CATALOGUE_RECHECK_S` seconds); a process keeps the
+catalogue it read when the file later disappears or becomes unusable.
 
 :class:`ActCatalogue` resolves abbreviations: a curated abbreviation always
 names its curated act; a generated one only when exactly one act uses it and
@@ -974,7 +975,14 @@ def load_catalogue(
         cannot be read or is not a valid catalogue logs a warning and gives
         the packaged acts, with ``error`` set; it never raises.
     """
-    location = os.fspath(path) if path else ""
+    source = _load(os.fspath(path) if path else "")
+    if source.error:
+        _warn_unusable(source)
+    return source
+
+
+def _load(location: str) -> CatalogueSource:
+    """:func:`load_catalogue` without the warning."""
     signature = _signature(location) if location else None
     if signature is None:
         return _packaged(path=location)
@@ -989,17 +997,22 @@ def load_catalogue(
         )
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
-        logger.warning(
-            "Fedlex catalogue %s unusable (%s); using the packaged one.",
-            location,
-            error,
-        )
         return _packaged(path=location, error=error, signature=signature)
+
+
+def _warn_unusable(source: CatalogueSource) -> None:
+    logger.warning(
+        "Fedlex catalogue %s unusable (%s); using the packaged one.",
+        source.path,
+        source.error,
+    )
 
 
 _lock = threading.Lock()
 _path = ""
 _current: CatalogueSource | None = None
+# Signature of the file at _path when it was last examined.
+_seen: tuple[int, int, int] | None = None
 _checked = 0.0
 
 
@@ -1009,12 +1022,40 @@ def use_catalogue_file(path: str | os.PathLike[str] | None) -> None:
     The file is read on the next use of the catalogue, then again whenever
     it changes on disk (checked at most every :data:`CATALOGUE_RECHECK_S`
     seconds), so a rebuilt catalogue reaches running processes without a
-    restart. ``None`` or ``""`` uses the packaged acts.
+    restart. A file that disappears or becomes unusable after it was read
+    keeps the catalogue read from it, with one warning. ``None`` or ``""``
+    uses the packaged acts.
     """
-    global _path, _current
+    global _path, _current, _seen
     with _lock:
         _path = os.fspath(path) if path else ""
         _current = None
+        _seen = None
+
+
+def _reload(current: CatalogueSource | None) -> CatalogueSource:
+    """The catalogue to use after examining the file (under ``_lock``)."""
+    global _seen
+    signature = _signature(_path) if _path else None
+    if current is not None and signature == _seen:
+        return current
+    _seen = signature
+    loaded = _load(_path)
+    if current is None or current.packaged or not loaded.packaged:
+        if loaded.error:
+            _warn_unusable(loaded)
+        return loaded
+    # A process that read a good file keeps its acts when the file is
+    # deleted, cannot be read or is replaced by an invalid one.
+    logger.warning(
+        "Fedlex catalogue %s is %s; keeping the catalogue read from it "
+        "earlier (%d acts, SHA-256 %s).",
+        _path,
+        f"unusable ({loaded.error})" if loaded.error else "missing",
+        len(current.catalogue.generated),
+        current.sha256,
+    )
+    return current
 
 
 def catalogue_source() -> CatalogueSource:
@@ -1029,12 +1070,8 @@ def catalogue_source() -> CatalogueSource:
         # Another thread is checking the file: keep the current catalogue.
         return current
     try:
-        current = _current
-        if current is None or (
-            _path and _signature(_path) != current.signature
-        ):
-            current = load_catalogue(_path)
-            _current = current
+        current = _reload(_current)
+        _current = current
         _checked = time.monotonic()
         return current
     finally:

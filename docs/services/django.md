@@ -369,21 +369,30 @@ catalogue file `settings.FEDLEX_CATALOGUE_PATH`) into the statute index (the ali
 `--languages`, `--index` and `--dry-run` narrow or preview it. A run skips the
 versions already indexed whole (`--force` re-imports them), so an interrupted
 run resumes when started again; a failed act never stops it, and a run over the
-whole catalogue prunes the acts that left it. `--stale` imports only what is
-missing, incomplete or expired. `--recreate` rebuilds the whole catalogue into a
-new index and swaps the alias when every curated act imported and at most
-`--max-failures` percent of the imports failed; `--recreate --resume` continues
-a rebuild that stopped (`makim django.import-fedlex`). `fedlex_status` lists
+whole catalogue prunes the acts that left it (at most `--max-pruned`, default
+25). `--stale` imports only what is missing, incomplete or expired, and the
+acts Fedlex has a newer version of. `--recreate` rebuilds the whole catalogue
+into a new index and swaps the alias when every curated act imported, at most
+`--max-failures` percent of the imports failed, the mapping is current and the
+new index holds at least 90% of the served acts and articles
+(`--allow-shrink` overrides that); `--recreate --resume` continues a rebuild
+that stopped, and a lock in the new index's `_meta` keeps two rebuilds from
+running at once (`makim django.import-fedlex`). A whole-catalogue run exits
+non-zero only beyond `--max-failures` or when a curated act failed, and lists
+the failures either way; an `--acts` run fails on any failure. `fedlex_status` lists
 the indexed versions that expired or expire within `--days` and exits non-zero
 when one expired, an act is missing or incomplete, or the index holds acts that
 left the catalogue (`makim django.fedlex-status`), for a scheduled re-import.
 `build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`, run in the app
 container) lists the acts in force from Fedlex (`--on`, `--fine`, `--min-acts`,
 `--output`) and replaces the catalogue file atomically; nothing is written when
-a query fails or fewer than `--min-acts` acts are listed. Running processes read
-the new file within 30 seconds. `fedlex_status` and `import_fedlex` first print
-the catalogue in use (file, act count, reference date, SHA-256), and fail when
-the file is unusable (a full import refuses to start). The statute
+a query fails, fewer than `--min-acts` acts are listed, or the list looks
+partial (an SR prefix without rows, a curated act missing, 10% fewer acts than
+the file it replaces) unless `--force`. Running processes read the new file
+within 30 seconds, and keep the catalogue they read when it becomes unusable.
+`fedlex_status` and `import_fedlex` first print the catalogue in use (file, act
+count, reference date, SHA-256), and fail when the file is unusable (a
+whole-catalogue import also refuses to start while it is missing). The statute
 API `GET /api/project/statutes/<act>/<article>/?lang=fr` serves one article
 from that index. See [statutes.md](../statutes.md).
 

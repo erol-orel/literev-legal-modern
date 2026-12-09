@@ -18,16 +18,26 @@ from typing import Any, Iterable, Iterator, Mapping, Sequence
 from .catalogue import FedlexAct
 
 __all__ = [
+    "MAX_PRUNED_ACTS",
+    "MIN_KEPT",
+    "IndexSize",
     "IndexedVersion",
+    "index_size",
     "indexed_versions",
     "obsolete_srs",
     "prune_refusal",
     "settled_version",
+    "shrink_refusal",
     "version_status",
     "versions_by_act",
 ]
 
 _PAGE = 500
+#: Most acts one import run deletes because they left the catalogue.
+MAX_PRUNED_ACTS = 25
+#: Share of the served index's acts and articles a rebuild must keep to
+#: replace it.
+MIN_KEPT = 0.9
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,19 +189,64 @@ def obsolete_srs(
 
 
 def prune_refusal(
-    obsolete: Sequence[str], indexed: int, *, max_share: float = 0.05
+    obsolete: Sequence[str], indexed: int, *, max_acts: int = MAX_PRUNED_ACTS
 ) -> str:
     """Why the articles of ``obsolete`` acts must not be deleted, or ``""``.
 
-    ``indexed`` is the number of acts in the index. Pruning more than three
-    acts and more than ``max_share`` of them at once is what an outdated or
-    empty generated catalogue looks like (a deployment that lost
-    ``catalogue_acts.json``), not a series of repeals.
+    ``indexed`` is the number of acts in the index. Repeals come a few at a
+    time between two catalogue builds; more than ``max_acts`` acts leaving
+    at once is what an outdated, partial or missing catalogue looks like.
     """
-    if len(obsolete) > 3 and len(obsolete) > indexed * max_share:
+    if len(obsolete) > max_acts:
         return (
             f"{len(obsolete)} of {indexed} indexed acts are not in the "
-            "catalogue; is catalogue_acts.json up to date? Rebuild the index "
-            "(import_fedlex --recreate) if they really left the catalogue"
+            f"catalogue, more than {max_acts}; is the catalogue file up to "
+            "date (`manage.py fedlex_status` names it)? If they really "
+            "left it, run again with --max-pruned "
+            f"{len(obsolete)}"
         )
     return ""
+
+
+@dataclass(frozen=True, slots=True)
+class IndexSize:
+    """Acts (SR numbers) and article documents of a statute index."""
+
+    acts: int
+    articles: int
+
+
+def index_size(client: Any, index: str) -> IndexSize:
+    """The :class:`IndexSize` of ``index`` (an index or an alias)."""
+    srs: set[str] = set()
+    articles = 0
+    for version in indexed_versions(client, index):
+        srs.add(version.sr)
+        articles += version.articles
+    return IndexSize(acts=len(srs), articles=articles)
+
+
+def shrink_refusal(
+    rebuilt: IndexSize, served: IndexSize, *, min_share: float = MIN_KEPT
+) -> str:
+    """Why a rebuilt index must not replace the served one, or ``""``.
+
+    A rebuild that holds fewer than ``min_share`` of the served index's acts
+    or articles lost acts on the way (a missing catalogue file is the
+    curated acts only), whatever its failure count says.
+    """
+    problems = [
+        f"{new} {what} instead of {old}"
+        for what, new, old in (
+            ("acts", rebuilt.acts, served.acts),
+            ("articles", rebuilt.articles, served.articles),
+        )
+        if new < old * min_share
+    ]
+    if not problems:
+        return ""
+    return (
+        "the rebuilt index holds "
+        + " and ".join(problems)
+        + f" in the served one (less than {min_share:.0%})"
+    )

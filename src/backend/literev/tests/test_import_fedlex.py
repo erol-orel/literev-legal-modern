@@ -4,18 +4,24 @@ The command runs the real ``lr_fedlex.FedlexClient`` over a fake ``requests``
 session that answers the SPARQL query and serves a small Akoma Ntoso file
 (and its HTML rendering), so resolution, download, parsing, the HTML repair,
 document building and the Elasticsearch writes are all exercised without
-network. The fake cluster keeps indexes, aliases and documents, and answers
-the composite aggregation of the indexed versions, so the alias swap, the
-refusals, the skipping of settled versions and the pruning are checked on
-its state.
+network. The fake cluster keeps indexes, aliases, mapping metadata and
+documents, and answers the composite aggregation of the indexed versions,
+so the alias swap, the refusals, the rebuild lock, the skipping of settled
+versions and the pruning are checked on its state. Every end date is far
+ahead (:data:`UNTIL`), so no test depends on the day it runs.
 """
 
 from __future__ import annotations
 
 import copy
+import dataclasses
+import datetime as dt
 import fnmatch
 import json
+import re
+import socket
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from io import StringIO
 from pathlib import Path
@@ -40,6 +46,9 @@ from lr_fedlex import (
 
 COMMAND = "literev.management.commands.import_fedlex"
 ALIAS = "fedlex_articles"
+#: End date of the version the fake Fedlex serves: never reached.
+UNTIL = "2099-12-31"
+OTHER_RUN = "other-host:2:def"
 FILE_URL = (
     "https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/"
     "2010/267/20250401/fr/xml/fedlex-data-admin-ch-eli-cc-2010-267-"
@@ -90,7 +99,7 @@ HTML = """<html><body>
 def _sparql_answer(
     *langs: str,
     version: str = "2025-04-01",
-    valid_until: str = "2026-12-31",
+    valid_until: str = UNTIL,
     html: bool = False,
 ) -> bytes:
     codes = {"fr": "FRA", "de": "DEU", "it": "ITA"}
@@ -117,14 +126,42 @@ class FakeResponse:
 
 
 class FakeSession:
-    def __init__(self, sparql: FakeResponse, files: dict[str, bytes]) -> None:
+    """Fedlex: the versions query answers ``sparql``, the latest-versions
+    query (``--stale``) the dates of ``latest`` under its SR prefix."""
+
+    def __init__(
+        self,
+        sparql: FakeResponse,
+        files: dict[str, bytes],
+        latest: dict[str, str] | None = None,
+    ) -> None:
         self.sparql = sparql
         self.files = files
+        self.latest = latest or {}
+        self.latest_status = 200
         self.queries = 0
+        self.latest_queries = 0
         self.downloads: list[str] = []
+
+    def _latest(self, query: str) -> FakeResponse:
+        self.latest_queries += 1
+        if self.latest_status != 200:
+            return FakeResponse(self.latest_status)
+        found = re.search(r'STRSTARTS\(\?sr, "(\d+)"\)', query)
+        assert found is not None, query
+        bindings = [
+            {"sr": {"value": sr}, "latest": {"value": date}}
+            for sr, date in sorted(self.latest.items())
+            if sr.startswith(found.group(1))
+        ]
+        payload = {"results": {"bindings": bindings}}
+        return FakeResponse(200, json.dumps(payload).encode())
 
     def request(self, method: str, url: str, **kwargs: Any) -> FakeResponse:
         if method == "POST":
+            query = kwargs["data"]["query"]
+            if "AS ?latest" in query:
+                return self._latest(query)
             self.queries += 1
             return self.sparql
         self.downloads.append(url)
@@ -141,7 +178,12 @@ def _akn(lang: str) -> bytes:
     )
 
 
-def _session(*langs: str, html: bool = False, **sparql: Any) -> FakeSession:
+def _session(
+    *langs: str,
+    html: bool = False,
+    latest: dict[str, str] | None = None,
+    **sparql: Any,
+) -> FakeSession:
     files = {
         FILE_URL.replace("/fr/", f"/{lang}/"): _akn(lang) for lang in langs
     }
@@ -150,7 +192,9 @@ def _session(*langs: str, html: bool = False, **sparql: Any) -> FakeSession:
             {HTML_URL.replace("/fr/", f"/{lang}/"): HTML for lang in langs}
         )
     return FakeSession(
-        FakeResponse(200, _sparql_answer(*langs, html=html, **sparql)), files
+        FakeResponse(200, _sparql_answer(*langs, html=html, **sparql)),
+        files,
+        latest,
     )
 
 
@@ -221,9 +265,17 @@ class FakeIndices:
 
     def get_mapping(self, *, index: str) -> dict[str, Any]:
         return {
-            name: {"mappings": self.cluster.index_store[name].mappings}
+            name: {
+                "mappings": copy.deepcopy(
+                    self.cluster.index_store[name].mappings
+                )
+            }
             for name in self.cluster.resolve(index)
         }
+
+    def put_mapping(self, *, index: str, meta: dict[str, Any]) -> None:
+        # Elasticsearch replaces the whole _meta object.
+        self.cluster.index_store[index].mappings["_meta"] = copy.deepcopy(meta)
 
     def update_aliases(self, *, actions: list[dict[str, Any]]) -> None:
         self.alias_actions.append(actions)
@@ -367,7 +419,7 @@ def _old_doc(
 
 def _settled(
     lang: str = "fr",
-    valid_until: str = "2026-12-31",
+    valid_until: str = UNTIL,
     articles: int = 2,
     entry: str | None = None,
 ) -> list[dict[str, Any]]:
@@ -418,6 +470,21 @@ def _run(
     return out.getvalue(), err.getvalue(), es_factory
 
 
+@pytest.fixture(autouse=True)
+def _packaged_catalogue() -> Iterator[None]:
+    """The packaged catalogue and no catalogue file: a full run is refused
+    while the configured file is missing (the tests of that set one)."""
+    use_catalogue_file(None)
+    yield
+    statutes_lib.use_catalogue_setting()
+
+
+def _lock(es: FakeElasticsearch, index: str) -> dict[str, Any] | None:
+    """The rebuild lock in the mapping of ``index``."""
+    lock = es.index_store[index].mappings["_meta"].get("lr_fedlex_rebuild")
+    return lock if isinstance(lock, dict) else None
+
+
 def test_dry_run_parses_without_touching_elasticsearch() -> None:
     out, _, es_factory = _run(
         _session("fr"), None, "--acts", "CPP", "--languages", "fr", "--dry-run"
@@ -425,12 +492,12 @@ def test_dry_run_parses_without_touching_elasticsearch() -> None:
     es_factory.assert_not_called()
     assert (
         "CPP (SR 312.0) fr: would index 2 articles of version 2025-04-01 "
-        "(valid until 2026-12-31; 1 repealed articles and 0 other provisions "
+        f"(valid until {UNTIL}; 1 repealed articles and 0 other provisions "
         "left out; 0 words repaired from the HTML)"
     ) in out
     assert "no HTML of this version to check the XML text" in out
     assert '"article": "429"' in out
-    assert '"valid_until": "2026-12-31"' in out
+    assert f'"valid_until": "{UNTIL}"' in out
     assert (
         "Would index 2 articles of 1 acts (fr) into 'fedlex_articles'." in out
     )
@@ -462,7 +529,7 @@ def test_first_import_creates_a_versioned_index_behind_the_alias() -> None:
         "https://www.fedlex.admin.ch/eli/cc/2010/267/fr"
         "?version=20250401#art_429"
     )
-    assert source["valid_until"] == "2026-12-31"
+    assert source["valid_until"] == UNTIL
     assert source["heading_full"] == "Prétentions"
     assert source["paragraphs"][0]["letters"] == [
         ["c", "une réparation du tort moral."]
@@ -707,11 +774,8 @@ def test_recreate_tolerates_a_few_failed_generated_acts() -> None:
     assert es.aliases == {ALIAS: {"fedlex_articles-1"}}
     first = es.indices.created[0]
 
-    with (
-        mock.patch(f"{COMMAND}.resolve_acts", return_value=acts),
-        pytest.raises(CommandError) as raised,
-    ):
-        _run(
+    with mock.patch(f"{COMMAND}.resolve_acts", return_value=acts):
+        _, err, _ = _run(
             _session("fr"),
             es,
             "--languages",
@@ -721,13 +785,34 @@ def test_recreate_tolerates_a_few_failed_generated_acts() -> None:
             "50",
         )
     # The unfinished rebuild of the first run was deleted, the new one
-    # swapped in, and the failure still fails the command.
+    # swapped in; the failure is listed, within the threshold.
     (_, created) = es.indices.created
     assert es.indices.deleted == [first]
     assert es.aliases == {ALIAS: {created}}
-    assert str(raised.value) == (
-        "1 import(s) failed:\nSR 999.1 fr: file is SR 312.0, expected 999.1"
-    )
+    assert (
+        "1 import(s) failed:\nSR 999.1 fr: file is SR 312.0, expected 999.1\n"
+        "(within --max-failures 50%: the run succeeds)"
+    ) in err
+
+
+def test_a_full_run_fails_only_beyond_the_threshold() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [])
+    acts = [*_cpp_only(None), _ordinance()]
+    with mock.patch(f"{COMMAND}.resolve_acts", return_value=acts):
+        # One of two imports failed: more than 5%.
+        with pytest.raises(CommandError) as raised:
+            _run(_session("fr"), es, "--languages", "fr")
+        assert str(raised.value) == (
+            "1 of 2 imports failed, more than 5%; 1 import(s) failed:\n"
+            "SR 999.1 fr: file is SR 312.0, expected 999.1"
+        )
+        _, err, _ = _run(
+            _session("fr"), es, "--languages", "fr", "--max-failures", "50"
+        )
+    assert "SR 999.1 fr: file is SR 312.0, expected 999.1" in err
+    assert "the run succeeds" in err
+    assert sorted(es.documents()) == ["312.0:fr:429", "312.0:fr:430"]
 
 
 def test_resume_needs_an_unfinished_rebuild() -> None:
@@ -789,8 +874,10 @@ def test_stale_imports_only_what_is_due() -> None:
         "fedlex_articles-1",
         _settled() + _settled("de", valid_until="2020-01-01"),
     )
-    session = _session("de", "it")
+    session = _session("de", "it", latest={"312.0": "2025-04-01"})
     out, _, _ = _run(session, es, "--acts", "CPP", "--stale")
+    # One latest-versions query per first digit, one versions query.
+    assert session.latest_queries == 10
     assert session.queries == 1
     assert sorted(session.downloads) == sorted(
         FILE_URL.replace("/fr/", f"/{lang}/") for lang in ("de", "it")
@@ -803,6 +890,51 @@ def test_stale_imports_only_what_is_due() -> None:
         session, es, "--acts", "CPP", "--languages", "fr", "--stale"
     )
     assert session.queries == 0
+    assert "0 act versions imported, 1 up to date, 0 failed." in out
+
+
+def test_stale_imports_a_version_newer_than_the_indexed_one() -> None:
+    es = FakeElasticsearch()
+    # Indexed before Fedlex gave the version an end date: never expires.
+    es.add_index("fedlex_articles-1", _settled(valid_until=""))
+    session = _session(
+        "fr",
+        latest={"312.0": "2026-06-01"},
+        version="2026-06-01",
+        valid_until="",
+    )
+    out, _, _ = _run(
+        session, es, "--acts", "CPP", "--languages", "fr", "--stale"
+    )
+    assert session.downloads == [FILE_URL]
+    assert {doc["version_date"] for doc in es.documents().values()} == {
+        "2026-06-01"
+    }
+    assert "1 act versions imported, 0 up to date, 0 failed." in out
+
+    # Fedlex does not list the latest versions: the end dates decide.
+    session = _session("fr")
+    session.latest_status = 400
+    _, err, _ = _run(
+        session, es, "--acts", "CPP", "--languages", "fr", "--stale"
+    )
+    assert "Latest versions not read from Fedlex (FedlexError: POST" in err
+    assert session.queries == 0
+
+
+def test_an_act_with_another_eli_on_fedlex_is_not_downloaded_again() -> None:
+    # The catalogue's ELI differs from the act Fedlex serves: the documents
+    # keep the catalogue entry's fingerprint, so the next run holds them.
+    cpp = find_act("CPP")
+    assert cpp is not None
+    moved = dataclasses.replace(cpp, eli="eli/cc/2010/999")
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [])
+    with mock.patch(f"{COMMAND}.resolve_acts", return_value=[moved]):
+        _run(_session("fr"), es, "--languages", "fr")
+        session = _session("fr")
+        out, _, _ = _run(session, es, "--languages", "fr")
+    assert session.downloads == []
     assert "0 act versions imported, 1 up to date, 0 failed." in out
 
 
@@ -855,6 +987,210 @@ def test_an_unusable_catalogue_file_stops_a_full_run(tmp_path: Path) -> None:
         statutes_lib.use_catalogue_setting()
 
 
+def test_a_missing_catalogue_file_stops_a_full_run(tmp_path: Path) -> None:
+    path = tmp_path / "fedlex" / "catalogue_acts.json"
+    use_catalogue_file(path)
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", _settled())
+    for args in ((), ("--recreate",)):
+        # The curated acts alone would replace or prune the generated ones.
+        with pytest.raises(CommandError) as raised:
+            _run(_session("fr"), es, "--languages", "fr", *args)
+        assert str(raised.value) == (
+            f"catalogue file {path} is missing; run `manage.py "
+            "build_fedlex_catalogue`, or import single acts with --acts"
+        )
+    assert es.indices.created == []
+    out, _, _ = _run(_session("fr"), es, "--acts", "CPP", "--languages", "fr")
+    assert f"{path} is not built yet" in out
+
+
+def test_recreate_refuses_to_shrink_the_served_index() -> None:
+    es = FakeElasticsearch()
+    generated = [_old_doc("1", sr=f"9{n:02d}.1") for n in range(20)]
+    es.add_index("fedlex_articles-1", _settled() + generated)
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
+        pytest.raises(CommandError) as raised,
+    ):
+        _run(_session("fr"), es, "--languages", "fr", "--recreate")
+    assert str(raised.value).startswith(
+        "the rebuilt index holds 1 acts instead of 21 and 2 articles instead "
+        "of 22 in the served one (less than 90%); --allow-shrink replaces it "
+        "anyway; 'fedlex_articles' still serves the previous index."
+    )
+    assert es.aliases == {ALIAS: {"fedlex_articles-1"}}
+    (created,) = es.indices.created
+    # The refused rebuild released its lock: it resumes at once.
+    assert _lock(es, created) is None
+    with mock.patch(f"{COMMAND}.resolve_acts", _cpp_only):
+        _run(
+            _session("fr"),
+            es,
+            "--languages",
+            "fr",
+            "--recreate",
+            "--resume",
+            "--allow-shrink",
+        )
+    assert es.aliases == {ALIAS: {created}}
+    assert sorted(es.documents()) == ["312.0:fr:429", "312.0:fr:430"]
+
+
+def test_a_rebuild_holds_its_lock_while_it_runs() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [_old_doc("1")])
+    seen: list[dict[str, Any] | None] = []
+
+    def spy(client: Any, index: str, result: Any, **kwargs: Any) -> Any:
+        seen.append(_lock(es, index))
+        return statutes_lib.index_act_import(client, index, result, **kwargs)
+
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
+        mock.patch(f"{COMMAND}.index_act_import", spy),
+    ):
+        _run(_session("fr"), es, "--languages", "fr", "--recreate")
+    (lock,) = seen
+    assert lock is not None
+    assert lock["owner"].startswith(f"{socket.gethostname()}:")
+    (created,) = es.indices.created
+    assert es.aliases == {ALIAS: {created}}
+    # Released after the swap; the mapping version is kept.
+    assert _lock(es, created) is None
+    assert (
+        es.index_store[created].mappings["_meta"]["lr_fedlex_mapping"]
+        == MAPPING_VERSION
+    )
+
+
+def test_a_running_rebuild_is_neither_deleted_nor_resumed() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [_old_doc("1")])
+    es.add_index("fedlex_articles-2", [], alias=None)
+    statutes_lib.write_rebuild_lock(es, "fedlex_articles-2", OTHER_RUN)
+    for args in (("--recreate",), ("--recreate", "--resume")):
+        with (
+            mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
+            pytest.raises(
+                CommandError,
+                match=f"'fedlex_articles-2' is being rebuilt by {OTHER_RUN}",
+            ),
+        ):
+            _run(_session("fr"), es, "--languages", "fr", *args)
+    assert es.indices.created == []
+    assert es.indices.deleted == []
+
+    # A lock without a heartbeat for 15 minutes: the run was killed.
+    long_ago = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=16)
+    statutes_lib.write_rebuild_lock(
+        es, "fedlex_articles-2", OTHER_RUN, now=long_ago
+    )
+    with mock.patch(f"{COMMAND}.resolve_acts", _cpp_only):
+        out, _, _ = _run(
+            _session("fr"), es, "--languages", "fr", "--recreate", "--resume"
+        )
+    assert "Resuming index 'fedlex_articles-2'." in out
+    assert es.aliases == {ALIAS: {"fedlex_articles-2"}}
+    assert _lock(es, "fedlex_articles-2") is None
+
+
+def test_a_rebuild_started_at_the_same_time_gives_way() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [_old_doc("1")])
+    real = statutes_lib.create_versioned_index
+
+    def raced(client: Any, alias: str) -> str:
+        # Another run created and locked its index just before this one.
+        client.add_index("fedlex_articles-2", [], alias=None)
+        statutes_lib.write_rebuild_lock(client, "fedlex_articles-2", OTHER_RUN)
+        return real(client, alias)
+
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
+        mock.patch(f"{COMMAND}.create_versioned_index", raced),
+        pytest.raises(CommandError, match="another rebuild started at the"),
+    ):
+        _run(_session("fr"), es, "--languages", "fr", "--recreate")
+    (created,) = es.indices.created
+    assert es.indices.deleted == [created]
+    assert _lock(es, "fedlex_articles-2") == {
+        "owner": OTHER_RUN,
+        "heartbeat": mock.ANY,
+    }
+    assert es.aliases == {ALIAS: {"fedlex_articles-1"}}
+
+
+def test_a_rebuild_taken_over_stops_at_the_next_heartbeat() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [_old_doc("1")])
+    acts = [*_cpp_only(None), _ordinance()]
+
+    def take_over(client: Any, index: str, result: Any, **kwargs: Any) -> Any:
+        statutes_lib.write_rebuild_lock(es, index, OTHER_RUN)
+        return statutes_lib.index_act_import(client, index, result, **kwargs)
+
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", return_value=acts),
+        mock.patch(f"{COMMAND}.index_act_import", take_over),
+        mock.patch(f"{COMMAND}.REBUILD_HEARTBEAT_S", 0.0),
+        pytest.raises(
+            CommandError,
+            match=f"its lock is held by {OTHER_RUN}\\); stopping",
+        ),
+    ):
+        _run(_session("fr"), es, "--languages", "fr", "--recreate")
+    (created,) = es.indices.created
+    assert es.aliases == {ALIAS: {"fedlex_articles-1"}}
+    # The other run's lock is left alone.
+    lock = _lock(es, created)
+    assert lock is not None and lock["owner"] == OTHER_RUN
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            lambda es, index: statutes_lib.write_rebuild_lock(
+                es, index, OTHER_RUN
+            ),
+            f"is no longer this run's rebuild (its lock is held by {OTHER_RUN})",
+        ),
+        (
+            # Deleted and created again by a write, without the mapping.
+            lambda es, index: (
+                es.index_store[index]
+                .mappings["_meta"]
+                .pop("lr_fedlex_mapping")
+            ),
+            "has mapping version 0, the code expects",
+        ),
+    ],
+)
+def test_the_swap_checks_the_rebuild_first(change: Any, message: str) -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [_old_doc("1")])
+
+    def changed(client: Any, index: str, result: Any, **kwargs: Any) -> Any:
+        written = statutes_lib.index_act_import(
+            client, index, result, **kwargs
+        )
+        change(es, index)
+        return written
+
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
+        mock.patch(f"{COMMAND}.index_act_import", changed),
+        pytest.raises(CommandError) as raised,
+    ):
+        _run(_session("fr"), es, "--languages", "fr", "--recreate")
+    assert message in str(raised.value)
+    assert "'fedlex_articles' still serves the previous index." in str(
+        raised.value
+    )
+    assert es.aliases == {ALIAS: {"fedlex_articles-1"}}
+
+
 def test_full_run_prunes_acts_that_left_the_catalogue() -> None:
     es = FakeElasticsearch()
     es.add_index(
@@ -869,16 +1205,28 @@ def test_full_run_prunes_acts_that_left_the_catalogue() -> None:
     ) in out
 
 
-def test_pruning_most_of_the_index_is_refused() -> None:
+def test_pruning_many_acts_is_refused() -> None:
     es = FakeElasticsearch()
-    obsolete = [_old_doc("1", sr=f"999.{n}") for n in range(1, 6)]
+    obsolete = [_old_doc("1", sr=f"999.{n}") for n in range(1, 27)]
     es.add_index("fedlex_articles-1", _settled() + obsolete)
     with (
         mock.patch(f"{COMMAND}.resolve_acts", _cpp_only),
-        pytest.raises(CommandError, match="Not pruned: 5 of 6 indexed acts"),
+        pytest.raises(CommandError) as raised,
     ):
         _run(_session("fr"), es, "--languages", "fr")
-    assert len(es.documents()) == 7
+    assert str(raised.value) == (
+        "Not pruned: 26 of 27 indexed acts are not in the catalogue, more "
+        "than 25; is the catalogue file up to date (`manage.py "
+        "fedlex_status` names it)? If they really left it, run again with "
+        "--max-pruned 26"
+    )
+    assert len(es.documents()) == 28
+    with mock.patch(f"{COMMAND}.resolve_acts", _cpp_only):
+        out, _, _ = _run(
+            _session("fr"), es, "--languages", "fr", "--max-pruned", "26"
+        )
+    assert sorted(es.documents()) == ["312.0:fr:429", "312.0:fr:430"]
+    assert "Removed 26 articles of 26 acts that left the catalogue" in out
 
 
 def test_large_drop_in_articles_is_refused() -> None:
@@ -944,6 +1292,7 @@ def test_bulk_errors_keep_the_previous_documents() -> None:
         (("--resume",), "--resume continues a --recreate rebuild"),
         (("--stale", "--force"), "cannot be combined with --recreate or"),
         (("--max-failures", "150"), "--max-failures must be between"),
+        (("--max-pruned", "-1"), "--max-pruned must not be negative"),
         (("--languages", "fr,en"), "--languages must list some of"),
         (("--languages", ""), "--languages must list some of"),
     ],

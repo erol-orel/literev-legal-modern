@@ -10,10 +10,14 @@ new one. Every process reads it instead of the packaged placeholder, and
 again when it changes (``lr_fedlex.use_catalogue_file``); then
 ``import_fedlex`` imports the acts it lists.
 
-Nothing is written when a query fails or fewer than ``--min-acts`` acts are
-listed. A summary (acts per kind, abbreviations, the abbreviations several
-acts share, curated acts missing from the list) and the file's SHA-256 are
-printed.
+Each query is read in pages (``LIMIT``/``OFFSET``). Nothing is written
+when a query fails, fewer than ``--min-acts`` acts are listed, or the list
+looks partial (``lr_fedlex.catalogue_problems``): an SR prefix returned no
+row, a curated act is missing, or the acts dropped by more than 10% against
+the file it replaces, in total or under one first digit of the SR number.
+``--force`` writes such a list anyway and prints the problems it overrode.
+A summary (acts per kind, abbreviations, the abbreviations several acts
+share) and the file's SHA-256 are printed.
 
 Examples
 --------
@@ -22,6 +26,7 @@ Examples
     python manage.py build_fedlex_catalogue
     python manage.py build_fedlex_catalogue --fine          # 90 smaller queries
     python manage.py build_fedlex_catalogue --on 2027-01-01 --output /tmp/acts.json
+    python manage.py build_fedlex_catalogue --force         # after checking
 """
 
 from __future__ import annotations
@@ -40,9 +45,11 @@ from django.core.management.base import (
 
 from lr_fedlex import (
     CATALOGUE_RECHECK_S,
+    CatalogueRefusal,
     FedlexClient,
     FedlexError,
     build_catalogue,
+    load_catalogue,
     write_catalogue_file,
 )
 from lr_fedlex.inventory import FINE_SR_PREFIXES, MIN_ACTS, SR_PREFIXES
@@ -79,10 +86,17 @@ class Command(BaseCommand):
             default="",
             help="File to write (default settings.FEDLEX_CATALOGUE_PATH).",
         )
+        parser.add_argument(
+            "--force",
+            action="store_true",
+            help="Write a list that looks partial (an empty SR prefix, a "
+            "missing curated act, 10%% fewer acts than the file it replaces).",
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
         output = Path(options["output"] or settings.FEDLEX_CATALOGUE_PATH)
         on = options["on"] or dt.date.today()
+        current = load_catalogue(output)
 
         def progress(prefix: str, rows: int) -> None:
             self.stdout.write(f"SR {prefix}*: {rows} rows")
@@ -94,11 +108,24 @@ class Command(BaseCommand):
                 prefixes=FINE_SR_PREFIXES if options["fine"] else SR_PREFIXES,
                 min_acts=options["min_acts"],
                 progress=progress,
+                previous=None if current.packaged else current.catalogue,
+                force=options["force"],
             )
+        except CatalogueRefusal as exc:
+            problems = "".join(f"\n- {problem}" for problem in exc.problems)
+            raise CommandError(
+                f"Nothing written: the list looks partial:{problems}\nRun it "
+                "again later, or with --force once the list is checked. The "
+                "catalogue in use is unchanged."
+            ) from exc
         except (FedlexError, ValueError) as exc:
             raise CommandError(
                 f"Nothing written: {exc}. The catalogue in use is unchanged."
             ) from exc
+        for warning in built.warnings:
+            self.stdout.write(
+                self.style.WARNING(f"Written with --force despite: {warning}")
+            )
         try:
             write_catalogue_file(output, built.content)
         except OSError as exc:

@@ -149,6 +149,39 @@ def test_the_catalogue_in_use_follows_the_file(
     assert find_act("LCD") is not None
 
 
+def test_a_file_that_disappears_or_breaks_keeps_the_acts_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    path = tmp_path / "catalogue_acts.json"
+    write_catalogue_file(path, catalogue_json([LAMAL], on=ON))
+    use_catalogue_file(path)
+    good = catalogue_source()
+    assert not good.packaged
+    monkeypatch.setattr(catalogue_module, "CATALOGUE_RECHECK_S", 0.0)
+    with caplog.at_level(logging.WARNING, logger="lr_fedlex.catalogue"):
+        # Deleted (a volume remounted, a cleanup): one warning.
+        path.unlink()
+        assert catalogue_source() is good
+        assert find_act("LAMal") is not None
+        assert catalogue_source() is good
+        deleted = [r.getMessage() for r in caplog.records]
+        # Replaced by an unusable file: one warning more.
+        path.write_text("{not json", encoding="utf-8")
+        assert catalogue_source() is good
+        assert catalogue_source() is good
+    messages = [r.getMessage() for r in caplog.records]
+    assert len(deleted) == 1
+    assert deleted[0].startswith(f"Fedlex catalogue {path} is missing; ")
+    assert "keeping the catalogue read from it earlier (1 acts" in deleted[0]
+    assert len(messages) == 2
+    assert messages[1].startswith(f"Fedlex catalogue {path} is unusable (")
+    # A good file again: read.
+    write_catalogue_file(path, catalogue_json([LCD], on=ON))
+    assert find_act("LCD") is not None and find_act("LAMal") is None
+
+
 def test_the_file_is_checked_at_most_every_few_seconds(
     tmp_path: Path,
 ) -> None:

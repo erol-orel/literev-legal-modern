@@ -283,12 +283,16 @@ def article_document(
     version_date: str,
     valid_until: str = "",
     version_articles: int = 0,
+    entry: str = "",
 ) -> dict[str, Any]:
     """The ``_source`` of one article in one language.
 
     ``url`` pins the consolidated version and points at the article anchor;
     ``version_articles`` is the number of articles of the version in
-    ``lang`` (0 when unknown).
+    ``lang`` (0 when unknown). ``entry`` is the :func:`act_entry` of the
+    catalogue entry the import started from (default: of ``act``), so that
+    an act linked with another ELI than its catalogue entry's is still
+    recognised as built from that entry.
     """
     return {
         "sr": act.sr,
@@ -315,7 +319,7 @@ def article_document(
         "version_date": version_date,
         "valid_until": valid_until,
         "version_articles": version_articles,
-        "act_entry": act_entry(act),
+        "act_entry": entry or act_entry(act),
     }
 
 

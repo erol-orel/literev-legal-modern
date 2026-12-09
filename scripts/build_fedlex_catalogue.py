@@ -8,9 +8,11 @@ default it writes the packaged catalogue,
 ``libs/lr-fedlex/src/lr_fedlex/catalogue_acts.json``, which the app reads
 when no catalogue file was built (see docs/statutes.md).
 
-It refuses to write fewer than ``--min-acts`` acts, or anything after a
-failed query, and prints a summary (acts per kind, abbreviations, the
-abbreviations several acts share) and the file's SHA-256.
+It refuses to write fewer than ``--min-acts`` acts, anything after a
+failed query, or a list that looks partial against the file it replaces
+(``--force`` writes it anyway and prints why), and prints a summary (acts
+per kind, abbreviations, the abbreviations several acts share) and the
+file's SHA-256.
 
 Usage::
 
@@ -28,9 +30,11 @@ import sys
 from pathlib import Path
 
 from lr_fedlex import (
+    CatalogueRefusal,
     FedlexClient,
     FedlexError,
     build_catalogue,
+    load_catalogue,
     write_catalogue_file,
 )
 from lr_fedlex.inventory import FINE_SR_PREFIXES, MIN_ACTS, SR_PREFIXES
@@ -69,7 +73,16 @@ def main(argv: list[str] | None = None) -> int:
             "instead of 9), when Fedlex times out on the larger ones."
         ),
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help=(
+            "Write a list that looks partial (an empty SR prefix, a missing "
+            "curated act, 10%% fewer acts than the file it replaces)."
+        ),
+    )
     args = parser.parse_args(argv)
+    current = load_catalogue(args.output)
 
     def progress(prefix: str, rows: int) -> None:
         print(f"SR {prefix}*: {rows} rows", file=sys.stderr)
@@ -81,10 +94,20 @@ def main(argv: list[str] | None = None) -> int:
             prefixes=FINE_SR_PREFIXES if args.fine else SR_PREFIXES,
             min_acts=args.min_acts,
             progress=progress,
+            previous=None if current.packaged else current.catalogue,
+            force=args.force,
         )
+    except CatalogueRefusal as exc:
+        print("Nothing written: the list looks partial:", file=sys.stderr)
+        for problem in exc.problems:
+            print(f"- {problem}", file=sys.stderr)
+        print("Run it again with --force once it is checked.", file=sys.stderr)
+        return 1
     except (FedlexError, ValueError) as exc:
         print(f"Nothing written: {exc}", file=sys.stderr)
         return 1
+    for warning in built.warnings:
+        print(f"Written with --force despite: {warning}", file=sys.stderr)
     write_catalogue_file(args.output, built.content)
     for line in built.summary:
         print(line)

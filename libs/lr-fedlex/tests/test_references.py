@@ -561,6 +561,70 @@ def test_format_reference_of_a_generated_act() -> None:
     assert format_reference(reference, "it") == "art. 3 cpv. 1 lett. a LCSl"
 
 
+LPERS = FedlexAct(
+    sr="172.220.1",
+    eli="eli/cc/2001/123",
+    abbreviations=(("fr", "LPers"), ("de", "BPG"), ("it", "LPers")),
+    titles=(
+        ("fr", "Loi sur le personnel de la Confédération"),
+        ("de", "Bundespersonalgesetz"),
+    ),
+    kind="act",
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "federal", "sr"),
+    [
+        # A federal text: the generated act.
+        ("art. 12 LPers", True, "172.220.1"),
+        # A cantonal decision: the canton's own staff act.
+        ("art. 12 LPers", False, None),
+        ("Art. 12 BPG", False, None),
+        # Unless the text designates the federal act: SR number or title.
+        ("art. 12 LPers (RS 172.220.1)", False, "172.220.1"),
+        ("art. 12 LPers (SR\u00a0172.220.1)", False, "172.220.1"),
+        ("art. 12 LPers (RS 172.220.10)", False, None),
+        (
+            "La loi sur le personnel de la Confédération s'applique "
+            "(art. 12 LPers).",
+            False,
+            "172.220.1",
+        ),
+        (
+            "Gemäss Art. 12 BPG (Bundespersonalgesetz)",
+            False,
+            "172.220.1",
+        ),
+        # Curated acts resolve in every text.
+        ("art. 429 CPP", False, "312.0"),
+    ],
+)
+def test_generated_acts_in_a_text_that_is_not_federal(
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+    federal: bool,
+    sr: str | None,
+) -> None:
+    _use(monkeypatch, ActCatalogue(CATALOGUE, [LPERS]))
+    (reference,) = extract_references(text, federal=federal)
+    assert reference.sr == sr
+    parsed = parse_reference(text, federal=federal)
+    assert parsed is not None and parsed.sr == sr
+
+
+def test_bare_citations_of_generated_acts_in_a_text_that_is_not_federal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use(monkeypatch, ActCatalogue(CATALOGUE, [LPERS]))
+    for text in ("LPers 12", "12 LPers", "LPers Art. 12"):
+        federal = parse_reference(text)
+        cantonal = parse_reference(text, federal=False)
+        assert federal is not None and federal.sr == "172.220.1", text
+        assert cantonal is not None and cantonal.sr is None, text
+        assert cantonal.act == "LPers"
+
+
 def test_a_large_catalogue_keeps_parsing_fast(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

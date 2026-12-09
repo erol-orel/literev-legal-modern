@@ -243,6 +243,39 @@ def test_get_by_stored_abbreviation_refuses_several_acts(
     )
 
 
+def test_generated_acts_match_their_abbreviation_as_written(
+    make_es: Callable[..., Any], statute_documents: list[dict[str, Any]]
+) -> None:
+    # The Water Protection Act is LPAc in Italian; LPAC is a Geneva act.
+    leaux = [
+        {
+            **doc,
+            "sr": "814.20",
+            "act_abbr": "LEaux",
+            "act_abbrs": ["LEaux", "GSchG", "LPAc"],
+            "act_kind": "act",
+        }
+        for doc in statute_documents
+        if doc["sr"] == "312.0"
+    ]
+    store = ElasticsearchStatuteStore(make_es(leaux))
+    assert store.get("LPAC", "429", lang="fr") is None
+    assert store.get("lpac", "429", lang="fr") is None
+    found = store.get("LPAc", "429", lang="fr")
+    assert found is not None and found.sr == "814.20"
+    found = store.get("GSchG", "429", lang="fr")
+    assert found is not None and found.sr == "814.20"
+    # A curated act's stored abbreviation matches in any case.
+    curated = [
+        {**doc, "act_abbrs": [*doc["act_abbrs"], "StPO-CH"]}
+        for doc in statute_documents
+    ]
+    found = ElasticsearchStatuteStore(make_es(curated)).get(
+        "stpo-ch", "429", lang="fr"
+    )
+    assert found is not None and found.sr == "312.0"
+
+
 def test_other_errors_are_raised() -> None:
     class Broken:
         def mget(self, **kwargs: Any) -> None:

@@ -244,24 +244,37 @@ On the server, after the normal deploy:
    1. `manage.py build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`;
       add `--fine` if Fedlex times out). It writes
       `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json` atomically and prints the
-      acts per kind and the file's SHA-256; nothing is written when a query
-      fails or fewer than 1000 acts are listed. First check that the web and
+      acts per kind and the file's SHA-256. Nothing is written when a query
+      fails, fewer than 1000 acts are listed, or the list looks partial (an SR
+      prefix without rows, a curated act missing, 10% fewer acts than the file
+      it replaces): it prints the problems; rerun with `--force`
+      (`--force true`) only once they are checked. First check that the web and
       Celery services mount the same volume at `LITEREV_CACHE_DIR` (the
       repository's compose files do; check `~/deploy/compose.vm.yaml`).
    2. The web and Celery processes switch to the new file within 30 seconds
       (they compare its modification time); restarting them is not needed.
    3. `manage.py import_fedlex --recreate`
       (`makim django.import-fedlex --recreate true`; mapping version 3, and the
-      first run turns a concrete `fedlex_articles` into an alias). With
-      thousands of acts it takes hours: run it in `tmux`, and continue a run
-      that stopped with `--recreate --resume`.
+      first run turns a concrete `fedlex_articles` into an alias). It refuses to
+      start without the catalogue file. With thousands of acts it takes hours:
+      run it in `tmux`, and continue a run that stopped with
+      `--recreate --resume` (a second rebuild is refused while one runs: a lock
+      with a 15-minute heartbeat in the new index). The alias swaps when the
+      failures stay within `--max-failures` (5%, no curated act), the mapping is
+      current and the new index holds at least 90% of the served acts and
+      articles (`--allow-shrink` once a drop is checked).
    4. `manage.py fedlex_status` (`makim django.fedlex-status`): its first line
       names the catalogue file, its act count, reference date and SHA-256.
-   5. Cron: the daily `--stale true` import, the weekly full run and the monthly
-      catalogue rebuild
-      ([docs/statutes.md](docs/statutes.md#keeping-the-index-current)). **9 acts
-      get a new version on 2027-01-01** (CC, CPP, PA, LEI, LAsi, LTAF, LAI,
-      LAVS, LRCF) and the CO on 2027-07-01.
+   5. Cron: the daily `--stale true` import (it also imports the acts Fedlex has
+      a newer version of, one query per SR digit), the weekly full run and the
+      monthly catalogue rebuild
+      ([docs/statutes.md](docs/statutes.md#keeping-the-index-current)). The
+      import runs exit non-zero only beyond `--max-failures` or when a curated
+      act fails, more than 25 acts would be pruned (`--max-pruned N` once
+      checked) or a rebuild is refused; within the threshold they list the
+      failures in `~/fedlex-import.log`. **9 acts get a new version on
+      2027-01-01** (CC, CPP, PA, LEI, LAsi, LTAF, LAI, LAVS, LRCF) and the CO on
+      2027-07-01.
 4. ECtHR: `import_echr --scope leading --count-only` (check the counts, see
    [docs/echr-integration.md](docs/echr-integration.md#scope)), then
    `import_echr --scope leading --skip-existing` (Swiss cases plus the Court's
@@ -734,18 +747,28 @@ add a daily cron line running `manage.py purge_research` (or
     `catalogue_acts.json` stays an empty placeholder for tests and development
     (the build was written and tested on hand-made SPARQL answers; Fedlex is
     unreachable from the build environment). Check on the first real build: the
-    number of acts per kind, the curated acts it reports missing (none
-    expected), the abbreviations it reports as shared, and how long one SPARQL
+    number of acts per kind, that no curated act is reported missing (it refuses
+    the build), the abbreviations it reports as shared, and how long one SPARQL
     query per SR digit takes (`--fine` splits them further if Fedlex times out).
-    Acts with a repeal date set, even a future one, are left out, like the
-    import's own query does.
+    An act leaves the list on its repeal date, not before (an act whose repeal
+    is still ahead stays listed), like the import's own query and the `--stale`
+    latest-versions query; these filters were only checked on hand-made answers,
+    so check that a totally revised act (SR 235.1, the 2020 LPD) lists the act
+    in force.
 47. **Cantonal acts named like federal ones**: a generated abbreviation resolves
     when one federal act uses it. Cantonal collisions are withheld by name only
     where the corpus showed one (`LPA`, `StG`, `LT`, `PG`, and the Geneva `LCI`,
     `LIPP`, `LOJ`, `LIP`, `LPol`). Other cantons' acts cited without their
-    canton (Vaud, Fribourg, Valais decisions) were not surveyed: after the first
-    build, compare the abbreviations of the catalogue file with the unresolved
-    acts of those decisions and extend `lr_fedlex.WITHHELD_ABBREVIATIONS`.
+    canton (Vaud, Fribourg, Valais decisions) were not surveyed. In the text of
+    a source that is not federal (cantonal courts and authorities, sports
+    tribunals, the ECtHR) a generated abbreviation resolves only with its SR
+    number or title in the same text (`art. 12 LPers` in a Vaud decision stays
+    unresolved); federal decisions and the research memo still read them as
+    federal, and the planner is asked to write the canton after a cantonal act.
+    After the first build, compare the abbreviations of the catalogue file with
+    the unresolved acts of those decisions and extend
+    `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
+    without their canton.
 
 ## Frontend contract (still applies)
 

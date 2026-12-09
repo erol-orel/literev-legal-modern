@@ -4,7 +4,9 @@
 answers to :func:`build_inventory_query` for the SR prefixes 2 and 8, in the
 SPARQL JSON results format of the Fedlex endpoint, for real acts (titles as
 ``jolux:title`` gives them: enactment date and short-title parenthesis
-included); nothing here calls Fedlex.
+included); ``sparql_inventory_revision.json`` is the answer for SR 235.1 on
+the day the 2020 Data Protection Act replaced the 1992 one, the 1992 act's
+repeal not recorded yet. Nothing here calls Fedlex.
 """
 
 from __future__ import annotations
@@ -23,12 +25,18 @@ import pytest
 from lr_fedlex import (
     CATALOGUE,
     ActCatalogue,
+    CatalogueRefusal,
     FedlexAct,
     FedlexClient,
     FedlexError,
     acts_from_rows,
+    build_catalogue,
     build_inventory_query,
+    build_latest_versions_query,
     catalogue_json,
+    catalogue_problems,
+    inventory,
+    latest_versions,
     list_acts,
 )
 from lr_fedlex.catalogue import (
@@ -86,17 +94,72 @@ def _listed() -> tuple[list[FedlexAct], FakeSession]:
     return acts, session
 
 
+def _compact(query: str) -> str:
+    return " ".join(query.split())
+
+
 def test_build_inventory_query() -> None:
     query = build_inventory_query("8", ON)
     assert 'FILTER(STRSTARTS(?sr, "8"))' in query
-    assert "FILTER NOT EXISTS { ?act jolux:dateNoLongerInForce" in query
+    # Only a repeal effective on the reference date excludes an act.
+    assert (
+        "FILTER NOT EXISTS { ?act jolux:dateNoLongerInForce ?repealed . "
+        'FILTER(?repealed <= "2026-12-08"^^xsd:date) }'
+    ) in _compact(query)
     assert '?validFrom <= "2026-12-08"^^xsd:date' in query
+    assert "LIMIT" not in query
+    paged = build_inventory_query("8", ON, limit=2000, offset=4000)
+    assert paged.endswith(
+        "ORDER BY ?sr ?act ?lang ?title ?titleShort\nLIMIT 2000 OFFSET 4000\n"
+    )
     assert "MAX(?validFrom) AS ?current" in query
     assert "OPTIONAL { ?expression jolux:titleShort ?titleShort }" in query
     assert "language/FRA" in query and "language/ITA" in query
     for invalid in ("", "0", "0.1", '8") } DROP', "x"):
         with pytest.raises(ValueError, match="invalid SR prefix"):
             build_inventory_query(invalid, ON)
+
+
+def test_list_acts_reads_each_prefix_in_pages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected, _ = _listed()
+    # Pages of 18 rows: SR 2* (18 rows) needs a second, empty page.
+    monkeypatch.setattr(inventory, "INVENTORY_PAGE", 18)
+    session = FakeSession(_fixture("2"), EMPTY, _fixture("8"))
+    client = FedlexClient(session=session, sleep=lambda _: None)  # type: ignore[arg-type]
+    acts = list_acts(client, on=ON, prefixes=("2", "8"))
+    assert [query.split("\n")[-2] for query in session.queries] == [
+        "LIMIT 18 OFFSET 0",
+        "LIMIT 18 OFFSET 18",
+        "LIMIT 18 OFFSET 0",
+    ]
+    assert acts == expected
+
+    # An endpoint that ignores OFFSET answers the same page forever.
+    monkeypatch.setattr(inventory, "_MAX_PAGES", 2)
+    session = FakeSession(_fixture("2"), _fixture("2"))
+    client = FedlexClient(session=session, sleep=lambda _: None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="still rows after 2 pages of 18"):
+        list_acts(client, on=ON, prefixes=("2",))
+
+
+def test_a_total_revision_lists_the_act_applicable_on_the_date() -> None:
+    # Both SR 235.1 acts in force by the query's rules: the one whose
+    # version applies on the reference date wins.
+    payload = json.loads(_fixture("revision"))
+    rows = [
+        {key: value["value"] for key, value in binding.items()}
+        for binding in payload["results"]["bindings"]
+    ]
+    (act,) = acts_from_rows(rows)
+    assert act.eli == "eli/cc/2022/491"
+    assert dict(act.abbreviations) == {"fr": "LPD", "de": "DSG", "it": "LPD"}
+    assert dict(act.titles)["de"] == "Bundesgesetz über den Datenschutz"
+    # Without the 2020 act (before its version applies), the 1992 act.
+    old_rows = [row for row in rows if not row["act"].endswith("/2022/491")]
+    (old,) = acts_from_rows(old_rows)
+    assert old.eli == "eli/cc/1993/1945_1945_1945"
 
 
 def test_list_acts_from_the_fedlex_answers() -> None:
@@ -364,6 +427,95 @@ def test_catalogue_json_is_deterministic_and_reloads() -> None:
     assert load_generated_acts(catalogue_json([], on=ON)) == ()
 
 
+def _ordinances(srs: list[str]) -> list[FedlexAct]:
+    return [
+        FedlexAct(
+            sr=sr,
+            eli=f"eli/cc/2000/{sr}",
+            abbreviations=(),
+            titles=(("fr", f"Ordonnance {sr}"),),
+            kind="ordinance",
+        )
+        for sr in srs
+    ]
+
+
+def _curated() -> list[FedlexAct]:
+    """The curated acts as listed from Fedlex (treaties are not)."""
+    return [act for act in CATALOGUE if not act.is_treaty]
+
+
+def test_catalogue_problems() -> None:
+    nines = [f"9{n:02d}.1" for n in range(40)]
+    listed = [*_curated(), *_ordinances(nines)]
+    counts = {digit: 10 for digit in "123456789"}
+    assert catalogue_problems(listed, counts) == []
+    previous = ActCatalogue(CATALOGUE, _ordinances(nines))
+    assert catalogue_problems(listed, counts, previous) == []
+
+    # An empty first digit, a missing curated act, a drop of a quarter.
+    shrunk = [*_curated()[1:], *_ordinances(nines[:30])]
+    problems = catalogue_problems(shrunk, {**counts, "4": 0}, previous)
+    assert problems == [
+        "no row for SR 4* (a failed or truncated query?)",
+        "curated acts not listed (repealed, or the query is wrong): SR "
+        + _curated()[0].sr,
+        "30 acts instead of 40 in the catalogue in use (more than 10% fewer)",
+        "SR 9*: 30 acts instead of 40 (more than 10% fewer)",
+    ]
+    # An empty two-digit prefix matters only where acts were listed before.
+    fine = {"90": 0, "95": 0}
+    assert catalogue_problems(listed, fine) == []
+    assert catalogue_problems(listed, fine, previous) == [
+        "no row for SR 90* (a failed or truncated query?)"
+    ]
+
+
+def test_build_catalogue_refuses_a_partial_list_unless_forced() -> None:
+    def client() -> FedlexClient:
+        session = FakeSession(_fixture("2"), _fixture("8"))
+        return FedlexClient(session=session, sleep=lambda _: None)  # type: ignore[arg-type]
+
+    options: dict[str, Any] = {"on": ON, "prefixes": ("2", "8"), "min_acts": 5}
+    # The fixtures list one curated act (the CC).
+    with pytest.raises(CatalogueRefusal) as raised:
+        build_catalogue(client(), **options)
+    (problem,) = raised.value.problems
+    assert problem.startswith("curated acts not listed")
+    built = build_catalogue(client(), force=True, **options)
+    assert built.warnings == (problem,)
+    assert built.content == catalogue_json(_listed()[0], on=ON)
+
+
+def test_latest_versions() -> None:
+    query = build_latest_versions_query("0", ON, limit=10, offset=20)
+    assert 'FILTER(STRSTARTS(?sr, "0"))' in query
+    assert "SELECT ?sr (MAX(?validFrom) AS ?latest)" in query
+    assert (
+        "FILTER NOT EXISTS { ?act jolux:dateNoLongerInForce ?repealed . "
+        'FILTER(?repealed <= "2026-12-08"^^xsd:date) }'
+    ) in _compact(query)
+    assert query.endswith("GROUP BY ?sr\nORDER BY ?sr\nLIMIT 10 OFFSET 20\n")
+    with pytest.raises(ValueError, match="invalid SR prefix"):
+        build_latest_versions_query("x", ON)
+
+    def answer(*rows: tuple[str, str]) -> bytes:
+        bindings = [
+            {"sr": {"value": sr}, "latest": {"value": date}}
+            for sr, date in rows
+        ]
+        return json.dumps({"results": {"bindings": bindings}}).encode()
+
+    session = FakeSession(
+        answer(("0.101", "2022-09-16")),
+        answer(("312.0", "2025-04-01"), ("not an SR", "2025-01-01")),
+    )
+    client = FedlexClient(session=session, sleep=lambda _: None)  # type: ignore[arg-type]
+    found = latest_versions(client, on=ON, prefixes=("0", "3"))
+    assert found == {"0.101": "2022-09-16", "312.0": "2025-04-01"}
+    assert 'STRSTARTS(?sr, "3")' in session.queries[1]
+
+
 def test_the_packaged_catalogue_file_is_valid() -> None:
     text = (PACKAGE / GENERATED_ACTS_FILE).read_text(encoding="utf-8")
     payload = json.loads(text)
@@ -419,17 +571,48 @@ def test_the_script_writes_the_catalogue(
 ) -> None:
     output = tmp_path / "acts.json"
     argv = ["--on", "2026-12-08", "--output", str(output), "--min-acts", "5"]
-    assert script.main(argv) == 0
+    # Seven first digits answer no row and most curated acts are missing:
+    # refused, the problems listed.
+    assert script.main(argv) == 1
+    assert not output.exists()
+    err = capsys.readouterr().err
+    assert "Nothing written: the list looks partial:" in err
+    assert "- no row for SR 1*, 3*, 4*, 5*, 6*, 7*, 9*" in err
+    assert "- curated acts not listed" in err
+    assert "SR 210," not in err
+
+
+def test_the_script_writes_a_forced_catalogue(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    answers = [EMPTY] * 9
+    answers[1], answers[7] = _fixture("2"), _fixture("8")
+    module, _ = _script(monkeypatch, answers)
+    output = tmp_path / "acts.json"
+    argv = ["--on", "2026-12-08", "--output", str(output), "--min-acts", "5"]
+    assert module.main([*argv, "--force"]) == 0
     text = output.read_text(encoding="utf-8")
     acts, _ = _listed()
     assert text == catalogue_json(acts, on=ON)
-    out = capsys.readouterr().out
-    assert f"{len(acts)} acts in force listed" in out
-    assert f"SHA-256 {hashlib.sha256(text.encode()).hexdigest()}" in out
-    # The curated CC is listed; the other curated acts are not in the
-    # fixtures, so they are reported.
-    assert "curated acts missing from the list" in out
-    assert "SR 210," not in out
+    captured = capsys.readouterr()
+    assert f"{len(acts)} acts in force listed" in captured.out
+    assert f"SHA-256 {hashlib.sha256(text.encode()).hexdigest()}" in (
+        captured.out
+    )
+    assert "Written with --force despite: no row for SR 1*" in captured.err
+
+    # The next build compares with this file: SR 8* lost its acts.
+    answers = [EMPTY] * 9
+    answers[1] = _fixture("2")
+    module, _ = _script(monkeypatch, answers)
+    assert module.main(argv) == 1
+    err = capsys.readouterr().err
+    assert (
+        "- 5 acts instead of 9 in the catalogue in use (more than 10% fewer)"
+    ) in err
+    assert output.read_text(encoding="utf-8") == text
 
 
 def test_the_script_refuses_a_short_or_failed_list(
@@ -457,7 +640,8 @@ def test_the_script_can_split_the_queries_further(
     module, session = _script(monkeypatch, answers)
     output = tmp_path / "acts.json"
     argv = ["--on", "2026-12-08", "--output", str(output), "--min-acts", "5"]
-    assert module.main([*argv, "--fine"]) == 0
+    # The fixtures hold one curated act: forced.
+    assert module.main([*argv, "--fine", "--force"]) == 0
     assert len(session.queries) == 90
     assert 'STRSTARTS(?sr, "99")' in session.queries[-1]
     acts, _ = _listed()

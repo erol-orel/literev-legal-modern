@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import os
+import re
 import stat
 
 from io import StringIO
@@ -75,11 +76,61 @@ ROWS = [
 ]
 
 
-class FakeClient:
-    """Answers the inventory queries: the rows for SR 8 (or 83, with
-    ``--fine``), nothing else."""
+#: One more act under each first digit no other row covers.
+FILLERS = [
+    *_rows(
+        "412.10",
+        "2003/674",
+        {
+            "FRA": "Loi fédérale du 13 décembre 2002 sur la formation "
+            "professionnelle (LFPr)"
+        },
+    ),
+    *_rows(
+        "510.10",
+        "1995/4093_4093_4093",
+        {
+            "FRA": "Loi fédérale du 3 février 1995 sur l'armée et "
+            "l'administration militaire (LAAM)"
+        },
+    ),
+    *_rows(
+        "641.10",
+        "1974/11_11_11",
+        {"FRA": "Loi fédérale du 27 juin 1973 sur les droits de timbre (LT)"},
+    ),
+]
 
-    def __init__(self, fail: bool = False) -> None:
+#: The curated acts other than treaties, as Fedlex lists them.
+CURATED = [
+    {
+        "act": f"https://fedlex.data.admin.ch/{act.eli}",
+        "sr": act.sr,
+        "current": "2026-01-01",
+        "lang": "FRA",
+        "title": dict(act.titles)["fr"],
+        "titleShort": "",
+    }
+    for act in CATALOGUE
+    if not act.is_treaty
+]
+
+#: Every row the fake Fedlex holds: an act under each first digit, every
+#: curated act.
+ALL_ROWS = [*ROWS, *FILLERS, *CURATED]
+#: The acts they list.
+LISTED = len(acts_from_rows(ALL_ROWS))
+
+_PREFIX_RE = re.compile(r'STRSTARTS\(\?sr, "(\d+)"\)')
+
+
+class FakeClient:
+    """Answers each inventory query with the rows of its SR prefix."""
+
+    def __init__(
+        self, rows: list[dict[str, str]] = ALL_ROWS, fail: bool = False
+    ) -> None:
+        self.rows = rows
         self.fail = fail
         self.queries: list[str] = []
 
@@ -87,8 +138,9 @@ class FakeClient:
         self.queries.append(query)
         if self.fail:
             raise FedlexError("HTTP 503")
-        prefixes = ('STRSTARTS(?sr, "8")', 'STRSTARTS(?sr, "83")')
-        return ROWS if any(prefix in query for prefix in prefixes) else []
+        match = _PREFIX_RE.search(query)
+        assert match is not None
+        return [row for row in self.rows if row["sr"].startswith(match[1])]
 
 
 @pytest.fixture
@@ -125,7 +177,7 @@ def test_the_command_writes_the_catalogue(catalogue_path: Path) -> None:
     # One query per first digit of the SR number, nothing from Fedlex.
     assert len(client.queries) == 9
     text = catalogue_path.read_text(encoding="utf-8")
-    acts = acts_from_rows(ROWS)
+    acts = acts_from_rows(ALL_ROWS)
     assert text == catalogue_json(acts, on=dt.date(2026, 12, 8))
     assert stat.S_IMODE(catalogue_path.stat().st_mode) == 0o644
     # Written through a temporary file that replaced it: none is left.
@@ -135,8 +187,10 @@ def test_the_command_writes_the_catalogue(catalogue_path: Path) -> None:
     sha = hashlib.sha256(text.encode()).hexdigest()
     assert f"SHA-256 {sha}" in out
     assert f"Wrote {catalogue_path}" in out
-    assert "2 acts in force listed" in out
-    assert "SR 8*: 3 rows" in out
+    assert f"{len(acts)} acts in force listed" in out
+    rows_8 = sum(1 for row in ALL_ROWS if row["sr"].startswith("8"))
+    assert f"SR 8*: {rows_8} rows" in out
+    assert "--force" not in out
     # The processes of the app read it.
     use_catalogue_file(catalogue_path)
     source = catalogue_source()
@@ -153,10 +207,51 @@ def test_the_command_splits_the_queries_further(catalogue_path: Path) -> None:
     assert catalogue_path.exists()
 
 
+def test_a_partial_list_is_written_only_with_force(
+    catalogue_path: Path,
+) -> None:
+    # Only SR 8 answers: the other first digits and most curated acts are
+    # missing.
+    client = FakeClient(ROWS)
+    with pytest.raises(CommandError) as refused:
+        _run(client, "--on", ON, "--min-acts", "2")
+    message = str(refused.value)
+    assert message.startswith("Nothing written: the list looks partial:")
+    assert "- no row for SR 1*, 2*, 3*, 4*, 5*, 6*, 7*, 9*" in message
+    assert "- curated acts not listed" in message
+    assert "with --force once the list is checked" in message
+    assert not catalogue_path.exists()
+
+    out = _run(FakeClient(ROWS), "--on", ON, "--min-acts", "2", "--force")
+    assert "Written with --force despite: no row for SR 1*" in out
+    assert "Written with --force despite: curated acts not listed" in out
+    assert catalogue_path.read_text(encoding="utf-8") == catalogue_json(
+        acts_from_rows(ROWS), on=dt.date(2026, 12, 8)
+    )
+
+
+def test_a_list_is_compared_with_the_file_it_replaces(
+    catalogue_path: Path,
+) -> None:
+    _run(FakeClient(), "--on", ON, "--min-acts", "2")
+    written = catalogue_path.read_text(encoding="utf-8")
+    # The LPP and the three other generated acts are gone: 1 act of 5.
+    kept = [row for row in ALL_ROWS if row in CURATED or row in ROWS[:2]]
+    with pytest.raises(
+        CommandError, match="1 acts instead of 5 in the catalogue in use"
+    ):
+        _run(FakeClient(kept), "--on", ON, "--min-acts", "1")
+    assert catalogue_path.read_text(encoding="utf-8") == written
+
+
 @pytest.mark.parametrize(
     ("client", "args", "reason"),
     [
-        (FakeClient(), ("--min-acts", "3"), "only 2 acts listed"),
+        (
+            FakeClient(),
+            ("--min-acts", str(LISTED + 1)),
+            f"only {LISTED} acts listed",
+        ),
         (FakeClient(fail=True), ("--min-acts", "2"), "HTTP 503"),
     ],
 )

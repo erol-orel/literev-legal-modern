@@ -5,7 +5,12 @@ catalogue (:func:`lr_fedlex.default_catalogue`). Abbreviations of the curated
 acts are case- and dot-insensitive; those of the acts generated from Fedlex
 match as written, and only when one act uses them (``art. 5 LCart``; an
 abbreviation two acts share, or a withheld one such as ``LPA``, keeps
-``sr=None``)::
+``sr=None``). In a text that is not federal (``federal=False``: a
+cantonal decision, a question for a cantonal court), the abbreviation of a
+generated act may well be a cantonal act's (``LPers``, ``LMP``): it then
+resolves only when the text also designates the federal act, by its SR
+number (``RS 172.220.1``, ``SR 172.220.1``) or one of its titles. Curated
+acts resolve in any text::
 
     art. 429 al. 1 let. c CPP        Art. 429 Abs. 1 lit. c StPO
     art. 429 cpv. 1 lett. c CPP      Art. 429 Abs. 1 Bst. c StPO
@@ -50,6 +55,7 @@ from .catalogue import (
     LANGUAGES,
     NOT_ACTS,
     ActCatalogue,
+    FedlexAct,
     default_catalogue,
     normalize_act_key,
 )
@@ -355,6 +361,50 @@ def _grammar() -> _Grammar:
 _SPACE_RE = re.compile("[\\s\u00a0\u202f]+")
 _GAP_RE = re.compile(r"\s*")
 _COMMA_GAP_RE = re.compile(r"\s*,\s*")
+_APOSTROPHES = str.maketrans({"\u2019": "'", "\u02bc": "'"})
+
+
+def _fold(text: str) -> str:
+    """``text`` for a title comparison: case, spaces and apostrophes."""
+    return _SPACE_RE.sub(" ", text.translate(_APOSTROPHES)).casefold()
+
+
+class _Context:
+    """Which catalogue acts may resolve in one text.
+
+    Curated acts resolve in any text, generated acts in a federal one; in
+    another, a generated act resolves only when the text also gives its SR
+    number after ``RS`` / ``SR`` or one of its titles, since its
+    abbreviation may be a cantonal act's (``LPers``, ``LMP``).
+    """
+
+    def __init__(self, text: str, federal: bool) -> None:
+        self.text = text
+        self.federal = federal
+        self._folded: str | None = None
+        self._designated: dict[str, bool] = {}
+
+    def allows(self, act: FedlexAct | None) -> FedlexAct | None:
+        """``act`` when it may resolve in this text, else ``None``."""
+        if act is None or self.federal or act.kind == "core":
+            return act
+        if act.sr not in self._designated:
+            self._designated[act.sr] = self._designates(act)
+        return act if self._designated[act.sr] else None
+
+    def _designates(self, act: FedlexAct) -> bool:
+        marker = re.compile(
+            rf"(?<![\wÀ-ÿ])(?:RS|SR)[\s\u00a0\u202f]*{re.escape(act.sr)}"
+            r"(?!\.?\d)"
+        )
+        if marker.search(self.text):
+            return True
+        if self._folded is None:
+            self._folded = _fold(self.text)
+        return any(
+            title.strip() and _fold(title.strip()) in self._folded
+            for _, title in act.titles
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -669,9 +719,13 @@ class _Scanner:
 
 
 def _resolve(
-    item: _Item, text: str, catalogue: ActCatalogue
+    item: _Item, text: str, catalogue: ActCatalogue, context: _Context
 ) -> StatuteReference:
-    act = None if item.cantonal or not item.act else catalogue.find(item.act)
+    act = (
+        None
+        if item.cantonal or not item.act
+        else context.allows(catalogue.find(item.act))
+    )
     paragraphs, numbers = list(item.paragraphs), list(item.numbers)
     number_first = (
         "number" in item.order
@@ -716,11 +770,29 @@ def _propagate_acts(items: list[_Item]) -> None:
             item.cantonal = next_item.cantonal
 
 
-def extract_references(text: str | None) -> list[StatuteReference]:
-    """All statute citations in ``text``, in order of appearance."""
+def extract_references(
+    text: str | None, *, federal: bool = True
+) -> list[StatuteReference]:
+    """All statute citations in ``text``, in order of appearance.
+
+    Parameters
+    ----------
+    text
+        Any text; anything else than a non-empty string gives ``[]``.
+    federal
+        Whether ``text`` is federal (a federal decision, a federal act).
+        When it is not, a generated act resolves only when the text also
+        gives its SR number or title (see the module documentation).
+
+    Returns
+    -------
+    list[StatuteReference]
+        The citations, ``sr`` set for the acts resolved.
+    """
     if not text or not isinstance(text, str):
         return []
     grammar = _grammar()
+    context = _Context(text, federal)
     scanner = _Scanner(text, grammar)
     references: list[StatuteReference] = []
     pos = 0
@@ -735,22 +807,26 @@ def extract_references(text: str | None) -> list[StatuteReference]:
         items[0].start = keyword.start()
         _propagate_acts(items)
         references.extend(
-            _resolve(item, text, grammar.catalogue) for item in items
+            _resolve(item, text, grammar.catalogue, context) for item in items
         )
         pos = max(end, keyword.end())
     return references
 
 
-def parse_reference(text: str | None) -> StatuteReference | None:
+def parse_reference(
+    text: str | None, *, federal: bool = True
+) -> StatuteReference | None:
     """The first statute citation in ``text``, or ``None``.
 
     Besides the forms of :func:`extract_references`, a bare citation without
-    ``art.`` is accepted (``429 al. 1 CPP``, ``CPP 429``).
+    ``art.`` is accepted (``429 al. 1 CPP``, ``CPP 429``). ``federal`` is as
+    for :func:`extract_references`.
     """
     if not text or not isinstance(text, str):
         return None
     grammar = _grammar()
-    references = extract_references(text)
+    context = _Context(text, federal)
+    references = extract_references(text, federal=federal)
     if references:
         first = references[0]
         if first.act is None:
@@ -758,7 +834,7 @@ def parse_reference(text: str | None) -> StatuteReference | None:
             before = text[: first.start].strip().rstrip(",").strip()
             if before and grammar.is_known_act(before):
                 act_text = _SPACE_RE.sub(" ", before)
-                act = grammar.catalogue.find(act_text)
+                act = context.allows(grammar.catalogue.find(act_text))
                 return replace(
                     first,
                     act=act_text,
@@ -771,10 +847,10 @@ def parse_reference(text: str | None) -> StatuteReference | None:
     leading = grammar.leading.match(stripped)
     if leading is not None:
         rest = leading.group("rest")
-        reference = parse_reference(f"art. {rest}")
+        reference = parse_reference(f"art. {rest}", federal=federal)
         if reference is not None and reference.act is None:
             act_text = _SPACE_RE.sub(" ", leading.group("act")).strip()
-            act = grammar.catalogue.find(act_text)
+            act = context.allows(grammar.catalogue.find(act_text))
             return replace(
                 reference,
                 act=act_text,
@@ -786,7 +862,7 @@ def parse_reference(text: str | None) -> StatuteReference | None:
         return reference
     if stripped[:1].isdigit():
         prefix = "art. "
-        references = extract_references(prefix + stripped)
+        references = extract_references(prefix + stripped, federal=federal)
         if references:
             leading_space = len(text) - len(text.lstrip())
             first = references[0]
