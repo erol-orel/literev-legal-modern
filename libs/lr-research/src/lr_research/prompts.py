@@ -141,7 +141,9 @@ and art. 74 LTF. Write each provision in the \
 standard Swiss form with the official abbreviation of the act, one provision \
 per entry: "art. 429 al. 1 let. c CPP", "Art. 337c Abs. 1 OR", \
 "art. 271 al. 1 CO", "art. 82 cpv. 1 LEF", "art. 5 par. 5 CEDH". Do not cite \
-cantonal law unless you know the exact abbreviation of the enactment. Give \
+cantonal law unless you know the exact abbreviation of the enactment, and \
+then write the canton after it ("art. 12 LPers/VD"): a bare abbreviation is \
+looked up as a federal act. Give \
 the reason each provision matters in one short sentence. If the law \
 governing the issues changed so that decisions under the former law no \
 longer apply (for example the Swiss Code of Criminal Procedure replaced the \

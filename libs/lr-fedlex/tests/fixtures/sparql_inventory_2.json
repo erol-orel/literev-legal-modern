@@ -1,0 +1,529 @@
+{
+  "head": {
+    "link": [],
+    "vars": ["act", "sr", "current", "lang", "title", "titleShort"]
+  },
+  "results": {
+    "distinct": false,
+    "ordered": true,
+    "bindings": [
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/24/233_245_233"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "210"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Schweizerisches Zivilgesetzbuch vom 10. Dezember 1907"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "ZGB"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/24/233_245_233"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "210"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Code civil suisse du 10 décembre 1907"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "CC"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/24/233_245_233"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "210"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Codice civile svizzero del 10 dicembre 1907"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "CC"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/24/719_735_717"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "221.229.1"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Bundesgesetz vom 2. April 1908 über den Versicherungsvertrag (Versicherungsvertragsgesetz, VVG)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "VVG"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/24/719_735_717"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "221.229.1"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Loi fédérale du 2 avril 1908 sur le contrat d'assurance (Loi sur le contrat d'assurance, LCA)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Loi sur le contrat d'assurance"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/24/719_735_717"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "221.229.1"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Legge federale del 2 aprile 1908 sul contratto d'assicurazione (Legge sul contratto d'assicurazione, LCA)"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2007/686"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "221.411"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2025-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Handelsregisterverordnung vom 17. Oktober 2007 (HRegV)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "HRegV"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2007/686"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "221.411"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2025-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Ordonnance du 17 octobre 2007 sur le registre du commerce (ORC)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "ORC"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2007/686"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "221.411"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2025-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Ordinanza del 17 ottobre 2007 sul registro di commercio (ORC)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "ORC"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1955/871_893_899"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "232.14"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2025-07-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Bundesgesetz vom 25. Juni 1954 über die Erfindungspatente (Patentgesetz, PatG)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "PatG"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1955/871_893_899"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "232.14"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2025-07-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Loi fédérale du 25 juin 1954 sur les brevets d'invention (Loi sur les brevets, LBI)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "LBI"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1955/871_893_899"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "232.14"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2025-07-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Legge federale del 25 giugno 1954 sui brevetti d'invenzione (Legge sui brevetti, LBI)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "LBI"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1988/223_223_223"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "241"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-09-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Bundesgesetz vom 19. Dezember 1986 gegen den unlauteren Wettbewerb (UWG)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "UWG"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1988/223_223_223"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "241"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-09-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Loi fédérale du 19 décembre 1986 contre la concurrence déloyale (LCD)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "LCD"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1988/223_223_223"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "241"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-09-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Legge federale del 19 dicembre 1986 contro la concorrenza sleale (LCSl)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "LCSl"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1996/546_546_546"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "251"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Bundesgesetz vom 6. Oktober 1995 über Kartelle und andere Wettbewerbsbeschränkungen (Kartellgesetz, KG)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "KG"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1996/546_546_546"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "251"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Loi fédérale du 6 octobre 1995 sur les cartels et autres restrictions à la concurrence (Loi sur les cartels, LCart)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "LCart"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1996/546_546_546"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "251"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Legge federale del 6 ottobre 1995 sui cartelli e altre limitazioni della concorrenza (Legge sui cartelli, LCart)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "LCart"
+        }
+      }
+    ]
+  }
+}

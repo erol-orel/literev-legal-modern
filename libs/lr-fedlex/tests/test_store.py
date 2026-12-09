@@ -8,6 +8,8 @@ import pytest
 
 from lr_contracts import StatuteArticle, StatutePort
 from lr_fedlex import (
+    ACT_KIND_WEIGHTS,
+    ACT_KINDS,
     ElasticsearchStatuteStore,
     StatuteIndexError,
     language_preference,
@@ -173,6 +175,105 @@ def test_search_body_combines_notes_sections_and_text() -> None:
     assert query["must"][0]["combined_fields"]["query"] == "tort moral"
     assert query["should"][0]["match"]["act_title.de"]["boost"] == 0.5
     assert query["should"][1]["match_phrase"]["text.de"]["slop"] == 3
+
+
+def test_search_body_weighs_the_kind_of_act() -> None:
+    body = search_body("tort moral", "fr", 7)
+    rescore = body["rescore"]
+    assert rescore["window_size"] == 100
+    assert (
+        search_body("tort moral", "fr", 150)["rescore"]["window_size"] == 150
+    )
+    assert rescore["query"]["score_mode"] == "multiply"
+    function_score = rescore["query"]["rescore_query"]["function_score"]
+    assert function_score["query"] == {"match_all": {}}
+    assert function_score["score_mode"] == "first"
+    assert function_score["boost_mode"] == "replace"
+    weights = {
+        function["filter"]["term"]["act_kind"]: function["weight"]
+        for function in function_score["functions"][:-1]
+    }
+    assert weights == {
+        kind: weight
+        for kind, weight in ACT_KIND_WEIGHTS.items()
+        if weight != 1.0
+    }
+    # Core acts and documents without a kind keep their score.
+    assert function_score["functions"][-1] == {"weight": 1.0}
+    assert set(ACT_KIND_WEIGHTS) == set(ACT_KINDS)
+    assert ACT_KIND_WEIGHTS["core"] == 1.0
+    assert (
+        ACT_KIND_WEIGHTS["core"]
+        > ACT_KIND_WEIGHTS["act"]
+        > ACT_KIND_WEIGHTS["ordinance"]
+        > ACT_KIND_WEIGHTS["departmental"]
+    )
+
+
+def test_get_refuses_an_abbreviation_of_several_acts(
+    make_es: Callable[..., Any], statute_documents: list[dict[str, Any]]
+) -> None:
+    # The Animal Protection Act (LPA) is indexed, but in the corpus "LPA" is
+    # mostly a cantonal administrative procedure act.
+    documents = [
+        {**doc, "sr": "455", "act_abbrs": ["LPA", "TSchG"]}
+        for doc in statute_documents
+        if doc["sr"] == "312.0"
+    ]
+    client = make_es(documents)
+    store = ElasticsearchStatuteStore(client)
+    assert store.get("LPA", "429", lang="fr") is None
+    assert store.get("lpa", "429", lang="fr") is None
+    assert client.searches == [] and client.mgets == []
+    found = store.get("455", "429", lang="fr")
+    assert found is not None and found.sr == "455"
+
+
+def test_get_by_stored_abbreviation_refuses_several_acts(
+    make_es: Callable[..., Any], statute_documents: list[dict[str, Any]]
+) -> None:
+    cpp = [doc for doc in statute_documents if doc["sr"] == "312.0"]
+    documents = [{**doc, "act_abbrs": ["XStPO"]} for doc in cpp] + [
+        {**doc, "sr": "999.1", "act_abbrs": ["XStPO"]} for doc in cpp
+    ]
+    client = make_es(documents)
+    assert (
+        ElasticsearchStatuteStore(client).get("XStPO", "429", lang="fr")
+        is None
+    )
+
+
+def test_generated_acts_match_their_abbreviation_as_written(
+    make_es: Callable[..., Any], statute_documents: list[dict[str, Any]]
+) -> None:
+    # The Water Protection Act is LPAc in Italian; LPAC is a Geneva act.
+    leaux = [
+        {
+            **doc,
+            "sr": "814.20",
+            "act_abbr": "LEaux",
+            "act_abbrs": ["LEaux", "GSchG", "LPAc"],
+            "act_kind": "act",
+        }
+        for doc in statute_documents
+        if doc["sr"] == "312.0"
+    ]
+    store = ElasticsearchStatuteStore(make_es(leaux))
+    assert store.get("LPAC", "429", lang="fr") is None
+    assert store.get("lpac", "429", lang="fr") is None
+    found = store.get("LPAc", "429", lang="fr")
+    assert found is not None and found.sr == "814.20"
+    found = store.get("GSchG", "429", lang="fr")
+    assert found is not None and found.sr == "814.20"
+    # A curated act's stored abbreviation matches in any case.
+    curated = [
+        {**doc, "act_abbrs": [*doc["act_abbrs"], "StPO-CH"]}
+        for doc in statute_documents
+    ]
+    found = ElasticsearchStatuteStore(make_es(curated)).get(
+        "stpo-ch", "429", lang="fr"
+    )
+    assert found is not None and found.sr == "312.0"
 
 
 def test_other_errors_are_raised() -> None:

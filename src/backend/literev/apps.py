@@ -6,12 +6,18 @@ class LiterevConfig(AppConfig):
     name = "literev"
 
     def ready(self) -> None:
-        """Check the LLM settings; connect the signal receivers.
+        """Check the LLM settings; connect the signal receivers; point the
+        statute catalogue at ``FEDLEX_CATALOGUE_PATH``.
 
         The research deletion log, and the e-mail address recorded at
         sign-in for users created outside allauth.
         """
-        from literev.libs import account_emails, openai_chat  # noqa: F401
+        from literev.libs import (  # noqa: F401
+            account_emails,
+            openai_chat,
+            statutes,
+        )
         from literev.libs.research import access_log  # noqa: F401
 
         openai_chat.check_settings()
+        statutes.use_catalogue_setting()

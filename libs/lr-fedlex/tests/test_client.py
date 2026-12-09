@@ -66,7 +66,12 @@ def test_build_versions_query() -> None:
     query = build_versions_query("312.0", dt.date(2026, 11, 30))
     assert 'FILTER(STR(?notation) = "312.0")' in query
     assert '"2026-11-30"^^xsd:date' in query
-    assert "jolux:dateNoLongerInForce" in query
+    # Only a repeal effective on the reference date excludes an act: one
+    # repealed later is in force (its successor has no version yet).
+    assert (
+        "FILTER NOT EXISTS { ?act jolux:dateNoLongerInForce ?repealed . "
+        'FILTER(?repealed <= "2026-11-30"^^xsd:date) }'
+    ) in " ".join(query.split())
     assert "language/FRA" in query and "language/ITA" in query
     assert "GROUP BY" in query and "SAMPLE(?file)" in query
     with pytest.raises(ValueError):

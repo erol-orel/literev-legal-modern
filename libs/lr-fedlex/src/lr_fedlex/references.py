@@ -1,7 +1,16 @@
 """Parse Swiss statute citations in French, German and Italian.
 
 Recognised forms, with the act resolved to its SR number through the
-catalogue (abbreviations are case- and dot-insensitive)::
+catalogue (:func:`lr_fedlex.default_catalogue`). Abbreviations of the curated
+acts are case- and dot-insensitive; those of the acts generated from Fedlex
+match as written, and only when one act uses them (``art. 5 LCart``; an
+abbreviation two acts share, or a withheld one such as ``LPA``, keeps
+``sr=None``). In a text that is not federal (``federal=False``: a
+cantonal decision, a question for a cantonal court), the abbreviation of a
+generated act may well be a cantonal act's (``LPers``, ``LMP``): it then
+resolves only when the text also designates the federal act, by its SR
+number (``RS 172.220.1``, ``SR 172.220.1``) or one of its titles. Curated
+acts resolve in any text::
 
     art. 429 al. 1 let. c CPP        Art. 429 Abs. 1 lit. c StPO
     art. 429 cpv. 1 lett. c CPP      Art. 429 Abs. 1 Bst. c StPO
@@ -35,12 +44,22 @@ input never raises and long inputs are scanned in linear time.
 
 from __future__ import annotations
 
+import functools
 import re
 
 from dataclasses import dataclass, field, replace
+from typing import Iterable
 
 from .articles import FINAL_TITLE, LATIN_SUFFIXES
-from .catalogue import CATALOGUE, LANGUAGES, find_act, normalize_act_key
+from .catalogue import (
+    _TITLE_DATE_RE,
+    LANGUAGES,
+    NOT_ACTS,
+    ActCatalogue,
+    FedlexAct,
+    default_catalogue,
+    normalize_act_key,
+)
 
 __all__ = [
     "StatuteReference",
@@ -249,34 +268,6 @@ _CANTON_WORD_RE = re.compile(
     rf"(?:{_WORD_END}|(?<=\.))",
     _FLAGS,
 )
-# Upper-case words that follow article numbers but are not acts.
-_NOT_ACTS = frozenset(
-    {
-        "ATF",
-        "BGE",
-        "DTF",
-        "JdT",
-        "SJ",
-        "RO",
-        "AS",
-        "FF",
-        "BBl",
-        "RS",
-        "SR",
-        "TF",
-        "BGer",
-        "CHF",
-        "II",
-        "III",
-        "IV",
-        "VI",
-        "VII",
-        "VIII",
-        "IX",
-        "XI",
-        "XII",
-    }
-)
 _MAX_LIST = 20
 
 
@@ -297,31 +288,128 @@ def _abbreviation_pattern(abbreviation: str) -> str:
     return pattern + r"\.?"
 
 
-def _known_acts_re() -> re.Pattern[str]:
-    abbreviations = {a for act in CATALOGUE for a in act.all_abbreviations}
+def _alternation(abbreviations: Iterable[str]) -> str:
+    """Regex matching any of ``abbreviations``, longest first."""
     patterns = [
         _abbreviation_pattern(abbreviation)
-        for abbreviation in sorted(abbreviations, key=len, reverse=True)
+        for abbreviation in sorted(set(abbreviations), key=len, reverse=True)
     ]
-    return re.compile(
-        rf"(?:{'|'.join(patterns)}){_WORD_END}(?!/[A-Za-z])", _FLAGS
+    if not patterns:
+        return "(?!)"
+    return f"(?:{'|'.join(patterns)}){_WORD_END}(?!/[A-Za-z])"
+
+
+@dataclass(frozen=True)
+class _Grammar:
+    """Patterns recognising the acts of one catalogue.
+
+    Curated abbreviations match in any case (``cst``, ``CPP``); generated
+    ones only as written (``LA`` is the Aviation Act, ``la`` an article), so
+    the generated pattern switches case-insensitivity off.
+    """
+
+    catalogue: ActCatalogue
+    known: tuple[re.Pattern[str], ...]
+    # Abbreviations whose official form ends with a dot ("Cst.", "Cost.").
+    dotted: frozenset[str]
+    preposition: re.Pattern[str]
+    leading: re.Pattern[str]
+
+    def known_act(self, text: str, pos: int) -> re.Match[str] | None:
+        """The longest known act at ``pos`` (curated on a tie)."""
+        best: re.Match[str] | None = None
+        for pattern in self.known:
+            found = pattern.match(text, pos)
+            if found is not None and (
+                best is None or found.end() > best.end()
+            ):
+                best = found
+        return best
+
+    def is_known_act(self, text: str) -> bool:
+        return any(pattern.fullmatch(text) for pattern in self.known)
+
+
+@functools.lru_cache(maxsize=4)
+def _grammar_of(catalogue: ActCatalogue) -> _Grammar:
+    curated = _alternation(catalogue.curated_abbreviations)
+    generated = f"(?-i:{_alternation(catalogue.generated_abbreviations)})"
+    either = f"(?:{curated}|{generated})"
+    return _Grammar(
+        catalogue=catalogue,
+        known=(re.compile(curated, _FLAGS), re.compile(generated, _FLAGS)),
+        dotted=frozenset(
+            normalize_act_key(abbreviation)
+            for abbreviation in (
+                *catalogue.curated_abbreviations,
+                *catalogue.generated_abbreviations,
+            )
+            if abbreviation.endswith(".")
+        ),
+        preposition=re.compile(rf"\s*{_PREPOSITION}\s*(?={either})", _FLAGS),
+        leading=re.compile(
+            rf"^\s*(?P<act>{either}){_SEP}"
+            rf"(?:art(?:icle|ikel|icolo)?\.?\s*)?(?P<rest>\d.*)$",
+            _FLAGS,
+        ),
     )
 
 
-_KNOWN_ACT_RE = _known_acts_re()
-# Abbreviations whose official form ends with a dot ("Cst.", "Cost.").
-_DOTTED_ACT_KEYS = frozenset(
-    normalize_act_key(abbreviation)
-    for act in CATALOGUE
-    for abbreviation in act.all_abbreviations
-    if abbreviation.endswith(".")
-)
-_PREPOSITION_ACT_RE = re.compile(
-    rf"\s*{_PREPOSITION}\s*(?={_KNOWN_ACT_RE.pattern})", _FLAGS
-)
+def _grammar() -> _Grammar:
+    return _grammar_of(default_catalogue())
+
+
 _SPACE_RE = re.compile("[\\s\u00a0\u202f]+")
 _GAP_RE = re.compile(r"\s*")
 _COMMA_GAP_RE = re.compile(r"\s*,\s*")
+_APOSTROPHES = str.maketrans({"\u2019": "'", "\u02bc": "'"})
+
+
+def _fold(text: str) -> str:
+    """``text`` for a title comparison: case, spaces and apostrophes, and
+    without the enactment dates titles carry (``loi fédérale du 18 mars
+    1994 sur l'assurance-maladie`` is the title ``Loi fédérale sur
+    l'assurance-maladie``)."""
+    folded = _SPACE_RE.sub(" ", text.translate(_APOSTROPHES)).casefold()
+    return _TITLE_DATE_RE.sub("", folded)
+
+
+class _Context:
+    """Which catalogue acts may resolve in one text.
+
+    Curated acts resolve in any text, generated acts in a federal one; in
+    another, a generated act resolves only when the text also gives its SR
+    number after ``RS`` / ``SR`` or one of its titles, since its
+    abbreviation may be a cantonal act's (``LPers``, ``LMP``).
+    """
+
+    def __init__(self, text: str, federal: bool) -> None:
+        self.text = text
+        self.federal = federal
+        self._folded: str | None = None
+        self._designated: dict[str, bool] = {}
+
+    def allows(self, act: FedlexAct | None) -> FedlexAct | None:
+        """``act`` when it may resolve in this text, else ``None``."""
+        if act is None or self.federal or act.kind == "core":
+            return act
+        if act.sr not in self._designated:
+            self._designated[act.sr] = self._designates(act)
+        return act if self._designated[act.sr] else None
+
+    def _designates(self, act: FedlexAct) -> bool:
+        marker = re.compile(
+            rf"(?<![\wÀ-ÿ])(?:RS|SR)[\s\u00a0\u202f]*{re.escape(act.sr)}"
+            r"(?!\.?\d)"
+        )
+        if marker.search(self.text):
+            return True
+        if self._folded is None:
+            self._folded = _fold(self.text)
+        return any(
+            title.strip() and _fold(title.strip()) in self._folded
+            for _, title in act.titles
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -423,8 +511,9 @@ def _expand(kind: str, first: str, last: str) -> list[str]:
 
 
 class _Scanner:
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, grammar: _Grammar) -> None:
         self.text = text
+        self.grammar = grammar
 
     def match(
         self, pattern: re.Pattern[str], pos: int
@@ -539,14 +628,14 @@ class _Scanner:
         )
 
     def _act(self, item: _Item, pos: int) -> int:
-        preposition = self.match(_PREPOSITION_ACT_RE, pos)
+        preposition = self.match(self.grammar.preposition, pos)
         start = preposition.end() if preposition is not None else pos
         # A known act may follow a comma ("al. 2, 1re phrase, Cst.").
         for gap in (_GAP_RE, _COMMA_GAP_RE):
             gap_match = self.match(gap, start)
             if gap_match is None:
                 continue
-            known = self.match(_KNOWN_ACT_RE, gap_match.end())
+            known = self.grammar.known_act(self.text, gap_match.end())
             if known is None:
                 continue
             act_text = _SPACE_RE.sub(" ", known.group(0)).strip()
@@ -566,7 +655,7 @@ class _Scanner:
                 return canton.end()
             if (
                 act_text.endswith(".")
-                and normalize_act_key(act_text) not in _DOTTED_ACT_KEYS
+                and normalize_act_key(act_text) not in self.grammar.dotted
             ):
                 # "art. 111 CP." - the dot ends the sentence.
                 act_text = act_text[:-1]
@@ -581,7 +670,7 @@ class _Scanner:
         if unknown is not None:
             bare = unknown.group(0).rstrip(".")
             uppercase = sum(1 for char in bare if char.isupper())
-            if uppercase >= 2 and bare not in _NOT_ACTS:
+            if uppercase >= 2 and bare not in NOT_ACTS:
                 end = unknown.start() + len(bare)
                 canton = self.match(_CANTON_CODE_RE, end)
                 if canton is not None:
@@ -634,8 +723,14 @@ class _Scanner:
         return bool(self.match(_CONNECTOR_RE, item.end))
 
 
-def _resolve(item: _Item, text: str) -> StatuteReference:
-    act = None if item.cantonal or not item.act else find_act(item.act)
+def _resolve(
+    item: _Item, text: str, catalogue: ActCatalogue, context: _Context
+) -> StatuteReference:
+    act = (
+        None
+        if item.cantonal or not item.act
+        else context.allows(catalogue.find(item.act))
+    )
     paragraphs, numbers = list(item.paragraphs), list(item.numbers)
     number_first = (
         "number" in item.order
@@ -680,11 +775,30 @@ def _propagate_acts(items: list[_Item]) -> None:
             item.cantonal = next_item.cantonal
 
 
-def extract_references(text: str | None) -> list[StatuteReference]:
-    """All statute citations in ``text``, in order of appearance."""
+def extract_references(
+    text: str | None, *, federal: bool = True
+) -> list[StatuteReference]:
+    """All statute citations in ``text``, in order of appearance.
+
+    Parameters
+    ----------
+    text
+        Any text; anything else than a non-empty string gives ``[]``.
+    federal
+        Whether ``text`` is federal (a federal decision, a federal act).
+        When it is not, a generated act resolves only when the text also
+        gives its SR number or title (see the module documentation).
+
+    Returns
+    -------
+    list[StatuteReference]
+        The citations, ``sr`` set for the acts resolved.
+    """
     if not text or not isinstance(text, str):
         return []
-    scanner = _Scanner(text)
+    grammar = _grammar()
+    context = _Context(text, federal)
+    scanner = _Scanner(text, grammar)
     references: list[StatuteReference] = []
     pos = 0
     while True:
@@ -697,35 +811,35 @@ def extract_references(text: str | None) -> list[StatuteReference]:
             continue
         items[0].start = keyword.start()
         _propagate_acts(items)
-        references.extend(_resolve(item, text) for item in items)
+        references.extend(
+            _resolve(item, text, grammar.catalogue, context) for item in items
+        )
         pos = max(end, keyword.end())
     return references
 
 
-_LEADING_ACT_RE = re.compile(
-    rf"^\s*(?P<act>{_KNOWN_ACT_RE.pattern}){_SEP}"
-    rf"(?:art(?:icle|ikel|icolo)?\.?\s*)?(?P<rest>\d.*)$",
-    _FLAGS,
-)
-
-
-def parse_reference(text: str | None) -> StatuteReference | None:
+def parse_reference(
+    text: str | None, *, federal: bool = True
+) -> StatuteReference | None:
     """The first statute citation in ``text``, or ``None``.
 
     Besides the forms of :func:`extract_references`, a bare citation without
-    ``art.`` is accepted (``429 al. 1 CPP``, ``CPP 429``).
+    ``art.`` is accepted (``429 al. 1 CPP``, ``CPP 429``). ``federal`` is as
+    for :func:`extract_references`.
     """
     if not text or not isinstance(text, str):
         return None
-    references = extract_references(text)
+    grammar = _grammar()
+    context = _Context(text, federal)
+    references = extract_references(text, federal=federal)
     if references:
         first = references[0]
         if first.act is None:
             # "StPO Art. 429 Abs. 1": the act written before the article.
             before = text[: first.start].strip().rstrip(",").strip()
-            if before and _KNOWN_ACT_RE.fullmatch(before):
+            if before and grammar.is_known_act(before):
                 act_text = _SPACE_RE.sub(" ", before)
-                act = find_act(act_text)
+                act = context.allows(grammar.catalogue.find(act_text))
                 return replace(
                     first,
                     act=act_text,
@@ -735,13 +849,13 @@ def parse_reference(text: str | None) -> StatuteReference | None:
                 )
         return first
     stripped = text.strip()
-    leading = _LEADING_ACT_RE.match(stripped)
+    leading = grammar.leading.match(stripped)
     if leading is not None:
         rest = leading.group("rest")
-        reference = parse_reference(f"art. {rest}")
+        reference = parse_reference(f"art. {rest}", federal=federal)
         if reference is not None and reference.act is None:
             act_text = _SPACE_RE.sub(" ", leading.group("act")).strip()
-            act = find_act(act_text)
+            act = context.allows(grammar.catalogue.find(act_text))
             return replace(
                 reference,
                 act=act_text,
@@ -753,7 +867,7 @@ def parse_reference(text: str | None) -> StatuteReference | None:
         return reference
     if stripped[:1].isdigit():
         prefix = "art. "
-        references = extract_references(prefix + stripped)
+        references = extract_references(prefix + stripped, federal=federal)
         if references:
             leading_space = len(text) - len(text.lstrip())
             first = references[0]
@@ -830,7 +944,7 @@ def format_reference(reference: StatuteReference, lang: str = "fr") -> str:
     """
     language = lang if lang in LANGUAGES else LANGUAGES[0]
     labels = _LABELS[language]
-    act = find_act(reference.sr) if reference.sr else None
+    act = default_catalogue().find(reference.sr) if reference.sr else None
     article, qualifier = _split_qualifier(reference.article)
     if reference.article_end:
         end, _ = _split_qualifier(reference.article_end)

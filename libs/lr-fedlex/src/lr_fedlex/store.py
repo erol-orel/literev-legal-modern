@@ -10,10 +10,11 @@ from typing import Any, Mapping, Sequence
 from lr_contracts import StatuteArticle
 
 from .articles import normalize_article
-from .catalogue import LANGUAGES, find_act
+from .catalogue import LANGUAGES, _written_key, default_catalogue
 from .index import INDEX_NAME, article_doc_id, statute_from_source
 
 __all__ = [
+    "ACT_KIND_WEIGHTS",
     "ElasticsearchStatuteStore",
     "StatuteIndexError",
     "language_preference",
@@ -23,6 +24,25 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 _SR_RE = re.compile(r"(?:(?:RS|SR)\s*)?(\d+(?:\.\d+)*)", re.IGNORECASE)
+
+#: Factor applied to an article's search score by the kind of its act
+#: (:data:`lr_fedlex.ACT_KINDS`): the Constitution, the codes and the other
+#: curated acts first, then federal acts, Federal Council and Federal
+#: Assembly ordinances, and the ordinances of departments and offices
+#: (and regulations, decrees, ...). A much better match still wins: an
+#: ordinance article whose note names the question outranks a code
+#: article that merely mentions its words.
+ACT_KIND_WEIGHTS: dict[str, float] = {
+    "core": 1.0,
+    "act": 0.9,
+    "ordinance": 0.75,
+    "departmental": 0.6,
+    "other": 0.6,
+}
+#: Best BM25 hits re-ranked by :data:`ACT_KIND_WEIGHTS` (at least ``size``).
+RESCORE_WINDOW = 100
+#: Hits read when looking up an abbreviation the catalogue does not know.
+_ABBREVIATION_HITS = 12
 
 
 class StatuteIndexError(RuntimeError):
@@ -64,7 +84,18 @@ def search_body(query: str, lang: str, size: int) -> dict[str, Any]:
     tort moral" and whose text says "privation de liberté" matches
     "indemnité détention tort moral" (the search analyzers add the legal
     synonyms). Act titles and an exact phrase in the text add to the score.
+
+    The best :data:`RESCORE_WINDOW` hits are then re-ranked: each score is
+    multiplied by the weight of the act's kind (:data:`ACT_KIND_WEIGHTS`);
+    a document without ``act_kind`` keeps its score.
     """
+    functions: list[dict[str, Any]] = [
+        {"filter": {"term": {"act_kind": kind}}, "weight": weight}
+        for kind, weight in ACT_KIND_WEIGHTS.items()
+        if weight != 1.0
+    ]
+    # Core acts and documents without a kind.
+    functions.append({"weight": 1.0})
     return {
         "size": size,
         "query": {
@@ -96,6 +127,22 @@ def search_body(query: str, lang: str, size: int) -> dict[str, Any]:
                 ],
             }
         },
+        "rescore": {
+            "window_size": max(size, RESCORE_WINDOW),
+            "query": {
+                "rescore_query": {
+                    "function_score": {
+                        "query": {"match_all": {}},
+                        "functions": functions,
+                        "score_mode": "first",
+                        "boost_mode": "replace",
+                    }
+                },
+                "query_weight": 1.0,
+                "rescore_query_weight": 1.0,
+                "score_mode": "multiply",
+            },
+        },
     }
 
 
@@ -126,10 +173,18 @@ class ElasticsearchStatuteStore:
 
         ``act`` is any abbreviation in any language (``CPP``, ``StPO``,
         ``cst``) or an SR number (``312.0``). When the article does not exist
-        in ``lang`` the other languages are tried, French first.
+        in ``lang`` the other languages are tried, French first. An
+        abbreviation the catalogue refuses to resolve (two acts use it, or it
+        is withheld, such as ``LPA``) finds nothing: the SR number names
+        such an act. Like the catalogue, the abbreviation of an act other
+        than the curated ones matches only as written: ``LPAC`` (a Geneva
+        act) does not find the Water Protection Act, whose Italian
+        abbreviation is ``LPAc``.
         """
         designation = normalize_article(article)
         if not designation or not act or not str(act).strip():
+            return None
+        if default_catalogue().ambiguous(str(act)):
             return None
         preference = language_preference(lang)
         sr = self._resolve_sr(str(act))
@@ -182,6 +237,9 @@ class ElasticsearchStatuteStore:
         return self._search(search_body(text, language, size))
 
     def _search(self, body: dict[str, Any]) -> list[StatuteArticle]:
+        return [statute_from_source(source) for source in self._sources(body)]
+
+    def _sources(self, body: dict[str, Any]) -> list[Mapping[str, Any]]:
         try:
             response = self.client.search(index=self.index, **body)
         except Exception as exc:
@@ -199,7 +257,7 @@ class ElasticsearchStatuteStore:
             )
         hits = payload.get("hits", {}).get("hits", [])
         return [
-            statute_from_source(hit["_source"])
+            hit["_source"]
             for hit in hits
             if isinstance(hit, Mapping)
             and isinstance(hit.get("_source"), Mapping)
@@ -207,7 +265,7 @@ class ElasticsearchStatuteStore:
 
     @staticmethod
     def _resolve_sr(act: str) -> str | None:
-        known = find_act(act)
+        known = default_catalogue().find(act)
         if known is not None:
             return known.sr
         match = _SR_RE.fullmatch(act.strip())
@@ -216,9 +274,16 @@ class ElasticsearchStatuteStore:
     def _get_by_abbreviation(
         self, act: str, designation: str, preference: Sequence[str]
     ) -> StatuteArticle | None:
-        """Lookup by an abbreviation that is not in the catalogue."""
+        """Lookup by an abbreviation that is not in the catalogue.
+
+        The index matches abbreviations in any case; an article of an act
+        other than the curated ones is kept only when the act has the
+        abbreviation as written (case kept, dots and spaces ignored).
+        Nothing is returned when indexed articles of several acts carry the
+        abbreviation: picking one would be a guess.
+        """
         body = {
-            "size": len(preference),
+            "size": _ABBREVIATION_HITS,
             "query": {
                 "bool": {
                     "filter": [
@@ -228,7 +293,18 @@ class ElasticsearchStatuteStore:
                 }
             },
         }
-        results = self._search(body)
+        written = _written_key(act.strip())
+        results = [
+            statute_from_source(source)
+            for source in self._sources(body)
+            if source.get("act_kind") == "core"
+            or any(
+                _written_key(str(abbreviation)) == written
+                for abbreviation in source.get("act_abbrs") or ()
+            )
+        ]
+        if len({result.sr for result in results}) > 1:
+            return None
         for code in preference:
             for result in results:
                 if result.lang == code:
