@@ -777,18 +777,28 @@ add a daily cron line running `manage.py purge_research` (or
     the forum's procedural articles to the plan (`procedure.py`, which also
     answers item 42 for compensation and employment claims), keeps unverified
     figures without inline labels and counts them in `verification.unverified` /
-    `removed` (docs/legal-research.md, « Memo v2 fields »). An undetermined
-    figure becomes « [montant à chiffrer] » on page 1 and in the conclusions, a
-    wrong total is rewritten with the recomputed one, and a decision argued on
-    both sides gives a warning (nothing is deleted). The web page and the Word
-    memo must show these fields (« What the renderers must show »). What the
-    code checks is tested; what depends on the model is not: whether the short
-    answer states the computed figure and the decisive levers and agrees with
-    the issues, whether the planner stops branching on facts the question gives,
-    whether issues stay within 250 words, whether a statute that does not apply
-    (art. 337d OR for a dismissed employee) still produces a deadline, and
-    whether the reader fills `facts`, `outcome`, the amount kinds and
-    `former_law` with the provision. Run on the server, with a ports factory
+    `removed` (docs/legal-research.md, « Memo v2 fields »). Each line of the
+    calculation is checked on its own; a figure is rewritten or blanked only
+    where it is exactly the model's (a range as a whole), never when it is a sum
+    of the question, the facts or a source, cited to a source that writes it or
+    to a decision the calculation does not use, a claim, or in another currency:
+    such a figure stays and is counted in `verification.unverified`
+    (`warn.calculation_figure_kept`). An undetermined total or line becomes «
+    [montant à chiffrer] » on page 1 (short answer, scenarios, reasons, next
+    action and steps, main risk), in the conclusions and in `amounts`, a
+    determined line keeps its figure, a wrong figure is rewritten with the
+    recomputed one, and a decision argued on both sides gives a warning (nothing
+    is deleted). Still to watch on real runs: how often a figure is kept and
+    reported rather than rewritten (the warning count), and whether the model
+    cites a statute for a duration it took from the client's facts. The web page
+    and the Word memo must show these fields (« What the renderers must show »).
+    What the code checks is tested; what depends on the model is not: whether
+    the short answer states the computed figure and the decisive levers and
+    agrees with the issues, whether the planner stops branching on facts the
+    question gives, whether issues stay within 250 words, whether a statute that
+    does not apply (art. 337d OR for a dismissed employee) still produces a
+    deadline, and whether the reader fills `facts`, `outcome`, the amount kinds
+    and `former_law` with the provision. Run on the server, with a ports factory
     that calls `django.setup()` and builds the Django adapters:
     `python scripts/eval_research.py --ports my_ports:build --memos memos/ --only G1-crim-detention-compensation --only G2-employment-summary-dismissal`,
     then the whole gold set

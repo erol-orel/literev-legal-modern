@@ -165,16 +165,27 @@ through silently.
   docket numbers ground nothing. Swiss formats are one number: `69'795`,
   `69 795`, `Fr. 5'000.–`, `5000 francs`, `12'021 fr. 40` (centimes).
 - **Checked calculation** (`content_rules.py`). `amounts.calculation` has one
-  line per head of claim (days or months times a rate). Each rate must be in a
-  verified quote, point or award of a cited decision, a cited statute or, as a
-  sum of money, the question, in the calculation's currency; each quantity a
-  duration of the question or the facts, a span of their dates (years included),
-  the rest of a month, or a duration a cited source writes, within one day or
-  0.02 month; the totals are recomputed, and a wrong total the model wrote on
-  page 1 or in the conclusions is replaced by the recomputed one. Otherwise the
-  figure is not determined: every figure the model proposed, or a rounding of
-  it, becomes « [montant à chiffrer] » on page 1 and in the conclusions, and the
-  short answer says why.
+  line per head of claim (days or months times a rate), each checked on its own.
+  Each rate must be in a verified quote, point or award of a decision the line
+  cites, a statute it cites or a sum of the question or the facts (a salary,
+  with or without its currency), in the calculation's currency. A single
+  quantity must be a duration of the question or the facts (in words too, «
+  einem Monat »), a span of their dates (years included), the rest of a month,
+  or a duration a statute the line cites sets; the ends of a range may also be 0
+  and the bounds the line's own sources write (« höchstens sechs Monatslöhne »);
+  a decision's own duration is never the client's; within one day or 0.02 month.
+  When every line is determined the totals are recomputed, and a wrong figure
+  the model wrote is replaced by the recomputed one where it is exactly the
+  model's (a range only when both ends are). Otherwise the calculation is not
+  determined: the model's totals and the failing lines' figures, written exactly
+  or rounded after « environ », become « [montant à chiffrer] » (a range as a
+  whole), a determined line keeps its figure, and the short answer says why.
+  Both rewrites touch only page 1 (short answer, scenarios, reasons, next action
+  and steps, main risk), the conclusions and `amounts`, and never a protected
+  figure: a sum of the question, the facts or a source, one whose clause cites a
+  source that writes it or a decision the calculation does not use, a claim, a
+  sum in another currency. A protected figure the calculation does not confirm
+  is reported (`warn.calculation_figure_kept`, in `verification.unverified`).
 - **Content rules** (`content_rules.py`). One stance per decision (a decision
   found favourable or adverse and argued for and against gives a warning;
   nothing is deleted); every deadline has the event it runs from;
