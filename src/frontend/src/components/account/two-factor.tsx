@@ -26,6 +26,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
+import { accountMessages } from "@/i18n/messages/account";
+import { useT } from "@/i18n/use-t";
 import { formatDate } from "@/lib/utils";
 
 const AUTHENTICATORS_KEY = ["account", "authenticators"] as const;
@@ -51,6 +53,7 @@ type Stage =
  * for the password again (`useReauthentication`).
  */
 export function TwoFactor() {
+  const t = useT(accountMessages);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { guard, dialog } = useReauthentication();
@@ -84,7 +87,7 @@ export function TwoFactor() {
       const codes = await guard(() => whileSignedIn(regenerateRecoveryCodes()));
       setStage({ kind: "codes", codes: codes.unusedCodes, fresh: true });
       await refresh();
-      toast({ variant: "success", title: "New recovery codes created" });
+      toast({ variant: "success", title: t("newCodesCreated") });
     });
 
   const turnOff = () =>
@@ -95,8 +98,8 @@ export function TwoFactor() {
       await refresh();
       toast({
         variant: "success",
-        title: "Two-factor authentication is off",
-        description: "Signing in now needs your password only.",
+        title: t("twoFactorIsOff"),
+        description: t("passwordOnly"),
       });
     });
 
@@ -107,22 +110,22 @@ export function TwoFactor() {
     <AccountSection
       id="two-factor"
       icon={ShieldCheck}
-      title="Two-factor authentication"
+      title={t("twoFactorTitle")}
       status={
         data ? (
           on ? (
-            <Badge variant="success">On</Badge>
+            <Badge variant="success">{t("on")}</Badge>
           ) : (
-            <Badge variant="muted">Off</Badge>
+            <Badge variant="muted">{t("off")}</Badge>
           )
         ) : null
       }
-      description="At each sign-in, a 6-digit code from an authenticator app on your phone (1Password, Google or Microsoft Authenticator, …) is asked after your password. Someone who learns your password still cannot sign in."
+      description={t("twoFactorDescription")}
     >
       {authenticators.isPending ? (
         <Skeleton className="h-10 w-56" />
       ) : authenticators.isError ? (
-        <FormErrors messages={["Your two-factor settings could not be loaded."]} />
+        <FormErrors messages={[t("twoFactorFailed")]} />
       ) : stage.kind === "setup" ? (
         <TotpSetupPanel
           setup={stage.setup}
@@ -131,7 +134,7 @@ export function TwoFactor() {
             const codes = await guard(() => whileSignedIn(getRecoveryCodes()));
             setStage({ kind: "codes", codes: codes.unusedCodes, fresh: true });
             await refresh();
-            toast({ variant: "success", title: "Two-factor authentication is on" });
+            toast({ variant: "success", title: t("twoFactorIsOn") });
           }}
           onCancel={() => setStage({ kind: "idle" })}
         />
@@ -142,12 +145,8 @@ export function TwoFactor() {
               {stage.fresh ? (
                 <Alert variant="warning">
                   <ShieldCheck aria-hidden />
-                  <AlertTitle>Save your recovery codes</AlertTitle>
-                  <AlertDescription>
-                    If you lose your phone, each code lets you sign in once.
-                    Keep them somewhere safe, apart from your phone: they are
-                    not shown in full again unless you ask.
-                  </AlertDescription>
+                  <AlertTitle>{t("saveCodesTitle")}</AlertTitle>
+                  <AlertDescription>{t("saveCodesBody")}</AlertDescription>
                 </Alert>
               ) : null}
               <RecoveryCodeList codes={stage.codes} />
@@ -156,7 +155,7 @@ export function TwoFactor() {
                 size="sm"
                 onClick={() => setStage({ kind: "idle" })}
               >
-                Hide codes
+                {t("hideCodes")}
               </Button>
             </div>
           ) : null}
@@ -167,23 +166,30 @@ export function TwoFactor() {
             <>
               <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
                 <div>
-                  <dt className="text-muted-foreground">Authenticator app</dt>
+                  <dt className="text-muted-foreground">
+                    {t("authenticatorApp")}
+                  </dt>
                   <dd className="mt-0.5 font-medium">
-                    Set up {formatSeconds(data.totp?.createdAt ?? null)}
+                    {t("setUpOn", {
+                      date: formatSeconds(data.totp?.createdAt ?? null),
+                    })}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Last used</dt>
+                  <dt className="text-muted-foreground">{t("lastUsed")}</dt>
                   <dd className="mt-0.5 font-medium">
                     {formatSeconds(data.totp?.lastUsedAt ?? null)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Recovery codes left</dt>
+                  <dt className="text-muted-foreground">{t("codesLeft")}</dt>
                   <dd className="mt-0.5 font-medium">
                     {data.recoveryCodes
-                      ? `${data.recoveryCodes.unused} of ${data.recoveryCodes.total}`
-                      : "None"}
+                      ? t("codesLeftCount", {
+                          unused: data.recoveryCodes.unused,
+                          total: data.recoveryCodes.total,
+                        })
+                      : t("none")}
                   </dd>
                 </div>
               </dl>
@@ -194,7 +200,7 @@ export function TwoFactor() {
                     onClick={showCodes}
                     disabled={action.pending}
                   >
-                    Show recovery codes
+                    {t("showCodes")}
                   </Button>
                 ) : null}
                 <Button
@@ -202,7 +208,7 @@ export function TwoFactor() {
                   onClick={() => setConfirm("regenerate")}
                   disabled={action.pending}
                 >
-                  New recovery codes
+                  {t("newCodes")}
                 </Button>
                 <Button
                   variant="ghost"
@@ -210,7 +216,7 @@ export function TwoFactor() {
                   onClick={() => setConfirm("off")}
                   disabled={action.pending}
                 >
-                  Turn off
+                  {t("turnOff")}
                 </Button>
                 {action.pending ? <Spinner className="size-4 self-center" /> : null}
               </div>
@@ -222,7 +228,7 @@ export function TwoFactor() {
               ) : (
                 <Smartphone aria-hidden />
               )}
-              Set up two-factor authentication
+              {t("setUpTwoFactor")}
             </Button>
           )}
         </div>
@@ -230,18 +236,18 @@ export function TwoFactor() {
 
       <ConfirmDialog
         open={confirm === "off"}
-        title="Turn off two-factor authentication?"
-        description="Signing in will need your password only, and your recovery codes stop working."
-        confirmLabel="Turn off"
+        title={t("turnOffTitle")}
+        description={t("turnOffBody")}
+        confirmLabel={t("turnOff")}
         destructive
         onConfirm={turnOff}
         onCancel={() => setConfirm(null)}
       />
       <ConfirmDialog
         open={confirm === "regenerate"}
-        title="Create new recovery codes?"
-        description="Your current recovery codes stop working. Save the new ones."
-        confirmLabel="Create new codes"
+        title={t("regenerateTitle")}
+        description={t("regenerateBody")}
+        confirmLabel={t("createNewCodes")}
         onConfirm={regenerate}
         onCancel={() => setConfirm(null)}
       />
@@ -261,6 +267,7 @@ function TotpSetupPanel({
   activate: (code: string) => Promise<void>;
   onCancel: () => void;
 }) {
+  const t = useT(accountMessages);
   const [code, setCode] = useState("");
   const [copied, setCopied] = useState(false);
   const form = useAuthForm(CODE_FIELDS);
@@ -287,18 +294,18 @@ function TotpSetupPanel({
           <span className="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-primary/15 text-xs text-primary-text">
             1
           </span>
-          Scan this code with the app
+          {t("scanStep")}
         </p>
         <div className="w-fit rounded-xl border bg-white p-2 shadow-xs">
           <QrCode
             value={setup.url}
-            label="QR code to add LiteRev Legal to an authenticator app"
+            label={t("qrLabel")}
             className="size-44"
           />
         </div>
         <div className="max-w-56 space-y-1.5">
           <p className="text-xs text-muted-foreground">
-            Cannot scan it? Type this key in the app:
+            {t("cannotScan")}
           </p>
           <div className="flex items-center gap-1">
             <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">
@@ -308,7 +315,7 @@ function TotpSetupPanel({
               variant="ghost"
               size="icon"
               className="size-7 shrink-0"
-              aria-label={copied ? "Key copied" : "Copy the key"}
+              aria-label={t(copied ? "keyCopied" : "copyKey")}
               onClick={() => void copySecret()}
             >
               {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
@@ -322,11 +329,11 @@ function TotpSetupPanel({
           <span className="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-primary/15 text-xs text-primary-text">
             2
           </span>
-          Type the code it shows
+          {t("typeCodeStep")}
         </p>
         <FormErrors messages={form.formErrors} />
         <FormField
-          label="6-digit code"
+          label={t("sixDigitCode")}
           name="code"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -339,10 +346,10 @@ function TotpSetupPanel({
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={form.pending || !code.trim()}>
             {form.pending ? <Spinner className="size-4" /> : null}
-            Turn on
+            {t("turnOn")}
           </Button>
           <Button type="button" variant="ghost" onClick={onCancel}>
-            Cancel
+            {t("cancel")}
           </Button>
         </div>
       </form>

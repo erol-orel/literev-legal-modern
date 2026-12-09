@@ -51,13 +51,13 @@ function researchList() {
 }
 
 async function openPalette(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByRole("heading", { name: "Legal research" });
+  await screen.findByRole("heading", { name: "Recherche juridique" });
   await user.keyboard("{Control>}k{/Control}");
   const dialog = await screen.findByRole("dialog", {
-    name: "Command palette",
+    name: "Palette de commandes",
   });
   const input = within(dialog).getByRole("combobox", {
-    name: "Search pages and research, or ask a question",
+    name: "Rechercher des pages et des recherches, ou poser une question",
   });
   return { dialog, input };
 }
@@ -96,34 +96,34 @@ describe("CommandPalette", () => {
 
     expect(input).toHaveFocus();
     expect(input).toHaveAttribute("aria-expanded", "true");
-    const listbox = within(dialog).getByRole("listbox", { name: "Results" });
+    const listbox = within(dialog).getByRole("listbox", { name: "Résultats" });
     expect(input).toHaveAttribute("aria-controls", listbox.id);
-    for (const name of ["Go to", "Actions"]) {
+    for (const name of ["Aller à", "Actions"]) {
       expect(within(listbox).getByRole("group", { name })).toBeInTheDocument();
     }
-    const pages = within(listbox).getByRole("group", { name: "Go to" });
+    const pages = within(listbox).getByRole("group", { name: "Aller à" });
     expect(
       within(pages)
         .getAllByRole("option")
         .map((option) => option.textContent),
     ).toEqual([
-      expect.stringContaining("Research"),
-      expect.stringContaining("New project"),
-      expect.stringContaining("Running"),
-      expect.stringContaining("Projects"),
-      expect.stringContaining("Source coverage"),
-      expect.stringContaining("Account"),
+      expect.stringContaining("Recherche"),
+      expect.stringContaining("Nouveau projet"),
+      expect.stringContaining("En cours"),
+      expect.stringContaining("Projets"),
+      expect.stringContaining("Couverture des sources"),
+      expect.stringContaining("Compte"),
     ]);
     const recent = await within(listbox).findByRole("group", {
-      name: "Recent research",
+      name: "Recherches récentes",
     });
     expect(
       within(recent).getByRole("option", {
         name: /Indemnisation pour 4,5 mois de détention provisoire/,
       }),
-    ).toHaveTextContent("Completed");
+    ).toHaveTextContent("Terminée");
     expect(
-      within(listbox).getByRole("option", { name: "Switch to dark theme" }),
+      within(listbox).getByRole("option", { name: "Passer au thème sombre" }),
     ).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
@@ -137,10 +137,10 @@ describe("CommandPalette", () => {
     researchList();
     renderApp();
     await user.click(
-      await screen.findByRole("button", { name: "Open the command palette" }),
+      await screen.findByRole("button", { name: "Ouvrir la palette de commandes" }),
     );
     expect(
-      await screen.findByRole("dialog", { name: "Command palette" }),
+      await screen.findByRole("dialog", { name: "Palette de commandes" }),
     ).toBeInTheDocument();
   });
 
@@ -150,24 +150,24 @@ describe("CommandPalette", () => {
     renderApp();
     const { dialog, input } = await openPalette(user);
 
-    await user.type(input, "runn");
+    await user.type(input, "cours");
     const listbox = within(dialog).getByRole("listbox");
     const options = within(listbox).getAllByRole("option");
     // The page, then "Ask: …" (always offered for typed text).
     expect(options.map((option) => option.textContent)).toEqual([
-      expect.stringContaining("Running"),
-      expect.stringContaining("Ask: “runn”"),
+      expect.stringContaining("En cours"),
+      expect.stringContaining("Demander : « cours »"),
     ]);
-    expect(activeOption(input)).toHaveTextContent("Running");
+    expect(activeOption(input)).toHaveTextContent("En cours");
     expect(activeOption(input)).toHaveAttribute("aria-selected", "true");
 
     await user.keyboard("{ArrowDown}");
-    expect(activeOption(input)).toHaveTextContent("Ask: “runn”");
+    expect(activeOption(input)).toHaveTextContent("Demander : « cours »");
     await user.keyboard("{ArrowDown}");
     // Wraps around to the first option.
-    expect(activeOption(input)).toHaveTextContent("Running");
+    expect(activeOption(input)).toHaveTextContent("En cours");
     await user.keyboard("{ArrowUp}");
-    expect(activeOption(input)).toHaveTextContent("Ask: “runn”");
+    expect(activeOption(input)).toHaveTextContent("Demander : « cours »");
     await user.keyboard("{ArrowUp}");
 
     await user.keyboard("{Enter}");
@@ -183,7 +183,7 @@ describe("CommandPalette", () => {
     // Typed with accents, matched without: nothing but "Ask" matches.
     await user.type(input, "Délai de résiliation du bail");
     const ask = within(dialog).getByRole("option", {
-      name: /Ask: “Délai de résiliation du bail”/,
+      name: /Demander : « Délai de résiliation du bail »/,
     });
     expect(activeOption(input)).toBe(ask);
 
@@ -197,7 +197,7 @@ describe("CommandPalette", () => {
     );
     // Already on the research page: the composer takes the new question.
     expect(
-      await screen.findByLabelText("Your legal question"),
+      await screen.findByLabelText("Votre question juridique"),
     ).toHaveValue("Délai de résiliation du bail");
   });
 
@@ -234,7 +234,7 @@ describe("CommandPalette", () => {
     renderApp();
     const { input } = await openPalette(user);
     await user.type(input, "dark");
-    expect(activeOption(input)).toHaveTextContent("Switch to dark theme");
+    expect(activeOption(input)).toHaveTextContent("Passer au thème sombre");
     await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(document.documentElement).toHaveClass("dark"),
@@ -248,7 +248,7 @@ describe("CommandPalette", () => {
     renderApp();
     const { input } = await openPalette(user);
     await user.type(input, "2fa");
-    expect(activeOption(input)).toHaveTextContent("Account");
+    expect(activeOption(input)).toHaveTextContent("Compte");
     await user.keyboard("{Enter}");
     await waitFor(() => expect(location()).toBe("/accounts/"));
     expect(assignLocation).not.toHaveBeenCalled();

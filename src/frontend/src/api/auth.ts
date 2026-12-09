@@ -12,6 +12,8 @@
  * listed in `data.flows`.
  */
 
+import { authMessages } from "@/i18n/messages/auth";
+import { translator } from "@/i18n/use-t";
 import { getCsrfToken } from "@/lib/api-client";
 import { getAppContext } from "@/lib/context";
 import { routes } from "@/lib/routes";
@@ -46,7 +48,7 @@ interface Reply {
   body: Record<string, unknown>;
 }
 
-const GENERIC_ERROR = "Something went wrong. Try again.";
+const t = translator(authMessages);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -59,7 +61,7 @@ function str(value: unknown): string {
 function readErrors(body: Record<string, unknown>): AuthFieldError[] {
   if (!Array.isArray(body.errors)) return [];
   return body.errors.filter(isRecord).map((error) => ({
-    message: str(error.message) || GENERIC_ERROR,
+    message: str(error.message) || t("genericError"),
     code: str(error.code),
     ...(typeof error.param === "string" ? { param: error.param } : {}),
   }));
@@ -91,7 +93,7 @@ export class AuthError extends Error {
 
   constructor(reply: Reply) {
     const errors = readErrors(reply.body);
-    super(errors.map((error) => error.message).join(" ") || GENERIC_ERROR);
+    super(errors.map((error) => error.message).join(" ") || t("genericError"));
     this.name = "AuthError";
     this.status = reply.status;
     this.errors = errors;
@@ -141,13 +143,9 @@ export class ReauthenticationCancelled extends Error {
 }
 
 function statusMessage(status: number): string {
-  if (status === 429) {
-    return "Too many attempts. Wait a few minutes, then try again.";
-  }
-  if (status === 403) {
-    return "This page has expired. Reload it, then try again.";
-  }
-  return GENERIC_ERROR;
+  if (status === 429) return t("tooManyAttempts");
+  if (status === 403) return t("pageExpired");
+  return t("genericError");
 }
 
 async function call(

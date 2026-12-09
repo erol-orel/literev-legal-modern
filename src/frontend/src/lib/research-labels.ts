@@ -1,8 +1,6 @@
-import type {
-  AmountUnit,
-  CourtLevel,
-  ResearchPipelineStage,
-} from "@/api/research";
+import type { AmountUnit, ResearchPipelineStage } from "@/api/research";
+import type { TextKey } from "@/i18n/catalog";
+import type { researchMessages } from "@/i18n/messages/research";
 import table from "@/lib/memo-labels.json";
 
 /*
@@ -11,8 +9,8 @@ import table from "@/lib/memo-labels.json";
  * Geneva lawyer can hand over as is. They live in one table,
  * `memo-labels.json`, which the Word export (`report.py`) reads too: the
  * page and the Word file show the same sections, in the same order, under
- * the same labels. The surrounding app chrome (navigation, progress) stays
- * in the app's language.
+ * the same labels. The surrounding app chrome (navigation, progress) follows
+ * the interface language instead (`i18n/messages/research.ts`).
  */
 
 export type MemoLanguage = "fr" | "de" | "it" | "en";
@@ -171,58 +169,48 @@ export function issueNumbersLabel(
   return `${word} ${numbers.join(", ")}`;
 }
 
-/** The six pipeline stages as shown in the progress stepper (app chrome). */
+type ResearchKey = TextKey<typeof researchMessages>;
+
+/**
+ * The six pipeline stages as shown in the progress stepper (app chrome, in
+ * the interface language: `t(info.label)`).
+ */
 export const RESEARCH_STAGE_INFO: ReadonlyArray<{
   stage: ResearchPipelineStage;
-  label: string;
-  description: string;
+  label: ResearchKey;
+  description: ResearchKey;
 }> = [
   {
     stage: "planning",
-    label: "Planning",
-    description: "Reading the question: facts, legal issues and searches",
+    label: "stagePlanning",
+    description: "stagePlanningHint",
   },
   {
     stage: "statutes",
-    label: "Statutes",
-    description: "Resolving the legal bases and their text",
+    label: "stageStatutes",
+    description: "stageStatutesHint",
   },
   {
     stage: "case_law",
-    label: "Case law",
-    description: "Searching federal, cantonal and ECHR decisions",
+    label: "stageCaseLaw",
+    description: "stageCaseLawHint",
   },
   {
     stage: "reading",
-    label: "Reading",
-    description: "Extracting holdings, quotes and amounts",
+    label: "stageReading",
+    description: "stageReadingHint",
   },
   {
     stage: "writing",
-    label: "Writing",
-    description: "Drafting the memo",
+    label: "stageWriting",
+    description: "stageWritingHint",
   },
   {
     stage: "verifying",
-    label: "Verifying",
-    description: "Checking every citation and quote",
+    label: "stageVerifying",
+    description: "stageVerifyingHint",
   },
 ];
-
-export const LANGUAGE_NAMES: Record<string, string> = {
-  fr: "French",
-  de: "German",
-  it: "Italian",
-  en: "English",
-};
-
-export const COURT_LEVEL_NAMES: Record<CourtLevel, string> = {
-  federal: "Federal",
-  cantonal: "Cantonal",
-  international: "International",
-  administrative: "Administrative practice · not a court",
-  arbitration: "Arbitration · not a state court",
-};
 
 /** Query languages the research engine searches in. */
 export const QUERY_LANGUAGES = ["fr", "de", "it"] as const;

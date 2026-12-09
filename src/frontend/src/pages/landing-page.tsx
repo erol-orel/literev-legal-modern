@@ -27,77 +27,106 @@ import { Link } from "react-router";
 import { Logo, LogoMark } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { LanguageSwitcher } from "@/components/layout/language-switcher";
+import type { TextKey } from "@/i18n/catalog";
+import { landingMessages } from "@/i18n/messages/landing";
+import { useLocale, useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-const SECTIONS = [
-  { id: "how-it-works", label: "How it works" },
-  { id: "verification", label: "Verification" },
-  { id: "practice", label: "For practice" },
-  { id: "corpus-review", label: "Corpus review" },
+type LandingKey = TextKey<typeof landingMessages>;
+
+const SECTIONS: Array<{ id: string; label: LandingKey }> = [
+  { id: "how-it-works", label: "howItWorks" },
+  { id: "verification", label: "verification" },
+  { id: "practice", label: "forPractice" },
+  { id: "corpus-review", label: "corpusReview" },
 ];
 
-const STEPS: Array<{ icon: LucideIcon; title: string; body: string }> = [
-  {
-    icon: MessageSquareText,
-    title: "Ask",
-    body: "Describe the situation and the question in plain language — in French, German, Italian or English.",
-  },
-  {
-    icon: ScanSearch,
-    title: "Search",
-    body: "The assistant sets out the issues, then searches the federal statutes and the case law of every court level, in each language.",
-  },
-  {
-    icon: BookOpenText,
-    title: "Read",
-    body: "It reads the relevant decisions in full and draws out their holdings, pinpoint quotes and amounts.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Verify",
-    body: "Each citation, quote and figure is checked against the sources before the memo is shown to you.",
-  },
+interface Feature {
+  icon: LucideIcon;
+  title: LandingKey;
+  body: LandingKey;
+}
+
+const STEPS: Feature[] = [
+  { icon: MessageSquareText, title: "stepAsk", body: "stepAskBody" },
+  { icon: ScanSearch, title: "stepSearch", body: "stepSearchBody" },
+  { icon: BookOpenText, title: "stepRead", body: "stepReadBody" },
+  { icon: ShieldCheck, title: "stepVerify", body: "stepVerifyBody" },
 ];
 
-const PRACTICE: Array<{ icon: LucideIcon; title: string; body: string }> = [
-  {
-    icon: GitBranch,
-    title: "Scenarios",
-    body: "Each fact the question leaves open becomes an “if … then …” scenario, with its outcome and amount range.",
-  },
-  {
-    icon: CalendarClock,
-    title: "Procedure and deadlines",
-    body: "The procedural steps and their deadlines, with the provisions they rest on.",
-  },
+const TILES: Feature[] = [
+  { icon: Landmark, title: "tileStatutes", body: "tileStatutesBody" },
+  { icon: Layers, title: "tileLevels", body: "tileLevelsBody" },
+  { icon: FileSearch, title: "tileOpen", body: "tileOpenBody" },
+];
+
+const PRACTICE: Feature[] = [
+  { icon: GitBranch, title: "scenarios", body: "scenariosBody" },
+  { icon: CalendarClock, title: "procedure", body: "procedureBody" },
   {
     icon: TableProperties,
-    title: "Comparable awards",
-    body: "Amounts awarded in comparable decisions, sortable by year, amount, days or daily rate.",
+    title: "comparableAwards",
+    body: "comparableAwardsBody",
   },
   {
     icon: ClipboardList,
-    title: "Court preparation",
-    body: "A pleading outline, the evidence to gather, questions for the client and a checklist.",
+    title: "courtPreparation",
+    body: "courtPreparationBody",
   },
+  { icon: ListOrdered, title: "draftOutline", body: "draftOutlineBody" },
+  { icon: FileDown, title: "wordExport", body: "wordExportBody" },
+];
+
+const CORPUS_STEPS: Feature[] = [
+  { icon: ScanSearch, title: "booleanSearch", body: "booleanSearchBody" },
+  { icon: Network, title: "clustering", body: "clusteringBody" },
   {
-    icon: ListOrdered,
-    title: "Draft outline",
-    body: "A numbered outline of the filing, ready to copy into your draft.",
-  },
-  {
-    icon: FileDown,
-    title: "Word export",
-    body: "Export the memo to Word, copy it as text or print it, with the citations spelled out.",
+    icon: MessageSquareText,
+    title: "selectionQuestions",
+    body: "selectionQuestionsBody",
   },
 ];
 
-const VERIFICATION_POINTS = [
-  "The memo cites only the statutes and decisions the research retrieved.",
-  "Quotes are matched against the full text of the decision, with their pinpoint.",
-  "Amounts and figures are compared with the source; unsupported ones are removed.",
-  "Deadlines are flagged for you to confirm before you rely on them.",
+const VERIFICATION_POINTS: LandingKey[] = [
+  "verificationPoint1",
+  "verificationPoint2",
+  "verificationPoint3",
+  "verificationPoint4",
+];
+
+/** The checks of the verification report illustration. */
+const CHECKS: Array<{
+  icon: LucideIcon;
+  label: LandingKey;
+  detail: LandingKey;
+  state: "ok" | "check";
+}> = [
+  {
+    icon: Scale,
+    label: "checkCitations",
+    detail: "checkCitationsDetail",
+    state: "ok",
+  },
+  {
+    icon: Quote,
+    label: "checkQuotes",
+    detail: "checkQuotesDetail",
+    state: "ok",
+  },
+  {
+    icon: TableProperties,
+    label: "checkAmounts",
+    detail: "checkAmountsDetail",
+    state: "ok",
+  },
+  {
+    icon: CalendarClock,
+    label: "checkDeadlines",
+    detail: "checkDeadlinesDetail",
+    state: "check",
+  },
 ];
 
 /** A small uppercase label above a section heading. */
@@ -175,6 +204,8 @@ function TextLine({ className }: { className?: string }) {
  * the case law is abstract on purpose.
  */
 function MemoIllustration() {
+  const t = useT(landingMessages);
+  const locale = useLocale();
   return (
     <div
       aria-hidden
@@ -189,8 +220,11 @@ function MemoIllustration() {
             <span className="size-2.5 rounded-full bg-foreground/15" />
             <span className="size-2.5 rounded-full bg-foreground/15" />
           </span>
-          <span className="ml-2 text-xs font-medium text-muted-foreground">
-            Research memo
+          <span
+            lang={locale}
+            className="ml-2 text-xs font-medium text-muted-foreground"
+          >
+            {t("researchMemo")}
           </span>
           <span className="ml-auto">
             <VerifiedChip>Citations vérifiées</VerifiedChip>
@@ -282,37 +316,7 @@ function MemoIllustration() {
 
 /** The verification report, drawn in HTML. */
 function VerificationIllustration() {
-  const rows: Array<{
-    icon: LucideIcon;
-    label: string;
-    detail: string;
-    state: "ok" | "check";
-  }> = [
-    {
-      icon: Scale,
-      label: "Citations",
-      detail: "Each one resolves to a retrieved statute or decision",
-      state: "ok",
-    },
-    {
-      icon: Quote,
-      label: "Quotes",
-      detail: "Found word for word in the decision, at the pinpoint",
-      state: "ok",
-    },
-    {
-      icon: TableProperties,
-      label: "Amounts",
-      detail: "Present in the source they are attributed to",
-      state: "ok",
-    },
-    {
-      icon: CalendarClock,
-      label: "Deadlines",
-      detail: "Flagged for you to confirm",
-      state: "check",
-    },
-  ];
+  const t = useT(landingMessages);
   return (
     <div
       aria-hidden
@@ -323,21 +327,21 @@ function VerificationIllustration() {
         <div className="flex items-center gap-2 border-b px-5 py-3.5">
           <ShieldCheck className="size-4 text-success" />
           <span className="text-sm font-semibold text-foreground">
-            Verification
+            {t("verification")}
           </span>
         </div>
         <ul className="divide-y">
-          {rows.map((row) => (
+          {CHECKS.map((row) => (
             <li key={row.label} className="flex items-center gap-3 px-5 py-3.5">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                 <row.icon className="size-4" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-foreground">
-                  {row.label}
+                  {t(row.label)}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  {row.detail}
+                  {t(row.detail)}
                 </span>
               </span>
               {row.state === "ok" ? (
@@ -354,6 +358,7 @@ function VerificationIllustration() {
 }
 
 function Hero() {
+  const t = useT(landingMessages);
   return (
     <section
       aria-labelledby="hero-heading"
@@ -371,34 +376,32 @@ function Hero() {
         <div className="space-y-7 motion-safe:animate-slide-up">
           <p className="inline-flex items-center gap-2 rounded-full border bg-card/80 px-3 py-1 text-xs font-medium text-foreground shadow-xs backdrop-blur">
             <SwissCross />
-            Swiss legal research
+            {t("heroEyebrow")}
           </p>
           <h1
             id="hero-heading"
             className="text-4xl font-semibold leading-[1.08] tracking-tight text-balance text-foreground sm:text-5xl lg:text-[3.5rem]"
           >
-            Ask a legal question.{" "}
+            {t("heroTitle")}{" "}
             <span className="block font-serif font-medium italic text-primary-text">
-              Get a verified research memo.
+              {t("heroTitleAccent")}
             </span>
           </h1>
           <p className="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">
-            Federal statutes from Fedlex, federal and cantonal case law in
-            French, German and Italian, and ECtHR judgments — every citation,
-            quote and figure checked against the source.
+            {t("heroLead")}
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <Button asChild size="lg">
               <Link to={routes.login()}>
-                Sign in <ArrowRight aria-hidden />
+                {t("signIn")} <ArrowRight aria-hidden />
               </Link>
             </Button>
             <Button asChild size="lg" variant="outline">
-              <a href="#how-it-works">How it works</a>
+              <a href="#how-it-works">{t("howItWorks")}</a>
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">
-            The memo is written in the language of your question.
+            {t("heroLanguageNote")}
           </p>
         </div>
         <div className="pb-10 motion-safe:animate-slide-up motion-safe:[animation-delay:120ms] lg:pb-0">
@@ -410,21 +413,14 @@ function Hero() {
 }
 
 function SourcesStrip() {
+  const t = useT(landingMessages);
   const sources: Array<{ icon: LucideIcon; name: string; detail: string }> = [
-    {
-      icon: Landmark,
-      name: "Fedlex",
-      detail: "Federal statutes, article by article",
-    },
-    {
-      icon: Gavel,
-      name: "Swiss courts",
-      detail: "Federal and cantonal decisions, via entscheidsuche.ch",
-    },
-    { icon: Scale, name: "HUDOC", detail: "European Court of Human Rights" },
+    { icon: Landmark, name: "Fedlex", detail: t("fedlexDetail") },
+    { icon: Gavel, name: t("swissCourts"), detail: t("swissCourtsDetail") },
+    { icon: Scale, name: "HUDOC", detail: t("hudocDetail") },
   ];
   return (
-    <section aria-label="Sources" className="border-y bg-card/50">
+    <section aria-label={t("sources")} className="border-y bg-card/50">
       <ul className="mx-auto grid max-w-6xl gap-px px-4 sm:grid-cols-3 sm:px-6">
         {sources.map((source) => (
           <li key={source.name} className="flex items-center gap-3 py-5">
@@ -447,6 +443,7 @@ function SourcesStrip() {
 }
 
 function HowItWorks() {
+  const t = useT(landingMessages);
   return (
     <section
       id="how-it-works"
@@ -455,9 +452,9 @@ function HowItWorks() {
     >
       <SectionHeading
         id="how-heading"
-        eyebrow="How it works"
-        title="Statutes and case law, together"
-        lead="One question runs a whole research: the legal bases and their text, then the decisions that apply them — federal, cantonal and international — read and checked like a colleague would."
+        eyebrow={t("howItWorks")}
+        title={t("howTitle")}
+        lead={t("howLead")}
       />
       <ol className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {STEPS.map((step, index) => (
@@ -474,43 +471,27 @@ function HowItWorks() {
               </span>
             </div>
             <h3 className="mt-5 text-base font-semibold text-foreground">
-              {step.title}
+              {t(step.title)}
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-              {step.body}
+              {t(step.body)}
             </p>
           </li>
         ))}
       </ol>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        {[
-          {
-            icon: Landmark,
-            title: "Federal statutes with their text",
-            body: "Provisions come from Fedlex, article by article: the memo quotes the text it relies on and links to the official version.",
-          },
-          {
-            icon: Layers,
-            title: "Every court level",
-            body: "The Federal Supreme Court and the other federal courts, cantonal courts and the European Court of Human Rights, grouped by level in the memo.",
-          },
-          {
-            icon: FileSearch,
-            title: "Open any decision",
-            body: "The full text opens at the quoted passage, with the decisions it cites, the decisions citing it and its appeal history.",
-          },
-        ].map((tile) => (
+        {TILES.map((tile) => (
           <div
             key={tile.title}
             className="rounded-2xl border bg-linear-to-b from-card to-card/40 p-6"
           >
             <tile.icon className="size-5 text-primary-text" aria-hidden />
             <h3 className="mt-4 text-base font-semibold text-foreground">
-              {tile.title}
+              {t(tile.title)}
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-              {tile.body}
+              {t(tile.body)}
             </p>
           </div>
         ))}
@@ -520,6 +501,7 @@ function HowItWorks() {
 }
 
 function Verification() {
+  const t = useT(landingMessages);
   return (
     <section
       id="verification"
@@ -530,9 +512,9 @@ function Verification() {
         <div>
           <SectionHeading
             id="verification-heading"
-            eyebrow="Verification"
-            title="Every citation verified"
-            lead="A research memo is only useful if you can rely on it. Before you see the memo, the assistant checks what it says against the sources it retrieved, and the memo reports what was checked."
+            eyebrow={t("verification")}
+            title={t("verificationTitle")}
+            lead={t("verificationLead")}
           />
           <ul className="mt-8 space-y-3">
             {VERIFICATION_POINTS.map((point) => (
@@ -541,7 +523,7 @@ function Verification() {
                   className="mt-0.5 size-4.5 shrink-0 text-success"
                   aria-hidden
                 />
-                <span className="leading-relaxed">{point}</span>
+                <span className="leading-relaxed">{t(point)}</span>
               </li>
             ))}
           </ul>
@@ -553,6 +535,7 @@ function Verification() {
 }
 
 function Practice() {
+  const t = useT(landingMessages);
   return (
     <section
       id="practice"
@@ -561,19 +544,19 @@ function Practice() {
     >
       <SectionHeading
         id="practice-heading"
-        eyebrow="For practice"
-        title="Built for practice"
-        lead="The answer comes first, then what you need to act on it: the memo reads in the order a lawyer works."
+        eyebrow={t("forPractice")}
+        title={t("practiceTitle")}
+        lead={t("practiceLead")}
       />
       <ul className="mt-12 grid gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-2 lg:grid-cols-3">
         {PRACTICE.map((feature) => (
           <li key={feature.title} className="bg-card p-6">
             <feature.icon className="size-5 text-primary-text" aria-hidden />
             <h3 className="mt-4 text-base font-semibold text-foreground">
-              {feature.title}
+              {t(feature.title)}
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-              {feature.body}
+              {t(feature.body)}
             </p>
           </li>
         ))}
@@ -583,23 +566,7 @@ function Practice() {
 }
 
 function CorpusReview() {
-  const steps: Array<{ icon: LucideIcon; title: string; body: string }> = [
-    {
-      icon: ScanSearch,
-      title: "Boolean search",
-      body: "Build a precise query over the decisions of the courts you choose.",
-    },
-    {
-      icon: Network,
-      title: "Clustering",
-      body: "The results are grouped by topic on a map, each group labelled and summarised.",
-    },
-    {
-      icon: MessageSquareText,
-      title: "Questions over a selection",
-      body: "Keep the decisions that matter and ask a question: one cited answer per decision.",
-    },
-  ];
+  const t = useT(landingMessages);
   return (
     <section
       id="corpus-review"
@@ -609,19 +576,19 @@ function CorpusReview() {
       <div className="grid gap-10 rounded-3xl border bg-muted/40 p-6 sm:p-10 lg:grid-cols-[1fr_1.4fr] lg:items-center">
         <SectionHeading
           id="corpus-heading"
-          eyebrow="Also included"
-          title="Corpus review"
-          lead="When a question calls for a whole body of case law rather than a memo, review it decision by decision."
+          eyebrow={t("alsoIncluded")}
+          title={t("corpusReview")}
+          lead={t("corpusLead")}
         />
         <ul className="grid gap-4 sm:grid-cols-3">
-          {steps.map((step) => (
+          {CORPUS_STEPS.map((step) => (
             <li key={step.title} className="rounded-2xl border bg-card p-5">
               <step.icon className="size-5 text-muted-foreground" aria-hidden />
               <h3 className="mt-3 text-sm font-semibold text-foreground">
-                {step.title}
+                {t(step.title)}
               </h3>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                {step.body}
+                {t(step.body)}
               </p>
             </li>
           ))}
@@ -632,6 +599,7 @@ function CorpusReview() {
 }
 
 function FinalCallToAction() {
+  const t = useT(landingMessages);
   return (
     <section aria-labelledby="cta-heading" className="px-4 pb-24 sm:px-6">
       <div className="relative isolate mx-auto max-w-6xl overflow-hidden rounded-3xl bg-[hsl(224_32%_8%)] px-6 py-16 text-center shadow-elevated sm:px-12">
@@ -648,14 +616,14 @@ function FinalCallToAction() {
           id="cta-heading"
           className="mx-auto mt-6 max-w-xl text-3xl font-semibold tracking-tight text-balance text-white sm:text-4xl"
         >
-          Start with a question.
+          {t("ctaTitle")}
         </h2>
         <p className="mx-auto mt-3 max-w-lg text-base text-white/70">
-          Sign in and ask it the way you would ask a colleague.
+          {t("ctaBody")}
         </p>
         <Button asChild size="lg" className="mt-8">
           <Link to={routes.login()}>
-            Sign in <ArrowRight aria-hidden />
+            {t("signIn")} <ArrowRight aria-hidden />
           </Link>
         </Button>
       </div>
@@ -665,6 +633,7 @@ function FinalCallToAction() {
 
 /** Public product page for Swiss lawyers; signed-in users land on research. */
 export function LandingPage() {
+  const t = useT(landingMessages);
   return (
     <div className="min-h-screen overflow-x-clip bg-background">
       <header className="sticky top-0 z-30 border-b border-transparent bg-background/75 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/60">
@@ -672,11 +641,11 @@ export function LandingPage() {
           <a
             href="#top"
             className="rounded-lg"
-            aria-label="LiteRev Legal, top of the page"
+            aria-label={t("topOfPage")}
           >
             <Logo />
           </a>
-          <nav aria-label="Sections" className="hidden md:block">
+          <nav aria-label={t("sectionsNav")} className="hidden md:block">
             <ul className="flex items-center gap-1">
               {SECTIONS.map((section) => (
                 <li key={section.id}>
@@ -684,16 +653,17 @@ export function LandingPage() {
                     href={`#${section.id}`}
                     className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                   >
-                    {section.label}
+                    {t(section.label)}
                   </a>
                 </li>
               ))}
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-2">
+            <LanguageSwitcher />
             <ThemeToggle />
             <Button asChild size="sm" className="h-9 px-4">
-              <Link to={routes.login()}>Sign in</Link>
+              <Link to={routes.login()}>{t("signIn")}</Link>
             </Button>
           </div>
         </div>
@@ -713,8 +683,7 @@ export function LandingPage() {
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <Logo />
           <p className="max-w-md text-pretty sm:text-right">
-            A research tool for legal professionals. It does not replace legal
-            advice: check the sources before relying on them.
+            {t("footer")}
           </p>
         </div>
       </footer>

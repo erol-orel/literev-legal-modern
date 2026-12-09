@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SourcePicker } from "@/components/search/source-picker";
 import type { Source } from "@/lib/context";
+import { formatDate, formatNumber } from "@/lib/utils";
 import {
   describeSources,
   groupSources,
@@ -47,7 +48,7 @@ function Harness({
 }
 
 function summary(): string {
-  return screen.getByText(/sources selected/).textContent ?? "";
+  return screen.getByText(/sources sélectionnées/).textContent ?? "";
 }
 
 /** Bodies that are not courts, as Django sends them after the courts. */
@@ -147,7 +148,7 @@ describe("source helpers", () => {
     expect(
       describeSources(["atf", "zh_og", "zh_vg", "vd_tc", "ge_tp"], SOURCES, 2),
     ).toBe(
-      "Tribunal fédéral — arrêts principaux (ATF), Zurich — Tribunal supérieur (Obergericht) +3 more",
+      "Tribunal fédéral — arrêts principaux (ATF), Zurich — Tribunal supérieur (Obergericht) +3 autres",
     );
   });
 });
@@ -164,14 +165,14 @@ describe("SourcePicker", () => {
 
   it("shows federal, cantonal and international groups with counts", () => {
     renderPicker(<Harness initial={["chambre_administrative"]} />);
-    expect(summary()).toBe("1 of 9 sources selected");
+    expect(summary()).toBe("1 sur 9 sources sélectionnées");
     expect(
-      screen.getByRole("region", { name: "Federal courts" }),
+      screen.getByRole("region", { name: "Tribunaux fédéraux" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("region", { name: "International courts" }),
+      screen.getByRole("region", { name: "Tribunaux internationaux" }),
     ).toBeInTheDocument();
-    const cantonal = screen.getByRole("region", { name: "Cantonal courts" });
+    const cantonal = screen.getByRole("region", { name: "Tribunaux cantonaux" });
     // Cantons with a selected court start expanded, the others collapsed.
     expect(
       within(cantonal).getByRole("button", { name: /^Genève \(GE\)/ }),
@@ -181,7 +182,7 @@ describe("SourcePicker", () => {
     ).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText(/Obergericht/)).not.toBeVisible();
     expect(
-      screen.getByRole("checkbox", { name: "Select all courts of Genève" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux du canton Genève" }),
     ).toBePartiallyChecked();
   });
 
@@ -206,29 +207,29 @@ describe("SourcePicker", () => {
       />,
     );
     const practice = screen.getByRole("region", {
-      name: "Administrative practice",
+      name: "Pratique administrative",
     });
     expect(
-      within(practice).getByText("Administrative practice"),
+      within(practice).getByText("Pratique administrative"),
     ).toBeInTheDocument();
-    expect(within(practice).getByText(/not courts/)).toBeInTheDocument();
+    expect(within(practice).getByText(/Gouvernements et autorités administratives, pas des tribunaux : leurs décisions relèvent de la pratique, non de la jurisprudence\./)).toBeInTheDocument();
     expect(within(practice).getByText(/Conseil fédéral/)).toBeInTheDocument();
     expect(within(practice).getByText(/Lucerne/)).toBeInTheDocument();
     const arbitration = screen.getByRole("region", {
-      name: "Arbitral tribunals",
+      name: "Tribunaux arbitraux",
     });
-    expect(within(arbitration).getByText("Arbitration")).toBeInTheDocument();
+    expect(within(arbitration).getByText("Arbitrage")).toBeInTheDocument();
     expect(
       within(arbitration).getByText(/Tribunal du sport/),
     ).toBeInTheDocument();
     // The Lucerne government is not one of the cantonal courts.
-    const cantonal = screen.getByRole("region", { name: "Cantonal courts" });
+    const cantonal = screen.getByRole("region", { name: "Tribunaux cantonaux" });
     expect(
       within(cantonal).queryByRole("button", { name: /Lucerne/ }),
     ).not.toBeInTheDocument();
     await user.click(
       screen.getByRole("checkbox", {
-        name: "Select all administrative authorities",
+        name: "Sélectionner toutes les autorités administratives",
       }),
     );
     expect(onChange).toHaveBeenLastCalledWith(["atf", "ch_br", "lu_rr"]);
@@ -245,17 +246,17 @@ describe("SourcePicker", () => {
     renderPicker(
       <SourcePicker sources={sources} value={[]} onChange={onChange} />,
     );
-    expect(summary()).toBe("0 of 7 sources selected");
+    expect(summary()).toBe("0 sur 7 sources sélectionnées");
     expect(
       screen.getByText(
-        "2 registered sources are not imported in this deployment and not shown.",
+        "2 sources enregistrées ne sont pas importées dans ce déploiement et ne sont pas affichées.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Verwaltungsgericht/)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("region", { name: "International courts" }),
+      screen.queryByRole("region", { name: "Tribunaux internationaux" }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Select all" }));
+    await user.click(screen.getByRole("button", { name: "Tout sélectionner" }));
     expect(onChange).toHaveBeenLastCalledWith(
       sources.filter((s) => s.available !== false).map((s) => s.value),
     );
@@ -266,7 +267,7 @@ describe("SourcePicker", () => {
     const onChange = vi.fn();
     renderPicker(<Harness initial={["zh_og"]} onChange={onChange} />);
     await user.click(
-      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux fédéraux" }),
     );
     expect(onChange).toHaveBeenLastCalledWith([
       "bundesgericht",
@@ -274,10 +275,10 @@ describe("SourcePicker", () => {
       "zh_og",
     ]);
     expect(
-      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux fédéraux" }),
     ).toBeChecked();
     await user.click(
-      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux fédéraux" }),
     );
     expect(onChange).toHaveBeenLastCalledWith(["zh_og"]);
   });
@@ -286,9 +287,9 @@ describe("SourcePicker", () => {
     const user = userEvent.setup();
     renderPicker(<Harness />);
     await user.click(
-      screen.getByRole("checkbox", { name: "Select all courts of Zurich" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux du canton Zurich" }),
     );
-    expect(summary()).toBe("2 of 9 sources selected");
+    expect(summary()).toBe("2 sur 9 sources sélectionnées");
     await user.click(screen.getByRole("button", { name: /^Zurich \(ZH\)/ }));
     const court = screen.getByRole("checkbox", {
       name: "Zurich — Tribunal supérieur (Obergericht)",
@@ -296,10 +297,10 @@ describe("SourcePicker", () => {
     expect(court).toBeChecked();
     await user.click(court);
     expect(
-      screen.getByRole("checkbox", { name: "Select all courts of Zurich" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux du canton Zurich" }),
     ).toBePartiallyChecked();
     expect(
-      screen.getByRole("checkbox", { name: "Select all cantonal courts" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux cantonaux" }),
     ).toBePartiallyChecked();
   });
 
@@ -307,43 +308,45 @@ describe("SourcePicker", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     renderPicker(<Harness onChange={onChange} />);
-    await user.type(screen.getByLabelText("Filter sources"), "geneve");
-    expect(summary()).toBe("0 of 9 sources selected · 3 matching “geneve”");
+    await user.type(screen.getByLabelText("Filtrer les sources"), "geneve");
+    expect(summary()).toBe(
+      "0 sur 9 sources sélectionnées · 3 correspondant à « geneve »",
+    );
     expect(screen.getByText("Genève — Tribunal pénal")).toBeInTheDocument();
     expect(screen.queryByText(/Bundesgericht/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Select matching" }));
+    await user.click(screen.getByRole("button", { name: "Sélectionner les résultats" }));
     expect(onChange).toHaveBeenLastCalledWith([
       "chambre_administrative",
       "chambre_penale",
       "ge_tp",
     ]);
 
-    await user.clear(screen.getByLabelText("Filter sources"));
-    await user.type(screen.getByLabelText("Filter sources"), "xyz");
-    expect(screen.getByText("No source matches “xyz”.")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Filtrer les sources"));
+    await user.type(screen.getByLabelText("Filtrer les sources"), "xyz");
+    expect(screen.getByText("Aucune source ne correspond à « xyz ».")).toBeInTheDocument();
   });
 
   it("selects everything, removes a chip and clears", async () => {
     const user = userEvent.setup();
     renderPicker(<Harness />);
-    await user.click(screen.getByRole("button", { name: "Select all" }));
-    expect(summary()).toBe("9 of 9 sources selected");
-    const chips = screen.getByRole("list", { name: "Selected sources" });
-    expect(within(chips).getByText("+1 more")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tout sélectionner" }));
+    expect(summary()).toBe("9 sur 9 sources sélectionnées");
+    const chips = screen.getByRole("list", { name: "Sources sélectionnées" });
+    expect(within(chips).getByText("+1 autre")).toBeInTheDocument();
     await user.click(
-      screen.getByRole("button", { name: "Remove Chambre Penale" }),
+      screen.getByRole("button", { name: "Retirer Chambre Penale" }),
     );
-    expect(summary()).toBe("8 of 9 sources selected");
-    await user.click(screen.getByRole("button", { name: "Clear" }));
-    expect(summary()).toBe("0 of 9 sources selected");
+    expect(summary()).toBe("8 sur 9 sources sélectionnées");
+    await user.click(screen.getByRole("button", { name: "Effacer" }));
+    expect(summary()).toBe("0 sur 9 sources sélectionnées");
     expect(
-      screen.queryByRole("list", { name: "Selected sources" }),
+      screen.queryByRole("list", { name: "Sources sélectionnées" }),
     ).not.toBeInTheDocument();
   });
 
   it("says when no source is available", () => {
     renderPicker(<SourcePicker sources={[]} value={[]} onChange={() => {}} />);
-    expect(screen.getByText("No sources are available.")).toBeInTheDocument();
+    expect(screen.getByText("Aucune source n’est disponible.")).toBeInTheDocument();
   });
 
   it("shows the size and latest decision of each source discreetly", async () => {
@@ -368,10 +371,14 @@ describe("SourcePicker", () => {
     const court = screen.getByRole("checkbox", {
       name: "Tribunal fédéral (Bundesgericht)",
     });
-    expect(await screen.findByText("1,234 · 02 Oct 2026")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        `${formatNumber(1234)} · ${formatDate("2026-10-02")}`,
+      ),
+    ).toBeInTheDocument();
     // The checkbox keeps its name; the numbers describe it.
     expect(court).toHaveAccessibleDescription(
-      "1,234 decisions indexed, the latest of 02 Oct 2026",
+      `${formatNumber(1234)} décisions indexées, la plus récente du ${formatDate("2026-10-02")}`,
     );
     expect(screen.getByText("46")).toBeInTheDocument();
     expect(

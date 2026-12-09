@@ -14,6 +14,7 @@ import { MemoView } from "@/components/research/memo-view";
 import { CITATION_HIGHLIGHT_MS } from "@/hooks/use-memo-citations";
 import { __setAppContextForTests } from "@/lib/context";
 import table from "@/lib/memo-labels.json";
+import { formatNumber } from "@/lib/utils";
 import {
   fill,
   MEMO_ANNEX_SECTIONS,
@@ -734,10 +735,13 @@ describe("Appendix", () => {
     );
     // The first page gives the count: one request.
     expect(toggle).toHaveAccessibleName(
-      "Décisions qui appliquent cet article (≤ 12,878)",
+      `Décisions qui appliquent cet article (≤ ${formatNumber(12878)})`,
     );
     expect(
-      within(l1).getByText(/Up to 12,878 decisions cite art\. 429 CPP/),
+      within(l1).getByText(
+        `Jusqu’à ${formatNumber(12878)} décisions citent art. 429 CPP`,
+        { exact: false },
+      ),
     ).toBeInTheDocument();
     expect(fetchCalls(fetch)).toEqual([`GET ${base}cited-by/?lang=fr&page=1`]);
   });

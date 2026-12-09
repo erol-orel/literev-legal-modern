@@ -13,6 +13,8 @@ import {
   type ProjectOverview,
   type RefinementItem,
 } from "@/api/project-overview";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 
 export function RefinementList({
@@ -22,6 +24,7 @@ export function RefinementList({
   projectId: string;
   refinements: RefinementItem[];
 }) {
+  const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -36,15 +39,17 @@ export function RefinementList({
           ? { ...prev, refinements: prev.refinements.filter((r) => r.id !== id) }
           : prev,
       );
-      toast({ variant: "success", title: "Refinement deleted" });
+      toast({ variant: "success", title: t("refinementDeleted") });
       setPending(null);
     },
     onError: (error) =>
       toast({
         variant: "destructive",
-        title: "Delete failed",
+        title: t("deleteFailed"),
         description:
-          error instanceof ApiError ? error.messages.join(" ") : "Error.",
+          error instanceof ApiError
+            ? error.messages.join(" ")
+            : t("unexpectedError"),
       }),
   });
 
@@ -52,7 +57,8 @@ export function RefinementList({
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <SlidersHorizontal className="size-4 text-primary-text" /> Refinements
+          <SlidersHorizontal className="size-4 text-primary-text" />{" "}
+          {t("refinements")}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -60,8 +66,7 @@ export function RefinementList({
           <div className="flex flex-col items-center gap-2 py-4 text-center">
             <FilterX className="size-5 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              No refinements yet. Build one to narrow the corpus and open it in
-              the selection workspace.
+              {t("noRefinements")}
             </p>
           </div>
         ) : (
@@ -76,11 +81,11 @@ export function RefinementList({
                     {refinement.name}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    by {refinement.owner_name}
+                    {t("byOwner", { owner: refinement.owner_name })}
                   </p>
                 </div>
                 <Button asChild variant="outline" size="sm">
-                  <Link to={refinement.open_url}>Open</Link>
+                  <Link to={refinement.open_url}>{t("open")}</Link>
                 </Button>
                 {refinement.can_delete && (
                   <Button
@@ -88,7 +93,7 @@ export function RefinementList({
                     size="icon"
                     className="size-8 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                     onClick={() => setPending(refinement)}
-                    aria-label={`Delete ${refinement.name}`}
+                    aria-label={t("deleteNamed", { name: refinement.name })}
                   >
                     <Trash2 className="size-4" />
                   </Button>
@@ -101,9 +106,11 @@ export function RefinementList({
 
       <ConfirmDialog
         open={pending !== null}
-        title="Delete refinement?"
-        description={pending ? `“${pending.name}” will be removed.` : ""}
-        confirmLabel="Delete"
+        title={t("deleteRefinementTitle")}
+        description={
+          pending ? t("refinementWillBeRemoved", { name: pending.name }) : ""
+        }
+        confirmLabel={t("delete")}
         destructive
         loading={remove.isPending}
         onCancel={() => setPending(null)}

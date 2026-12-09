@@ -14,6 +14,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { accountMessages } from "@/i18n/messages/account";
+import { useT } from "@/i18n/use-t";
 
 const FIELDS = ["password"] as const;
 
@@ -27,6 +29,7 @@ export function ReauthenticationDialog({
   onConfirmed: () => void;
   onCancel: () => void;
 }) {
+  const t = useT(accountMessages);
   const [password, setPassword] = useState("");
   const form = useAuthForm(FIELDS);
 
@@ -53,15 +56,12 @@ export function ReauthenticationDialog({
             <div className="mb-2 flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary-text">
               <KeyRound className="size-5" aria-hidden />
             </div>
-            <DialogTitle>Confirm it’s you</DialogTitle>
-            <DialogDescription>
-              Type your password to make this change. You will not be asked
-              again for the next few minutes.
-            </DialogDescription>
+            <DialogTitle>{t("confirmItsYou")}</DialogTitle>
+            <DialogDescription>{t("reauthDescription")}</DialogDescription>
           </DialogHeader>
           <FormErrors messages={form.formErrors} />
           <FormField
-            label="Password"
+            label={t("password")}
             name="password"
             password
             autoComplete="current-password"
@@ -73,11 +73,11 @@ export function ReauthenticationDialog({
           />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>
-              Cancel
+              {t("cancel")}
             </Button>
             <Button type="submit" disabled={form.pending || !password}>
               {form.pending ? <Spinner className="size-4" /> : null}
-              Confirm
+              {t("confirm")}
             </Button>
           </DialogFooter>
         </form>

@@ -1,0 +1,416 @@
+import { defineMessages } from "@/i18n/catalog";
+import { authMessages } from "@/i18n/messages/auth";
+
+/** The account page: e-mail addresses, password, two-factor authentication. */
+export const accountMessages = defineMessages({
+  // Shared with the sign-in pages, so both say the same.
+  email: authMessages.email,
+  password: authMessages.password,
+  newPassword: authMessages.newPassword,
+  newPasswordAgain: authMessages.newPasswordAgain,
+  passwordsDiffer: authMessages.passwordsDiffer,
+  changePassword: authMessages.changePassword,
+
+  accountTitle: { fr: "Compte", de: "Konto", it: "Account", en: "Account" },
+  accountSignedInAs: {
+    fr: "Connecté en tant que {user}",
+    de: "Angemeldet als {user}",
+    it: "Accesso effettuato come {user}",
+    en: "Signed in as {user}",
+  },
+  accountDescription: {
+    fr: "Vos adresses e-mail, votre mot de passe et l’authentification à deux facteurs.",
+    de: "Ihre E-Mail-Adressen, Ihr Passwort und die Zwei-Faktor-Authentifizierung.",
+    it: "I vostri indirizzi e-mail, la password e l’autenticazione a due fattori.",
+    en: "Your e-mail addresses, password and two-factor authentication.",
+  },
+
+  // E-mail addresses
+  emailsTitle: {
+    fr: "Adresses e-mail",
+    de: "E-Mail-Adressen",
+    it: "Indirizzi e-mail",
+    en: "E-mail addresses",
+  },
+  emailsDescription: {
+    fr: "Les e-mails de connexion et de réinitialisation du mot de passe sont envoyés à votre adresse principale. Une adresse doit être confirmée avant de pouvoir devenir principale.",
+    de: "E-Mails zur Anmeldung und zum Zurücksetzen des Passworts gehen an Ihre Hauptadresse. Eine Adresse muss bestätigt sein, bevor sie Hauptadresse werden kann.",
+    it: "Le e-mail di accesso e di reimpostazione della password vanno al vostro indirizzo principale. Un indirizzo deve essere confermato prima di poter diventare principale.",
+    en: "Sign-in and password-reset e-mails go to your primary address. An address must be confirmed before it can be primary.",
+  },
+  emailsFailed: {
+    fr: "Vos adresses e-mail n’ont pas pu être chargées.",
+    de: "Ihre E-Mail-Adressen konnten nicht geladen werden.",
+    it: "Non è stato possibile caricare i vostri indirizzi e-mail.",
+    en: "Your e-mail addresses could not be loaded.",
+  },
+  noAddress: {
+    fr: "Aucune adresse sur ce compte pour l’instant. Ajoutez-en une ci-dessous, puis ouvrez le lien envoyé pour la confirmer.",
+    de: "Für dieses Konto ist noch keine Adresse hinterlegt. Fügen Sie unten eine hinzu und öffnen Sie dann den zugesandten Link, um sie zu bestätigen.",
+    it: "Ancora nessun indirizzo per questo account. Aggiungetene uno qui sotto, poi aprite il link inviato per confermarlo.",
+    en: "No address on this account yet. Add one below, then open the link we send to confirm it.",
+  },
+  primary: {
+    fr: "Principale",
+    de: "Hauptadresse",
+    it: "Principale",
+    en: "Primary",
+  },
+  confirmed: {
+    fr: "Confirmée",
+    de: "Bestätigt",
+    it: "Confermato",
+    en: "Confirmed",
+  },
+  notConfirmed: {
+    fr: "Non confirmée",
+    de: "Nicht bestätigt",
+    it: "Non confermato",
+    en: "Not confirmed",
+  },
+  sendLinkAgain: {
+    fr: "Renvoyer le lien",
+    de: "Link erneut senden",
+    it: "Invia di nuovo il link",
+    en: "Send link again",
+  },
+  makePrimary: {
+    fr: "Définir comme principale",
+    de: "Als Hauptadresse festlegen",
+    it: "Imposta come principale",
+    en: "Make primary",
+  },
+  remove: { fr: "Supprimer", de: "Entfernen", it: "Rimuovi", en: "Remove" },
+  addAddress: {
+    fr: "Ajouter une adresse",
+    de: "Adresse hinzufügen",
+    it: "Aggiungi un indirizzo",
+    en: "Add an address",
+  },
+  emailPlaceholder: {
+    fr: "nom@exemple.ch",
+    de: "name@beispiel.ch",
+    it: "nome@esempio.ch",
+    en: "name@example.ch",
+  },
+  add: { fr: "Ajouter", de: "Hinzufügen", it: "Aggiungi", en: "Add" },
+  removeTitle: {
+    fr: "Supprimer cette adresse ?",
+    de: "Diese Adresse entfernen?",
+    it: "Rimuovere questo indirizzo?",
+    en: "Remove this address?",
+  },
+  removeBody: {
+    fr: "{email} ne recevra plus d’e-mails pour ce compte et ne pourra plus servir à se connecter.",
+    de: "{email} erhält keine E-Mails mehr für dieses Konto und kann nicht mehr zur Anmeldung verwendet werden.",
+    it: "{email} non riceverà più e-mail per questo account e non potrà più essere usato per accedere.",
+    en: "{email} will no longer receive e-mails for this account, nor can it be used to sign in.",
+  },
+  notChanged: {
+    fr: "Aucune modification",
+    de: "Nicht geändert",
+    it: "Nessuna modifica",
+    en: "Not changed",
+  },
+  linkSentRecently: {
+    fr: "Un lien a été envoyé à cette adresse il y a un instant. Attendez quelques minutes avant d’en demander un autre.",
+    de: "Vor einem Moment wurde ein Link an diese Adresse gesendet. Warten Sie einige Minuten, bevor Sie einen weiteren anfordern.",
+    it: "Un link è stato inviato a questo indirizzo poco fa. Attendete qualche minuto prima di chiederne un altro.",
+    en: "A link went to this address a moment ago. Wait a few minutes before asking for another.",
+  },
+  somethingWrong: {
+    fr: "Une erreur est survenue. Réessayez.",
+    de: "Etwas ist schiefgelaufen. Versuchen Sie es erneut.",
+    it: "Si è verificato un errore. Riprovate.",
+    en: "Something went wrong. Try again.",
+  },
+  linkSent: {
+    fr: "Lien de confirmation envoyé",
+    de: "Bestätigungslink gesendet",
+    it: "Link di conferma inviato",
+    en: "Confirmation link sent",
+  },
+  openLinkSent: {
+    fr: "Ouvrez le lien envoyé à {email} pour la confirmer.",
+    de: "Öffnen Sie den an {email} gesendeten Link, um sie zu bestätigen.",
+    it: "Aprite il link inviato a {email} per confermarlo.",
+    en: "Open the link sent to {email} to confirm it.",
+  },
+  primaryChanged: {
+    fr: "Adresse principale modifiée",
+    de: "Hauptadresse geändert",
+    it: "Indirizzo principale modificato",
+    en: "Primary address changed",
+  },
+  addressRemoved: {
+    fr: "Adresse supprimée",
+    de: "Adresse entfernt",
+    it: "Indirizzo rimosso",
+    en: "Address removed",
+  },
+  addressAdded: {
+    fr: "Adresse ajoutée",
+    de: "Adresse hinzugefügt",
+    it: "Indirizzo aggiunto",
+    en: "Address added",
+  },
+
+  // Password
+  passwordDescription: {
+    fr: "Au moins 8 caractères, pas uniquement des chiffres, pas un mot de passe courant. Le modifier vous déconnecte de vos autres navigateurs et appareils.",
+    de: "Mindestens 8 Zeichen, nicht nur Ziffern, kein gängiges Passwort. Eine Änderung meldet Sie in Ihren anderen Browsern und auf Ihren anderen Geräten ab.",
+    it: "Almeno 8 caratteri, non solo cifre, non una password comune. Modificarla vi disconnette dagli altri browser e dispositivi.",
+    en: "At least 8 characters, not only digits, not a common password. Changing it signs you out of your other browsers and devices.",
+  },
+  currentPassword: {
+    fr: "Mot de passe actuel",
+    de: "Aktuelles Passwort",
+    it: "Password attuale",
+    en: "Current password",
+  },
+  setPassword: {
+    fr: "Définir le mot de passe",
+    de: "Passwort festlegen",
+    it: "Imposta la password",
+    en: "Set password",
+  },
+  passwordChanged: {
+    fr: "Mot de passe modifié",
+    de: "Passwort geändert",
+    it: "Password modificata",
+    en: "Password changed",
+  },
+  passwordSet: {
+    fr: "Mot de passe défini",
+    de: "Passwort festgelegt",
+    it: "Password impostata",
+    en: "Password set",
+  },
+  useNextTime: {
+    fr: "Utilisez-le lors de votre prochaine connexion.",
+    de: "Verwenden Sie es bei der nächsten Anmeldung.",
+    it: "Usatela al prossimo accesso.",
+    en: "Use it the next time you sign in.",
+  },
+
+  // Password typed again
+  confirmItsYou: {
+    fr: "Confirmez votre identité",
+    de: "Bestätigen Sie Ihre Identität",
+    it: "Confermate la vostra identità",
+    en: "Confirm it’s you",
+  },
+  reauthDescription: {
+    fr: "Saisissez votre mot de passe pour effectuer cette modification. Il ne vous sera plus demandé pendant les prochaines minutes.",
+    de: "Geben Sie Ihr Passwort ein, um diese Änderung vorzunehmen. In den nächsten Minuten werden Sie nicht erneut danach gefragt.",
+    it: "Digitate la password per effettuare questa modifica. Non vi sarà richiesta di nuovo nei prossimi minuti.",
+    en: "Type your password to make this change. You will not be asked again for the next few minutes.",
+  },
+
+  // Two-factor authentication
+  twoFactorTitle: {
+    fr: "Authentification à deux facteurs",
+    de: "Zwei-Faktor-Authentifizierung",
+    it: "Autenticazione a due fattori",
+    en: "Two-factor authentication",
+  },
+  twoFactorDescription: {
+    fr: "À chaque connexion, un code à 6 chiffres provenant d’une application d’authentification sur votre téléphone (1Password, Google ou Microsoft Authenticator, …) est demandé après votre mot de passe. Une personne qui apprendrait votre mot de passe ne pourrait toujours pas se connecter.",
+    de: "Bei jeder Anmeldung wird nach dem Passwort ein 6-stelliger Code aus einer Authenticator-App auf Ihrem Telefon (1Password, Google oder Microsoft Authenticator, …) verlangt. Wer Ihr Passwort kennt, kann sich trotzdem nicht anmelden.",
+    it: "A ogni accesso, dopo la password viene chiesto un codice di 6 cifre generato da un’app di autenticazione sul vostro telefono (1Password, Google o Microsoft Authenticator, …). Chi scopre la vostra password non può comunque accedere.",
+    en: "At each sign-in, a 6-digit code from an authenticator app on your phone (1Password, Google or Microsoft Authenticator, …) is asked after your password. Someone who learns your password still cannot sign in.",
+  },
+  on: { fr: "Activée", de: "Ein", it: "Attiva", en: "On" },
+  off: { fr: "Désactivée", de: "Aus", it: "Disattivata", en: "Off" },
+  twoFactorFailed: {
+    fr: "Vos paramètres d’authentification à deux facteurs n’ont pas pu être chargés.",
+    de: "Ihre Einstellungen zur Zwei-Faktor-Authentifizierung konnten nicht geladen werden.",
+    it: "Non è stato possibile caricare le impostazioni dell’autenticazione a due fattori.",
+    en: "Your two-factor settings could not be loaded.",
+  },
+  twoFactorIsOn: {
+    fr: "L’authentification à deux facteurs est activée",
+    de: "Die Zwei-Faktor-Authentifizierung ist eingeschaltet",
+    it: "L’autenticazione a due fattori è attiva",
+    en: "Two-factor authentication is on",
+  },
+  twoFactorIsOff: {
+    fr: "L’authentification à deux facteurs est désactivée",
+    de: "Die Zwei-Faktor-Authentifizierung ist ausgeschaltet",
+    it: "L’autenticazione a due fattori è disattivata",
+    en: "Two-factor authentication is off",
+  },
+  passwordOnly: {
+    fr: "La connexion ne demande plus que votre mot de passe.",
+    de: "Für die Anmeldung genügt jetzt Ihr Passwort.",
+    it: "Per accedere basta ora la password.",
+    en: "Signing in now needs your password only.",
+  },
+  newCodesCreated: {
+    fr: "Nouveaux codes de récupération créés",
+    de: "Neue Wiederherstellungscodes erstellt",
+    it: "Nuovi codici di recupero creati",
+    en: "New recovery codes created",
+  },
+  saveCodesTitle: {
+    fr: "Enregistrez vos codes de récupération",
+    de: "Speichern Sie Ihre Wiederherstellungscodes",
+    it: "Salvate i vostri codici di recupero",
+    en: "Save your recovery codes",
+  },
+  saveCodesBody: {
+    fr: "Si vous perdez votre téléphone, chaque code vous permet de vous connecter une fois. Conservez-les en lieu sûr, ailleurs que sur votre téléphone : ils ne seront plus affichés en entier, sauf si vous le demandez.",
+    de: "Wenn Sie Ihr Telefon verlieren, erlaubt jeder Code eine einmalige Anmeldung. Bewahren Sie die Codes an einem sicheren Ort getrennt von Ihrem Telefon auf: Sie werden nur auf Anfrage wieder vollständig angezeigt.",
+    it: "Se perdete il telefono, ogni codice vi permette di accedere una volta. Conservateli in un luogo sicuro, lontano dal telefono: non saranno più mostrati per intero, a meno che non lo chiediate.",
+    en: "If you lose your phone, each code lets you sign in once. Keep them somewhere safe, apart from your phone: they are not shown in full again unless you ask.",
+  },
+  hideCodes: {
+    fr: "Masquer les codes",
+    de: "Codes ausblenden",
+    it: "Nascondi i codici",
+    en: "Hide codes",
+  },
+  authenticatorApp: {
+    fr: "Application d’authentification",
+    de: "Authenticator-App",
+    it: "App di autenticazione",
+    en: "Authenticator app",
+  },
+  setUpOn: {
+    fr: "Configurée le {date}",
+    de: "Eingerichtet am {date}",
+    it: "Configurata il {date}",
+    en: "Set up {date}",
+  },
+  lastUsed: {
+    fr: "Dernière utilisation",
+    de: "Zuletzt verwendet",
+    it: "Ultimo utilizzo",
+    en: "Last used",
+  },
+  codesLeft: {
+    fr: "Codes de récupération restants",
+    de: "Verbleibende Wiederherstellungscodes",
+    it: "Codici di recupero rimanenti",
+    en: "Recovery codes left",
+  },
+  codesLeftCount: {
+    fr: "{unused} sur {total}",
+    de: "{unused} von {total}",
+    it: "{unused} su {total}",
+    en: "{unused} of {total}",
+  },
+  none: { fr: "Aucun", de: "Keine", it: "Nessuno", en: "None" },
+  showCodes: {
+    fr: "Afficher les codes de récupération",
+    de: "Wiederherstellungscodes anzeigen",
+    it: "Mostra i codici di recupero",
+    en: "Show recovery codes",
+  },
+  newCodes: {
+    fr: "Nouveaux codes de récupération",
+    de: "Neue Wiederherstellungscodes",
+    it: "Nuovi codici di recupero",
+    en: "New recovery codes",
+  },
+  turnOff: { fr: "Désactiver", de: "Ausschalten", it: "Disattiva", en: "Turn off" },
+  turnOn: { fr: "Activer", de: "Einschalten", it: "Attiva", en: "Turn on" },
+  setUpTwoFactor: {
+    fr: "Configurer l’authentification à deux facteurs",
+    de: "Zwei-Faktor-Authentifizierung einrichten",
+    it: "Configura l’autenticazione a due fattori",
+    en: "Set up two-factor authentication",
+  },
+  turnOffTitle: {
+    fr: "Désactiver l’authentification à deux facteurs ?",
+    de: "Zwei-Faktor-Authentifizierung ausschalten?",
+    it: "Disattivare l’autenticazione a due fattori?",
+    en: "Turn off two-factor authentication?",
+  },
+  turnOffBody: {
+    fr: "La connexion ne demandera plus que votre mot de passe, et vos codes de récupération ne fonctionneront plus.",
+    de: "Für die Anmeldung genügt dann Ihr Passwort, und Ihre Wiederherstellungscodes werden ungültig.",
+    it: "Per accedere basterà la password e i vostri codici di recupero non funzioneranno più.",
+    en: "Signing in will need your password only, and your recovery codes stop working.",
+  },
+  regenerateTitle: {
+    fr: "Créer de nouveaux codes de récupération ?",
+    de: "Neue Wiederherstellungscodes erstellen?",
+    it: "Creare nuovi codici di recupero?",
+    en: "Create new recovery codes?",
+  },
+  regenerateBody: {
+    fr: "Vos codes de récupération actuels ne fonctionneront plus. Enregistrez les nouveaux.",
+    de: "Ihre aktuellen Wiederherstellungscodes werden ungültig. Speichern Sie die neuen.",
+    it: "I codici di recupero attuali non funzioneranno più. Salvate quelli nuovi.",
+    en: "Your current recovery codes stop working. Save the new ones.",
+  },
+  createNewCodes: {
+    fr: "Créer de nouveaux codes",
+    de: "Neue Codes erstellen",
+    it: "Crea nuovi codici",
+    en: "Create new codes",
+  },
+  scanStep: {
+    fr: "Scannez ce code avec l’application",
+    de: "Scannen Sie diesen Code mit der App",
+    it: "Scansionate questo codice con l’app",
+    en: "Scan this code with the app",
+  },
+  qrLabel: {
+    fr: "Code QR pour ajouter LiteRev Legal à une application d’authentification",
+    de: "QR-Code, um LiteRev Legal zu einer Authenticator-App hinzuzufügen",
+    it: "Codice QR per aggiungere LiteRev Legal a un’app di autenticazione",
+    en: "QR code to add LiteRev Legal to an authenticator app",
+  },
+  cannotScan: {
+    fr: "Impossible de le scanner ? Saisissez cette clé dans l’application :",
+    de: "Scannen nicht möglich? Geben Sie diesen Schlüssel in der App ein:",
+    it: "Non riuscite a scansionarlo? Digitate questa chiave nell’app:",
+    en: "Cannot scan it? Type this key in the app:",
+  },
+  keyCopied: {
+    fr: "Clé copiée",
+    de: "Schlüssel kopiert",
+    it: "Chiave copiata",
+    en: "Key copied",
+  },
+  copyKey: {
+    fr: "Copier la clé",
+    de: "Schlüssel kopieren",
+    it: "Copia la chiave",
+    en: "Copy the key",
+  },
+  typeCodeStep: {
+    fr: "Saisissez le code affiché",
+    de: "Geben Sie den angezeigten Code ein",
+    it: "Digitate il codice visualizzato",
+    en: "Type the code it shows",
+  },
+  sixDigitCode: {
+    fr: "Code à 6 chiffres",
+    de: "6-stelliger Code",
+    it: "Codice a 6 cifre",
+    en: "6-digit code",
+  },
+
+  // Recovery codes
+  recoveryCodes: {
+    fr: "Codes de récupération",
+    de: "Wiederherstellungscodes",
+    it: "Codici di recupero",
+    en: "Recovery codes",
+  },
+  recoveryFileHeader: {
+    fr: "Codes de récupération LiteRev Legal",
+    de: "Wiederherstellungscodes LiteRev Legal",
+    it: "Codici di recupero LiteRev Legal",
+    en: "LiteRev Legal recovery codes",
+  },
+  download: {
+    fr: "Télécharger",
+    de: "Herunterladen",
+    it: "Scarica",
+    en: "Download",
+  },
+});

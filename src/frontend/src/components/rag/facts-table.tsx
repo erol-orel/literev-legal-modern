@@ -3,6 +3,8 @@ import { Link } from "react-router";
 
 import type { RagKeyElement } from "@/api/rag";
 import { Button } from "@/components/ui/button";
+import { corpusMessages } from "@/i18n/messages/corpus";
+import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 
 /** Prettify an arbitrary payload key into a header ("law_article" → "Law article"). */
@@ -29,6 +31,7 @@ export function RagFactsTable({
   title?: string;
   rows: RagKeyElement[];
 }) {
+  const t = useT(corpusMessages);
   if (rows.length === 0) return null;
   const columns = Object.keys(rows[0]).filter((col) => col !== "article_url");
 
@@ -48,7 +51,7 @@ export function RagFactsTable({
                   key={col}
                   className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground"
                 >
-                  {col === "references" ? "References" : prettyColumn(col)}
+                  {col === "references" ? t("references") : prettyColumn(col)}
                 </th>
               ))}
             </tr>
@@ -81,7 +84,7 @@ export function RagFactsTable({
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-primary-text underline-offset-2 hover:underline"
-                        title="Open the statute on Fedlex"
+                        title={t("openOnFedlex")}
                       >
                         {formatCell(row[col])}
                         <ExternalLink className="size-3 shrink-0" />

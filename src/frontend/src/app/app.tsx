@@ -5,6 +5,7 @@ import { ServerMessages } from "@/components/common/server-messages";
 import { AppShell } from "@/components/layout/app-shell";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 
 /**
@@ -80,6 +81,7 @@ const AccountPage = lazy(() =>
 
 /** Centered fallback while a route chunk is fetched. */
 function RouteFallback() {
+  const t = useT();
   return (
     <div
       className="flex min-h-[40vh] items-center justify-center"
@@ -87,7 +89,7 @@ function RouteFallback() {
       aria-live="polite"
     >
       <Spinner className="size-6 text-muted-foreground" />
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only">{t("loading")}</span>
     </div>
   );
 }

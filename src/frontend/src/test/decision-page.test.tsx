@@ -50,7 +50,7 @@ describe("DecisionPage", () => {
         "GET /api/project/decisions/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/history/",
       ]),
     );
-    expect(screen.getByText("Federal")).toBeInTheDocument();
+    expect(screen.getByText("Fédéral")).toBeInTheDocument();
     expect(screen.getByText("FR")).toBeInTheDocument();
     expect(
       screen.getByText("Tribunal fédéral · 1 mars 2021"),
@@ -63,7 +63,7 @@ describe("DecisionPage", () => {
       decisionFixture.url,
     );
     expect(
-      screen.getByRole("button", { name: /Copy citation/ }),
+      screen.getByRole("button", { name: /Copier la référence/ }),
     ).toBeInTheDocument();
   });
 
@@ -80,7 +80,7 @@ describe("DecisionPage", () => {
       "un montant de 200 francs par jour en cas de détention injustifiée de courte durée",
     );
     expect(marks()[0]).toHaveAttribute("aria-current", "true");
-    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+    expect(screen.getByText("1 sur 1")).toBeInTheDocument();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
@@ -88,29 +88,29 @@ describe("DecisionPage", () => {
     const user = userEvent.setup();
     mockFetch(decisionBackend(decisionFixture));
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
-    const input = await screen.findByLabelText("Find in text");
+    const input = await screen.findByLabelText("Rechercher dans le texte");
 
     await user.type(input, "detention");
     await waitFor(() => expect(marks()).toHaveLength(4));
-    expect(screen.getByText("1 of 4")).toBeInTheDocument();
+    expect(screen.getByText("1 sur 4")).toBeInTheDocument();
 
     await user.keyboard("{Enter}");
-    expect(screen.getByText("2 of 4")).toBeInTheDocument();
+    expect(screen.getByText("2 sur 4")).toBeInTheDocument();
     expect(marks()[1]).toHaveAttribute("aria-current", "true");
 
     await user.keyboard("{Shift>}{Enter}{/Shift}");
     await user.keyboard("{Shift>}{Enter}{/Shift}");
-    expect(screen.getByText("4 of 4")).toBeInTheDocument();
+    expect(screen.getByText("4 sur 4")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Next match" }));
-    expect(screen.getByText("1 of 4")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Résultat suivant" }));
+    expect(screen.getByText("1 sur 4")).toBeInTheDocument();
 
     await user.clear(input);
     await user.type(input, "xyz introuvable");
     await waitFor(() =>
-      expect(screen.getByText("No matches")).toBeInTheDocument(),
+      expect(screen.getByText("Aucun résultat")).toBeInTheDocument(),
     );
-    expect(screen.getByRole("button", { name: "Next match" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Résultat suivant" })).toBeDisabled();
 
     await user.keyboard("{Escape}");
     expect(input).toHaveValue("");
@@ -141,8 +141,8 @@ describe("DecisionPage", () => {
   it("explains when the decision is not in the index", async () => {
     mockFetch(() => ({ status: 404, body: { detail: "Not found." } }));
     renderDecision("/decision/atf/147-IV-73/");
-    expect(await screen.findByText("Decision not found")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Research" })).toHaveAttribute(
+    expect(await screen.findByText("Décision introuvable")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Recherche" })).toHaveAttribute(
       "href",
       "/research/",
     );
@@ -151,8 +151,8 @@ describe("DecisionPage", () => {
   it("falls back to the original when no text is indexed", async () => {
     mockFetch(() => ({ body: { ...decisionFixture, text: "" } }));
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
-    expect(await screen.findByText("No text available")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Find in text")).not.toBeInTheDocument();
+    expect(await screen.findByText("Aucun texte disponible")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Rechercher dans le texte")).not.toBeInTheDocument();
   });
 });
 
@@ -176,12 +176,12 @@ describe("DecisionPage navigation and hostile data", () => {
         </Routes>
       </TestProviders>,
     );
-    const input = await screen.findByLabelText("Find in text");
+    const input = await screen.findByLabelText("Rechercher dans le texte");
     await user.type(input, "detention");
     await waitFor(() =>
       expect(screen.getByTestId("location")).toHaveTextContent("?q=detention"),
     );
-    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Retour" }));
     expect(screen.getByTestId("location")).toHaveTextContent(
       /^\/research\/12\/$/,
     );
@@ -192,7 +192,7 @@ describe("DecisionPage navigation and hostile data", () => {
     mockFetch(decisionBackend(decisionFixture));
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
     expect(
-      await screen.findByRole("link", { name: "Research" }),
+      await screen.findByRole("link", { name: "Recherche" }),
     ).toHaveAttribute("href", "/research/");
   });
 
@@ -256,10 +256,10 @@ describe("DecisionPage attribution", () => {
       "https://hudoc.echr.coe.int/",
     );
     expect(
-      screen.getByText("Text from a scanned document"),
+      screen.getByText("Texte issu d’un document numérisé"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/may contain errors/)).toBeInTheDocument();
-    expect(screen.getByText("Unofficial translation")).toBeInTheDocument();
+    expect(screen.getByText(/Ce texte a été produit par OCR \(reconnaissance optique de caractères\) d’un document numérisé et peut contenir des erreurs\. Vérifiez les citations dans l’original avant de vous y fonder\./)).toBeInTheDocument();
+    expect(screen.getByText("Traduction non officielle")).toBeInTheDocument();
   });
 
   it("falls back to the Court's credit when an ECHR text carries none", async () => {
@@ -276,10 +276,10 @@ describe("DecisionPage attribution", () => {
       "© ECHR-CEDH",
     );
     expect(
-      screen.queryByText("Text from a scanned document"),
+      screen.queryByText("Texte issu d’un document numérisé"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText("Unofficial translation"),
+      screen.queryByText("Traduction non officielle"),
     ).not.toBeInTheDocument();
   });
 
@@ -299,10 +299,10 @@ describe("DecisionPage attribution", () => {
       name: "Conseil fédéral, 8 octobre 2025",
     });
     expect(
-      screen.getByText("Administrative practice · not a court"),
+      screen.getByText("Pratique administrative · pas un tribunal"),
     ).toBeInTheDocument();
     expect(screen.getByTestId("decision-practice")).toHaveTextContent(
-      "Administrative practice, not case law",
+      "Pratique administrative, pas de la jurisprudence",
     );
   });
 
@@ -321,10 +321,10 @@ describe("DecisionPage attribution", () => {
     renderDecision("/decision/ta_sst/TA_SST_001_TSS-2025-E-68_2026-08-28/");
     await screen.findByRole("heading", { name: "TSS 2025/E/68" });
     expect(
-      screen.getByText("Arbitration · not a state court"),
+      screen.getByText("Arbitrage · pas un tribunal étatique"),
     ).toBeInTheDocument();
     expect(screen.getByTestId("decision-practice")).toHaveTextContent(
-      "Arbitral award, not a state court",
+      "Sentence arbitrale, pas un tribunal étatique",
     );
   });
 

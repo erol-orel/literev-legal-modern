@@ -12,56 +12,33 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import type { TextKey } from "@/i18n/catalog";
+import { coverageMessages } from "@/i18n/messages/coverage";
+import { useT } from "@/i18n/use-t";
 import type { Source } from "@/lib/context";
 import { groupSources } from "@/lib/sources";
 import { formatDate, formatNumber } from "@/lib/utils";
 
-const STRINGS = {
-  title: "Source coverage",
-  description:
-    "The courts and authorities the search reads, with the number of decisions indexed and the dates of the oldest and the newest, and the federal statutes. A decision newer than its source's newest date cannot be in the results yet.",
-  decisions: "Decisions",
-  sources: "Courts and authorities",
-  articles: "Statute articles",
-  sourceColumn: "Court or authority",
-  documentsColumn: "Decisions",
-  oldestColumn: "Oldest",
-  newestColumn: "Newest",
-  notImported: "Not imported",
-  pending: "…",
-  statusFailed: "The number of decisions per source could not be loaded.",
-  unknown: "—",
-  countsMissing: (count: number) =>
-    `The search cluster did not give the number of decisions of ${count} ${count === 1 ? "source" : "sources"} in time: ${count === 1 ? "it shows" : "they show"} « — », and the totals count only the others.`,
-  retry: "Retry",
-  refreshed:
-    "Counts and dates are refreshed every hour. Dates are the decision dates the courts publish.",
-  statutesTitle: "Federal statutes (Fedlex)",
-  statutesDescription:
-    "The federal acts in force (RS/SR), article by article, in French, German and Italian.",
-  acts: "Acts",
-  statuteArticles: "Articles",
-  builtOn: "Index built on",
-  latestVersion: "Newest version indexed",
-  catalogue: "Acts in force on",
-  statutesMissing: "The statute index is not available in this deployment.",
-  statutesFailed: "The statute index could not be read.",
-};
+/** Shown while a count loads, and when it is unknown. */
+const PENDING = "…";
+const UNKNOWN = "—";
+
+type CoverageKey = TextKey<typeof coverageMessages>;
 
 /** The groups of the source picker, in its order. */
-const GROUPS = {
-  federal: { title: "Federal courts", note: "" },
-  cantonal: { title: "Cantonal courts", note: "" },
-  international: { title: "International courts", note: "" },
+const GROUPS: Record<
+  "federal" | "cantonal" | "international" | "administrative" | "arbitration",
+  { title: CoverageKey; note: CoverageKey | null }
+> = {
+  federal: { title: "federalCourts", note: null },
+  cantonal: { title: "cantonalCourts", note: null },
+  international: { title: "internationalCourts", note: null },
   administrative: {
-    title: "Administrative practice",
-    note: "Governments and administrative authorities: practice, not case law.",
+    title: "administrativePractice",
+    note: "administrativeNote",
   },
-  arbitration: {
-    title: "Arbitral tribunals",
-    note: "Private arbitral tribunals: awards, not state-court case law.",
-  },
-} as const;
+  arbitration: { title: "arbitralTribunals", note: "arbitrationNote" },
+};
 
 type GroupKey = keyof typeof GROUPS;
 
@@ -104,9 +81,10 @@ function SourceRow({
   status: SourceStatus | undefined;
   loading: boolean;
 }) {
+  const t = useT(coverageMessages);
   const known = source.available && status;
   const cell = (value: string) =>
-    known ? value : loading && source.available ? STRINGS.pending : STRINGS.unknown;
+    known ? value : loading && source.available ? PENDING : UNKNOWN;
   return (
     <tr className="border-t" data-source={source.value}>
       <th scope="row" className="py-2 pr-3 text-left font-normal">
@@ -116,11 +94,11 @@ function SourceRow({
         {source.available ? (
           cell(
             status?.documents == null
-              ? STRINGS.unknown
+              ? UNKNOWN
               : formatNumber(status.documents),
           )
         ) : (
-          <span className="text-muted-foreground">{STRINGS.notImported}</span>
+          <span className="text-muted-foreground">{t("notImported")}</span>
         )}
       </td>
       <td className="whitespace-nowrap px-3 py-2 tabular-nums">
@@ -144,7 +122,9 @@ function SourceTable({
   statuses: Map<string, SourceStatus> | undefined;
   loading: boolean;
 }) {
-  const { title, note } = GROUPS[group];
+  const t = useT(coverageMessages);
+  const { title: titleKey, note } = GROUPS[group];
+  const title = t(titleKey);
   const sources = rows.flatMap((row) => row.sources);
   const { total, unknown, counted } = countDecisions(sources, statuses);
   return (
@@ -155,27 +135,27 @@ function SourceTable({
           {statuses && counted > 0 && (
             <span className="text-xs tabular-nums text-muted-foreground">
               {unknown > 0 && "≥ "}
-              {formatNumber(total)} {total === 1 ? "decision" : "decisions"}
+              {t("decisionCount", { count: total })}
             </span>
           )}
         </div>
-        {note && <p className="text-xs text-muted-foreground">{note}</p>}
+        {note && <p className="text-xs text-muted-foreground">{t(note)}</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <caption className="sr-only">{title}</caption>
             <thead>
               <tr className="text-xs text-muted-foreground">
                 <th scope="col" className="pb-1.5 pr-3 text-left font-medium">
-                  {STRINGS.sourceColumn}
+                  {t("sourceColumn")}
                 </th>
                 <th scope="col" className="px-3 pb-1.5 text-right font-medium">
-                  {STRINGS.documentsColumn}
+                  {t("decisions")}
                 </th>
                 <th scope="col" className="px-3 pb-1.5 text-left font-medium">
-                  {STRINGS.oldestColumn}
+                  {t("oldestColumn")}
                 </th>
                 <th scope="col" className="pb-1.5 pl-3 text-left font-medium">
-                  {STRINGS.newestColumn}
+                  {t("newestColumn")}
                 </th>
               </tr>
             </thead>
@@ -219,21 +199,22 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
 }
 
 function StatuteFacts({ coverage }: { coverage: StatuteCoverage }) {
+  const t = useT(coverageMessages);
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-      <Fact label={STRINGS.acts} value={formatNumber(coverage.acts)} />
+      <Fact label={t("acts")} value={formatNumber(coverage.acts)} />
       <Fact
-        label={STRINGS.statuteArticles}
+        label={t("statuteArticles")}
         value={formatNumber(coverage.articles)}
       />
-      <Fact label={STRINGS.builtOn} value={formatDate(coverage.built_on)} />
+      <Fact label={t("builtOn")} value={formatDate(coverage.built_on)} />
       <Fact
-        label={STRINGS.latestVersion}
+        label={t("latestVersion")}
         value={formatDate(coverage.latest_version_date)}
       />
       {coverage.catalogue_in_force_on && (
         <Fact
-          label={STRINGS.catalogue}
+          label={t("catalogue")}
           value={formatDate(coverage.catalogue_in_force_on)}
         />
       )}
@@ -242,16 +223,17 @@ function StatuteFacts({ coverage }: { coverage: StatuteCoverage }) {
 }
 
 function StatuteSection() {
+  const t = useT(coverageMessages);
   const coverage = useStatuteCoverage();
   return (
     <Card>
       <CardContent className="space-y-3 p-4 sm:p-5">
         <div className="space-y-1">
           <h2 className="text-base font-semibold text-foreground">
-            {STRINGS.statutesTitle}
+            {t("statutesTitle")}
           </h2>
           <p className="text-xs text-muted-foreground">
-            {STRINGS.statutesDescription}
+            {t("statutesDescription")}
           </p>
         </div>
         {coverage.isLoading ? (
@@ -264,7 +246,7 @@ function StatuteSection() {
           <StatuteFacts coverage={coverage.data} />
         ) : (
           <p className="text-sm text-muted-foreground" role="status">
-            {coverage.isError ? STRINGS.statutesFailed : STRINGS.statutesMissing}
+            {coverage.isError ? t("statutesFailed") : t("statutesMissing")}
           </p>
         )}
       </CardContent>
@@ -279,10 +261,11 @@ function StatuteSection() {
  * here whether a recent decision can be in the results yet.
  */
 export function CoveragePage() {
+  const t = useT(coverageMessages);
   const { search } = useAppContext();
   const status = useSourceStatusQuery();
   const statutes = useStatuteCoverage();
-  useDocumentTitle(STRINGS.title);
+  useDocumentTitle(t("title"));
 
   const groups = groupSources(search.sources);
   const tables: [GroupKey, Rows[]][] = (
@@ -308,39 +291,39 @@ export function CoveragePage() {
   const decisions =
     counts === null
       ? status.isLoading
-        ? STRINGS.pending
-        : STRINGS.unknown
+        ? PENDING
+        : UNKNOWN
       : counts.counted === 0 && counts.unknown > 0
-      ? STRINGS.unknown
+      ? UNKNOWN
       : `${counts.unknown > 0 ? "≥ " : ""}${formatNumber(counts.total)}`;
 
   return (
     <PageTransition>
       <div className="mx-auto max-w-4xl space-y-6 pb-8">
         <PageHeader
-          title={STRINGS.title}
-          description={STRINGS.description}
+          title={t("title")}
+          description={t("description")}
           className="mb-0"
         />
         <div className="grid gap-3 sm:grid-cols-3">
           <Stat
-            label={STRINGS.decisions}
+            label={t("decisions")}
             value={decisions}
             icon={Gavel}
           />
           <Stat
-            label={STRINGS.sources}
+            label={t("sources")}
             value={formatNumber(available.length)}
             icon={Landmark}
           />
           <Stat
-            label={STRINGS.articles}
+            label={t("articles")}
             value={
               statutes.data
                 ? formatNumber(statutes.data.articles)
                 : statutes.isLoading
-                ? STRINGS.pending
-                : STRINGS.unknown
+                ? PENDING
+                : UNKNOWN
             }
             icon={BookOpen}
           />
@@ -348,13 +331,13 @@ export function CoveragePage() {
         {status.isError && (
           <Alert variant="destructive">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span>{STRINGS.statusFailed}</span>
+              <span>{t("statusFailed")}</span>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => status.refetch()}
               >
-                {STRINGS.retry}
+                {t("retry")}
               </Button>
             </AlertDescription>
           </Alert>
@@ -362,14 +345,14 @@ export function CoveragePage() {
         {counts !== null && counts.unknown > 0 && (
           <Alert>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span>{STRINGS.countsMissing(counts.unknown)}</span>
+              <span>{t("countsMissing", { count: counts.unknown })}</span>
               <Button
                 variant="outline"
                 size="sm"
                 disabled={status.isFetching}
                 onClick={() => status.refetch()}
               >
-                {STRINGS.retry}
+                {t("retry")}
               </Button>
             </AlertDescription>
           </Alert>
@@ -384,7 +367,7 @@ export function CoveragePage() {
           />
         ))}
         <StatuteSection />
-        <p className="text-xs text-muted-foreground">{STRINGS.refreshed}</p>
+        <p className="text-xs text-muted-foreground">{t("refreshed")}</p>
       </div>
     </PageTransition>
   );

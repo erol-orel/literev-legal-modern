@@ -37,6 +37,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { rich } from "@/i18n/catalog";
+import { formatList, languageName } from "@/i18n/format";
+import { searchMessages } from "@/i18n/messages/search";
+import { useT } from "@/i18n/use-t";
 import {
   convertToBooleanQuery,
   createSearchProject,
@@ -52,30 +56,10 @@ import { cn, formatNumber } from "@/lib/utils";
 /** Above this many decisions a project takes long to collect and cluster. */
 export const LARGE_SELECTION = 5000;
 
-const LANGUAGE_NAMES: Readonly<Record<string, string>> = {
-  fr: "French",
-  de: "German",
-  it: "Italian",
-};
-
+/** « français et allemand », "French and German": the query's languages. */
 function languageList(codes: string[]): string {
-  const names = codes.map((code) => LANGUAGE_NAMES[code] ?? code);
-  return names.length > 1
-    ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
-    : (names[0] ?? "");
+  return formatList(codes.map((code) => languageName(code)));
 }
-
-/** Text about the languages of a generated Boolean query. */
-const QUERY_LANGUAGE_COPY = {
-  chooseSourcesFirst:
-    "Choose the sources first: the Boolean query is written in the languages of their decisions.",
-  draftHint:
-    "Describe your question in plain language and let the assistant draft the Boolean query — or write one directly below.",
-  covered: (languages: string[]) =>
-    `Terms in ${languageList(languages)}, the languages of the selected sources.`,
-  missing: (languages: string[]) =>
-    `The selected sources also decide in ${languageList(languages)}. Generate the query again to add ${languageList(languages)} terms.`,
-};
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -92,7 +76,8 @@ interface FormState {
 
 /** A new corpus project: Boolean query, sources and dates, then launch. */
 export function SearchPage() {
-  useDocumentTitle("New project");
+  const t = useT(searchMessages);
+  useDocumentTitle(t("pageTitle"));
   const { api: apiUrls, search } = useAppContext();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -132,10 +117,10 @@ export function SearchPage() {
 
   const notifyError = (error: unknown) => {
     const messages =
-      error instanceof ApiError ? error.messages : ["Something went wrong."];
+      error instanceof ApiError ? error.messages : [t("errorGeneric")];
     toast({
       variant: "destructive",
-      title: "Request failed",
+      title: t("requestFailed"),
       description: messages.join(" "),
     });
   };
@@ -150,7 +135,7 @@ export function SearchPage() {
     onSuccess: (data) => {
       set("query", data.query);
       setQueryLanguages(data.languages);
-      toast({ variant: "success", title: "Boolean query generated" });
+      toast({ variant: "success", title: t("queryGenerated") });
     },
     onError: notifyError,
   });
@@ -176,8 +161,8 @@ export function SearchPage() {
       setConfirmOpen(false);
       toast({
         variant: "success",
-        title: "Project created",
-        description: `“${data.name}” is now running.`,
+        title: t("projectCreated"),
+        description: t("projectRunning", { name: data.name }),
       });
       navigate(data.urls.running);
     },
@@ -202,8 +187,8 @@ export function SearchPage() {
   return (
     <>
       <PageHeader
-        title="New project"
-        description="Query Swiss court decisions, then cluster and interrogate the results."
+        title={t("pageTitle")}
+        description={t("pageDescription")}
       />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -212,19 +197,16 @@ export function SearchPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <FileSearch className="size-4 text-primary-text" />
-                Define your search
+                {t("defineSearch")}
               </CardTitle>
-              <CardDescription>
-                Name the project, choose the courts to search, and describe
-                what you are looking for.
-              </CardDescription>
+              <CardDescription>{t("defineSearchHint")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
-                <Label htmlFor="project-name">Project name</Label>
+                <Label htmlFor="project-name">{t("projectName")}</Label>
                 <Input
                   id="project-name"
-                  placeholder="e.g. Tenant eviction rights 2020–2024"
+                  placeholder={t("projectNamePlaceholder")}
                   value={form.projectName}
                   onChange={(e) => set("projectName", e.target.value)}
                 />
@@ -233,7 +215,7 @@ export function SearchPage() {
               <div className="space-y-2">
                 <Label className="flex items-center gap-2">
                   <Database className="size-3.5 text-muted-foreground" />
-                  Sources
+                  {t("sources")}
                 </Label>
                 <SourcePicker
                   sources={sources}
@@ -244,7 +226,7 @@ export function SearchPage() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="nl-query">Natural-language question</Label>
+                  <Label htmlFor="nl-query">{t("nlQuestion")}</Label>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -260,25 +242,27 @@ export function SearchPage() {
                     ) : (
                       <Sparkles className="size-4 text-primary-text" />
                     )}
-                    Generate Boolean query
+                    {t("generateQuery")}
                   </Button>
                 </div>
                 <Textarea
                   id="nl-query"
                   rows={3}
-                  placeholder="Quels sont les droits du locataire en cas d'expulsion ?"
+                  placeholder={t("nlPlaceholder")}
                   value={form.naturalLanguageQuery}
                   onChange={(e) => set("naturalLanguageQuery", e.target.value)}
                 />
                 <p className="text-xs text-muted-foreground">
-                  {form.selectedIndices.length === 0
-                    ? QUERY_LANGUAGE_COPY.chooseSourcesFirst
-                    : QUERY_LANGUAGE_COPY.draftHint}
+                  {t(
+                    form.selectedIndices.length === 0
+                      ? "chooseSourcesFirst"
+                      : "draftHint",
+                  )}
                 </p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="boolean-query">Boolean query</Label>
+                <Label htmlFor="boolean-query">{t("booleanQuery")}</Label>
                 <Textarea
                   id="boolean-query"
                   rows={3}
@@ -299,11 +283,15 @@ export function SearchPage() {
                     missingLanguages.length > 0 ? (
                       <p className="flex items-start gap-1.5 text-xs text-foreground">
                         <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
-                        {QUERY_LANGUAGE_COPY.missing(missingLanguages)}
+                        {t("languagesMissing", {
+                          languages: languageList(missingLanguages),
+                        })}
                       </p>
                     ) : (
                       <p className="text-xs text-muted-foreground">
-                        {QUERY_LANGUAGE_COPY.covered(queryLanguages)}
+                        {t("languagesCovered", {
+                          languages: languageList(queryLanguages),
+                        })}
                       </p>
                     )
                   ) : null}
@@ -314,7 +302,7 @@ export function SearchPage() {
                 <div className="space-y-2">
                   <Label htmlFor="begin-date" className="flex items-center gap-2">
                     <CalendarDays className="size-3.5 text-muted-foreground" />
-                    Decision date from
+                    {t("dateFrom")}
                   </Label>
                   <Input
                     id="begin-date"
@@ -326,7 +314,7 @@ export function SearchPage() {
                 <div className="space-y-2">
                   <Label htmlFor="end-date" className="flex items-center gap-2">
                     <CalendarDays className="size-3.5 text-muted-foreground" />
-                    Decision date to
+                    {t("dateTo")}
                   </Label>
                   <Input
                     id="end-date"
@@ -349,7 +337,7 @@ export function SearchPage() {
                   ) : (
                     <FileSearch className="size-4" />
                   )}
-                  Evaluate
+                  {t("evaluate")}
                 </Button>
                 <Button
                   className="sm:flex-1"
@@ -357,7 +345,7 @@ export function SearchPage() {
                   disabled={!canEvaluate || create.isPending}
                 >
                   <FolderPlus className="size-4" />
-                  Create project
+                  {t("createProject")}
                 </Button>
               </div>
             </CardContent>
@@ -394,11 +382,12 @@ function PreviewPanel({
   loading: boolean;
   sources: Source[];
 }) {
+  const t = useT(searchMessages);
   if (loading) {
     return (
       <Card>
         <CardContent className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
-          <Spinner className="size-4" /> Evaluating query…
+          <Spinner className="size-4" /> {t("evaluating")}
         </CardContent>
       </Card>
     );
@@ -408,10 +397,11 @@ function PreviewPanel({
     return (
       <Alert variant="info">
         <FileSearch />
-        <AlertTitle>Preview</AlertTitle>
+        <AlertTitle>{t("previewTitle")}</AlertTitle>
         <AlertDescription>
-          Run <strong>Evaluate</strong> to estimate how many decisions match
-          before creating a project.
+          {rich(t("previewHint"), {
+            evaluate: <strong>{t("evaluate")}</strong>,
+          })}
         </AlertDescription>
       </Alert>
     );
@@ -423,41 +413,44 @@ function PreviewPanel({
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardDescription>Estimated matches</CardDescription>
+        <CardDescription>{t("estimatedMatches")}</CardDescription>
         <CardTitle className="text-3xl">
           {formatNumber(preview.total_documents)}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {none && (
-          <Badge variant="destructive">No documents — refine your query</Badge>
+          <Badge variant="destructive">{t("noDocuments")}</Badge>
         )}
         {noCluster && (
           <Badge variant="warning">
-            Below clustering minimum ({preview.clustering_min_documents})
+            {t("belowClusteringMinimum", {
+              count: preview.clustering_min_documents,
+            })}
           </Badge>
         )}
         {!none && !noCluster && (
-          <Badge variant="success">Ready to cluster</Badge>
+          <Badge variant="success">{t("readyToCluster")}</Badge>
         )}
         {preview.total_documents > LARGE_SELECTION && (
           <LargeSelectionWarning total={preview.total_documents} />
         )}
         {preview.unsupported_language_documents > 0 && (
           <p className="text-sm text-muted-foreground">
-            {formatNumber(preview.unsupported_language_documents)} of these
-            are in English and will be left out of the analysis.
+            {t("englishLeftOut", {
+              count: preview.unsupported_language_documents,
+            })}
           </p>
         )}
         <dl className="space-y-2 text-sm">
-          <Row label="Project" value={preview.project_name} />
+          <Row label={t("rowProject")} value={preview.project_name} />
           <Row
-            label="Sources"
+            label={t("sources")}
             value={describeSources(preview.selected_indices, sources)}
           />
-          <Row label="Query" value={preview.query} mono />
+          <Row label={t("rowQuery")} value={preview.query} mono />
           <Row
-            label="Range"
+            label={t("rowRange")}
             value={`${preview.range_begin_date} → ${preview.range_end_date}`}
           />
         </dl>
@@ -467,14 +460,13 @@ function PreviewPanel({
 }
 
 function LargeSelectionWarning({ total }: { total: number }) {
+  const t = useT(searchMessages);
   return (
     <Alert variant="warning">
       <TriangleAlert />
-      <AlertTitle>Very large selection</AlertTitle>
+      <AlertTitle>{t("largeSelectionTitle")}</AlertTitle>
       <AlertDescription>
-        {formatNumber(total)} decisions match. Collecting and clustering that
-        many takes long and gives broad clusters; narrow the query, the courts
-        or the dates first.
+        {t("largeSelectionBody", { count: total })}
       </AlertDescription>
     </Alert>
   );
@@ -516,43 +508,44 @@ function ConfirmDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const t = useT(searchMessages);
   const total = preview?.total_documents ?? 0;
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Create this project?</DialogTitle>
+          <DialogTitle>{t("confirmTitle")}</DialogTitle>
           <DialogDescription>
             {total === 0
-              ? "No documents match this query. Adjust it before continuing."
-              : `About ${formatNumber(total)} decision${total === 1 ? "" : "s"} will be collected, preprocessed and clustered. This runs in the background.`}
+              ? t("confirmNone")
+              : t("confirmBody", { count: total })}
           </DialogDescription>
         </DialogHeader>
         {total > LARGE_SELECTION && <LargeSelectionWarning total={total} />}
         {preview && (
           <dl className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
-            <Row label="Project" value={preview.project_name} />
+            <Row label={t("rowProject")} value={preview.project_name} />
             <Row
-              label="Sources"
+              label={t("sources")}
               value={describeSources(preview.selected_indices, sources)}
             />
-            <Row label="Query" value={preview.query} mono />
+            <Row label={t("rowQuery")} value={preview.query} mono />
             <Row
-              label="Range"
+              label={t("rowRange")}
               value={`${preview.range_begin_date} → ${preview.range_end_date}`}
             />
           </dl>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onCancel} disabled={submitting}>
-            Cancel
+            {t("cancel")}
           </Button>
           <Button
             onClick={onConfirm}
             disabled={submitting || !preview?.can_continue}
           >
             {submitting && <Spinner className="size-4" />}
-            Create &amp; run
+            {t("createAndRun")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -4,6 +4,9 @@ import { useCreateResearch } from "@/api/research";
 import { PageTransition } from "@/components/layout/page-transition";
 import { QuestionComposer } from "@/components/research/question-composer";
 import { ResearchHistory } from "@/components/research/research-history";
+import { rich } from "@/i18n/catalog";
+import { researchMessages } from "@/i18n/messages/research";
+import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 
 /**
@@ -13,6 +16,7 @@ import { routes } from "@/lib/routes";
  * by the command palette); a new `?q=` starts a fresh composer.
  */
 export function ResearchPage() {
+  const t = useT(researchMessages);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const create = useCreateResearch();
@@ -23,15 +27,13 @@ export function ResearchPage() {
       <div className="mx-auto max-w-3xl space-y-10 pb-8">
         <header className="space-y-2.5 pt-2 sm:pt-4">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary-text">
-            Research assistant
+            {t("eyebrow")}
           </p>
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-[2.1rem]">
-            Legal research
+            {t("pageTitle")}
           </h1>
           <p className="max-w-2xl text-pretty text-muted-foreground">
-            Ask a question in plain language. You get a memo with the
-            statutes, federal, cantonal and ECtHR case law, amounts, procedure
-            and verified citations.
+            {t("pageLead")}
           </p>
         </header>
         <QuestionComposer
@@ -48,14 +50,16 @@ export function ResearchPage() {
         />
         <ResearchHistory />
         <footer className="border-t pt-4 text-xs text-muted-foreground">
-          <Link
-            to={routes.coverage}
-            className="font-medium text-primary-text hover:underline"
-          >
-            Source coverage
-          </Link>
-          : the courts and authorities searched, their oldest and newest
-          decisions, and the statutes.
+          {rich(t("coverageFooter"), {
+            link: (
+              <Link
+                to={routes.coverage}
+                className="font-medium text-primary-text hover:underline"
+              >
+                {t("coverageLink")}
+              </Link>
+            ),
+          })}
         </footer>
       </div>
     </PageTransition>

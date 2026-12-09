@@ -1,4 +1,7 @@
+import { translator } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
+
+const t = translator();
 
 /** The session expired (or never existed): DRF answers 401 or 403. */
 export function isSessionError(error: unknown): boolean {
@@ -23,10 +26,8 @@ function looksLikeHtml(text: string): boolean {
  * for client errors (validation, "too many research jobs", …), a plain
  * sentence for server and network failures — never an HTML error page.
  */
-export function errorMessage(
-  error: unknown,
-  fallback = "Something went wrong. Please try again.",
-): string {
+export function errorMessage(error: unknown, fallback?: string): string {
+  const otherwise = fallback ?? t("errorGeneric");
   if (error instanceof ApiError) {
     const text = error.messages.join(" ").trim();
     const readable =
@@ -38,12 +39,15 @@ export function errorMessage(
     if (error.status >= 500) {
       return readable
         ? text
-        : `The server is not responding right now (error ${error.status}). Please try again in a moment.`;
+        : t("errorServer", { status: String(error.status) });
     }
-    return readable ? text : `${fallback} (error ${error.status})`;
+    return readable
+      ? text
+      : t("errorWithStatus", {
+          message: otherwise,
+          status: String(error.status),
+        });
   }
-  if (error instanceof TypeError) {
-    return "The server could not be reached. Check your connection and try again.";
-  }
-  return fallback;
+  if (error instanceof TypeError) return t("errorNetwork");
+  return otherwise;
 }

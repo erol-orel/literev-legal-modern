@@ -71,7 +71,7 @@ describe("DocumentPage", () => {
     const mark = await screen.findByText("Le recours est rejeté.");
     expect(mark.tagName).toBe("MARK");
     expect(
-      screen.getByText("The passages the answer cited are highlighted."),
+      screen.getByText("Les passages cités par la réponse sont surlignés."),
     ).toBeInTheDocument();
     expect(fetchCalls(fetchMock)).toEqual([
       "GET /api/project/documents/rag/7/highlighted/",
@@ -87,7 +87,7 @@ describe("DocumentPage", () => {
 
     expect(
       await screen.findByText(
-        "The passages the answer cited could not be found in the text.",
+        "Les passages cités par la réponse n’ont pas été retrouvés dans le texte.",
       ),
     ).toBeInTheDocument();
     expect(document.querySelector("mark")).toBeNull();
@@ -99,7 +99,7 @@ describe("DocumentPage", () => {
     renderDocument("/document/40/?answer=7");
 
     expect(
-      await screen.findByRole("link", { name: "Open ACJC/12/2024" }),
+      await screen.findByRole("link", { name: "Ouvrir ACJC/12/2024" }),
     ).toHaveAttribute("href", "/document/41/?answer=7");
   });
 });

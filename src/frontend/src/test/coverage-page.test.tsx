@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { normalizeStatuteCitedBy, normalizeStatuteCoverage } from "@/api/statutes";
 import { __setAppContextForTests, type Source } from "@/lib/context";
+import { formatDate, formatNumber } from "@/lib/utils";
 import { CoveragePage } from "@/pages/coverage-page";
 import { mockFetch, type MockHandler } from "@/test/mock-fetch";
 import { TestProviders } from "@/test/research-test-utils";
@@ -120,27 +121,27 @@ describe("CoveragePage", () => {
     mockFetch(backend());
     renderCoverage();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Source coverage" }),
+      screen.getByRole("heading", { level: 1, name: "Couverture des sources" }),
     ).toBeInTheDocument();
     expect(
       screen
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
     ).toEqual([
-      "Federal courts",
-      "Cantonal courts",
-      "International courts",
-      "Administrative practice",
-      "Arbitral tribunals",
-      "Federal statutes (Fedlex)",
+      "Tribunaux fédéraux",
+      "Tribunaux cantonaux",
+      "Tribunaux internationaux",
+      "Pratique administrative",
+      "Tribunaux arbitraux",
+      "Lois fédérales (Fedlex)",
     ]);
 
-    expect(await screen.findByText("81,234")).toBeInTheDocument();
+    expect(await screen.findByText(formatNumber(81234))).toBeInTheDocument();
     expect(cells("atf")).toEqual([
       "Arrêts publiés (ATF)",
-      "20,894",
-      "11 Jan 1954",
-      "23 Jul 2026",
+      formatNumber(20894),
+      formatDate("1954-01-11"),
+      formatDate("2026-07-23"),
     ]);
     // A source without dated decisions, and one not imported here.
     expect(cells("ge_cj_014")).toEqual([
@@ -149,10 +150,10 @@ describe("CoveragePage", () => {
       "—",
       "—",
     ]);
-    expect(cells("zh_og")).toEqual(["Obergericht (ZH)", "Not imported", "—", "—"]);
+    expect(cells("zh_og")).toEqual(["Obergericht (ZH)", "Non importé", "—", "—"]);
 
     // Cantons in French alphabetical order, each over its courts.
-    const cantonal = screen.getByRole("table", { name: "Cantonal courts" });
+    const cantonal = screen.getByRole("table", { name: "Tribunaux cantonaux" });
     expect(
       within(cantonal)
         .getAllByRole("rowheader")
@@ -161,9 +162,9 @@ describe("CoveragePage", () => {
     ).toEqual(["Genève (GE)", "Vaud (VD)", "Zurich (ZH)"]);
 
     // The totals: the decisions of the sources searched here.
-    expect(screen.getByText("106,647")).toBeInTheDocument();
+    expect(screen.getByText(formatNumber(106647))).toBeInTheDocument();
     expect(
-      screen.getByText("Governments and administrative authorities: practice, not case law."),
+      screen.getByText("Gouvernements et autorités administratives : pratique, non jurisprudence."),
     ).toBeInTheDocument();
   });
 
@@ -171,9 +172,11 @@ describe("CoveragePage", () => {
     mockFetch(backend());
     renderCoverage();
     const section = (
-      await screen.findByRole("heading", { name: "Federal statutes (Fedlex)" })
+      await screen.findByRole("heading", { name: "Lois fédérales (Fedlex)" })
     ).closest("div.space-y-3") as HTMLElement;
-    expect(await within(section).findByText("7,053")).toBeInTheDocument();
+    expect(
+      await within(section).findByText(formatNumber(7053)),
+    ).toBeInTheDocument();
     const facts = Object.fromEntries(
       within(section)
         .getAllByRole("term")
@@ -183,10 +186,10 @@ describe("CoveragePage", () => {
         ]),
     );
     expect(facts).toEqual({
-      Acts: "30",
-      Articles: "7,053",
-      "Index built on": "01 Dec 2026",
-      "Newest version indexed": "01 Nov 2026",
+      Actes: "30",
+      Articles: formatNumber(7053),
+      "Index construit le": formatDate("2026-12-01"),
+      "Version la plus récente indexée": formatDate("2026-11-01"),
     });
   });
 
@@ -202,16 +205,18 @@ describe("CoveragePage", () => {
     mockFetch(backend(STATUTES, slow));
     renderCoverage();
     expect(
-      await screen.findByText(/did not give the number of decisions of 1 source/),
+      await screen.findByText(
+        /n’a pas donné à temps le nombre de décisions de 1 source/,
+      ),
     ).toBeInTheDocument();
     expect(cells("bundesgericht")).toEqual(["Tribunal fédéral", "—", "—", "—"]);
     // Never « 0 »: the totals say they leave it out.
     const federal = screen
-      .getByRole("heading", { level: 2, name: "Federal courts" })
+      .getByRole("heading", { level: 2, name: "Tribunaux fédéraux" })
       .closest("div") as HTMLElement;
-    expect(federal).toHaveTextContent("≥ 20,894 decisions");
-    expect(screen.getByText("≥ 25,413")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+    expect(federal).toHaveTextContent(`≥ ${formatNumber(20894)} décisions`);
+    expect(screen.getByText(`≥ ${formatNumber(25413)}`)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Réessayer" })).toHaveLength(1);
   });
 
   it("shows « — », not « … », when the counts cannot be loaded", async () => {
@@ -219,12 +224,12 @@ describe("CoveragePage", () => {
     renderCoverage();
     expect(
       await screen.findByText(
-        "The number of decisions per source could not be loaded.",
+        "Le nombre de décisions par source n’a pas pu être chargé.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("…")).toBeNull();
     expect(cells("vd_tc")).toEqual(["Tribunal cantonal (VD)", "—", "—", "—"]);
-    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Réessayer" })).toBeEnabled();
   });
 
   it("says when the statute index is not available", async () => {
@@ -232,7 +237,7 @@ describe("CoveragePage", () => {
     renderCoverage();
     expect(
       await screen.findByText(
-        "The statute index is not available in this deployment.",
+        "L’index des lois n’est pas disponible sur cette installation.",
       ),
     ).toBeInTheDocument();
   });

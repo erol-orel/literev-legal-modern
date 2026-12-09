@@ -56,7 +56,7 @@ const location = () => screen.getByTestId("location").textContent;
  */
 async function feedbackCard(): Promise<HTMLElement> {
   const disclosure = await screen.findByText(
-    /The LiteRev team reads your rating, comment/,
+    /L’équipe LiteRev lit votre appréciation, votre commentaire/,
   );
   return disclosure.parentElement as HTMLElement;
 }
@@ -153,13 +153,13 @@ describe("research routes", () => {
     mockFetch(researchBackend({}));
     renderApp("/");
     expect(
-      await screen.findByRole("heading", { name: "Legal research" }),
+      await screen.findByRole("heading", { name: "Recherche juridique" }),
     ).toBeInTheDocument();
     expect(location()).toBe("/research/");
     const nav = screen
       .getAllByRole("link")
       .filter((link) => link.closest("nav"));
-    expect(nav[0]).toHaveTextContent("Research");
+    expect(nav[0]).toHaveTextContent("Recherche");
     expect(nav[0]).toHaveAttribute("href", "/research/");
   });
 
@@ -167,19 +167,19 @@ describe("research routes", () => {
     mockFetch(researchBackend({}));
     renderApp("/research/");
     expect(
-      await screen.findByLabelText("Your legal question"),
+      await screen.findByLabelText("Votre question juridique"),
     ).toBeInTheDocument();
     const history = await screen.findByRole("link", {
       name: "Indemnisation pour 4,5 mois de détention provisoire",
     });
     expect(history).toHaveAttribute("href", "/research/12/");
     const list = history.closest("ul") as HTMLElement;
-    expect(within(list).getByText("Completed")).toBeInTheDocument();
-    expect(within(list).getByText("Running")).toBeInTheDocument();
+    expect(within(list).getByText("Terminée")).toBeInTheDocument();
+    expect(within(list).getByText("En cours")).toBeInTheDocument();
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     // The page's footer says what the research covers (as does the sidebar).
     const coverage = screen
-      .getAllByRole("link", { name: "Source coverage" })
+      .getAllByRole("link", { name: "Couverture des sources" })
       .filter((link) => link.closest("footer"));
     expect(coverage).toHaveLength(1);
     expect(coverage[0]).toHaveAttribute("href", "/coverage/");
@@ -191,13 +191,13 @@ describe("research routes", () => {
     renderApp("/research/");
     await user.click(
       await screen.findByRole("button", {
-        name: "Delete “Indemnisation pour 4,5 mois de détention provisoire”",
+        name: "Supprimer « Indemnisation pour 4,5 mois de détention provisoire »",
       }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Delete this research?",
+      name: "Supprimer cette recherche ?",
     });
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await user.click(within(dialog).getByRole("button", { name: "Supprimer" }));
     await waitFor(() =>
       expect(fetchCalls(fetch)).toContain("DELETE /api/project/research/12/"),
     );
@@ -236,7 +236,7 @@ describe("research routes", () => {
       }),
     );
     renderApp("/research/");
-    const textbox = await screen.findByLabelText("Your legal question");
+    const textbox = await screen.findByLabelText("Votre question juridique");
     await user.type(textbox, FIXTURE_QUESTION);
     fireEvent.keyDown(textbox, { key: "Enter", ctrlKey: true });
 
@@ -254,7 +254,7 @@ describe("research routes", () => {
       await screen.findByText("Recherche de jurisprudence (fr, de, it)…"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("list", { name: "Research stages" }),
+      screen.getByRole("list", { name: "Étapes de la recherche" }),
     ).toBeInTheDocument();
 
     await act(() => vi.advanceTimersByTimeAsync(2100));
@@ -262,14 +262,14 @@ describe("research routes", () => {
       await screen.findByRole("region", { name: "L'essentiel" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("list", { name: "Research stages" }),
+      screen.queryByRole("list", { name: "Étapes de la recherche" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Word/ })).toHaveAttribute(
       "href",
       "/api/project/research/12/report.docx/",
     );
     expect(
-      screen.getByRole("link", { name: /Open as project/ }),
+      screen.getByRole("link", { name: /Ouvrir comme projet/ }),
     ).toHaveAttribute(
       "href",
       `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,
@@ -301,9 +301,9 @@ describe("research routes", () => {
       await screen.findByText("The language model did not answer in time."),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Edit the question/ }),
+      screen.getByRole("link", { name: /Modifier la question/ }),
     ).toHaveAttribute("href", expect.stringMatching(/^\/research\/\?q=/));
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
     await waitFor(() => expect(location()).toBe("/research/31/"));
     // The server runs it again with the stored question and options.
     expect(fetchCalls(fetch)).toContain("POST /api/project/research/30/rerun/");
@@ -328,9 +328,9 @@ describe("research routes", () => {
     );
     renderApp("/research/12/");
     const preview = await screen.findByRole("region", {
-      name: "Found so far",
+      name: "Trouvé jusqu’ici",
     });
-    expect(screen.getByText("Elapsed 2:05")).toBeInTheDocument();
+    expect(screen.getByText("Écoulé 2:05")).toBeInTheDocument();
     await waitFor(() =>
       expect(document.title).toBe(
         "62% · Indemnisation pour 4,5 mois de détention provisoire · LiteRev Legal",
@@ -338,8 +338,8 @@ describe("research routes", () => {
     );
     // The planner's issues and facts to establish come as the research
     // plan, said to be unchecked; its scenarios are left for the memo.
-    const plan = within(preview).getByRole("region", { name: "Research plan" });
-    expect(plan).toHaveTextContent("not checked against the sources");
+    const plan = within(preview).getByRole("region", { name: "Plan de recherche" });
+    expect(plan).toHaveTextContent("non vérifié dans les sources");
     expect(
       within(plan).getByRole("region", { name: "Questions juridiques" }),
     ).toHaveTextContent("Montant du tort moral");
@@ -349,21 +349,21 @@ describe("research routes", () => {
       name: "Bases légales",
     });
     expect(statutes).toHaveTextContent("Art. 429 al. 1 CPP");
-    expect(statutes).toHaveTextContent("(keyword match)");
+    expect(statutes).toHaveTextContent("(correspondance par mots-clés)");
     const decisions = within(preview).getByRole("region", {
       name: /Jurisprudence/,
     });
     expect(decisions).toHaveTextContent(
-      "1 of 3 read · 87 found by the searches",
+      "1 sur 3 lues · 87 trouvées par les recherches",
     );
-    expect(decisions).toHaveTextContent("Waiting to be read");
-    expect(decisions).toHaveTextContent("Could not be read");
+    expect(decisions).toHaveTextContent("En attente de lecture");
+    expect(decisions).toHaveTextContent("Lecture impossible");
     expect(decisions).toHaveTextContent("Extrait vérifié");
     expect(decisions).toHaveTextContent(/pertinence élevée/i);
-    expect(decisions).toHaveTextContent(/checked against the decision/);
+    expect(decisions).toHaveTextContent(/Les références, extraits et montants de chaque considérant clé sont contrôlés dans la décision et les dispositions trouvées dès sa lecture, comme dans le mémo\./);
     expect(
       within(decisions).getByRole("link", {
-        name: "Open at passage: 6B_1234/2020",
+        name: "Ouvrir au passage : 6B_1234/2020",
       }),
     ).toHaveAttribute(
       "href",
@@ -383,11 +383,11 @@ describe("research routes", () => {
       }),
     );
     renderApp("/research/12/");
-    await user.click(await screen.findByRole("button", { name: /Update/ }));
+    await user.click(await screen.findByRole("button", { name: /Mettre à jour/ }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Run this research again?",
+      name: "Relancer cette recherche ?",
     });
-    await user.click(within(dialog).getByRole("button", { name: "Run again" }));
+    await user.click(within(dialog).getByRole("button", { name: "Relancer" }));
     await waitFor(() => expect(location()).toBe("/research/50/"));
     expect(fetchCalls(fetch).filter((call) => call.startsWith("POST"))).toEqual(
       ["POST /api/project/research/12/rerun/"],
@@ -405,9 +405,9 @@ describe("research routes", () => {
         : researchBackend({ details: [researchFixture()] })(url, init),
     );
     renderApp("/research/12/");
-    await user.click(await screen.findByRole("button", { name: /Update/ }));
+    await user.click(await screen.findByRole("button", { name: /Mettre à jour/ }));
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Run again" }));
+    await user.click(within(dialog).getByRole("button", { name: "Relancer" }));
     expect(
       await within(dialog).findByText(/already have 3 research running/),
     ).toBeInTheDocument();
@@ -435,7 +435,7 @@ describe("research routes", () => {
     const fetch = mockFetch(researchBackend({ details: [researchFixture()] }));
     renderApp("/research/12/");
     const card = await feedbackCard();
-    await user.click(within(card).getByRole("button", { name: /^Useful/ }));
+    await user.click(within(card).getByRole("button", { name: /^Utile/ }));
     await waitFor(() =>
       expect(fetchCalls(fetch)).toContain(
         "PUT /api/project/research/12/feedback/",
@@ -464,24 +464,24 @@ describe("research routes", () => {
       { rating: 1, comment: "", not_relevant: ["S2"] },
     ]);
     expect(
-      within(card).getByRole("button", { name: /^Useful/ }),
+      within(card).getByRole("button", { name: /^Utile/ }),
     ).toHaveAttribute("aria-pressed", "true");
 
     await user.click(
-      within(card).getByRole("button", { name: /Add a comment/ }),
+      within(card).getByRole("button", { name: /Ajouter un commentaire/ }),
     );
     await user.type(
-      within(card).getByLabelText("Comment for the LiteRev team"),
+      within(card).getByLabelText("Commentaire pour l’équipe LiteRev"),
       "Il manque l'ATF 146 IV 231.",
     );
     await user.click(
-      within(card).getByRole("button", { name: "Save comment" }),
+      within(card).getByRole("button", { name: "Enregistrer le commentaire" }),
     );
     expect(
       await screen.findByText("Il manque l'ATF 146 IV 231."),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText(/1 decision marked as not relevant/),
+      await screen.findByText(/1 décision signalée comme non pertinente/),
     ).toBeInTheDocument();
   });
 
@@ -498,16 +498,16 @@ describe("research routes", () => {
     // Who reads the feedback is said before anything is typed.
     const card = await feedbackCard();
     expect(
-      within(card).getByText(/The LiteRev team reads your rating, comment/),
+      within(card).getByText(/L’équipe LiteRev lit votre appréciation, votre commentaire et les décisions signalées comme non pertinentes, avec la question, pour améliorer l’assistant\./),
     ).toBeVisible();
     await user.click(
-      within(card).getByRole("button", { name: /Add a comment/ }),
+      within(card).getByRole("button", { name: /Ajouter un commentaire/ }),
     );
-    const editor = within(card).getByLabelText("Comment for the LiteRev team");
-    expect(editor).toHaveAccessibleDescription(/The LiteRev team reads/);
+    const editor = within(card).getByLabelText("Commentaire pour l’équipe LiteRev");
+    expect(editor).toHaveAccessibleDescription(/L’équipe LiteRev lit votre appréciation, votre commentaire et les décisions signalées comme non pertinentes, avec la question, pour améliorer l’assistant\./);
     await user.type(editor, "Il manque l'ATF 146 IV 231.");
     await user.click(
-      within(card).getByRole("button", { name: "Save comment" }),
+      within(card).getByRole("button", { name: "Enregistrer le commentaire" }),
     );
     await waitFor(() =>
       expect(fetchCalls(fetch)).toContain(
@@ -516,22 +516,22 @@ describe("research routes", () => {
     );
     await waitFor(() =>
       expect(
-        within(card).getByRole("button", { name: "Save comment" }),
+        within(card).getByRole("button", { name: "Enregistrer le commentaire" }),
       ).toBeEnabled(),
     );
-    expect(screen.getByLabelText("Comment for the LiteRev team")).toHaveValue(
+    expect(screen.getByLabelText("Commentaire pour l’équipe LiteRev")).toHaveValue(
       "Il manque l'ATF 146 IV 231.",
     );
 
     failing = false;
     await user.click(
-      within(card).getByRole("button", { name: "Save comment" }),
+      within(card).getByRole("button", { name: "Enregistrer le commentaire" }),
     );
     expect(
       await screen.findByText("Il manque l'ATF 146 IV 231."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Comment for the LiteRev team"),
+      screen.queryByLabelText("Commentaire pour l’équipe LiteRev"),
     ).not.toBeInTheDocument();
   });
 
@@ -587,7 +587,7 @@ describe("research routes", () => {
     const fetch = mockFetch(researchBackend({ summaries, pageSize: 20 }));
     renderApp("/research/");
     const more = await screen.findByRole("button", {
-      name: "Show more (5 older)",
+      name: "Afficher plus (5 plus anciennes)",
     });
     const list = screen
       .getByRole("link", {
@@ -600,10 +600,10 @@ describe("research routes", () => {
       expect(within(list).getAllByRole("listitem")).toHaveLength(25),
     );
     expect(
-      screen.queryByRole("button", { name: /Show more/ }),
+      screen.queryByRole("button", { name: /Afficher plus/ }),
     ).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Filter research history"), "délai");
+    await user.type(screen.getByLabelText("Filtrer l’historique des recherches"), "délai");
     await act(() => vi.advanceTimersByTimeAsync(400));
     expect(
       await screen.findByRole("link", { name: "Délai de congé" }),
@@ -640,44 +640,44 @@ describe("research routes", () => {
     );
     renderApp("/research/");
     await user.click(
-      await screen.findByRole("button", { name: "Show more (5 older)" }),
+      await screen.findByRole("button", { name: "Afficher plus (5 plus anciennes)" }),
     );
     expect(
-      await screen.findByText("Older research could not be loaded."),
+      await screen.findByText("Les recherches plus anciennes n’ont pas pu être chargées."),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("link", { name: /Question numéro/ }),
     ).toHaveLength(20);
 
     failing = false;
-    await user.click(screen.getByRole("button", { name: /^Try again/ }));
+    await user.click(screen.getByRole("button", { name: /^Réessayer/ }));
     await waitFor(() =>
       expect(
         screen.getAllByRole("link", { name: /Question numéro/ }),
       ).toHaveLength(25),
     );
     expect(
-      screen.queryByText("Older research could not be loaded."),
+      screen.queryByText("Les recherches plus anciennes n’ont pas pu être chargées."),
     ).not.toBeInTheDocument();
   });
 
   it("explains when a research does not exist", async () => {
     mockFetch(researchBackend({ details: [] }));
     renderApp("/research/404/");
-    expect(await screen.findByText("Research not found")).toBeInTheDocument();
+    expect(await screen.findByText("Recherche introuvable")).toBeInTheDocument();
   });
 
   it("rejects malformed research links without a request", async () => {
     const fetch = mockFetch(researchBackend({}));
     renderApp("/research/abc/");
-    expect(await screen.findByText("Invalid link")).toBeInTheDocument();
+    expect(await screen.findByText("Lien invalide")).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("pre-fills the composer from ?q=", async () => {
     mockFetch(researchBackend({}));
     renderApp("/research/?q=Question%20%C3%A0%20reprendre");
-    expect(await screen.findByLabelText("Your legal question")).toHaveValue(
+    expect(await screen.findByLabelText("Votre question juridique")).toHaveValue(
       "Question à reprendre",
     );
   });
@@ -698,10 +698,10 @@ describe("research robustness", () => {
     });
     renderApp("/research/");
     await user.type(
-      await screen.findByLabelText("Your legal question"),
+      await screen.findByLabelText("Votre question juridique"),
       FIXTURE_QUESTION,
     );
-    const submit = screen.getByRole("button", { name: "Start research" });
+    const submit = screen.getByRole("button", { name: "Lancer la recherche" });
     fireEvent.click(submit);
     fireEvent.click(submit);
     await waitFor(() => expect(location()).toBe("/research/12/"));
@@ -772,12 +772,12 @@ describe("research robustness", () => {
     });
     renderApp("/research/12/");
     expect(
-      await screen.findByRole("list", { name: "Research stages" }),
+      await screen.findByRole("list", { name: "Étapes de la recherche" }),
     ).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(2100));
-    expect(await screen.findByText("Research not found")).toBeInTheDocument();
+    expect(await screen.findByText("Recherche introuvable")).toBeInTheDocument();
     expect(
-      screen.queryByRole("list", { name: "Research stages" }),
+      screen.queryByRole("list", { name: "Étapes de la recherche" }),
     ).not.toBeInTheDocument();
   });
 
@@ -790,7 +790,7 @@ describe("research robustness", () => {
       }));
       renderApp("/research/12/");
       expect(
-        await screen.findByText(/session has expired/),
+        await screen.findByText(/Votre session a expiré\. Redirection vers la page de connexion…/),
       ).toBeInTheDocument();
       expect(assignLocation).toHaveBeenCalledWith(
         "/accounts/login/?next=%2Fresearch%2F12%2F",
@@ -807,13 +807,13 @@ describe("research robustness", () => {
     renderApp("/research/12/");
     await act(() => vi.advanceTimersByTimeAsync(70_000));
     expect(
-      await screen.findByText("Could not load the research"),
+      await screen.findByText("Impossible de charger la recherche"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/server is not responding right now \(error 502\)/),
+      screen.getByText(/serveur ne répond pas pour le moment \(erreur 502\)/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/<h1>/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Try again/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Réessayer/ })).toBeEnabled();
   });
 
   it("opens the question as a project, pre-filled on the search page", async () => {
@@ -821,7 +821,7 @@ describe("research robustness", () => {
     mockFetch(researchBackend({ details: [researchFixture()] }));
     renderApp("/research/12/");
     await user.click(
-      await screen.findByRole("link", { name: /Open as project/ }),
+      await screen.findByRole("link", { name: /Ouvrir comme projet/ }),
     );
     // React Router 7 navigates inside a transition and commits once the lazy
     // search page has loaded: the URL changes after the click returns.
@@ -833,7 +833,7 @@ describe("research robustness", () => {
     // The search page is a lazily loaded chunk: give it time to arrive.
     expect(
       await screen.findByLabelText(
-        "Natural-language question",
+        "Question en langage courant",
         {},
         { timeout: 5000 },
       ),
@@ -857,7 +857,7 @@ describe("research robustness", () => {
     });
     await user.click(box);
     expect(box).toBeChecked();
-    await user.click(screen.getByRole("link", { name: /Follow-up to/ }));
+    await user.click(screen.getByRole("link", { name: /Complément à une recherche antérieure/ }));
     await waitFor(() => expect(location()).toBe("/research/12/"));
     expect(
       await screen.findByRole("checkbox", { name: /Calculer la durée exacte/ }),

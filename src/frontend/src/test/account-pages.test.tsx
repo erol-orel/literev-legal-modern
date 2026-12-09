@@ -127,9 +127,9 @@ describe("LoginPage", () => {
     });
     renderPage(<LoginPage />, "/accounts/login/?next=%2Fresearch%2F12%2F");
 
-    await user.type(screen.getByLabelText("E-mail or username"), "avocate");
-    await user.type(screen.getByLabelText("Password"), "secret-pass");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await user.type(screen.getByLabelText("E-mail ou nom d’utilisateur"), "avocate");
+    await user.type(screen.getByLabelText("Mot de passe"), "secret-pass");
+    await user.click(screen.getByRole("button", { name: "Se connecter" }));
 
     await waitFor(() =>
       expect(assignLocation).toHaveBeenCalledWith("/research/12/"),
@@ -154,16 +154,16 @@ describe("LoginPage", () => {
     });
     renderPage(<LoginPage />, "/accounts/login/");
 
-    await user.type(screen.getByLabelText("E-mail or username"), "avocate@example.ch");
-    await user.type(screen.getByLabelText("Password"), "wrong");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await user.type(screen.getByLabelText("E-mail ou nom d’utilisateur"), "avocate@example.ch");
+    await user.type(screen.getByLabelText("Mot de passe"), "wrong");
+    await user.click(screen.getByRole("button", { name: "Se connecter" }));
 
     expect(
       await screen.findByText(
         "The email address and/or password you specified are not correct.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Mot de passe")).toHaveAttribute("aria-invalid", "true");
     expect(fetchBody(fetchMock, 0)).toEqual({
       email: "avocate@example.ch",
       password: "wrong",
@@ -186,22 +186,22 @@ describe("LoginPage", () => {
     });
     renderPage(<LoginPage />, "/accounts/login/?next=https%3A%2F%2Fevil.example%2F");
 
-    await user.type(screen.getByLabelText("E-mail or username"), "avocate");
-    await user.type(screen.getByLabelText("Password"), "secret-pass");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await user.type(screen.getByLabelText("E-mail ou nom d’utilisateur"), "avocate");
+    await user.type(screen.getByLabelText("Mot de passe"), "secret-pass");
+    await user.click(screen.getByRole("button", { name: "Se connecter" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Two-factor authentication" }),
+      await screen.findByRole("heading", { name: "Authentification à deux facteurs" }),
     ).toBeInTheDocument();
-    const code = screen.getByLabelText("Authentication code");
+    const code = screen.getByLabelText("Code d’authentification");
     await user.type(code, "000 000");
-    await user.click(screen.getByRole("button", { name: "Verify and sign in" }));
+    await user.click(screen.getByRole("button", { name: "Vérifier et se connecter" }));
     expect(await screen.findByText("Incorrect code.")).toBeInTheDocument();
     expect(assignLocation).not.toHaveBeenCalled();
 
     await user.clear(code);
     await user.type(code, "123 456");
-    await user.click(screen.getByRole("button", { name: "Verify and sign in" }));
+    await user.click(screen.getByRole("button", { name: "Vérifier et se connecter" }));
 
     // `next` pointed at another site: the research page opens instead.
     await waitFor(() => expect(assignLocation).toHaveBeenCalledWith("/research/"));
@@ -219,12 +219,12 @@ describe("LoginPage", () => {
     });
     renderPage(<LoginPage />, "/accounts/login/");
 
-    await user.type(screen.getByLabelText("E-mail or username"), "avocate");
-    await user.type(screen.getByLabelText("Password"), "secret-pass");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await user.type(screen.getByLabelText("E-mail ou nom d’utilisateur"), "avocate");
+    await user.type(screen.getByLabelText("Mot de passe"), "secret-pass");
+    await user.click(screen.getByRole("button", { name: "Se connecter" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Confirm your e-mail address" }),
+      await screen.findByRole("heading", { name: "Confirmez votre adresse e-mail" }),
     ).toBeInTheDocument();
   });
 
@@ -236,11 +236,11 @@ describe("LoginPage", () => {
 
   it("links to sign-up only while it is open", () => {
     const { unmount } = renderPage(<LoginPage />, "/accounts/login/");
-    expect(screen.getByRole("link", { name: "Create an account" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Créer un compte" })).toHaveAttribute(
       "href",
       "/accounts/signup/",
     );
-    expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Mot de passe oublié ?" })).toHaveAttribute(
       "href",
       "/accounts/password/reset/",
     );
@@ -248,26 +248,26 @@ describe("LoginPage", () => {
 
     __setAppContextForTests({ auth: { signupOpen: false } });
     renderPage(<LoginPage />, "/accounts/login/");
-    expect(screen.queryByRole("link", { name: "Create an account" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Créer un compte" })).toBeNull();
   });
 });
 
 describe("SignupPage", () => {
   async function fillIn(user: ReturnType<typeof userEvent.setup>, confirm: string) {
     await user.type(screen.getByLabelText("E-mail"), "new@example.ch");
-    await user.type(screen.getByLabelText("Username"), "newlawyer");
-    await user.type(screen.getByLabelText("Password"), "Xx-123456789!");
-    await user.type(screen.getByLabelText("Password (again)"), confirm);
-    await user.type(screen.getByLabelText("Sign-up code"), "wrong-code");
+    await user.type(screen.getByLabelText("Nom d’utilisateur"), "newlawyer");
+    await user.type(screen.getByLabelText("Mot de passe"), "Xx-123456789!");
+    await user.type(screen.getByLabelText("Mot de passe (confirmation)"), confirm);
+    await user.type(screen.getByLabelText("Code d’inscription"), "wrong-code");
   }
 
   it("says sign-up is closed when the deployment has no sign-up code", () => {
     __setAppContextForTests({ auth: { signupOpen: false } });
     renderPage(<SignupPage />, "/accounts/signup/");
     expect(
-      screen.getByRole("heading", { name: "Sign-up is closed" }),
+      screen.getByRole("heading", { name: "Les inscriptions sont fermées" }),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText("Sign-up code")).toBeNull();
+    expect(screen.queryByLabelText("Code d’inscription")).toBeNull();
   });
 
   it("checks the two passwords, then the code, then creates the account", async () => {
@@ -283,17 +283,17 @@ describe("SignupPage", () => {
     renderPage(<SignupPage />, "/accounts/signup/");
 
     await fillIn(user, "something-else");
-    await user.click(screen.getByRole("button", { name: "Create account" }));
-    expect(screen.getByText("The two passwords differ.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    expect(screen.getByText("Les deux mots de passe ne correspondent pas.")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    await user.clear(screen.getByLabelText("Password (again)"));
-    await user.type(screen.getByLabelText("Password (again)"), "Xx-123456789!");
-    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await user.clear(screen.getByLabelText("Mot de passe (confirmation)"));
+    await user.type(screen.getByLabelText("Mot de passe (confirmation)"), "Xx-123456789!");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
     expect(
       await screen.findByText("This sign-up code is not valid."),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Sign-up code")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Code d’inscription")).toHaveAttribute("aria-invalid", "true");
     expect(fetchBody(fetchMock, 0)).toEqual({
       email: "new@example.ch",
       username: "newlawyer",
@@ -301,7 +301,7 @@ describe("SignupPage", () => {
       secret_code: "wrong-code",
     });
 
-    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
     await waitFor(() => expect(assignLocation).toHaveBeenCalledWith("/research/"));
   });
 
@@ -316,9 +316,9 @@ describe("SignupPage", () => {
     });
     renderPage(<SignupPage />, "/accounts/signup/");
     await fillIn(user, "Xx-123456789!");
-    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
     expect(
-      await screen.findByRole("heading", { name: "Confirm your e-mail address" }),
+      await screen.findByRole("heading", { name: "Confirmez votre adresse e-mail" }),
     ).toBeInTheDocument();
     expect(screen.getByText("new@example.ch")).toBeInTheDocument();
     expect(assignLocation).not.toHaveBeenCalled();
@@ -332,10 +332,10 @@ describe("Password reset", () => {
     renderPage(<PasswordResetPage />, "/accounts/password/reset/");
 
     await user.type(screen.getByLabelText("E-mail"), "avocate@example.ch ");
-    await user.click(screen.getByRole("button", { name: "Send reset link" }));
+    await user.click(screen.getByRole("button", { name: "Envoyer le lien" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Check your e-mail" }),
+      await screen.findByRole("heading", { name: "Consultez vos e-mails" }),
     ).toBeInTheDocument();
     expect(fetchBody(fetchMock, 0)).toEqual({ email: "avocate@example.ch" });
   });
@@ -352,9 +352,9 @@ describe("Password reset", () => {
       "/accounts/password/reset/key/:key",
     );
     expect(
-      await screen.findByRole("heading", { name: "This link has expired" }),
+      await screen.findByRole("heading", { name: "Ce lien a expiré" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Send a new link" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Envoyer un nouveau lien" })).toHaveAttribute(
       "href",
       "/accounts/password/reset/",
     );
@@ -379,14 +379,14 @@ describe("Password reset", () => {
 
     expect(await screen.findByText("avocate@example.ch")).toBeInTheDocument();
     expect(headersOf(fetchMock, 0)["X-Password-Reset-Key"]).toBe("6-abc-def");
-    await user.type(screen.getByLabelText("New password"), "password");
-    await user.type(screen.getByLabelText("New password (again)"), "password");
-    await user.click(screen.getByRole("button", { name: "Change password" }));
+    await user.type(screen.getByLabelText("Nouveau mot de passe"), "password");
+    await user.type(screen.getByLabelText("Nouveau mot de passe (confirmation)"), "password");
+    await user.click(screen.getByRole("button", { name: "Changer le mot de passe" }));
     expect(await screen.findByText("This password is too common.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Change password" }));
+    await user.click(screen.getByRole("button", { name: "Changer le mot de passe" }));
     expect(
-      await screen.findByRole("heading", { name: "Your password has changed" }),
+      await screen.findByRole("heading", { name: "Votre mot de passe a été modifié" }),
     ).toBeInTheDocument();
     expect(fetchBody(fetchMock, 2)).toEqual({ key: "6-abc-def", password: "password" });
   });
@@ -409,12 +409,12 @@ describe("ConfirmEmailPage", () => {
     expect(headersOf(fetchMock, 0)["X-Email-Verification-Key"]).toBe(
       "Ng:1xaofj:gHSx",
     );
-    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await user.click(screen.getByRole("button", { name: "Confirmer" }));
     expect(
-      await screen.findByRole("heading", { name: "E-mail address confirmed" }),
+      await screen.findByRole("heading", { name: "Adresse e-mail confirmée" }),
     ).toBeInTheDocument();
     expect(fetchBody(fetchMock, 1)).toEqual({ key: "Ng:1xaofj:gHSx" });
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Se connecter" })).toHaveAttribute(
       "href",
       "/accounts/login/",
     );
@@ -432,7 +432,7 @@ describe("ConfirmEmailPage", () => {
       "/accounts/confirm-email/:key",
     );
     expect(
-      await screen.findByRole("heading", { name: "This link has expired" }),
+      await screen.findByRole("heading", { name: "Ce lien a expiré" }),
     ).toBeInTheDocument();
   });
 });
@@ -469,17 +469,17 @@ describe("AccountPage", () => {
     });
     renderPage(<AccountPage />, "/accounts/");
 
-    const email = await screen.findByRole("region", { name: "E-mail addresses" });
+    const email = await screen.findByRole("region", { name: "Adresses e-mail" });
     const rows = await within(email).findAllByRole("listitem");
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]!).getByText("Primary")).toBeInTheDocument();
-    expect(within(rows[1]!).getByText("Not confirmed")).toBeInTheDocument();
+    expect(within(rows[0]!).getByText("Principale")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Non confirmée")).toBeInTheDocument();
     expect(
-      within(rows[1]!).getByRole("button", { name: "Send link again" }),
+      within(rows[1]!).getByRole("button", { name: "Renvoyer le lien" }),
     ).toBeInTheDocument();
-    const twoFactor = screen.getByRole("region", { name: /Two-factor authentication/ });
-    expect(await within(twoFactor).findByText("Off")).toBeInTheDocument();
-    expect(screen.getByLabelText("Current password")).toBeInTheDocument();
+    const twoFactor = screen.getByRole("region", { name: /Authentification à deux facteurs/ });
+    expect(await within(twoFactor).findByText("Désactivée")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mot de passe actuel")).toBeInTheDocument();
   });
 
   it("sets up the authenticator app, asking for the password again", async () => {
@@ -514,33 +514,33 @@ describe("AccountPage", () => {
     renderPage(<AccountPage />, "/accounts/");
 
     await user.click(
-      await screen.findByRole("button", { name: "Set up two-factor authentication" }),
+      await screen.findByRole("button", { name: "Configurer l’authentification à deux facteurs" }),
     );
     expect(
-      await screen.findByRole("img", { name: /QR code to add LiteRev Legal/ }),
+      await screen.findByRole("img", { name: /Code QR pour ajouter LiteRev Legal à une application d’authentification/ }),
     ).toBeInTheDocument();
     expect(screen.getByText("XR4N 7CND 3YHB RONR HGGD OHFE MSGO CE2A")).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("6-digit code"), "123456");
-    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    await user.type(screen.getByLabelText("Code à 6 chiffres"), "123456");
+    await user.click(screen.getByRole("button", { name: "Activer" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Confirm it’s you" });
-    await user.type(within(dialog).getByLabelText("Password"), "wrong");
-    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirmez votre identité" });
+    await user.type(within(dialog).getByLabelText("Mot de passe"), "wrong");
+    await user.click(within(dialog).getByRole("button", { name: "Confirmer" }));
     expect(await within(dialog).findByText("Incorrect password.")).toBeInTheDocument();
-    await user.clear(within(dialog).getByLabelText("Password"));
-    await user.type(within(dialog).getByLabelText("Password"), "secret-pass");
-    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await user.clear(within(dialog).getByLabelText("Mot de passe"));
+    await user.type(within(dialog).getByLabelText("Mot de passe"), "secret-pass");
+    await user.click(within(dialog).getByRole("button", { name: "Confirmer" }));
 
     expect(
-      await screen.findByText("Save your recovery codes"),
+      await screen.findByText("Enregistrez vos codes de récupération"),
     ).toBeInTheDocument();
-    const codes = screen.getByRole("list", { name: "Recovery codes" });
+    const codes = screen.getByRole("list", { name: "Codes de récupération" });
     expect(within(codes).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "48697142",
       "43406701",
     ]);
-    expect(await screen.findByText("On")).toBeInTheDocument();
+    expect(await screen.findByText("Activée")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
 
     const calls = fetchCalls(fetchMock);
@@ -570,7 +570,7 @@ describe("AccountPage", () => {
     });
     renderPage(<AccountPage />, "/accounts/");
     await user.click(
-      await screen.findByRole("button", { name: "Set up two-factor authentication" }),
+      await screen.findByRole("button", { name: "Configurer l’authentification à deux facteurs" }),
     );
     expect(
       await screen.findByText(
@@ -589,16 +589,16 @@ describe("AccountPage", () => {
     });
     renderPage(<AccountPage />, "/accounts/");
 
-    await user.click(await screen.findByRole("button", { name: "Turn off" }));
+    await user.click(await screen.findByRole("button", { name: "Désactiver" }));
     const confirm = await screen.findByRole("dialog", {
-      name: "Turn off two-factor authentication?",
+      name: "Désactiver l’authentification à deux facteurs ?",
     });
-    await user.click(within(confirm).getByRole("button", { name: "Turn off" }));
-    const prompt = await screen.findByRole("dialog", { name: "Confirm it’s you" });
-    await user.click(within(prompt).getByRole("button", { name: "Cancel" }));
+    await user.click(within(confirm).getByRole("button", { name: "Désactiver" }));
+    const prompt = await screen.findByRole("dialog", { name: "Confirmez votre identité" });
+    await user.click(within(prompt).getByRole("button", { name: "Annuler" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByText("On")).toBeInTheDocument();
+    expect(screen.getByText("Activée")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -617,19 +617,19 @@ describe("AccountPage", () => {
     });
     renderPage(<AccountPage />, "/accounts/");
 
-    await user.type(await screen.findByLabelText("Current password"), "wrong");
-    await user.type(screen.getByLabelText("New password"), "Yy-123456789!");
-    await user.type(screen.getByLabelText("New password (again)"), "Yy-123456789!");
-    await user.click(screen.getByRole("button", { name: "Change password" }));
+    await user.type(await screen.findByLabelText("Mot de passe actuel"), "wrong");
+    await user.type(screen.getByLabelText("Nouveau mot de passe"), "Yy-123456789!");
+    await user.type(screen.getByLabelText("Nouveau mot de passe (confirmation)"), "Yy-123456789!");
+    await user.click(screen.getByRole("button", { name: "Changer le mot de passe" }));
     expect(
       await screen.findByText("Please type your current password."),
     ).toBeInTheDocument();
 
-    await user.clear(screen.getByLabelText("Current password"));
-    await user.type(screen.getByLabelText("Current password"), "Xx-123456789!");
-    await user.click(screen.getByRole("button", { name: "Change password" }));
-    expect(await screen.findByText("Password changed")).toBeInTheDocument();
-    expect(screen.getByLabelText("Current password")).toHaveValue("");
+    await user.clear(screen.getByLabelText("Mot de passe actuel"));
+    await user.type(screen.getByLabelText("Mot de passe actuel"), "Xx-123456789!");
+    await user.click(screen.getByRole("button", { name: "Changer le mot de passe" }));
+    expect(await screen.findByText("Mot de passe modifié")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mot de passe actuel")).toHaveValue("");
     expect(
       fetchBody(fetchMock, fetchMock.mock.calls.length - 1),
     ).toEqual({ current_password: "Xx-123456789!", new_password: "Yy-123456789!" });
@@ -654,16 +654,16 @@ describe("AccountPage", () => {
     });
     renderPage(<AccountPage />, "/accounts/");
 
-    const field = await screen.findByLabelText("Add an address");
+    const field = await screen.findByLabelText("Ajouter une adresse");
     await user.type(field, "new@example.ch");
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter" }));
     expect(
       await screen.findByText(
         "You cannot add an email address to an account protected by two-factor authentication.",
       ),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter" }));
     expect(await screen.findByText("new@example.ch")).toBeInTheDocument();
     expect(field).toHaveValue("");
   });
@@ -683,11 +683,11 @@ describe("AccountPage", () => {
     renderPage(<AccountPage />, "/accounts/");
 
     await user.click(
-      await screen.findByRole("button", { name: "Set up two-factor authentication" }),
+      await screen.findByRole("button", { name: "Configurer l’authentification à deux facteurs" }),
     );
-    const twoFactor = screen.getByRole("region", { name: /Two-factor authentication/ });
+    const twoFactor = screen.getByRole("region", { name: /Authentification à deux facteurs/ });
     expect(await within(twoFactor).findByText(message)).toBeInTheDocument();
-    expect(within(twoFactor).queryByLabelText("6-digit code")).not.toBeInTheDocument();
+    expect(within(twoFactor).queryByLabelText("Code à 6 chiffres")).not.toBeInTheDocument();
   });
 
   it("says when the account has no address yet", async () => {
@@ -698,9 +698,9 @@ describe("AccountPage", () => {
     });
     renderPage(<AccountPage />, "/accounts/");
 
-    const email = await screen.findByRole("region", { name: "E-mail addresses" });
+    const email = await screen.findByRole("region", { name: "Adresses e-mail" });
     expect(
-      await within(email).findByText(/No address on this account yet/),
+      await within(email).findByText(/Aucune adresse sur ce compte pour l’instant\. Ajoutez-en une ci-dessous, puis ouvrez le lien envoyé pour la confirmer\./),
     ).toBeInTheDocument();
     expect(within(email).queryByRole("list")).not.toBeInTheDocument();
   });

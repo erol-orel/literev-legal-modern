@@ -6,6 +6,8 @@ import { ErrorBoundary } from "@/components/common/error-boundary";
 import { MobileNav, Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { useSidebarCollapsed } from "@/hooks/use-sidebar-collapsed";
+import { shellMessages } from "@/i18n/messages/shell";
+import { useT } from "@/i18n/use-t";
 import { cn } from "@/lib/utils";
 
 // Loaded the first time it opens: most visits never use it.
@@ -26,6 +28,7 @@ function isPaletteShortcut(event: KeyboardEvent): boolean {
 }
 
 function ShellLayout() {
+  const t = useT(shellMessages);
   const [navOpen, setNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Mounted from its first opening on, so that it can animate closed.
@@ -51,7 +54,7 @@ function ShellLayout() {
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-60 focus:rounded-lg focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-elevated"
       >
-        Skip to content
+        {t("skipToContent")}
       </a>
       <Sidebar collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
       <MobileNav open={navOpen} onClose={closeNav} />

@@ -49,20 +49,20 @@ describe("SearchPage question from the URL", () => {
     const question =
       "éventuelle indemnisation d'une prostituée qui a fait 4,5 mois de détention préventive";
     renderPage(`/search/?q=${encodeURIComponent(question)}`);
-    expect(screen.getByLabelText("Natural-language question")).toHaveValue(
+    expect(screen.getByLabelText("Question en langage courant")).toHaveValue(
       question,
     );
   });
 
   it("leaves the question empty without ?q=", () => {
     renderPage("/search/?other=1");
-    expect(screen.getByLabelText("Natural-language question")).toHaveValue("");
+    expect(screen.getByLabelText("Question en langage courant")).toHaveValue("");
   });
 
   it("never overwrites what the user typed afterwards", async () => {
     const user = userEvent.setup();
     renderPage("/search/?q=indemnisation");
-    const field = screen.getByLabelText("Natural-language question");
+    const field = screen.getByLabelText("Question en langage courant");
     await user.type(field, " pour détention");
     await user.click(screen.getByRole("button", { name: "navigate" }));
     expect(field).toHaveValue("indemnisation pour détention");
@@ -96,7 +96,7 @@ describe("SearchPage sources", () => {
         name: "Tribunal fédéral (Bundesgericht)",
       }),
     ).not.toBeChecked();
-    expect(screen.getByText("0 of 9 sources selected")).toBeInTheDocument();
+    expect(screen.getByText("0 sur 9 sources sélectionnées")).toBeInTheDocument();
   });
 
   it("sends every selected source to the preview", async () => {
@@ -117,12 +117,12 @@ describe("SearchPage sources", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.type(screen.getByLabelText("Project name"), "Détention");
-    await user.type(screen.getByLabelText("Boolean query"), '"429 CPP"');
+    await user.type(screen.getByLabelText("Nom du projet"), "Détention");
+    await user.type(screen.getByLabelText("Requête booléenne"), '"429 CPP"');
     await user.click(
-      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux fédéraux" }),
     );
-    await user.click(screen.getByRole("button", { name: "Evaluate" }));
+    await user.click(screen.getByRole("button", { name: "Évaluer" }));
 
     const previews = fetchMock.mock.calls.filter(
       ([url]) => url === "/api/project/search/preview/",
@@ -147,16 +147,16 @@ describe("SearchPage sources", () => {
   it("cannot evaluate without a source", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.type(screen.getByLabelText("Project name"), "Détention");
-    await user.type(screen.getByLabelText("Boolean query"), '"429 CPP"');
-    expect(screen.getByRole("button", { name: "Evaluate" })).toBeDisabled();
+    await user.type(screen.getByLabelText("Nom du projet"), "Détention");
+    await user.type(screen.getByLabelText("Requête booléenne"), '"429 CPP"');
+    expect(screen.getByRole("button", { name: "Évaluer" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: /^Genève \(GE\)/ }));
     await user.click(
       screen.getByRole("checkbox", { name: "Chambre Administrative" }),
     );
-    expect(screen.getByRole("button", { name: "Evaluate" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.getByRole("button", { name: "Evaluate" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Évaluer" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Effacer" }));
+    expect(screen.getByRole("button", { name: "Évaluer" })).toBeDisabled();
   });
 
   it.each([
@@ -183,17 +183,17 @@ describe("SearchPage sources", () => {
       );
       const user = userEvent.setup();
       renderPage();
-      await user.type(screen.getByLabelText("Project name"), "Détention");
-      await user.type(screen.getByLabelText("Boolean query"), '"429 CPP"');
+      await user.type(screen.getByLabelText("Nom du projet"), "Détention");
+      await user.type(screen.getByLabelText("Requête booléenne"), '"429 CPP"');
       await user.click(
-        screen.getByRole("checkbox", { name: "Select all federal courts" }),
+        screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux fédéraux" }),
       );
-      await user.click(screen.getByRole("button", { name: "Create project" }));
+      await user.click(screen.getByRole("button", { name: "Créer le projet" }));
       const dialog = await screen.findByRole("dialog");
-      expect(within(dialog).queryByText("Very large selection") !== null).toBe(
+      expect(within(dialog).queryByText("Sélection très étendue") !== null).toBe(
         warned,
       );
-      expect(screen.queryAllByText("Very large selection").length).toBe(
+      expect(screen.queryAllByText("Sélection très étendue").length).toBe(
         warned ? 2 : 0,
       );
     },
@@ -239,10 +239,10 @@ describe("SearchPage Boolean query generation", () => {
     const user = userEvent.setup();
     renderPage("/search/?q=indemnisation");
     const generate = screen.getByRole("button", {
-      name: "Generate Boolean query",
+      name: "Générer la requête booléenne",
     });
     expect(generate).toBeDisabled();
-    expect(screen.getByText(/Choose the sources first/)).toBeInTheDocument();
+    expect(screen.getByText(/Choisissez d’abord les sources : la requête booléenne est rédigée dans les langues de leurs décisions\./)).toBeInTheDocument();
     await selectGenevaChamber(user);
     expect(generate).toBeEnabled();
   });
@@ -252,15 +252,15 @@ describe("SearchPage Boolean query generation", () => {
     const user = userEvent.setup();
     renderPage("/search/?q=indemnisation");
     await user.click(
-      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux fédéraux" }),
     );
     await user.click(
-      screen.getByRole("button", { name: "Generate Boolean query" }),
+      screen.getByRole("button", { name: "Générer la requête booléenne" }),
     );
 
     expect(
       await screen.findByText(
-        "Terms in French, German and Italian, the languages of the selected sources.",
+        "Termes en français, allemand et italien, les langues des sources sélectionnées.",
       ),
     ).toBeInTheDocument();
     // The source picker asks for the sources' freshness on its own.
@@ -273,7 +273,7 @@ describe("SearchPage Boolean query generation", () => {
       natural_language_query: "indemnisation",
       selected_indices: ["bundesgericht", "atf"],
     });
-    expect(screen.getByLabelText("Boolean query")).toHaveValue(
+    expect(screen.getByLabelText("Requête booléenne")).toHaveValue(
       "(indemnisation OR Entschädigung) AND Untersuchungshaft",
     );
   });
@@ -284,19 +284,19 @@ describe("SearchPage Boolean query generation", () => {
     renderPage("/search/?q=indemnisation");
     await selectGenevaChamber(user);
     await user.click(
-      screen.getByRole("button", { name: "Generate Boolean query" }),
+      screen.getByRole("button", { name: "Générer la requête booléenne" }),
     );
     expect(
       await screen.findByText(
-        "Terms in French, the languages of the selected sources.",
+        "Termes en français, les langues des sources sélectionnées.",
       ),
     ).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("checkbox", { name: "Select all federal courts" }),
+      screen.getByRole("checkbox", { name: "Sélectionner tous les tribunaux fédéraux" }),
     );
     expect(screen.getByRole("status")).toHaveTextContent(
-      "The selected sources also decide in German and Italian. Generate the query again to add German and Italian terms.",
+      "Les sources sélectionnées rendent aussi des décisions en allemand et italien. Générez à nouveau la requête pour ajouter des termes en allemand et italien.",
     );
   });
 
@@ -306,9 +306,9 @@ describe("SearchPage Boolean query generation", () => {
     renderPage("/search/?q=indemnisation");
     await selectGenevaChamber(user);
     await user.click(
-      screen.getByRole("button", { name: "Generate Boolean query" }),
+      screen.getByRole("button", { name: "Générer la requête booléenne" }),
     );
-    const note = "Terms in French, the languages of the selected sources.";
+    const note = "Termes en français, les langues des sources sélectionnées.";
     expect(await screen.findByText(note)).toBeInTheDocument();
 
     // Deselecting every source hides it.
@@ -318,7 +318,7 @@ describe("SearchPage Boolean query generation", () => {
     expect(screen.getByText(note)).toBeInTheDocument();
 
     // Editing the query by hand hides it for good.
-    await user.type(screen.getByLabelText("Boolean query"), " AND bail");
+    await user.type(screen.getByLabelText("Requête booléenne"), " AND bail");
     expect(screen.queryByText(note)).not.toBeInTheDocument();
   });
 });

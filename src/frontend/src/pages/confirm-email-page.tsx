@@ -10,6 +10,9 @@ import { useAuthForm } from "@/components/auth/use-auth-form";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
+import { rich } from "@/i18n/catalog";
+import { authMessages } from "@/i18n/messages/auth";
+import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 
 const FIELDS = [] as const;
@@ -22,6 +25,7 @@ const FIELDS = [] as const;
 export function ConfirmEmailPage() {
   const { key = "" } = useParams();
   const { user } = useAppContext();
+  const t = useT(authMessages);
   const [done, setDone] = useState(false);
   const form = useAuthForm(FIELDS);
 
@@ -34,22 +38,25 @@ export function ConfirmEmailPage() {
 
   // Where to go next: the account page when signed in, else the sign-in.
   const onward = user.isAuthenticated ? (
-    <Link to={routes.account}>Go to your account</Link>
+    <Link to={routes.account}>{t("goToAccount")}</Link>
   ) : (
-    <Link to={routes.login()}>Sign in</Link>
+    <Link to={routes.login()}>{t("signIn")}</Link>
   );
 
   if (done) {
     return (
       <AuthLayout
-        title="E-mail address confirmed"
+        title={t("emailConfirmedTitle")}
         description={
-          link.data ? (
-            <>
-              <span className="font-medium text-foreground">{link.data}</span>{" "}
-              is confirmed.
-            </>
-          ) : undefined
+          link.data
+            ? rich(t("emailIsConfirmed"), {
+                email: (
+                  <span className="font-medium text-foreground">
+                    {link.data}
+                  </span>
+                ),
+              })
+            : undefined
         }
       >
         <div className="flex size-12 items-center justify-center rounded-xl bg-success/10 text-success">
@@ -64,13 +71,13 @@ export function ConfirmEmailPage() {
 
   if (link.isPending) {
     return (
-      <AuthLayout title="Confirm your e-mail address">
+      <AuthLayout title={t("confirmEmailTitle")}>
         <div
           className="flex items-center gap-3 text-sm text-muted-foreground"
           role="status"
         >
           <Spinner className="size-4" />
-          Checking the link…
+          {t("checkingLink")}
         </div>
       </AuthLayout>
     );
@@ -79,12 +86,12 @@ export function ConfirmEmailPage() {
   if (link.isError) {
     return (
       <AuthLayout
-        title="This link has expired"
-        description={
+        title={t("linkExpired")}
+        description={t(
           user.isAuthenticated
-            ? "The confirmation link is invalid, has expired or has already been used. Send a new one from your account page."
-            : "The confirmation link is invalid, has expired or has already been used. Sign in, then send a new one from your account page."
-        }
+            ? "confirmLinkInvalidSignedIn"
+            : "confirmLinkInvalidSignedOut",
+        )}
       >
         <div className="flex size-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">
           <LinkIcon className="size-6" aria-hidden />
@@ -106,14 +113,10 @@ export function ConfirmEmailPage() {
 
   return (
     <AuthLayout
-      title="Confirm your e-mail address"
-      description={
-        <>
-          Confirm that{" "}
-          <span className="font-medium text-foreground">{link.data}</span> is
-          your e-mail address.
-        </>
-      }
+      title={t("confirmEmailTitle")}
+      description={rich(t("confirmThatEmail"), {
+        email: <span className="font-medium text-foreground">{link.data}</span>,
+      })}
     >
       <form className="space-y-5" onSubmit={onSubmit} noValidate>
         <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary-text">
@@ -127,7 +130,7 @@ export function ConfirmEmailPage() {
           disabled={form.pending}
         >
           {form.pending ? <Spinner className="size-4" /> : null}
-          Confirm
+          {t("confirm")}
         </Button>
       </form>
     </AuthLayout>

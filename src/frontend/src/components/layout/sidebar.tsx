@@ -18,6 +18,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAppContext } from "@/hooks/use-app-context";
+import { shellMessages } from "@/i18n/messages/shell";
+import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +36,7 @@ function NavEntry({
   featured?: boolean;
   onNavigate?: () => void;
 }) {
+  const t = useT(shellMessages);
   const Icon = item.icon;
   const link = (
     <Link
@@ -75,10 +78,10 @@ function NavEntry({
         <Icon className="size-[1.05rem]" />
       </span>
       <span className={collapsed ? "sr-only" : "min-w-0 flex-1"}>
-        <span className="block truncate">{item.label}</span>
+        <span className="block truncate">{t(item.label)}</span>
         {featured && !collapsed && (
           <span className="block truncate text-xs font-normal text-sidebar-muted">
-            {item.description}
+            {t(item.description)}
           </span>
         )}
       </span>
@@ -90,7 +93,7 @@ function NavEntry({
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
       <TooltipContent side="right" sideOffset={10}>
-        {item.label}
+        {t(item.label)}
       </TooltipContent>
     </Tooltip>
   );
@@ -107,11 +110,12 @@ function SidebarNav({
   collapsed: boolean;
   onNavigate?: () => void;
 }) {
+  const t = useT(shellMessages);
   const { pathname } = useLocation();
   const groupId = useId();
   return (
     <nav
-      aria-label="Main"
+      aria-label={t("mainNavigation")}
       className={cn(
         "flex-1 overflow-y-auto py-3",
         collapsed ? "px-2" : "px-3",
@@ -133,7 +137,7 @@ function SidebarNav({
               : "px-2.5 pb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-sidebar-muted"
           }
         >
-          {CORPUS_GROUP_LABEL}
+          {t(CORPUS_GROUP_LABEL)}
         </p>
         {collapsed && (
           <div aria-hidden className="mx-3 mb-2 h-px bg-sidebar-border" />
@@ -186,7 +190,8 @@ export function Sidebar({
   collapsed: boolean;
   onToggleCollapsed: () => void;
 }) {
-  const toggleLabel = collapsed ? "Expand navigation" : "Collapse navigation";
+  const t = useT(shellMessages);
+  const toggleLabel = t(collapsed ? "expandNavigation" : "collapseNavigation");
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
     <aside
@@ -253,6 +258,7 @@ export function MobileNav({
   open: boolean;
   onClose: () => void;
 }) {
+  const t = useT(shellMessages);
   useEffect(() => {
     if (!open || typeof window.matchMedia !== "function") return;
     const wide = window.matchMedia("(min-width: 1024px)");
@@ -272,7 +278,7 @@ export function MobileNav({
           className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar shadow-elevated duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left lg:hidden"
         >
           <DialogPrimitive.Title className="sr-only">
-            Navigation
+            {t("navigation")}
           </DialogPrimitive.Title>
           <div className="flex h-14 shrink-0 items-center justify-between px-4">
             <Link
@@ -283,7 +289,7 @@ export function MobileNav({
               <Logo />
             </Link>
             <DialogPrimitive.Close
-              aria-label="Close navigation"
+              aria-label={t("closeNavigation")}
               className="flex size-9 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-offset-sidebar"
             >
               <X className="size-5" aria-hidden />

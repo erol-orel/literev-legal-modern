@@ -7,6 +7,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { decisionMessages } from "@/i18n/messages/decision";
+import { useT } from "@/i18n/use-t";
 import { outcomeExplanation, outcomeLabel } from "@/lib/outcome";
 import { memoLanguage } from "@/lib/research-labels";
 import { cn } from "@/lib/utils";
@@ -36,6 +38,7 @@ export function OutcomeBadge({
   language: string;
   className?: string;
 }) {
+  const t = useT(decisionMessages);
   const descriptionId = useId();
   if (!outcome) return null;
   const lang = memoLanguage(language);
@@ -54,7 +57,7 @@ export function OutcomeBadge({
             aria-describedby={descriptionId}
             data-outcome={outcome.value}
           >
-            <span className="sr-only">Outcome: </span>
+            <span className="sr-only">{t("outcomePrefix")}</span>
             <span lang={lang}>{outcomeLabel(outcome.value, lang)}</span>
           </Badge>
         </TooltipTrigger>
