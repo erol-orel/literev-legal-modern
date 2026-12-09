@@ -148,10 +148,13 @@ def _decision(
 
 
 def test_most_terms_rounds_down_and_needs_one() -> None:
-    assert needed_words(7, True) == 5
-    assert needed_words(4, True) == 3
-    assert needed_words(1, True) == 1
-    assert needed_words(7, False) == 1
+    assert needed_words(7, "75%") == 5
+    assert needed_words(4, "75%") == 3
+    assert needed_words(1, "75%") == 1
+    assert needed_words(8, "60%") == 4
+    assert needed_words(7, "") == 1
+    assert needed_words(7, "3") == 3
+    assert needed_words(2, "3") == 2
 
 
 def test_the_bodies_restrict_and_count_without_changing_the_query() -> None:
@@ -244,6 +247,19 @@ def test_the_failing_clause_is_named(es: Elasticsearch) -> None:
     # Tagged German: only the French language filter excludes it.
     assert filtered.rank is None and filtered.unfiltered
     assert not filtered.lenient
+
+
+@patch.object(case_law, "LONG_QUERY_TERMS", 5)
+def test_a_long_query_needs_the_looser_share(es: Elasticsearch) -> None:
+    probe = _probe(es)
+    atf = _decision(ATF, "ATF_143_IV_339")
+
+    (found,) = probe.probe(
+        atf, [_rule(f"{DETENTION} prostitution perte gain")]
+    )
+
+    # 4 of 7 words: enough at 60 %.
+    assert found.rank is not None
 
 
 def test_searches_out_of_the_decision_scope_are_marked(

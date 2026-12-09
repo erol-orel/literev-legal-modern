@@ -138,6 +138,61 @@ class TestBuildSearchBody:
         assert text_match["minimum_should_match"] == "75%"
         assert reference_match["minimum_should_match"] == "-1"
 
+    def test_long_queries_are_matched_as_others_by_default(self) -> None:
+        query = "429 CPP perte de revenu prostitution indemnité"
+        body = case_law.build_search_body(query, require_most_terms=True)
+        text = body["query"]["bool"]["must"][0]["bool"]["should"][0]
+        assert text["multi_match"]["minimum_should_match"] == "75%"
+        assert case_law.query_anchor(query) == ""
+
+    @patch.object(case_law, "LONG_QUERY_TERMS", 5)
+    def test_a_long_query_matches_fewer_terms_but_its_article(self) -> None:
+        body = case_law.build_search_body(
+            "429 CPP perte de revenu prostitution indemnité",
+            require_most_terms=True,
+        )
+        text = body["query"]["bool"]["must"][0]["bool"]["should"][0]["bool"]
+        assert text["must"][0]["multi_match"]["minimum_should_match"] == "60%"
+        # Decisions matching three quarters of the words score it again.
+        assert (
+            text["should"][0]["multi_match"]["minimum_should_match"] == "75%"
+        )
+        anchor = text["filter"][0]["multi_match"]
+        assert anchor["query"] == "429 CPP"
+        assert anchor["operator"] == "and"
+        assert anchor["type"] == "cross_fields"
+
+    @pytest.mark.parametrize(
+        ("query", "share", "anchor"),
+        [
+            ("429 CPP tort moral détention", "75%", ""),
+            ("429 CPP tort moral de l'imputation", "60%", "429 CPP"),
+            ("8a LTr travail de nuit compensation repos", "60%", "8a LTr"),
+            (
+                "337 OR fristlose Kündigung Stempelkarte Betrug",
+                "60%",
+                "337 OR",
+            ),
+            ("396 Beschwerde verspätet Frist Einstellung Busse", "60%", ""),
+            ("tort moral détention injustifiée montant jour", "60%", ""),
+        ],
+    )
+    @patch.object(case_law, "LONG_QUERY_TERMS", 5)
+    def test_long_queries_and_their_anchor(
+        self, query: str, share: str, anchor: str
+    ) -> None:
+        assert case_law.most_terms(query) == share
+        assert case_law.query_anchor(query) == anchor
+
+    def test_elided_articles_are_not_counted(self) -> None:
+        assert case_law.query_words("429 CPP l'indemnité d'office 5%") == [
+            "429",
+            "CPP",
+            "indemnité",
+            "office",
+            "5",
+        ]
+
     def test_citation_lookup_ranks_the_cited_decision_first(self) -> None:
         """The engine's citation chaining searches by reference string.
 
@@ -934,6 +989,54 @@ class TestAuthorityRanking:
         # twice as well still outranks a Swiss one.
         assert plain["chamber_strong"] > 2 * plain["swiss_weak"]
         assert order.index("chamber_strong") < order.index("swiss_weak")
+
+    @patch.object(case_law, "LONG_QUERY_TERMS", 5)
+    def test_a_long_query_needs_its_article_on_elasticsearch(self) -> None:
+        """The looser match of a long query on ``TEST_ES_URL``."""
+        from lr_search import case_law_index_body
+
+        es = _local_es_or_skip()
+        index = "test_research_long_query"
+        es.indices.delete(index=index, ignore_unavailable=True)
+        documents = {
+            # 6 of the query's 7 words.
+            "most_words": "Art. 429 CPP : perte de revenu, indemnité.",
+            # 4 of 7, its article and act among them.
+            "on_point": "Art. 429 CPP : la perte de gain alléguée, en "
+            "perte de gain et perte de gain encore.",
+            # 5 of 7 words, without the article.
+            "other_article": "Art. 431 CPP : perte de revenu, indemnité.",
+            # 3 of 7 words.
+            "far": "Art. 429 CPP : indemnité.",
+        }
+        try:
+            es.indices.create(index=index, **case_law_index_body())
+            for key, text in documents.items():
+                es.index(
+                    index=index,
+                    id=key,
+                    document={
+                        "record_key": key,
+                        "language": "fr",
+                        "document_text": text,
+                    },
+                )
+            es.indices.refresh(index=index)
+            body = case_law.build_search_body(
+                "429 CPP perte de revenu prostitution indemnité",
+                languages=["fr"],
+                require_most_terms=True,
+            )
+            found = [
+                hit["_id"]
+                for hit in es.search(index=index, body=body)["hits"]["hits"]
+            ]
+        finally:
+            es.indices.delete(index=index, ignore_unavailable=True)
+
+        # The decision holding most words first, however often the other
+        # repeats its own.
+        assert found == ["most_words", "on_point"]
 
 
 class TestDocumentLookup:

@@ -40,6 +40,7 @@ from literev.libs.research.case_law import (
     ElasticsearchCaseLawSearch,
     describe_error,
     hit_to_case_law,
+    most_terms,
     msearch_with_retries,
 )
 from literev.libs.sources import SOURCES
@@ -50,9 +51,6 @@ logger = logging.getLogger(__name__)
 
 # Documents a citation lookup reads before keeping those cited by the key.
 LOCATE_SIZE = 50
-# Share of a query's words a Swiss keyword search must match
-# (``case_law.KEYWORD_MINIMUM_SHOULD_MATCH``); Elasticsearch rounds down.
-MOST_TERMS = 0.75
 # Strictly above the decision's own score, for float noise.
 SCORE_MARGIN = 1e-6
 # Hits of a restricted sub-search: the documents of the level's indexes
@@ -106,24 +104,28 @@ class Probe:
         return [word for word in self.words if word not in self.present]
 
 
-def needed_words(count: int, require_most_terms: bool) -> int:
+def needed_words(count: int, share: str) -> int:
     """How many of ``count`` words a search must match.
 
     Parameters
     ----------
     count
         Words of the query after analysis.
-    require_most_terms
-        Whether the search asks for ``MOST_TERMS`` of them.
+    share
+        The search's ``minimum_should_match`` (``case_law.most_terms``: a
+        percentage or a number of words), ``""`` when any word will do.
 
     Returns
     -------
     int
-        At least one; ``floor(MOST_TERMS * count)`` when most are required.
+        At least one; the percentage of ``count`` rounded down, as
+        Elasticsearch does, or the number, at most ``count``.
     """
-    if not require_most_terms:
+    if not share:
         return 1
-    return max(1, math.floor(MOST_TERMS * count))
+    if share.endswith("%"):
+        return max(1, math.floor(float(share[:-1]) / 100 * count))
+    return max(1, min(count, int(share)))
 
 
 def restricted(
@@ -412,7 +414,9 @@ class GoldProbe:
             probe.words = words_of[number]
             probe.needed = needed_words(
                 len(probe.words),
-                bool(search_arguments(search)["require_most_terms"]),
+                most_terms(search.query)
+                if search_arguments(search)["require_most_terms"]
+                else "",
             )
         distinct = list(
             dict.fromkeys(w for ws in words_of.values() for w in ws)

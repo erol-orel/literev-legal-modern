@@ -95,6 +95,20 @@ CITATION_MINIMUM_SHOULD_MATCH = "-1"
 # four, though not every one ranks higher; 60 % did no better. The ECHR
 # queries were not measured and match on any term.
 KEYWORD_MINIMUM_SHOULD_MATCH = "75%"
+# Off (None): with a number, a query of more than LONG_QUERY_TERMS words
+# lets in decisions matching LONG_QUERY_MINIMUM_SHOULD_MATCH of its words
+# and both the article and act it starts with, ranked after those matching
+# KEYWORD_MINIMUM_SHOULD_MATCH. On the server, 4 of 41 gold decisions held
+# only 4 of 7 or 5 of 8 words of every query that should have found them;
+# on the local G1 replay (docs/rag-evaluation.md) 5 found one more gold
+# decision at rank 347 and pushed the others down (MRR 0.22 to 0.12). To
+# measure on the server; remove if it does not help there.
+LONG_QUERY_TERMS: int | None = None
+LONG_QUERY_MINIMUM_SHOULD_MATCH = "60%"
+# An article number and an act abbreviation opening a query: "429 CPP",
+# "8a LTr", "337 OR".
+_ANCHOR = re.compile(r"^\s*(\d{1,4}[a-z]?)\s+([A-Z][A-Za-z]{1,9})(?=\s|$)")
+_QUERY_WORD = re.compile(r"\w+")
 # Languages the importers tag reliably. A document tagged with one of these
 # that the caller did not ask for is excluded; any other tag (or none) is
 # treated as unknown and kept.
@@ -359,6 +373,51 @@ def language_clauses(
     return [language_filter], [boost]
 
 
+def query_words(query: str) -> list[str]:
+    """The words of ``query`` counted for ``minimum_should_match``.
+
+    The analyser keeps stop words and drops elided articles (``l'``,
+    ``d'``): one-letter words other than digits are left out.
+    """
+    return [
+        word
+        for word in _QUERY_WORD.findall(query)
+        if len(word) > 1 or word.isdigit()
+    ]
+
+
+def _is_long(query: str) -> bool:
+    """Whether ``query`` has more than ``LONG_QUERY_TERMS`` words (never
+    while ``LONG_QUERY_TERMS`` is ``None``)."""
+    return (
+        LONG_QUERY_TERMS is not None
+        and len(query_words(query)) > LONG_QUERY_TERMS
+    )
+
+
+def most_terms(query: str) -> str:
+    """The share of its words a search asking for most terms must match:
+    ``LONG_QUERY_MINIMUM_SHOULD_MATCH`` beyond ``LONG_QUERY_TERMS`` words,
+    else ``KEYWORD_MINIMUM_SHOULD_MATCH``."""
+    if _is_long(query):
+        return LONG_QUERY_MINIMUM_SHOULD_MATCH
+    return KEYWORD_MINIMUM_SHOULD_MATCH
+
+
+def query_anchor(query: str) -> str:
+    """The article and act opening a long query (``"429 CPP"``), or ``""``.
+
+    Only beyond ``LONG_QUERY_TERMS`` words, and only an act abbreviation
+    with two capitals at least (``CPP``, ``StPO``, ``SchKG``), not a noun.
+    """
+    if not _is_long(query):
+        return ""
+    match = _ANCHOR.match(query)
+    if match is None or sum(c.isupper() for c in match.group(2)) < 2:
+        return ""
+    return f"{match.group(1)} {match.group(2)}"
+
+
 def build_search_body(
     query: str,
     *,
@@ -370,8 +429,10 @@ def build_search_body(
 
     A ``multi_match`` over title / descriptors / summary / full text (that
     must match ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms when
-    ``require_most_terms``), or a match of the whole query on the citation
-    or docket number (a lookup by reference), the
+    ``require_most_terms``; a long query only :func:`most_terms` of them and
+    the article and act it starts with, :func:`query_anchor`, the decisions
+    matching more terms scoring higher), or a match of the whole query on
+    the citation or docket number (a lookup by reference), the
     language preference from :func:`language_clauses`, and plain-text
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
@@ -385,14 +446,39 @@ def build_search_body(
         "type": "best_fields",
         "tie_breaker": 0.3,
     }
+    text_clause: dict[str, Any] = {"multi_match": text_match}
     if require_most_terms:
         text_match["minimum_should_match"] = KEYWORD_MINIMUM_SHOULD_MATCH
+        share = most_terms(query)
+        if share != KEYWORD_MINIMUM_SHOULD_MATCH:
+            # The looser match lets a decision in; the strict one, scored
+            # again, keeps the decisions holding most words first.
+            looser = {**text_match, "minimum_should_match": share}
+            long_query: dict[str, Any] = {
+                "must": [{"multi_match": looser}],
+                "should": [text_clause],
+            }
+            anchor = query_anchor(query)
+            if anchor:
+                long_query["filter"] = [
+                    {
+                        "multi_match": {
+                            "query": anchor,
+                            "fields": [
+                                name.split("^")[0] for name in SEARCH_FIELDS
+                            ],
+                            "type": "cross_fields",
+                            "operator": "and",
+                        }
+                    }
+                ]
+            text_clause = {"bool": long_query}
     bool_query: dict[str, Any] = {
         "must": [
             {
                 "bool": {
                     "should": [
-                        {"multi_match": text_match},
+                        text_clause,
                         {
                             "multi_match": {
                                 "query": query,
