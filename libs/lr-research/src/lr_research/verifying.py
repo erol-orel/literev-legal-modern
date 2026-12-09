@@ -130,26 +130,32 @@ _CASE_LAW_CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 # A court said to decide something (« le Tribunal fédéral alloue 200 fr.
-# par jour », « das Bundesgericht spricht … zu », « il Tribunale federale
-# riconosce », « comme l'admet le Tribunal fédéral »), or a rule ascribed
-# to a court (« selon le Tribunal fédéral »): what the courts hold, which
-# only a decision backs, whatever article the sentence names. The court
-# must be the verb's subject, next to it: « si le prévenu estime …, il
-# peut recourir à la Chambre pénale de recours » is procedure. A court
-# granting a time limit (« le tribunal accorde un délai ») is procedure.
+# par jour », « das Bundesgericht spricht … zu », « les tribunaux allouent »,
+# « il Tribunale federale riconosce »), or a rule ascribed to a court
+# (« selon le Tribunal fédéral », « selon les tribunaux »): what the courts
+# hold, which only a decision backs, whatever article the sentence names.
+# The court must be the verb's subject, next to it, outside a condition
+# (« si le Tribunal fédéral admet le recours, il statue » paraphrases the
+# statute), and the sentence must hold a standard or an amount (a sum, a
+# rate, a share, « en règle générale », an indemnity): « la Chambre admet
+# ou rejette le recours dans les 30 jours » is procedure. A court granting
+# a time limit (« le tribunal accorde un délai ») is procedure.
 _COURT_WORD = (
-    r"(?:tribunal\w*|\w*gericht\w*|cour|corte|court|TF|BGer"
-    r"|chambre\s+p[ée]nale\w*)"
+    r"(?:tribuna\w*|\w*gericht\w*|cour|cours|corte|courts?|TF|BGer"
+    r"|chambre\s+p[ée]nale\w*|juges?|richter\w*|giudic[ei]|judges?)"
 )
 _HOLDING_VERB = (
-    r"(?:alloue\w*|accorde\w*|octroie\w*|retien\w*|admet\w*"
+    r"(?:alloue\w*|accorde\w*|octroie\w*|retien\w*|admet\w*|admis\w*"
     r"|consid[èe]re\w*|estime\w*|jugé|juge\s+que|reconna[iî]t\w*"
-    r"|confirme\w*|tient\s+compte|spricht|sprach|gewährt\w*|anerkenn\w*"
+    r"|confirme\w*|tient\s+compte|r[ée]dui\w*|fixe\w*|applique\w*"
+    r"|spricht|sprach|sprechen|zugesprochen|gewährt\w*|anerkenn\w*"
     r"|erkennt|erkannte|hält|hielt|bejaht\w*|verneint\w*|bemisst|bemass"
-    r"|geht\s+davon\s+aus|bestätigt\w*|riconosce\w*|riconobbe"
-    r"|accorda\w*|concede\w*|ritiene|ritenuto|considera\w*|ammette\w*"
-    r"|conferma\w*|awards?|awarded|grants?|granted|holds|held|considers"
-    r"|finds|recogni[sz]es)"
+    r"|geht\s+davon\s+aus|bestätigt\w*|reduziert\w*|kürzt\w*|setzt"
+    r"|entschied\w*|entscheidet|riconosce\w*|riconobbe|riduce\w*"
+    r"|ridott\w*|fissa\w*|applica\w*|accorda\w*|concede\w*|ritiene"
+    r"|ritenuto|considera\w*|ammette\w*|conferma\w*|awards?|awarded"
+    r"|grants?|granted|holds|held|considers|finds|recogni[sz]es"
+    r"|reduces|reduced|fixes|applies)"
 )
 _NOT_A_TIME_LIMIT = (
     r"(?!\s+(?:\S+\s+){0,2}?(?:d[ée]lais?|prolongation|frist(?:en)?|nachfrist"
@@ -162,18 +168,58 @@ _COURT_HOLDS_RE = re.compile(
     rf"|der|die|il|lo|the)\s*)?(?:\w+\s+)?{_COURT_WORD}\b",
     re.IGNORECASE,
 )
+# A condition the court stands in: « si le Tribunal fédéral admet le
+# recours », « wenn das Bundesgericht … gutheisst ».
+_CONDITION_RE = re.compile(
+    r"(?:\b(?:si|wenn|falls|sofern|soweit|se|qualora|ove|if|when|lorsque"
+    r"|quand)\b|\b(?:s|lorsqu)['\N{RIGHT SINGLE QUOTATION MARK}])[^,;:]*$",
+    re.IGNORECASE,
+)
+# A court that may or must do something (« le juge peut l'estimer
+# équitablement ») is the statute's power, not a holding.
+_MODAL_RE = re.compile(
+    r"\b(?:peut|peuvent|pourrait|doit|doivent|kann|können|könnte|muss"
+    r"|müssen|darf|dürfen|soll|sollen|può|possono|deve|devono|may|can"
+    r"|could|must|shall|should)\b",
+    re.IGNORECASE,
+)
+# What a court holds: a rate, a share, a habit, an indemnity (sums of money
+# and percentages are found apart).
+_STANDARD_RE = re.compile(
+    r"\b(?:par\s+jour|pro\s+tag|al\s+giorno|per\s+day|tagess[äa]tz\w*|taux"
+    r"|ansatz\w*|ans[äa]tze|tass[oi]|tarif\w*|moiti[ée]|tiers|quart"
+    r"|h[äa]lfte|drittel|viertel|met[àa]|terzo|half|third|en\s+r[èe]gle"
+    r"|en\s+principe|g[ée]n[ée]ralement|habituellement|r[ée]guli[èe]rement"
+    r"|syst[ée]matiquement|constamment|in\s+der\s+regel|regelm[äa]ssig\w*"
+    r"|praxisgem[äa]ss|grunds[äa]tzlich|wiederholt|di\s+regola|in\s+genere"
+    r"|generalmente|regolarmente|usually|generally|regularly|as\s+a\s+rule"
+    r"|indemnit[ée]s?|tort\s+moral|r[ée]paration|montants?|genugtuung\w*"
+    r"|entsch[äa]digung\w*|betr[äa]ge?|schaden\w*ersatz\w*|indennit[àa]"
+    r"|riparazione|importo|risarcimento|compensation|damages)\b"
+    r"|\d\s*(?:%|pour\s*cent|prozent|per\s*cento|percent)",
+    re.IGNORECASE,
+)
 _ASCRIBED_RE = re.compile(
     r"\b(?:selon|d'après|d\N{RIGHT SINGLE QUOTATION MARK}après|nach|gemäss"
     r"|gemäß|laut|secondo|according\s+to)\s+(?:(?:le|la|les|l'|dem|der"
-    r"|il|lo|the)\s*)?(?:\w+\s+){0,2}?(?:tribunal|cour|\w*gericht\w*"
-    r"|tribunale|corte|court|TF|BGer)\b",
+    r"|den|die|il|lo|i|gli|the)\s*)?(?:\w+\s+){0,2}?(?:tribuna\w*|cours?"
+    r"|\w*gericht\w*|corte|courts?|TF|BGer|juges?|richter\w*|giudic[ei]"
+    r"|judges?)\b"
+    # « comme l'admet le Tribunal fédéral », « wie das Bundesgericht
+    # festhält »: a rule ascribed to a court.
+    r"|\b(?:comme|ainsi\s+que|wie|come)\s+"
+    rf"(?:l['\N{{RIGHT SINGLE QUOTATION MARK}}]\s*{_HOLDING_VERB}\s+"
+    rf"|{_HOLDING_VERB}\s+)?(?:le|la|les|l'|das|der|die|il|lo)\s*"
+    rf"(?:\w+\s+)?{_COURT_WORD}\b",
     re.IGNORECASE,
 )
 _PROCEDURE_RE = re.compile(
     r"\b(?:recours|appel|d[ée]clar\w*|annonce\w*|saisi\w*|d[ée]pos\w*|"
-    r"requ[eê]te|demande|beschwerde|berufung|klage|einsprache|gesuch|"
+    r"requ[eê]te|demande|\w*beschwerde\w*|berufung|klage|einsprache|gesuch|"
     r"einreich\w*|anmeld\w*|ricors\w*|appello|istanza|reclamo|appeal|"
-    r"file|filing|lodge)\b",
+    r"file|filing|lodge|comp[ée]ten\w*|zust[äa]ndig\w*|competen\w*"
+    r"|jurisdiction|recevab\w*|zul[äa]ssig\w*|ricevibil\w*|admissib\w*"
+    r"|\w+frist(?!los)\w*)\b",
     re.IGNORECASE,
 )
 _DEADLINE_RE = re.compile(
@@ -181,6 +227,37 @@ _DEADLINE_RE = re.compile(
     r"dans\s+les|within|innert|binnen|entro|au\s+plus\s+tard|"
     r"sp[äa]testens)\b",
     re.IGNORECASE,
+)
+# The acts of procedure (canonical abbreviations, a cantonal suffix such as
+# « LPA-GE » aside): a sentence citing one of their articles about a court
+# is procedure, unless it says what the court holds.
+PROCEDURAL_ACTS = frozenset(
+    {
+        "CPP",
+        "CPC",
+        "LTF",
+        "PA",
+        "PCF",
+        "LTAF",
+        "LOAP",
+        "DPA",
+        "PPMin",
+        "LPA",
+        "LOJ",
+        "LJ",
+        "LPJA",
+        "LJPA",
+        "LPAdm",
+        "CPA",
+        "VRG",
+        "VRPG",
+        "VRP",
+        "GOG",
+    }
+)
+# « § 22 VRG »: a cantonal procedure act cited by paragraph.
+_PARAGRAPH_ACT_RE = re.compile(
+    r"§\s*\d+\w*[^.;§]{0,25}?\b(?:VRG|VRPG|VRP|GOG|ZPO|StPO|VwVG)\b"
 )
 _QUOTATION_RES = (
     re.compile(r"«\s*([^«»\n]{15,}?)\s*»"),
@@ -559,6 +636,7 @@ UNVERIFIED_KEYS = (
     "warn.deadline_unsourced",
     "warn.deadline_figure",
     "warn.calculation_undetermined",
+    "warn.calculation_figure_kept",
 )
 
 
@@ -733,7 +811,7 @@ def check_text(
 # « let. c », « Ziff. 3 », « cpv. 1 », « consid. 2.1 », « E. 4 », « § 45 ».
 _SUBDIVISION_NUMBER_RE = re.compile(
     r"(?:\b(?:art|artt|al|abs|let|lit|lett|ch|ziff|cpv|consid|cons|erw"
-    r"|para|nr|no|e)\.|§)\s*\d+[a-z]?(?:\.\d+)*",
+    r"|para|nr|no|e|rz|n)\.|\b(?:rz|n|nn)\b|§)\s*\d+[a-z]?(?:\.\d+)*",
     re.IGNORECASE,
 )
 
@@ -749,45 +827,77 @@ def without_citations(text: str) -> str:
     return _SUBDIVISION_NUMBER_RE.sub(" ", "".join(chars))
 
 
+def court_holds(sentence: str) -> bool:
+    """Whether ``sentence`` says what a court holds: a court (« le Tribunal
+    fédéral », « les tribunaux », « die Gerichte ») as the subject of a
+    holding verb, outside a condition and without a modal (« le juge peut
+    l'estimer » is the statute's power), and a standard or an amount (a
+    sum, a rate, a share, a habit, an indemnity)."""
+    held = any(
+        not _CONDITION_RE.search(sentence, 0, match.start())
+        and not _MODAL_RE.search(match.group(0))
+        for match in _COURT_HOLDS_RE.finditer(sentence)
+    )
+    return held and bool(_STANDARD_RE.search(sentence) or find_money(sentence))
+
+
+def cites_procedure(sentence: str) -> bool:
+    """Whether ``sentence`` cites an article of an act of procedure (CPP,
+    CPC, LTF, PA, a cantonal LPA, LOJ or VRG…)."""
+    if _PARAGRAPH_ACT_RE.search(sentence):
+        return True
+    return any(
+        reference.act.split("-")[0] in PROCEDURAL_ACTS
+        for found in find_references(sentence)
+        for reference in found.references
+    )
+
+
 def remove_case_law_sentences(
     text: str, log: _Log, *, statute_backed: bool = False
 ) -> str:
     """Drop sentences that rely on courts or case law (none was found).
 
-    A sentence with a citation marker stays. So does a procedural sentence
-    that names a court as the forum (« recours à la Chambre pénale de
-    recours, art. 396 CPP ») when a statute backs it — cited in the
-    sentence, or in the citations of its unit (``statute_backed``) — when
-    it speaks of procedure or time limits, and when it says nothing of what
-    the courts hold: no « jurisprudence » or « ATF », no court said to
-    decide (« le Tribunal fédéral alloue 200 fr. par jour »), no rule
-    ascribed to a court (« selon le Tribunal fédéral »).
+    A sentence that says what the courts hold — « jurisprudence » or
+    « ATF », a court holding a standard or an amount (« le Tribunal fédéral
+    alloue 200 fr. par jour », « les tribunaux allouent »,
+    :func:`court_holds`), a rule ascribed to a court (« selon les
+    tribunaux ») — stays only with a decision's marker (``[S#]``; a
+    statute's ``[L#]`` alone does not back it). Any other sentence naming a
+    court stays with a citation marker, when it cites an article of an act
+    of procedure (« le Tribunal cantonal est compétent, art. 429 al. 2
+    CPP »), or when a statute backs it — cited in the sentence, or in the
+    citations of its unit (``statute_backed``) — and it speaks of
+    procedure, competence or time limits.
     """
     spans = sentence_spans(text)
 
-    def procedural(sentence: str) -> bool:
-        if (
+    def doomed(sentence: str) -> bool:
+        holds = bool(
             _CASE_LAW_CLAIM_RE.search(sentence)
             or _ASCRIBED_RE.search(sentence)
-            or _COURT_HOLDS_RE.search(sentence)
-        ):
+        ) or court_holds(sentence)
+        ids = MARKER_RE.findall(sentence)
+        if holds:
+            return not any(i.startswith("S") for i in ids)
+        if not _CASE_LAW_RE.search(sentence) or ids:
+            return False
+        if cites_procedure(sentence):
             return False
         backed = statute_backed or bool(find_references(sentence))
-        return backed and (
-            bool(_PROCEDURE_RE.search(sentence))
-            or bool(_DEADLINE_RE.search(sentence))
+        return not (
+            backed
+            and (
+                _PROCEDURE_RE.search(sentence) or _DEADLINE_RE.search(sentence)
+            )
         )
 
-    doomed = [
-        (start, end)
-        for start, end in spans
-        if _CASE_LAW_RE.search(text[start:end])
-        and not MARKER_RE.search(text[start:end])
-        and not procedural(text[start:end])
+    doomed_spans = [
+        (start, end) for start, end in spans if doomed(text[start:end])
     ]
-    for start, end in doomed:
+    for start, end in doomed_spans:
         log.add("warn.case_law_from_memory", excerpt=_excerpt(text[start:end]))
-    return apply_edits(text, [(s, e, "") for s, e in doomed])
+    return apply_edits(text, [(s, e, "") for s, e in doomed_spans])
 
 
 def relabel_practice(text: str, index: SourceIndex, log: _Log) -> str:
@@ -1302,7 +1412,7 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         log.add("warn.links_removed", count=report.links_removed)
     determined = check_calculation(
         memo,
-        calculation_sources(memo, index, data.question),
+        calculation_sources(memo, index, data.question, data.grounds.money),
         log.add,
         data.language,
     )
@@ -1339,11 +1449,15 @@ def _scrub_ids(memo: dict[str, Any], data: VerificationInput) -> None:
 
 
 def calculation_sources(
-    memo: dict[str, Any], index: SourceIndex, question: str
+    memo: dict[str, Any],
+    index: SourceIndex,
+    question: str,
+    known_money: frozenset[float] = frozenset(),
 ) -> CalculationSources:
     """What the memo's calculation may rest on: per decision, its verified
     quote and points and the sums awarded the reading checked (with the
-    months of wages they amount to); per statute, its text."""
+    months of wages they amount to); per statute, its text. ``known_money``
+    (the sums the sources ground) are never rewritten."""
     texts: dict[str, list[str]] = {}
     for decision in memo["case_law"]:
         own = [decision["quote"]] if decision.get("quote_verified") else []
@@ -1360,7 +1474,10 @@ def calculation_sources(
     for source_id, source in index.statutes.items():
         texts[source_id] = [source.article.text]
     return CalculationSources(
-        rate_texts=texts, question=question, facts=memo["facts"]["summary"]
+        rate_texts=texts,
+        question=question,
+        facts=memo["facts"]["summary"],
+        known_money=known_money,
     )
 
 

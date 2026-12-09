@@ -704,6 +704,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "Quantificazione non determinata: {reason}.",
         "en": "Amount not determined: {reason}.",
     },
+    "warn.calculation_figure_kept": {
+        "fr": "Montant {figure} laissé tel qu'écrit, non confirmé par le "
+        "calcul.",
+        "de": "Betrag {figure} unverändert gelassen, von der Berechnung "
+        "nicht bestätigt.",
+        "it": "Importo {figure} lasciato invariato, non confermato dal "
+        "calcolo.",
+        "en": "Amount {figure} left as written, not confirmed by the "
+        "calculation.",
+    },
     "warn.calculation_recomputed": {
         "fr": "Chiffrage recalculé par le moteur : {result}.",
         "de": "Bezifferung von der Software neu berechnet: {result}.",

@@ -126,15 +126,21 @@ _UNITS = {
 # What a sum stated in a decision is, when its context says so whatever the
 # reader answered: court and party costs, fees and VAT are never an award
 # for the client's head of claim (« frais médicaux » are, so « frais » alone
-# does not count). Folded text (lower case, no accents).
+# does not count, and neither do « Heilungskosten » or
+# « Lebenshaltungskosten »). Folded text (lower case, no accents).
+_DAMAGE_COSTS = (
+    r"heilungs|lebenshaltungs|behandlungs|arzt|spital|pflege|unterhalts|miet"
+    r"|wohn|reise|transport|umzugs|bestattungs|beerdigungs|kranken|therapie"
+    r"|mehr|zusatz|lohn|personal|betriebs|neben|fahr|heim|anschaffungs"
+    r"|reparatur|lebens"
+)
 _COSTS_RE = re.compile(
     r"\b(?:frais (?:de (?:la )?)?(?:procedure|justice|defense|recours"
     r"|d'avocat|judiciaires?|de premiere instance)|frais et depens|depens"
-    r"|emoluments?|honoraires?|debours|tva|indemnite de procedure"
-    r"|(?:gerichts|verfahrens|prozess|anwalts|partei|vertretungs"
-    r"|untersuchungs)kosten|kosten des (?:verfahrens|prozesses)"
+    r"|emoluments?|honoraires?|debours|tva"
+    rf"|kosten|(?!(?:{_DAMAGE_COSTS})kosten)\w+kosten"
     r"|kostenvorschuss|parteientschadigung\w*|prozessentschadigung\w*"
-    r"|(?:gerichts|entscheid|spruch)gebuhr\w*|mwst|mehrwertsteuer"
+    r"|\w*gebuhr\w*|mwst|mehrwertsteuer"
     r"|anwaltshonorar\w*|honorar(?:e|note)?|spese (?:giudiziarie"
     r"|processuali|di procedura|legali)|ripetibili|tassa di giustizia|iva"
     r"|onorari\w*|court costs|legal (?:costs|fees)|costs of the proceedings"
@@ -153,15 +159,27 @@ _OTHER_RE = re.compile(
 # The head of an award: an indemnity for defence costs (art. 429 al. 1
 # let. a CPP) is an award to the client, not the costs of the decision.
 _AWARD_HEAD_RE = re.compile(
-    r"^(?:(?:une?|l'|la|le|die|der|das|eine?|un[ao]?|the|an?)\s*)?"
-    r"(?:indemnite|entschadigung|indennita|compensation|tort moral"
+    r"\b(?:indemnite|entschadigung|indennita|compensation|tort moral"
     r"|genugtuung|riparazione|dommages?|schaden\w*|danni|damages|salaire"
-    r"|lohn\w*|salario|wages?)\b(?! de procedure| pour les depens)"
+    r"|lohn\w*|salario|wages?)\b"
 )
-# Where the amount's own phrase ends: the rest of a context describes
-# something else (« Entschädigung nach Art. 337c OR; Busse … nicht
-# ausgesprochen »).
-_PHRASE_END_RE = re.compile(r"[;,(:]|\s[-\N{EN DASH}\N{EM DASH}]\s")
+# An award head that names the costs of a proceeding: « indemnité de
+# procédure », « indemnité à titre de dépens », « Entschädigung für das
+# bundesgerichtliche Verfahren », « indennità per ripetibili ».
+_COSTS_QUALIFIER_RE = re.compile(
+    r"\s*(?:de procedure|(?:a titre |au titre )?(?:de |des |pour (?:les )?)"
+    r"depens|fur (?:das|den|die) (?:\w+ )?\w*verfahren\b|(?:per|di) "
+    r"(?:le )?ripetibili|for the proceedings)"
+)
+# A term negated next to it: « Busse nicht ausgesprochen », « aucune
+# amende », « keine Kosten ».
+_NEGATED_BEFORE_RE = re.compile(
+    r"\b(?:keine?[mnrs]?|aucune?|sans|pas d'|nessun[oa]?|senza|no|not)\s+"
+    r"(?:\w+\s+)?$"
+)
+_NEGATED_AFTER_RE = re.compile(
+    r"^\w*\s+(?:\w+\s+){0,2}?(?:nicht|kein\w*|pas|non|not)\b"
+)
 # A sum a party asked for, when the reader gave no kind.
 _CLAIMED_RE = re.compile(
     r"\b(?:reclam\w*|concl\w*|demand\w*|pretend\w*|requis\w*|verlangt\w*"
@@ -469,28 +487,57 @@ def _amounts(value: object) -> list[dict[str, Any]]:
 def amount_kind(value: object, context: str) -> str:
     """What a sum is: the reader's ``kind``, corrected by its context.
 
-    When the amount's own phrase (the context up to its first comma,
-    semicolon, bracket or colon) names court or party costs, fees or VAT
-    the sum is ``costs`` whatever the reader said, and when it names a
-    day-fine rate, a fine, a restitution or a confiscation it is ``other``,
-    unless that phrase is headed by an award (« indemnité pour frais de
-    défense », an award under art. 429 al. 1 let. a CPP); without a valid
-    kind, a context naming a claim makes it ``claimed``, and anything else
-    ``awarded`` (the reader is asked for the sums the court awarded).
+    The first term of the context decides. Court or party costs, fees or
+    VAT (« Gerichtskosten », « Kosten des Verfahrens », « Gebühr », « à
+    titre de dépens ») make the sum ``costs`` whatever the reader said; a
+    day-fine rate, a fine, a restitution or a confiscation make it
+    ``other``. An award head first (« indemnité pour frais de défense »,
+    an award under art. 429 al. 1 let. a CPP; « Genugtuung …, reduziert
+    wegen Lebenshaltungskosten ») keeps the reader's kind, unless it names
+    the costs of a proceeding (« indemnité de procédure », « Entschädigung
+    für das bundesgerichtliche Verfahren »). A negated term (« Busse nicht
+    ausgesprochen ») does not count. Without a valid kind, a context naming
+    a claim makes the sum ``claimed``, and anything else ``awarded`` (the
+    reader is asked for the sums the court awarded).
     """
     kind = as_text(value, 20).lower()
     folded = fold(context).strip()
-    head = _PHRASE_END_RE.split(folded, maxsplit=1)[0]
-    if not _AWARD_HEAD_RE.match(head):
-        if _COSTS_RE.search(head):
-            return "costs"
-        if _OTHER_RE.search(head):
-            return "other"
+    first = _first_term(folded)
+    if first is not None:
+        name, match = first
+        if name == "head":
+            if _COSTS_QUALIFIER_RE.match(folded, match.end()):
+                return "costs"
+        else:
+            return name
     if kind in AMOUNT_KINDS:
         return kind
     if _CLAIMED_RE.search(folded):
         return "claimed"
     return "awarded"
+
+
+def _first_term(folded: str) -> tuple[str, re.Match[str]] | None:
+    """The first award head, costs or other term of ``folded`` that is not
+    negated, with what it is (``head``, ``costs`` or ``other``)."""
+    found: list[tuple[int, str, re.Match[str]]] = []
+    for name, pattern in (
+        ("head", _AWARD_HEAD_RE),
+        ("costs", _COSTS_RE),
+        ("other", _OTHER_RE),
+    ):
+        for match in pattern.finditer(folded):
+            negated = _NEGATED_BEFORE_RE.search(
+                folded, 0, match.start()
+            ) or _NEGATED_AFTER_RE.match(folded[match.end() :])
+            if name != "head" and negated:
+                continue
+            found.append((match.start(), name, match))
+            break
+    if not found:
+        return None
+    _, name, match = min(found, key=lambda entry: entry[0])
+    return name, match
 
 
 def _points(value: object) -> list[dict[str, str]]:
@@ -578,6 +625,19 @@ def _same_provision(
     )
 
 
+# The former version of an article, the way Swiss courts write it:
+# « aArt. 429 StPO », « Art. 429 aStPO », « art. 429 aCPP », « vCPP ».
+_FORMER_ARTICLE_RE = re.compile(r"\b[av](?=[Aa]rt\b)")
+_FORMER_ACT_RE = re.compile(r"(?<![\w.])[av](?=[A-Z][A-Za-z]{1,9}\b)")
+
+
+def _current_form(provision: str) -> str:
+    """``provision`` without the « a » / « v » marking a former version
+    (``aArt. 429 StPO`` -> ``Art. 429 StPO``), so its act and article can
+    be read."""
+    return _FORMER_ACT_RE.sub("", _FORMER_ARTICLE_RE.sub("", provision))
+
+
 def former_law_note(
     former: dict[str, str] | None,
     changes: list[RegimeChange],
@@ -586,35 +646,45 @@ def former_law_note(
     """The note on a decision that applied a former version of the law
     (« art. 429 CPP, modifié le 1.1.2024 »), or ``""`` to clear the flag.
 
-    The reader must name the provision. When the planner listed the
-    provisions a change concerns, the reader's must be one of them (same
-    act and same article, ``art. 431 CPP`` is not ``art. 429 CPP``), and
-    the change's date is the planner's; a provision that did not change
-    gets no flag. The decision's date never clears the flag on its own:
-    under transitional law (art. 453 CPP) courts apply the former version
-    after the change.
+    The reader must name the provision, in any of the usual notations of a
+    former version (« aArt. 429 StPO », « art. 429 aCPP »). When the
+    planner found changes of the law, the reader's provision must be one of
+    them: one of the provisions a change lists (same act and same article,
+    ``art. 431 CPP`` is not ``art. 429 CPP``; the change's date is the
+    planner's), or an article of the act of a change that lists none; a
+    provision that did not change gets no flag. Without any change found,
+    the reader's flag stands with its own date. The decision's date never
+    clears the flag on its own: under transitional law (art. 453 CPP)
+    courts apply the former version after the change.
     """
     if former is None:
         return ""
-    reference = parse_reference(former["provision"])
+    reference = parse_reference(_current_form(former["provision"]))
     since = former["since"]
-    listed = [change for change in changes if change.provisions]
-    if listed:
-        matching = [
+    if changes:
+        listed = [
             change
-            for change in listed
-            if reference is not None
+            for change in changes
+            if change.provisions
+            and reference is not None
             and any(
                 _same_provision(reference, provision, change.act)
                 for provision in change.provisions
             )
         ]
-        if not matching:
+        whole_act = [
+            change
+            for change in changes
+            if not change.provisions
+            and reference is not None
+            and same_act(reference.act, change.act)
+        ]
+        if listed:
+            since = listed[0].since
+        elif whole_act:
+            since = since or whole_act[0].since
+        else:
             return ""
-        since = matching[0].since
-    elif not since and reference is not None:
-        same = [c for c in changes if same_act(reference.act, c.act)]
-        since = same[0].since if same else ""
     when = swiss_date(since) if since else ""
     return t(
         "decision.former_law_note"

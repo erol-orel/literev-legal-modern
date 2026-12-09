@@ -85,7 +85,7 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
         ),
         why="procedure.why.employment",
         excluded_by=re.compile(
-            r"\b(?:LPers|BPG|LPAC|PG|personalgesetz\w*"
+            r"\b(?:LPers|BPG|LPAC|(?<=\d )PG|personalgesetz\w*"
             r"|personalrecht\w*|personalverordnung|loi sur le personnel"
             r"|statut du personnel|legge sul personale|LORD|fonctionnaires?"
             r"|beamt\w*|staatspersonal|offentlich-rechtlich\w*"
@@ -97,13 +97,20 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
 )
 
 # An issue about the procedure: « Quelle procédure suivre ? », « Welche
-# Rechtsmittel und Fristen gelten? ». Not « fristlose Entlassung », not the
-# end of a contract (« termine »), not a notice period (« délai de congé »).
+# Rechtsmittel und Fristen gelten? », « Wo ist zu klagen? ». Not « fristlose
+# Entlassung », not the end of a contract (« termine »), not a notice period
+# (« délai de congé »), not a claim on the merits (« Ist die Klage auf
+# Lohnersatz begründet? »), a liability (« für den Schaden zuständig ») or a
+# phone call (« appel téléphonique »).
 _PROCEDURE_WORDS = re.compile(
-    r"\b(?:proc[ée]dures?|recours|appel|voies? de droit"
+    r"\b(?:proc[ée]dures?|recours|appel(?!\s+t[ée]l[ée]phonique)"
+    r"|voies? de droit"
     r"|d[ée]lais?(?! de (?:cong[ée]|r[ée]siliation|pr[ée]avis|carence"
     r"|protection)| d'attente)|prescription|verfahren\w*|rechtsmittel\w*"
-    r"|frist(?:en)?|klag\w*|verj[äa]hrung|zust[äa]ndig\w*|procedura|ricors[oi]"
+    r"|frist(?:en)?|zu\s+klagen|geklagt\w*|einklag\w*|klage(?:frist|weg)\w*"
+    r"|verj[äa]hrung|zust[äa]ndigkeit\w*|(?:gericht|beh[öo]rde|instanz)\w*\s+"
+    r"(?:ist\s+)?zust[äa]ndig\w*|zust[äa]ndig\w*\s+(?:gericht|beh[öo]rde|instanz)\w*"
+    r"|procedura|ricors[oi]"
     r"|rimedi|termini(?! di (?:disdetta|preavviso))|termine (?:di|per) "
     r"(?:ricorso|ricorrere|impugnazione|appello)|prescrizione|procedures?"
     r"|remed(?:y|ies)|appeals?|time[- ]limits?|limitation)\b",

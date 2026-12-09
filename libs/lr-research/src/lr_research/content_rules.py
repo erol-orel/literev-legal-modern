@@ -32,17 +32,26 @@ from typing import Any
 
 from .i18n import canton_name, t
 from .markers import MARKER_RE, marker_ids
+from .reading import amount_kind
 from .text import (
+    NUMBER_PATTERN,
+    Duration,
     Figure,
     apply_edits,
     durations_by_unit,
     durations_in_days,
     extract_numbers,
+    find_durations,
     find_money,
     fold,
     format_number,
+    money_ranges,
     money_values,
+    number_values,
+    range_opening,
+    sentence_spans,
 )
+from .writing import STEP_FIELDS
 
 # Relative tolerance when comparing a figure with its recomputation.
 TOLERANCE = 0.01
@@ -190,16 +199,78 @@ def month_fractions(text: str) -> set[float]:
 
 @dataclass(frozen=True, slots=True)
 class CalculationSources:
-    """What a calculation may rest on.
+    """What a calculation may rest on, and the sums it must leave alone.
 
     ``rate_texts`` gives, per source id, the texts a rate may be read in:
-    the verified quotes and points of a decision, the text of a statute.
-    ``question`` is the lawyer's question and ``facts`` the facts as stated.
+    the verified quotes, points and awards of a decision, the text of a
+    statute. ``question`` is the lawyer's question and ``facts`` the facts
+    as stated. ``known_money`` holds the other sums the sources ground (the
+    sums the decisions read write or award): a figure equal to one is never
+    rewritten.
     """
 
     rate_texts: dict[str, list[str]]
     question: str
     facts: str = ""
+    known_money: frozenset[float] = frozenset()
+
+    @property
+    def told(self) -> str:
+        """The question and the facts."""
+        return f"{self.question}\n{self.facts}"
+
+
+_EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
+
+
+def _currency(label: str) -> str:
+    """The currency a sum of money is written in: ``EUR`` or ``CHF``."""
+    return "EUR" if _EURO_RE.search(label) else "CHF"
+
+
+# A salary word, on folded text (« Monatslohn », « salaire mensuel »,
+# « stipendio », « wages »).
+_SALARY_RE = re.compile(
+    r"\w*(?:lohn|gehalt|salaire|salari[oa]|stipendi|retribuzion|einkommen"
+    r"|revenu)\w*|\b(?:salary|salaries|wages?)\b"
+)
+_SALARY_NUMBER_RE = re.compile(
+    rf"(?<![\d.,'\N{{RIGHT SINGLE QUOTATION MARK}}])(?:{NUMBER_PATTERN})"
+)
+
+
+def salary_values(text: str) -> set[float]:
+    """The salaries ``text`` writes without a currency (« Monatslohn
+    5'600 », « salaire mensuel de 6'500.- », « 6'000.- Monatsgehalt »): a
+    number of 100 or more at most 25 characters after a salary word, or 15
+    before it."""
+    folded = fold(text or "")
+    words = [match.span() for match in _SALARY_RE.finditer(folded)]
+    values: set[float] = set()
+    for match in _SALARY_NUMBER_RE.finditer(folded):
+        start, end = match.span()
+        if any(
+            0 <= start - word_end <= 25 or 0 <= word_start - end <= 15
+            for word_start, word_end in words
+        ):
+            values |= {v for v in number_values(match.group(0)) if v >= 100}
+    return values
+
+
+def _told_money(sources: CalculationSources, currency: str) -> set[float]:
+    """The sums of the question and the facts in ``currency``, with the
+    salaries they write without a currency when they name no other one."""
+    figures = find_money(sources.told)
+    values = {
+        value
+        for figure in figures
+        if _currency(figure.label) == currency
+        for end in figure.values
+        for value in end
+    }
+    if all(_currency(figure.label) == currency for figure in figures):
+        values |= salary_values(sources.told)
+    return values
 
 
 def _rate_ok(
@@ -209,18 +280,18 @@ def _rate_ok(
     currency: str,
 ) -> bool:
     """Whether the rate is written in a cited source (a verified quote,
-    point or award, a statute's text) or, as a sum of money, in the
-    question (a salary), in the calculation's currency."""
+    point or award, a statute's text) or in the question or the facts (a
+    salary, with or without its currency), in the calculation's currency."""
     if not rate:
         return True
     if (rate.get("currency") or currency) != currency:
         return False
-    value = float(rate["amount"])
-    texts = [text for i in ids for text in sources.rate_texts.get(i, [])]
-    written: set[float] = set(money_values(sources.question))
-    for text in texts:
-        written |= money_values(text) | extract_numbers(text)
-    return round(value, 2) in {round(known, 2) for known in written}
+    written = _told_money(sources, currency)
+    for source_id in ids:
+        for text in sources.rate_texts.get(source_id, []):
+            written |= money_values(text) | extract_numbers(text)
+    value = round(float(rate["amount"]), 2)
+    return value in {round(known, 2) for known in written}
 
 
 # How far a quantity may be from a duration the sources give: one day (a
@@ -228,36 +299,90 @@ def _rate_ok(
 # 28/31 to 2.9).
 QUANTITY_TOLERANCE = {"day": 1.0, "month": 0.02}
 
+# A duration set as a bound (« ne peut excéder six mois », « bis zu sechs
+# Monaten », « den Lohn für sechs Monate nicht übersteigen »), on folded
+# text around the duration.
+_BOUND_RE = re.compile(
+    r"jusqu'?\s?a\b|\bau (?:plus|maximum)\b|\bmaximum\b|\bmaximal\w*"
+    r"|\bdepass\w*|\bexced\w*|\bhochstens\b|\bbis zu\b|\bubersteig\w*"
+    r"|\buberschreit\w*|\bfino a\b|\bal massimo\b|\bsuperi\w*|\bsuperar\w*"
+    r"|\becced\w*|\bup to\b|\bat most\b|\bexceed\w*|\b(?:no|not) more than\b"
+)
+
+
+def _bound(folded: str, duration: Duration) -> bool:
+    """Whether ``duration`` is written as a bound in ``folded``."""
+    before = re.split(
+        r"[.;:]\s", folded[max(0, duration.start - 40) : duration.start]
+    )[-1]
+    after = re.split(
+        r"[.;:](?:\s|$)", folded[duration.end : duration.end + 60]
+    )[0]
+    return bool(_BOUND_RE.search(before) or _BOUND_RE.search(after))
+
+
+def _in_unit(duration: Duration, unit: str) -> set[float]:
+    if unit == "month":
+        return set(duration.values) if duration.unit == "month" else set()
+    if duration.unit == "week":
+        return {round(value * 7, 2) for value in duration.values}
+    return set(duration.values) if duration.unit == "day" else set()
+
+
+def _source_durations(
+    unit: str, ids: list[str], sources: CalculationSources
+) -> tuple[set[float], set[float]]:
+    """The durations in ``unit`` the sources ``ids`` write: those a statute
+    sets (« Kündigungsfrist von zwei Monaten »), and those that may only
+    end a range (a statute's bound, any duration a decision writes)."""
+    fixed: set[float] = set()
+    ends: set[float] = set()
+    for source_id in ids:
+        statute = source_id.startswith("L")
+        for text in sources.rate_texts.get(source_id, []):
+            folded = fold(text)
+            for duration in find_durations(text):
+                values = _in_unit(duration, unit)
+                if statute and not _bound(folded, duration):
+                    fixed |= values
+                else:
+                    ends |= values
+    return fixed, ends
+
 
 def _quantities(
-    unit: str, ids: list[str], sources: CalculationSources
+    unit: str,
+    ids: list[str],
+    sources: CalculationSources,
+    *,
+    end: bool = False,
 ) -> set[float]:
-    """The days or months a quantity may be.
+    """The days or months a quantity of a line citing ``ids`` may be.
 
-    Only durations count, never a bare number (a year, a salary, the day of
-    a date): for days, the durations of the question and the facts (months
-    as 28 to 31 days each), the spans between their dates, and the days the
-    cited sources write; for months, the months of the question, the facts
-    and the cited sources (« Kündigungsfrist von zwei Monaten », « deux à
-    trois mois de salaire »), alone or plus the rest of the month a date of
-    the question leaves (2 months + 28/31 of March).
+    Only durations count, never a bare number (a year, a salary, the day
+    of a date). A single quantity is a duration of the question or the
+    facts (for days, also a span between two of their dates; for months,
+    also plus the rest of the month a date leaves: 2 months + 28/31 of
+    March), or a duration a statute the line cites sets (« Kündigungsfrist
+    von zwei Monaten »). The end of a range (``end``) may also be 0, a
+    bound a statute the line cites sets (« darf den Lohn für sechs Monate
+    nicht übersteigen ») or a duration a decision the line cites writes
+    (« zwei bis drei Monatslöhne »). A decision's own duration (the 274
+    days its appellant spent in detention) is never alone the client's.
     """
-    told = f"{sources.question}\n{sources.facts}"
-    texts = [text for i in ids for text in sources.rate_texts.get(i, [])]
+    told = sources.told
+    fixed, ends = _source_durations(unit, ids, sources)
     if unit == "month":
-        months: set[float] = set()
-        for text in [told, *texts]:
-            months |= durations_by_unit(text).get("month", set())
+        months = durations_by_unit(told).get("month", set()) | fixed
         fractions = month_fractions(told)
-        return (
+        singles = (
             months
             | fractions
             | {round(m + f, 4) for m in months for f in fractions}
         )
-    days = durations_in_days(told) | date_day_spans(told)
-    for text in texts:
-        days |= durations_by_unit(text).get("day", set())
-    return days
+    else:
+        singles = durations_in_days(told) | date_day_spans(told) | fixed
+    return singles | ends | {0.0} if end else singles
 
 
 def _quantity_ok(
@@ -265,13 +390,15 @@ def _quantity_ok(
     unit: str,
     ids: list[str],
     sources: CalculationSources,
+    *,
+    end: bool = False,
 ) -> bool:
     if value is None:
         return True
     tolerance = QUANTITY_TOLERANCE.get(unit, QUANTITY_TOLERANCE["day"])
     return any(
         abs(float(value) - known) <= tolerance
-        for known in _quantities(unit, ids, sources)
+        for known in _quantities(unit, ids, sources, end=end)
     )
 
 
@@ -284,6 +411,8 @@ def check_component(
 ) -> str:
     """Check and recompute one line of the calculation, in place.
 
+    The rate may rest on the rate's own citations, else the line's and the
+    calculation's; the quantity only on what the line itself cites.
     Returns the reason it is not determined, or ``""``.
     """
     rate = component.get("rate")
@@ -292,20 +421,20 @@ def check_component(
     if not rate or quantity is None:
         component.update(low=None, high=None)
         return t("calculation.incomplete", language)
-    ids = list(
-        dict.fromkeys([*component.get("citations", []), *calculation_ids])
-    )
+    ids = list(component.get("citations", []))
+    rate_ids = list(dict.fromkeys([*ids, *calculation_ids]))
     for given in (rate, low_rate):
         if given and not _rate_ok(
-            given, given["citations"] or ids, sources, currency
+            given, given["citations"] or rate_ids, sources, currency
         ):
             component.update(low=None, high=None)
             return t("calculation.no_rate", language)
     unit = component.get("unit", "day")
     high_quantity = component.get("quantity_high")
+    ranged = high_quantity is not None
     if not (
-        _quantity_ok(quantity, unit, ids, sources)
-        and _quantity_ok(high_quantity, unit, ids, sources)
+        _quantity_ok(quantity, unit, ids, sources, end=ranged)
+        and _quantity_ok(high_quantity, unit, ids, sources, end=True)
     ):
         component.update(low=None, high=None)
         return t("calculation.no_days", language)
@@ -316,74 +445,133 @@ def check_component(
     return ""
 
 
-def _proposed(calculation: dict[str, Any]) -> list[tuple[float, str]]:
-    """The figures the model proposed, before any check: its totals, each
-    line's, the products of each line's quantities and rates, and the sums
-    its text states other than the rates. Each with what it stands for:
-    ``low``/``high`` (the totals) or ``c<n>low``/``c<n>high`` (line n)."""
-    proposed: list[tuple[float, str]] = []
-    for key in ("low", "high"):
-        if calculation.get(key):
-            proposed.append((float(calculation[key]), key))
-    rates: set[float] = set()
-    for number, component in enumerate(calculation.get("components", [])):
-        for key in ("low", "high"):
-            if component.get(key):
-                proposed.append((float(component[key]), f"c{number}{key}"))
-        quantities = [
-            float(q)
-            for q in (
-                component.get("quantity"),
-                component.get("quantity_high"),
-            )
-            if q is not None
-        ]
-        for rate in (component.get("rate"), component.get("low_rate")):
-            if rate:
-                rates.add(float(rate["amount"]))
-                proposed += [
-                    (q * float(rate["amount"]), "") for q in quantities
-                ]
-    for figure in find_money(calculation.get("text", "")):
-        for end in figure.values:
-            proposed += [(value, "") for value in end if value not in rates]
-    return [(value, key) for value, key in proposed if value > 0]
+Pair = tuple[float, float]
+
+
+def _pair(low: object, high: object) -> Pair | None:
+    """``(low, high)`` of two figures the model wrote, either may be
+    missing."""
+    values = [
+        float(value)
+        for value in (low, high)
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+    ]
+    if not values:
+        return None
+    return min(values), max(values)
+
+
+def _products(component: dict[str, Any]) -> Pair | None:
+    """What the line's own quantities and rates make, before any check."""
+    rate = component.get("rate")
+    quantity = component.get("quantity")
+    if not rate or quantity is None:
+        return None
+    high_quantity = component.get("quantity_high")
+    low = float(quantity) * float(
+        (component.get("low_rate") or rate)["amount"]
+    )
+    high = float(high_quantity or quantity) * float(rate["amount"])
+    return min(low, high), max(low, high)
+
+
+@dataclass(frozen=True, slots=True)
+class _Stated:
+    """The figures the model wrote, before any check: its totals, each
+    line's figures and products, its rates."""
+
+    totals: Pair | None
+    lines: list[Pair | None]
+    products: list[Pair | None]
+    rates: frozenset[float]
+
+
+def _stated(calculation: dict[str, Any]) -> _Stated:
+    components = calculation.get("components", [])
+    return _Stated(
+        totals=_pair(calculation.get("low"), calculation.get("high")),
+        lines=[_pair(c.get("low"), c.get("high")) for c in components],
+        products=[_products(c) for c in components],
+        rates=frozenset(
+            float(rate["amount"])
+            for c in components
+            for rate in (c.get("rate"), c.get("low_rate"))
+            if rate
+        ),
+    )
+
+
+def _equal(a: float, b: float) -> bool:
+    return abs(a - b) <= 0.5
+
+
+def _among(value: float, values: Iterable[float]) -> bool:
+    return any(_equal(value, known) for known in values)
 
 
 # Approximation words written before a figure (« environ CHF 27'000 »).
 _APPROX_RE = re.compile(
-    r"(?<!['\N{RIGHT SINGLE QUOTATION MARK}])\b(?:environ|env\."
+    r"\b(?:environ|env\."
     r"|approximativement|quelque|plus\s+de|pr[eè]s\s+de"
     r"|rund|ungef[äa]hr|etwa|circa|ca\.|zirka|knapp|[üu]ber|mehr\s+als"
     r"|approssimativamente|oltre|quasi|about|approximately|approx\."
     r"|around|roughly|some|over|more\s+than)\s*$",
     re.IGNORECASE,
 )
-# A figure the model rounded is still its figure: within 5 %, or 15 %
-# after an approximation word.
-_ROUNDING = 0.05
-_ROUNDING_APPROX = 0.15
+# The « .-- » after a sum (« Fr. 27'400.-- »).
+_DASH_AFTER_RE = re.compile(r"\.[-\N{EN DASH}\N{EM DASH}]{1,2}")
+
+
+def _rounds(value: float, targets: Iterable[float]) -> bool:
+    """Whether ``value`` is a round figure (a multiple of 100, 500, 1'000,
+    5'000…) that rounds one of ``targets`` to its last non-zero place."""
+    step = 0.0
+    unit = 100.0
+    while unit <= value:
+        for size in (unit, 5 * unit):
+            if value % size == 0:
+                step = size
+        unit *= 10
+    return step > 0 and any(
+        abs(value - target) <= step / 2 for target in targets
+    )
 
 
 def _figure_span(text: str, figure: Figure) -> tuple[int, int, bool]:
-    """Where ``figure`` stands in ``text``, the approximation word before
-    it included, and whether it has one."""
+    """Where ``figure`` stands in ``text`` (a range from its opening word,
+    the approximation word before it and a « .-- » after it included), and
+    whether it has an approximation word."""
     start = figure.start + text[figure.start : figure.end].find(figure.label)
     end = start + len(figure.label)
+    start = min(start, range_opening(text, figure))
+    dash = _DASH_AFTER_RE.match(text, end)
+    if dash:
+        end = dash.end()
     approx = _APPROX_RE.search(text, 0, start)
-    if approx:
-        return approx.start(), end, True
-    return start, end, False
+    if not approx:
+        return start, end, False
+    # « d'environ CHF 27'000 »: the elided word stays.
+    elided = text[approx.start() - 1 : approx.start()] in (
+        "'",
+        "\N{RIGHT SINGLE QUOTATION MARK}",
+    )
+    return (start if elided else approx.start()), end, True
 
 
 def _rewrite_figures(
-    text: str, choose: Callable[[float, bool], str | None]
+    text: str,
+    choose: Callable[[float, bool], str | None],
+    currency: str = "CHF",
+    keep: Callable[[Figure], bool] | None = None,
 ) -> tuple[str, bool]:
-    """``text`` with each sum of money for which ``choose(value,
-    approximate)`` returns a text replaced by it (a range as a whole, with
-    the approximation word before it)."""
+    """``text`` with each sum of money in ``currency`` for which ``choose(
+    value, approximate)`` returns a text replaced by it, unless ``keep(
+    figure)``: a range as a whole, with the approximation word before it
+    and a « .-- » after it. A sum in another currency is never replaced."""
     edits: list[tuple[int, int, str]] = []
-    for figure in find_money(text):
+    for figure in money_ranges(text):
+        if _currency(figure.label) != currency:
+            continue
         start, end, approximate = _figure_span(text, figure)
         replacement = next(
             (
@@ -394,108 +582,396 @@ def _rewrite_figures(
             ),
             None,
         )
-        if replacement is not None:
-            edits.append((start, end, replacement))
+        if replacement is None or (keep is not None and keep(figure)):
+            continue
+        edits.append((start, end, replacement))
     if not edits:
         return text, False
     return apply_edits(text, edits), True
 
 
-def _page_one_fields(
-    memo: dict[str, Any],
-) -> Iterable[tuple[Callable[[], str], Callable[[str], None]]]:
-    """Getters and setters of what page 1 states, and the conclusions."""
+@dataclass(frozen=True, slots=True)
+class _Text:
+    """A text of the memo the calculation's figures may stand in, with the
+    citations of the item it belongs to."""
 
-    def item(container: dict[str, Any], key: str) -> tuple[Any, Any]:
-        def put(value: str) -> None:
-            container[key] = value
+    get: Callable[[], str]
+    put: Callable[[str], None]
+    citations: tuple[str, ...] = ()
 
-        return (lambda: container.get(key) or ""), put
 
+def _entry(
+    container: dict[str, Any], key: str, citations: object = ()
+) -> _Text:
+    def get() -> str:
+        value = container.get(key)
+        return value if isinstance(value, str) else ""
+
+    def put(value: str) -> None:
+        container[key] = value
+
+    ids = tuple(citations) if isinstance(citations, (list, tuple)) else ()
+    return _Text(get, put, ids)
+
+
+def _listed(items: list[Any], index: int) -> _Text:
+    def get() -> str:
+        value = items[index]
+        return value if isinstance(value, str) else ""
+
+    def put(value: str) -> None:
+        items[index] = value
+
+    return _Text(get, put)
+
+
+def _page_one_fields(memo: dict[str, Any]) -> Iterable[_Text]:
+    """What page 1 states besides the short answer: the scenarios, the
+    reasons of the chances and the confidence, the next action and its
+    deadline, each next step's action, deadline, trigger and authority,
+    the main risk (the first), and the conclusions."""
     assessment = memo.get("assessment") or {}
-    for scenario in assessment.get("scenarios", []):
-        yield item(scenario, "outcome")
-        yield item(scenario, "amount_range")
+    for scenario in assessment.get("scenarios") or []:
+        ids = scenario.get("citations") or ()
+        yield _entry(scenario, "outcome", ids)
+        yield _entry(scenario, "amount_range", ids)
     for key in ("chances", "confidence"):
         if isinstance(assessment.get(key), dict):
-            yield item(assessment[key], "reason")
-    if isinstance(assessment.get("next_action"), dict):
-        yield item(assessment["next_action"], "action")
-    for step in memo.get("next_steps", []):
-        yield item(step, "action")
+            yield _entry(assessment[key], "reason")
+    action = assessment.get("next_action")
+    if isinstance(action, dict):
+        for key in ("action", "deadline"):
+            yield _entry(action, key, action.get("citations") or ())
+    for step in memo.get("next_steps") or []:
+        for key in STEP_FIELDS:
+            yield _entry(step, key, step.get("citations") or ())
+    risks = memo.get("risks")
+    if isinstance(risks, list) and risks:
+        yield _listed(risks, 0)
     conclusions = memo.get("conclusions")
     if isinstance(conclusions, list):
         for index in range(len(conclusions)):
-
-            def get(index: int = index) -> str:
-                return str(conclusions[index])
-
-            def put(value: str, index: int = index) -> None:
-                conclusions[index] = value
-
-            yield get, put
+            yield _listed(conclusions, index)
 
 
-def _near(value: float, figure: float, approximate: bool) -> bool:
-    share = _ROUNDING_APPROX if approximate else _ROUNDING
-    return abs(value - figure) <= max(0.5, share * figure)
+# A sum the client or a party claims is never the calculation's figure.
+_AMOUNT_KINDS_KEPT = ("claimed", "costs", "other")
+
+
+def _amount_fields(memo: dict[str, Any]) -> Iterable[_Text]:
+    """``amounts.summary`` and the value of each of ``amounts.items``,
+    but an item claimed, of costs or of another kind (its label decides)."""
+    amounts = memo.get("amounts") or {}
+    yield _entry(amounts, "summary")
+    for item in amounts.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        label = item.get("label")
+        kind = amount_kind("", label if isinstance(label, str) else "")
+        if kind not in _AMOUNT_KINDS_KEPT:
+            yield _entry(item, "value", item.get("citations") or ())
+
+
+# A finite verb of claiming, on folded text: « la cliente réclame CHF
+# 30'000 » is her claim, whatever the calculation finds. The infinitive of
+# an action (« Réclamer CHF 27'400 ») is the memo's own figure.
+_CLAIM_RE = re.compile(
+    r"\b(?:reclam(?:e|es|ent|ait|aient|ee|ees)|demand(?:e|es|ent|ait|aient)"
+    r"|conclu(?:t|ent|ait)|pretend(?:ent)?|verlangt|verlangen|fordert|fordern"
+    r"|beantragt|beantragen|geltend|chied(?:e|ono|eva)|rivendic\w+"
+    r"|claims?|claimed|seeks|sought|demands?|demanded)\b"
+)
+
+
+def _clause(text: str, start: int, end: int, figure: Figure) -> str:
+    """The clause of the sentence ``text[start:end]`` that holds
+    ``figure``: between the semicolons or colons around it."""
+    cut = max(
+        text.rfind(";", start, figure.start),
+        text.rfind(":", start, figure.start),
+    )
+    stops = [
+        found
+        for found in (
+            text.find(";", figure.end, end),
+            text.find(":", figure.end, end),
+        )
+        if found >= 0
+    ]
+    return text[cut + 1 if cut >= 0 else start : min(stops, default=end)]
+
+
+@dataclass(frozen=True, slots=True)
+class _Guard:
+    """What protects a figure from being rewritten or blanked.
+
+    A figure is left as written when it equals a sum of the question, the
+    facts or a source (``known``); when its sentence cites a decision the
+    calculation does not rest on, or a source that writes it; when its
+    clause states a claim. Leaving a figure the calculation does not
+    confirm is reported (``warn.calculation_figure_kept``).
+    """
+
+    sources: CalculationSources
+    calculation_ids: frozenset[str]
+    known: frozenset[float]
+    warn: Callable[..., None]
+
+    def protects(
+        self, text: str, citations: tuple[str, ...]
+    ) -> Callable[[Figure], bool]:
+        """Whether a figure of ``text`` (an item citing ``citations``) is
+        protected; a protected figure is reported."""
+        spans = sentence_spans(text)
+
+        def protected(figure: Figure) -> bool:
+            start, end = next(
+                ((s, e) for s, e in spans if s <= figure.start < e),
+                (0, len(text)),
+            )
+            clause = _clause(text, start, end, figure)
+            # The markers of the figure's clause, else of its sentence,
+            # else the item's citations.
+            ids = (
+                tuple(MARKER_RE.findall(clause))
+                or tuple(MARKER_RE.findall(text[start:end]))
+                or citations
+            )
+            values = [value for found in figure.values for value in found]
+            kept = (
+                any(_among(value, self.known) for value in values)
+                or any(
+                    source_id.startswith("S")
+                    and source_id not in self.calculation_ids
+                    for source_id in ids
+                )
+                or any(
+                    _among(value, self._numbers(source_id))
+                    for source_id in ids
+                    for value in values
+                )
+                or bool(_CLAIM_RE.search(fold(clause)))
+            )
+            if kept:
+                self.report(figure)
+            return kept
+
+        return protected
+
+    def report(self, figure: Figure) -> None:
+        """Report a figure left as written that the calculation does not
+        confirm."""
+        self.warn("warn.calculation_figure_kept", figure=figure.label)
+
+    def _numbers(self, source_id: str) -> set[float]:
+        numbers: set[float] = set()
+        for text in self.sources.rate_texts.get(source_id, []):
+            numbers |= money_values(text) | extract_numbers(text)
+        return numbers
+
+
+def _guard(
+    calculation: dict[str, Any],
+    sources: CalculationSources,
+    warn: Callable[..., None],
+) -> _Guard:
+    ids = set(calculation.get("citations", []))
+    for component in calculation.get("components", []):
+        ids |= set(component.get("citations", []))
+        for rate in (component.get("rate"), component.get("low_rate")):
+            if rate:
+                ids |= set(rate.get("citations", []))
+    known = money_values(sources.told) | salary_values(sources.told)
+    for texts in sources.rate_texts.values():
+        for text in texts:
+            known |= money_values(text)
+    return _Guard(
+        sources=sources,
+        calculation_ids=frozenset(ids),
+        known=frozenset(known | sources.known_money),
+        warn=warn,
+    )
 
 
 def _scrub_undetermined(
     memo: dict[str, Any],
-    proposed: list[tuple[float, str]],
-    asked: set[float],
+    targets: set[float],
+    guard: _Guard,
+    currency: str,
     statement: str,
     language: str,
 ) -> None:
-    """Replace, on page 1 and in the conclusions, each figure the model
-    proposed (or rounded) by a placeholder; the short answer also says why.
-    Sums the question states (a salary) are left alone."""
-    figures = [value for value, _ in proposed]
+    """Replace by a placeholder each figure equal to one of ``targets``
+    (or, after an approximation word, rounding one) on page 1, in the
+    conclusions and in ``amounts``; the short answer also says why. A
+    range goes as a whole; a protected figure stays."""
     placeholder = t("calculation.placeholder", language)
 
     def choose(value: float, approximate: bool) -> str | None:
-        if value in asked:
-            return None
-        if any(_near(value, figure, approximate) for figure in figures):
+        if value > 0 and (
+            _among(value, targets) or (approximate and _rounds(value, targets))
+        ):
             return placeholder
         return None
 
-    short, changed = _rewrite_figures(memo.get("short_answer", ""), choose)
+    short = memo.get("short_answer") or ""
+    short, changed = _rewrite_figures(
+        short, choose, currency, guard.protects(short, ())
+    )
     if changed and fold(statement) not in fold(short):
         short = f"{short.rstrip()} {statement}"
     memo["short_answer"] = short
-    for get, put in _page_one_fields(memo):
-        text, changed = _rewrite_figures(get(), choose)
+    for field_ in (*_page_one_fields(memo), *_amount_fields(memo)):
+        text = field_.get()
+        new, changed = _rewrite_figures(
+            text, choose, currency, guard.protects(text, field_.citations)
+        )
         if changed:
-            put(text)
+            field_.put(new)
+
+
+def _corrected(
+    figure: Figure, corrections: dict[float, float], ranges: dict[Pair, Pair]
+) -> list[tuple[int, int, str]] | None:
+    """The edits writing ``figure`` as recomputed: a range whose two ends
+    are a wrong pair (both ends rewritten, the words around them kept), a
+    single sum equal to a wrong figure; ``None`` for anything else."""
+    if len(figure.spans) == 2:
+        right = next(
+            (
+                new
+                for (low, high), new in ranges.items()
+                if _among(low, figure.values[0])
+                and _among(high, figure.values[1])
+            ),
+            None,
+        )
+        if right is None:
+            return None
+        (low_start, low_end), (high_start, high_end) = figure.spans
+        if _equal(*right):
+            return [(low_start, high_end, format_number(right[0]))]
+        return [
+            (low_start, low_end, format_number(right[0])),
+            (high_start, high_end, format_number(right[1])),
+        ]
+    right_value = next(
+        (
+            new
+            for wrong, new in corrections.items()
+            if _among(wrong, figure.values[0])
+        ),
+        None,
+    )
+    if right_value is None:
+        return None
+    start, end = figure.spans[0]
+    return [(start, end, format_number(right_value))]
+
+
+def _correct_figures(
+    text: str,
+    corrections: _Corrections,
+    currency: str,
+    guard: _Guard,
+    citations: tuple[str, ...],
+) -> str:
+    """``text`` with each figure the model got wrong written as recomputed
+    (:func:`_corrected`). A sum in another currency, a protected figure, or
+    a wrong figure written in a way not safely rewritten (a range with one
+    wrong end, a figure that maps to two values) stays, and is reported."""
+    keep = guard.protects(text, citations)
+    edits: list[tuple[int, int, str]] = []
+    for figure in money_ranges(text):
+        if _currency(figure.label) != currency:
+            continue
+        new = (
+            _corrected(figure, corrections.singles, corrections.ranges)
+            if figure.spans
+            else None
+        )
+        if new is None:
+            if any(
+                _among(wrong, end)
+                for end in figure.values
+                for wrong in corrections.wrongs
+            ):
+                guard.report(figure)
+            continue
+        if not keep(figure):
+            edits += new
+    return apply_edits(text, edits) if edits else text
 
 
 def _rewrite_recomputed(
     memo: dict[str, Any],
-    corrections: dict[float, float],
+    corrections: _Corrections,
+    guard: _Guard,
     currency: str,
 ) -> None:
-    """Write the recomputed figure where the model wrote its own wrong
-    total: page 1, the conclusions and the calculation's text."""
-
-    def choose(value: float, approximate: bool) -> str | None:
-        for wrong, right in corrections.items():
-            if _close(value, wrong):
-                return f"{currency} {format_number(right)}"
-        return None
-
-    memo["short_answer"], _ = _rewrite_figures(
-        memo.get("short_answer", ""), choose
-    )
+    """Write the recomputed figures where the model wrote its own wrong
+    ones: the short answer, page 1, the conclusions, ``amounts`` and the
+    calculation's text."""
     calculation = memo["amounts"]["calculation"]
-    calculation["text"], _ = _rewrite_figures(
-        calculation.get("text", ""), choose
+    fields = [
+        _entry(memo, "short_answer"),
+        _entry(calculation, "text", calculation.get("citations") or ()),
+        *_page_one_fields(memo),
+        *_amount_fields(memo),
+    ]
+    for field_ in fields:
+        text = field_.get()
+        new = _correct_figures(
+            text, corrections, currency, guard, field_.citations
+        )
+        if new != text:
+            field_.put(new)
+
+
+@dataclass(frozen=True, slots=True)
+class _Corrections:
+    """The model's wrong figures: ``singles`` maps each one to its single
+    recomputed value, ``ranges`` each wrong (low, high) to the recomputed
+    one, ``wrongs`` holds every wrong figure (also those that map to two
+    values, which stay as written)."""
+
+    singles: dict[float, float]
+    ranges: dict[Pair, Pair]
+    wrongs: frozenset[float]
+
+
+def _corrections(
+    stated: _Stated, computed: list[tuple[Pair | None, Pair]]
+) -> _Corrections:
+    """Compare each figure the model wrote with its recomputation; a wrong
+    figure equal to a right one elsewhere, or to a rate, is no wrong."""
+    rights = [value for _, pair in computed for value in pair]
+    mapped: dict[float, set[float]] = {}
+    ranges: dict[Pair, Pair] = {}
+    for written, right in computed:
+        if written is None:
+            continue
+        if not (_equal(written[0], right[0]) and _equal(written[1], right[1])):
+            ranges[written] = right
+        for wrong, new in zip(written, right):
+            if not _equal(wrong, new):
+                mapped.setdefault(wrong, set()).add(round(new, 2))
+    wrongs = {
+        wrong
+        for wrong in mapped
+        if wrong > 0
+        and not _among(wrong, rights)
+        and not _among(wrong, stated.rates)
+    }
+    return _Corrections(
+        singles={
+            wrong: next(iter(mapped[wrong]))
+            for wrong in wrongs
+            if len(mapped[wrong]) == 1
+        },
+        ranges=ranges,
+        wrongs=frozenset(wrongs),
     )
-    for get, put in _page_one_fields(memo):
-        text, changed = _rewrite_figures(get(), choose)
-        if changed:
-            put(text)
 
 
 def check_calculation(
@@ -505,32 +981,46 @@ def check_calculation(
     language: str,
 ) -> set[float]:
     """Check ``amounts.calculation`` in place; return the figures it
-    determines (its totals and each line's), to ground them elsewhere.
+    determines (its totals and each determined line's), to ground them
+    elsewhere.
 
-    The model's totals are replaced by the recomputed ones, and where page
-    1, the conclusions or the calculation's text state a total the model
-    got wrong, the recomputed one is written instead. When a line cannot be
-    checked, the calculation is not determined: ``low`` and ``high`` become
-    ``None``, ``text`` says why, and every figure the model proposed (or a
-    rounding of it) is replaced on page 1 and in the conclusions by a
-    placeholder, the short answer saying why.
+    Each line is determined on its own. When every line is, the totals are
+    recomputed and a figure the model got wrong is written as recomputed
+    on page 1, in the conclusions, in ``amounts`` and in the calculation's
+    text, only where it is exactly the model's wrong figure (a range only
+    when both ends are). When a line is not, the calculation is not
+    determined: ``low`` and ``high`` become ``None``, ``text`` says why, and
+    each figure exactly equal to the model's total or to an undetermined
+    line's figure (or rounding one after « environ ») is replaced by a
+    placeholder there, the short answer saying why; a determined line's
+    figure stays. A figure equal to a sum of the question, the facts or a
+    source, in a sentence citing a decision the calculation does not rest
+    on or a source writing it, in a claim, or in another currency, is never
+    touched.
     """
-    calculation = memo.get("amounts", {}).get("calculation")
+    calculation = (memo.get("amounts") or {}).get("calculation")
     if not calculation:
         return set()
     currency = calculation.get("currency") or "CHF"
-    proposed = _proposed(calculation)
+    stated = _stated(calculation)
+    guard = _guard(calculation, sources, warn)
     components = calculation.get("components", [])
-    reason = ""
-    for component in components:
-        found = check_component(
+    reasons = [
+        check_component(
             component,
             calculation.get("citations", []),
             sources,
             language,
             currency,
         )
-        reason = reason or found
+        for component in components
+    ]
+    good = [
+        (float(component["low"]), float(component["high"]))
+        for component, reason in zip(components, reasons)
+        if not reason
+    ]
+    reason = next((found for found in reasons if found), "")
     if not components:
         reason = t("calculation.incomplete", language)
     if reason:
@@ -542,35 +1032,24 @@ def check_calculation(
         warn("warn.calculation_undetermined", reason=reason)
         _scrub_undetermined(
             memo,
-            proposed,
-            money_values(sources.question),
+            _undetermined(stated, reasons, good),
+            guard,
+            currency,
             statement,
             language,
         )
-        return set()
-    low = sum(float(c["low"]) for c in components)
-    high = sum(float(c["high"]) for c in components)
-    computed = {"low": low, "high": high}
-    for number, component in enumerate(components):
-        computed[f"c{number}low"] = float(component["low"])
-        computed[f"c{number}high"] = float(component["high"])
-    corrections = {
-        value: computed[key]
-        for value, key in proposed
-        if key and not _close(value, computed[key])
-    }
-    # A wrong figure that is also a right one elsewhere stays.
-    corrections = {
-        wrong: right
-        for wrong, right in corrections.items()
-        if not any(_close(wrong, value) for value in computed.values())
-    }
-    if corrections:
+        return {round(value, 2) for pair in good for value in pair}
+    low = sum(pair[0] for pair in good)
+    high = sum(pair[1] for pair in good)
+    corrections = _corrections(
+        stated, [(stated.totals, (low, high)), *zip(stated.lines, good)]
+    )
+    if corrections.wrongs or corrections.ranges:
         warn(
             "warn.calculation_recomputed",
             result=_money(calculation, low, high),
         )
-        _rewrite_recomputed(memo, corrections, currency)
+        _rewrite_recomputed(memo, corrections, guard, currency)
     calculation.update(
         determined=True, reason="", low=_number(low), high=_number(high)
     )
@@ -582,9 +1061,38 @@ def check_calculation(
             low_rate=first.get("low_rate"),
         )
     determined = {low, high}
-    for component in components:
-        determined |= {float(component["low"]), float(component["high"])}
+    for pair in good:
+        determined |= set(pair)
     return {round(value, 2) for value in determined}
+
+
+def _undetermined(
+    stated: _Stated, reasons: list[str], good: list[Pair]
+) -> set[float]:
+    """The figures an undetermined calculation leaves without ground: the
+    model's totals (as written and as its lines make them) and each figure
+    of a line not determined, but a rate or a determined line's figure."""
+    pairs = [stated.totals]
+    if stated.products and all(stated.products):
+        pairs.append(
+            (
+                sum(pair[0] for pair in stated.products if pair),
+                sum(pair[1] for pair in stated.products if pair),
+            )
+        )
+    for index, reason in enumerate(reasons):
+        if reason:
+            pairs += [stated.lines[index], stated.products[index]]
+    rights = [value for pair in good for value in pair]
+    return {
+        value
+        for pair in pairs
+        if pair
+        for value in pair
+        if value > 0
+        and not _among(value, rights)
+        and not _among(value, stated.rates)
+    }
 
 
 def _money(calculation: dict[str, Any], low: float, high: float) -> str:

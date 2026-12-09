@@ -221,9 +221,19 @@ def _amount_items(value: object) -> list[dict[str, Any]]:
 RATINGS = ("good", "uncertain", "poor")
 
 
+def _scenarios(value: object) -> list[object]:
+    """The scenarios as a list, read tolerantly like the next steps: one
+    scenario given as an object is kept; anything else that is not a list
+    (« "A" ») gives none, and the entries that are no object are dropped
+    by the caller."""
+    if isinstance(value, dict):
+        return [value]
+    return value if isinstance(value, list) else []
+
+
 def _assessment(value: dict[str, Any]) -> dict[str, Any]:
     scenarios = []
-    for entry in _list(value, "scenarios"):
+    for entry in _scenarios(value.get("scenarios")):
         if not isinstance(entry, dict):
             continue
         scenario = {
