@@ -205,7 +205,10 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 
 The planner may name a `forum_canton`: the two-letter code of the canton whose
 courts would hear the matter (`GE` for « … à Genève »), empty when the question
-does not say; an unknown canton becomes empty.
+does not say; an unknown canton becomes empty. When the planner names none, the
+engine takes the one canton the question names, if any; the seat of a federal
+court standing for the court (« Tribunal fédéral à Lausanne », « recourir à
+Lausanne », « Bundesstrafgericht in Bellinzona ») names no forum.
 
 The case-law stage builds its searches in this order:
 
@@ -1201,16 +1204,24 @@ both counts in the verification banner.
 
 Before an amount counts as unsupported, the Swiss ways of writing it are all
 read as the same number: `69'795`, `69 795`, `69’795.–`, `CHF 69'795.00`,
-`Fr. 5'000.–`, `CHF 5'000.-`, `5000 francs`, `5 000 fr.`, and the centimes of
-older decisions (`12'021 fr. 40` and `12'021 fr.40` are 12'021.40); a
-product of a supported amount and a factor written in the same sentence
-(« zwei Monatslöhne » of CHF 5'600 = CHF 11'200, « 5'600 × 2 ») is supported
-too, and so is the zero end of a range. A pinpoint is kept when the decision
-has that heading: old-style letter subdivisions (« E. 2b », « consid. 3c »,
-also when the letter only heads a paragraph « b) » under considérant 2),
-« Erw. 4.2 », « cons. 2.3 », and ranges in any language (« consid. 3.1 et
-3.2 », « E. 6.3.1-6.3.2 »); a number that is no heading of the decision (a
-paragraph count, « consid. 70 ») is dropped. A quote found only in the full
+`Fr. 5'000.–`, `CHF 5'000.-`, `5000 francs`, `5 000 fr.`, « 27 mille
+francs », and the centimes of older decisions (`12'021 fr. 40` and
+`12'021 fr.40` are 12'021.40; two digits followed by a group of thousands or
+a month are the next sum or a date: « 5'000 fr. 10 000 fr. » is two sums,
+« 1'000 fr. 12 décembre » one); a product of a supported amount and a factor
+written in the same sentence (« zwei Monatslöhne » of CHF 5'600 = CHF
+11'200, « 5'600 × 2 ») is supported too, and so is the zero end of a range;
+the numbers of a citation (« art. 337c al. 3 CO », « consid. 2 », « Ziff.
+4 ») are never factors. A pinpoint is kept when the decision has that
+heading: old-style letter subdivisions (« E. 2b », « consid. 3c », when the
+letter opens a line under considérant 2 or follows its number, « 2.- a) »,
+but not a list inside a sentence, « conditions : a) …; b) … », nor under a
+considérant divided the modern way, 2.1, 2.2), « Erw. 4.2 », « cons. 2.3 »,
+and ranges in any language (« consid. 3.1 et 3.2 », « E. 6.3.1-6.3.2 »); a
+number that is no heading of the decision (a page or line number, « consid.
+70 ») is dropped. A heading is a number closed by `.`, `)` or, in older
+decisions, `.-` (« 9.- »); a quote's pinpoint is the nearest heading before
+it, never an earlier one (a quote in « 11.2 » is not pinned to « 4 »). A quote found only in the full
 judgment an ATF was published from keeps the ATF reference; its pinpoint is
 the ATF's considérant when the ATF has it, else « consid. 4 (6B_1234/2020,
 non publié) ».
@@ -1243,21 +1254,40 @@ and a memo stored before has none of them (see "Older memos" below).
   `unit` `day` or `month` (137 days of detention; 2.9 months of wages until
   the end of the notice period), an optional `quantity_high`, a `rate` (per
   day or per month) with the sources it comes from, an optional lower rate
-  `low_rate`, and the component's `low` and `high`. The checks: a rate must
-  be written in a verified quote or point of a decision it cites, among the
-  sums the reading verified as awarded by it, in the text of a statute it
-  cites, or in the question (a salary); a quantity must be a duration of the
-  question or of the facts, a span between two of the question's dates, the
-  remaining part of a month the question's dates leave (« 28/31 » of March),
-  a duration in a cited source, or the sum of two of these (2 months +
-  28/31); `low` and `high` are recomputed for every component and summed.
-  When the model's totals differ, the recomputed ones replace them and a
-  warning says so. When a check fails, `determined` is false, `reason`
-  says why, `low`/`high` are `null`, `text` becomes « Montant non déterminé
-  : » with the reason, and the short answer's sentences stating a figure the
-  model proposed are replaced by that statement: page 1 never states an
-  undetermined figure. A determined calculation's figures count as grounded
-  wherever the memo repeats them. For a calculation whose first component
+  `low_rate`, and the component's `low` and `high`. The checks:
+  - a rate must be in the calculation's currency and written, exactly, in a
+    verified quote or point of a decision it cites, among the sums the
+    reading verified as awarded by it, in the text of a statute it cites, or
+    as a sum of money in the question (a salary);
+  - a quantity must be a duration, never a bare number (a year, a salary,
+    the day of a date): a duration of the question or the facts (a month is
+    28 to 31 days), the span between two of their dates (with their years
+    when written, « du 15 novembre 2023 au 30 mars 2024 » is 136 days, 137
+    counting both; without a year, the shortest span in a common or a leap
+    year), a duration a cited source writes (both ends of a range: « zwei
+    bis drei Monatslöhne »), and for months the rest of a month a date of
+    the question leaves (« 28/31 » of March), alone or added to one of those
+    durations (2 months + 28/31). No duration is added to itself (274 days
+    is not twice 137). The tolerance is absolute: one day, or 0.02 month;
+  - `low` and `high` are recomputed for every component and summed.
+
+  When the model's totals differ, the recomputed ones replace them, a
+  warning says so, and where the short answer, `assessment` (scenarios'
+  `outcome` and `amount_range`, `chances.reason`, `confidence.reason`,
+  `next_action`), `next_steps`, `conclusions` or the calculation's `text`
+  state a figure the model got wrong (a total or a line), the recomputed
+  one is written instead. When a check fails, `determined` is false,
+  `reason` says why, `low`/`high` are `null`, `text` becomes « Montant non
+  déterminé : » with the reason, and every figure the model proposed (its
+  totals, each line's, each quantity times its rate, the sums its text
+  states other than the rates), or a rounding of it (within 5 %, 15 % after
+  « environ », « rund », « circa »…), is replaced in those same fields by
+  « [montant à chiffrer] » (« [Betrag zu beziffern] », « [importo da
+  quantificare] »), the approximation word included; the short answer ends
+  with the statement. Sums the question states (a salary) stay. Page 1 and
+  the conclusions never state an undetermined figure. A determined
+  calculation's figures count as grounded wherever the memo repeats
+  them. For a calculation whose first component
   is in days, `days`, `rate` and `low_rate` repeat it at the top level for
   renderers that only know a single line. `interest` states the rate, its
   start date and that it must be requested. When the question is not about
@@ -1267,12 +1297,22 @@ and a memo stored before has none of them (see "Older memos" below).
   confirmed by the court), `claimed` (asked by a party and not awarded),
   `costs` (court costs, party costs, fees, VAT) or `other` (penalties and
   restitutions: day-fines and their daily rate, fines, restitution or
-  confiscation, sums in another head of claim). A sum whose context names
+  confiscation, sums in another head of claim). A sum whose own phrase
+  (its context up to the first comma, semicolon, colon or bracket) names
   costs (« frais », « dépens », « Gerichtskosten », « Parteientschädigung »,
-  « spese », « TVA », « MWST »…) is `costs`, and one whose context names a
-  penalty or a restitution (« jours-amende », « peine pécuniaire »,
+  « spese », « TVA », « MWST »…) is `costs`, and one whose own phrase names
+  a penalty or a restitution (« jours-amende », « peine pécuniaire »,
   « Tagessatz », « Geldstrafe », « Busse », « Rückerstattung »,
-  « Einziehung », « multa »…) is `other`, whatever the reader said. Only
+  « Einziehung », « multa »…) is `other`, whatever the reader said, unless
+  the phrase is headed by an award (« indemnité pour frais de défense »
+  under art. 429 al. 1 let. a CPP, « Entschädigung », « Genugtuung »,
+  « salaire »…): « Genugtuung …, reduziert wegen tieferer
+  Lebenshaltungskosten », « Entschädigung …; Busse nicht ausgesprochen » and
+  « fine del periodo di disdetta » stay `awarded`. An amount the decision
+  does not write is dropped; a reader that split a number grouped with a
+  space (`795` out of « 69 795 fr. ») gets the whole number back only when
+  the text writes that number with that last group, never for a daily rate.
+  Only
   `awarded` rows feed the daily-rate statistics of the writing brief and the
   calculation's rates; the others stay in the table with their kind.
   Comparables also carry the decision's `canton` and are ordered awarded
@@ -1288,14 +1328,22 @@ and a memo stored before has none of them (see "Older memos" below).
 - `case_law[].former_law_note`: when `former_law` is true, the provision
   that changed and when (« art. 429 CPP, modifié le 1.1.2024 »). The reader
   must name the provision; when the planner listed the provisions a regime
-  change concerns, the reader's must be one of them, and a decision given on
-  or after the change's date applied the current law. Otherwise the flag is
-  cleared (`former_law` false, note `""`): the decision is not marked
-  former law because it is old.
+  change concerns, the reader's must be one of them, compared as parsed
+  references (same act and same article: « art. 431 al. 1 CPP » is not
+  « art. 429 al. 1 CPP », « art. 429 CP » is not the CPP). Otherwise the
+  provision did not change and the flag is cleared (`former_law` false,
+  note `""`): the decision is not marked former law because it is old. The
+  decision's date never clears the flag: under transitional law (art. 453
+  CPP) a court may apply the former version after the change.
 - `procedure[].trigger`, `procedure[].authority`: as for `next_steps`.
 - `conclusions`: the prayers for relief to file, drafted and quantified, at
   most five, without list numbers. They replace `draft` (title and outline),
   which v2 memos no longer have; a stored `draft` stays readable.
+
+The writer's optional v2 fields are read tolerantly: one next step given as an
+object or a sentence instead of a list is kept as a one-step list, conclusions
+given as an object (`{"1": "…"}`) or a sentence become a list, and anything
+else is dropped; a malformed optional field never fails the memo.
 - `case_law[].outcome`: the decision's outcome in the memo's language, from
   its operative part (« recours partiellement admis », « Beschwerde
   abgewiesen »), `""` when the reader could not tell.
@@ -1310,10 +1358,13 @@ The engine also enforces these content rules deterministically:
   only: a fact the question states is not branched on) and at most four
   `issues`: the planner's extra issues are folded into the fourth (their
   provisions and searches are kept);
-- one stance per decision: a decision cited both in `arguments.for` and in
-  `arguments.against` stays on the side of its reading `stance` (`against`
-  for `adverse`, `for` for `favourable`, the first side it appears on
-  otherwise), and the sentences citing it on the other side are removed;
+- one stance per decision: a decision the reader found `favourable` or
+  `adverse` and cited both in `arguments.for` and in `arguments.against`
+  gives a warning (« … est cité à la fois pour et contre le client :
+  vérifier les deux arguments. »). Nothing is deleted: a decision may
+  support one point and defeat another, a sentence citing it often cites
+  other decisions too, and a `mixed` or `neutral` decision may stand on
+  both sides;
 - `facts.missing_facts` absorbs the writer's
   `court_preparation.client_questions` (deduplicated), and
   `court_preparation.evidence` its `checklist`;
@@ -1326,8 +1377,18 @@ The engine also enforces these content rules deterministically:
 - an issue id (« I3 ») in the writer's texts or in the reader's texts about
   a decision is replaced by the issue's question;
 - a deadline without its `trigger` gets « point de départ à confirmer »
-  (in the memo language); a procedural sentence that cites the statute
-  setting it is kept even when no decision supports it;
+  (in the memo language);
+- where no decision backs it (an issue without decisions, a memo without
+  any), a sentence naming a court or case law is removed, except a
+  procedural one: a statute backs it (cited in the sentence or by its unit),
+  it speaks of procedure or time limits (« recours », « délai », « Frist »,
+  « innert », « entro »…), and it says nothing of what the courts hold — no
+  « jurisprudence » or « ATF », no court as the subject of a holding verb
+  (« le Tribunal fédéral alloue 200 fr. par jour », « das Bundesgericht
+  spricht … zu », « il Tribunale federale riconosce »; a court granting a
+  time limit is procedure), no rule ascribed to a court (« selon le
+  Tribunal fédéral »). Citing an article does not make a holding
+  procedural;
 - `assessment.confidence` is lowered as described above;
 - every statute article the memo does not cite is dropped, whoever found it.
 
@@ -1341,7 +1402,16 @@ the plan does not list already, named in the memo's language (« Art. 243
 ZPO ») with a reason in that language as its relevance. They go to the
 issue about procedure (or the last one) and are retrieved like the
 planner's own; an added article that is not in the statute index gives no
-warning, and one the memo does not cite is dropped like any other.
+warning, and one the memo does not cite is dropped like any other. The
+issue about procedure is the first asking about procedure, remedies or time
+limits to act (« procédure », « recours », « délais », « Rechtsmittel »,
+« Frist(en) », « klagen », « ricorso », « termini di ricorso »), not about a
+notice period (« délai de congé », « termini di disdetta »), the end of a
+contract (« termine ») or a summary dismissal (« fristlose Entlassung »).
+The employment provisions are not added when the plan names public staff
+law (« LPers », « LPAC », « Personalgesetz », « fonctionnaire »,
+« Beamte », « impiegato pubblico »…): public-law employment is not heard
+under the CPC.
 
 In `case_law`, `decision_date` is an empty string when the decision is undated,
 and `canton` follows `CaseLawHit.canton`; `level` is a court level, or
@@ -1365,6 +1435,25 @@ of amounts, `amounts.comparables`, `draft`, `gaps`, the per-decision
 assessment (`relevance_level`, `stance`, `issues`, `leading`, `former_law`)
 and every v2 field above are optional: consumers must render a memo without
 them.
+
+### What the renderers must show
+
+The web page (`/research/<id>/`) and the Word memo render what the engine
+checked; a field they leave out hides a checked result from the lawyer. When
+a memo has them, both renderers must show: `next_steps` (each step's action,
+deadline, trigger, authority and whether missing it forfeits a right),
+`assessment.confidence` (level and reason, apart from `chances`),
+`amounts.calculation` (each component with its quantity, rate and sources;
+the totals when `determined`, otherwise « Montant non déterminé » and its
+`reason`; `interest`), `conclusions` (in place of `draft`),
+`procedure[].trigger` and `authority`, each decision's `outcome`, `facts`
+and `former_law_note`, `cited_in_body` (the decisions the memo cites first,
+the others in a compact table), and `verification.removed` and
+`verification.unverified` in the verification banner. In
+`amounts.comparables` and a decision's amounts, every row whose `kind` is
+not `awarded` must say so (« réclamé », « frais », « autre » in the memo's
+language) and never be shown as an award. A placeholder of an undetermined
+figure (« [montant à chiffrer] ») is shown as written.
 
 ### Older memos
 

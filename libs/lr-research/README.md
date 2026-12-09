@@ -136,12 +136,14 @@ through silently.
   excess detention are different things) and counting one award once.
 - **Explicit gaps.** An issue without a decision opens with « Aucune décision
   pertinente n'a été trouvée… » (or, when decisions were found but none could be
-  read, says so); sentences relying on courts or case law are removed there and
-  its confidence drops. A memo with no decision says so in the short answer.
-  `gaps` adds, after the writer's own, what the engine knows it missed: cantonal
-  law (unless the writer said it), issues without decisions (named by their
-  question), and the forum canton when none of its courts' decisions was read;
-  never source keys, issue ids or the list of courts without results.
+  read, says so); sentences relying on courts or case law are removed there (a
+  procedural sentence a statute backs stays, but not a court's holding, even
+  with an article) and its confidence drops. A memo with no decision says so in
+  the short answer. `gaps` adds, after the writer's own, what the engine knows
+  it missed: cantonal law (unless the writer said it), issues without decisions
+  (named by their question), and the forum canton when none of its courts'
+  decisions was read; never source keys, issue ids or the list of courts without
+  results.
 - **Flagged assertions.** Sentences of the short answer, issue analyses, the
   amounts summary and risks, conclusions of uncited issues, and arguments,
   amount items, procedure steps and scenario outcomes that cite nothing go to
@@ -164,16 +166,20 @@ through silently.
   `69 795`, `Fr. 5'000.–`, `5000 francs`, `12'021 fr. 40` (centimes).
 - **Checked calculation** (`content_rules.py`). `amounts.calculation` has one
   line per head of claim (days or months times a rate). Each rate must be in a
-  verified quote, point or award of a cited decision, a cited statute or the
-  question; each quantity in the question, its dates (spans, the rest of a
-  month) or a cited source; the totals are recomputed. Otherwise the figure is
-  not determined and the short answer's sentences stating it are replaced by
-  that statement.
+  verified quote, point or award of a cited decision, a cited statute or, as a
+  sum of money, the question, in the calculation's currency; each quantity a
+  duration of the question or the facts, a span of their dates (years included),
+  the rest of a month, or a duration a cited source writes, within one day or
+  0.02 month; the totals are recomputed, and a wrong total the model wrote on
+  page 1 or in the conclusions is replaced by the recomputed one. Otherwise the
+  figure is not determined: every figure the model proposed, or a rounding of
+  it, becomes « [montant à chiffrer] » on page 1 and in the conclusions, and the
+  short answer says why.
 - **Content rules** (`content_rules.py`). One stance per decision (a decision
-  argued for and against keeps its reading's side); every deadline has the event
-  it runs from; `assessment.confidence` drops when the forum canton's practice
-  was not read; no issue id in any text; the statutes the memo does not cite are
-  dropped.
+  found favourable or adverse and argued for and against gives a warning;
+  nothing is deleted); every deadline has the event it runs from;
+  `assessment.confidence` drops when the forum canton's practice was not read;
+  no issue id in any text; the statutes the memo does not cite are dropped.
 
 ## Prompts
 

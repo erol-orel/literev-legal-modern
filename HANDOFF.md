@@ -711,15 +711,19 @@ add a daily cron line running `manage.py purge_research` (or
     the forum's procedural articles to the plan (`procedure.py`, which also
     answers item 42 for compensation and employment claims), keeps unverified
     figures without inline labels and counts them in `verification.unverified` /
-    `removed` (docs/legal-research.md, « Memo v2 fields »). What the code checks
-    is tested; what depends on the model is not: whether the short answer states
-    the computed figure and the decisive levers and agrees with the issues,
-    whether the planner stops branching on facts the question gives, whether
-    issues stay within 250 words, whether a statute that does not apply (art.
-    337d OR for a dismissed employee) still produces a deadline, and whether the
-    reader fills `facts`, `outcome`, the amount kinds and `former_law` with the
-    provision. Run on the server, with a ports factory that calls
-    `django.setup()` and builds the Django adapters:
+    `removed` (docs/legal-research.md, « Memo v2 fields »). An undetermined
+    figure becomes « [montant à chiffrer] » on page 1 and in the conclusions, a
+    wrong total is rewritten with the recomputed one, and a decision argued on
+    both sides gives a warning (nothing is deleted). The web page and the Word
+    memo must show these fields (« What the renderers must show »). What the
+    code checks is tested; what depends on the model is not: whether the short
+    answer states the computed figure and the decisive levers and agrees with
+    the issues, whether the planner stops branching on facts the question gives,
+    whether issues stay within 250 words, whether a statute that does not apply
+    (art. 337d OR for a dismissed employee) still produces a deadline, and
+    whether the reader fills `facts`, `outcome`, the amount kinds and
+    `former_law` with the provision. Run on the server, with a ports factory
+    that calls `django.setup()` and builds the Django adapters:
     `python scripts/eval_research.py --ports my_ports:build --memos memos/ --only G1-crim-detention-compensation --only G2-employment-summary-dismissal`,
     then the whole gold set
     (`python scripts/eval_research.py --ports my_ports:build --memos memos/`)
