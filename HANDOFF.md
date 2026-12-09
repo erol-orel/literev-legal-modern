@@ -39,12 +39,13 @@ A research tool for **Swiss law**:
 Two ways to work:
 
 1. **Research assistant** (`/research/`, the landing page for signed-in users):
-   a question in plain language → a verified memo (bottom line, chances, next
-   step and deadline, scenarios, calculation with comparable awards, analysis,
-   arguments, procedure, court preparation, draft outline, statutes with their
-   text, case law with pinpoint quotes, gaps, verification). Word export and
-   follow-up questions. Contract:
-   [docs/legal-research.md](docs/legal-research.md).
+   a question in plain language → a verified memo: page 1 (answer, scenarios,
+   amount, what to do with its deadline, main risk, chances, what the checks
+   found), the body (client questions, quantum, analysis by issue, risks,
+   procedure, documents, limits, draft prayers for relief) and the appendix
+   (case law with pinpoint quotes, statutes with their text, all amounts, method
+   and verification). Word export in the same order and follow-up questions.
+   Contract: [docs/legal-research.md](docs/legal-research.md).
 2. **Projects** (`/search/` …): boolean query → Elasticsearch BM25 → optional
    rerank → clustering → refinement → section-based RAG over a selected set.
 
@@ -924,6 +925,17 @@ those migrated from Chroma wherever the two cuttings differ.
     the lawyers' critique (4A_353/2024 on time recording, Geneva CPAR practice,
     ATF 140 I 125) and court labels from the importer metadata (AN240008-L shown
     as Obergericht, an Arbeitsgericht Zürich judgment).
+49. **The memo layout needs a lawyer's read.** The page and the Word export
+    render the v2 memo fields (calculation components, `next_steps` with
+    `forfeiture`, `conclusions`, amount kinds, `facts` and `former_law_note` of
+    a decision, `verification.removed`/`unverified`) and still render older
+    memos; the order and labels are shared through
+    `src/frontend/src/lib/memo-labels.json`. An older memo's comparables carry
+    no `kind`, so they are shown only in the appendix, not as awarded amounts.
+    On the two real eval memos (older engine) page 1 is still 937 and 1,275
+    words in Word: their short answers run to 10–11 sentences and they have six
+    scenarios, where the v2 engine asks for 3–6 sentences and at most three
+    scenarios. Check page 1 on new memos.
 
 ## Frontend contract (still applies)
 

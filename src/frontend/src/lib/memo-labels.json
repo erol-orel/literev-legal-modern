@@ -1,0 +1,1434 @@
+{
+  "sections": [
+    "essentials",
+    "client",
+    "amounts",
+    "analysis",
+    "risks",
+    "procedure",
+    "evidence",
+    "limits",
+    "conclusions"
+  ],
+  "annexSections": ["caseLaw", "statutes", "amounts", "method"],
+  "verifierRemovals": {
+    "amount": {
+      "warn.amount_dropped": {
+        "fr": "Montant {amount} attribué à {decision} introuvable dans le texte de la décision : supprimé.",
+        "de": "Der {decision} zugeschriebene Betrag {amount} findet sich nicht im Text des Entscheids: entfernt.",
+        "it": "Importo {amount} attribuito a {decision} non reperito nel testo della decisione: rimosso.",
+        "en": "Amount {amount} attributed to {decision} not found in the decision's text: removed."
+      }
+    },
+    "pinpoint": {
+      "warn.pinpoint_dropped": {
+        "fr": "Renvoi « {pinpoint} » de {decision} introuvable dans le texte de la décision : supprimé.",
+        "de": "Fundstelle «{pinpoint}» von {decision} nicht im Text des Entscheids gefunden: entfernt.",
+        "it": "Rinvio «{pinpoint}» di {decision} non reperito nel testo della decisione: rimosso.",
+        "en": "Pinpoint \"{pinpoint}\" for {decision} not found in the decision's text: removed."
+      }
+    },
+    "quote": {
+      "warn.quote_dropped": {
+        "fr": "Extrait attribué à {decision} introuvable dans le texte de la décision : supprimé.",
+        "de": "Das {decision} zugeschriebene Zitat findet sich nicht im Text des Entscheids: entfernt.",
+        "it": "Estratto attribuito a {decision} non reperito nel testo della decisione: rimosso.",
+        "en": "Quotation attributed to {decision} not found in the decision's text: removed."
+      }
+    },
+    "rule": {
+      "warn.point_dropped": {
+        "fr": "Règle de pratique attribuée à {decision} écartée : son extrait est introuvable dans le texte de la décision.",
+        "de": "Praxisregel zu {decision} verworfen: Ihr Zitat findet sich nicht im Text des Entscheids.",
+        "it": "Regola di prassi attribuita a {decision} scartata: il suo estratto non si trova nel testo della decisione.",
+        "en": "Rule of practice attributed to {decision} dropped: its quote is not in the decision's text."
+      }
+    },
+    "citation": {
+      "warn.citation_dropped": {
+        "fr": "Renvoi [{id}] supprimé : il ne correspond à aucune source récupérée.",
+        "de": "Verweis [{id}] entfernt: Er entspricht keiner gefundenen Quelle.",
+        "it": "Rinvio [{id}] rimosso: non corrisponde ad alcuna fonte reperita.",
+        "en": "Citation [{id}] removed: it matches no retrieved source."
+      }
+    },
+    "sentence": {
+      "warn.citation_removed": {
+        "fr": "Phrase supprimée : « {citation} » ne correspond à aucune source récupérée.",
+        "de": "Satz entfernt: «{citation}» entspricht keiner gefundenen Quelle.",
+        "it": "Frase rimossa: «{citation}» non corrisponde ad alcuna fonte reperita.",
+        "en": "Sentence removed: \"{citation}\" matches no retrieved source."
+      },
+      "warn.unsupported_removed": {
+        "fr": "Phrase supprimée : elle ne renvoyait qu'à des sources inexistantes — « {excerpt} ».",
+        "de": "Satz entfernt: Er verwies nur auf nicht existierende Quellen — «{excerpt}».",
+        "it": "Frase rimossa: rinviava solo a fonti inesistenti — «{excerpt}».",
+        "en": "Sentence removed: it cited only non-existent sources — \"{excerpt}\"."
+      },
+      "warn.quotation_removed": {
+        "fr": "Phrase supprimée : le passage cité « {excerpt} » est introuvable dans les sources citées.",
+        "de": "Satz entfernt: Die zitierte Passage «{excerpt}» findet sich nicht in den angeführten Quellen.",
+        "it": "Frase rimossa: il passaggio citato «{excerpt}» non si trova nelle fonti citate.",
+        "en": "Sentence removed: the quoted passage \"{excerpt}\" is not in the cited sources."
+      },
+      "warn.case_law_from_memory": {
+        "fr": "Phrase supprimée faute de décision récupérée pour l'appuyer : « {excerpt} ».",
+        "de": "Satz entfernt, da kein gefundener Entscheid ihn stützt: «{excerpt}».",
+        "it": "Frase rimossa perché nessuna decisione reperita la sostiene: «{excerpt}».",
+        "en": "Sentence removed because no retrieved decision supports it: \"{excerpt}\"."
+      }
+    }
+  },
+  "verifierUnverified": {
+    "figure": {
+      "warn.number_unsourced": {
+        "fr": "« {value} » ne figure dans aucune source récupérée : calcul ou estimation à vérifier.",
+        "de": "«{value}» ist in keiner gefundenen Quelle enthalten: Berechnung oder Schätzung überprüfen.",
+        "it": "«{value}» non figura in alcuna fonte reperita: calcolo o stima da verificare.",
+        "en": "\"{value}\" appears in no retrieved source: check the computation or estimate."
+      }
+    },
+    "deadline": {
+      "warn.deadline_unsourced": {
+        "fr": "Délai sans base légale citée (« {step} ») : à vérifier.",
+        "de": "Frist ohne zitierte gesetzliche Grundlage («{step}»): zu überprüfen.",
+        "it": "Termine senza base legale citata («{step}»): da verificare.",
+        "en": "Time limit with no cited legal basis (\"{step}\"): to be verified."
+      },
+      "warn.deadline_figure": {
+        "fr": "Délai à vérifier : la durée indiquée ne figure pas dans la disposition citée ({ids}) — « {excerpt} ».",
+        "de": "Frist überprüfen: Die angegebene Dauer steht nicht in der zitierten Bestimmung ({ids}) — «{excerpt}».",
+        "it": "Termine da verificare: la durata indicata non figura nella disposizione citata ({ids}) — «{excerpt}».",
+        "en": "Time limit to check: the duration given is not in the cited provision ({ids}) — \"{excerpt}\"."
+      }
+    },
+    "calculation": {
+      "warn.calculation_undetermined": {
+        "fr": "Chiffrage non déterminé : {reason}.",
+        "de": "Bezifferung nicht bestimmt: {reason}.",
+        "it": "Quantificazione non determinata: {reason}.",
+        "en": "Amount not determined: {reason}."
+      }
+    }
+  },
+  "cantons": {
+    "AG": {
+      "fr": "Argovie",
+      "de": "Aargau",
+      "it": "Argovia",
+      "en": "Aargau"
+    },
+    "AI": {
+      "fr": "Appenzell Rhodes-Intérieures",
+      "de": "Appenzell Innerrhoden",
+      "it": "Appenzello Interno",
+      "en": "Appenzell Innerrhoden"
+    },
+    "AR": {
+      "fr": "Appenzell Rhodes-Extérieures",
+      "de": "Appenzell Ausserrhoden",
+      "it": "Appenzello Esterno",
+      "en": "Appenzell Ausserrhoden"
+    },
+    "BE": {
+      "fr": "Berne",
+      "de": "Bern",
+      "it": "Berna",
+      "en": "Bern"
+    },
+    "BL": {
+      "fr": "Bâle-Campagne",
+      "de": "Basel-Landschaft",
+      "it": "Basilea Campagna",
+      "en": "Basel-Landschaft"
+    },
+    "BS": {
+      "fr": "Bâle-Ville",
+      "de": "Basel-Stadt",
+      "it": "Basilea Città",
+      "en": "Basel-Stadt"
+    },
+    "FR": {
+      "fr": "Fribourg",
+      "de": "Freiburg",
+      "it": "Friburgo",
+      "en": "Fribourg"
+    },
+    "GE": {
+      "fr": "Genève",
+      "de": "Genf",
+      "it": "Ginevra",
+      "en": "Geneva"
+    },
+    "GL": {
+      "fr": "Glaris",
+      "de": "Glarus",
+      "it": "Glarona",
+      "en": "Glarus"
+    },
+    "GR": {
+      "fr": "Grisons",
+      "de": "Graubünden",
+      "it": "Grigioni",
+      "en": "Graubünden"
+    },
+    "JU": {
+      "fr": "Jura",
+      "de": "Jura",
+      "it": "Giura",
+      "en": "Jura"
+    },
+    "LU": {
+      "fr": "Lucerne",
+      "de": "Luzern",
+      "it": "Lucerna",
+      "en": "Lucerne"
+    },
+    "NE": {
+      "fr": "Neuchâtel",
+      "de": "Neuenburg",
+      "it": "Neuchâtel",
+      "en": "Neuchâtel"
+    },
+    "NW": {
+      "fr": "Nidwald",
+      "de": "Nidwalden",
+      "it": "Nidvaldo",
+      "en": "Nidwalden"
+    },
+    "OW": {
+      "fr": "Obwald",
+      "de": "Obwalden",
+      "it": "Obvaldo",
+      "en": "Obwalden"
+    },
+    "SG": {
+      "fr": "Saint-Gall",
+      "de": "St. Gallen",
+      "it": "San Gallo",
+      "en": "St. Gallen"
+    },
+    "SH": {
+      "fr": "Schaffhouse",
+      "de": "Schaffhausen",
+      "it": "Sciaffusa",
+      "en": "Schaffhausen"
+    },
+    "SO": {
+      "fr": "Soleure",
+      "de": "Solothurn",
+      "it": "Soletta",
+      "en": "Solothurn"
+    },
+    "SZ": {
+      "fr": "Schwytz",
+      "de": "Schwyz",
+      "it": "Svitto",
+      "en": "Schwyz"
+    },
+    "TG": {
+      "fr": "Thurgovie",
+      "de": "Thurgau",
+      "it": "Turgovia",
+      "en": "Thurgau"
+    },
+    "TI": {
+      "fr": "Tessin",
+      "de": "Tessin",
+      "it": "Ticino",
+      "en": "Ticino"
+    },
+    "UR": {
+      "fr": "Uri",
+      "de": "Uri",
+      "it": "Uri",
+      "en": "Uri"
+    },
+    "VD": {
+      "fr": "Vaud",
+      "de": "Waadt",
+      "it": "Vaud",
+      "en": "Vaud"
+    },
+    "VS": {
+      "fr": "Valais",
+      "de": "Wallis",
+      "it": "Vallese",
+      "en": "Valais"
+    },
+    "ZG": {
+      "fr": "Zoug",
+      "de": "Zug",
+      "it": "Zugo",
+      "en": "Zug"
+    },
+    "ZH": {
+      "fr": "Zurich",
+      "de": "Zürich",
+      "it": "Zurigo",
+      "en": "Zurich"
+    }
+  },
+  "labels": {
+    "fr": {
+      "locale": "fr-CH",
+      "colon": " : ",
+      "app": "LiteRev — Recherche juridique",
+      "question": "Question",
+      "showQuestion": "Afficher la question",
+      "forumCanton": "Canton du for",
+      "researchDate": "Recherche du {date}",
+      "lawAsOf": "Droit en vigueur au {date}",
+      "sections": {
+        "essentials": "L'essentiel",
+        "client": "À demander au client",
+        "amounts": "Chiffrage",
+        "analysis": "Analyse",
+        "risks": "Risques et arguments adverses",
+        "procedure": "Procédure et délais",
+        "evidence": "Pièces à réunir",
+        "limits": "Limites de la recherche",
+        "conclusions": "Projet de conclusions",
+        "draft": "Projet d'acte",
+        "annex": "Annexes",
+        "followUp": "Questions complémentaires"
+      },
+      "annexSections": {
+        "caseLaw": "Jurisprudence",
+        "caseLawAndPractice": "Jurisprudence et pratique",
+        "statutes": "Textes légaux",
+        "amounts": "Tableau complet des montants",
+        "method": "Méthode et vérification"
+      },
+      "answer": "Réponse",
+      "scenarios": "Scénarios",
+      "columnScenario": "Hypothèse",
+      "columnResult": "Résultat",
+      "columnRange": "Fourchette",
+      "amount": "Montant",
+      "amountUndetermined": "Montant non déterminé",
+      "interest": "Intérêts",
+      "todo": "À faire",
+      "columnAction": "Action",
+      "columnStep": "Étape",
+      "columnDeadline": "Délai",
+      "columnTrigger": "Point de départ",
+      "columnAuthority": "Autorité",
+      "columnBasis": "Base",
+      "forfeiture": "droit perdu si le délai est manqué",
+      "mainRisk": "Risque principal",
+      "chances": "Appréciation",
+      "chancesRatings": {
+        "good": "Bonnes chances",
+        "uncertain": "Chances incertaines",
+        "poor": "Faibles chances"
+      },
+      "chancesNote": "estimation, non une garantie",
+      "reliability": "Fiabilité de la recherche",
+      "reliabilityLevels": {
+        "high": "élevée",
+        "medium": "moyenne",
+        "low": "faible"
+      },
+      "quotesFound": {
+        "one": "{count} extrait retrouvé mot pour mot dans les décisions citées",
+        "other": "{count} extraits retrouvés mot pour mot dans les décisions citées"
+      },
+      "quotesPartial": "{verified} extraits sur {total} retrouvés mot pour mot dans les décisions citées",
+      "noQuotes": "aucun extrait vérifié",
+      "removedLead": "Retirés car introuvables dans la source",
+      "removedKinds": {
+        "amount": {
+          "one": "{count} montant",
+          "other": "{count} montants"
+        },
+        "pinpoint": {
+          "one": "{count} renvoi à un considérant",
+          "other": "{count} renvois à des considérants"
+        },
+        "quote": {
+          "one": "{count} extrait",
+          "other": "{count} extraits"
+        },
+        "rule": {
+          "one": "{count} règle de pratique",
+          "other": "{count} règles de pratique"
+        },
+        "citation": {
+          "one": "{count} référence",
+          "other": "{count} références"
+        },
+        "sentence": {
+          "one": "{count} phrase",
+          "other": "{count} phrases"
+        }
+      },
+      "removedOther": {
+        "one": "{count} autre élément",
+        "other": "{count} autres éléments"
+      },
+      "removedItems": {
+        "one": "{count} élément",
+        "other": "{count} éléments"
+      },
+      "toVerifyLead": "À vérifier",
+      "toVerifyKinds": {
+        "amount": {
+          "one": "{count} montant",
+          "other": "{count} montants"
+        },
+        "duration": {
+          "one": "{count} durée",
+          "other": "{count} durées"
+        },
+        "deadline": {
+          "one": "{count} délai",
+          "other": "{count} délais"
+        },
+        "figure": {
+          "one": "{count} chiffre sans source",
+          "other": "{count} chiffres sans source"
+        },
+        "citation": {
+          "one": "{count} référence non retrouvée",
+          "other": "{count} références non retrouvées"
+        },
+        "unsupported": {
+          "one": "{count} phrase sans source",
+          "other": "{count} phrases sans source"
+        },
+        "other": {
+          "one": "{count} autre point",
+          "other": "{count} autres points"
+        },
+        "point": {
+          "one": "{count} point non vérifié",
+          "other": "{count} points non vérifiés"
+        }
+      },
+      "verificationDetails": "détails en annexe",
+      "verificationUnavailable": "Rapport de vérification indisponible : contrôlez chaque référence et chaque extrait avant de vous y fier.",
+      "unverifiedMarkers": {
+        "amount": "(montant non vérifié)",
+        "duration": "(durée non vérifiée)",
+        "deadline": "(à vérifier)"
+      },
+      "assumptions": "Hypothèses retenues",
+      "factsSummary": "Faits retenus",
+      "columnItem": "Poste",
+      "columnCalculation": "Calcul",
+      "columnLow": "Bas",
+      "columnHigh": "Haut",
+      "sources": "Sources",
+      "comparables": "Décisions comparables",
+      "comparablesInAnnex": {
+        "one": "{count} montant extrait des décisions, sans distinction entre montant alloué, demandé ou frais : voir l'annexe.",
+        "other": "{count} montants extraits des décisions, sans distinction entre montants alloués, demandés ou frais : voir l'annexe."
+      },
+      "formerLawBecause": "ancien droit : {note}",
+      "moreAmountsInAnnex": {
+        "one": "{count} autre montant en annexe",
+        "other": "{count} autres montants en annexe"
+      },
+      "columnDecision": "Décision",
+      "columnCourt": "Tribunal",
+      "columnYear": "Année",
+      "columnDate": "Date",
+      "columnAwarded": "Montant alloué",
+      "columnDays": "Jours",
+      "columnDailyRate": "Par jour",
+      "columnMonths": "Mois",
+      "columnKind": "Nature",
+      "columnContext": "Contexte",
+      "columnHolding": "Ce qui a été jugé",
+      "columnAssessment": "Appréciation",
+      "amountKinds": {
+        "awarded": "alloué",
+        "claimed": "demandé",
+        "costs": "frais",
+        "other": "autre (peine, restitution)",
+        "unknown": "non précisé"
+      },
+      "daysUnit": "jours",
+      "monthsUnit": "mois",
+      "amountUnits": {
+        "per_day": "par jour",
+        "per_month": "par mois",
+        "total": "au total",
+        "percent": "%"
+      },
+      "conclusion": "Conclusion",
+      "issues": "Questions juridiques",
+      "missingFacts": "Faits à établir",
+      "legalBases": "Bases légales",
+      "confidence": "Degré de confiance",
+      "confidenceLevels": {
+        "high": "élevé",
+        "medium": "moyen",
+        "low": "faible"
+      },
+      "statuteText": "Texte légal",
+      "argumentsFor": "Arguments en faveur",
+      "pleadingOutline": "Plan de plaidoirie",
+      "citedDecisions": "Décisions citées dans le mémo",
+      "otherDecisions": "Autres décisions consultées",
+      "noCaseLaw": "Aucune décision pertinente n'a été trouvée dans les sources consultées.",
+      "levels": {
+        "federal": "Jurisprudence fédérale",
+        "cantonal": "Jurisprudence cantonale",
+        "international": "Jurisprudence internationale",
+        "administrative": "Pratique administrative (autorités qui ne sont pas des tribunaux)",
+        "arbitration": "Arbitrage (tribunaux privés, pas des tribunaux étatiques)"
+      },
+      "practice": {
+        "administrative": "Pratique administrative",
+        "arbitration": "Arbitrage"
+      },
+      "outcome": "Issue",
+      "decisionFacts": "Faits",
+      "holding": "Ce qui a été jugé",
+      "consideration": "Considérant",
+      "relevance": "Pertinence",
+      "assessment": "Appréciation de l'assistant",
+      "stances": {
+        "favourable": "favorable",
+        "adverse": "défavorable",
+        "mixed": "mitigée",
+        "neutral": "neutre"
+      },
+      "relevanceLevels": {
+        "high": "pertinence élevée",
+        "medium": "pertinence moyenne",
+        "low": "pertinence faible"
+      },
+      "leading": "arrêt de principe",
+      "formerLaw": "ancien droit",
+      "issueRef": {
+        "one": "question",
+        "other": "questions"
+      },
+      "issueInText": "question {n}",
+      "cited": "Décisions citées",
+      "otherPassages": "Autres passages",
+      "quoteVerified": "Extrait vérifié",
+      "quoteUnverified": "Extrait non vérifié",
+      "openDecision": "Ouvrir la décision",
+      "openAtPassage": "Ouvrir au passage",
+      "original": "Original",
+      "copyReference": "Copier la référence",
+      "showInMemo": "Afficher dans le mémo",
+      "notRelevant": "Non pertinent",
+      "notRelevantHint": "Signaler cette décision comme non pertinente pour la question",
+      "inertCitation": "Cette référence ne fait pas partie des sources du mémo",
+      "newTab": " (s'ouvre dans un nouvel onglet)",
+      "fullArticle": "Texte complet de l'article",
+      "uncitedStatutes": "Autres dispositions trouvées, non citées",
+      "classifiedNumber": "RS {sr}",
+      "articleNotIndexed": "Le texte de l'article n'est pas encore dans la base légale.",
+      "articleUnavailable": "Le texte de l'article n'a pas pu être chargé.",
+      "sourcesSearched": "Sources consultées",
+      "coverage": "Couverture",
+      "coverageFound": "trouvées",
+      "coverageRead": "lues",
+      "coverageRetained": "retenues",
+      "decisionsConsidered": "Décisions examinées",
+      "statutesConsidered": "Dispositions examinées",
+      "noResultsFrom": "Aucune décision trouvée dans",
+      "regimeChanges": "Droit applicable depuis",
+      "citationsChecked": "Références : {verified} sur {total} renvoient à une source récupérée.",
+      "quotesChecked": "Extraits : {verified} sur {total} retrouvés mot pour mot dans les décisions.",
+      "verificationExplain": "Le contrôle automatique confirme que les références renvoient aux sources récupérées et que les extraits y figurent mot pour mot ; il ne dit pas que l'analyse est juste.",
+      "unsupportedStatements": "Phrases sans source citée, à contrôler",
+      "warnings": "Remarques du contrôle automatique",
+      "queries": "Requêtes",
+      "droppedQueries": "Requêtes non lancées (plafond)",
+      "similarSearches": "Recherches sémantiques",
+      "showQueries": "Afficher les requêtes",
+      "searchKinds": {
+        "forum": "For",
+        "rule": "Règle",
+        "adverse": "Contraire",
+        "echr": "CEDH",
+        "similar": "Sémantique"
+      },
+      "showAll": "Tout afficher ({count})",
+      "showLess": "Afficher moins",
+      "copy": "Copier",
+      "copied": "Copié",
+      "copyFailed": "Copie impossible : le presse-papiers n'est pas disponible.",
+      "contents": "Sommaire",
+      "backToText": "Retour au texte",
+      "disclaimer": "Document de travail généré automatiquement à partir des sources citées ; à vérifier avant tout usage professionnel."
+    },
+    "de": {
+      "locale": "de-CH",
+      "colon": ": ",
+      "app": "LiteRev — Rechtsrecherche",
+      "question": "Frage",
+      "showQuestion": "Frage anzeigen",
+      "forumCanton": "Kanton des Gerichtsstands",
+      "researchDate": "Recherche vom {date}",
+      "lawAsOf": "Rechtsstand {date}",
+      "sections": {
+        "essentials": "Das Wichtigste",
+        "client": "Beim Mandanten abzuklären",
+        "amounts": "Bezifferung",
+        "analysis": "Rechtliche Würdigung",
+        "risks": "Risiken und Gegenargumente",
+        "procedure": "Verfahren und Fristen",
+        "evidence": "Zu beschaffende Unterlagen",
+        "limits": "Grenzen der Recherche",
+        "conclusions": "Entwurf der Rechtsbegehren",
+        "draft": "Entwurf der Eingabe",
+        "annex": "Anhang",
+        "followUp": "Weiterführende Fragen"
+      },
+      "annexSections": {
+        "caseLaw": "Rechtsprechung",
+        "caseLawAndPractice": "Rechtsprechung und Praxis",
+        "statutes": "Gesetzestexte",
+        "amounts": "Alle Beträge",
+        "method": "Methode und Überprüfung"
+      },
+      "answer": "Antwort",
+      "scenarios": "Szenarien",
+      "columnScenario": "Annahme",
+      "columnResult": "Folge",
+      "columnRange": "Bandbreite",
+      "amount": "Betrag",
+      "amountUndetermined": "Betrag nicht bestimmt",
+      "interest": "Zins",
+      "todo": "Zu tun",
+      "columnAction": "Handlung",
+      "columnStep": "Schritt",
+      "columnDeadline": "Frist",
+      "columnTrigger": "Fristbeginn",
+      "columnAuthority": "Behörde",
+      "columnBasis": "Grundlage",
+      "forfeiture": "Rechtsverlust bei Fristversäumnis",
+      "mainRisk": "Hauptrisiko",
+      "chances": "Einschätzung",
+      "chancesRatings": {
+        "good": "Gute Erfolgsaussichten",
+        "uncertain": "Ungewisse Erfolgsaussichten",
+        "poor": "Geringe Erfolgsaussichten"
+      },
+      "chancesNote": "Einschätzung, keine Garantie",
+      "reliability": "Verlässlichkeit der Recherche",
+      "reliabilityLevels": {
+        "high": "hoch",
+        "medium": "mittel",
+        "low": "gering"
+      },
+      "quotesFound": {
+        "one": "{count} Zitat wörtlich in den zitierten Entscheiden gefunden",
+        "other": "{count} Zitate wörtlich in den zitierten Entscheiden gefunden"
+      },
+      "quotesPartial": "{verified} von {total} Zitaten wörtlich in den zitierten Entscheiden gefunden",
+      "noQuotes": "kein Zitat überprüft",
+      "removedLead": "Entfernt, weil in der Quelle nicht gefunden",
+      "removedKinds": {
+        "amount": {
+          "one": "{count} Betrag",
+          "other": "{count} Beträge"
+        },
+        "pinpoint": {
+          "one": "{count} Fundstelle",
+          "other": "{count} Fundstellen"
+        },
+        "quote": {
+          "one": "{count} Zitat",
+          "other": "{count} Zitate"
+        },
+        "rule": {
+          "one": "{count} Praxisregel",
+          "other": "{count} Praxisregeln"
+        },
+        "citation": {
+          "one": "{count} Verweis",
+          "other": "{count} Verweise"
+        },
+        "sentence": {
+          "one": "{count} Satz",
+          "other": "{count} Sätze"
+        }
+      },
+      "removedOther": {
+        "one": "{count} weiteres Element",
+        "other": "{count} weitere Elemente"
+      },
+      "removedItems": {
+        "one": "{count} Element",
+        "other": "{count} Elemente"
+      },
+      "toVerifyLead": "Zu überprüfen",
+      "toVerifyKinds": {
+        "amount": {
+          "one": "{count} Betrag",
+          "other": "{count} Beträge"
+        },
+        "duration": {
+          "one": "{count} Dauer",
+          "other": "{count} Dauern"
+        },
+        "deadline": {
+          "one": "{count} Frist",
+          "other": "{count} Fristen"
+        },
+        "figure": {
+          "one": "{count} Zahl ohne Quelle",
+          "other": "{count} Zahlen ohne Quelle"
+        },
+        "citation": {
+          "one": "{count} nicht gefundener Verweis",
+          "other": "{count} nicht gefundene Verweise"
+        },
+        "unsupported": {
+          "one": "{count} Satz ohne Quelle",
+          "other": "{count} Sätze ohne Quelle"
+        },
+        "other": {
+          "one": "{count} weiterer Punkt",
+          "other": "{count} weitere Punkte"
+        },
+        "point": {
+          "one": "{count} nicht überprüfter Punkt",
+          "other": "{count} nicht überprüfte Punkte"
+        }
+      },
+      "verificationDetails": "Einzelheiten im Anhang",
+      "verificationUnavailable": "Prüfbericht fehlt: Prüfen Sie jeden Verweis und jedes Zitat, bevor Sie sich darauf stützen.",
+      "unverifiedMarkers": {
+        "amount": "(Betrag nicht überprüft)",
+        "duration": "(Dauer nicht überprüft)",
+        "deadline": "(zu überprüfen)"
+      },
+      "assumptions": "Annahmen",
+      "factsSummary": "Sachverhalt",
+      "columnItem": "Position",
+      "columnCalculation": "Berechnung",
+      "columnLow": "Untergrenze",
+      "columnHigh": "Obergrenze",
+      "sources": "Quellen",
+      "comparables": "Vergleichbare Entscheide",
+      "comparablesInAnnex": {
+        "one": "{count} aus den Entscheiden entnommener Betrag, ohne Unterscheidung zwischen zugesprochen, gefordert oder Kosten: siehe Anhang.",
+        "other": "{count} aus den Entscheiden entnommene Beträge, ohne Unterscheidung zwischen zugesprochen, gefordert oder Kosten: siehe Anhang."
+      },
+      "formerLawBecause": "altes Recht: {note}",
+      "moreAmountsInAnnex": {
+        "one": "{count} weiterer Betrag im Anhang",
+        "other": "{count} weitere Beträge im Anhang"
+      },
+      "columnDecision": "Entscheid",
+      "columnCourt": "Gericht",
+      "columnYear": "Jahr",
+      "columnDate": "Datum",
+      "columnAwarded": "Zugesprochener Betrag",
+      "columnDays": "Tage",
+      "columnDailyRate": "Pro Tag",
+      "columnMonths": "Monate",
+      "columnKind": "Art",
+      "columnContext": "Kontext",
+      "columnHolding": "Kernaussage",
+      "columnAssessment": "Einschätzung",
+      "amountKinds": {
+        "awarded": "zugesprochen",
+        "claimed": "gefordert",
+        "costs": "Kosten",
+        "other": "anderes (Strafe, Rückerstattung)",
+        "unknown": "nicht angegeben"
+      },
+      "daysUnit": "Tage",
+      "monthsUnit": "Monate",
+      "amountUnits": {
+        "per_day": "pro Tag",
+        "per_month": "pro Monat",
+        "total": "insgesamt",
+        "percent": "%"
+      },
+      "conclusion": "Ergebnis",
+      "issues": "Rechtsfragen",
+      "missingFacts": "Abzuklärende Tatsachen",
+      "legalBases": "Rechtsgrundlagen",
+      "confidence": "Verlässlichkeit",
+      "confidenceLevels": {
+        "high": "hoch",
+        "medium": "mittel",
+        "low": "gering"
+      },
+      "statuteText": "Gesetzestext",
+      "argumentsFor": "Argumente dafür",
+      "pleadingOutline": "Gliederung des Plädoyers",
+      "citedDecisions": "Im Memo zitierte Entscheide",
+      "otherDecisions": "Weitere geprüfte Entscheide",
+      "noCaseLaw": "In den durchsuchten Quellen wurden keine einschlägigen Entscheide gefunden.",
+      "levels": {
+        "federal": "Bundesrechtsprechung",
+        "cantonal": "Kantonale Rechtsprechung",
+        "international": "Internationale Rechtsprechung",
+        "administrative": "Verwaltungspraxis (Behörden, keine Gerichte)",
+        "arbitration": "Schiedsgerichte (private, keine staatlichen Gerichte)"
+      },
+      "practice": {
+        "administrative": "Verwaltungspraxis",
+        "arbitration": "Schiedsgericht"
+      },
+      "outcome": "Ausgang",
+      "decisionFacts": "Sachverhalt",
+      "holding": "Kernaussage",
+      "consideration": "Erwägung",
+      "relevance": "Bedeutung",
+      "assessment": "Einschätzung des Assistenten",
+      "stances": {
+        "favourable": "günstig",
+        "adverse": "ungünstig",
+        "mixed": "gemischt",
+        "neutral": "neutral"
+      },
+      "relevanceLevels": {
+        "high": "hohe Bedeutung",
+        "medium": "mittlere Bedeutung",
+        "low": "geringe Bedeutung"
+      },
+      "leading": "Leitentscheid",
+      "formerLaw": "altes Recht",
+      "issueRef": {
+        "one": "Rechtsfrage",
+        "other": "Rechtsfragen"
+      },
+      "issueInText": "Frage {n}",
+      "cited": "Zitierte Entscheide",
+      "otherPassages": "Weitere Stellen",
+      "quoteVerified": "Zitat überprüft",
+      "quoteUnverified": "Zitat nicht überprüft",
+      "openDecision": "Entscheid öffnen",
+      "openAtPassage": "An der Stelle öffnen",
+      "original": "Original",
+      "copyReference": "Zitierung kopieren",
+      "showInMemo": "Im Memo zeigen",
+      "notRelevant": "Nicht einschlägig",
+      "notRelevantHint": "Diesen Entscheid als nicht einschlägig für die Frage markieren",
+      "inertCitation": "Dieser Verweis gehört nicht zu den Quellen des Memos",
+      "newTab": " (öffnet in neuem Tab)",
+      "fullArticle": "Ganzer Artikel",
+      "uncitedStatutes": "Weitere gefundene, nicht zitierte Bestimmungen",
+      "classifiedNumber": "SR {sr}",
+      "articleNotIndexed": "Der Artikeltext ist noch nicht in der Gesetzesdatenbank.",
+      "articleUnavailable": "Der Artikeltext konnte nicht geladen werden.",
+      "sourcesSearched": "Durchsuchte Quellen",
+      "coverage": "Abdeckung",
+      "coverageFound": "gefunden",
+      "coverageRead": "gelesen",
+      "coverageRetained": "übernommen",
+      "decisionsConsidered": "Geprüfte Entscheide",
+      "statutesConsidered": "Geprüfte Bestimmungen",
+      "noResultsFrom": "Keine Entscheide gefunden in",
+      "regimeChanges": "Anwendbares Recht seit",
+      "citationsChecked": "Verweise: {verified} von {total} führen zu einer gefundenen Quelle.",
+      "quotesChecked": "Zitate: {verified} von {total} wörtlich in den Entscheiden gefunden.",
+      "verificationExplain": "Die automatische Prüfung bestätigt, dass die Verweise zu gefundenen Quellen führen und die Zitate dort wörtlich stehen; sie sagt nicht, dass die Analyse richtig ist.",
+      "unsupportedStatements": "Aussagen ohne zitierte Quelle, zu prüfen",
+      "warnings": "Hinweise der automatischen Prüfung",
+      "queries": "Suchanfragen",
+      "droppedQueries": "Nicht ausgeführte Suchanfragen (Obergrenze)",
+      "similarSearches": "Semantische Suchen",
+      "showQueries": "Suchanfragen anzeigen",
+      "searchKinds": {
+        "forum": "Gerichtsstand",
+        "rule": "Regel",
+        "adverse": "Gegenteilig",
+        "echr": "EGMR",
+        "similar": "Semantisch"
+      },
+      "showAll": "Alle anzeigen ({count})",
+      "showLess": "Weniger anzeigen",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Kopieren nicht möglich: Die Zwischenablage ist nicht verfügbar.",
+      "contents": "Inhalt",
+      "backToText": "Zurück zum Text",
+      "disclaimer": "Automatisch aus den zitierten Quellen erstelltes Arbeitsdokument; vor jeder beruflichen Verwendung zu prüfen."
+    },
+    "it": {
+      "locale": "it-CH",
+      "colon": ": ",
+      "app": "LiteRev — Ricerca giuridica",
+      "question": "Domanda",
+      "showQuestion": "Mostra la domanda",
+      "forumCanton": "Cantone del foro",
+      "researchDate": "Ricerca del {date}",
+      "lawAsOf": "Diritto in vigore al {date}",
+      "sections": {
+        "essentials": "L'essenziale",
+        "client": "Da chiarire con il cliente",
+        "amounts": "Quantificazione",
+        "analysis": "Analisi",
+        "risks": "Rischi e argomenti contrari",
+        "procedure": "Procedura e termini",
+        "evidence": "Documenti da raccogliere",
+        "limits": "Limiti della ricerca",
+        "conclusions": "Bozza delle conclusioni",
+        "draft": "Bozza dell'atto",
+        "annex": "Allegati",
+        "followUp": "Domande di approfondimento"
+      },
+      "annexSections": {
+        "caseLaw": "Giurisprudenza",
+        "caseLawAndPractice": "Giurisprudenza e prassi",
+        "statutes": "Testi di legge",
+        "amounts": "Tabella completa degli importi",
+        "method": "Metodo e verifica"
+      },
+      "answer": "Risposta",
+      "scenarios": "Scenari",
+      "columnScenario": "Ipotesi",
+      "columnResult": "Esito",
+      "columnRange": "Forchetta",
+      "amount": "Importo",
+      "amountUndetermined": "Importo non determinato",
+      "interest": "Interessi",
+      "todo": "Da fare",
+      "columnAction": "Azione",
+      "columnStep": "Fase",
+      "columnDeadline": "Termine",
+      "columnTrigger": "Decorrenza",
+      "columnAuthority": "Autorità",
+      "columnBasis": "Base",
+      "forfeiture": "diritto perso se il termine non è rispettato",
+      "mainRisk": "Rischio principale",
+      "chances": "Valutazione",
+      "chancesRatings": {
+        "good": "Buone probabilità di successo",
+        "uncertain": "Probabilità di successo incerte",
+        "poor": "Scarse probabilità di successo"
+      },
+      "chancesNote": "stima, non una garanzia",
+      "reliability": "Affidabilità della ricerca",
+      "reliabilityLevels": {
+        "high": "elevata",
+        "medium": "media",
+        "low": "bassa"
+      },
+      "quotesFound": {
+        "one": "{count} estratto ritrovato alla lettera nelle decisioni citate",
+        "other": "{count} estratti ritrovati alla lettera nelle decisioni citate"
+      },
+      "quotesPartial": "{verified} estratti su {total} ritrovati alla lettera nelle decisioni citate",
+      "noQuotes": "nessun estratto verificato",
+      "removedLead": "Rimossi perché non reperiti nella fonte",
+      "removedKinds": {
+        "amount": {
+          "one": "{count} importo",
+          "other": "{count} importi"
+        },
+        "pinpoint": {
+          "one": "{count} rinvio a un considerando",
+          "other": "{count} rinvii a considerandi"
+        },
+        "quote": {
+          "one": "{count} estratto",
+          "other": "{count} estratti"
+        },
+        "rule": {
+          "one": "{count} regola di prassi",
+          "other": "{count} regole di prassi"
+        },
+        "citation": {
+          "one": "{count} riferimento",
+          "other": "{count} riferimenti"
+        },
+        "sentence": {
+          "one": "{count} frase",
+          "other": "{count} frasi"
+        }
+      },
+      "removedOther": {
+        "one": "{count} altro elemento",
+        "other": "{count} altri elementi"
+      },
+      "removedItems": {
+        "one": "{count} elemento",
+        "other": "{count} elementi"
+      },
+      "toVerifyLead": "Da verificare",
+      "toVerifyKinds": {
+        "amount": {
+          "one": "{count} importo",
+          "other": "{count} importi"
+        },
+        "duration": {
+          "one": "{count} durata",
+          "other": "{count} durate"
+        },
+        "deadline": {
+          "one": "{count} termine",
+          "other": "{count} termini"
+        },
+        "figure": {
+          "one": "{count} cifra senza fonte",
+          "other": "{count} cifre senza fonte"
+        },
+        "citation": {
+          "one": "{count} riferimento non reperito",
+          "other": "{count} riferimenti non reperiti"
+        },
+        "unsupported": {
+          "one": "{count} frase senza fonte",
+          "other": "{count} frasi senza fonte"
+        },
+        "other": {
+          "one": "{count} altro punto",
+          "other": "{count} altri punti"
+        },
+        "point": {
+          "one": "{count} punto non verificato",
+          "other": "{count} punti non verificati"
+        }
+      },
+      "verificationDetails": "dettagli negli allegati",
+      "verificationUnavailable": "Rapporto di verifica mancante: controllate ogni riferimento ed estratto prima di farvi affidamento.",
+      "unverifiedMarkers": {
+        "amount": "(importo non verificato)",
+        "duration": "(durata non verificata)",
+        "deadline": "(da verificare)"
+      },
+      "assumptions": "Ipotesi",
+      "factsSummary": "Fatti considerati",
+      "columnItem": "Voce",
+      "columnCalculation": "Calcolo",
+      "columnLow": "Minimo",
+      "columnHigh": "Massimo",
+      "sources": "Fonti",
+      "comparables": "Decisioni comparabili",
+      "comparablesInAnnex": {
+        "one": "{count} importo tratto dalle decisioni, senza distinzione tra importo accordato, richiesto o spese: vedi l'allegato.",
+        "other": "{count} importi tratti dalle decisioni, senza distinzione tra importi accordati, richiesti o spese: vedi l'allegato."
+      },
+      "formerLawBecause": "diritto previgente: {note}",
+      "moreAmountsInAnnex": {
+        "one": "{count} altro importo negli allegati",
+        "other": "{count} altri importi negli allegati"
+      },
+      "columnDecision": "Decisione",
+      "columnCourt": "Tribunale",
+      "columnYear": "Anno",
+      "columnDate": "Data",
+      "columnAwarded": "Importo accordato",
+      "columnDays": "Giorni",
+      "columnDailyRate": "Al giorno",
+      "columnMonths": "Mesi",
+      "columnKind": "Natura",
+      "columnContext": "Contesto",
+      "columnHolding": "Cosa è stato deciso",
+      "columnAssessment": "Valutazione",
+      "amountKinds": {
+        "awarded": "accordato",
+        "claimed": "richiesto",
+        "costs": "spese",
+        "other": "altro (pena, restituzione)",
+        "unknown": "non precisato"
+      },
+      "daysUnit": "giorni",
+      "monthsUnit": "mesi",
+      "amountUnits": {
+        "per_day": "al giorno",
+        "per_month": "al mese",
+        "total": "in totale",
+        "percent": "%"
+      },
+      "conclusion": "Conclusione",
+      "issues": "Questioni giuridiche",
+      "missingFacts": "Fatti da accertare",
+      "legalBases": "Basi legali",
+      "confidence": "Grado di affidabilità",
+      "confidenceLevels": {
+        "high": "elevato",
+        "medium": "medio",
+        "low": "basso"
+      },
+      "statuteText": "Testo di legge",
+      "argumentsFor": "Argomenti a favore",
+      "pleadingOutline": "Schema dell'arringa",
+      "citedDecisions": "Decisioni citate nel memo",
+      "otherDecisions": "Altre decisioni consultate",
+      "noCaseLaw": "Nelle fonti consultate non è stata trovata alcuna decisione pertinente.",
+      "levels": {
+        "federal": "Giurisprudenza federale",
+        "cantonal": "Giurisprudenza cantonale",
+        "international": "Giurisprudenza internazionale",
+        "administrative": "Prassi amministrativa (autorità che non sono tribunali)",
+        "arbitration": "Arbitrato (tribunali privati, non statali)"
+      },
+      "practice": {
+        "administrative": "Prassi amministrativa",
+        "arbitration": "Arbitrato"
+      },
+      "outcome": "Esito",
+      "decisionFacts": "Fatti",
+      "holding": "Cosa è stato deciso",
+      "consideration": "Considerando",
+      "relevance": "Pertinenza",
+      "assessment": "Valutazione dell'assistente",
+      "stances": {
+        "favourable": "favorevole",
+        "adverse": "sfavorevole",
+        "mixed": "mista",
+        "neutral": "neutra"
+      },
+      "relevanceLevels": {
+        "high": "pertinenza elevata",
+        "medium": "pertinenza media",
+        "low": "pertinenza bassa"
+      },
+      "leading": "decisione di principio",
+      "formerLaw": "diritto previgente",
+      "issueRef": {
+        "one": "questione",
+        "other": "questioni"
+      },
+      "issueInText": "questione {n}",
+      "cited": "Decisioni citate",
+      "otherPassages": "Altri passaggi",
+      "quoteVerified": "Estratto verificato",
+      "quoteUnverified": "Estratto non verificato",
+      "openDecision": "Apri la decisione",
+      "openAtPassage": "Apri al passaggio",
+      "original": "Originale",
+      "copyReference": "Copia il riferimento",
+      "showInMemo": "Mostra nel memo",
+      "notRelevant": "Non pertinente",
+      "notRelevantHint": "Segnala questa decisione come non pertinente per la domanda",
+      "inertCitation": "Questo riferimento non fa parte delle fonti del memo",
+      "newTab": " (si apre in una nuova scheda)",
+      "fullArticle": "Testo completo dell'articolo",
+      "uncitedStatutes": "Altre disposizioni trovate, non citate",
+      "classifiedNumber": "RS {sr}",
+      "articleNotIndexed": "Il testo dell'articolo non è ancora nella banca dati legislativa.",
+      "articleUnavailable": "Non è stato possibile caricare il testo dell'articolo.",
+      "sourcesSearched": "Fonti consultate",
+      "coverage": "Copertura",
+      "coverageFound": "trovate",
+      "coverageRead": "lette",
+      "coverageRetained": "considerate",
+      "decisionsConsidered": "Decisioni esaminate",
+      "statutesConsidered": "Disposizioni esaminate",
+      "noResultsFrom": "Nessuna decisione trovata in",
+      "regimeChanges": "Diritto applicabile dal",
+      "citationsChecked": "Riferimenti: {verified} su {total} rinviano a una fonte reperita.",
+      "quotesChecked": "Estratti: {verified} su {total} ritrovati alla lettera nelle decisioni.",
+      "verificationExplain": "Il controllo automatico conferma che i riferimenti rinviano alle fonti reperite e che gli estratti vi figurano alla lettera; non dice che l'analisi è corretta.",
+      "unsupportedStatements": "Affermazioni senza fonte citata, da controllare",
+      "warnings": "Osservazioni del controllo automatico",
+      "queries": "Ricerche",
+      "droppedQueries": "Ricerche non eseguite (limite)",
+      "similarSearches": "Ricerche semantiche",
+      "showQueries": "Mostra le ricerche",
+      "searchKinds": {
+        "forum": "Foro",
+        "rule": "Regola",
+        "adverse": "Contraria",
+        "echr": "CEDU",
+        "similar": "Semantica"
+      },
+      "showAll": "Mostra tutto ({count})",
+      "showLess": "Mostra meno",
+      "copy": "Copia",
+      "copied": "Copiato",
+      "copyFailed": "Copia non riuscita: gli appunti non sono disponibili.",
+      "contents": "Indice",
+      "backToText": "Torna al testo",
+      "disclaimer": "Documento di lavoro generato automaticamente dalle fonti citate; da verificare prima di ogni uso professionale."
+    },
+    "en": {
+      "locale": "en-GB",
+      "colon": ": ",
+      "app": "LiteRev — Legal research",
+      "question": "Question",
+      "showQuestion": "Show the question",
+      "forumCanton": "Forum canton",
+      "researchDate": "Research of {date}",
+      "lawAsOf": "Law as in force on {date}",
+      "sections": {
+        "essentials": "Key points",
+        "client": "To ask the client",
+        "amounts": "Quantum",
+        "analysis": "Analysis",
+        "risks": "Risks and opposing arguments",
+        "procedure": "Procedure and deadlines",
+        "evidence": "Documents to gather",
+        "limits": "Limits of the research",
+        "conclusions": "Draft prayers for relief",
+        "draft": "Draft outline",
+        "annex": "Appendix",
+        "followUp": "Follow-up questions"
+      },
+      "annexSections": {
+        "caseLaw": "Case law",
+        "caseLawAndPractice": "Case law and practice",
+        "statutes": "Statutory texts",
+        "amounts": "All amounts",
+        "method": "Method and verification"
+      },
+      "answer": "Answer",
+      "scenarios": "Scenarios",
+      "columnScenario": "If",
+      "columnResult": "Result",
+      "columnRange": "Range",
+      "amount": "Amount",
+      "amountUndetermined": "Amount not determined",
+      "interest": "Interest",
+      "todo": "To do",
+      "columnAction": "Action",
+      "columnStep": "Step",
+      "columnDeadline": "Deadline",
+      "columnTrigger": "Starts from",
+      "columnAuthority": "Authority",
+      "columnBasis": "Basis",
+      "forfeiture": "right lost if the deadline is missed",
+      "mainRisk": "Main risk",
+      "chances": "Assessment",
+      "chancesRatings": {
+        "good": "Good chances",
+        "uncertain": "Uncertain chances",
+        "poor": "Poor chances"
+      },
+      "chancesNote": "an estimate, not a guarantee",
+      "reliability": "Reliability of the research",
+      "reliabilityLevels": {
+        "high": "high",
+        "medium": "medium",
+        "low": "low"
+      },
+      "quotesFound": {
+        "one": "{count} quote found word for word in the decisions cited",
+        "other": "{count} quotes found word for word in the decisions cited"
+      },
+      "quotesPartial": "{verified} of {total} quotes found word for word in the decisions cited",
+      "noQuotes": "no quote verified",
+      "removedLead": "Removed as not found in the source",
+      "removedKinds": {
+        "amount": {
+          "one": "{count} amount",
+          "other": "{count} amounts"
+        },
+        "pinpoint": {
+          "one": "{count} pinpoint",
+          "other": "{count} pinpoints"
+        },
+        "quote": {
+          "one": "{count} quotation",
+          "other": "{count} quotations"
+        },
+        "rule": {
+          "one": "{count} rule of practice",
+          "other": "{count} rules of practice"
+        },
+        "citation": {
+          "one": "{count} citation",
+          "other": "{count} citations"
+        },
+        "sentence": {
+          "one": "{count} sentence",
+          "other": "{count} sentences"
+        }
+      },
+      "removedOther": {
+        "one": "{count} other item",
+        "other": "{count} other items"
+      },
+      "removedItems": {
+        "one": "{count} item",
+        "other": "{count} items"
+      },
+      "toVerifyLead": "To be checked",
+      "toVerifyKinds": {
+        "amount": {
+          "one": "{count} amount",
+          "other": "{count} amounts"
+        },
+        "duration": {
+          "one": "{count} duration",
+          "other": "{count} durations"
+        },
+        "deadline": {
+          "one": "{count} time limit",
+          "other": "{count} time limits"
+        },
+        "figure": {
+          "one": "{count} figure without a source",
+          "other": "{count} figures without a source"
+        },
+        "citation": {
+          "one": "{count} citation not found",
+          "other": "{count} citations not found"
+        },
+        "unsupported": {
+          "one": "{count} sentence without a source",
+          "other": "{count} sentences without a source"
+        },
+        "other": {
+          "one": "{count} other point",
+          "other": "{count} other points"
+        },
+        "point": {
+          "one": "{count} unverified point",
+          "other": "{count} unverified points"
+        }
+      },
+      "verificationDetails": "details in the appendix",
+      "verificationUnavailable": "The verification report is missing: check every citation and quote before relying on them.",
+      "unverifiedMarkers": {
+        "amount": "(amount not verified)",
+        "duration": "(duration not verified)",
+        "deadline": "(to be verified)"
+      },
+      "assumptions": "Assumptions",
+      "factsSummary": "Facts as understood",
+      "columnItem": "Item",
+      "columnCalculation": "Calculation",
+      "columnLow": "Low",
+      "columnHigh": "High",
+      "sources": "Sources",
+      "comparables": "Comparable decisions",
+      "comparablesInAnnex": {
+        "one": "{count} amount taken from the decisions, without telling awarded, claimed and costs apart: see the appendix.",
+        "other": "{count} amounts taken from the decisions, without telling awarded, claimed and costs apart: see the appendix."
+      },
+      "formerLawBecause": "former law: {note}",
+      "moreAmountsInAnnex": {
+        "one": "{count} more amount in the appendix",
+        "other": "{count} more amounts in the appendix"
+      },
+      "columnDecision": "Decision",
+      "columnCourt": "Court",
+      "columnYear": "Year",
+      "columnDate": "Date",
+      "columnAwarded": "Amount awarded",
+      "columnDays": "Days",
+      "columnDailyRate": "Per day",
+      "columnMonths": "Months",
+      "columnKind": "Kind",
+      "columnContext": "Context",
+      "columnHolding": "What was decided",
+      "columnAssessment": "Assessment",
+      "amountKinds": {
+        "awarded": "awarded",
+        "claimed": "claimed",
+        "costs": "costs",
+        "other": "other (penalty, restitution)",
+        "unknown": "not recorded"
+      },
+      "daysUnit": "days",
+      "monthsUnit": "months",
+      "amountUnits": {
+        "per_day": "per day",
+        "per_month": "per month",
+        "total": "total",
+        "percent": "%"
+      },
+      "conclusion": "Conclusion",
+      "issues": "Legal issues",
+      "missingFacts": "Facts to establish",
+      "legalBases": "Legal bases",
+      "confidence": "Confidence",
+      "confidenceLevels": {
+        "high": "high",
+        "medium": "medium",
+        "low": "low"
+      },
+      "statuteText": "Statutory text",
+      "argumentsFor": "Arguments for",
+      "pleadingOutline": "Pleading outline",
+      "citedDecisions": "Decisions cited in the memo",
+      "otherDecisions": "Other decisions consulted",
+      "noCaseLaw": "No relevant decision was found in the sources searched.",
+      "levels": {
+        "federal": "Federal case law",
+        "cantonal": "Cantonal case law",
+        "international": "International case law",
+        "administrative": "Administrative practice (authorities that are not courts)",
+        "arbitration": "Arbitration (private tribunals, not state courts)"
+      },
+      "practice": {
+        "administrative": "Administrative practice",
+        "arbitration": "Arbitration"
+      },
+      "outcome": "Outcome",
+      "decisionFacts": "Facts",
+      "holding": "What was decided",
+      "consideration": "Consideration",
+      "relevance": "Relevance",
+      "assessment": "Assistant's assessment",
+      "stances": {
+        "favourable": "favourable",
+        "adverse": "adverse",
+        "mixed": "mixed",
+        "neutral": "neutral"
+      },
+      "relevanceLevels": {
+        "high": "high relevance",
+        "medium": "medium relevance",
+        "low": "low relevance"
+      },
+      "leading": "leading case",
+      "formerLaw": "former law",
+      "issueRef": {
+        "one": "issue",
+        "other": "issues"
+      },
+      "issueInText": "issue {n}",
+      "cited": "Cites",
+      "otherPassages": "Other passages",
+      "quoteVerified": "Quote verified",
+      "quoteUnverified": "Quote not verified",
+      "openDecision": "Open decision",
+      "openAtPassage": "Open at passage",
+      "original": "Original",
+      "copyReference": "Copy reference",
+      "showInMemo": "Show in memo",
+      "notRelevant": "Not relevant",
+      "notRelevantHint": "Mark this decision as not relevant to the question",
+      "inertCitation": "This reference is not part of the memo's sources",
+      "newTab": " (opens in a new tab)",
+      "fullArticle": "Full article",
+      "uncitedStatutes": "Other provisions found, not cited",
+      "classifiedNumber": "SR {sr}",
+      "articleNotIndexed": "The article text is not in the statute index yet.",
+      "articleUnavailable": "The article text could not be loaded.",
+      "sourcesSearched": "Sources searched",
+      "coverage": "Coverage",
+      "coverageFound": "found",
+      "coverageRead": "read",
+      "coverageRetained": "retained",
+      "decisionsConsidered": "Decisions considered",
+      "statutesConsidered": "Statutes considered",
+      "noResultsFrom": "No decisions found in",
+      "regimeChanges": "Law applicable since",
+      "citationsChecked": "Citations: {verified} of {total} point to a retrieved source.",
+      "quotesChecked": "Quotes: {verified} of {total} found word for word in the decisions.",
+      "verificationExplain": "The automatic check confirms that citations point to retrieved sources and that quotes appear in them word for word; it does not say the analysis is right.",
+      "unsupportedStatements": "Statements without a cited source, to check",
+      "warnings": "Notes from the automatic check",
+      "queries": "Queries",
+      "droppedQueries": "Queries not run (search cap)",
+      "similarSearches": "Semantic searches",
+      "showQueries": "Show the queries",
+      "searchKinds": {
+        "forum": "Forum",
+        "rule": "Rule",
+        "adverse": "Adverse",
+        "echr": "ECHR",
+        "similar": "Semantic"
+      },
+      "showAll": "Show all ({count})",
+      "showLess": "Show less",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Copy failed: the clipboard is unavailable.",
+      "contents": "Contents",
+      "backToText": "Back to the text",
+      "disclaimer": "Working document generated automatically from the cited sources; check it before any professional use."
+    }
+  }
+}
