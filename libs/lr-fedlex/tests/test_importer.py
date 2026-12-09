@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from lr_fedlex import (
     default_catalogue,
     find_act,
     import_act,
+    published_formats,
     rebuild_refusal,
     resolve_acts,
 )
@@ -241,6 +243,44 @@ def test_an_act_without_akoma_ntoso_is_not_published() -> None:
     # One formats query for the act, whatever the number of languages.
     assert fake.format_queries == 1
     assert fake.downloads == []
+
+
+def _no_file(sr: str) -> PublishedFormats:
+    """The formats-query answer of an act in force without any file."""
+    payload = json.loads(
+        (FIXTURES / "sparql_formats_no_file.json").read_text()
+    )
+    rows = [
+        {name: value["value"] for name, value in binding.items()}
+        for binding in payload["results"]["bindings"]
+    ]
+    return published_formats(sr, rows)
+
+
+@pytest.mark.parametrize("sr", ["172.010.1", "312.0"])
+def test_an_act_in_force_without_any_file_is_not_published(sr: str) -> None:
+    # Fedlex lists a version in force but no file in any format: nothing
+    # to import, in every language. A curated act (CPP) gets the same
+    # outcome here; import_fedlex fails it (a curated act must import).
+    act = find_act(sr) or FedlexAct(
+        sr=sr,
+        eli="eli/cc/1999/1",
+        abbreviations=(),
+        titles=(("fr", "Ordonnance"),),
+        kind="ordinance",
+    )
+    fake = FakeFedlex({}, {}, _no_file(sr))
+    results = import_act(fake, act, ["fr", "de", "it"])  # type: ignore[arg-type]
+    assert [(r.lang, r.unpublished, r.error) for r in results] == [
+        (
+            lang,
+            f"no Akoma Ntoso version in {lang} on Fedlex (no file in {lang})",
+            "",
+        )
+        for lang in ("fr", "de", "it")
+    ]
+    assert {r.version_date for r in results} == {"2008-01-01"}
+    assert not any(r.ok for r in results)
 
 
 @pytest.mark.parametrize(

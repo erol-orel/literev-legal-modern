@@ -44,8 +44,9 @@ rebuild runs, its index carries a lock with a heartbeat (see
 ``literev.libs.statutes``): another ``--recreate`` refuses to delete or
 resume it until the heartbeat is 15 minutes old.
 
-An act and language for which Fedlex publishes no Akoma Ntoso version (only
-PDF or HTML files; checked by a second query, see ``lr_fedlex.import_act``)
+An act and language for which Fedlex publishes no Akoma Ntoso version (no
+file at all, or PDF only; checked by a second query, see
+``lr_fedlex.import_act``)
 is "not published", not a failure: the summary counts it apart, with a few
 examples, and the index's mapping records it (``_meta.lr_fedlex_unpublished``,
 read by ``fedlex_status``). ``--stale`` does not ask Fedlex about such a

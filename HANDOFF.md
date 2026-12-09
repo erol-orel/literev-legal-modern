@@ -871,16 +871,19 @@ those migrated from Chroma wherever the two cuttings differ.
     Not published pairs count neither as failures nor in the total, are listed
     apart in the summary, recorded in the index's `_meta.lr_fedlex_unpublished`
     (shown as `not published` by `fedlex_status`) and skipped by `--stale` until
-    Fedlex has a newer version of the act. The formats query was only checked on
-    hand-made answers (Fedlex is unreachable from the build environment). On the
-    next full run (the weekly cron run, or `manage.py import_fedlex` by hand)
-    with the default `--max-failures 5`: check that about 1,500 pairs are
-    reported `not published` (with `only pdf-a` or similar) and almost none
-    fail; if they fail with `checking what Fedlex publishes failed` or
-    `Fedlex lists no version`, the query does not work on the real endpoint and
-    must be fixed before relying on it. Then `fedlex_status` should show them as
-    `not published` and no longer as `missing`, and drop `--max-failures 20`
-    from any cron entry or script that carries it.
+    Fedlex has a newer version of the act. The formats query was run on the
+    server against the real endpoint (10 calls, 1.6 to 8.3 s, no error): the
+    CC, CPP, LPD and CO list `xml` in fr, de and it; of six acts the rebuild
+    logged without Akoma Ntoso, five have a version in force and no file in
+    any format (`no file in fr`), one PDF only (`only pdf-a`). The tests use
+    answers shaped like those (`sparql_formats_no_file.json`). On the next
+    full run (the weekly cron run, or `manage.py import_fedlex` by hand) with
+    the default `--max-failures 5`: check that about 1,500 pairs are reported
+    `not published` and almost none fail; failures reading `checking what
+    Fedlex publishes failed` are Fedlex outages and count as such. Then
+    `fedlex_status` should show them as `not published` and no longer as
+    `missing`, and drop `--max-failures 20` from any cron entry or script that
+    carries it.
 
 ## Frontend contract (still applies)
 

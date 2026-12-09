@@ -1550,6 +1550,46 @@ def test_acts_fedlex_does_not_publish_are_not_failures() -> None:
     }
 
 
+def test_an_act_in_force_without_any_file_is_not_published() -> None:
+    # What Fedlex answered for most acts the first rebuild could not
+    # import: a version in force, no file in any format or language.
+    no_file = FakeResponse(200, _formats_answer({}, "2008-01-01"))
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [])
+    acts = [*_cpp_only(None), _ordinance("900.1")]
+    session = _without_akn(_session("fr", "de"), "900.1", formats=no_file)
+    with mock.patch(f"{COMMAND}.resolve_acts", return_value=acts):
+        out, err, _ = _run(session, es, "--languages", "fr,de")
+    assert (
+        "[2/2] SR 900.1 fr: not published: no Akoma Ntoso version in fr on "
+        "Fedlex (no file in fr)"
+    ) in out
+    assert (
+        "[2/2] SR 900.1 de: not published: no Akoma Ntoso version in de on "
+        "Fedlex (no file in de)"
+    ) in out
+    assert (
+        "2 act versions imported, 0 up to date, 2 not published, 0 failed."
+    ) in out
+    assert err == ""
+    assert _recorded(es) == {"900.1": {"fr": "2008-01-01", "de": "2008-01-01"}}
+
+    # A curated act in that state fails the run.
+    session = _session()
+    session.by_sr["312.0"] = (FakeResponse(200, _sparql_answer()), no_file)
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", return_value=acts),
+        pytest.raises(CommandError) as raised,
+    ):
+        _run(session, es, "--languages", "fr")
+    message = str(raised.value)
+    assert message.startswith("curated act(s) failed: CPP (SR 312.0) fr")
+    assert (
+        "CPP (SR 312.0) fr: no Akoma Ntoso version in fr on Fedlex (no file "
+        "in fr); a curated act must be published"
+    ) in message
+
+
 def test_the_threshold_counts_the_imports_only() -> None:
     es = FakeElasticsearch()
     es.add_index("fedlex_articles-1", [])

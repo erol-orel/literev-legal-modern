@@ -310,8 +310,10 @@ retries with exponential backoff on network errors, 429 and 5xx.
 ### Acts not published in Akoma Ntoso
 
 Fedlex has no Akoma Ntoso file for every act and language: some acts in force
-only have PDF (or HTML) files, in some or all languages (1,515 of the 7,923 act
-and language pairs of the first production rebuild, 2,641 acts). Such an act and
+have a consolidated version but no public file at all, others PDF (or HTML)
+files only, in some or all languages (1,515 of the 7,923 act and language pairs
+of the first production rebuild, 2,641 acts; of six such acts checked on the
+server, five had no file in any format and one PDF only). Such an act and
 language is **not published**, not a failure: there is nothing to import. When
 the query above lists no `xml` file in a language, the import asks a second
 query, `FedlexClient.published_formats(sr)` (`build_formats_query`): for the
@@ -320,8 +322,9 @@ on the date, per language, plus the latest applicability date (a version
 without any file still gives a row, so an act in force always has one). The
 language is not published only when that query **answered**, lists a version of
 the act in force, and no `xml` file in that language
-(`ActImport.unpublished`, with the formats it has: `only pdf-a`, `no file in
-it`). Every other outcome is an error that counts as a failure:
+(`ActImport.unpublished`, with the formats it has: `no file in fr` when the
+version has no file in that language, `only pdf-a`). Every other outcome is an
+error that counts as a failure:
 
 - the versions query failed (HTTP error, timeout, retries exhausted, an answer
   that is not JSON): every language fails, the second query is not sent;
@@ -810,9 +813,9 @@ missing or failing. The view uses one cached Elasticsearch client.
   (for example with `{sr}:{lang}:{article}@{version_date}` ids).
 - Separately numbered transitional blocks other than the Civil Code's final
   title are not indexed.
-- An act Fedlex publishes without Akoma Ntoso (PDF only, in some or all
-  languages) is not indexed in those languages: the parser reads Akoma Ntoso
-  only. The import reports it as
+- An act Fedlex publishes without Akoma Ntoso (no file, or PDF only, in some or
+  all languages) is not indexed in those languages: the parser reads Akoma
+  Ntoso only. The import reports it as
   [not published](#acts-not-published-in-akoma-ntoso).
 - Search is lexical (BM25 with language stemming and a few synonyms); see
   [Store](#store-statuteport) for what it does not find.

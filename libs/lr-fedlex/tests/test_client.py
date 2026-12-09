@@ -309,6 +309,22 @@ def test_published_formats_posts_the_formats_query() -> None:
     assert "AS ?newest" in call["data"]["query"]
 
 
+def test_an_act_in_force_without_any_file() -> None:
+    # Shaped like what Fedlex answered for most acts the first rebuild
+    # could not import: a version in force, no file in any format.
+    session = FakeSession(
+        FakeResponse(
+            200, (FIXTURES / "sparql_formats_no_file.json").read_bytes()
+        )
+    )
+    client, _ = _client(session)
+    published = client.published_formats("172.010.1", on=dt.date(2026, 1, 1))
+    assert published == PublishedFormats(
+        sr="172.010.1", version_date="2008-01-01", formats={}
+    )
+    assert published.found
+
+
 @pytest.mark.parametrize(
     "responses",
     [

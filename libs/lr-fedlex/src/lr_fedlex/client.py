@@ -18,8 +18,9 @@ SPARQL endpoint, and the files themselves in a public filestore:
   File names carry a revision suffix (``-xml-4.xml``), so they are always
   resolved through SPARQL, never built.
 
-Not every act has an Akoma Ntoso file in every language: some versions only
-have PDF or HTML files. :meth:`FedlexClient.published_formats` lists the file
+Not every act has an Akoma Ntoso file in every language: some versions have
+no public file at all, others PDF files only.
+:meth:`FedlexClient.published_formats` lists the file
 formats of an act in force per language, so the import can tell an act Fedlex
 does not publish in Akoma Ntoso from one it failed to read.
 """
