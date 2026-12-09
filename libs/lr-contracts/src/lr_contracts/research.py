@@ -26,6 +26,18 @@ PRACTICE_LEVELS: tuple[CourtLevel, ...] = ("administrative", "arbitration")
 # take on top of (search) or within (reading) the court decisions.
 PRACTICE_SHARE = 0.25
 
+# Shape of the research memo (docs/legal-research.md, "Memo (result)"),
+# shared by the engine that writes it and the tools that score it.
+# What a sum stated in a decision is: allowed by the court, asked by a party
+# and not allowed, court or party costs (fees, VAT), or something else. Only
+# ``awarded`` sums are comparables for a client's claim.
+AmountKind = Literal["awarded", "claimed", "costs", "other"]
+AMOUNT_KINDS: tuple[AmountKind, ...] = ("awarded", "claimed", "costs", "other")
+# At most this many legal issues, scenarios (open facts) and next steps.
+MEMO_MAX_ISSUES = 4
+MEMO_MAX_SCENARIOS = 3
+MEMO_MAX_NEXT_STEPS = 5
+
 
 @dataclass(frozen=True, slots=True)
 class CaseLawHit:
@@ -42,6 +54,9 @@ class CaseLawHit:
     decision (ATF / BGE / DTF) was published from (``6B_478/2016``), so the
     engine ranks and cites the ATF and its Federal Court docket as one
     decision, the ATF, and reads the docket's own content with it.
+    ``truncated`` tells that the source holds the text cut short (a decision
+    entscheidsuche.ch publishes truncated whose original could not be read):
+    a copy of the same decision with the whole text is preferred.
     """
 
     source: str
@@ -58,6 +73,7 @@ class CaseLawHit:
     passages: tuple[str, ...] = ()
     canton: str = ""
     aliases: tuple[str, ...] = ()
+    truncated: bool = False
 
 
 @dataclass(frozen=True, slots=True)

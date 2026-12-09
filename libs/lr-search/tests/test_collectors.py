@@ -5,7 +5,11 @@ from lr_search import ElasticSearchCollector
 
 
 class FakeClient:
-    def search(self, **_kwargs):
+    def __init__(self) -> None:
+        self.bodies: list[dict] = []
+
+    def search(self, **kwargs):
+        self.bodies.append(kwargs.get("body") or {})
         return {
             "_scroll_id": "scroll-1",
             "hits": {
@@ -16,6 +20,7 @@ class FakeClient:
                         "_source": {
                             "document_text": "Texte de decision",
                             "collector_name": "civil",
+                            "citation": "ATAS/1030/2014",
                         },
                     }
                 ]
@@ -44,3 +49,17 @@ def test_collect_all_documents_uses_plain_contracts() -> None:
     assert documents[0].doc_id == "doc-1"
     assert documents[0].chamber == "civil"
     assert documents[0].es_score == 1.5
+
+
+def test_the_citation_is_read_for_the_duplicate_check() -> None:
+    client = FakeClient()
+    collector = ElasticSearchCollector(
+        index_name="ge_cj_014",
+        connection_config=ElasticsearchConnectionConfig(
+            host_url="http://example.test"
+        ),
+        client=client,
+    )
+    [document] = collector.collect_all_documents()
+    assert "citation" in client.bodies[0]["_source"]
+    assert document.citation == "ATAS/1030/2014"

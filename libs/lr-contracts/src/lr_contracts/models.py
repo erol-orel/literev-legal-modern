@@ -44,6 +44,7 @@ class SearchDocumentMetadata:
     es_score: float
     record_key: str
     language: str = ""
+    citation: str = ""
 
 
 class ClusteringRunResult(NamedTuple):

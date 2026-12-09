@@ -90,7 +90,8 @@ own verification.
 | **Decisions recall** | Of the gold decisions, how many did the memo retrieve and analyse (`case_law`), matched by citation? `mentioned` also counts those only named, e.g. « cité in [S1] ».                                            |
 | **Pinpoints**        | Of the gold decisions retrieved, how many carry the gold considérant (record pinpoint or a rule of practice)?                                                                                                    |
 | **Key points**       | Of the gold points, how many does the memo cover? Matched by language-neutral keywords — the decisions, articles and figures a point names — at least half of them; points without such keywords are not scored. |
-| **Verification**     | The memo's own ratios: citations and quotes verified, number of warnings and of unsupported statements.                                                                                                          |
+| **Verification**     | The memo's own ratios: citations and quotes verified, number of warnings and of unsupported statements, and what the checks removed or left unverified (`verification.removed`, `unverified`).                   |
+| **Practice**         | Would a lawyer use it? Page 1 (short answer, chances, confidence and next steps) within 350 words with a determined figure; deadlines with their trigger; at most four issues of at most 250 words; at most three scenarios; gaps without source keys or issue ids; no inline « (montant non vérifié) » labels; arguments on both sides. Each rule is reported as the share of memos that pass it. |
 
 Statutes and decisions recall are the research-quality signals (planning,
 search, citation chaining); key points move with the writing prompt; the

@@ -160,6 +160,7 @@ HIT_SOURCE_FIELDS: list[str] = [
     "descriptors",
     "collector_name",
     "dockets",
+    "truncated",
 ]
 # Attribution and provenance the decision viewer must display: the ECHR
 # documents carry the Court's credit ("© ECHR-CEDH", or a translator's credit
@@ -605,6 +606,7 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         passages=passages,
         canton=meta["canton"],
         aliases=aliases,
+        truncated=_flag(document.get("truncated")),
     )
 
 

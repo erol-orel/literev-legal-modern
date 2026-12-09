@@ -21,7 +21,8 @@
       "art. 46 al. 1 LTF",
       "art. 42 al. 1 et 2 CO",
       "art. 73 CO",
-      "art. 5 par. 5 CEDH"
+      "art. 5 par. 5 CEDH",
+      "art. 318 CPP"
     ],
     "must_cite_decisions": [
       "ATF 143 IV 339 consid. 3.1 (et 3.2)",
@@ -45,7 +46,8 @@
       "Claims are examined ex officio but must be quantified when the authority asks; silence is an implicit waiver and the claim cannot be raised later (ATF 146 IV 332).",
       "Remedies: recours 10 days against a classement order, appeal 10 + 20 days against a judgment, no court holidays in the CPP; 30 days to the Federal Supreme Court with court holidays (art. 46 LTF).",
       "Art. 5 § 5 CEDH requires a breach of art. 5 §§ 1-4; acquittal alone gives no Convention claim; refusal reasoning must not suggest guilt (art. 6 § 2 CEDH).",
-      "Cost-of-living reduction possible if the client lives or will be expelled abroad (ATF 149 IV 289 consid. 2.1.5)."
+      "Cost-of-living reduction possible if the client lives or will be expelled abroad (ATF 149 IV 289 consid. 2.1.5).",
+      "The quantified claim is filed when the prosecutor announces the close of the investigation (art. 318 CPP); the claim is computed on page 1: about 137 days x 200 fr. = 27'400 fr. (6B_34/2018), with 5 % interest from the mid-point of the detention."
     ],
     "verified_sources": [
       "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_429",
@@ -70,7 +72,8 @@
       "https://mcp.opencaselaw.ch/entscheid/bger_6B_548_2018",
       "https://justice.ge.ch/apps/decis/fr/parp/show/2817732",
       "https://justice.ge.ch/apps/decis/fr/pcpr/show/1666608",
-      "https://ks.echr.coe.int/documents/d/echr-ks/guide_art_5_eng"
+      "https://ks.echr.coe.int/documents/d/echr-ks/guide_art_5_eng",
+      "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_318"
     ]
   },
   {
@@ -82,7 +85,9 @@
       "Art. 337 Abs. 1-3 OR",
       "Art. 337c Abs. 1-3 OR",
       "Art. 335c Abs. 1 OR",
-      "Art. 243 Abs. 1 ZPO"
+      "Art. 243 Abs. 1 ZPO",
+      "Art. 128 Ziff. 3 OR",
+      "Art. 341 Abs. 1 OR"
     ],
     "must_cite_decisions": [
       "BGE 130 III 28 E. 4.1",
@@ -95,7 +100,8 @@
       "The employer must react within two to three working days after learning of the facts; waiting about three weeks forfeits the right to dismiss summarily (BGE 138 I 113 E. 6.3.1-6.3.2).",
       "Consequences of an unjustified summary dismissal are governed exhaustively by Art. 337c OR: pay until the end of the ordinary notice period (two months to the end of a month in the 2nd-9th year of service, Art. 335c Abs. 1 OR), minus savings and other earnings, plus an indemnity of up to six months' pay (BGE 135 III 405 E. 3.1).",
       "The employer may rely on further grounds after the dismissal, even of a different kind (BGE 142 III 579 E. 4.2-4.3).",
-      "Claims up to CHF 30'000 go through the simplified procedure (Art. 243 Abs. 1 ZPO)."
+      "Claims up to CHF 30'000 go through the simplified procedure (Art. 243 Abs. 1 ZPO).",
+      "Wages until the end of the notice period are computed: the rest of March plus April and May, about 2.9 x 5'600 = 16'260 fr. gross, with 5 % interest from the dismissal (4A_353/2024); the indemnity of Art. 337c Abs. 3 OR is stated in monthly wages."
     ],
     "verified_sources": [
       "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_337",
@@ -105,7 +111,9 @@
       "https://mcp.opencaselaw.ch/entscheid/bge_130%20III%2028",
       "https://mcp.opencaselaw.ch/entscheid/bge_138%20I%20113",
       "https://mcp.opencaselaw.ch/entscheid/bge_135%20III%20405",
-      "https://mcp.opencaselaw.ch/entscheid/bge_142%20III%20579"
+      "https://mcp.opencaselaw.ch/entscheid/bge_142%20III%20579",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_128",
+      "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_341"
     ]
   },
   {

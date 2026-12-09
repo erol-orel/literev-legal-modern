@@ -23,14 +23,12 @@ from typing import Any
 from .chaining import dedupe_reads
 from .memo import case_law_record, decision_assessment, decision_identity
 from .model import Candidate, Plan, ReadDecision, StatuteEntry
-from .quantum import build_comparables
 from .references import format_label
 from .verifying import (
     SourceIndex,
     StatuteSource,
     check_reader_fields,
     decision_source,
-    figure_grounds,
 )
 
 logger = logging.getLogger(__name__)
@@ -61,16 +59,12 @@ class Preview:
     ----------
     publish
         Receives each snapshot; ``None`` builds nothing.
-    question
-        The lawyer's question: its figures ground those of the readings.
     """
 
-    def __init__(
-        self, publish: SnapshotCallback | None, question: str
-    ) -> None:
+    def __init__(self, publish: SnapshotCallback | None) -> None:
         self._publish = publish
-        self._question = question
         self._language = ""
+        self._titles: dict[str, str] = {}
         self._statutes: list[StatuteEntry] = []
         self._state: dict[str, Any] = {}
         self._decisions: dict[Key, dict[str, Any]] = {}
@@ -80,6 +74,7 @@ class Preview:
     def plan(self, plan: Plan) -> None:
         """The research plan: the issues and the facts missing."""
         self._language = plan.language
+        self._titles = {issue.id: issue.question for issue in plan.issues}
         self._state.update(
             language=plan.language,
             missing_facts=list(plan.missing_facts),
@@ -140,8 +135,7 @@ class Preview:
     def _checked_record(self, read: ReadDecision) -> dict[str, Any]:
         """The memo record of ``read``, its reader texts checked.
 
-        Checked against the decision's own text and the provisions found,
-        with the figures of the question, the provisions and the decision:
+        Checked against the decision's own text and the provisions found:
         stricter than the memo, whose checks also see the other decisions.
         When the checks fail, the reader's texts are left out.
         """
@@ -157,13 +151,8 @@ class Preview:
                         for entry in self._statutes
                     ],
                 ),
-                figure_grounds(
-                    self._question,
-                    [entry.article for entry in self._statutes],
-                    [read],
-                    build_comparables([read]),
-                ),
                 self._language,
+                self._titles,
             )
         except Exception:
             logger.exception(

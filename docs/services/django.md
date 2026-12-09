@@ -177,6 +177,18 @@ result checked by the parser. A reply that yields no usable query answers `502`
 with the reason; an unreachable model answers `502` too. The user can still edit
 the query before searching.
 
+A project keeps one document per decision. The collection tasks
+(`tasks.back_get_documents` and `tasks.back_get_update_documents`) save each
+index's documents through `libs/project_documents.ProjectDocuments`, which
+remembers each document's identity (`lr_legal.identity_keys` over
+`decision_type` and `procedure_type`, with the source's canton and level); once
+every index is saved, `finish()` deletes from the project the poorer copies of
+a decision two sources hold (the Geneva ATAS in `chambre_administrative` and
+`ge_cj_014`), keeping the document with most of HTML, summary, descriptors,
+provisions, outcome, language and date, and writes the Elasticsearch scores of
+the rest. The indexes are not changed. See
+[Duplicates across sources](../federal-court-integration.md#duplicates-across-sources).
+
 ## Project Clusters
 
 The clustering task (`task_clustering.back_clustering_documents`) stores each
@@ -453,6 +465,24 @@ aliases only when every chamber loaded completely and kept at least
 `--min-ratio` of its decisions. See
 [elasticsearch.md](elasticsearch.md#rebuilding-the-geneva-chambers) and
 [../geneva-corpus.md](../geneva-corpus.md).
+
+`update_geneva_chambers [--chamber a,b] [--since YYYY-MM-DD] [--overlap-days 14] [--limit N] [--dry-run]`
+(`makim django.update-geneva`, weekly) adds to the Geneva chambers the Cour de
+justice decisions published on entscheidsuche.ch since the export
+(`libs/geneva_update.GENEVA_FEEDS`: nine entscheidsuche chambers, each with the
+export's collection). It reads each chamber by scrape date from `--since`
+(default: the newest `scraped_at` of the records it wrote, before the first run
+the chamber's newest decision, less `--overlap-days`), oldest scraped first, so
+undated and late-published decisions are read too; skips a decision the chamber
+holds already (same decision number, else same case number on the same date in
+the same court's series, else the same entscheidsuche record), writes again a
+record it wrote with a cut text or another decision number, fetches the full
+text of truncated records, and writes the rest in the chamber's document shape
+through its alias, lifting the write block for the writing only. `--dry-run`
+prints, per entscheidsuche chamber, what is present (and in which collection),
+what would be added or refreshed and how many lack a decision number. `--batch-size`, `--delay`,
+`--max-failures` and `--source-url` work as in `import_entscheidsuche`. See
+[../geneva-corpus.md](../geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech).
 
 ### Research retention
 

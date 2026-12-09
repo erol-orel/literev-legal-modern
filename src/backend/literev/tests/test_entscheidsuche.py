@@ -20,11 +20,14 @@ import pytest
 
 from literev.libs.entscheidsuche import (
     COURTS_BY_SOURCE,
+    CourtSelector,
     DecisionDate,
+    EntscheidsucheCourt,
     citation,
     court_for_record,
     decision_date,
     detect_language,
+    geneva_decision_number,
     leading_decision_dockets,
     map_hit,
     needs_full_text,
@@ -998,3 +1001,104 @@ def test_dated_citations_write_the_date_in_french() -> None:
     )
     assert citation([], "fr", "dated", authority="PFPDT") == "PFPDT"
     assert citation(["RRB 2021-000519"], "de", "dated") == "RRB 2021-000519"
+
+
+# ``geneva_records.json`` holds records of the Geneva courts in the live
+# record shape (December 2026), their texts cut to the head.
+
+GENEVA = json.loads((DATA / "geneva_records.json").read_text())
+
+
+def geneva(name: str) -> dict[str, Any]:
+    return copy.deepcopy(GENEVA[name])
+
+
+@pytest.mark.parametrize(
+    ("name", "source", "number"),
+    [
+        ("GE_CJ_014_A-1951-2013_2014-09-29", "ge_cj_014", "ATAS/1030/2014"),
+        # A subject code between the case and the decision number.
+        ("GE_TAPI_001_A-1963-2020_2021-03-29", "ge_tapi", "JTAPI/323/2021"),
+    ],
+)
+def test_geneva_courts_are_cited_by_their_decision_number(
+    name: str, source: str, number: str
+) -> None:
+    record = geneva(name)
+    court = court_for_record(record)
+    assert court is not None
+    assert court.source == source
+    document = map_hit(record, collector_name=source)
+    assert document is not None
+    assert document["citation"] == number
+    # The case number stays where every entscheidsuche source has it.
+    assert document["decision_type"] == record["reference"][0]
+    assert document["canton"] == "GE"
+
+
+def test_a_geneva_header_without_number_is_cited_by_its_case() -> None:
+    record = geneva("GE_CJ_014_A-1951-2013_2014-09-29")
+    content = record["attachment"]["content"]
+    assert "Vu la décision du" in content[:1000]
+    # Its own number gone from the header, a ruling of its series and year
+    # cited in the head of the text is not taken for it.
+    record["attachment"]["content"] = content.replace(
+        "ATAS/1030/2014", ""
+    ).replace(
+        "Vu la décision du", "Vu l'arrêt ATAS/1000/2014 et la décision du"
+    )
+    document = map_hit(record, collector_name="ge_cj_014")
+    assert document is not None
+    assert document["citation"] == "A/1951/2013"
+
+
+OARP_KEY = "GE_CJ_009_P-16296-2020_2022-05-12"
+
+
+def test_an_ordinance_is_not_numbered_by_the_judgment_it_cites() -> None:
+    # « Vu ... l'arrêt AARP/98/2022 du 8 avril 2022 »: the judgment the
+    # ordinance OARP/19/2022 follows, in the same case and series.
+    record = geneva(OARP_KEY)
+    content = record["attachment"]["content"]
+    assert "AARP/98/2022" in content[:1000]
+    record["attachment"]["content"] = content.replace("OARP/19/2022", "")
+    text = record["attachment"]["content"]
+    assert geneva_decision_number(record, text, 2022) is None
+    # Mapped as the chamber update maps it (cited by decision number).
+    court = EntscheidsucheCourt(
+        "chambre_penale",
+        (CourtSelector("GE_CJ_009"),),
+        citation_style="geneva",
+    )
+    document = map_hit(record, collector_name="parp", court=court)
+    assert document is not None
+    assert document["citation"] == "P/16296/2020"
+    complete = map_hit(geneva(OARP_KEY), collector_name="parp", court=court)
+    assert complete is not None
+    assert complete["citation"] == "OARP/19/2022"
+
+
+@pytest.mark.parametrize(
+    ("name", "number"),
+    [
+        ("GE_CJ_002_C-4866-2025_2025-10-06", "ACJC/1352/2025"),
+        ("GE_CJ_011_P-19546-2024_2025-10-07", "ACPR/813/2025"),
+        ("GE_CJ_013_A-2770-2025_2025-09-08", "ATA/975/2025"),
+        ("GE_CJ_007_A-4561-2025_2026-11-06", "DCSO/868/26"),
+        ("GE_CJ_009_P-16296-2020_2022-05-12", "OARP/19/2022"),
+        ("GE_CJ_013_A-304-2001_2002-02-05", None),
+    ],
+)
+def test_reads_the_cour_de_justice_numbers(
+    name: str, number: str | None
+) -> None:
+    record = geneva(name)
+    text = record["attachment"]["content"]
+    year = int(record["date"][:4])
+    assert geneva_decision_number(record, text, year) == number
+
+
+def test_courts_without_a_series_have_no_number() -> None:
+    record = geneva("GE_CJ_014_A-1951-2013_2014-09-29")
+    record["hierarchy"] = ["GE", "GE_TP", "GE_TP_001"]
+    assert geneva_decision_number(record, "P/1/2020 JTCO/1/2020", 2020) is None

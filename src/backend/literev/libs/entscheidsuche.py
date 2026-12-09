@@ -98,6 +98,7 @@ from literev.libs.entscheidsuche_text import (
     trim_zurich_digest,
 )
 from literev.libs.sources import SOURCES_BY_KEY
+from lr_legal import find_decision_number
 from lr_research.citations import published_from
 from lr_research.references import find_references
 
@@ -137,7 +138,36 @@ CitationStyle = Literal[
     "jaac",
     "competition",
     "dated",
+    "geneva",
 ]
+
+#: The series each Geneva court numbers its decisions in, per entscheidsuche
+#: ``hierarchy`` code (chamber, else court), as the headers of the published
+#: decisions show them (December 2026): ``C/4866/2025 ACJC/1352/2025``,
+#: ``A/4561/2025-CS DCSO/868/26``, ``A/1963/2020 ICC/IFD JTAPI/323/2021``.
+#: The Chambre des prud'hommes' rulings were ``CAPH`` until 2024 and are
+#: ``ACJC`` since; the Chambre pénale d'appel et de révision also issues
+#: ordinances (``OARP``). The Tribunal pénal's judgments carry no number in
+#: their header.
+GENEVA_SERIES: dict[str, tuple[str, ...]] = {
+    "GE_CJ_001": ("ACJC",),
+    "GE_CJ_002": ("ACJC",),
+    "GE_CJ_003": ("ACJC", "CAPH"),
+    "GE_CJ_004": ("ACJC",),
+    "GE_CJ_005": ("DAAJ",),
+    "GE_CJ_006": ("DAS",),
+    "GE_CJ_007": ("DCSO",),
+    "GE_CJ_008": ("ATAX",),
+    "GE_CJ_009": ("AARP", "OARP"),
+    "GE_CJ_010": ("ACJP",),
+    "GE_CJ_011": ("ACPR",),
+    "GE_CJ_012": ("OCA",),
+    "GE_CJ_013": ("ATA",),
+    "GE_CJ_014": ("ATAS",),
+    "GE_CJ_015": ("ACST",),
+    "GE_TAPI": ("JTAPI",),
+    "GE_CAPJ": ("ACAPJ",),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,8 +241,11 @@ class EntscheidsucheCourt:
         (``case_number``), as a Federal Supreme Court case number
         (``federal_court``), as an ATF/BGE/DTF reference
         (``leading_decision``), as a JAAC/VPB/GAAC number (``jaac``), as a
-        competition commission file number (``competition``), or, for a body
-        that records no case number, by authority and date (``dated``).
+        competition commission file number (``competition``), by authority
+        and date for a body that records no case number (``dated``), or, for
+        a Geneva court, by the decision number its header gives
+        (``ATAS/1030/2014``, see :data:`GENEVA_SERIES`), else as recorded
+        (``geneva``).
     collection
         Whether the court's records are entries of a printed collection
         whose texts are page slices (see
@@ -373,8 +406,6 @@ CANTONAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
             "BS_SVG",
             "FR_TC",
             "GE_TP",
-            "GE_TAPI",
-            "GE_CAPJ",
             "GL_OG",
             "GL_VG",
             "GL_KG",
@@ -447,10 +478,17 @@ CANTONAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
         (CourtSelector("AR_OG"), CourtSelector("AR_KG", meta=("OG",))),
     ),
     EntscheidsucheCourt("ar_kg", (CourtSelector("AR_KG", meta=("KG",)),)),
-    # Geneva Cour de justice: only the chambers that are certainly not part
-    # of the chambre_* sources (Cour de droit public, ATAS and ACST series).
-    _court("GE_CJ_014"),
-    _court("GE_CJ_015"),
+    # Geneva courts cited by their decision number. The Cour de justice's
+    # chambers 014 (ATAS) and 015 (ACST) are also in chambre_administrative's
+    # export (collections atas and cst): the copies are merged at search time
+    # by that number. The other chambers feed the chambre_* sources
+    # (update_geneva_chambers).
+    *(
+        EntscheidsucheCourt(
+            code.lower(), (CourtSelector(code),), citation_style="geneva"
+        )
+        for code in ("GE_CJ_014", "GE_CJ_015", "GE_TAPI", "GE_CAPJ")
+    ),
     # entscheidsuche files every Valais decision under VS_BZG (chamber 999);
     # the body is the first word of `meta`: KGVS (cantonal court), TD*/BG*
     # (district courts: TDSIO, TDMAR, BGVIS...), KRK (tax appeal
@@ -667,8 +705,10 @@ _ABSTRACTS = (
 # bodies this covers every code of the live hierarchy aggregation.
 UNREGISTERED_CODES: dict[str, str] = {
     "GE_CJ": (
-        "chambers in or possibly in the chambre_* Geneva sources (internal "
-        "corpus); GE_CJ_014 and GE_CJ_015 are registered separately"
+        "chambers 001-004, 006, 007, 009, 011 and 013 feed the chambre_* "
+        "Geneva sources (manage.py update_geneva_chambers); 005 (legal aid) "
+        "and the former chambers 008, 010 and 012 are in no source; "
+        "GE_CJ_014 and GE_CJ_015 are registered separately"
     ),
     "AI_XX": "annual reports: each record is a whole volume of decisions",
     "OW_OG": _ABSTRACTS,
@@ -1555,6 +1595,78 @@ def _standards(provisions: list[str], text: str, *, federal: bool) -> str:
     return ";".join(kept)
 
 
+def geneva_decision_number(
+    source: dict[str, Any], text: str, year: int | None
+) -> str | None:
+    """A Geneva decision's own number, read from the head of its text.
+
+    Parameters
+    ----------
+    source
+        The entscheidsuche record; its ``hierarchy`` picks the series
+        (:data:`GENEVA_SERIES`) and its ``reference`` the case numbers on
+        whose header line the number stands.
+    text
+        The decision's text from its start, before cleaning.
+    year
+        The decision's year, when known.
+
+    Returns
+    -------
+    str | None
+        The number as the header writes it (``ACJC/1352/2025``,
+        ``DCSO/868/26``), or ``None`` for a court without a known series or
+        a header without such a number (some rulings of 2001-2002, the
+        ordinances whose text cites a ruling: « Vu l'arrêt AARP/98/2022 »).
+    """
+    series = _record_series(source)
+    if not series:
+        return None
+    return find_decision_number(
+        text, series, cases=_case_numbers(source), year=year
+    )
+
+
+def _record_series(source: dict[str, Any]) -> tuple[str, ...]:
+    """The series of an entscheidsuche record's court, the chamber's first."""
+    return next(
+        (
+            GENEVA_SERIES[code]
+            for code in reversed(_hierarchy(source))
+            if code in GENEVA_SERIES
+        ),
+        (),
+    )
+
+
+def source_series(source: str) -> tuple[str, ...]:
+    """The series a registered source's court numbers its decisions in.
+
+    Parameters
+    ----------
+    source
+        A source key (``ge_cj_014``).
+
+    Returns
+    -------
+    tuple[str, ...]
+        The :data:`GENEVA_SERIES` of a court cited by its decision number
+        (``("ATAS",)``), ``()`` for any other source: its case numbers
+        identify a decision only with its decision number (see
+        :func:`lr_legal.identity_keys`).
+    """
+    court = COURTS_BY_SOURCE.get(source)
+    if court is None or court.citation_style != "geneva":
+        return ()
+    return tuple(
+        dict.fromkeys(
+            series
+            for code in court.codes
+            for series in GENEVA_SERIES.get(code, ())
+        )
+    )
+
+
 def _scraped_at(source: dict[str, Any]) -> str | None:
     """The day entscheidsuche scraped the record (``YYYY-MM-DD``)."""
     match = _ISO_DAY_RE.match(_first_str(source.get("scrapedate")))
@@ -1618,6 +1730,11 @@ def map_hit(
     )
     date = decision_date(source, text, case_numbers, style)
     case_numbers, subjects = split_references(case_numbers, text, court)
+    number = (
+        geneva_decision_number(source, original, date.year)
+        if style == "geneva"
+        else None
+    )
     # The registry's canton: the sports tribunals have none ("TA").
     canton = SOURCES_BY_KEY[court.source].canton if court else _canton(source)
     return {
@@ -1639,7 +1756,8 @@ def map_hit(
         "language": lang,
         "court": court.name_for(source) if court else "",
         "canton": canton,
-        "citation": citation(
+        "citation": number
+        or citation(
             case_numbers,
             lang,
             style,
