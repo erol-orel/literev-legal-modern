@@ -1310,32 +1310,51 @@ and a memo stored before has none of them (see "Older memos" below).
     verified quote or point of a decision it cites (the rate's own
     citations, else the component's and the calculation's), among the sums
     the reading verified as awarded by it, in the text of a statute it
-    cites, or as a sum of the question or the facts in that currency (a
-    salary: a number of 100 or more next to « salaire », « Lohn »,
-    « Monatslohn », « stipendio »… counts even without its currency, when
-    the question names no other);
+    cites, or as a sum of the question in that currency (a salary: a number
+    of 100 or more next to « salaire », « Lohn », « Monatslohn »,
+    « stipendio »… counts even without its currency, when the question
+    names no other);
   - a quantity must be a duration, never a bare number (a year, a salary, a
     sum of money, the day of a date). A single quantity (no
     `quantity_high`) comes from the client's case: a duration of the
-    question or the facts, in figures or in words, singular included
-    (« einem Monat », « un mois », « un mese »; « einen Monatslohn von CHF
-    5'600 » is a salary, no duration), the span between two of their dates
-    (with their years when written, « du 15 novembre 2023 au 30 mars 2024 »
-    is 136 days, 137 counting both; without a year, the shortest span in a
-    common or a leap year; a month is 28 to 31 days), and for months the
-    rest of a month a date of the question leaves (« 28/31 » of March),
-    alone or added to one of those durations (2 months + 28/31); or a
-    duration that a statute the component itself cites sets as such
-    (« einem Monat » of art. 335c CO). The ends of a range (`quantity` with
+    question, in figures or in words, singular included (« einem Monat »,
+    « un mois », « un mese »; « einen Monatslohn von CHF 5'600 » is a
+    salary, « auf das Ende eines Monats », « pour la fin d'un mois » a point
+    in time, no duration), the span between two of its dates (with their
+    years when written, « du 15 novembre 2023 au 30 mars 2024 » is 136
+    days, 137 counting both; without a year, the shortest span in a common
+    or a leap year; a month is 28 to 31 days), and for months the rest of a
+    month a date of the question leaves (« 28/31 » of March), alone or
+    added to one of those durations (2 months + 28/31); or a duration that
+    a statute the component itself cites sets for the client. That is the
+    only duration of the unit the provision sets (« die Kündigungsfrist
+    beträgt zwei Monate »), or, when it sets one per tier of years of
+    service (art. 335c CO: one month in the first year, two from the second
+    to the ninth, three after; art. 336c CO: 30, 90 or 180 days), the
+    duration of the tier the question's years of service fall in, its tiers
+    and durations paired in order (« im ersten Dienstjahr »,
+    « de la deuxième à la neuvième année de service », « dal secondo al
+    nono anno di servizio », « ab sechstem Dienstjahr », « nachher »,
+    « ultérieurement », « in seguito »). The question gives the year with
+    an ordinal (« im ersten Dienstjahr », « dans sa troisième année de
+    service »: that year) or a number of years (« 8 Dienstjahre », « huit
+    ans de service », « seit 8 Jahren angestellt », « employée depuis 8
+    ans »: the year completed or the one begun, 8 or 9); « depuis » and
+    « seit » count only next to a word of employment. Years on a tier's
+    boundary (9: the ninth or the tenth), or none, pin no tier, and the
+    line is not determined. The ends of a range (`quantity` with
     `quantity_high`) may also be 0 and the durations the component's own
     sources write as bounds: a statute's maximum (« höchstens sechs
     Monatslöhne », « jusqu'à », « fino a »…) and a duration a cited
-    decision writes (« zwei bis drei Monatslöhne »). A decision's own
-    duration (its 274 days of detention) is never the client's single
-    quantity, and only the line's own citations count: a source the
-    calculation or another line cites grounds nothing in it. No duration is
-    added to itself (274 days is not twice 137). The tolerance is absolute:
-    one day, or 0.02 month;
+    decision writes (« zwei bis drei Monatslöhne »). A range whose two ends
+    are within the tolerance (274 to 274 days) is a single quantity. A
+    decision's own duration (its 274 days of detention) is never the
+    client's single quantity, and only the line's own citations count: a
+    source the calculation or another line cites grounds nothing in it. No
+    duration is added to itself (274 days is not twice 137). The tolerance
+    is absolute: one day, or 0.02 month. The facts the writer states
+    (`facts.summary`) never ground a quantity, a rate or a protected
+    figure: only the question and the verified sources do;
   - `low` and `high` are recomputed for every component.
 
   When every component is determined, they are summed. Where the model's
@@ -1346,25 +1365,33 @@ and a memo stored before has none of them (see "Older memos" below).
   range whose two ends are the wrong pair (« entre CHF 20'000 et 30'000 »,
   « CHF 20'000 – 30'000 », « de … à », « zwischen … und », « X bis Y »,
   « tra … e », « da … a »), both ends then rewritten and the words around
-  them kept. A range with one wrong end, a figure that would map to two
-  values, or a wrong figure equal to a right one elsewhere or to a rate is
-  left as written and reported.
+  them kept; a range recomputed to a single sum loses its opening and
+  joining words (« se situe entre CHF 20'000 et 30'000 » becomes « se
+  situe CHF 27'400 », a currency written between the ends staying). A
+  range with one wrong end, a figure that would map to two values, or a
+  wrong figure equal to a right one elsewhere or to a rate is left as
+  written and reported.
 
   When a component fails, `determined` is false, `reason` says why,
   `low`/`high` are `null`, and `text` becomes « Montant non déterminé : »
-  with the reason. A determined component keeps its figure; the figures
-  left without ground are the model's totals (as written and as its lines'
-  products make them) and each failing component's `low`, `high` and
-  quantity × rate, rates and determined figures excepted. Each of them is
-  replaced by « [montant à chiffrer] » (« [Betrag zu beziffern] »,
-  « [importo da quantificare] ») only where it is written exactly, or
-  rounded after an approximation word (« environ », « rund », « circa »,
-  « about »…), the rounding being to the figure's last non-zero place
-  (« environ CHF 27'000 » rounds 27'400, « environ CHF 30'000 » does not);
-  the approximation word goes with it (the elided « d' » of « d'environ »
-  stays). A range goes as a whole, its opening word included, and a
-  « .-- », « .– » or « .- » after a figure goes with it. The short answer
-  then ends with the statement.
+  with the reason. A determined component keeps its figure, and a figure
+  the model got wrong for it (« Lohnersatz CHF 11'000 » for 2 × 5'600) is
+  written as recomputed and reported, as above; the figures left without
+  ground are the model's totals (as written and as its lines' products
+  make them) and each failing component's `low`, `high` and quantity ×
+  rate, rates and determined figures excepted. Each of them is replaced by
+  « [montant à chiffrer] » (« [Betrag zu beziffern] », « [importo da
+  quantificare] ») only where it is written exactly, or rounded after an
+  approximation word (« environ », « rund », « circa », « about »…), the
+  rounding being to the figure's last non-zero place (« environ CHF
+  27'000 » rounds 27'400, « environ CHF 30'000 » does not); the
+  approximation word goes with it (the elided « d' » of « d'environ »
+  stays). A threshold is no approximation (« plus de », « über », « mehr
+  als », « oltre », « over »): « Streitwert über CHF 30'000 » is left, and
+  « Klage über CHF 28'000 » becomes « Klage über [Betrag zu beziffern] ».
+  A range goes as a whole, its opening word included, and a « .-- », « .– »
+  or « .- » after a figure goes with it. The short answer then ends with
+  the statement.
 
   Both rewrites cover these fields and no other: `short_answer`; in
   `assessment`, each scenario's `outcome` and `amount_range`,
@@ -1376,17 +1403,29 @@ and a memo stored before has none of them (see "Older memos" below).
   comparable's `kind`, below); and, for a recomputed figure, the
   calculation's `text`. A figure is never rewritten nor blanked when it is
   protected:
-  - it equals a sum of the question or the facts (a salary included), of a
-    verified quote, point or awarded sum of a decision, of a cited
-    statute's text, or a sum the verification grounded elsewhere;
-  - its clause (between the semicolons or colons around it; else its
-    sentence; else the citations of the item it belongs to) cites a
-    decision the calculation does not rest on, or a source whose text
-    writes that number;
-  - its clause states a claim (« la cliente réclame CHF 30'000 »,
-    « verlangt », « chiede »; the infinitive of an action, « Réclamer CHF
-    27'400 », is the memo's own figure);
+  - it equals a sum of the question (a salary included): the client's own
+    figures;
+  - when the calculation is determined, it equals a sum a source cited
+    next to it holds (the markers of its clause, between the semicolons or
+    colons around it; else of its sentence; else the decisions the item it
+    belongs to cites): a decision's verified quote and points and the sums
+    the reading found it awarded or claimed, never any other number of its
+    text; a statute's text only when the statute's marker stands in the
+    figure's sentence (art. 243 CPC's « 30 000 francs » protects nowhere
+    else);
+  - when the calculation is determined, every source it cites (as above) is
+    a decision the calculation does not rest on;
+  - when the calculation is determined, its clause states a claim with a
+    finite verb (« la cliente réclame CHF 30'000 », « verlangt »,
+    « chiede »); the infinitive of an action (« Réclamer CHF 27'400 », « …
+    geltend zu machen ») and the noun (« Déposer une demande en paiement
+    de … », « la demande est fondée ») are the memo's own figure;
   - it is in another currency (an EUR sum in a CHF calculation).
+
+  An undetermined calculation's figure is protected only as a sum of the
+  question: a decision's own award that the model took for the client's
+  (CHF 54'800 for its 274 days) leaves page 1 even in a sentence citing
+  that decision.
 
   A range with a protected end stays whole. A figure the calculation does
   not confirm and that stays for one of these reasons gives the warning
@@ -1394,7 +1433,9 @@ and a memo stored before has none of them (see "Older memos" below).
   (`warn.calculation_figure_kept`), counted in `verification.unverified`,
   and so does a wrong figure that could not be rewritten safely. Page 1 and
   the conclusions never state an undetermined figure of the calculation
-  that is not protected. A determined calculation's figures, and a
+  other than a sum of the question, nor a determined line's figure the
+  model got wrong unless it is protected (and then reported), in an
+  undetermined calculation too. A determined calculation's figures, and a
   determined line's figures in an undetermined one, count as grounded
   wherever the memo repeats them. For a calculation whose first component
   is in days, `days`, `rate` and `low_rate` repeat it at the top level for
@@ -1407,22 +1448,31 @@ and a memo stored before has none of them (see "Older memos" below).
   `costs` (court costs, party costs, fees, VAT) or `other` (penalties and
   restitutions: day-fines and their daily rate, fines, restitution or
   confiscation, sums in another head of claim). The first term of the
-  sum's context decides, whatever the reader said: costs (« frais de
-  procédure », « dépens », « Gerichtskosten », « Kosten des Verfahrens »,
-  « Parteientschädigung », « Gebühr », « spese », « TVA », « MWST »…, but
-  not a head of damage such as « frais médicaux », « Heilungskosten » or
-  « Lebenshaltungskosten ») make it `costs`; a penalty or a restitution
-  (« jours-amende », « peine pécuniaire », « Tagessatz », « Geldstrafe »,
-  « Busse », « Rückerstattung », « Einziehung », « multa »…) make it
-  `other`; an award head first (« indemnité pour frais de défense » under
-  art. 429 al. 1 let. a CPP, « Entschädigung », « Genugtuung »,
-  « salaire »…) keeps the reader's kind, unless it names the costs of a
-  proceeding (« indemnité de procédure », « indemnité à titre de dépens »,
-  « Entschädigung für das bundesgerichtliche Verfahren », « indennità per
-  ripetibili »: `costs`). A negated term does not count. So « Genugtuung
-  …, reduziert wegen tieferer Lebenshaltungskosten », « Entschädigung …;
-  Busse nicht ausgesprochen » and
-  « fine del periodo di disdetta » stay `awarded`. An amount the decision
+  sum's context decides, whatever the reader said: the costs of a
+  proceeding (« frais de procédure », « dépens », « Gerichtskosten »,
+  « Verfahrenskosten », « Parteikosten », « Anwaltskosten », « Kosten des
+  Verfahrens », « Kosten » alone, « Parteientschädigung », « Gebühr »,
+  « spese processuali », « ripetibili », « TVA », « MWST »…) make it
+  `costs`, but not a head of damage (« frais médicaux »,
+  « Medikamentenkosten », « Heilungskosten », « Umschulungskosten »,
+  « Kosten der Heilbehandlung », « Kosten für die Ersatzwohnung »,
+  « Lebenshaltungskosten »), and costs in a context citing art. 429 CPP
+  (an acquitted person's defence costs, « Verteidigungskosten (Art. 429
+  Abs. 1 lit. a StPO) », « frais de défense (art. 429 al. 1 let. a CPP) »)
+  keep the reader's kind; a penalty or a restitution (« jours-amende »,
+  « peine pécuniaire », « Tagessatz », « Geldstrafe », « Busse »,
+  « Rückerstattung », « Einziehung », « multa »…) make it `other`; an
+  award head first (« indemnité pour frais de défense », « Entschädigung »,
+  « Genugtuung », « salaire »…) keeps the reader's kind, unless it names
+  the costs of a proceeding (« indemnité de procédure », « indemnité à
+  titre de dépens », « Entschädigung für das bundesgerichtliche
+  Verfahren », « indennità per ripetibili »: `costs`; « Entschädigung für
+  das eingestellte Strafverfahren » is an award). A negated term does not
+  count, nor does a clause saying who bears the costs before the sum's own
+  clause (« die Kosten des Verfahrens trägt der Staat; Genugtuung … »). So
+  « Genugtuung …, reduziert wegen tieferer Lebenshaltungskosten »,
+  « Entschädigung …; Busse nicht ausgesprochen » and « fine del periodo di
+  disdetta » stay `awarded`. An amount the decision
   does not write is dropped; a reader that split a number grouped with a
   space (`795` out of « 69 795 fr. ») gets the whole number back only when
   the text writes that number with that last group, never for a daily rate.
@@ -1505,18 +1555,34 @@ The engine also enforces these content rules deterministically:
   any), a sentence that says what the courts hold is removed unless it
   carries a decision's marker (`[S#]`; a statute's `[L#]` alone does not
   keep it): « jurisprudence » or « ATF »; a court, a judge or the courts
-  in general (« le Tribunal fédéral », « les tribunaux », « die
-  Gerichte », « der Richter », « i giudici ») as the subject of a holding
-  verb (« alloue », « admet », « réduit », « fixe », « spricht … zu »,
-  « reduziert », « riconosce », « riduce »…) in a sentence that holds a
-  standard or an amount (a sum, a rate, « par jour », a share, a
-  percentage, « en règle générale », « in der Regel », an indemnity); a
-  rule ascribed to a court (« selon le Tribunal fédéral », « selon les
-  tribunaux », « comme l'admet le Tribunal fédéral », « wie das
-  Bundesgericht festhält »). A court in a condition (« si le Tribunal
-  fédéral admet le recours, il statue … ») or with a modal (« le juge peut
-  l'estimer équitablement ») paraphrases the statute and is no holding,
-  nor is a court granting a time limit. Any other sentence naming a court
+  in general (« le Tribunal fédéral », « les tribunaux », « les
+  juridictions », « die Gerichte », « die kantonalen Instanzen », « der
+  Richter », « i giudici ») as the subject of a holding verb (« alloue »,
+  « accorde », « admet », « réduit », « fixe », « spricht … zu »,
+  « gewährt », « reduziert », « riconosce », « riduce »…) that holds
+  something: as a habit (« en règle générale », « habituellement »,
+  « régulièrement », « in der Regel », « praxisgemäss », « di regola »), a
+  standard or a sum (a daily rate, a share, a percentage, a sum of money
+  none of the memo's statutes writes), or with the Federal Court, the
+  European Court or the courts in general as its subject; a rule ascribed
+  to a court (« selon le Tribunal fédéral », « selon les tribunaux »,
+  « comme le fait régulièrement le Tribunal fédéral », « wie das
+  Bundesgericht festhält »). A sentence saying what a statute provides is
+  a rule, not a holding: a judge or a court doing what the statute lets it
+  do (« le juge fixe librement le montant de l'indemnité (art. 337c al. 3
+  CO) [L2] », « le tribunal fixe les dépens selon le tarif cantonal », « la
+  Cour accorde … une satisfaction équitable (art. 41 CEDH) »), a court in
+  a condition (« si le Tribunal fédéral admet le recours, il statue … »)
+  or with a modal (« le juge peut l'estimer équitablement », « est tenu
+  d'allouer »; a modal with a habit, « peut allouer …, comme le fait
+  régulièrement le Tribunal fédéral », is a holding), and a court granting
+  a time limit. A ruling in the client's own case is a fact (« le Tribunal
+  de police vous a alloué CHF 5'000 », « das Arbeitsgericht hat Ihrem
+  Mandanten CHF 11'200 zugesprochen », « il Pretore ha riconosciuto al
+  cliente … »), and so is a ruling told in the past by a court below the
+  case-law courts (« le Tribunal des prud'hommes a retenu un salaire
+  mensuel de CHF 5'600 »). A sentence kept for these reasons does not
+  lower the issue's confidence. Any other sentence naming a court
   or case law is removed too, except when it carries a citation marker,
   when it cites an article of an act of procedure (CPP, CPC, LTF, PA,
   LTAF, a cantonal LPA, LOJ, VRG or GOG…: « le Tribunal cantonal est
@@ -1549,10 +1615,10 @@ Entlassung »), a claim on the merits (« Ist die Klage auf Lohnersatz
 begründet ? »), a liability (« wer ist für den Schaden zuständig ») or a
 phone call (« appel téléphonique »).
 The employment provisions are not added when the plan names public staff
-law (« LPers », « LPAC », « Personalgesetz », « § 18 PG », « fonctionnaire »,
-« Beamte », « impiegato pubblico »…; « PG » only after an article number,
-so a company « PG AG » is no staff law): public-law employment is not heard
-under the CPC.
+law (« LPers », « LPAC », « Personalgesetz », « § 18 PG », « Art. 12 lit. a
+PG », « nach dem PG », « fonctionnaire », « Beamte », « impiegato
+pubblico »…; « PG » written in capitals, but not a company « PG AG »):
+public-law employment is not heard under the CPC.
 
 In `case_law`, `decision_date` is an empty string when the decision is undated,
 and `canton` follows `CaseLawHit.canton`; `level` is a court level, or

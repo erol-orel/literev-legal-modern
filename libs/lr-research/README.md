@@ -137,13 +137,13 @@ through silently.
 - **Explicit gaps.** An issue without a decision opens with « Aucune décision
   pertinente n'a été trouvée… » (or, when decisions were found but none could be
   read, says so); sentences relying on courts or case law are removed there (a
-  procedural sentence a statute backs stays, but not a court's holding, even
-  with an article) and its confidence drops. A memo with no decision says so in
-  the short answer. `gaps` adds, after the writer's own, what the engine knows
-  it missed: cantonal law (unless the writer said it), issues without decisions
-  (named by their question), and the forum canton when none of its courts'
-  decisions was read; never source keys, issue ids or the list of courts without
-  results.
+  sentence stating what a statute provides, or about the client's own case,
+  stays, but not a court's holding or practice, even with an article) and its
+  confidence drops. A memo with no decision says so in the short answer. `gaps`
+  adds, after the writer's own, what the engine knows it missed: cantonal law
+  (unless the writer said it), issues without decisions (named by their
+  question), and the forum canton when none of its courts' decisions was read;
+  never source keys, issue ids or the list of courts without results.
 - **Flagged assertions.** Sentences of the short answer, issue analyses, the
   amounts summary and risks, conclusions of uncited issues, and arguments,
   amount items, procedure steps and scenario outcomes that cite nothing go to
@@ -167,25 +167,32 @@ through silently.
 - **Checked calculation** (`content_rules.py`). `amounts.calculation` has one
   line per head of claim (days or months times a rate), each checked on its own.
   Each rate must be in a verified quote, point or award of a decision the line
-  cites, a statute it cites or a sum of the question or the facts (a salary,
-  with or without its currency), in the calculation's currency. A single
-  quantity must be a duration of the question or the facts (in words too, «
-  einem Monat »), a span of their dates (years included), the rest of a month,
-  or a duration a statute the line cites sets; the ends of a range may also be 0
-  and the bounds the line's own sources write (« höchstens sechs Monatslöhne »);
-  a decision's own duration is never the client's; within one day or 0.02 month.
-  When every line is determined the totals are recomputed, and a wrong figure
-  the model wrote is replaced by the recomputed one where it is exactly the
-  model's (a range only when both ends are). Otherwise the calculation is not
-  determined: the model's totals and the failing lines' figures, written exactly
-  or rounded after « environ », become « [montant à chiffrer] » (a range as a
-  whole), a determined line keeps its figure, and the short answer says why.
-  Both rewrites touch only page 1 (short answer, scenarios, reasons, next action
-  and steps, main risk), the conclusions and `amounts`, and never a protected
-  figure: a sum of the question, the facts or a source, one whose clause cites a
-  source that writes it or a decision the calculation does not use, a claim, a
-  sum in another currency. A protected figure the calculation does not confirm
-  is reported (`warn.calculation_figure_kept`, in `verification.unverified`).
+  cites, a statute it cites or a sum of the question (a salary, with or without
+  its currency), in the calculation's currency. A single quantity must be a
+  duration of the question (in words too, « einem Monat »), a span of its dates
+  (years included), the rest of a month, or a duration a statute the line cites
+  sets for the client: its only duration, or the one of the tier the question's
+  years of service fall in (art. 335c and 336c CO); the ends of a range may also
+  be 0 and the bounds the line's own sources write (« höchstens sechs
+  Monatslöhne »); a range with equal ends is a single quantity; a decision's own
+  duration is never the client's; within one day or 0.02 month. The facts the
+  writer states ground nothing. When every line is determined the totals are
+  recomputed, and a wrong figure the model wrote is replaced by the recomputed
+  one where it is exactly the model's (a range only when both ends are; a range
+  recomputed to one sum loses its opening word). Otherwise the calculation is
+  not determined: a determined line's wrong figure is still recomputed, and the
+  model's totals and the failing lines' figures, written exactly or rounded
+  after « environ » (a threshold, « über », « plus de », is no approximation),
+  become « [montant à chiffrer] » (a range as a whole), and the short answer
+  says why. Both rewrites touch only page 1 (short answer, scenarios, reasons,
+  next action and steps, main risk), the conclusions and `amounts`, and never a
+  protected figure: a sum of the question, a sum in another currency, and, when
+  the calculation is determined, a sum a source cited next to it holds (a
+  decision's verified texts and the sums the reading found it awarded or
+  claimed; a statute only where its marker stands in the sentence), one citing
+  only decisions the calculation does not use, or a claim stated with a finite
+  verb. A protected figure the calculation does not confirm is reported
+  (`warn.calculation_figure_kept`, in `verification.unverified`).
 - **Content rules** (`content_rules.py`). One stance per decision (a decision
   found favourable or adverse and argued for and against gives a warning;
   nothing is deleted); every deadline has the event it runs from;
