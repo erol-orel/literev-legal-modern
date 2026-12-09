@@ -593,6 +593,17 @@ def _texted(value: Any, key: str = "text") -> list[dict[str, Any]]:
     ]
 
 
+def _article_text(value: Any) -> str:
+    """An article's text, its paragraphs on their own lines.
+
+    Line breaks separate the paragraphs, so they are kept; a list holds one
+    paragraph per item.
+    """
+    if isinstance(value, (list, tuple)):
+        return "\n".join(text for text in map(text_of, value) if text)
+    return text_of(value)
+
+
 def normalize_memo(raw: Any) -> Memo:
     """Every memo field with an empty default of the right shape.
 
@@ -663,7 +674,7 @@ def normalize_memo(raw: Any) -> Memo:
                 "letter": text_of(basis.get("letter")),
                 "heading": text_of(basis.get("heading")),
                 # Line breaks separate the paragraphs: keep them.
-                "text": clean_text(str(basis.get("text") or "")).strip(),
+                "text": _article_text(basis.get("text")),
                 "url": _url(basis.get("url")),
                 "sr": text_of(basis.get("sr")),
                 "relevance": text_of(basis.get("relevance")),

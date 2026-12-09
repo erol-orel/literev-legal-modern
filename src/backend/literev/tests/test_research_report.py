@@ -1057,6 +1057,28 @@ class TestComplete:
         text = _text(_document({"risks": [{"a": 1}, {"text": "x"}]}))
         assert "{" not in text
 
+    def test_an_article_given_as_a_list_keeps_one_paragraph_per_line(
+        self,
+    ) -> None:
+        memo = normalize_memo(
+            {
+                "legal_bases": [
+                    {
+                        "id": "L1",
+                        "label": "art. 429 CPP",
+                        "text": "1 Al. 1.\n2 Al. 2.",
+                    },
+                    {
+                        "id": "L2",
+                        "label": "art. 430 CPP",
+                        "text": ["Al. 1", {"x": "Al. 2"}],
+                    },
+                ]
+            }
+        )
+        assert memo["legal_bases"][0]["text"] == "1 Al. 1.\n2 Al. 2."
+        assert memo["legal_bases"][1]["text"] == "Al. 1\nAl. 2"
+
 
 class TestLabelFile:
     def test_the_table_ships_beside_the_backend(self) -> None:
