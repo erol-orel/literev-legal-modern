@@ -1242,9 +1242,10 @@ def _is_product(value: float, money: set[float], factors: set[float]) -> bool:
 
 def _figure_texts(
     memo: dict[str, Any],
-) -> Iterator[tuple[_Field, list[str], str]]:
-    """Every model-written text, with its unit's citations and, for a
-    ``deadline`` field (procedure step, next action), the step's name."""
+) -> Iterator[tuple[_Field, list[str], str, bool]]:
+    """Every model-written text, with its unit's citations, for a
+    ``deadline`` field (procedure step, next action) the step's name, and
+    whether it describes a decision (a reader field)."""
     for item in _fields(memo):
         citations = (
             item.unit.container.get("citations", []) if item.unit else []
@@ -1255,10 +1256,10 @@ def _figure_texts(
             step = (
                 container.get("step", "") or container.get("action", "")
             ) or item.get()
-        yield item, citations, step
+        yield item, citations, step, False
     for decision in memo["case_law"]:
         for item in _reader_fields(decision):
-            yield item, [decision["id"]], ""
+            yield item, [decision["id"]], "", True
 
 
 def _check_deadline(
@@ -1301,8 +1302,10 @@ def check_figures(
     in ``verification.unverified``, never marked inside the prose (a lawyer
     reads « (montant non vérifié) » next to a plain multiplication as noise).
     """
-    for item, unit_citations, step in _figure_texts(memo):
-        _check_field_figures(item, unit_citations, step, index, grounds, log)
+    for item, unit_citations, step, reader in _figure_texts(memo):
+        _check_field_figures(
+            item, unit_citations, step, index, grounds, log, reader=reader
+        )
 
 
 def _check_field_figures(
@@ -1312,8 +1315,16 @@ def _check_field_figures(
     index: SourceIndex,
     grounds: Grounds,
     log: _Log,
+    *,
+    reader: bool = False,
 ) -> None:
-    """:func:`check_figures` on one text field."""
+    """:func:`check_figures` on one text field.
+
+    A reader field tells what happened in the decision (« elle a déposé sa
+    note cinq jours après l'échéance du délai »): a time limit there is the
+    case's, not the client's, and needs no statute; its figures are still
+    checked against the decision.
+    """
     text = item.get()
     doubtful = False
     for start, end in sentence_spans(text):
@@ -1322,8 +1333,10 @@ def _check_field_figures(
             i for i in unit_citations if _VALID_ID_RE.match(i)
         ]
         statute_ids = [i for i in ids if i in index.statutes]
-        deadline = bool(durations_by_unit(sentence)) and bool(
-            step or _DEADLINE_RE.search(sentence)
+        deadline = (
+            not reader
+            and bool(durations_by_unit(sentence))
+            and bool(step or _DEADLINE_RE.search(sentence))
         )
         if deadline and not _check_deadline(
             sentence,

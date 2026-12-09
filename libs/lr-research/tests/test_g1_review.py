@@ -54,3 +54,31 @@ def test_a_text_cut_through_a_marker_loses_the_half_marker() -> None:
     assert as_text(linked, 25) == "Voir"
     # A text that fits is untouched, brackets included.
     assert as_text("Taux [voir note", 100) == "Taux [voir note"
+
+
+def test_a_time_limit_told_of_a_decision_needs_no_statute() -> None:
+    # G1 warned « Délai sans base légale citée » on a decision's facts.
+    told = (
+        "Représentée par un avocat, elle a déposé sa note d'honoraires cinq "
+        "jours après l'échéance du délai prolongé."
+    )
+    memo = _memo(
+        case_law=[
+            {**_record(ATF), "facts": told},
+            _record(GENEVA),
+            _record(ECHR),
+        ],
+        procedure=[
+            {
+                "step": "Recours",
+                "details": "",
+                "deadline": "Dans les dix jours.",
+                "citations": [],
+            }
+        ],
+    )
+    verification = _verify(memo)
+    warnings = " ".join(verification["warnings"])
+    assert "note d'honoraires" not in warnings
+    # The client's own time limit without its statute is still flagged.
+    assert "Recours" in warnings
