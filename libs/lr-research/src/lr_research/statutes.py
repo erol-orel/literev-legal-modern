@@ -160,8 +160,8 @@ def resolve_statutes(
     an unrelated act (road traffic, unemployment insurance for a detention
     claim) is noise. Articles are deduplicated by ``(sr, article)``, ordered
     planner references first, and numbered ``L1``…. Above ``MAX_STATUTES``
-    the issues take turns (:func:`_within_cap`), so each keeps its first
-    references.
+    the forum's procedural articles are kept first, then the issues take
+    turns (:func:`_within_cap`), so each keeps its first references.
 
     Parameters
     ----------
@@ -185,6 +185,8 @@ def resolve_statutes(
     entries: dict[tuple[str, str], StatuteEntry] = {}
     # Each issue's provisions in the order the planner gave them.
     planned: dict[str, list[tuple[str, str]]] = {}
+    # The forum's procedural articles the planner left out (``procedure``).
+    procedural: list[tuple[str, str]] = []
     warnings: list[str] = []
     total = sum(len(issue.bases) for issue in plan.issues) + len(plan.issues)
     done = 0
@@ -241,6 +243,8 @@ def resolve_statutes(
                 keys = planned.setdefault(issue.id, [])
                 if _key(article) not in keys:
                     keys.append(_key(article))
+                if basis.added and _key(article) not in procedural:
+                    procedural.append(_key(article))
             done += 1
             on_step(done, total)
 
@@ -277,7 +281,9 @@ def resolve_statutes(
         warn(t("warn.statutes_unavailable", language))
     ordered = sorted(entries.values(), key=lambda e: not e.from_plan)
     kept = _within_cap(
-        ordered, [_act_turns(planned.get(i.id, [])) for i in plan.issues]
+        ordered,
+        [_act_turns(planned.get(i.id, [])) for i in plan.issues],
+        procedural,
     )
     if len(ordered) > len(kept):
         warn(
@@ -319,11 +325,16 @@ def _act_turns(keys: list[tuple[str, str]]) -> list[tuple[str, str]]:
 
 
 def _within_cap(
-    ordered: list[StatuteEntry], planned: list[list[tuple[str, str]]]
+    ordered: list[StatuteEntry],
+    planned: list[list[tuple[str, str]]],
+    procedural: list[tuple[str, str]],
 ) -> list[StatuteEntry]:
     """Return the ``MAX_STATUTES`` entries to keep, in their order.
 
-    The issues take turns, in plan order, each adding its next planner
+    The forum's procedural articles the planner left out come first: added
+    after the procedure issue's own references, they lost every turn (G1:
+    the time limits of the objection and the appeal, art. 396 and 399 CPP,
+    and the court holidays). Then the issues take turns, in plan order, each adding its next planner
     reference not yet kept (each issue's acts taking turns among its
     references: :func:`_act_turns`): a plan with more references than the
     cap keeps the first references of every issue, not every reference of
@@ -336,13 +347,16 @@ def _within_cap(
         The entries, planner references first.
     planned
         Each issue's ``(sr, article)`` keys, in plan and planner order.
+    procedural
+        The keys of the procedural articles added to the plan
+        (:mod:`lr_research.procedure`), in their order.
 
     Returns
     -------
     list[StatuteEntry]
         At most ``MAX_STATUTES`` entries, in the order of ``ordered``.
     """
-    chosen: set[tuple[str, str]] = set()
+    chosen: set[tuple[str, str]] = set(procedural[:MAX_STATUTES])
     rank = 0
     while len(chosen) < MAX_STATUTES and any(
         rank < len(keys) for keys in planned
