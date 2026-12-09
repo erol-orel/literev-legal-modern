@@ -203,3 +203,29 @@ documents'; as a BM25 query its common words match everywhere, and rank fusion
 gives the first hit of every search full weight. Do not bring it back without
 the dense leg of [hybrid retrieval](hybrid-retrieval.md), and measure it here
 first.
+
+**Recall levers.** Replayed on the server (9 plans, 41 gold decisions, the
+production indexes), gold decisions read by the quotas, in the chooser's pool
+and found by some search:
+
+| Code                                                  | Read | Pool | Found | MRR  | Time  |
+| ----------------------------------------------------- | ---- | ---- | ----- | ---- | ----- |
+| Deployed                                              | 8    | –    | –     | 0.11 | 230 s |
+| Co-citation, budget by language, two forum searches   | 13   | 21   | 30    | 0.21 | 494 s |
+| The same without co-citation (`AUTHORITY_POOL=0`)     | 6    | 16   | 27    | 0.08 | 488 s |
+| The same with `SEARCH_SIZE` 40 (now the default)      | 14   | 24   | 33    | 0.22 | 544 s |
+
+Since then: fusion on a quarter of the best contribution (`BEST_SHARE`), the
+quotas' floors without the co-citation bonus, seats for the most cited
+(`AUTHORITY_SEATS`) and the long-query match (`LONG_QUERY_TERMS`, off). On the
+local G1 plan (7 of 11 gold decisions indexed), read / pool / MRR: origin 3 /
+– / 0.17; now 5 / 6 / 0.21; `BEST_SHARE` 0 (the plain mean) 5 / 6 / 0.22, 0.5
+4 / 6 / 0.22; `SEARCH_SIZE` 20 4 / 6 / 0.18; `AUTHORITY_SEATS` 0 4 / 6 / 0.22
+(ATF 149 IV 289 read in place of ATF 143 IV 339); `LONG_QUERY_TERMS` 5 3 / 6 /
+0.12. One plan decides nothing: measure each on the server's plans.
+
+```bash
+python scripts/replay_retrieval.py plans/*.json --set lr_research.case_law:BEST_SHARE=0
+python scripts/replay_retrieval.py plans/*.json --set lr_research.case_law:AUTHORITY_SEATS=0
+python scripts/replay_retrieval.py plans/*.json --set literev.libs.research.case_law:LONG_QUERY_TERMS=5
+```

@@ -865,23 +865,29 @@ those migrated from Chroma wherever the two cuttings differ.
     the unresolved acts of those decisions and extend
     `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
     without their canton.
-48. **Recall changes not yet measured on the server.** Replayed on the server (9
-    plans), 8 of 41 gold decisions were read (MRR about 0.11); 14 were found by
-    no search, many others ranked 27 to 850. Shipped without server numbers,
-    measured on fake ports only: co-citation authority (`lr_research.authority`:
-    decisions cited by 3 or more of the best 100 candidates' passages rank
-    higher, those no search found are looked up by citation), a search budget
-    shared by language (`MAX_SEARCHES` 60 → 96, near duplicates merged, ECHR at
-    most 12), two forum searches per issue, the forum's decisions shown to the
-    chooser and kept in its pick. Run `scripts/diagnose_gold.py` on the gold
-    plans and stored research to see why each gold decision is missed, then
-    `scripts/replay_retrieval.py` before (deployed code) and after (`--rebuild`
-    for stored research), and tune `AUTHORITY_BONUS`, `COCITED_MIN` and
-    `MAX_SEARCHES` with `--set` on the totals. Still open whatever they show:
-    the replay scores the quota selection, not the model's choice (`pool` says
-    what it could choose); 96 searches cost about 60 % more Elasticsearch time
-    than 60; `SEARCH_SIZE` (20 hits, about 7 per court level) was not raised:
-    measure `--set lr_research.case_law:SEARCH_SIZE=40` first.
+48. **Recall levers measured once on the server, the last ones not yet.**
+    Replayed on the server (9 plans, 41 gold decisions, quota selection): the
+    deployed code read 8 (MRR 0.11, 230 s); co-citation authority, the search
+    budget by language (`MAX_SEARCHES` 96) and two forum searches per issue
+    read 13, put 21 in the chooser's pool and found 30 (MRR 0.21, 494 s);
+    without co-citation 6; with `SEARCH_SIZE` 40, 14, 24 and 33 (544 s).
+    `diagnose_gold.py` then gave: 1 not indexed, 13 read, 8 in the pool, 9
+    ranked high by one search but fused low, 6 below the hits a search keeps,
+    4 lacking query words. Three read before were lost (ATF 146 IV 332 and ATF
+    149 IV 289 in G1, BGE 135 III 405 in G2): the co-citation bonus raised the
+    quotas' floors above them. Added since, not yet measured there:
+    `SEARCH_SIZE` 40; fusion on a quarter of the best contribution
+    (`BEST_SHARE`); the floors measured without the co-citation bonus; seats
+    for the 3 most cited decisions (`AUTHORITY_SEATS`: in the quotas, in the
+    chooser's pool, kept in its pick) and the forum's 2 before the leading
+    quota; the chooser shown each decision's best rank in a search, the forum
+    and the issues. `LONG_QUERY_TERMS` (a looser match for long queries,
+    anchored on their article) is off: on the local G1 replay it lowered the
+    MRR from 0.21 to 0.12. Replay before and after with `--set` variants
+    (`docs/rag-evaluation.md`), keep what helps, delete `LONG_QUERY_TERMS` if
+    it does not. Still open: the replay scores the quota selection, not the
+    model's choice (`pool` says what it could choose); the case-law stage
+    takes about twice as long as the deployed one (more searches, 40 hits).
 
 ## Frontend contract (still applies)
 
