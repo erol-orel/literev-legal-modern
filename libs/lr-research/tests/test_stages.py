@@ -305,18 +305,18 @@ def test_validate_plan_caps_and_warns() -> None:
         query_languages=["fr"],
         fallback_language="fr",
     )
-    assert len(plan.issues) == MAX_ISSUES == 8
+    assert len(plan.issues) == MAX_ISSUES == 4
     assert len(plan.issues[0].bases) == MAX_BASES_PER_ISSUE
     assert len(plan.issues[0].queries["fr"]) == MAX_QUERIES_PER_LANGUAGE
     assert plan.warnings == [
-        "Analyse limitée aux 8 premières questions juridiques sur 10 "
-        "proposées.",
+        "Les 10 questions juridiques proposées sont regroupées en 4 : les "
+        "dernières sont traitées dans la quatrième.",
         "Dispositions proposées limitées à 12 par question.",
         "Une partie des requêtes de recherche proposées n'a pas été exécutée "
         "(nombre limité par langue).",
-        "Analyse limitée aux 6 premiers scénarios proposés.",
+        "Analyse limitée aux 3 premiers scénarios proposés.",
     ]
-    assert [s.id for s in plan.scenarios] == ["A", "B", "C", "D", "E", "F"]
+    assert [s.id for s in plan.scenarios] == ["A", "B", "C"]
 
 
 def test_validate_plan_reads_scenarios_terminology_and_echr() -> None:

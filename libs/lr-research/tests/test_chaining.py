@@ -148,7 +148,7 @@ def test_the_preview_shows_a_judgment_read_twice_once() -> None:
     atf = _read(atf_hit, text=ATF_TEXT, issues=("I1",))
     docket = _read(docket_hit, text=ATF_TEXT, issues=("I2",))
     snapshots: list[dict[str, Any]] = []
-    preview = Preview(snapshots.append, QUESTION)
+    preview = Preview(snapshots.append)
     preview.decisions([docket.candidate, atf.candidate], found=2)
     preview.read(docket)
     assert [d["status"] for d in snapshots[-1]["decisions"]] == [

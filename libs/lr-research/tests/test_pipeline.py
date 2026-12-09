@@ -45,6 +45,8 @@ MEMO_KEYS = {
     "procedure",
     "court_preparation",
     "draft",
+    "next_steps",
+    "conclusions",
     "risks",
     "gaps",
     "follow_up_questions",
@@ -135,17 +137,21 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
             "url",
             "holding",
             "relevance",
+            "facts",
             "relevance_level",
             "stance",
             "issues",
             "leading",
             "former_law",
+            "former_law_note",
             "pinpoint",
             "quote",
             "quote_verified",
             "points",
             "cited",
+            "outcome",
             "amounts",
+            "cited_in_body",
         }
         assert decision["relevance_level"] in {"high", "medium", "low"}
         assert decision["stance"] in {
@@ -156,6 +162,7 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
         }
         assert isinstance(decision["leading"], bool)
         assert isinstance(decision["former_law"], bool)
+        assert isinstance(decision["cited_in_body"], bool)
         for point in decision["points"]:
             assert set(point) == {
                 "rule",
@@ -169,29 +176,75 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
                 "amount",
                 "currency",
                 "unit",
+                "kind",
                 "context",
                 "days",
+                "months",
                 "basis",
             }
-            assert amount["unit"] in {"per_day", "total", "percent"}
-    assert set(memo["amounts"]) == {"summary", "items", "comparables"}
+            assert amount["unit"] in {
+                "per_day",
+                "per_month",
+                "total",
+                "percent",
+            }
+            assert amount["kind"] in {"awarded", "claimed", "costs", "other"}
+    assert set(memo["amounts"]) == {
+        "summary",
+        "calculation",
+        "items",
+        "comparables",
+    }
+    calculation = memo["amounts"]["calculation"]
+    assert {
+        "text",
+        "components",
+        "low",
+        "high",
+        "currency",
+        "interest",
+        "citations",
+        "determined",
+        "reason",
+    } <= set(calculation)
     for item in memo["amounts"]["items"]:
         assert set(item) == {"label", "value", "citations", "days", "basis"}
     for row in memo["amounts"]["comparables"]:
         assert set(row) == {
             "source_id",
             "court",
+            "canton",
+            "kind",
             "year",
             "amount",
             "currency",
             "unit",
             "days",
+            "months",
             "daily_rate",
             "basis",
             "context",
         }
     assessment = memo["assessment"]
-    assert set(assessment) == {"scenarios", "chances", "next_action"}
+    assert set(assessment) == {
+        "scenarios",
+        "chances",
+        "confidence",
+        "next_action",
+    }
+    assert assessment["confidence"]["level"] in {"high", "medium", "low"}
+    for step in memo["next_steps"]:
+        assert set(step) == {
+            "action",
+            "deadline",
+            "trigger",
+            "authority",
+            "forfeiture",
+            "citations",
+        }
+    for step in memo["procedure"]:
+        assert {"step", "details", "deadline", "citations"} <= set(step)
+    assert all(isinstance(entry, str) for entry in memo["conclusions"])
     for scenario in assessment["scenarios"]:
         assert set(scenario) == {
             "id",
@@ -209,17 +262,14 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
     assert set(memo["draft"]) == {"title", "outline"}
     assert all(isinstance(gap, str) for gap in memo["gaps"])
     assert set(memo["arguments"]) == {"for", "against"}
-    assert set(memo["court_preparation"]) == {
-        "checklist",
-        "evidence",
-        "client_questions",
-        "pleading_outline",
-    }
+    assert set(memo["court_preparation"]) == {"evidence", "pleading_outline"}
     assert set(memo["verification"]) == {
         "citations_total",
         "citations_verified",
         "quotes_total",
         "quotes_verified",
+        "removed",
+        "unverified",
         "unsupported_statements",
         "warnings",
     }
@@ -239,13 +289,16 @@ def test_legal_bases_are_resolved_merged_and_numbered(
     labels = [b["label"] for b in memo["legal_bases"]]
     ids = [b["id"] for b in memo["legal_bases"]]
 
-    assert ids == [f"L{n}" for n in range(1, len(ids) + 1)]
+    # Numbered in order; the articles the memo does not cite are gone.
+    numbers = [int(i[1:]) for i in ids]
+    assert numbers == sorted(set(numbers))
     # let. c and let. b of art. 429 al. 1 collapse into one paragraph cite.
     assert labels[0] == "Art. 429 al. 1 CPP"
-    assert "Art. 431 al. 2 CPP" in labels
-    assert "Art. 5 par. 5 CEDH" in labels
     assert "Art. 51 CP" in labels
     assert "Art. 430 al. 1 let. a CPP" in labels
+    # Planned but cited nowhere in the memo: not listed.
+    assert "Art. 431 al. 2 CPP" not in labels
+    assert "Art. 5 par. 5 CEDH" not in labels
     art_429 = memo["legal_bases"][0]
     assert art_429["sr"] == "312.0"
     assert art_429["heading"] == "Prétentions"
@@ -282,9 +335,11 @@ def test_case_law_records_come_from_retrieved_data(
             "amount": 200,
             "currency": "CHF",
             "unit": "per_day",
+            "kind": "awarded",
             "context": "tort moral pour une détention injustifiée de courte "
             "durée",
             "days": None,
+            "months": None,
             "basis": "art. 429 al. 1 let. c CPP",
         }
     ]
@@ -380,8 +435,9 @@ def test_snapshots_grow_with_the_run_and_hold_only_checked_material(
     for record in memo["case_law"]:
         shown = last[record["citation"]]
         assert shown["status"] == "read"
+        # The preview does not know yet what the memo's text cites.
         assert {**shown, "id": record["id"], "status": None} == {
-            **record,
+            **{k: v for k, v in record.items() if k != "cited_in_body"},
             "status": None,
         }
     # The reader's unverified quote is never shown.
@@ -428,11 +484,13 @@ def test_the_preview_checks_what_the_reader_wrote_like_the_memo(
         assert "[S9]" not in shown
         assert "evil.example" not in shown
     last = {d["citation"]: d for d in snapshots[-1]["decisions"]}
+    # An ungrounded figure is counted in the memo, never marked in the
+    # prose; an issue id in brackets is removed.
     assert last["6B_9002/2099"]["holding"] == (
         "Genugtuung de Fr. 200.-- par jour. Le montant total alloué était "
-        "de CHF 77'777 (montant non vérifié)."
+        "de CHF 77'777."
     )
-    assert last["6B_9002/2099"]["relevance"] == "Voir et lien (I1)."
+    assert last["6B_9002/2099"]["relevance"] == "Voir et lien."
     final = _by_citation(memo)
     for citation in ("6B_9002/2099", "ATF 143 IV 339"):
         for field in ("holding", "relevance", "points"):
@@ -556,11 +614,11 @@ def test_unsupported_statements_numbers_and_deadlines_are_flagged(
     assert not any("200 fr. par jour" in s for s in unsupported)
     # Invented figure flagged; explicit computation and sourced figures not.
     assert any("CHF 750" in w for w in warnings)
-    # ... and marked where it stands.
-    assert memo["amounts"]["items"][1]["value"] == (
-        "CHF 750 (montant non vérifié) par jour"
-    )
-    assert not any("27'000" in w for w in warnings)
+    # ... and counted, not marked in the prose.
+    assert memo["amounts"]["items"][1]["value"] == "CHF 750 par jour"
+    assert verification["unverified"] >= 1
+    assert verification["removed"] >= 1
+    assert not any("27'000" in w and "ne figure" in w for w in warnings)
     assert not any("135 jours" in w for w in warnings)
     assert not any("« 10 jours" in w for w in warnings)
     # An estimated range (135 days x 100 to 200 fr.) is grounded.
@@ -617,17 +675,21 @@ def test_assessment_draft_and_gaps_are_filled_and_checked(
     assert len(memo["draft"]["outline"]) == 3
     # The writer's gaps come first, then what the engine knows it missed.
     assert memo["gaps"][0] == "Tarif cantonal des avocats non vérifié."
-    assert any(gap.startswith("Le droit cantonal") for gap in memo["gaps"])
+    # The writer stated a gap on cantonal law: the engine adds none.
+    assert not any(g.startswith("Le droit cantonal") for g in memo["gaps"])
     comparables = memo["amounts"]["comparables"]
     geneva = _by_citation(memo)["ACPR/9001/2099"]["id"]
     assert {
         "source_id": geneva,
         "court": "Chambre pénale de recours (GE)",
+        "canton": "",
+        "kind": "awarded",
         "year": 2099,
         "amount": 14000,
         "currency": "CHF",
         "unit": "total",
         "days": 70,
+        "months": None,
         "daily_rate": 200,
         "basis": "art. 429 al. 1 let. c CPP",
         "context": "tort moral pour 70 jours de détention",
@@ -714,7 +776,9 @@ def test_search_trace_reports_queries_and_coverage(
             assert languages in {("fr",), ("de",), ("it",)}
 
 
-def test_sources_without_results_are_reported(llm, corpus, statutes) -> None:
+def test_sources_without_results_are_traced_not_listed_as_gaps(
+    llm, corpus, statutes
+) -> None:
     llm.writing = lambda s, u: {"short_answer": "Réponse [S1].", "issues": []}
     options = ResearchOptions(
         sources=("atf", "chambre_penale", "ge_tp", "echr")
@@ -729,7 +793,9 @@ def test_sources_without_results_are_reported(llm, corpus, statutes) -> None:
         "echr",
     ]
     assert trace["sources_without_results"] == ["ge_tp"]
-    assert "Aucune décision trouvée dans : ge_tp." in memo["gaps"]
+    # Most sources answer nothing on most questions: a lawyer does not
+    # read a list of them, and never a source key.
+    assert not any("ge_tp" in gap for gap in memo["gaps"])
     assert {d["source"] for d in memo["case_law"]} <= {
         "atf",
         "chambre_penale",
@@ -867,11 +933,12 @@ def test_empty_case_law_gives_explicit_no_decision_statements(
     assert statement not in memo["verification"]["unsupported_statements"]
     assert memo["search_trace"]["levels"]["federal"]["found"] == 0
     # The engine states what it could not cover.
+    # By the issue's question, never its id.
     assert [
         g for g in memo["gaps"] if g.startswith("Aucune décision pert")
     ] == [
-        f"Aucune décision pertinente trouvée pour {issue['id']} "
-        f"({issue['question']})."
+        "Aucune décision pertinente trouvée sur cette question : "
+        f"{issue['question'].rstrip(' ?.')}."
         for issue in memo["issues"]
     ]
 

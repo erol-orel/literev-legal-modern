@@ -20,10 +20,15 @@ source is removed or flagged, never passed through silently:
   or courts there are removed; the memo says so when no decision was found.
 * Assertions without any citation are listed; time limits must cite the
   statute whose text contains the figure; CHF/EUR amounts and day counts must
-  be grounded in the question or the retrieved sources.
+  be grounded in the question or the retrieved sources. An ungrounded figure
+  is reported in the warnings and counted, not marked in the prose.
 * A sentence that cites only practice (decisions of administrative
   authorities and private tribunals) and names no court does not call it
   case law: « jurisprudence » becomes « pratique administrative ».
+* The content rules of :mod:`lr_research.content_rules` (the calculation
+  checked and recomputed, one stance per decision, deadlines with their
+  trigger, the confidence, no issue ids) run last; ``verification`` counts
+  what was removed and what was left unverified.
 """
 
 from __future__ import annotations
@@ -31,7 +36,7 @@ from __future__ import annotations
 import re
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from lr_contracts.research import PRACTICE_LEVELS, StatuteArticle
@@ -45,6 +50,16 @@ from .citations import (
     name_words,
     names_match,
 )
+from .content_rules import (
+    CalculationSources,
+    check_calculation,
+    complete_triggers,
+    date_day_spans,
+    month_fractions,
+    one_stance,
+    scrub_issue_ids,
+    settle_confidence,
+)
 from .i18n import t
 from .markers import (
     DROPPED,
@@ -55,6 +70,7 @@ from .markers import (
     tidy_removed,
 )
 from .model import ReadDecision
+from .quantum import is_award
 from .references import (
     ArticleReference,
     FoundReference,
@@ -66,7 +82,6 @@ from .statutes import check_subdivision
 from .text import (
     MIN_SEGMENT_WORDS,
     QUOTE_MIN_SCORE,
-    Figure,
     apply_edits,
     best_quote_match,
     contains_normalized,
@@ -79,6 +94,7 @@ from .text import (
     fold,
     normalize,
     number_values,
+    number_word_values,
     pinpoint_found,
     sentence_spans,
 )
@@ -100,6 +116,24 @@ _CASE_LAW_RE = re.compile(
     r"ECtHR|corte\s+europea|tribunal\s+cantonal|obergericht|"
     r"kantonsgericht|tribunale\s+cantonale|chambre\s+p[ée]nale|"
     r"cour\s+de\s+justice|cour\s+d'appel)\b",
+    re.IGNORECASE,
+)
+# What only case law can back: a sentence saying what the courts hold.
+# Naming a court as a forum (« recours à la Chambre pénale de recours dans
+# les 10 jours ») is procedure, which the statutes back.
+_CASE_LAW_CLAIM_RE = re.compile(
+    r"\b(?:jurisprudence|rechtsprechung|giurisprudenza|case[- ]law|"
+    r"praxis|pratique\s+(?:constante|judiciaire|des\s+tribunaux)|prassi|"
+    r"ATF|BGE|DTF|selon\s+le\s+TF|nach\s+(?:der\s+)?bundesgericht\w*|"
+    r"admet\s+que|hält\s+fest|a\s+jugé|hat\s+entschieden|"
+    r"ha\s+stabilito|has\s+held)\b",
+    re.IGNORECASE,
+)
+_PROCEDURE_RE = re.compile(
+    r"\b(?:recours|appel|d[ée]clar\w*|annonce\w*|saisi\w*|d[ée]pos\w*|"
+    r"requ[eê]te|demande|beschwerde|berufung|klage|einsprache|gesuch|"
+    r"einreich\w*|anmeld\w*|ricors\w*|appello|istanza|reclamo|appeal|"
+    r"file|filing|lodge)\b",
     re.IGNORECASE,
 )
 _DEADLINE_RE = re.compile(
@@ -315,19 +349,38 @@ class _Unit:
     has_citations: bool
 
 
+def _unit(
+    container: dict[str, Any], names: tuple[str, ...], has_citations: bool
+) -> _Unit:
+    """A unit over the text fields ``container`` has (a memo written
+    before a field existed simply lacks it)."""
+    present = tuple(name for name in names if name in container)
+    return _Unit(container, present, has_citations)
+
+
+STEP_TEXTS = ("action", "deadline", "trigger", "authority")
+
+
 def _units(memo: dict[str, Any]) -> Iterator[_Unit]:
     yield _Unit(memo, ("title", "short_answer"), False)
     yield _Unit(memo["facts"], ("summary",), False)
+    for step in memo.get("next_steps", []):
+        yield _unit(step, STEP_TEXTS, True)
     for issue in memo["issues"]:
         yield _Unit(issue, ("question", "analysis", "conclusion"), True)
     yield _Unit(memo["amounts"], ("summary",), False)
+    calculation = memo["amounts"].get("calculation")
+    if calculation:
+        yield _unit(calculation, ("text", "interest"), True)
     for item in memo["amounts"]["items"]:
         yield _Unit(item, ("label", "value"), True)
     for side in ("for", "against"):
         for argument in memo["arguments"][side]:
             yield _Unit(argument, ("text",), True)
     for step in memo["procedure"]:
-        yield _Unit(step, ("step", "details", "deadline"), True)
+        yield _unit(
+            step, ("step", "details", "deadline", "trigger", "authority"), True
+        )
     assessment = memo.get("assessment")
     if assessment:
         for scenario in assessment["scenarios"]:
@@ -335,6 +388,8 @@ def _units(memo: dict[str, Any]) -> Iterator[_Unit]:
                 scenario, ("condition", "outcome", "amount_range"), True
             )
         yield _Unit(assessment["chances"], ("reason",), False)
+        if assessment.get("confidence"):
+            yield _unit(assessment["confidence"], ("reason",), False)
         yield _Unit(assessment["next_action"], ("action", "deadline"), True)
     if memo.get("draft"):
         yield _Unit(memo["draft"], ("title",), False)
@@ -349,8 +404,11 @@ def _string_lists(memo: dict[str, Any]) -> Iterator[list[str]]:
         "client_questions",
         "pleading_outline",
     ):
-        yield memo["court_preparation"][key]
+        if key in memo["court_preparation"]:
+            yield memo["court_preparation"][key]
     yield memo["risks"]
+    if "conclusions" in memo:
+        yield memo["conclusions"]
     yield memo["follow_up_questions"]
     if memo.get("draft"):
         yield memo["draft"]["outline"]
@@ -388,6 +446,8 @@ def _reader_fields(decision: dict[str, Any]) -> Iterator[_Field]:
     """The texts the reader wrote about one decision."""
     yield _Field(decision, "holding")
     yield _Field(decision, "relevance")
+    if "facts" in decision:
+        yield _Field(decision, "facts")
     for point in decision.get("points", []):
         yield _Field(point, "rule")
 
@@ -411,6 +471,10 @@ def _drop_empty_entries(memo: dict[str, Any]) -> None:
             step.get(k, "").strip() for k in ("step", "details", "deadline")
         )
     ]
+    if "next_steps" in memo:
+        memo["next_steps"] = [
+            step for step in memo["next_steps"] if step["action"].strip()
+        ]
     if memo.get("assessment"):
         memo["assessment"]["scenarios"] = [
             scenario
@@ -428,11 +492,34 @@ class _Log:
 
     language: str
     warnings: list[str] = field(default_factory=list)
+    counts: dict[str, int] = field(default_factory=dict)
 
     def add(self, key: str, **values: object) -> None:
         message = t(key, self.language, **values)
         if message not in self.warnings:
             self.warnings.append(message)
+            self.counts[key] = self.counts.get(key, 0) + 1
+
+    def count(self, keys: tuple[str, ...]) -> int:
+        """How many distinct warnings of ``keys`` were logged."""
+        return sum(self.counts.get(key, 0) for key in keys)
+
+
+# What ``verification.removed`` and ``verification.unverified`` count.
+REMOVED_KEYS = (
+    "warn.citation_dropped",
+    "warn.pinpoint_dropped",
+    "warn.unsupported_removed",
+    "warn.citation_removed",
+    "warn.quotation_removed",
+    "warn.case_law_from_memory",
+)
+UNVERIFIED_KEYS = (
+    "warn.number_unsourced",
+    "warn.deadline_unsourced",
+    "warn.deadline_figure",
+    "warn.calculation_undetermined",
+)
 
 
 def _excerpt(text: str, limit: int = 140) -> str:
@@ -602,14 +689,35 @@ def check_text(
     return tidy_removed(apply_edits(text, all_edits), DROPPED)
 
 
-def remove_case_law_sentences(text: str, log: _Log) -> str:
-    """Drop sentences that rely on courts or case law (none was found)."""
+def remove_case_law_sentences(
+    text: str, log: _Log, *, statute_backed: bool = False
+) -> str:
+    """Drop sentences that rely on courts or case law (none was found).
+
+    A sentence with a citation marker stays. So does a procedural sentence
+    that names a court as the forum (« recours à la Chambre pénale de
+    recours, art. 396 CPP ») when a statute backs it — cited in the
+    sentence, or in the citations of its unit (``statute_backed``) — and it
+    says nothing of what the courts hold (« jurisprudence », « ATF »…).
+    """
     spans = sentence_spans(text)
+
+    def procedural(sentence: str) -> bool:
+        if _CASE_LAW_CLAIM_RE.search(sentence):
+            return False
+        backed = statute_backed or bool(find_references(sentence))
+        return backed and (
+            bool(_PROCEDURE_RE.search(sentence))
+            or bool(_DEADLINE_RE.search(sentence))
+            or bool(find_references(sentence))
+        )
+
     doomed = [
         (start, end)
         for start, end in spans
         if _CASE_LAW_RE.search(text[start:end])
         and not MARKER_RE.search(text[start:end])
+        and not procedural(text[start:end])
     ]
     for start, end in doomed:
         log.add("warn.case_law_from_memory", excerpt=_excerpt(text[start:end]))
@@ -739,16 +847,19 @@ class Grounds:
     ``money`` holds the amounts extracted from the decisions read, the sums
     written next to a currency in the retrieved texts and every number of
     the question; ``days`` the durations of the question (in days) and the
-    numbers of days in the retrieved statutes; ``estimates`` the products of
-    a duration of the question and a daily rate the decisions awarded, so an
-    estimated range ("CHF 13'500 - 27'000") is grounded even when its
-    computation is not written out.
+    numbers of days in the retrieved statutes and decisions; ``estimates``
+    the products of a duration of the question and a daily rate the
+    decisions awarded, so an estimated range ("CHF 13'500 - 27'000") is
+    grounded even when its computation is not written out; ``factors`` the
+    other multipliers a written computation may use: the months the
+    statutes state and the parts of a month the question's dates leave.
     """
 
     money: frozenset[float]
     days: frozenset[float]
     question: frozenset[float]
     estimates: frozenset[float] = frozenset()
+    factors: frozenset[float] = frozenset()
 
 
 def _is_estimate(value: float, estimates: frozenset[float]) -> bool:
@@ -787,23 +898,6 @@ def _figure_texts(
             yield item, [decision["id"]], ""
 
 
-def _figure_end(sentence: str, figure: Figure) -> int:
-    """Where the figure ends in ``sentence``, trailing spaces excluded."""
-    return figure.start + len(sentence[figure.start : figure.end].rstrip())
-
-
-def _insert_marks(
-    text: str, marks: list[tuple[int, str]], language: str
-) -> str:
-    """Put each ``(position, key)`` mark right after its figure, once."""
-    for position, key in sorted(set(marks), reverse=True):
-        flag = t(key, language)
-        if text[position:].lstrip().startswith(flag):
-            continue
-        text = f"{text[:position]} {flag}{text[position:]}"
-    return text
-
-
 def _check_deadline(
     sentence: str,
     statute_ids: list[str],
@@ -839,9 +933,10 @@ def check_figures(
     """Flag time limits without their statute and ungrounded figures.
 
     A ``deadline`` field whose time limit is not stated by the statute it
-    cites is also marked "to be verified" in the memo itself, and so is
-    every ungrounded sum of money or number of days, right after the figure:
-    "CHF 7'777 (montant non vérifié)".
+    cites is also marked "to be verified" in the memo itself. An ungrounded
+    sum of money or number of days is reported in the warnings and counted
+    in ``verification.unverified``, never marked inside the prose (a lawyer
+    reads « (montant non vérifié) » next to a plain multiplication as noise).
     """
     for item, unit_citations, step in _figure_texts(memo):
         _check_field_figures(item, unit_citations, step, index, grounds, log)
@@ -858,7 +953,6 @@ def _check_field_figures(
     """:func:`check_figures` on one text field."""
     text = item.get()
     doubtful = False
-    marks: list[tuple[int, str]] = []
     for start, end in sentence_spans(text):
         sentence = text[start:end]
         ids = marker_ids(sentence) or [
@@ -882,24 +976,25 @@ def _check_field_figures(
                 cited_days |= index.decisions[source_id].days
         # An explicit computation ("135 x 200 = CHF 27'000") is accepted
         # when both operands are written in the sentence and grounded.
-        written = extract_numbers(MARKER_RE.sub(" ", sentence))
+        plain = MARKER_RE.sub(" ", sentence)
+        written = extract_numbers(plain) | number_word_values(plain)
         operands = written & grounds.money
-        factors = written & (grounds.days | cited_days | grounds.question)
+        # A computation written out (« 5'600 x 2 », « 2 mois et 28/31 »):
+        # its small whole factors are visible to the reader.
+        factors = (
+            written
+            & (grounds.days | cited_days | grounds.question | grounds.factors)
+        ) | {v for v in written if v.is_integer() and 1 <= v <= 12}
         for figure in find_money(sentence):
             if all(
                 values & grounds.money
+                or 0.0 in values
                 or any(_is_product(v, operands, factors) for v in values)
                 or any(_is_estimate(v, grounds.estimates) for v in values)
                 for values in figure.values
             ):
                 continue
             log.add("warn.number_unsourced", value=figure.label)
-            marks.append(
-                (
-                    start + _figure_end(sentence, figure),
-                    "figure.unverified",
-                )
-            )
         if deadline:
             continue
         for figure in find_days(sentence):
@@ -909,15 +1004,6 @@ def _check_field_figures(
             ):
                 continue
             log.add("warn.number_unsourced", value=figure.label)
-            marks.append(
-                (
-                    start + _figure_end(sentence, figure),
-                    "figure.unverified_days",
-                )
-            )
-    if marks:
-        text = _insert_marks(text, marks, log.language)
-        item.set(text)
     if doubtful and item.key == "deadline":
         flag = t("deadline.to_verify", log.language)
         if not text.rstrip().endswith(flag):
@@ -932,7 +1018,12 @@ class VerificationInput:
     """What the verifying stage checks the memo against.
 
     ``issue_status`` gives, per issue id, ``retained`` (decisions read and
-    kept), ``not_read`` (decisions found but none read) or ``none``.
+    kept), ``not_read`` (decisions found but none read) or ``none``;
+    ``question`` is the lawyer's question (the calculation's quantities may
+    come from it); ``forum_canton`` the canton of the forum, or ``""``;
+    ``issue_titles`` the question of each issue by id, written in place of
+    an issue id in the texts; ``reader_dropped`` how many quotes, points and
+    amounts the reading checks removed.
     """
 
     language: str
@@ -941,6 +1032,10 @@ class VerificationInput:
     grounds: Grounds
     warnings: list[str]
     statements: list[str] = field(default_factory=list)
+    question: str = ""
+    forum_canton: str = ""
+    issue_titles: dict[str, str] = field(default_factory=dict)
+    reader_dropped: int = 0
 
 
 def _normalize_all_markers(
@@ -1012,6 +1107,16 @@ def _strip_reader_markers(decision: dict[str, Any]) -> None:
         )
 
 
+def _cites_statute(item: _Field) -> bool:
+    """Whether the unit of ``item`` cites a statute in its citations."""
+    if item.unit is None:
+        return False
+    return any(
+        str(i).startswith("L")
+        for i in item.unit.container.get("citations", [])
+    )
+
+
 def _state_gaps(
     memo: dict[str, Any],
     data: VerificationInput,
@@ -1030,7 +1135,11 @@ def _state_gaps(
     statements = [*data.statements, no_decision, not_read]
     if not memo["case_law"]:
         for item in _fields(memo):
-            item.set(remove_case_law_sentences(item.get(), log))
+            item.set(
+                remove_case_law_sentences(
+                    item.get(), log, statute_backed=_cites_statute(item)
+                )
+            )
     for issue in memo["issues"]:
         status = data.issue_status.get(issue["id"], "none")
         cites_decision = any(
@@ -1038,9 +1147,12 @@ def _state_gaps(
         ) or any(i.startswith("S") and i in known for i in issue["citations"])
         if status == "retained" or cites_decision:
             continue
-        issue["analysis"] = remove_case_law_sentences(issue["analysis"], log)
+        backed = any(i.startswith("L") for i in issue["citations"])
+        issue["analysis"] = remove_case_law_sentences(
+            issue["analysis"], log, statute_backed=backed
+        )
         issue["conclusion"] = remove_case_law_sentences(
-            issue["conclusion"], log
+            issue["conclusion"], log, statute_backed=backed
         )
         # Something was deleted from an issue without decisions: what
         # remains was not enough for the model's own confidence.
@@ -1109,9 +1221,11 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
                 check_text(field_.get(), index, log, own_id=decision["id"])
             )
     statements = _state_gaps(memo, data, log, normalized)
+    _scrub_ids(memo, data)
 
     _drop_empty_entries(memo)
     _sync_citations(memo, index.known)
+    one_stance(memo, log.add)
 
     for source_id in report.dropped:
         log.add("warn.citation_dropped", id=source_id)
@@ -1119,16 +1233,68 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         log.add("warn.pinpoint_dropped", pinpoint=pinpoint, decision=source_id)
     if report.links_removed:
         log.add("warn.links_removed", count=report.links_removed)
-    check_figures(memo, index, data.grounds, log)
+    determined = check_calculation(
+        memo,
+        calculation_sources(memo, index, data.question),
+        log.add,
+        data.language,
+    )
+    grounds = data.grounds
+    if determined:
+        grounds = replace(grounds, money=grounds.money | determined)
+    check_figures(memo, index, grounds, log)
+    complete_triggers(memo, data.language)
+    settle_confidence(memo, data.forum_canton, data.language)
     quotes = [d for d in memo["case_law"] if d["quote"]]
     memo["verification"] = {
         "citations_total": total,
         "citations_verified": verified,
         "quotes_total": len(quotes),
         "quotes_verified": sum(1 for d in quotes if d["quote_verified"]),
+        "removed": data.reader_dropped + log.count(REMOVED_KEYS),
+        "unverified": log.count(UNVERIFIED_KEYS),
         "unsupported_statements": unsupported_statements(memo, statements),
         "warnings": log.warnings,
     }
+
+
+def _scrub_ids(memo: dict[str, Any], data: VerificationInput) -> None:
+    """No issue id in what a lawyer reads: the memo's texts and the
+    reader's texts about each decision."""
+    fields = [*_fields(memo)]
+    for decision in memo["case_law"]:
+        fields += _reader_fields(decision)
+    scrub_issue_ids(
+        ((item.get, item.set) for item in fields),
+        data.issue_titles,
+        data.language,
+    )
+
+
+def calculation_sources(
+    memo: dict[str, Any], index: SourceIndex, question: str
+) -> CalculationSources:
+    """What the memo's calculation may rest on: per decision, its verified
+    quote and points and the sums awarded the reading checked (with the
+    months of wages they amount to); per statute, its text."""
+    texts: dict[str, list[str]] = {}
+    for decision in memo["case_law"]:
+        own = [decision["quote"]] if decision.get("quote_verified") else []
+        own += [point["quote"] for point in decision.get("points", [])]
+        for amount in decision.get("amounts", []):
+            if not is_award(amount):
+                continue
+            own.append(
+                f"{amount['currency']} {amount['amount']} — {amount['context']}"
+            )
+            if amount.get("months"):
+                own.append(f"{amount['months']} months")
+        texts[decision["id"]] = own
+    for source_id, source in index.statutes.items():
+        texts[source_id] = [source.article.text]
+    return CalculationSources(
+        rate_texts=texts, question=question, facts=memo["facts"]["summary"]
+    )
 
 
 def _merge(report: MarkerReport, local: MarkerReport) -> None:
@@ -1202,11 +1368,13 @@ def figure_grounds(
     -------
     Grounds
         Money: the sums written next to a currency in the sources, the
-        amounts the reader extracted, the comparables' implied daily rates
-        (the engine's own computation) and the numbers of the question.
-        Days: the durations of the question and the days in the statutes.
+        amounts the reader extracted, the implied daily rates of the sums
+        awarded (the engine's own computation) and the numbers of the
+        question. Days: the durations of the question and the spans
+        between its dates, and the days in the statutes and decisions.
         Estimates: a duration of the question times a daily rate awarded
-        ("135 jours x 200 fr.").
+        ("135 jours x 200 fr."). Factors: the months the statutes state and
+        the parts of a month the question's dates leave.
     """
     statute_texts = [article.text for article in statutes]
     asked = question_numbers(question)
@@ -1223,13 +1391,17 @@ def figure_grounds(
     rates = {
         float(row["daily_rate"])
         for row in comparables
-        if row["daily_rate"] is not None
+        if row["daily_rate"] is not None and is_award(row)
     }
     money |= {round(rate, 2) for rate in rates}
-    asked_days = durations_in_days(question)
+    asked_days = durations_in_days(question) | date_day_spans(question)
     days = set(asked_days)
+    for text in statute_texts + [d.source_text for d in decisions]:
+        days |= day_values(text)
+    factors = set(month_fractions(question))
     for statute_text in statute_texts:
-        days |= day_values(statute_text)
+        factors |= durations_by_unit(statute_text).get("month", set())
+        factors |= number_word_values(statute_text)
     return Grounds(
         money=frozenset(money),
         days=frozenset(days),
@@ -1239,28 +1411,32 @@ def figure_grounds(
             for duration in asked_days
             for rate in rates
         ),
+        factors=frozenset(factors),
     )
 
 
 def check_reader_fields(
     decision: dict[str, Any],
     index: SourceIndex,
-    grounds: Grounds,
     language: str,
+    issue_titles: dict[str, str] | None = None,
 ) -> None:
     """Check one decision's reader texts the way the memo's are, in place.
 
-    The holding, relevance and rules of ``decision`` (a case-law record
-    whose ``id`` is in ``index``) go through what :func:`verify_memo` does
-    to them: markers and links removed; sentences citing a decision or an
-    article that neither ``index`` nor the decision's own text contains,
+    The holding, relevance, facts and rules of ``decision`` (a case-law
+    record whose ``id`` is in ``index``) go through what :func:`verify_memo`
+    does to them: markers and links removed; sentences citing a decision or
+    an article that neither ``index`` nor the decision's own text contains,
     and sentences with a quotation not found in the decision, removed;
-    ungrounded sums and day counts marked. For the partial results, before
-    the memo exists; the warnings are not kept.
+    issue ids replaced by the issue's question (``issue_titles``). For the
+    partial results, before the memo exists; the warnings are not kept.
     """
     log = _Log(language)
     _strip_reader_markers(decision)
     for field_ in _reader_fields(decision):
         field_.set(check_text(field_.get(), index, log, own_id=decision["id"]))
-    for field_ in _reader_fields(decision):
-        _check_field_figures(field_, [decision["id"]], "", index, grounds, log)
+    scrub_issue_ids(
+        ((item.get, item.set) for item in _reader_fields(decision)),
+        issue_titles or {},
+        language,
+    )

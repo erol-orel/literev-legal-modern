@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from .case_law import canton_of
 from .i18n import LANGUAGE_NAMES, t
 from .model import (
     Candidate,
@@ -25,7 +26,7 @@ from .model import (
     RegimeChange,
     StatuteEntry,
 )
-from .quantum import rate_groups
+from .quantum import is_award, rate_groups
 from .references import format_label
 from .text import format_number
 
@@ -81,14 +82,15 @@ translate lay terms into the statutory ones, saying so under "terminology" \
 « détention pour des motifs de sûreté »; « mon patron m'a viré sur-le-champ » \
 → « résiliation immédiate »). Keep what is stated apart from what you \
 assume. List the facts the lawyer must still establish because the answer \
-turns on them, and say why each one matters. Never settle such a fact by \
-assumption: when the answer depends on it, branch, and give one scenario per \
-possible state of the fact under "scenarios" — for example, for compensation \
-after pre-trial detention: acquittal or dismissal; conviction with a sentence \
-at least as long as the detention; conviction with a shorter sentence; \
-detention or conditions of detention unlawful whatever the outcome; for a \
-dismissal: notice given in time or not. Keep every scenario the facts leave \
-open. Do not assume anything about the client as a person — nationality, \
+turns on them, and say why each one matters. Use every fact the question \
+gives (« acquittée », « freigesprochen », « fristlos entlassen », a salary, \
+a duration): a fact the question states is not open. Never settle an open \
+fact by assumption: when the answer turns on it, branch, and give one \
+scenario per possible state of that fact under "scenarios" — for example, \
+for compensation after pre-trial detention whose outcome the question does \
+not give: acquittal or dismissal; conviction with a shorter sentence than \
+the detention. At most three scenarios, only for open facts that change the \
+result; none when the question states the decisive facts. Do not assume anything about the client as a person — nationality, \
 residence status, criminal record, health, family, tax situation —: list \
 these as missing facts and say how each would change the answer. Describe \
 the client and the client's activity in neutral terms. Under \
@@ -104,9 +106,11 @@ scenarios. Then: competence, admissibility and time limits; the conditions \
 of each claim or defence; each head of claim or consequence separately (for \
 a damages claim: material loss, moral damage, costs, interest); the grounds \
 on which the claim can be reduced, refused or set off; the procedure and \
-remedies; any constitutional or Convention dimension. Usually four to eight \
-issues, each answerable on its own. Before you finish, check your list \
-against this grid and add what is missing: (a) every alternative basis for \
+remedies; any constitutional or Convention dimension. At most four issues, \
+each answerable on its own: group related points in one issue (the grounds \
+of reduction with the claim they reduce; time limits, remedies and \
+forfeiture with the procedure). Before you finish, check your list against \
+this grid and fold what is missing into the issue it belongs to: (a) every alternative basis for \
 the same result, including the bases that apply if the main premise fails; \
 (b) the grounds of reduction or refusal and the rules that tie them to other \
 rulings in the same case (costs, set-off); (c) amounts and interest; (d) \
@@ -123,10 +127,17 @@ claim, the procedural provisions (competent authority, form, time limits, \
 appeal) and, where relevant, the Convention article. Each reference is \
 checked against Fedlex and dropped with a warning if it does not exist, so \
 prefer completeness to caution; when you are unsure of the paragraph or \
-letter, cite the article alone. For every procedural step, list both the \
-provision that sets its time limit and the provisions on computation and \
-court holidays of the code that governs that step (CPP: art. 89 and 90; CPC: \
-art. 142 and 145; LTF: art. 44 to 46 and 100). Write each provision in the \
+letter, cite the article alone. List only provisions that apply to the \
+client's situation as stated. For the procedure, list the articles of the \
+code that governs the forum: how and when the claim must be raised, the \
+remedy against each decision and its time limit, the appeal to the Federal \
+Supreme Court (LTF / BGG, with its value thresholds in civil matters), the \
+type of procedure and costs, and the provisions on computation and court \
+holidays (CPP: art. 89 and 90; CPC: art. 142 and 145; LTF: art. 44 to 46 \
+and 100) — for example, for the compensation of an accused, art. 318, 396, \
+399 and 429 to 431 CPP and art. 100 LTF; for a claim under an employment \
+contract, art. 113, 114, 209 and 243 CPC, art. 128, 336b, 339 and 341 CO \
+and art. 74 LTF. Write each provision in the \
 standard Swiss form with the official abbreviation of the act, one provision \
 per entry: "art. 429 al. 1 let. c CPP", "Art. 337c Abs. 1 OR", \
 "art. 271 al. 1 CO", "art. 82 cpv. 1 LEF", "art. 5 par. 5 CEDH". Do not cite \
@@ -134,8 +145,9 @@ cantonal law unless you know the exact abbreviation of the enactment. Give \
 the reason each provision matters in one short sentence. If the law \
 governing the issues changed so that decisions under the former law no \
 longer apply (for example the Swiss Code of Criminal Procedure replaced the \
-cantonal codes on 1 January 2011), give the act and the date under \
-"regime_changes".
+cantonal codes on 1 January 2011), give the act, the date and the provisions \
+that changed under "regime_changes"; a revision that left the provisions at \
+issue unchanged is not a regime change for them.
 
 5. Searches. For each issue write two to four keyword queries in each of \
 these languages: {languages}, using the words of the statute in that \
@@ -215,7 +227,9 @@ def _planning_schema(languages: list[str], international: bool) -> str:
             {"id": "A", "condition": "One possible state of an open fact"}
         ],
         "issues": [issue],
-        "regime_changes": [{"act": "CPP", "since": "2011-01-01"}],
+        "regime_changes": [
+            {"act": "CPP", "since": "2024-01-01", "provisions": ["art. 429"]}
+        ],
         "procedure": [
             "Step: authority, form, time limit and governing code (hypothesis)"
         ],
@@ -376,15 +390,23 @@ decided on the issue, say so in "holding".
 court decided it: name the body that did (the Federal Council, the \
 department, the commission, the arbitral tribunal) wherever this prompt \
 says "the court", and never call its decision case law.
-- Write "holding", "relevance", each point's "rule" and each amount's \
-"context" in {language}. Keep every "quote" in the original language of the \
-decision.
+- Write "holding", "relevance", "facts", "outcome", each point's "rule" \
+and each amount's "context" in {language}, even when the decision is in another \
+language. Keep every "quote" in the original language of the decision.
 - "holding": one or two sentences stating the rule the court applied and the \
 result on that point — not the story of the case.
 - "relevance": one sentence on how the decision bears on the client's \
-matter, naming the issue id (for example "I2"): it supports the claim, limits \
-it (reduction, refusal), fixes the method or rate of computation, or is \
-distinguishable on its facts.
+matter: it supports the claim, limits it (reduction, refusal), fixes the \
+method or rate of computation, or is distinguishable on its facts. Name the \
+legal question in words, never an issue id such as "I2".
+- "facts": in one or two sentences, the facts a lawyer compares with the \
+client's: who the parties were, what happened, the duration or sums at \
+stake, and the fact the court found decisive (for example « prévenue \
+acquittée après 70 jours de détention, domiciliée en Roumanie ; taux \
+réduit pour ce motif »). Empty string if the excerpts do not show them.
+- "outcome": the result in the operative part, in a few words (for example \
+« recours partiellement admis », « Beschwerde abgewiesen »); empty string \
+if the excerpts do not show it.
 - "relevance_level": "high" if the court decides the same legal question on \
 comparable facts; "medium" if it states the applicable rule or method; "low" \
 if it is only tangential; "none" if it does not deal with the issues at all \
@@ -412,16 +434,21 @@ to our issues, written exactly as in the excerpts, with their considérant \
 - "amounts": every sum the court awarded, fixed or confirmed in the excerpts \
 — compensation, moral damages, daily rates, reductions —, with "amount" as a \
 plain number exactly as written (200, 5000, 50), "currency" ("CHF" or "EUR"; \
-empty for a percentage), "unit" ("per_day" for a daily rate, "total" for a \
-lump sum, "percent" for a rate or a reduction), "days" (the number of days \
+empty for a percentage), "unit" ("per_day" for a daily rate, \
+"per_month" for a monthly wage or rate, "total" for a lump sum, "percent" \
+for a rate or a reduction), "days" (the number of days \
 the sum compensates — of detention, of the period —, as written in the \
 excerpts; null if not stated), "basis" (the provision under which the court \
 awarded it, as cited in the excerpts, for example "art. 429 al. 1 let. c \
-CPP", "art. 431 al. 2 CPP", "Art. 337c Abs. 3 OR"; empty if not cited) and \
-"context" (what the sum compensates and any reduction, e.g. "tort moral pour \
-70 jours de détention injustifiée, réduit de moitié pour faute"). Never \
-compute, convert or round. A sum a party claimed and the court rejected is \
-not an amount awarded. Empty list if none.{former_law}
+CPP", "art. 431 al. 2 CPP", "Art. 337c Abs. 3 OR"; empty if not cited), \
+"kind" and "context" (what the sum compensates and any reduction, e.g. "tort \
+moral pour 70 jours de détention injustifiée, réduit de moitié pour faute"). \
+"kind": "awarded" for a sum the court awarded, fixed or confirmed on the \
+claim; "claimed" for a sum a party asked for and the court did not award; \
+"costs" for court costs, party costs, lawyers' fees and VAT; "other" \
+otherwise — a day-fine rate (« jour-amende », « Tagessatz »), a \
+penalty, a restitution or a confiscation is "other", never "awarded". \
+Never compute, convert or round. Empty list if none.{former_law}
 
 Never invent a decision, an article, a considérant number, a quotation or an \
 amount: every value you return must be read in the excerpts.
@@ -430,8 +457,12 @@ Reply with a single JSON object and nothing else:
 {schema}"""
 
 READING_FORMER_LAW = """
-- "former_law": true if the court applied law that no longer governs such \
-cases ({changes}), false otherwise."""
+- "former_law": the law changed since some decisions ({changes}). If the \
+court applied, on the point that matters to our issues, a provision in a \
+version that no longer governs such cases, give {"provision": that \
+provision as cited, "since": the date of the change, YYYY-MM-DD}; false \
+if the provision it applied did not change or the decision applies the \
+current version."""
 
 READING_SCHEMA = """\
 {
@@ -439,14 +470,17 @@ READING_SCHEMA = """\
   "stance": "favourable | adverse | mixed | neutral",
   "issues": ["I1"],
   "holding": "What the court decided on the issue",
-  "relevance": "How it bears on the client's matter (I1)",
+  "relevance": "How it bears on the client's matter",
+  "outcome": "Result in the operative part",
   "quote": "Verbatim passage from the excerpts",
   "points": [{"rule": "Rule of practice", "quote": "Verbatim passage"}],
   "cited": ["ATF 143 IV 339 consid. 3.1"],
   "amounts": [
     {"amount": 200, "currency": "CHF", "unit": "per_day", "days": 70,
-     "basis": "art. 429 al. 1 let. c CPP", "context": "..."}
+     "basis": "art. 429 al. 1 let. c CPP",
+     "kind": "awarded | claimed | costs | other", "context": "..."}
   ],
+  "facts": "The facts that make it comparable",
   "former_law": false
 }"""
 
@@ -483,7 +517,9 @@ def reading_messages(
         ``(system, user)``.
     """
     changes = "; ".join(
-        f"{change.act} since {change.since}" for change in regime_changes or []
+        f"{change.act} since {change.since}"
+        + (f" ({', '.join(change.provisions)})" if change.provisions else "")
+        for change in regime_changes or []
     )
     system = fill(
         READING_SYSTEM,
@@ -572,22 +608,26 @@ source for a point.
 - Quotations: you may reproduce only the verbatim quotes given in the brief, \
 in their original language, between « » and followed by the marker. Use \
 quotation marks for nothing else. No links or URLs.
-- Amounts: state only figures that appear in the brief. Base the amounts on \
-the COMPARABLES table, which is computed from the decisions themselves: give \
-the ranges it shows for each legal basis, with the markers of the decisions \
-behind them, and never combine amounts awarded on different bases. When you \
-estimate the client's claim (for example days of detention times a daily \
-rate), write the computation out with its inputs and their markers, and \
-call it an estimate.
+- Amounts: compute the client's figure from the facts the question gives \
+(4,5 mois are about 137 days; a monthly salary times the months due) and \
+the rates the decisions or statutes state, in "amounts.calculation"; never \
+ask for a figure the question already gives. Base rates on the COMPARABLES \
+table (amounts awarded only, by legal basis, in the same unit: per day, or \
+months of salary), with the markers of the decisions behind them; never \
+combine amounts awarded on different bases, and never use court costs, \
+penalty units, restitutions or a rate cut for reasons that do not apply to \
+the client.
 - Time limits: state a time limit only together with the article that sets \
-it, and say which procedural code governs it and whether court holidays \
-(féries judiciaires, Gerichtsferien, ferie giudiziarie) suspend it under that \
-code — the CPP, the CPC and the LTF differ on this. The marker after a time \
-limit must be the statute that sets that time limit, and the figure must \
-appear in that statute's text as given in the brief. Say from which event it \
-runs (for example the notification of the reasoned decision) and how it is \
-computed. If no listed source gives the time limit, write that it must be \
-verified; never give a figure from memory.
+it; the marker after it must be that statute, and the figure must appear in \
+its text as given in the brief. Say from which event it runs and before \
+which authority. State once, in the procedure, whether court holidays \
+(féries judiciaires, Gerichtsferien, ferie giudiziarie) suspend the time \
+limits of the governing code — not at every step. A statute that does not \
+apply to the client's situation sets no time limit for the client. If no \
+listed source gives the time limit, write that it must be confirmed and \
+how; never give a figure from memory.
+- Procedure rests on statutes: a procedural statement citing the statute \
+that sets it needs no decision.
 - When the brief gives an issue no decision ("Decisions:" followed by an \
 instruction), begin that issue's analysis with exactly the sentence the \
 brief gives, then analyse the issue on the statutes alone or say that the \
@@ -597,17 +637,21 @@ from memory: such sentences are deleted.
 fact, a question for the client, a gap or a follow-up question.
 
 How to analyse
-- When the answer depends on a fact the question leaves open, the brief \
-lists SCENARIOS: analyse each one the facts leave open, and never settle the \
-fact by assumption.
-- For each issue: the rule from the statute; the conditions as the cited \
-decisions apply them; their application to the client's facts; the contrary \
-arguments and the grounds for reduction or refusal; the conclusion. Separate \
-what is established from what depends on facts still to be proved.
-- Face the adverse authority. Decisions the brief marks "adverse" — those \
-that rejected, reduced or refused a comparable claim — belong in \
-"arguments.against" with their markers, and the analysis must say how to \
-answer or distinguish them.
+- Use the facts the question gives as facts. The brief lists SCENARIOS only \
+for decisive facts the question leaves open: answer each, and never settle \
+an open fact by assumption.
+- For each issue, in 150 to 250 words: the rule from the statute; the \
+conditions as the cited decisions apply them, with pinpoints; their \
+application to the client's facts; the grounds for reduction or refusal; \
+the conclusion. Reason with the decisions; do not paste their holdings or \
+quotes, which the memo shows elsewhere. The conclusion answers the question \
+(per scenario if needed); "it depends on the facts" is not a conclusion.
+- One stance per decision. Decisions the brief marks "adverse" belong in \
+"arguments.against", with how to answer or distinguish them; never cite the \
+same decision as an argument for and against the client.
+- Practice of the forum canton first: when the brief has decisions of the \
+forum canton's courts, lead with them; when it has none, say so in \
+"assessment.confidence.reason".
 - Procedure as a litigator sees it: what to file, before which authority, in \
 what form, by when, and what remedy lies against the decision.
 - Evidence: what the client must prove, with which documents or witnesses, \
@@ -618,50 +662,75 @@ moralise, and assume nothing about the client's person.
 
 The memo, field by field (every text in {language}; Markdown allowed):
 - "title": short title of the matter, at most 12 words.
-- "short_answer": three to eight sentences, bottom line first. When the \
-answer depends on an open fact, give it per scenario. For each: whether a \
-claim exists, on what basis, a range in CHF with its computation, what it \
-depends on, the main risk. Then the next action and its time limit, and your \
-assessment of the chances (good, uncertain or poor) with the reason in one \
-clause.
-- "assessment": {"scenarios": [one per scenario of the brief: {"id", \
-"condition", "outcome", "amount_range" (e.g. "CHF 13'700 \N{EN DASH} 20'550", or "" \
-when the sources give no figure), "citations"}], "chances": {"rating": \
-"good" | "uncertain" | "poor", "reason"}, "next_action": {"action", \
-"deadline" (with its article), "citations"}}.
-- "facts": {"summary": the facts as understood, "assumptions": [...], \
-"missing_facts": [each fact still to establish, with why it matters]}.
+- "short_answer": three to six sentences, at most 120 words, bottom line \
+first: the answer under the facts given (per scenario only for an open \
+fact), the figure of "amounts.calculation" with its rule, and the decisive \
+levers and risks (a claim forfeited if not raised in time, a reduction \
+factor such as the client's own fault or domicile, a decisive delay, \
+interest that must be requested).
+- "assessment": {"scenarios": [one per scenario of the brief, at most three: \
+{"id", "condition", "outcome", "amount_range" (e.g. "CHF 13'700 \N{EN DASH} \
+20'550", or "" when the sources give no figure), "citations"}], "chances": \
+{"rating": "good" | "uncertain" | "poor", "reason"}, "confidence": \
+{"level": "high" | "medium" | "low", "reason": how far the sources answer \
+the question, e.g. whether the forum canton's practice was found}}. \
+"chances" rates the client's case; "confidence" rates the research.
+- "next_steps": [at most five steps, most urgent first, a step whose missed \
+deadline forfeits a right first: {"action", "deadline" (the time limit with \
+the article that sets it, or that it must be confirmed and how), "trigger" \
+(the event it runs from, e.g. the notification of the decision), \
+"authority" (the court or authority, named in full), "forfeiture" (true if \
+missing it loses the right), "citations"}].
+- "facts": {"summary": only facts the question does not state, \
+"assumptions": [...], "missing_facts": [each fact to establish or question \
+for the client, with why it matters]}.
 - "issues": one entry per issue of the brief, same id, same order: {"id", \
 "question", "analysis", "conclusion" (one or two sentences), "confidence", \
-"citations" (every id cited in the analysis)}. "confidence" is "high" when a \
-statute and an on-point decision support the conclusion, "medium" when the \
-rule is clear but its application depends on facts still to be established, \
+"citations" (every id cited in the analysis)}. "confidence" agrees with the \
+conclusion: "high" when a statute and an on-point decision support it, \
+"medium" when its application depends on facts still to be established, \
 "low" when the sources are thin, indirect or conflicting.
 - "amounts": {"summary": what courts award in comparable cases on each \
-basis and how they compute it, "items": [{"label", "value" (e.g. "CHF 200 \
-par jour"), "days" (the days the item covers, or null), "basis" (the \
-provision), "citations"}]}. Leave "items" empty when the brief contains no \
-figure.
+basis and how they compute it, "calculation": the client's figure, or null \
+when the question is not about money: {"text" (one or two sentences with \
+the arithmetic and markers), "components": [one per head of claim: \
+{"label", "basis" (the provision), "quantity" (days or months, from the \
+question, its dates or a cited statute), "quantity_high" (or null), "unit": \
+"day" | "month", "rate": {"amount", "currency", "citations" (the decisions \
+whose verified quote or point states the rate, or the statute; for a salary, \
+the question)}, "low_rate" (a reduced rate, same shape, or null), "low", \
+"high", "citations"}], "low", "high", "currency", "interest" (rate, start \
+date and that it must be requested), "citations"}, "items": [{"label", \
+"value" (e.g. "CHF 200 par jour"), "days" (or null), "basis", \
+"citations"}]}. The app recomputes every figure and rejects a rate or \
+quantity no source gives.
 - "arguments": {"for": [{"text", "citations"}], "against": [{"text", \
 "citations"}]}: the client's best arguments, and the other side's (the \
 State, the prosecution, the opposing party), including every adverse \
 decision.
-- "procedure": [{"step", "details", "deadline", "citations"}] in \
-chronological order; "deadline" gives the time limit with its article and \
-code, or says that it must be verified.
-- "court_preparation": {"checklist": [what to do before the hearing], \
-"evidence": [documents and testimony to gather, specific to this matter], \
-"client_questions": [questions to put to the client], "pleading_outline": \
-[the headings of the oral argument, in order]}.
-- "draft": {"title": the filing to make (for example « Requête en \
-indemnisation (art. 429 ss CPP) »), "outline": [one part of the filing per \
-entry, in order and without numbers (the app numbers them) — conclusions in \
-figures, facts, law, evidence offered — with markers]}.
-- "risks": [strategic and procedural risks, and how to mitigate them; do not \
-repeat the arguments against].
-- "gaps": [what the sources did not cover or could not be checked — for \
-example cantonal law, tariffs, a scenario without decisions].
+- "procedure": [{"step", "details", "deadline", "trigger", "authority", \
+"citations"}] in chronological order; "deadline", "trigger" and \
+"authority" as in "next_steps".
+- "court_preparation": {"evidence": [documents and testimony to gather, \
+specific to this matter], "pleading_outline": [the headings of the oral \
+argument, in order]}.
+- "conclusions": [the prayers for relief to file, drafted and quantified, \
+three to five, without numbers, with markers].
+- "risks": [the main risk first, one or two sentences each with its source, \
+and how to mitigate it; do not repeat the arguments against].
+- "gaps": [what the sources did not cover, in plain words and with courts \
+named in full — not cantonal law or issues without decisions, which the \
+app adds itself; never a list of courts that returned nothing].
 - "follow_up_questions": [three precise follow-up research questions].
+Never write an issue id (I1, I2…) or a source key in any text: name the \
+question or the court.
+
+Before you reply, check: the short answer agrees with every issue's \
+conclusion and with the holdings it cites; every condition, test or bar you \
+state is the one the cited source applies to this kind of claim (a test for \
+another head of claim, or a condition the statute does not set, is an \
+error); no missing fact asks for what the question gives; every figure \
+follows from "amounts.calculation".
 
 Write in the register of a Swiss law firm, with the Swiss legal terminology \
 of the memo language (fr "détention provisoire", "tort moral", "consid."; de \
@@ -681,28 +750,55 @@ WRITING_SCHEMA = """\
     "scenarios": [{"id": "A", "condition": "", "outcome": "",
                    "amount_range": "", "citations": ["L1", "S1"]}],
     "chances": {"rating": "good | uncertain | poor", "reason": ""},
-    "next_action": {"action": "", "deadline": "", "citations": ["L2"]}
+    "confidence": {"level": "high | medium | low", "reason": ""}
   },
+  "next_steps": [{"action": "", "deadline": "", "trigger": "",
+                  "authority": "", "forfeiture": false,
+                  "citations": ["L2"]}],
   "facts": {"summary": "", "assumptions": [""], "missing_facts": [""]},
   "issues": [
     {"id": "I1", "question": "", "analysis": "", "conclusion": "",
      "confidence": "high | medium | low", "citations": ["L1", "S1"]}
   ],
-  "amounts": {"summary": "", "items": [{"label": "", "value": "",
-              "days": null, "basis": "", "citations": ["S1"]}]},
+  "amounts": {
+    "summary": "",
+    "calculation": {
+      "text": "",
+      "components": [{"label": "", "basis": "", "quantity": 137,
+                      "quantity_high": null, "unit": "day | month",
+                      "rate": {"amount": 200, "currency": "CHF",
+                               "citations": ["S1"]},
+                      "low_rate": null, "low": 27400, "high": 27400,
+                      "citations": ["L1", "S1"]}],
+      "low": 27400, "high": 27400, "currency": "CHF", "interest": "",
+      "citations": ["L1", "S1"]
+    },
+    "items": [{"label": "", "value": "", "days": null, "basis": "",
+               "citations": ["S1"]}]
+  },
   "arguments": {"for": [{"text": "", "citations": ["S1"]}],
                 "against": [{"text": "", "citations": ["S2"]}]},
-  "procedure": [{"step": "", "details": "", "deadline": "",
-                 "citations": ["L2"]}],
-  "court_preparation": {"checklist": [""], "evidence": [""],
-                        "client_questions": [""], "pleading_outline": [""]},
-  "draft": {"title": "", "outline": [""]},
+  "procedure": [{"step": "", "details": "", "deadline": "", "trigger": "",
+                 "authority": "", "citations": ["L2"]}],
+  "court_preparation": {"evidence": [""], "pleading_outline": [""]},
+  "conclusions": [""],
   "risks": [""],
   "gaps": [""],
   "follow_up_questions": [""]
 }"""
 
-_UNIT_LABELS = {"per_day": "per day", "total": "total", "percent": "%"}
+_UNIT_LABELS = {
+    "per_day": "per day",
+    "per_month": "per month",
+    "total": "total",
+    "percent": "%",
+}
+_KIND_LABELS = {
+    "awarded": "Amount awarded",
+    "claimed": "Sum claimed, not awarded (not a comparable)",
+    "costs": "Costs or fees (not a comparable)",
+    "other": "Other sum (not a comparable)",
+}
 READING_SUMMARY_LIMIT = 1500
 PARENT_CONTEXT_LIMIT = 2500
 _MARKERS_RE = re.compile(r"[\[(]\s*[LS]\s*\d+[^\])\n]{0,40}[\])]")
@@ -792,7 +888,11 @@ def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
     if decision.candidate.leading:
         head += " — LEADING DECISION"
     if decision.former_law:
-        head += " — FORMER LAW"
+        head += " — FORMER LAW" + (
+            f" ({decision.former_law_note})"
+            if decision.former_law_note
+            else ""
+        )
     lines = [
         head,
         f"Issues: {', '.join(decision.issues) or '-'} | Relevance: "
@@ -808,6 +908,10 @@ def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
         lines.append("")
         return lines
     lines.append(f"Holding: {clip(decision.holding, detail.holding)}")
+    if decision.facts:
+        lines.append(f"Facts: {clip(decision.facts, detail.holding)}")
+    if decision.outcome:
+        lines.append(f"Outcome: {clip(decision.outcome, 160)}")
     if decision.relevance:
         lines.append(f"Relevance: {clip(decision.relevance, detail.holding)}")
     if decision.quote and decision.quote_verified:
@@ -825,11 +929,13 @@ def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
         extra = []
         if amount.days:
             extra.append(f"{format_number(amount.days)} days")
+        if amount.months:
+            extra.append(f"{format_number(amount.months)} months' wages")
         if amount.basis:
             extra.append(amount.basis)
         suffix = f" ({', '.join(extra)})" if extra else ""
         lines.append(
-            "Amount awarded: "
+            f"{_KIND_LABELS.get(amount.kind, 'Amount awarded')}: "
             f"{_amount_text(amount.amount, amount.currency, amount.unit)}"
             f"{suffix} — {amount.context}"
         )
@@ -845,25 +951,30 @@ def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
 def _comparables_block(
     comparables: list[dict[str, Any]], detail: _Detail
 ) -> list[str]:
-    if not comparables:
+    awards = [row for row in comparables if is_award(row)]
+    if not awards:
         return [
             "COMPARABLES",
-            "No amount was found in the decisions read: give no figure.",
+            "No amount awarded was found in the decisions read: give no "
+            "figure.",
             "",
         ]
     lines = [
         "COMPARABLES (computed by the engine from the amounts awarded in the "
-        "decisions above; daily rate = the rate, or the total divided by its "
-        "days)"
+        "decisions above, forum canton first; daily rate = the rate, or the "
+        "total divided by its days)"
     ]
-    for row in comparables[: detail.contexts]:
+    for row in awards[: detail.contexts]:
+        canton = f" ({row['canton']})" if row.get("canton") else ""
         parts = [
-            f"[{row['source_id']}] {row['court']}"
+            f"[{row['source_id']}] {row['court']}{canton}"
             + (f" {row['year']}" if row["year"] else ""),
             _amount_text(row["amount"], row["currency"], row["unit"]),
         ]
         if row["days"]:
             parts.append(f"{format_number(row['days'])} days")
+        if row.get("months"):
+            parts.append(f"{format_number(row['months'])} months' wages")
         if row["daily_rate"] is not None and row["unit"] != "per_day":
             parts.append(
                 f"implied {row['currency']} "
@@ -880,6 +991,12 @@ def _comparables_block(
             f"Daily rates on basis {group.basis or 'not stated'}: "
             f"{len(group.rates)} amount(s) from {markers}, "
             f"{group.currency} {format_number(low)} to {format_number(high)}"
+        )
+    others = len(comparables) - len(awards)
+    if others:
+        lines.append(
+            f"{others} other sum(s) — claimed, costs or fees — are not "
+            "comparables: never base the client's figure on them."
         )
     lines.append("")
     return lines
@@ -961,10 +1078,31 @@ def writing_messages(
             f"{scenario.id}: {scenario.condition}"
             for scenario in plan.scenarios
         ]
+    if plan.forum_canton:
+        forum = [
+            d.id
+            for d in decisions
+            if d.candidate.hit.level == "cantonal"
+            and canton_of(d.candidate.hit) == plan.forum_canton
+        ]
+        parts += [
+            "",
+            f"FORUM CANTON: {plan.forum_canton} — decisions of its courts: "
+            + (
+                ", ".join(forum)
+                if forum
+                else "none read (say so in assessment.confidence.reason)"
+            ),
+        ]
     if plan.regime_changes:
         parts += ["", "CHANGES OF THE GOVERNING LAW"]
         parts += [
             f"- {change.act} since {change.since}"
+            + (
+                f": {', '.join(change.provisions)}"
+                if change.provisions
+                else ""
+            )
             for change in plan.regime_changes
         ]
     parts += ["", "ISSUES"]

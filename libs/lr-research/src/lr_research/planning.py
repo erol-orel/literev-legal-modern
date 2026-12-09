@@ -6,7 +6,11 @@ import re
 
 from typing import Any
 
-from lr_contracts.research import LLMPort
+from lr_contracts.research import (
+    MEMO_MAX_ISSUES,
+    MEMO_MAX_SCENARIOS,
+    LLMPort,
+)
 
 from .i18n import normalize_language, t
 from .llm import SchemaError, as_text, as_text_list, call_json
@@ -18,14 +22,19 @@ from .model import (
     RegimeChange,
     Scenario,
 )
+from .procedure import add_procedural_bases
 from .prompts import planning_messages
+from .text import fold
 
-MAX_ISSUES = 8
+MAX_ISSUES = MEMO_MAX_ISSUES
 MAX_BASES_PER_ISSUE = 12
 MAX_QUERIES_PER_LANGUAGE = 4
 MAX_ADVERSE_PER_LANGUAGE = 2
 MAX_ECHR_PER_LANGUAGE = 3
-MAX_SCENARIOS = 6
+MAX_SCENARIOS = MEMO_MAX_SCENARIOS
+# The issue the planner's extra issues are folded into keeps their provisions
+# and searches, up to this many times the caps of one issue.
+FOLDED_FACTOR = 2
 ECHR_LANGUAGES: tuple[str, ...] = ("en", "fr")
 PLANNING_MAX_TOKENS = 12000
 
@@ -78,7 +87,8 @@ def plan_research(
     Returns
     -------
     Plan
-        The validated research plan.
+        The validated research plan, with the forum's procedural provisions
+        added (:func:`~lr_research.procedure.add_procedural_bases`).
     """
     system, user = planning_messages(
         question,
@@ -86,7 +96,7 @@ def plan_research(
         include_international=include_international,
         parent_context=parent_context,
     )
-    return call_json(
+    plan: Plan = call_json(
         llm,
         system=system,
         user=user,
@@ -98,6 +108,8 @@ def plan_research(
         ),
         max_tokens=PLANNING_MAX_TOKENS,
     )
+    add_procedural_bases(plan)
+    return plan
 
 
 def clean_query(text: str) -> str:
@@ -237,7 +249,8 @@ def _regime_changes(value: object) -> list[RegimeChange]:
             continue
         year, month, day = match.groups()
         since = f"{year}-{month or '01'}-{day or '01'}"
-        changes.append(RegimeChange(act, since))
+        provisions = tuple(as_text_list(entry.get("provisions"), limit=8))
+        changes.append(RegimeChange(act, since, provisions))
     return changes[:4]
 
 
@@ -290,9 +303,6 @@ def validate_plan(
         question = as_text(entry.get("question") or entry.get("issue"), 600)
         if not question:
             continue
-        if len(issues) >= MAX_ISSUES:
-            caps.cut.add("issues")
-            break
         echr: dict[str, list[str]] = {}
         if international:
             echr = _queries(
@@ -312,28 +322,31 @@ def validate_plan(
             for query in legacy["en"]:
                 if query not in echr["en"]:
                     echr["en"].append(query)
-        issues.append(
-            PlannedIssue(
-                id=f"I{len(issues) + 1}",
-                question=question,
-                bases=_bases(entry.get("legal_bases"), caps),
-                queries=_queries(
-                    entry.get("queries"),
-                    query_languages,
-                    MAX_QUERIES_PER_LANGUAGE,
-                    default_query_language,
-                    caps,
-                ),
-                adverse_queries=_queries(
-                    entry.get("adverse_queries"),
-                    query_languages,
-                    MAX_ADVERSE_PER_LANGUAGE,
-                    default_query_language,
-                    caps,
-                ),
-                echr_queries=echr,
-            )
+        issue = PlannedIssue(
+            id=f"I{len(issues) + 1}",
+            question=question,
+            bases=_bases(entry.get("legal_bases"), caps),
+            queries=_queries(
+                entry.get("queries"),
+                query_languages,
+                MAX_QUERIES_PER_LANGUAGE,
+                default_query_language,
+                caps,
+            ),
+            adverse_queries=_queries(
+                entry.get("adverse_queries"),
+                query_languages,
+                MAX_ADVERSE_PER_LANGUAGE,
+                default_query_language,
+                caps,
+            ),
+            echr_queries=echr,
         )
+        if len(issues) >= MAX_ISSUES:
+            caps.cut.add("issues")
+            fold_issue(issues[-1], issue)
+            continue
+        issues.append(issue)
     if not issues:
         raise SchemaError(
             '"issues" must list at least one legal issue with a "question"'
@@ -356,7 +369,7 @@ def validate_plan(
     if "issues" in caps.cut:
         warnings.append(
             t(
-                "warn.plan_issues_truncated",
+                "warn.plan_issues_folded",
                 language,
                 kept=MAX_ISSUES,
                 total=sum(1 for e in entries if e),
@@ -385,5 +398,69 @@ def validate_plan(
         scenarios=scenarios,
         regime_changes=_regime_changes(raw.get("regime_changes")),
         warnings=warnings,
-        forum_canton=_forum(raw.get("forum_canton")),
+        forum_canton=_forum(raw.get("forum_canton")) or canton_in(question),
     )
+
+
+def fold_issue(into: PlannedIssue, extra: PlannedIssue) -> None:
+    """Fold an issue beyond the cap into the last one kept.
+
+    Its provisions and searches are kept (up to ``FOLDED_FACTOR`` times the
+    caps of one issue), so the research still covers it; the memo analyses
+    it within that issue.
+    """
+    known = {basis.reference for basis in into.bases}
+    for basis in extra.bases:
+        if len(into.bases) >= MAX_BASES_PER_ISSUE * FOLDED_FACTOR:
+            break
+        if basis.reference not in known:
+            into.bases.append(basis)
+            known.add(basis.reference)
+    for mine, theirs, limit in (
+        (into.queries, extra.queries, MAX_QUERIES_PER_LANGUAGE),
+        (
+            into.adverse_queries,
+            extra.adverse_queries,
+            MAX_ADVERSE_PER_LANGUAGE,
+        ),
+        (into.echr_queries, extra.echr_queries, MAX_ECHR_PER_LANGUAGE),
+    ):
+        for language, queries in theirs.items():
+            kept = mine.setdefault(language, [])
+            for query in queries:
+                if len(kept) >= limit * FOLDED_FACTOR:
+                    break
+                if query.lower() not in {q.lower() for q in kept}:
+                    kept.append(query)
+
+
+# Names of a canton and of its main towns in the four languages, folded
+# (lower case, no accents): what makes a question name its forum.
+_CANTON_NAMES: dict[str, tuple[str, ...]] = {
+    "GE": ("geneve", "genf", "ginevra", "geneva", "genevois", "genevoise"),
+    "VD": ("vaud", "waadt", "lausanne", "vaudois", "vaudoise"),
+    "NE": ("neuchatel", "neuenburg"),
+    "JU": ("delemont",),
+    "FR": ("fribourg", "freiburg", "friburgo"),
+    "VS": ("valais", "wallis", "vallese", "sion", "sitten"),
+    "BE": ("berne", "bern", "berna", "bernois", "bienne", "biel"),
+    "TI": ("tessin", "ticino", "lugano", "bellinzona", "locarno"),
+    "ZH": ("zurich", "zurigo", "zurcher", "winterthur"),
+    "BS": ("bale", "basel", "basilea", "basler"),
+    "LU": ("lucerne", "luzern", "lucerna", "luzerner"),
+    "SG": ("st. gallen", "st gallen", "saint-gall", "san gallo"),
+    "AG": ("aargau", "argovie", "argovia", "aarau"),
+    "GR": ("graubunden", "grisons", "grigioni", "chur", "coire"),
+}
+_CANTON_RES = {
+    code: re.compile(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b")
+    for code, names in _CANTON_NAMES.items()
+}
+
+
+def canton_in(question: str) -> str:
+    """The canton the question names (« à Genève », « Zürcher
+    Arbeitsgericht »), when it names exactly one; ``""`` otherwise."""
+    folded = fold(question or "")
+    found = [code for code, name in _CANTON_RES.items() if name.search(folded)]
+    return found[0] if len(found) == 1 else ""

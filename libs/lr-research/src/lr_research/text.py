@@ -14,6 +14,7 @@ import re
 import unicodedata
 
 from array import array
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from statistics import median
@@ -451,24 +452,40 @@ def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
     -------
     str
         For example ``"3.1"``, or ``""`` when no heading precedes.
+
+    Notes
+    -----
+    A considérant number must look like one: a whole number is followed by
+    ``.`` or ``)`` (``3.``, ``3)``, ``3.-``), never bare, so a page or line
+    number opening a line (``70``) is not taken; and a top-level number of
+    10 or more counts only after the heading before it (``12`` after
+    ``11``), so the running numbers of a list or of the paragraphs of an
+    exhibit do not become « consid. 70 ».
     """
     found = ""
+    tops: set[int] = set()
     for match in _HEADING_NUMBER_RE.finditer(text, 0, max(0, position)):
         number = match.group(1)
+        closed = match.group(0).endswith((".", ")"))
         if paragraphs:
             # "45. The Court" or "§ 45": a bare number opening a wrapped line
             # ("paragraphs 1, 2,\n3 or 4") is not a paragraph number.
             before = text[: match.start()].rstrip(" \t")
-            if not match.group(0).endswith((".", ")")) and not before.endswith(
-                "§"
-            ):
+            if not closed and not before.endswith("§"):
                 continue
-        elif int(re.split(r"\D", number, maxsplit=1)[0]) > 99:
-            continue
+        else:
+            top = int(re.split(r"\D", number, maxsplit=1)[0])
+            whole = re.fullmatch(r"\d+", number) is not None
+            if top > 99 or (whole and not closed):
+                continue
+            if top >= 10 and not {top, top - 1} & tops:
+                continue
         if _heads_here(text, match.start()) and not _is_publication_number(
             text, match
         ):
             found = number
+            if not paragraphs:
+                tops.add(int(re.split(r"\D", number, maxsplit=1)[0]))
     return found
 
 
@@ -481,15 +498,60 @@ def heading_found(number: str, text: str) -> bool:
     The running number of a published decision (``28. Extrait de l'arrêt
     … dans la cause …``) is not a considérant either.
     """
-    pattern = re.compile(
-        rf"(?<![\w.]){re.escape(number)}(?:\.|\))?(?=\s|$)", re.IGNORECASE
-    )
     text = text or ""
-    return any(
-        _heads_here(text, match.start())
-        and not _is_publication_number(text, match)
-        for match in pattern.finditer(text)
+    if any(True for _ in _heading_positions(number, text)):
+        return True
+    return _letter_heading_found(number, text)
+
+
+def _heading_positions(number: str, text: str) -> Iterator[int]:
+    """Where ``number`` heads a considérant of ``text``: ``3.1``, ``3.1.``,
+    ``3)`` or, in older decisions, ``2.-``."""
+    pattern = re.compile(
+        rf"(?<![\w.]){re.escape(number)}"
+        r"(?:\.\s?[-\N{EN DASH}\N{EM DASH}]{1,2}|\.|\))?(?=\s|$)",
+        re.IGNORECASE,
     )
+    for match in pattern.finditer(text):
+        if _heads_here(text, match.start()) and not _is_publication_number(
+            text, match
+        ):
+            yield match.start()
+
+
+# The next numbered heading of an older decision (« 3.- », « 3. »).
+_NEXT_HEADING_RE = re.compile(
+    r"(?<![\w.])\d{1,2}(?:\.\s?[-\N{EN DASH}\N{EM DASH}]{1,2}|\.)(?=\s)"
+)
+
+
+def _letter_heading_found(number: str, text: str) -> bool:
+    """Whether ``2b`` is the sub-heading ``b)`` under heading ``2``.
+
+    Older decisions (ATF before about 2000) number their considérants
+    ``2.-`` and split them into ``a)``, ``b)``…; their pinpoints read
+    ``consid. 2b`` or ``E. 3c``. The letter must open a line or a sentence,
+    or follow the heading itself (``2.- a)``), before the next heading.
+    """
+    match = re.fullmatch(r"(\d{1,2}(?:\.\d{1,2})*)([a-z])", number.lower())
+    if not match:
+        return False
+    digits, letter = match.groups()
+    letter_re = re.compile(rf"(?<![\w.]){letter}\)(?=\s)")
+    opening = re.compile(
+        rf"{re.escape(digits)}\.?\s?[-\N{{EN DASH}}\N{{EM DASH}}]*"
+    )
+    for start in _heading_positions(digits, text):
+        stop = len(text)
+        for following in _NEXT_HEADING_RE.finditer(text, start + len(digits)):
+            if _heads_here(text, following.start()):
+                stop = following.start()
+                break
+        for found in letter_re.finditer(text, start, stop):
+            before = text[start : found.start()].rstrip()
+            if _heads_here(text, found.start()) or opening.fullmatch(before):
+                return True
+    return False
 
 
 def pinpoint_found(pinpoint: str, text: str) -> bool:
@@ -663,6 +725,13 @@ _MULTIPLIER = (
 _RANGE_WORDS = r"(?:[-\N{EN DASH}\N{EM DASH}]|\bà\b|\ba\b|\bbis\b|\bto\b|\bet\b|\bund\b|\be\b|\band\b)"
 _DASH_SUFFIX = r"(?:\s*\.[-\N{EN DASH}\N{EM DASH}]{1,2})?"
 _OF = r"(?:\s*(?:de|d'|di)\s*)?"
+# The centimes older decisions write after « fr. »: « 12'021 fr. 40 » is
+# 12'021.40 (two digits that are not a number of days or a percentage).
+_CENTIMES = (
+    r"(?:(?<=[fF]r\.)\s?(?P<c>\d{2})(?![\d'\N{RIGHT SINGLE QUOTATION MARK}]"
+    r"|[.,]\d|\s*(?:%|jours?\b|tagen?\b|giorn[io]\b|days?\b|mois\b|monat"
+    r"|mes[ei]\b|ans?\b|jahr|ann[io]\b|semaines?\b|wochen?\b)))?"
+)
 
 
 def _money_re() -> re.Pattern[str]:
@@ -682,7 +751,7 @@ def _money_re() -> re.Pattern[str]:
     )
     after = (
         rf"(?P<b>{number}){_MULTIPLIER.format(name='m6')}{_DASH_SUFFIX}\s*"
-        rf"{_OF}{_CURRENCY_AFTER}"
+        rf"{_OF}{_CURRENCY_AFTER}{_CENTIMES}"
     )
     return re.compile(
         rf"(?<![\d.,'\N{{RIGHT SINGLE QUOTATION MARK}}])(?:{range_after})"
@@ -725,6 +794,11 @@ def find_money(text: str) -> list[Figure]:
             )
         elif groups["a"] is not None:
             ends = (_scaled(groups["a"], groups["m5"]),)
+        elif groups["c"] is not None:
+            # The francs alone stay a candidate: « CHF 12'021 » rounds it.
+            cents = int(groups["c"]) / 100
+            whole = number_values(groups["b"])
+            ends = (frozenset(whole | {round(v + cents, 2) for v in whole}),)
         else:
             ends = (_scaled(groups["b"], groups["m6"]),)
         figures.append(
@@ -780,14 +854,17 @@ def _word_alternation() -> str:
 
 
 _FOLDED_NUMBER = rf"(?:{NUMBER_PATTERN}|\b(?:{_word_alternation()})\b)"
-_DAY_UNIT = r"(?:jours?|tagen?|tag|giorni|giorno|days?)\b"
+_DAY_UNIT = r"(?:jours?|(?:arbeits|werk)?tag(?:en?)?|giorni|giorno|days?)\b"
+# « deux ou trois jours », « zwei oder drei Tage »: a span of days too.
+_DAY_RANGE_WORDS = rf"(?:{_RANGE_WORDS}|\bou\b|\boder\b|\bo\b|\bor\b)"
 _DAYS_RE = re.compile(
     rf"(?<![\d.,'])(?P<lo>{_FOLDED_NUMBER})\s*"
-    rf"(?:{_RANGE_WORDS}\s*(?P<hi>{_FOLDED_NUMBER})\s*)?{_DAY_UNIT}"
+    rf"(?:{_DAY_RANGE_WORDS}\s*(?P<hi>{_FOLDED_NUMBER})\s*)?{_DAY_UNIT}"
 )
 _DURATION_RE = re.compile(
     rf"(?<![\d.,'])(?P<n>{_FOLDED_NUMBER})\s*(?:de\s+|di\s+)?"
-    r"(?P<unit>jours?|tagen?|tag|giorni|giorno|days?|semaines?|wochen?"
+    r"(?P<unit>jours?|(?:arbeits|werk)?tag(?:en?)?|giorni|giorno|days?"
+    r"|semaines?|wochen?"
     r"|settiman[ae]|weeks?|mois|monaten?|mesi|mese|months?|ans|annees?"
     r"|jahren?|anni|anno|years?)\b"
 )
@@ -800,6 +877,7 @@ _UNIT_FAMILIES = (
 
 
 def _unit_family(unit: str) -> str:
+    unit = re.sub(r"^(?:arbeits|werk)", "", unit)
     for family, prefixes in _UNIT_FAMILIES:
         if unit.startswith(prefixes):
             return family
@@ -810,6 +888,17 @@ def _folded_values(token: str) -> frozenset[float]:
     if token in _NUMBER_WORDS:
         return frozenset({float(_NUMBER_WORDS[token])})
     return frozenset(number_values(token))
+
+
+_NUMBER_WORD_RE = re.compile(rf"\b(?:{_word_alternation()})\b")
+
+
+def number_word_values(text: str) -> set[float]:
+    """The numbers written in words in ``text``: « zwei Monatslöhne » -> 2."""
+    return {
+        float(_NUMBER_WORDS[word])
+        for word in _NUMBER_WORD_RE.findall(fold(text or ""))
+    }
 
 
 def find_days(text: str) -> list[Figure]:

@@ -1359,6 +1359,10 @@ def writing_response(system: str, user: str) -> dict[str, Any]:
                 "rating": "excellent",
                 "reason": "Les revenus de la cliente ne sont pas documentés.",
             },
+            "confidence": {
+                "level": "high",
+                "reason": "Taux journalier confirmé par le Tribunal fédéral.",
+            },
             "next_action": {
                 "action": "Recours en matière pénale au Tribunal fédéral",
                 "deadline": f"30 jours dès la notification de l'expédition "
@@ -1366,6 +1370,23 @@ def writing_response(system: str, user: str) -> dict[str, Any]:
                 "citations": [art429],
             },
         },
+        "next_steps": [
+            {
+                "action": "Recours contre la décision sur l'indemnité",
+                "deadline": f"10 jours [{art396}]",
+                "trigger": "",
+                "authority": "Chambre pénale de recours",
+                "citations": [art396],
+            },
+            {
+                "action": "Chiffrer et déposer la demande d'indemnisation",
+                "deadline": "avant la clôture de l'instruction",
+                "trigger": "avis de prochaine clôture",
+                "authority": "Ministère public",
+                "forfeiture": True,
+                "citations": [art429],
+            },
+        ],
         "facts": {
             "summary": "Détention provisoire de 4,5 mois.",
             "assumptions": ["Classement de la procédure."],
@@ -1416,6 +1437,25 @@ def writing_response(system: str, user: str) -> dict[str, Any]:
         "amounts": {
             "summary": f"Les tribunaux allouent de 100 à 200 fr. par jour "
             f"[{atf}].",
+            "calculation": {
+                "text": f"135 jours \N{MULTIPLICATION SIGN} CHF 200 "
+                f"= CHF 27'000 [{atf}].",
+                "components": [
+                    {
+                        "label": "Tort moral",
+                        "quantity": 135,
+                        "unit": "day",
+                        "rate": {"amount": 200, "citations": [atf]},
+                        "low": 27000,
+                        "high": 28000,
+                        "citations": [atf],
+                    }
+                ],
+                "low": 27000,
+                "high": 28000,
+                "interest": "5 % dès la date moyenne de la détention",
+                "citations": [atf],
+            },
             "items": [
                 {
                     "label": "Tort moral",
@@ -1458,6 +1498,8 @@ def writing_response(system: str, user: str) -> dict[str, Any]:
                 "step": "Recours contre la décision sur l'indemnité",
                 "details": "Recours écrit et motivé.",
                 "deadline": f"10 jours [{art396}], sans féries [{art89}]",
+                "trigger": "notification de la décision",
+                "authority": "Chambre pénale de recours",
                 "citations": [art396, art89],
             },
             {
@@ -1482,6 +1524,10 @@ def writing_response(system: str, user: str) -> dict[str, Any]:
                 f"3. Droit : ATF 143 IV 339 consid. 3.1 [{atf}].",
             ],
         },
+        "conclusions": [
+            f"Allouer à la requérante CHF 27'000 à titre de réparation du "
+            f"tort moral [{atf}]."
+        ],
         "risks": ["Réduction pour faute"],
         "gaps": ["Tarif cantonal des avocats non vérifié."],
         "follow_up_questions": ["Comment prouver des revenus non déclarés ?"],
