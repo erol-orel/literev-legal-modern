@@ -379,15 +379,15 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "reperita.",
         "en": 'Sentence removed: "{citation}" matches no retrieved source.',
     },
-    "warn.plan_issues_truncated": {
-        "fr": "Analyse limitée aux {kept} premières questions juridiques sur "
-        "{total} proposées.",
-        "de": "Analyse auf die ersten {kept} von {total} vorgeschlagenen "
-        "Rechtsfragen beschränkt.",
-        "it": "Analisi limitata alle prime {kept} questioni giuridiche su "
-        "{total} proposte.",
-        "en": "Analysis limited to the first {kept} of {total} legal issues "
-        "proposed.",
+    "warn.plan_issues_folded": {
+        "fr": "Les {total} questions juridiques proposées sont regroupées en "
+        "{kept} : les dernières sont traitées dans la quatrième.",
+        "de": "Die {total} vorgeschlagenen Rechtsfragen sind in {kept} "
+        "zusammengefasst: die letzten werden in der vierten behandelt.",
+        "it": "Le {total} questioni giuridiche proposte sono raggruppate in "
+        "{kept}: le ultime sono trattate nella quarta.",
+        "en": "The {total} legal issues proposed are grouped into {kept}: the "
+        "last ones are dealt with in the fourth.",
     },
     "warn.plan_bases_truncated": {
         "fr": "Dispositions proposées limitées à {kept} par question.",
@@ -480,18 +480,6 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Aus dem Text entfernte externe Links: {count}.",
         "it": "Link esterni rimossi dal testo: {count}.",
         "en": "External links removed from the text: {count}.",
-    },
-    "figure.unverified": {
-        "fr": "(montant non vérifié)",
-        "de": "(Betrag nicht überprüft)",
-        "it": "(importo non verificato)",
-        "en": "(amount not verified)",
-    },
-    "figure.unverified_days": {
-        "fr": "(durée non vérifiée)",
-        "de": "(Dauer nicht überprüft)",
-        "it": "(durata non verificata)",
-        "en": "(duration not verified)",
     },
     "deadline.to_verify": {
         "fr": "(à vérifier)",
@@ -607,27 +595,203 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Cantonal law (statutes, regulations, tariffs) is not covered "
         "by the statute database: check it separately.",
     },
+    # No quotation marks around the question: the verifier would take it
+    # for a quotation of a source.
     "gap.no_decision": {
-        "fr": "Aucune décision pertinente trouvée pour {id} ({question}).",
-        "de": "Kein einschlägiger Entscheid gefunden zu {id} ({question}).",
-        "it": "Nessuna decisione pertinente trovata per {id} ({question}).",
-        "en": "No relevant decision found for {id} ({question}).",
+        "fr": "Aucune décision pertinente trouvée sur cette question : "
+        "{question}.",
+        "de": "Kein einschlägiger Entscheid gefunden zu dieser Frage: "
+        "{question}.",
+        "it": "Nessuna decisione pertinente trovata su questa questione: "
+        "{question}.",
+        "en": "No relevant decision found on this question: {question}.",
     },
     "gap.not_read": {
-        "fr": "Des décisions ont été trouvées pour {id} ({question}) mais "
-        "n'ont pas pu être analysées.",
-        "de": "Zu {id} ({question}) wurden Entscheide gefunden, aber nicht "
-        "ausgewertet.",
-        "it": "Per {id} ({question}) sono state trovate decisioni non "
-        "analizzate.",
-        "en": "Decisions were found for {id} ({question}) but could not be "
-        "analysed.",
+        "fr": "Des décisions ont été trouvées mais n'ont pas pu être "
+        "analysées sur cette question : {question}.",
+        "de": "Zu dieser Frage wurden Entscheide gefunden, aber nicht "
+        "ausgewertet: {question}.",
+        "it": "Su questa questione sono state trovate decisioni non "
+        "analizzate: {question}.",
+        "en": "Decisions were found but could not be analysed on this "
+        "question: {question}.",
     },
-    "gap.sources_without_results": {
-        "fr": "Aucune décision trouvée dans : {sources}.",
-        "de": "Keine Entscheide gefunden in: {sources}.",
-        "it": "Nessuna decisione trovata in: {sources}.",
-        "en": "No decision found in: {sources}.",
+    "gap.no_forum_practice": {
+        "fr": "Aucune décision des tribunaux du for ({canton}) n'a été "
+        "analysée : leur pratique reste à vérifier.",
+        "de": "Kein Entscheid der Gerichte am Gerichtsstand ({canton}) wurde "
+        "ausgewertet: Ihre Praxis ist noch zu prüfen.",
+        "it": "Nessuna decisione dei tribunali del foro ({canton}) è stata "
+        "analizzata: la loro prassi resta da verificare.",
+        "en": "No decision of the courts of the forum ({canton}) was "
+        "analysed: their practice remains to be checked.",
+    },
+    "confidence.no_forum_practice": {
+        "fr": "La pratique des tribunaux du for ({canton}) n'a pas été "
+        "trouvée.",
+        "de": "Die Praxis der Gerichte am Gerichtsstand ({canton}) wurde "
+        "nicht gefunden.",
+        "it": "La prassi dei tribunali del foro ({canton}) non è stata "
+        "trovata.",
+        "en": "The practice of the courts of the forum ({canton}) was not "
+        "found.",
+    },
+    "confidence.no_decision": {
+        "fr": "Aucune décision n'a été retenue : l'analyse repose sur les "
+        "seules dispositions légales.",
+        "de": "Kein Entscheid wurde berücksichtigt: Die Analyse stützt sich "
+        "allein auf die gesetzlichen Bestimmungen.",
+        "it": "Nessuna decisione è stata considerata: l'analisi si fonda "
+        "sulle sole disposizioni di legge.",
+        "en": "No decision was retained: the analysis rests on the statutes "
+        "alone.",
+    },
+    "step.trigger_unknown": {
+        "fr": "point de départ à confirmer",
+        "de": "Fristbeginn zu bestätigen",
+        "it": "decorrenza da confermare",
+        "en": "starting point to be confirmed",
+    },
+    "calculation.placeholder": {
+        "fr": "[montant à chiffrer]",
+        "de": "[Betrag zu beziffern]",
+        "it": "[importo da quantificare]",
+        "en": "[amount to be quantified]",
+    },
+    "calculation.undetermined": {
+        "fr": "Montant non déterminé : {reason}.",
+        "de": "Betrag nicht bestimmt: {reason}.",
+        "it": "Importo non determinato: {reason}.",
+        "en": "Amount not determined: {reason}.",
+    },
+    "calculation.no_rate": {
+        "fr": "le taux retenu ne figure dans aucun extrait vérifié des "
+        "décisions ni dans les dispositions citées",
+        "de": "Der angenommene Ansatz steht in keinem überprüften Auszug der "
+        "zitierten Entscheide oder Bestimmungen",
+        "it": "la tariffa adottata non figura in alcun estratto verificato "
+        "delle decisioni o delle disposizioni citate",
+        "en": "the rate used is in no verified excerpt of the cited "
+        "decisions or provisions",
+    },
+    "calculation.no_days": {
+        "fr": "la durée retenue ne correspond à aucune durée indiquée dans "
+        "la question ni fixée pour ce cas par une disposition citée",
+        "de": "Die angenommene Dauer entspricht keiner Dauer aus der Frage "
+        "und keiner, die eine zitierte Bestimmung für diesen Fall festlegt",
+        "it": "la durata adottata non corrisponde ad alcuna durata indicata "
+        "nella domanda né fissata per questo caso da una disposizione citata",
+        "en": "the duration used matches no duration given in the question "
+        "or set for this case by a cited provision",
+    },
+    "calculation.incomplete": {
+        "fr": "le calcul n'indique pas la durée et le taux qui le fondent",
+        "de": "Die Berechnung nennt nicht die Dauer und den Ansatz, auf "
+        "denen sie beruht",
+        "it": "il calcolo non indica la durata e la tariffa su cui si fonda",
+        "en": "the computation does not give the duration and the rate it "
+        "rests on",
+    },
+    "figure.undetermined": {
+        "fr": "(montant non déterminé)",
+        "de": "(Betrag nicht bestimmt)",
+        "it": "(importo non determinato)",
+        "en": "(amount not determined)",
+    },
+    "warn.calculation_undetermined": {
+        "fr": "Chiffrage non déterminé : {reason}.",
+        "de": "Bezifferung nicht bestimmt: {reason}.",
+        "it": "Quantificazione non determinata: {reason}.",
+        "en": "Amount not determined: {reason}.",
+    },
+    "warn.calculation_figure_kept": {
+        "fr": "Montant {figure} laissé tel qu'écrit, non confirmé par le "
+        "calcul.",
+        "de": "Betrag {figure} unverändert gelassen, von der Berechnung "
+        "nicht bestätigt.",
+        "it": "Importo {figure} lasciato invariato, non confermato dal "
+        "calcolo.",
+        "en": "Amount {figure} left as written, not confirmed by the "
+        "calculation.",
+    },
+    "warn.calculation_figure_is_award": {
+        "fr": "{figure} est à la fois le chiffre écrit pour le client et une "
+        "somme allouée ou réclamée dans une décision citée : il est corrigé "
+        "là où il est celui du client, laissé là où il parle de la décision ; "
+        "vérifier que chaque mention vise le bon cas.",
+        "de": "{figure} ist zugleich die für die Mandantschaft geschriebene "
+        "Zahl und ein in einem zitierten Entscheid zugesprochener oder "
+        "geforderter Betrag: korrigiert, wo es die Zahl der Mandantschaft "
+        "ist, belassen, wo vom Entscheid die Rede ist; prüfen, dass jede "
+        "Erwähnung den richtigen Fall betrifft.",
+        "it": "{figure} è sia la cifra scritta per il cliente sia un importo "
+        "accordato o chiesto in una decisione citata: corretto dove è quella "
+        "del cliente, lasciato dove si parla della decisione; verificare che "
+        "ogni menzione riguardi il caso giusto.",
+        "en": "{figure} is both the figure written for the client and a sum "
+        "awarded or claimed in a cited decision: corrected where it is the "
+        "client's, left where the decision is discussed; check that each "
+        "mention concerns the right case.",
+    },
+    "warn.calculation_recomputed": {
+        "fr": "Chiffrage recalculé par le moteur : {result}.",
+        "de": "Bezifferung von der Software neu berechnet: {result}.",
+        "it": "Quantificazione ricalcolata dal motore: {result}.",
+        "en": "Amount recomputed by the engine: {result}.",
+    },
+    "pinpoint.unpublished": {
+        "fr": "non publié",
+        "de": "nicht publiziert",
+        "it": "non pubblicato",
+        "en": "unpublished",
+    },
+    "procedure.why.criminal_compensation": {
+        "fr": "Procédure de la demande : quand la présenter, voies de "
+        "recours et délais.",
+        "de": "Verfahren des Anspruchs: wann er geltend zu machen ist, "
+        "Rechtsmittel und Fristen.",
+        "it": "Procedura della pretesa: quando farla valere, rimedi "
+        "giuridici e termini.",
+        "en": "Procedure of the claim: when to raise it, remedies and time "
+        "limits.",
+    },
+    "procedure.why.employment": {
+        "fr": "Procédure, frais, prescription et renonciation aux créances "
+        "du contrat de travail.",
+        "de": "Verfahren, Kosten, Verjährung und Verzicht bei Forderungen "
+        "aus dem Arbeitsvertrag.",
+        "it": "Procedura, spese, prescrizione e rinuncia ai crediti del "
+        "contratto di lavoro.",
+        "en": "Procedure, costs, limitation and waiver of claims under the "
+        "employment contract.",
+    },
+    "decision.former_law_note": {
+        "fr": "{provision}, modifié le {since}",
+        "de": "{provision}, geändert am {since}",
+        "it": "{provision}, modificato il {since}",
+        "en": "{provision}, amended on {since}",
+    },
+    "decision.former_law_note_undated": {
+        "fr": "{provision}, modifié depuis",
+        "de": "{provision}, seither geändert",
+        "it": "{provision}, modificato in seguito",
+        "en": "{provision}, amended since",
+    },
+    "warn.stance_conflict": {
+        "fr": "{decision} est cité à la fois pour et contre le client : "
+        "vérifier les deux arguments.",
+        "de": "{decision} wird für und gegen den Mandanten zitiert: beide "
+        "Argumente prüfen.",
+        "it": "{decision} è citata a favore e contro il cliente: verificare "
+        "i due argomenti.",
+        "en": "{decision} is cited both for and against the client: check "
+        "both arguments.",
+    },
+    "statute.cited_for": {
+        "fr": "Citée pour la question « {question} ».",
+        "de": "Zitiert zur Frage «{question}».",
+        "it": "Citata per la questione «{question}».",
+        "en": 'Cited on the question "{question}".',
     },
     "statute.found_by_search": {
         "fr": "Disposition trouvée par recherche pour la question {issue} ; "
@@ -664,6 +828,112 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "source and the current state of the law before relying on it.",
     },
 }
+
+
+# The cantons by name, in the memo's language (one name when all agree).
+_CANTON_NAMES: dict[str, str | dict[str, str]] = {
+    "AG": {"fr": "Argovie", "de": "Aargau", "it": "Argovia", "en": "Aargau"},
+    "AI": {
+        "fr": "Appenzell Rhodes-Intérieures",
+        "de": "Appenzell Innerrhoden",
+        "it": "Appenzello Interno",
+        "en": "Appenzell Innerrhoden",
+    },
+    "AR": {
+        "fr": "Appenzell Rhodes-Extérieures",
+        "de": "Appenzell Ausserrhoden",
+        "it": "Appenzello Esterno",
+        "en": "Appenzell Ausserrhoden",
+    },
+    "BE": {"fr": "Berne", "de": "Bern", "it": "Berna", "en": "Bern"},
+    "BL": {
+        "fr": "Bâle-Campagne",
+        "de": "Basel-Landschaft",
+        "it": "Basilea Campagna",
+        "en": "Basel-Landschaft",
+    },
+    "BS": {
+        "fr": "Bâle-Ville",
+        "de": "Basel-Stadt",
+        "it": "Basilea Città",
+        "en": "Basel-Stadt",
+    },
+    "FR": {
+        "fr": "Fribourg",
+        "de": "Freiburg",
+        "it": "Friburgo",
+        "en": "Fribourg",
+    },
+    "GE": {"fr": "Genève", "de": "Genf", "it": "Ginevra", "en": "Geneva"},
+    "GL": {"fr": "Glaris", "de": "Glarus", "it": "Glarona", "en": "Glarus"},
+    "GR": {
+        "fr": "Grisons",
+        "de": "Graubünden",
+        "it": "Grigioni",
+        "en": "Graubünden",
+    },
+    "JU": "Jura",
+    "LU": {"fr": "Lucerne", "de": "Luzern", "it": "Lucerna", "en": "Lucerne"},
+    "NE": {
+        "fr": "Neuchâtel",
+        "de": "Neuenburg",
+        "it": "Neuchâtel",
+        "en": "Neuchâtel",
+    },
+    "NW": {
+        "fr": "Nidwald",
+        "de": "Nidwalden",
+        "it": "Nidvaldo",
+        "en": "Nidwalden",
+    },
+    "OW": {
+        "fr": "Obwald",
+        "de": "Obwalden",
+        "it": "Obvaldo",
+        "en": "Obwalden",
+    },
+    "SG": {
+        "fr": "Saint-Gall",
+        "de": "St. Gallen",
+        "it": "San Gallo",
+        "en": "St. Gallen",
+    },
+    "SH": {
+        "fr": "Schaffhouse",
+        "de": "Schaffhausen",
+        "it": "Sciaffusa",
+        "en": "Schaffhausen",
+    },
+    "SO": {
+        "fr": "Soleure",
+        "de": "Solothurn",
+        "it": "Soletta",
+        "en": "Solothurn",
+    },
+    "SZ": {"fr": "Schwytz", "de": "Schwyz", "it": "Svitto", "en": "Schwyz"},
+    "TG": {
+        "fr": "Thurgovie",
+        "de": "Thurgau",
+        "it": "Turgovia",
+        "en": "Thurgau",
+    },
+    "TI": {"fr": "Tessin", "de": "Tessin", "it": "Ticino", "en": "Ticino"},
+    "UR": "Uri",
+    "VD": {"fr": "Vaud", "de": "Waadt", "it": "Vaud", "en": "Vaud"},
+    "VS": {"fr": "Valais", "de": "Wallis", "it": "Vallese", "en": "Valais"},
+    "ZG": {"fr": "Zoug", "de": "Zug", "it": "Zugo", "en": "Zug"},
+    "ZH": {"fr": "Zurich", "de": "Zürich", "it": "Zurigo", "en": "Zurich"},
+}
+
+
+def canton_name(code: str, language: str) -> str:
+    """The canton ``code`` (``GE``) by name in ``language`` (« Genève »)."""
+    names = _CANTON_NAMES.get(code.upper())
+    if names is None:
+        return code
+    if isinstance(names, str):
+        return names
+    return names.get(language) or names["fr"]
 
 
 def t(key: str, language: str, /, **values: object) -> str:

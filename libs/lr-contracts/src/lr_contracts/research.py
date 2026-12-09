@@ -26,6 +26,18 @@ PRACTICE_LEVELS: tuple[CourtLevel, ...] = ("administrative", "arbitration")
 # take on top of (search) or within (reading) the court decisions.
 PRACTICE_SHARE = 0.25
 
+# Shape of the research memo (docs/legal-research.md, "Memo (result)"),
+# shared by the engine that writes it and the tools that score it.
+# What a sum stated in a decision is: allowed by the court, asked by a party
+# and not allowed, court or party costs (fees, VAT), or something else. Only
+# ``awarded`` sums are comparables for a client's claim.
+AmountKind = Literal["awarded", "claimed", "costs", "other"]
+AMOUNT_KINDS: tuple[AmountKind, ...] = ("awarded", "claimed", "costs", "other")
+# At most this many legal issues, scenarios (open facts) and next steps.
+MEMO_MAX_ISSUES = 4
+MEMO_MAX_SCENARIOS = 3
+MEMO_MAX_NEXT_STEPS = 5
+
 
 @dataclass(frozen=True, slots=True)
 class CaseLawHit:

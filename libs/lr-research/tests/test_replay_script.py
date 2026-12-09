@@ -340,8 +340,9 @@ def test_the_cli_compares_the_dense_leg(
 
     assert script.main([plan, plan, "--port", "fake_ports:both"]) == 0
     printed = capsys.readouterr().out
-    # One similar search per issue (7), and one for the question.
-    assert "(8 similar)" in printed
+    # One similar search per issue (the plan's seven issues are folded
+    # into four), and one for the question.
+    assert "(5 similar)" in printed
     assert "total over 2 plans: gold read" in printed
     assert "AARP/9009/2099" in printed
 

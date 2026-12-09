@@ -57,10 +57,16 @@ def practice_cap(max_decisions: int) -> int:
 
 @dataclass(frozen=True, slots=True)
 class PlannedBasis:
-    """A provision the planner thinks may apply, and why."""
+    """A provision the planner thinks may apply, and why.
+
+    ``added`` marks a procedural provision the engine added itself
+    (:mod:`lr_research.procedure`): one the statute index lacks is skipped
+    without a warning.
+    """
 
     reference: str
     why: str
+    added: bool = False
 
 
 @dataclass(slots=True)
@@ -99,6 +105,7 @@ class RegimeChange:
 
     act: str
     since: str
+    provisions: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -192,11 +199,16 @@ class Candidate:
 
 @dataclass(frozen=True, slots=True)
 class Amount:
-    """A sum a court awarded, as extracted and checked.
+    """A sum a decision states, as extracted and checked.
 
     ``days`` is the number of days (of detention, of the period) the sum
     compensates when the decision states it; ``basis`` the legal basis the
-    court applied (``art. 429 al. 1 let. c CPP``) when stated.
+    court applied (``art. 429 al. 1 let. c CPP``) when stated; ``kind``
+    whether the court ``awarded`` it, a party ``claimed`` it, or it is
+    ``costs`` (court or party costs, fees, VAT) or ``other`` (a day-fine
+    rate, a restitution…: :data:`~lr_contracts.research.AMOUNT_KINDS`);
+    ``months`` the number of monthly wages it amounts to when the decision
+    says so (« trois mois de salaire »).
     """
 
     amount: float
@@ -205,6 +217,8 @@ class Amount:
     context: str
     days: float | None = None
     basis: str = ""
+    kind: str = "awarded"
+    months: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,7 +232,13 @@ class Point:
 
 @dataclass(slots=True)
 class ReadDecision:
-    """What the reading stage learnt from one decision."""
+    """What the reading stage learnt from one decision.
+
+    ``facts`` states the facts that make it comparable (or not) with the
+    client's matter; ``former_law_note`` the provision that changed since
+    and the date (``art. 429 CPP, 1.1.2024``) when ``former_law`` is set;
+    ``dropped`` counts the quotes, points and amounts the checks removed.
+    """
 
     candidate: Candidate
     ok: bool
@@ -236,4 +256,8 @@ class ReadDecision:
     points: list[Point] = field(default_factory=list)
     cited: list[str] = field(default_factory=list)
     former_law: bool = False
+    outcome: str = ""
     id: str = ""
+    facts: str = ""
+    former_law_note: str = ""
+    dropped: int = 0

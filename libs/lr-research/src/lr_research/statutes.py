@@ -7,6 +7,8 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from rapidfuzz import fuzz
+
 from lr_contracts.research import StatuteArticle, StatutePort
 
 from .i18n import SWISS_LANGUAGES, t
@@ -18,6 +20,7 @@ from .references import (
     is_fully_parsed,
     parse_references,
 )
+from .text import fold
 
 logger = logging.getLogger(__name__)
 
@@ -211,6 +214,8 @@ def resolve_statutes(
                 )
             for reference in references:
                 article = lookup.get(reference)
+                if article is None and basis.added:
+                    continue
                 if article is None:
                     warn(
                         t(
@@ -329,6 +334,21 @@ def _within_cap(
     return [entry for entry in ordered if _key(entry.article) in chosen]
 
 
+# How alike two reasons may be before the second one says nothing new.
+SAME_REASON_SCORE = 80
+
+
+def said_already(reason: str, relevance: str) -> bool:
+    """Whether ``relevance`` already gives ``reason`` (the planner often
+    repeats one reason in other words for each issue citing an article)."""
+    if not relevance:
+        return False
+    return (
+        fuzz.token_set_ratio(fold(reason), fold(relevance))
+        >= SAME_REASON_SCORE
+    )
+
+
 def _add(
     entries: dict[tuple[str, str], StatuteEntry],
     article: StatuteArticle,
@@ -359,7 +379,7 @@ def _add(
             entry.paragraph, entry.letter = "", ""
         else:
             entry.letter = ""
-    if why and why not in entry.relevance:
-        entry.relevance = f"{entry.relevance} {why}".strip()[:800]
+    if why and not said_already(why, entry.relevance):
+        entry.relevance = f"{entry.relevance} {why}".strip()[:600]
     if issue_id not in entry.issues:
         entry.issues.append(issue_id)

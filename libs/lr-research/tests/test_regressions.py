@@ -641,9 +641,13 @@ def test_statute_truncation_is_reported(
 ) -> None:
     monkeypatch.setattr(statutes_module, "MAX_STATUTES", 3)
     memo, _ = _run(
-        writer=lambda s, u: {"short_answer": "Réponse [L1].", "issues": []}
+        writer=lambda s, u: {
+            "short_answer": "Réponse [L1] [L2] [L3] [L4].",
+            "issues": [],
+        }
     )
-    assert len(memo["legal_bases"]) == 3
+    # Three articles retrieved, and the memo lists those it cites.
+    assert [b["id"] for b in memo["legal_bases"]] == ["L1", "L2", "L3"]
     assert "Dispositions légales limitées aux 3 plus pertinentes" in _warnings(
         memo
     )

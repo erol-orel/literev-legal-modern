@@ -87,9 +87,14 @@ def test_scores_a_memo_against_a_gold_case(
     score = script.score_memo(CASE, memo)
 
     # Art. 429 al. 1 covers its letters; al. 3 and art. 73 CO are missing;
-    # art. 46 LTF cited whole covers its al. 1.
-    assert (score.statutes_found, score.statutes_total) == (3, 5)
-    assert score.missing_statutes == ["art. 429 al. 3 CPP", "art. 73 CO"]
+    # art. 46 LTF was planned but the memo never cites it, so it is not
+    # among the memo's legal bases.
+    assert (score.statutes_found, score.statutes_total) == (2, 5)
+    assert score.missing_statutes == [
+        "art. 429 al. 3 CPP",
+        "art. 46 al. 1 LTF",
+        "art. 73 CO",
+    ]
     # Retrieved: ATF 143 IV 339 (with its pinpoint). Mentioned only:
     # ATF 113 Ib 155, cited in it.
     assert (score.decisions_found, score.decisions_total) == (1, 3)
@@ -127,10 +132,10 @@ def test_cli_prints_a_table_and_writes_json(
         == 0
     )
     table = capsys.readouterr().out
-    assert "fixture" in table and "3/5" in table and "missing" in table
+    assert "fixture" in table and "2/5" in table and "missing" in table
     data = json.loads(out.read_text(encoding="utf-8"))
     assert [case["status"] for case in data["cases"]] == ["ok", "missing"]
-    assert data["summary"]["statutes"] == pytest.approx(0.6)
+    assert data["summary"]["statutes"] == pytest.approx(0.4)
 
 
 def test_runs_the_engine_through_a_ports_factory(
@@ -151,4 +156,50 @@ def test_runs_the_engine_through_a_ports_factory(
     failures = script.run_cases([case], factory, tmp_path)
     assert failures == {}
     [score] = script.evaluate([case], tmp_path)
-    assert score.status == "ok" and score.statutes_found == 3
+    assert score.status == "ok" and score.statutes_found == 2
+
+
+def test_scores_the_practice_rules_of_the_engine_memo(
+    script: ModuleType, memo: dict[str, Any]
+) -> None:
+    score = script.score_memo(CASE, memo)
+
+    assert score.calculation == "determined"
+    # The procedure step without a statute has no trigger.
+    assert (score.deadlines_with_trigger, score.deadlines_total) == (2, 4)
+    assert score.issues == 3 and score.scenarios == 2
+    assert score.ids_in_gaps == 0
+    assert score.inline_marks == 0
+    assert score.sides == "both"
+    assert score.removed == memo["verification"]["removed"] > 0
+    met = script.practice(score)
+    assert met["figure"] and met["clean gaps"] and met["no marks"]
+    assert not met["triggers"]
+
+
+def test_practice_flags_what_lawyers_criticised(script: ModuleType) -> None:
+    # A v1 memo: no calculation, a gap naming an issue id and a source key,
+    # a « not verified » label in the prose, eight issues, only favourable
+    # decisions.
+    memo = {
+        "short_answer": "CHF 7'777 (montant non vérifié) [S1].",
+        "assessment": {"scenarios": [{}] * 5},
+        "issues": [{"analysis": "mot " * 300, "conclusion": ""}] * 8,
+        "procedure": [{"step": "Recours", "deadline": "10 jours"}],
+        "gaps": ["Aucune décision pour I2.", "Aucune décision dans ge_tp."],
+        "case_law": [{"stance": "favourable"}],
+        "verification": {},
+    }
+    score = script.score_memo({"id": "v1"}, memo)
+
+    assert score.calculation == "none"
+    assert (score.deadlines_with_trigger, score.deadlines_total) == (0, 1)
+    assert (score.issues, score.max_issue_words) == (8, 300)
+    assert score.ids_in_gaps == 2
+    assert score.inline_marks == 1
+    assert score.sides == "for"
+    met = script.practice(score)
+    assert met.pop("page 1")  # a one-line short answer
+    assert not any(met.values())
+    table = script.format_table([score])
+    assert "memos meeting each rule" in table

@@ -388,10 +388,12 @@ def test_the_reader_reads_the_judgment_an_atf_was_published_from() -> None:
     assert "[6B_478/2016, 1]\ncorrespondant à 600 fr." in prompt
     assert "[6B_478/2016, 2]" not in prompt
     assert "[6B_478/2016, full text]" in prompt
-    # A quote found only in the judgment is pinpointed in it, a quote of
-    # the ATF in the ATF; the judgment's amounts are accepted.
+    # A quote found only in the judgment is pinpointed in it, marked
+    # unpublished (the ATF has no consid. 4.1), the docket in brackets: it
+    # never stands where the ATF reference is expected. A quote of the ATF
+    # is pinpointed in the ATF; the judgment's amounts are accepted.
     assert decision.quote_verified
-    assert decision.pinpoint == "6B_478/2016 consid. 4.1"
+    assert decision.pinpoint == "consid. 4.1 (6B_478/2016, non publié)"
     assert [p.pinpoint for p in decision.points] == ["consid. 3.1"]
     [amount] = decision.amounts
     assert (amount.amount, amount.basis) == (2000, "art. 429 al. 1 let. a CPP")
