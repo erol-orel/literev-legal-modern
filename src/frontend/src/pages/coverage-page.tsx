@@ -30,6 +30,9 @@ const STRINGS = {
   notImported: "Not imported",
   pending: "…",
   statusFailed: "The number of decisions per source could not be loaded.",
+  unknown: "—",
+  countsMissing: (count: number) =>
+    `The search cluster did not give the number of decisions of ${count} ${count === 1 ? "source" : "sources"} in time: ${count === 1 ? "it shows" : "they show"} « — », and the totals count only the others.`,
   retry: "Retry",
   refreshed:
     "Counts and dates are refreshed every hour. Dates are the decision dates the courts publish.",
@@ -62,6 +65,30 @@ const GROUPS = {
 
 type GroupKey = keyof typeof GROUPS;
 
+/**
+ * The decisions of the imported `sources` whose count is known, how many
+ * have none (the search cluster was slow or down) and how many have one.
+ */
+function countDecisions(
+  sources: Source[],
+  statuses: Map<string, SourceStatus> | undefined,
+): { total: number; unknown: number; counted: number } {
+  let total = 0;
+  let unknown = 0;
+  let counted = 0;
+  for (const source of sources) {
+    if (!source.available) continue;
+    const documents = statuses?.get(source.value)?.documents;
+    if (documents == null) {
+      unknown += 1;
+    } else {
+      total += documents;
+      counted += 1;
+    }
+  }
+  return { total, unknown, counted };
+}
+
 interface Rows {
   /** A canton's name, over its courts. */
   heading?: string;
@@ -79,7 +106,7 @@ function SourceRow({
 }) {
   const known = source.available && status;
   const cell = (value: string) =>
-    known ? value : loading && source.available ? STRINGS.pending : "—";
+    known ? value : loading && source.available ? STRINGS.pending : STRINGS.unknown;
   return (
     <tr className="border-t" data-source={source.value}>
       <th scope="row" className="py-2 pr-3 text-left font-normal">
@@ -87,7 +114,11 @@ function SourceRow({
       </th>
       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
         {source.available ? (
-          cell(formatNumber(status?.documents))
+          cell(
+            status?.documents == null
+              ? STRINGS.unknown
+              : formatNumber(status.documents),
+          )
         ) : (
           <span className="text-muted-foreground">{STRINGS.notImported}</span>
         )}
@@ -115,20 +146,16 @@ function SourceTable({
 }) {
   const { title, note } = GROUPS[group];
   const sources = rows.flatMap((row) => row.sources);
-  const total = sources.reduce(
-    (sum, source) =>
-      sum + (source.available ? statuses?.get(source.value)?.documents ?? 0 : 0),
-    0,
-  );
+  const { total, unknown, counted } = countDecisions(sources, statuses);
   return (
     <Card>
       <CardContent className="space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base font-semibold text-foreground">{title}</h2>
-          {statuses && (
+          {statuses && counted > 0 && (
             <span className="text-xs tabular-nums text-muted-foreground">
-              {formatNumber(total)}{" "}
-              {total === 1 ? "decision" : "decisions"}
+              {unknown > 0 && "≥ "}
+              {formatNumber(total)} {total === 1 ? "decision" : "decisions"}
             </span>
           )}
         </div>
@@ -275,12 +302,17 @@ export function CoveragePage() {
   ).filter(([, rows]) => rows.some((row) => row.sources.length > 0));
 
   const available = search.sources.filter((source) => source.available);
-  const decisions = status.data
-    ? available.reduce(
-        (sum, source) => sum + (status.data.get(source.value)?.documents ?? 0),
-        0,
-      )
+  const counts = status.data
+    ? countDecisions(search.sources, status.data)
     : null;
+  const decisions =
+    counts === null
+      ? status.isLoading
+        ? STRINGS.pending
+        : STRINGS.unknown
+      : counts.counted === 0 && counts.unknown > 0
+      ? STRINGS.unknown
+      : `${counts.unknown > 0 ? "≥ " : ""}${formatNumber(counts.total)}`;
 
   return (
     <PageTransition>
@@ -293,7 +325,7 @@ export function CoveragePage() {
         <div className="grid gap-3 sm:grid-cols-3">
           <Stat
             label={STRINGS.decisions}
-            value={decisions === null ? STRINGS.pending : formatNumber(decisions)}
+            value={decisions}
             icon={Gavel}
           />
           <Stat
@@ -308,7 +340,7 @@ export function CoveragePage() {
                 ? formatNumber(statutes.data.articles)
                 : statutes.isLoading
                 ? STRINGS.pending
-                : "—"
+                : STRINGS.unknown
             }
             icon={BookOpen}
           />
@@ -320,6 +352,21 @@ export function CoveragePage() {
               <Button
                 variant="outline"
                 size="sm"
+                onClick={() => status.refetch()}
+              >
+                {STRINGS.retry}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {counts !== null && counts.unknown > 0 && (
+          <Alert>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+              <span>{STRINGS.countsMissing(counts.unknown)}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={status.isFetching}
                 onClick={() => status.refetch()}
               >
                 {STRINGS.retry}

@@ -89,6 +89,7 @@ export const statuteCitedByFixture: StatuteCitedBy = {
   page: 1,
   page_size: 20,
   total: 12878,
+  unconfirmed: 0,
   has_more: true,
   results: [
     {

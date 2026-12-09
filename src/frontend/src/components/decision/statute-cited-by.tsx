@@ -37,12 +37,14 @@ const STRINGS = {
   empty: (citation: string) =>
     `No decision in this deployment's case law cites ${citation || "this article"}.`,
   summary: (total: number, citation: string) =>
-    `${formatNumber(total)} ${total === 1 ? "decision cites" : "decisions cite"} ${citation || "this article"}, the most recent first. The badge is each decision's outcome, read from its operative part.`,
+    `Up to ${formatNumber(total)} ${total === 1 ? "decision cites" : "decisions cite"} ${citation || "this article"}, the most recent first: the search finds them, then each passage is checked by the citation parser, so a page may list fewer. The badge is each decision's outcome, read from its operative part or, without one, the court's own result.`,
   since: (date: string) =>
-    `Decisions from ${formatDate(date)}, when the act came into force: earlier ones cite the act it replaced.`,
-  window: `Only the ${formatNumber(MAX_LISTED)} most recent are listed.`,
-  range: (from: number, to: number, total: number) =>
-    `${formatNumber(from)}–${formatNumber(to)} of ${formatNumber(Math.min(total, MAX_LISTED))}`,
+    `Decisions from ${formatDate(date)} on: before, this number named another provision (the act it replaced, or the article before a revision).`,
+  window: `Only the ${formatNumber(MAX_LISTED)} most recent are searched.`,
+  unconfirmed: (count: number) =>
+    `${formatNumber(count)} ${count === 1 ? "decision" : "decisions"} on this page matched the search but cite another provision (a cantonal act of the same name, another article), and ${count === 1 ? "is" : "are"} not listed.`,
+  range: (page: number, pages: number) =>
+    `Page ${formatNumber(page)} of ${formatNumber(pages)}`,
   previous: "Previous",
   next: "Next",
   pages: "Pages of decisions citing the article",
@@ -128,8 +130,10 @@ function CitingArticleList({
       </p>
     );
   }
-  const first = (data.page - 1) * data.page_size + 1;
-  const last = first + data.results.length - 1;
+  const pages = Math.max(
+    data.page,
+    Math.ceil(Math.min(data.total, MAX_LISTED) / data.page_size),
+  );
   return (
     <div
       className={cn("space-y-2", query.isPlaceholderData && "opacity-60")}
@@ -140,14 +144,21 @@ function CitingArticleList({
         {data.since && ` ${STRINGS.since(data.since)}`}
         {data.total > MAX_LISTED && ` ${STRINGS.window}`}
       </p>
-      <ol className="space-y-2">
-        {data.results.map((item) => (
-          <CitingArticleItem
-            key={`${item.source}/${item.record_key}`}
-            item={item}
-          />
-        ))}
-      </ol>
+      {data.results.length > 0 && (
+        <ol className="space-y-2">
+          {data.results.map((item) => (
+            <CitingArticleItem
+              key={`${item.source}/${item.record_key}`}
+              item={item}
+            />
+          ))}
+        </ol>
+      )}
+      {data.unconfirmed > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {STRINGS.unconfirmed(data.unconfirmed)}
+        </p>
+      )}
       {(data.page > 1 || data.has_more) && (
         <nav
           aria-label={STRINGS.pages}
@@ -162,7 +173,7 @@ function CitingArticleList({
             {STRINGS.previous}
           </Button>
           <span className="text-xs tabular-nums text-muted-foreground">
-            {STRINGS.range(first, last, data.total)}
+            {STRINGS.range(data.page, pages)}
           </span>
           <Button
             variant="outline"
@@ -229,7 +240,10 @@ export function StatuteCitedBy({
         {total !== undefined && (
           <>
             {" "}
-            <span className="tabular-nums">({formatNumber(total)})</span>
+            <span className="tabular-nums">
+              ({total > 0 && "≤ "}
+              {formatNumber(total)})
+            </span>
           </>
         )}
       </button>

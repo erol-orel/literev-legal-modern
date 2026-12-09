@@ -32,14 +32,20 @@ export interface StatuteCitedBy {
   /** Examples of the forms searched for in the decisions' text. */
   phrases: string[];
   /**
-   * Only decisions from this date (`YYYY-MM-DD`) are searched: the act
-   * replaced an earlier one then, whose articles the older decisions cite.
+   * Only decisions from this date (`YYYY-MM-DD`) are searched: before it,
+   * the number named another provision (the act it replaced, or the
+   * article before a revision renumbered it).
    */
   since: string | null;
   page: number;
   page_size: number;
-  /** Citing decisions found (pages stop at the first 1,000). */
+  /**
+   * Decisions the search matched (pages stop at the first 1,000): an upper
+   * bound, since the citation parser confirms each passage.
+   */
   total: number;
+  /** Decisions of this page the search matched but the parser did not. */
+  unconfirmed: number;
   has_more: boolean;
   /** Each with its outcome and the passages citing the article. */
   results: CitingDecision[];
@@ -101,6 +107,7 @@ export function normalizeStatuteCitedBy(raw: unknown): StatuteCitedBy {
     page: count(data.page) || 1,
     page_size: count(data.page_size) || 20,
     total: count(data.total) ?? 0,
+    unconfirmed: count(data.unconfirmed) ?? 0,
     has_more: data.has_more === true,
     results: results
       .map(record)

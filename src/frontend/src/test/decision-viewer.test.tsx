@@ -224,7 +224,7 @@ describe("DecisionPage links", () => {
       await screen.findByRole("button", { name: "art. 429 CPP" }),
     );
     const toggle = await screen.findByRole("button", {
-      name: "Décisions qui appliquent cet article (12,878)",
+      name: "Décisions qui appliquent cet article (≤ 12,878)",
     });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     // Counted only: the decisions are searched once the list is opened.
@@ -251,9 +251,104 @@ describe("DecisionPage links", () => {
       "MARK",
     );
     expect(
-      screen.getByText(/12,878 decisions cite art\. 429 CPP, the most recent first/),
-    ).toHaveTextContent(/Decisions from 01 Jan 2011/);
+      screen.getByText(
+        /Up to 12,878 decisions cite art\. 429 CPP, the most recent first/,
+      ),
+    ).toHaveTextContent(/Decisions from 01 Jan 2011 on/);
+    expect(screen.getByText("Page 1 of 50")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+  });
+
+  async function openArticleList(
+    pages: Record<string, typeof statuteCitedByFixture>,
+  ) {
+    const user = userEvent.setup();
+    const base = "/api/project/statutes/312.0/429/";
+    const statutes: Record<
+      string,
+      typeof statuteFixture | typeof statuteCitedByFixture
+    > = {
+      [`${base}?lang=fr`]: statuteFixture,
+      [`${base}cited-by/?lang=fr&count=1`]: {
+        ...statuteCitedByFixture,
+        results: [],
+      },
+    };
+    for (const [page, body] of Object.entries(pages)) {
+      statutes[`${base}cited-by/?lang=fr&page=${page}`] = body;
+    }
+    const fetch = mockFetch(decisionBackend(linkedDecisionFixture, { statutes }));
+    renderDecision();
+    await user.click(
+      await screen.findByRole("button", { name: "art. 429 CPP" }),
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: /Décisions qui appliquent cet article/,
+      }),
+    );
+    return { user, fetch, base };
+  }
+
+  it("pages through the decisions applying an article", async () => {
+    const second = {
+      ...statuteCitedByFixture,
+      page: 2,
+      has_more: false,
+      results: [
+        {
+          ...statuteCitedByFixture.results[0],
+          record_key: "VD_TC_FIXTURE_429_2",
+          citation: "CAPE 3 mars 2025/101",
+        },
+      ],
+    };
+    const { user, fetch, base } = await openArticleList({
+      1: statuteCitedByFixture,
+      2: second,
+    });
+    await screen.findByRole("link", { name: "CAPE 10 novembre 2026/725" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+      await screen.findByRole("link", { name: "CAPE 3 mars 2025/101" }),
+    ).toBeInTheDocument();
+    expect(fetchCalls(fetch)).toContain(`GET ${base}cited-by/?lang=fr&page=2`);
+    expect(screen.getByText("Page 2 of 50")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled();
+  });
+
+  it("says why a page lists none of the decisions the search matched", async () => {
+    // Twenty matches, all citing the Geneva code of the same name.
+    await openArticleList({
+      1: { ...statuteCitedByFixture, results: [], unconfirmed: 20 },
+    });
+    expect(
+      await screen.findByText(
+        /20 decisions on this page matched the search but cite another provision/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/–0 of/)).toBeNull();
+    expect(screen.getByText("Page 1 of 50")).toBeInTheDocument();
+    // More matches may cite it: the next page stays reachable.
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  it("offers to retry when the decisions applying an article fail", async () => {
+    const { user, fetch, base } = await openArticleList({});
+    const alert = await screen.findByRole("alert");
+    const before = fetchCalls(fetch).filter((call) =>
+      call.includes(`${base}cited-by/?lang=fr&page=1`),
+    ).length;
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(
+        fetchCalls(fetch).filter((call) =>
+          call.includes(`${base}cited-by/?lang=fr&page=1`),
+        ).length,
+      ).toBe(before + 1),
+    );
   });
 
   it("shows the decision's own outcome in its header", async () => {
@@ -263,11 +358,18 @@ describe("DecisionPage links", () => {
     const header = heading.closest("header") as HTMLElement;
     const badge = within(header).getByText("Admis").closest("[data-outcome]");
     expect(badge).toHaveAttribute("data-outcome", "admitted");
-    expect(badge).toHaveAttribute(
-      "title",
+    // Focusable, described for screen readers, the words in a tooltip.
+    expect(badge).toHaveAttribute("tabindex", "0");
+    expect(badge).toHaveAccessibleDescription(
       "Read from the operative part: “Le recours est admis.”",
     );
     expect(badge).toHaveTextContent("Outcome: Admis");
+    (badge as HTMLElement).focus();
+    expect(
+      await screen.findByRole("tooltip", {
+        name: "Read from the operative part: “Le recours est admis.”",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("shows no outcome when the decision does not say it", async () => {

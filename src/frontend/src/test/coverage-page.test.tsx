@@ -70,9 +70,16 @@ const STATUTES = {
   },
 };
 
-function backend(statutes: unknown = STATUTES): MockHandler {
+function backend(
+  statutes: unknown = STATUTES,
+  statuses: unknown = STATUSES,
+): MockHandler {
   return (url) => {
-    if (url === "/api/project/search/sources/") return { body: STATUSES };
+    if (url === "/api/project/search/sources/") {
+      return statuses === null
+        ? { status: 503, body: { detail: "unavailable" } }
+        : { body: statuses };
+    }
     if (url === "/api/project/statutes/coverage/") return { body: statutes };
     return { status: 599, body: { detail: `Unexpected ${url}` } };
   };
@@ -181,6 +188,43 @@ describe("CoveragePage", () => {
       "Index built on": "01 Dec 2026",
       "Newest version indexed": "01 Nov 2026",
     });
+  });
+
+  it("shows « — » and says so when the cluster gave no count", async () => {
+    // The search cluster was slow: no count for the Federal Court.
+    const slow = {
+      sources: STATUSES.sources.map((status) =>
+        status.value === "bundesgericht"
+          ? { value: "bundesgericht", documents: null }
+          : status,
+      ),
+    };
+    mockFetch(backend(STATUTES, slow));
+    renderCoverage();
+    expect(
+      await screen.findByText(/did not give the number of decisions of 1 source/),
+    ).toBeInTheDocument();
+    expect(cells("bundesgericht")).toEqual(["Tribunal fédéral", "—", "—", "—"]);
+    // Never « 0 »: the totals say they leave it out.
+    const federal = screen
+      .getByRole("heading", { level: 2, name: "Federal courts" })
+      .closest("div") as HTMLElement;
+    expect(federal).toHaveTextContent("≥ 20,894 decisions");
+    expect(screen.getByText("≥ 25,413")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+  });
+
+  it("shows « — », not « … », when the counts cannot be loaded", async () => {
+    mockFetch(backend(STATUTES, null));
+    renderCoverage();
+    expect(
+      await screen.findByText(
+        "The number of decisions per source could not be loaded.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("…")).toBeNull();
+    expect(cells("vd_tc")).toEqual(["Tribunal cantonal (VD)", "—", "—", "—"]);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
   });
 
   it("says when the statute index is not available", async () => {

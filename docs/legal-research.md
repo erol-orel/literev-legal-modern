@@ -1037,6 +1037,7 @@ the SR number); `lang` picks the language of `citation`:
   "page": 1,
   "page_size": 20,
   "total": 12878,
+  "unconfirmed": 0,
   "has_more": true,
   "results": [
     {
@@ -1075,24 +1076,42 @@ the SR number); `lang` picks the language of `citation`:
   the decision's language. They are searched as phrases with no gap in one
   `intervals` query, so « art. 42 CPP » never matches art. 429. `phrases`
   gives the simplest form with each abbreviation.
-- A cantonal homonym never counts: a form followed by a canton
-  (« art. 27 Cst./VD », « Cst. genevoise »: `lr_fedlex.CANTONAL_SUFFIXES`)
-  is excluded in the query; an act generated from Fedlex (not one of the
-  curated acts) only counts in a decision of a source that is not federal
-  (a cantonal court or authority, a sports tribunal, the ECtHR) when its
-  text also gives the act's SR number or title, as for `links`; and every
-  passage is confirmed by the citation parser (`lr_fedlex.extract_references`)
-  on the highlighted fragment: a decision without a confirmed passage is
-  dropped from the page. `highlights` are the confirmed citations.
-- `since` (when set) is the date the act came into force replacing an earlier
-  one (CPP: 2011-01-01, Cst.: 2000-01-01): older decisions cite the article of
-  the act it replaced and are not searched.
+- A cantonal homonym never counts: a form followed by a canton code that is
+  no common word or a cantonal adjective (« art. 27 Cst./VD », « art. 36
+  Cst-GE », « Cst. genevoise »: `lr_fedlex.CANTONAL_SUFFIXES`) is excluded
+  in the query; an act generated from Fedlex (not one of the curated acts)
+  only counts in a decision of a source that is not federal (a cantonal court
+  or authority, a sports tribunal) when its text also gives the act's SR
+  number or title, as for `links`; for an act that is no treaty, the ECtHR's
+  decisions are not searched (« Article 6 or Article 13 » would match « art.
+  6 OR »); and every passage is confirmed by the citation parser
+  (`lr_fedlex.extract_references`, which reads a two-capital abbreviation
+  such as `OR` or `CO` only in capitals) on the highlighted fragment: a
+  decision without a confirmed passage is left out of the page and counted in
+  `unconfirmed` (« art. 9 Cst./NE », where `ne` is a French word the search
+  cannot exclude). `highlights` are the confirmed citations.
+- `since` (when set) is the date from which the citation means this article:
+  the act came into force replacing an earlier one (CPP: 2011-01-01, Cst.:
+  2000-01-01), or a revision gave the number to this provision
+  (`lr_fedlex.article_citations.RENUMBERED`: art. 1–110 and 333–392 CP on
+  2007-01-01, art. 360–456 CC on 2013-01-01). Older decisions cite the old
+  provision and are not searched.
 - `outcome` is each decision's own outcome, as in the decision object.
-- `total` counts every matching decision (before the parser's confirmation,
-  which only drops the rare false hit of a page); pages stop after the first
-  1,000. `?count=1` returns the object with `total` only (empty `results`),
-  for a link's count. Each request is one search in one `msearch`, with the
-  cited-by timeouts. `404` when the article is not in the statute index.
+- `total` counts every decision the search matched, before the parser's
+  confirmation: an upper bound of the decisions citing the article (the page
+  says « up to », and the link « ≤ N »). A page may list fewer than 20, even
+  none, while later pages still list some: `has_more` follows the search,
+  and `unconfirmed` says how many of the page were left out. Pages stop after
+  the first 1,000. `?count=1` returns the object with `total` only (empty
+  `results`), for a link's count, cached ten minutes. Each request reads the
+  article in the statute index, then runs one search in one `msearch`, which
+  Elasticsearch stops after 10 seconds (`timeout`) and the client does not
+  retry. `404` when the article is not in the statute index.
+- Not found by the search: an article cited only inside a list or a range of
+  another article (« art. 426 et 429 CPP », « art. 429-431 CPP », « art. 429
+  al. 1 let. a et c CPP »), which an `intervals` phrase cannot match without
+  a wildcard on the numbers; such a decision is listed when it also cites the
+  article on its own, and the parser confirms the list or range then.
 
 Statute coverage object (`GET /api/project/statutes/coverage/`, cached an
 hour; `{"statutes": null}` when the index is missing or unreachable):
@@ -1117,7 +1136,10 @@ article once (the largest count across its languages and versions),
 force (`null` with the packaged catalogue of curated acts). The coverage page
 `/coverage/` shows them with `GET /api/project/search/sources/`: per source,
 `documents`, `earliest_decision_date` and `latest_decision_date` (dates from
-1848 to today only).
+1848 to today only). `documents` is `null` when the search cluster did not
+answer in time (the failure is cached a minute): the page then shows « — »,
+never « 0 », totals only the known counts (« ≥ N ») and says which are
+missing, with a retry.
 
 ## Memo (`result`)
 
@@ -1460,10 +1482,13 @@ included (read-only, each opening logged); keep that group small.
 - `/decision/:source/*` — full-text viewer for any case-law index document:
   find in text (`?q=`), cited decisions and federal statute articles clickable
   (`links`; an article opens its text in a popover, with « Décisions qui
-  appliquent cet article (N) »: N from `?count=1`, the decisions listed with
-  their outcome badge and citing passage once it is opened), the decision's
-  outcome badge in the header (labelled in its language, the operative words
-  in the tooltip; none when `outcome` is `null`), jump links to the facts,
+  appliquent cet article (≤ N) »: N from `?count=1`, an upper bound, the
+  decisions listed with their outcome badge and citing passage once it is
+  opened, « Page X of Y », and a note when the parser left decisions of the
+  page out), the decision's outcome badge in the header (labelled in its
+  language; the badge takes the focus and is described by the operative words
+  it was read from, or as the court's own classification, also shown in a
+  tooltip; none when `outcome` is `null`), jump links to the facts,
   reasoning and operative part when the decision carries its sections (the
   focus moves to the section), the subsequent history at the top ("Set aside
   on appeal", "Partly set aside on appeal", "Appeal dismissed", with the
@@ -1490,4 +1515,6 @@ included (read-only, each opening logged); keep that group small.
   arbitration), the number of decisions and the dates of the oldest and newest
   (`search/sources/`), and the statute index's acts, articles and build date
   (`statutes/coverage/`). Lawyers check there whether a recent decision can
-  be in the results yet.
+  be in the results yet. A count the cluster did not give shows « — » and an
+  alert; a failed request shows « — » and an alert with a retry, never « … »
+  once loading has ended.
