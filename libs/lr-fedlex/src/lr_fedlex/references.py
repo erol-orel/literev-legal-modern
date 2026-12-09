@@ -303,9 +303,12 @@ def _alternation(abbreviations: Iterable[str]) -> str:
 class _Grammar:
     """Patterns recognising the acts of one catalogue.
 
-    Curated abbreviations match in any case (``cst``, ``CPP``); generated
-    ones only as written (``LA`` is the Aviation Act, ``la`` an article), so
-    the generated pattern switches case-insensitivity off.
+    Curated abbreviations match in any case (``cst``, ``CPP``), except
+    those of two capitals, which are words too (``OR``, not the English
+    « Article 6 or Article 13 » nor « Or, » opening a sentence; ``CO``,
+    ``CC``, ``CP``, ``PA``); generated ones only as written (``LA`` is the
+    Aviation Act, ``la`` an article). The patterns matching only as written
+    switch case-insensitivity off.
     """
 
     catalogue: ActCatalogue
@@ -330,14 +333,32 @@ class _Grammar:
         return any(pattern.fullmatch(text) for pattern in self.known)
 
 
+def _word_like(abbreviation: str) -> bool:
+    """Whether a curated abbreviation is also a word: two capitals."""
+    return (
+        len(abbreviation) == 2
+        and abbreviation.isalpha()
+        and abbreviation.isupper()
+    )
+
+
 @functools.lru_cache(maxsize=4)
 def _grammar_of(catalogue: ActCatalogue) -> _Grammar:
-    curated = _alternation(catalogue.curated_abbreviations)
+    curated_abbreviations = catalogue.curated_abbreviations
+    curated = _alternation(
+        a for a in curated_abbreviations if not _word_like(a)
+    )
+    words = _alternation(a for a in curated_abbreviations if _word_like(a))
+    as_written = f"(?-i:{words})"
     generated = f"(?-i:{_alternation(catalogue.generated_abbreviations)})"
-    either = f"(?:{curated}|{generated})"
+    either = f"(?:{curated}|{as_written}|{generated})"
     return _Grammar(
         catalogue=catalogue,
-        known=(re.compile(curated, _FLAGS), re.compile(generated, _FLAGS)),
+        known=(
+            re.compile(curated, _FLAGS),
+            re.compile(as_written, _FLAGS),
+            re.compile(generated, _FLAGS),
+        ),
         dotted=frozenset(
             normalize_act_key(abbreviation)
             for abbreviation in (

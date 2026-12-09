@@ -6,6 +6,7 @@
 
 import {
   SECTION_KEYS,
+  type CitingDecision,
   type DecisionLink,
   type DecisionSections,
   type SectionKey,
@@ -30,6 +31,18 @@ export function codePointToUtf16(text: string): (offset: number) => number {
   }
   offsets.push(utf16);
   return (offset) => offsets[Math.min(offset, offsets.length - 1)];
+}
+
+/**
+ * The text of the citation in a citing decision's first passage, to find
+ * it once the decision opens.
+ */
+export function citedText(item: Pick<CitingDecision, "passages">): string {
+  const passage = item.passages[0];
+  const span = passage?.highlights[0];
+  if (!passage || !span) return "";
+  const toUtf16 = codePointToUtf16(passage.text);
+  return passage.text.slice(toUtf16(span[0]), toUtf16(span[1]));
 }
 
 /** A range of the text that links somewhere (UTF-16 offsets). */

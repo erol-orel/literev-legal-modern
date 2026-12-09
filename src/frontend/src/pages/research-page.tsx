@@ -1,4 +1,4 @@
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useCreateResearch } from "@/api/research";
 import { PageTransition } from "@/components/layout/page-transition";
@@ -47,6 +47,16 @@ export function ResearchPage() {
           }
         />
         <ResearchHistory />
+        <footer className="border-t pt-4 text-xs text-muted-foreground">
+          <Link
+            to={routes.coverage}
+            className="font-medium text-primary-text hover:underline"
+          >
+            Source coverage
+          </Link>
+          : the courts and authorities searched, their oldest and newest
+          decisions, and the statutes.
+        </footer>
       </div>
     </PageTransition>
   );

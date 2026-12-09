@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 
 import type { DecisionLinkToStatute } from "@/api/decisions";
 import { useStatute } from "@/api/research";
+import { statuteLanguage } from "@/api/statutes";
+import { StatuteCitedBy } from "@/components/decision/statute-cited-by";
 import {
   Popover,
   PopoverContent,
@@ -22,9 +24,6 @@ const STRINGS = {
     `Text of art. ${link.article} ${link.act || `SR ${link.sr}`}`,
 };
 
-/** Languages the statute index holds (`lr_fedlex.LANGUAGES`). */
-const STATUTE_LANGUAGES = ["fr", "de", "it"];
-
 function ArticlePreview({
   link,
   language,
@@ -32,7 +31,7 @@ function ArticlePreview({
   link: DecisionLinkToStatute;
   language: string;
 }) {
-  const lang = STATUTE_LANGUAGES.includes(language) ? language : "fr";
+  const lang = statuteLanguage(language);
   const statute = useStatute(link.sr, link.article, lang);
   if (statute.isLoading) {
     return (
@@ -86,6 +85,12 @@ function ArticlePreview({
           </a>
         )}
       </p>
+      <StatuteCitedBy
+        act={link.sr}
+        article={link.article}
+        language={lang}
+        className="border-t pt-2"
+      />
     </div>
   );
 }

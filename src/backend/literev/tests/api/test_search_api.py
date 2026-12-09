@@ -478,6 +478,7 @@ class SearchSourcesApiTests(APITestCase):
                 "canton": "CH",
                 "available": True,
                 "documents": 46,
+                "earliest_decision_date": "1954-03-10",
                 "latest_decision_date": "2025-08-26",
             }
         ]

@@ -267,21 +267,31 @@ def test_preview_counts_every_source_with_one_client() -> None:
     )
 
 
-def _freshness_response(**known: tuple[int, str | None]) -> dict[str, Any]:
-    """An msearch response: ``known`` sources hold decisions, others none."""
+def _date(value: str | None) -> dict[str, Any]:
+    """A min or max aggregation of dates."""
+    return (
+        {"value": 1.0, "value_as_string": value} if value else {"value": None}
+    )
+
+
+def _freshness_response(
+    **known: tuple[int, str | None] | tuple[int, str | None, str | None],
+) -> dict[str, Any]:
+    """An msearch response: ``known`` sources hold decisions, others none.
+
+    Each is ``(documents, latest)`` or ``(documents, latest, earliest)``.
+    """
     responses: list[dict[str, Any]] = []
     for source in SOURCES:
-        documents, latest = known.get(source.key, (0, None))
+        documents, latest, *rest = known.get(source.key, (0, None))
+        earliest = rest[0] if rest else None
         responses.append(
             {
                 "hits": {"total": {"value": documents}, "hits": []},
                 "aggregations": {
                     "decided": {
-                        "latest": (
-                            {"value": 1.0, "value_as_string": latest}
-                            if latest
-                            else {"value": None}
-                        )
+                        "earliest": _date(earliest),
+                        "latest": _date(latest),
                     }
                 },
             }
@@ -291,7 +301,9 @@ def _freshness_response(**known: tuple[int, str | None]) -> dict[str, Any]:
 
 def test_freshness_is_one_cached_msearch_over_every_source() -> None:
     response = _freshness_response(
-        atf=(46, "2025-08-26"), zh_og=(300, "2026-08-21"), vd_tc=(5, None)
+        atf=(46, "2025-08-26", "1954-03-10"),
+        zh_og=(300, "2026-08-21", "2009-01-05"),
+        vd_tc=(5, None),
     )
     with mock.patch("elasticsearch.Elasticsearch") as client_class:
         client_class.return_value.msearch.return_value = response
@@ -299,9 +311,21 @@ def test_freshness_is_one_cached_msearch_over_every_source() -> None:
         assert source_freshness() == freshness
     client_class.return_value.msearch.assert_called_once()
     assert freshness == {
-        "atf": {"documents": 46, "latest_decision_date": "2025-08-26"},
-        "zh_og": {"documents": 300, "latest_decision_date": "2026-08-21"},
-        "vd_tc": {"documents": 5, "latest_decision_date": None},
+        "atf": {
+            "documents": 46,
+            "earliest_decision_date": "1954-03-10",
+            "latest_decision_date": "2025-08-26",
+        },
+        "zh_og": {
+            "documents": 300,
+            "earliest_decision_date": "2009-01-05",
+            "latest_decision_date": "2026-08-21",
+        },
+        "vd_tc": {
+            "documents": 5,
+            "earliest_decision_date": None,
+            "latest_decision_date": None,
+        },
     }
     searches = client_class.return_value.msearch.call_args.kwargs["searches"]
     headers, bodies = searches[::2], searches[1::2]
@@ -310,8 +334,15 @@ def test_freshness_is_one_cached_msearch_over_every_source() -> None:
     ]
     # A source without an index is skipped, not an error.
     assert all(header["ignore_unavailable"] for header in headers)
-    # Counts and a maximum only: no document is fetched.
+    # Counts, a minimum and a maximum only: no document is fetched.
     assert all(body["size"] == 0 for body in bodies)
+    decided = bodies[0]["aggs"]["decided"]
+    # Dates before 1848 or in the future are typos upstream.
+    assert decided["filter"]["range"]["decision_date"] == {
+        "gte": "1848-01-01",
+        "lte": "now/d",
+    }
+    assert set(decided["aggs"]) == {"earliest", "latest"}
     kwargs = client_class.call_args.kwargs
     assert kwargs["request_timeout"] == search.FRESHNESS_TIMEOUT_S
     assert kwargs["max_retries"] == 0
@@ -323,7 +354,11 @@ def test_freshness_skips_failed_sources() -> None:
     with mock.patch("elasticsearch.Elasticsearch") as client_class:
         client_class.return_value.msearch.return_value = response
         assert source_freshness() == {
-            "atf": {"documents": 46, "latest_decision_date": "2025-08-26"}
+            "atf": {
+                "documents": 46,
+                "earliest_decision_date": None,
+                "latest_decision_date": "2025-08-26",
+            }
         }
 
 
@@ -339,7 +374,9 @@ def test_freshness_is_unknown_when_elasticsearch_is_down() -> None:
         client_class.return_value.msearch.assert_called_once()
     assert len(statuses) == len(SOURCES)
     assert all(
-        status["documents"] is None and status["latest_decision_date"] is None
+        status["documents"] is None
+        and status["earliest_decision_date"] is None
+        and status["latest_decision_date"] is None
         for status in statuses
     )
 
@@ -350,7 +387,7 @@ def test_source_status_adds_freshness_to_the_options() -> None:
             "atf": {"aliases": {}}
         }
         client_class.return_value.msearch.return_value = _freshness_response(
-            atf=(46, "2025-08-26")
+            atf=(46, "2025-08-26", "1954-03-10")
         )
         statuses = {status["value"]: status for status in get_source_status()}
     assert statuses["atf"] == {
@@ -361,6 +398,7 @@ def test_source_status_adds_freshness_to_the_options() -> None:
         "languages": ["fr", "de", "it"],
         "available": True,
         "documents": 46,
+        "earliest_decision_date": "1954-03-10",
         "latest_decision_date": "2025-08-26",
     }
     assert statuses["zh_og"]["available"] is False
