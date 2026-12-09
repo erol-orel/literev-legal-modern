@@ -9,8 +9,7 @@ import psycopg2
 
 from django.conf import settings
 
-from literev.libs.collectors import ElasticSearchCollector, MetaData
-from literev.libs.pipeline import create_document_db
+from literev.libs.collectors import ElasticSearchCollector
 from literev.models import Project
 from lr_query import process_search_query_elasticsearch
 
@@ -202,33 +201,6 @@ def get_number_unsupported_language_documents(
     except Exception as e:
         logging.warning(e)
         return 0
-
-
-def save_documents_to_db(project: Project, documents: list[MetaData]) -> None:
-    """
-    Saves a list of documents into the database for a specific project.
-
-    Parameters
-    ----------
-    project : Project
-        The project for which documents are saved.
-    documents : list[MetaData]
-        A list of metadata objects representing the documents to be saved.
-    """
-    es_scores_dict = {}
-    for document in documents:
-        try:
-            new_project_id = create_document_db(project, document)
-            es_scores_dict[new_project_id] = document.es_score
-        except Exception as e:
-            logging.error(
-                f"Failed to save document ID: {document.doc_id} - {e}"
-            )
-    # Saving elastic search scores
-    joblib.dump(
-        es_scores_dict,
-        settings.ARTICLE_DATA / f"es_scores_project_{project.id}.pkl",
-    )
 
 
 def get_es_scores_id(project_id: int) -> dict[int, str]:

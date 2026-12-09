@@ -54,6 +54,9 @@ class CaseLawHit:
     decision (ATF / BGE / DTF) was published from (``6B_478/2016``), so the
     engine ranks and cites the ATF and its Federal Court docket as one
     decision, the ATF, and reads the docket's own content with it.
+    ``truncated`` tells that the source holds the text cut short (a decision
+    entscheidsuche.ch publishes truncated whose original could not be read):
+    a copy of the same decision with the whole text is preferred.
     """
 
     source: str
@@ -70,6 +73,7 @@ class CaseLawHit:
     passages: tuple[str, ...] = ()
     canton: str = ""
     aliases: tuple[str, ...] = ()
+    truncated: bool = False
 
 
 @dataclass(frozen=True, slots=True)

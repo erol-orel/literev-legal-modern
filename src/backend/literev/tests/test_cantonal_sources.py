@@ -175,9 +175,10 @@ def test_cantonal_sources_pass_validation() -> None:
 
 
 def test_geneva_cour_de_justice_is_not_registered() -> None:
-    # GE_CJ overlaps the existing chambre_* Geneva sources and is deliberately
-    # excluded to avoid double-counting; only two chambers whose decisions
-    # are certainly not in chambre_* are registered.
+    # GE_CJ's chambers feed the chambre_* Geneva sources through
+    # update_geneva_chambers, which skips the decisions they already hold;
+    # only the social insurance (ATAS) and constitutional (ACST) chambers
+    # are sources of their own.
     assert all("GE_CJ" not in court.codes for court in ALL_COURTS)
     assert "GE_CJ" in UNREGISTERED_CODES
     assert "ge_cj" not in SEARCH_SOURCE_VALUES
