@@ -51,6 +51,7 @@ from .citations import (
     names_match,
 )
 from .content_rules import (
+    CLIENT_RE,
     CalculationSources,
     check_calculation,
     complete_triggers,
@@ -152,11 +153,17 @@ _HOLDING_VERB = (
     r"|confirm\w*|tient\s+compte|r[ée]dui\w*|fix\w*|appliqu\w*"
     r"|sprich\w*|sprach\w*|sprechen|zugesprochen|gewähr\w*|anerkenn\w*"
     r"|anerkannt\w*|erkenn\w*|erkannt\w*|hält|hielt\w*|bejah\w*|verneint\w*"
-    r"|bemisst|bemass\w*|bemessen|geht\s+davon\s+aus|bestätig\w*"
-    r"|reduzier\w*|kürz\w*|gekürzt|setzt\w*|festgesetzt|entschied\w*"
-    r"|entscheid(?:et|en)|riconosc\w*|riconobbe|riduc\w*|ridott\w*"
-    r"|riduss\w*|fiss\w*|applic\w*|conced\w*|concess\w*|ritien\w*"
-    r"|ritenut\w*|consider\w*|ammett\w*|ammess\w*|conferm\w*|awards?"
+    r"|bemisst|bemass\w*|bemessen|bestätig\w*|reduzier\w*|kürz\w*"
+    r"|gekürzt|setzt\w*|setzen|festgesetzt|entschied\w*|entscheid(?:et|en)"
+    r"|halten|vernein\w*|erachte\w*|billig\w*|veranschlag\w*"
+    # Separable verbs: « legen … fest », « gehen … von … aus ».
+    r"|leg(?:t|en)(?=[^.;:]*\bfest\b)|geh(?:t|en)(?=[^.;:]*\baus\b)"
+    r"|riconosc\w*|riconobbe|riduc\w*|ridott\w*|riduss\w*|fiss\w*"
+    # The verb, not the noun (« l'applicazione »).
+    r"|applic(?:a|ano|ava|avano|at[oaie]|ò)|conced\w*|concess\w*"
+    r"|ritien\w*|ritenut\w*|consider\w*|ammett\w*|ammess\w*|conferm\w*"
+    r"|dimezz\w*|stabilisc\w*|stabilit[oaie]|assegn\w*|calcol\w*"
+    r"|attribuisc\w*|liquid\w*|quantific\w*|awards?"
     r"|awarded|grants?|granted|holds|held|considers|finds|found"
     r"|recogni[sz]\w*|reduc\w*|appl(?:y|ies|ied))"
 )
@@ -165,7 +172,9 @@ _HOLDING_VERB = (
 _NOT_A_HOLDING = (
     r"(?!\s+(?:\S+\s+){0,2}?(?:d[ée]lais?|prolongation|frist(?:en)?|nachfrist"
     r"|fristerstreckung|termin[ei]|proroga|time)\b)"
-    r"(?!\s+(?:(?:le|la|les|l'|un|une|das|die|den|der|il|lo|the|a|an)\s*)?"
+    r"(?!\s+(?:(?:d['\N{RIGHT SINGLE QUOTATION MARK}](?:office|ufficio)"
+    r"|librement|liberamente|frei|von\s+amtes\s+wegen|ex\s+officio)\s+)?"
+    r"(?:(?:le|la|les|l'|un|une|das|die|den|der|il|lo|the|a|an)\s*)?"
     r"(?:recours|demande|requ[êe]te|cause|affaire|droit|dossier|appel"
     r"|beschwerde|berufung|klage|gesuch|sache|recht|ricorso|appello"
     r"|istanza|causa|diritto|appeal|case|law)\b)"
@@ -235,12 +244,6 @@ _RATE_RE = re.compile(
 )
 _INTEREST_RE = re.compile(
     r"\b(?:int[ée]r[êe]ts?|\w*zins\w*|interess[ei]|interest)\b", re.IGNORECASE
-)
-# The client in the court's ruling: « vous a alloué », « hat Ihrem
-# Mandanten … zugesprochen », « ha riconosciuto al cliente ».
-_CLIENT_RE = re.compile(
-    r"(?i:\b(?:vous|votre|vos|client\w*|mandant\w*|klient\w*|assistit[oaie]"
-    r"|your|you)\b)|\b(?:Ihnen|Ihrem|Ihrer|Ihren|Ihre|Ihr)\b"
 )
 # A ruling told in the past: one event, not a practice.
 _PAST_RE = re.compile(
@@ -928,14 +931,27 @@ def court_holds(
             continue
         if _MODAL_RE.search(match.group(0)) and not habit:
             continue
+        # The client in the ruling: near the verb, or anywhere in the
+        # clause of a ruling told in the past (« a confirmé en 2024
+        # l'indemnité de CHF 6'000 allouée à votre mandante »).
+        past = _past(sentence, match)
         stop = min(len(sentence), match.end("verb") + 30)
-        if _CLIENT_RE.search(sentence, first, stop) and not habit:
+        if past:
+            stop = next(
+                (
+                    found.start()
+                    for found in re.finditer(r"[;:]", sentence)
+                    if found.start() > match.end("verb")
+                ),
+                len(sentence),
+            )
+        if CLIENT_RE.search(sentence, first, stop) and not habit:
             continue
         case_law = bool(_CASE_LAW_COURT_RE.match(sentence, court)) or (
             match.group("court").lower() == "richter"
             and sentence[:court].rstrip().lower().endswith("die")
         )
-        if _past(sentence, match) and not (
+        if past and not (
             habit or case_law or _CASE_LAW_RE.match(sentence, court)
         ):
             continue
@@ -1002,12 +1018,14 @@ def remove_case_law_sentences(
     tribunaux ») — stays only with a decision's marker (``[S#]``; a
     statute's ``[L#]`` alone does not back it). A court doing what a
     statute lets it do (« le juge fixe librement l'indemnité ») and a
-    ruling in the client's case are no holdings. Any other sentence naming a
-    court stays with a citation marker, when it cites an article of an act
-    of procedure (« le Tribunal cantonal est compétent, art. 429 al. 2
-    CPP »), or when a statute backs it — cited in the sentence, or in the
-    citations of its unit (``statute_backed``) — and it speaks of
-    procedure, competence or time limits.
+    ruling in the client's case are no holdings. Any other sentence naming
+    a court stays with a citation marker, when it names the client (« Das
+    Obergericht reduzierte die Genugtuung Ihres Klienten »: a fact of the
+    case), when it cites an article of an act of procedure (« le Tribunal
+    cantonal est compétent, art. 429 al. 2 CPP »), or when a statute backs
+    it — cited in the sentence, or in the citations of its unit
+    (``statute_backed``) — and it speaks of procedure, competence or time
+    limits.
     """
     spans = sentence_spans(text)
 
@@ -1021,7 +1039,8 @@ def remove_case_law_sentences(
             return not any(i.startswith("S") for i in ids)
         if not _CASE_LAW_RE.search(sentence) or ids:
             return False
-        if cites_procedure(sentence):
+        # A ruling in the client's case is a fact of the case.
+        if cites_procedure(sentence) or CLIENT_RE.search(sentence):
             return False
         backed = statute_backed or bool(find_references(sentence))
         return not (
@@ -1630,7 +1649,13 @@ def calculation_sources(
     for source_id, source in index.statutes.items():
         texts[source_id] = [source.article.text]
     return CalculationSources(
-        rate_texts=texts, question=question, amounts=amounts
+        rate_texts=texts,
+        question=question,
+        amounts=amounts,
+        keys={
+            source_id: source.keys
+            for source_id, source in index.decisions.items()
+        },
     )
 
 
@@ -1655,8 +1680,9 @@ def money_grounds(texts: list[str]) -> set[float]:
 
 
 def question_numbers(question: str) -> set[float]:
-    """Every number the lawyer wrote in the question."""
-    values: set[float] = set()
+    """Every number the lawyer wrote in the question, its sums written in
+    words or in thousands included (« quarante mille francs », « 30k »)."""
+    values: set[float] = money_values(question)
     for token in re.findall(
         r"\d+(?:['\N{RIGHT SINGLE QUOTATION MARK}]\d{3})*(?:[.,]\d+)?",
         question,

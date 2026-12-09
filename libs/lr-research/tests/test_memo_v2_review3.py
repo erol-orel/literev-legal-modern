@@ -1,7 +1,7 @@
 """The memo v2 rules the third review found too broad or too narrow.
 
 Each test names the defect it guards against (docs/legal-research.md,
-"Content rules"): case law said from memory, the figures the calculation
+"Memo v2 fields"): case law said from memory, the figures the calculation
 protects, the durations a statute sets for the client, the costs of a
 proceeding. Fixtures are trimmed and anonymised: no test calls a model.
 """
@@ -352,15 +352,42 @@ def test_a_statute_sum_protects_only_where_the_statute_is_cited() -> None:
     assert "warn.calculation_figure_kept" in warnings
 
 
-def test_a_decisions_own_sum_protects_where_it_is_cited() -> None:
-    # Mutant M25: the sums the reading found protect a figure citing the
-    # decision (here S3, which the calculation rests on).
-    memo, warnings = _g1_check(
-        "Dans cette affaire, CHF 30'000 étaient en jeu [S3].",
-        amounts={"S3": frozenset({30000.0})},
-    )
-    assert "30'000" in memo["short_answer"]
-    assert "warn.calculation_figure_kept" in warnings
+def test_a_decisions_own_sum_protects_where_the_sentence_speaks_of_it() -> (
+    None
+):
+    # Mutant M25: the sums the reading found protect a figure of a sentence
+    # speaking of the decision (here S3, which the calculation rests on):
+    # pointing at it, or giving the sum for another duration.
+    for sentence in (
+        "Dans cet arrêt, CHF 30'000 étaient en jeu [S3].",
+        "Le comparable retient CHF 30'000 pour 150 jours [S3].",
+    ):
+        memo, warnings = _g1_check(
+            sentence, amounts={"S3": frozenset({30000.0})}
+        )
+        assert memo["short_answer"] == sentence
+        assert "warn.calculation_figure_kept" in warnings
+
+
+def test_a_decisions_sum_does_not_protect_the_clients_estimate() -> None:
+    # Review 4 (C4): its marker alone does not make the sentence speak of
+    # the decision; nor does a sum for the client's own 137 days.
+    for sentence, expected in (
+        (
+            "L'indemnité serait de CHF 30'000 [S3].",
+            "L'indemnité serait de CHF 27'400 [S3].",
+        ),
+        (
+            "Pour 137 jours, l'indemnité est de CHF 30'000 [S3].",
+            "Pour 137 jours, l'indemnité est de CHF 27'400 [S3].",
+        ),
+        (
+            "L'indemnité est de CHF 30'000 pour 137 jours [S3].",
+            "L'indemnité est de CHF 27'400 pour 137 jours [S3].",
+        ),
+    ):
+        memo, _ = _g1_check(sentence, amounts={"S3": frozenset({30000.0})})
+        assert memo["short_answer"] == expected
 
 
 def test_a_figure_of_the_question_stays_and_is_reported() -> None:
@@ -1349,16 +1376,32 @@ def test_g1_a_wrong_total_is_written_as_recomputed(wrong: str) -> None:
     assert any("27'400" in warning for warning in warnings)
 
 
-def test_g1_the_cited_decisions_own_award_is_kept_and_reported() -> None:
-    # A wrong total equal to S2's own award (CHF 14'000 for 70 days) stays
-    # where the sentence cites S2: it may be S2's figure, and writing 27'400
-    # there would ascribe the client's figure to S2. It is reported; the
-    # texts citing only the statute are corrected.
+def test_g1_a_total_equal_to_a_cited_award_is_corrected_for_the_client() -> (
+    None
+):
+    # Review 4 (C4): a wrong total equal to S2's own award (CHF 14'000 for
+    # 70 days) is the client's figure where the sentence states her claim,
+    # even citing S2; where it speaks of S2 (names it, tells its award, or
+    # gives the sum for its 70 days) it stays. The coincidence is warned of.
     memo = _g1_memo("14'000", 137, None, 14000)
+    about_s2 = (
+        "Dans l'ACPR/9001/2099, la Chambre pénale de recours a alloué "
+        "CHF 14'000 pour 70 jours.",
+        "La Chambre pénale de recours a alloué CHF 14'000 pour 70 jours.",
+        "Comparable genevois : CHF 14'000 pour 70 jours.",
+    )
+    memo["short_answer"] += " " + " ".join(about_s2)
     warnings = _verify_g1(memo)
     assert memo["amounts"]["calculation"]["determined"] is True
-    assert "CHF 14'000" in memo["short_answer"]
-    assert any("14'000" in warning for warning in warnings)
+    assert memo["short_answer"].startswith(
+        "La cliente peut prétendre à environ CHF 27'400 de tort moral"
+    )
+    for sentence in about_s2:
+        assert sentence in memo["short_answer"]
+    assert any(
+        "CHF 14'000" in warning and "décision citée" in warning
+        for warning in warnings
+    )
     assert memo["next_steps"][0]["action"] == (
         "Réclamer CHF 27'400 au Ministère public [L1]"
     )

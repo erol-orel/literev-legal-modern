@@ -714,6 +714,25 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Amount {figure} left as written, not confirmed by the "
         "calculation.",
     },
+    "warn.calculation_figure_is_award": {
+        "fr": "{figure} est à la fois le chiffre écrit pour le client et une "
+        "somme allouée ou réclamée dans une décision citée : il est corrigé "
+        "là où il est celui du client, laissé là où il parle de la décision ; "
+        "vérifier que chaque mention vise le bon cas.",
+        "de": "{figure} ist zugleich die für die Mandantschaft geschriebene "
+        "Zahl und ein in einem zitierten Entscheid zugesprochener oder "
+        "geforderter Betrag: korrigiert, wo es die Zahl der Mandantschaft "
+        "ist, belassen, wo vom Entscheid die Rede ist; prüfen, dass jede "
+        "Erwähnung den richtigen Fall betrifft.",
+        "it": "{figure} è sia la cifra scritta per il cliente sia un importo "
+        "accordato o chiesto in una decisione citata: corretto dove è quella "
+        "del cliente, lasciato dove si parla della decisione; verificare che "
+        "ogni menzione riguardi il caso giusto.",
+        "en": "{figure} is both the figure written for the client and a sum "
+        "awarded or claimed in a cited decision: corrected where it is the "
+        "client's, left where the decision is discussed; check that each "
+        "mention concerns the right case.",
+    },
     "warn.calculation_recomputed": {
         "fr": "Chiffrage recalculé par le moteur : {result}.",
         "de": "Bezifferung von der Software neu berechnet: {result}.",

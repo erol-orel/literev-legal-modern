@@ -169,33 +169,46 @@ through silently.
   Each rate must be in a verified quote, point or award of a decision the line
   cites, a statute it cites or a sum of the question (a salary, with or without
   its currency), in the calculation's currency. A single quantity must be a
-  duration of the question (in words too, « einem Monat »), a span of its dates
-  (years included), the rest of a month, or a duration a statute the line cites
-  sets for the client: its only duration, or the one of the tier the question's
-  years of service fall in (art. 335c and 336c CO); each end of a range is
-  grounded the same way, the lower end may be 0 and the upper end a statute's
-  maximum the line cites when its label says it is a ceiling (« höchstens sechs
-  Monatslöhne »); a range with equal ends is a single quantity; a decision's
-  durations are another person's, never the client's quantity nor an end of its
-  range; within one day or 0.02 month. The facts the writer states ground
-  nothing. When every line is determined the totals are recomputed, and a wrong
-  figure the model wrote is replaced by the recomputed one where it is exactly
-  the model's (a range only when both ends are; a range recomputed to one sum
-  reads as one: « se situe entre … et … » becomes « se situe à … », « liegt
-  zwischen » « liegt bei », « è tra » « è di »). Otherwise the calculation is
-  not determined: a determined line's wrong figure is still recomputed, and the
-  model's totals and the failing lines' figures, written exactly or rounded
+  duration of the question (in words too, « einem Monat », halves too, « 4,5
+  mois », « quatre mois et demi », « viereinhalb Monate »; months read as days
+  at 28 to 31 a month, 4.5 months as 126 to 140 days, months and days added), a
+  span of its dates (years included), the rest of a month, or a duration a
+  statute the line cites sets for the client: its only duration, or the one of
+  the tier the question's years of service fall in (art. 335c and 336c CO); each
+  end of a range is grounded the same way, the lower end may be 0 and the upper
+  end a statute's maximum the line cites when its label says it is a ceiling («
+  höchstens sechs Monatslöhne »); a range with equal ends is a single quantity;
+  a decision's durations are another person's, never the client's quantity nor
+  an end of its range; within one day or 0.02 month. The facts the writer states
+  ground nothing. When every line is determined the totals are recomputed, and a
+  wrong figure the model wrote is replaced by the recomputed one where it is
+  exactly the model's (a range only when both ends are; a range recomputed to
+  one sum reads as one: « se situe entre … et … » becomes « se situe à … », «
+  liegt zwischen » « liegt bei », « è tra » « è di »). Otherwise the calculation
+  is not determined: a determined line's wrong figure is still recomputed, and
+  the model's totals and the failing lines' figures, written exactly or rounded
   after « environ » (a threshold, « über », « plus de », is no approximation),
   become « [montant à chiffrer] » (a range as a whole), and the short answer
-  says why. Both rewrites touch only page 1 (short answer, scenarios, reasons,
-  next action and steps, main risk), the conclusions and `amounts`, and never a
-  protected figure: a sum of the question, a sum in another currency, and, when
-  the calculation is determined, a sum a source cited next to it holds (a
-  decision's verified texts and the sums the reading found it awarded or
-  claimed; a statute only where its marker stands in the sentence), one citing
-  only decisions the calculation does not use, or a claim stated with a finite
-  verb. A protected figure the calculation does not confirm is reported
-  (`warn.calculation_figure_kept`, in `verification.unverified`).
+  says why. Both rewrites touch the memo's texts (short answer, scenarios,
+  reasons, next action and steps, risks, conclusions, issues' analysis and
+  conclusion, arguments, court preparation, the draft's outline) and `amounts`,
+  and never a protected figure: one in a quotation, a sum of the question (in
+  words too, « trente mille francs », « 30 000.- », « 30k »), a sum in another
+  currency, a past award whose subject is not the client (« la Chambre a alloué
+  CHF 14'000 »), and a sum a source its sentence speaks of holds (a decision's
+  verified texts and the sums the reading found it awarded or claimed): a
+  sentence naming a decision (« Dans l'ACPR/9001/2099 », with or without its
+  marker) or pointing at one (« cet arrêt ») speaks of the decisions it cites, a
+  sum for another duration than the client's (« pour 70 jours ») of any decision
+  holding it, any other sentence of its statutes only (a statute only where its
+  marker stands in the sentence). When the calculation is determined, a figure
+  citing only decisions the calculation does not use is protected too, but not a
+  range the calculation gives one end of (the client's estimate), and so is a
+  claim stated with a finite verb (a passive one, « peut être réclamée », only
+  when it names the client). A protected figure the calculation does not confirm
+  is reported (`warn.calculation_figure_kept`, in `verification.unverified`),
+  and a wrong figure equal to a decision's award gives
+  `warn.calculation_figure_is_award`.
 - **Content rules** (`content_rules.py`). One stance per decision (a decision
   found favourable or adverse and argued for and against gives a warning;
   nothing is deleted); every deadline has the event it runs from;

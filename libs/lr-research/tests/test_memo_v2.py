@@ -1064,9 +1064,10 @@ def test_the_amounts_section_follows_the_calculation(
     assert amounts["items"][1]["value"] == f"CHF {written}"
 
 
-def test_the_main_risk_and_the_steps_lose_an_undetermined_figure() -> None:
+def test_the_risks_and_the_steps_lose_an_undetermined_figure() -> None:
     # PR review: « Risque principal » and the deadline, trigger and
-    # authority of the next steps are on page 1 too.
+    # authority of the next steps are on page 1 too; review 4: the other
+    # risks as well.
     memo = _calc_memo(
         [_component(137, 200, rate_ids=["S3"])],
         short_answer="Droit à une indemnité [L1].",
@@ -1096,7 +1097,7 @@ def test_the_main_risk_and_the_steps_lose_an_undetermined_figure() -> None:
     )
     assert memo["risks"] == [
         "Le tort moral de [montant à chiffrer] peut être réduit.",
-        "Autre risque : CHF 27'400.",
+        "Autre risque : [montant à chiffrer].",
     ]
     step = memo["next_steps"][0]
     for key in ("deadline", "trigger", "authority"):

@@ -868,13 +868,23 @@ those migrated from Chroma wherever the two cuttings differ.
     figures without inline labels and counts them in `verification.unverified` /
     `removed` (docs/legal-research.md, « Memo v2 fields »). Each line of the
     calculation is checked on its own; a figure is rewritten or blanked only
-    where it is exactly the model's (a range as a whole), never when it is a sum
-    the question states, an amount a decision cited in the same sentence
-    awarded, claimed or writes, a sum of a statute the sentence cites, a figure
-    cited only to decisions the calculation does not use, a claim the sentence
-    makes (« X demande », « verlangt », « chiede »; not the noun « demande » nor
-    « geltend zu machen »), or in another currency: such a figure stays and is
-    counted in `verification.unverified` (`warn.calculation_figure_kept`). Only
+    where it is exactly the model's (a range as a whole), never when it is
+    quoted, a sum the question states (in words too, « trente mille francs », «
+    30 000.- », « 30k »), a past award whose subject is not the client (« la
+    Chambre a alloué CHF 14'000 »), an amount a decision the sentence speaks of
+    awarded or claimed (a sentence naming a decision, with or without its
+    marker, or pointing at one, « cet arrêt »; a sum for another duration than
+    the client's, « pour 70 jours »), a sum of a statute the sentence cites, a
+    figure cited only to decisions the calculation does not use (but not a range
+    with one end the calculation gives: the client's estimate), a claim the
+    sentence makes (« X demande », « verlangt », « chiede »; not the noun «
+    demande » nor « geltend zu machen »; a passive claim only when it names the
+    client), or in another currency: such a figure stays and is counted in
+    `verification.unverified` (`warn.calculation_figure_kept`); a wrong figure
+    equal to a decision's award also gives `warn.calculation_figure_is_award`.
+    The question's halves count (« 4,5 mois », « quatre mois et demi », « 4½
+    Monate », « viereinhalb Monate », « quattro mesi e mezzo »: 4.5 months, read
+    as 126 to 140 days at 28 to 31 days a month, so G1's 137 days hold). Only
     the question and the verified sources ground a figure: facts the writer adds
     do not, a range with equal ends is one quantity, a decision's duration is
     never an end of the client's range, a statute's maximum ends it only when
@@ -882,21 +892,21 @@ those migrated from Chroma wherever the two cuttings differ.
     provision sets one or the question's years of service pick its tier (art.
     335c OR, art. 336c OR). A range recomputed to one sum is rewritten to read
     as one (« se situe à », « liegt bei », « è di »). An undetermined total or
-    line becomes « [montant à chiffrer] » on page 1 (short answer, scenarios,
-    reasons, next action and steps, main risk), in the conclusions and in
-    `amounts`, a determined line keeps its figure, a wrong figure is rewritten
-    with the recomputed one (in an undetermined calculation too), and a decision
-    argued on both sides gives a warning (nothing is deleted). In an issue
-    without decisions, a sentence stating what a statute provides or about the
-    client's own case stays and does not lower its confidence, while a court's
-    holding or practice (« Die Gerichte gewähren in der Regel … ») goes. Still
-    to watch on real runs: how often a figure is kept and reported rather than
-    rewritten (the warning count), and whether the model cites a statute for a
-    duration it took from the client's facts. The web page and the Word memo
-    must show these fields (« What the renderers must show »). What the code
-    checks is tested; what depends on the model is not: whether the short answer
-    states the computed figure and the decisive levers and agrees with the
-    issues, whether the planner stops branching on facts the question gives,
+    line becomes « [montant à chiffrer] » wherever the memo states it (page 1,
+    risks, conclusions, issues, arguments, court preparation, the draft's
+    outline and `amounts`), a determined line keeps its figure, a wrong figure
+    is rewritten with the recomputed one (in an undetermined calculation too),
+    and a decision argued on both sides gives a warning (nothing is deleted). In
+    an issue without decisions, a sentence stating what a statute provides or
+    about the client's own case stays and does not lower its confidence, while a
+    court's holding or practice (« Die Gerichte gewähren in der Regel … ») goes.
+    Still to watch on real runs: how often a figure is kept and reported rather
+    than rewritten (the warning count), and whether the model cites a statute
+    for a duration it took from the client's facts. The web page and the Word
+    memo must show these fields (« What the renderers must show »). What the
+    code checks is tested; what depends on the model is not: whether the short
+    answer states the computed figure and the decisive levers and agrees with
+    the issues, whether the planner stops branching on facts the question gives,
     whether issues stay within 250 words, whether a statute that does not apply
     (art. 337d OR for a dismissed employee) still produces a deadline, and
     whether the reader fills `facts`, `outcome`, the amount kinds and

@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from .citations import find_decision_citations
 from .i18n import canton_name, t
 from .markers import MARKER_RE, marker_ids
 from .reading import amount_kind
@@ -208,13 +209,16 @@ class CalculationSources:
     quantity, a rate or a protected sum may come from (the facts the writer
     adds never do). ``amounts`` gives, per decision id, the sums the
     reading checked in its text and found awarded or claimed: a figure in
-    a sentence citing that decision and equal to one of them is not the
-    calculation's.
+    a sentence speaking of that decision and equal to one of them is not
+    the calculation's. ``keys`` gives, per decision id, the keys it may be
+    named by in prose (« ACPR/9001/2099 », « ATF 143 IV 339 »): a sentence
+    naming it cites it as its marker would.
     """
 
     rate_texts: dict[str, list[str]]
     question: str
     amounts: dict[str, frozenset[float]] = field(default_factory=dict)
+    keys: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 _EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
@@ -830,11 +834,19 @@ def _listed(items: list[Any], index: int) -> _Text:
     return _Text(get, put)
 
 
-def _page_one_fields(memo: dict[str, Any]) -> Iterable[_Text]:
-    """What page 1 states besides the short answer: the scenarios, the
-    reasons of the chances and the confidence, the next action and its
-    deadline, each next step's action, deadline, trigger and authority,
-    the main risk (the first), and the conclusions."""
+def _listed_all(items: object) -> Iterable[_Text]:
+    if isinstance(items, list):
+        for index in range(len(items)):
+            yield _listed(items, index)
+
+
+def _memo_fields(memo: dict[str, Any]) -> Iterable[_Text]:
+    """What the memo states besides the short answer and ``amounts``: the
+    scenarios, the reasons of the chances and the confidence, the next
+    action and its deadline, each next step's action, deadline, trigger
+    and authority, the risks, the conclusions, each issue's analysis and
+    conclusion, the arguments, the court preparation and the draft's
+    outline."""
     assessment = memo.get("assessment") or {}
     for scenario in assessment.get("scenarios") or []:
         ids = scenario.get("citations") or ()
@@ -850,13 +862,22 @@ def _page_one_fields(memo: dict[str, Any]) -> Iterable[_Text]:
     for step in memo.get("next_steps") or []:
         for key in STEP_FIELDS:
             yield _entry(step, key, step.get("citations") or ())
-    risks = memo.get("risks")
-    if isinstance(risks, list) and risks:
-        yield _listed(risks, 0)
-    conclusions = memo.get("conclusions")
-    if isinstance(conclusions, list):
-        for index in range(len(conclusions)):
-            yield _listed(conclusions, index)
+    yield from _listed_all(memo.get("risks"))
+    yield from _listed_all(memo.get("conclusions"))
+    for issue in memo.get("issues") or []:
+        if isinstance(issue, dict):
+            for key in ("analysis", "conclusion"):
+                yield _entry(issue, key, issue.get("citations") or ())
+    for side in (memo.get("arguments") or {}).values():
+        for argument in side if isinstance(side, list) else []:
+            if isinstance(argument, dict):
+                yield _entry(argument, "text", argument.get("citations") or ())
+    preparation = memo.get("court_preparation") or {}
+    for items in preparation.values() if isinstance(preparation, dict) else ():
+        yield from _listed_all(items)
+    draft = memo.get("draft")
+    if isinstance(draft, dict):
+        yield from _listed_all(draft.get("outline"))
 
 
 # A sum the client or a party claims is never the calculation's figure.
@@ -895,6 +916,118 @@ _CLAIM_RE = re.compile(
 )
 
 
+# A claim written in the passive (« peut être réclamée », « können …
+# verlangt werden », « si chiede », « can be claimed ») or as a participle
+# (« le montant réclamé ») has no claimant: it is the client's claim only
+# when the clause names the client.
+_FR_PERFECT_RE = re.compile(
+    r"\b(?:a|ont|avait|avaient|aura|auront|aurait|auraient|ayant|avons"
+    r"|avez|ai)\s+(?:\w+\s+){0,2}$"
+)
+_DE_PASSIVE_RE = re.compile(r"\b(?:werden|wird|wurden?|worden)\b")
+_EN_PASSIVE_RE = re.compile(
+    r"\b(?:be|is|are|was|were|been|being)\s+(?:\w+\s+)?$"
+)
+# The client named: « la cliente », « votre mandante », « Ihrem Klienten »,
+# « al cliente », « your client ».
+CLIENT_RE = re.compile(
+    r"(?i:\b(?:vous|votre|vos|client\w*|mandant\w*|klient\w*|assistit[oaie]"
+    r"|your|you)\b)|\b(?:Ihnen|Ihrem|Ihrer|Ihren|Ihres|Ihre|Ihr)\b"
+)
+
+
+def _passive_claim(clause: str, match: re.Match[str]) -> bool:
+    """Whether the claim verb ``match`` (on the folded ``clause``) is a
+    passive or a participle, which names no claimant."""
+    word = clause[match.start() : match.end()].lower()
+    before = clause[: match.start()].lower()
+    if word.startswith(("réclam", "demand")):
+        return word.endswith(("é", "ée", "és", "ées")) and not (
+            _FR_PERFECT_RE.search(before)
+        )
+    if word in ("verlangt", "fordert", "beantragt"):
+        return bool(_DE_PASSIVE_RE.search(clause.lower()))
+    if word.startswith("chied"):
+        return before.rstrip().endswith(" si") or before.strip() == "si"
+    if word in ("claimed", "sought", "demanded"):
+        return bool(_EN_PASSIVE_RE.search(before))
+    return False
+
+
+def _claims(clause: str) -> bool:
+    """Whether ``clause`` states a claim: a finite verb of claiming
+    (:data:`_CLAIM_RE`), a passive one only when the clause names the
+    client."""
+    return any(
+        not _passive_claim(clause, match) or CLIENT_RE.search(clause)
+        for match in _CLAIM_RE.finditer(fold(clause))
+    )
+
+
+# A past award told of a case (« la Chambre a alloué CHF 14'000 », « das
+# Obergericht hat … zugesprochen », « il Pretore ha accordato », « the
+# court awarded »), on the lower-cased text (« a » is not « à »): a fact
+# of that case, not the client's figure, unless the client is its subject.
+_PAST_AWARD_RE = re.compile(
+    r"\b(?:a|ont|avait|avaient|eut|eurent)\s+(?:été\s+)?"
+    r"(?:[\w'\N{RIGHT SINGLE QUOTATION MARK}]+\s+){0,2}?"
+    r"(?:allou|accord|octroy|attribu|reconnu|fix|arrêt)\w*"
+    r"|\b(?:alloua|accorda|octroya|attribua|allouèrent|accordèrent)\b"
+    r"|\b(?:hat|haben|hatte|hatten|wurden?|worden)\b[^.;:]{0,80}?"
+    r"\b(?:zugesprochen|zuerkannt|gewährt|zugebilligt|festgesetzt)\b"
+    r"|\b(?:sprach|sprachen|billigte|billigten|setzte|setzten)\b[^.;:]{0,80}?"
+    r"\b(?:zu|fest)\b|\bgewährten?\b|\bbemass(?:en)?\b"
+    r"|\b(?:ha|hanno|aveva|avevano|è\s+stat[oaie]|sono\s+stat[ie]"
+    r"|era\s+stat[oa]|erano\s+stat[ie])\s+"
+    r"(?:[\w'\N{RIGHT SINGLE QUOTATION MARK}]+\s+){0,2}?"
+    r"(?:accordat|riconosciut|assegnat|attribuit|concess|liquidat|fissat)"
+    r"[oaie]\b"
+    r"|\b(?:riconobbe|concesse|assegnò|accordò|liquidò|fissò)\b"
+    r"|\b(?:has|have|had)\s+(?:been\s+)?(?:\w+\s+){0,2}?"
+    r"(?:awarded|allocated|granted)\b"
+    r"|(?<!\bbe )(?<!\bis )(?<!\bare )(?<!\bbeing )(?<!\bwill )"
+    r"(?<!\bwould )(?<!\bshould )(?<!\bcould )(?<!\bto )"
+    r"\b(?:awarded|allocated|granted)\b"
+)
+
+
+def _past_award(clause: str) -> bool:
+    """Whether ``clause`` tells an award made in the past, the client not
+    its subject (:data:`_PAST_AWARD_RE`)."""
+    lowered = clause.lower()
+    return any(
+        not CLIENT_RE.search(clause, 0, match.start())
+        for match in _PAST_AWARD_RE.finditer(lowered)
+    )
+
+
+# A sentence pointing at the decision it cites (« dans cet arrêt », « in
+# diesem Entscheid », « in quella sentenza », « in that judgment »).
+_DECISION_REFERENCE_RE = re.compile(
+    r"\b(?:cet|l['\N{RIGHT SINGLE QUOTATION MARK}]|ledit|le\s+même)\s*arrêt\b"
+    r"|\b(?:cette|ladite|la\s+même)\s+décision\b|\bce\s+jugement\b"
+    r"|\b(?:dies|jen|selb|zitiert|erwähnt)\w*\s+(?:Entscheid|Urteil)\w*"
+    r"|\b(?:questa|quella|tale|detta|citata|stessa)\s+(?:sentenza|decisione)\b"
+    r"|\b(?:this|that|the\s+cited|the\s+same)\s+(?:decision|judgment|ruling)\b",
+    re.IGNORECASE,
+)
+# A sum given for another duration than the client's: « CHF 14'000 pour
+# 70 jours », « CHF 15'000 für 150 Tage », « fr. 14'000 per 70 giorni ».
+_FOR_RE = re.compile(
+    r"(?:\s*\.[-\N{EN DASH}\N{EM DASH}]{1,2})?\s*(?:pour|für|fur|per|for"
+    r"|pendant|während|wahrend)\b",
+    re.IGNORECASE,
+)
+# A quotation: a source's own words, never rewritten.
+_QUOTED_RE = re.compile(
+    r"«[^«»]*»|„[^„\N{LEFT DOUBLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]*"
+    r"[\N{LEFT DOUBLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]"
+    r"|\N{LEFT DOUBLE QUOTATION MARK}[^\N{LEFT DOUBLE QUOTATION MARK}"
+    r"\N{RIGHT DOUBLE QUOTATION MARK}]*\N{RIGHT DOUBLE QUOTATION MARK}"
+    r'|"[^"\n]*"'
+)
+
+
 def _clause(text: str, start: int, end: int, figure: Figure) -> str:
     """The clause of the sentence ``text[start:end]`` that holds
     ``figure``: between the semicolons or colons around it."""
@@ -917,24 +1050,38 @@ def _clause(text: str, start: int, end: int, figure: Figure) -> str:
 class _Guard:
     """What protects a figure from being rewritten or blanked.
 
-    A figure is left as written when it equals a sum of the question
-    (``question``: its sums and salaries, the client's own figures). When
-    the calculation is determined (``determined``), also when it equals a
-    sum a source cited next to it holds (a decision cited in its clause,
-    its sentence or, without a marker, by its item: the texts it may
-    ground a rate in and the sums the reading found it awarded or claimed;
-    a statute only when its marker stands in the figure's sentence), when
-    its citations are all other decisions than the calculation's, or when
-    its clause states a claim with a finite verb. An undetermined
-    calculation's figure leaves page 1 whatever it cites: a decision's own
-    award (54'800 for its 274 days) is not the client's. Leaving a figure
-    the calculation does not confirm is reported
-    (``warn.calculation_figure_kept``).
+    A figure is left as written when it stands in a quotation (a source's
+    own words, not reported), when it equals a sum of the question
+    (``question``: its sums and salaries, the client's own figures), when
+    its clause tells a past award whose subject is not the client (« la
+    Chambre a alloué CHF 14'000 », « das Obergericht hat … zugesprochen »),
+    or when a source its sentence speaks of holds it: the sums the reading
+    found a decision awarded or claimed, the texts it may ground a rate in.
+    Which sources a sentence speaks of depends on how it says them:
+
+    - a sentence naming a retrieved decision (« Dans l'ACPR/9001/2099 … »,
+      read like its marker) or pointing at one (« cet arrêt », « dieser
+      Entscheid ») speaks of the decisions it cites (its clause's markers
+      and names, else its sentence's, else the item's decisions);
+    - a sum given for another duration than the client's (« CHF 14'000
+      pour 70 jours ») speaks of those and of any decision holding it;
+    - any other sentence speaks of its statutes only: a decision's marker
+      alone does not make « l'indemnité se situe entre CHF 15'000 et CHF
+      27'400 [S4] » anything but the client's estimate.
+
+    When the calculation is determined (``determined``), a figure is also
+    kept when its citations are all other decisions than the
+    calculation's, unless it is a range one end of which the calculation
+    gives (``rights``: the client's estimate), and when its clause states a
+    claim (:func:`_claims`). Leaving a figure the calculation does not
+    confirm is reported (``warn.calculation_figure_kept``).
     """
 
     sources: CalculationSources
     calculation_ids: frozenset[str]
     question: frozenset[float]
+    quantities: tuple[tuple[str, float], ...]
+    rights: frozenset[float]
     determined: bool
     warn: Callable[..., None]
 
@@ -944,42 +1091,59 @@ class _Guard:
         """Whether a figure of ``text`` (an item citing ``citations``) is
         protected; a protected figure is reported."""
         spans = sentence_spans(text)
+        quoted = [match.span() for match in _QUOTED_RE.finditer(text)]
+        decisions = tuple(
+            source_id for source_id in citations if source_id.startswith("S")
+        )
 
         def protected(figure: Figure) -> bool:
+            if any(start <= figure.start < end for start, end in quoted):
+                return True
             start, end = next(
                 ((s, e) for s, e in spans if s <= figure.start < e),
                 (0, len(text)),
             )
             clause = _clause(text, start, end, figure)
-            # The markers of the figure's clause, else of its sentence,
-            # else the item's decisions.
+            sentence = text[start:end]
+            # The markers and named decisions of the figure's clause, else
+            # of its sentence, else the item's decisions.
+            named = self._named(clause) or self._named(sentence)
             markers = tuple(MARKER_RE.findall(clause)) or tuple(
-                MARKER_RE.findall(text[start:end])
+                MARKER_RE.findall(sentence)
             )
-            ids = markers or tuple(
-                source_id
-                for source_id in citations
-                if source_id.startswith("S")
-            )
+            ids = markers + named or decisions
             values = [value for found in figure.values for value in found]
-            kept = any(_among(value, self.question) for value in values)
-            if self.determined and not kept:
-                kept = (
-                    any(
-                        _among(value, self._numbers(source_id))
-                        for source_id in ids
-                        for value in values
-                    )
-                    or bool(
-                        ids
-                        and all(
-                            source_id.startswith("S")
-                            and source_id not in self.calculation_ids
-                            for source_id in ids
-                        )
-                    )
-                    or bool(_CLAIM_RE.search(fold(clause)))
+            # A sentence naming or pointing at a decision speaks of the
+            # decisions it cites; a sum for another duration, of any
+            # decision holding it; any other, of its statutes only.
+            if named or _DECISION_REFERENCE_RE.search(sentence):
+                holders = ids
+            elif self._for_another_duration(text, figure):
+                holders = (*ids, *self.sources.amounts)
+            else:
+                holders = tuple(i for i in markers if i.startswith("L"))
+            kept = (
+                any(_among(value, self.question) for value in values)
+                or _past_award(clause)
+                or any(
+                    _among(value, self._numbers(source_id))
+                    for source_id in holders
+                    for value in values
                 )
+            )
+            if self.determined and not kept:
+                estimate = len(figure.values) == 2 and any(
+                    _among(value, self.rights) for value in values
+                )
+                kept = (
+                    not estimate
+                    and bool(ids)
+                    and all(
+                        source_id.startswith("S")
+                        and source_id not in self.calculation_ids
+                        for source_id in ids
+                    )
+                ) or _claims(clause)
             if kept:
                 self.report(figure)
             return kept
@@ -997,6 +1161,41 @@ class _Guard:
             numbers |= money_values(text) | extract_numbers(text)
         return numbers
 
+    def _named(self, text: str) -> tuple[str, ...]:
+        """The retrieved decisions ``text`` names in prose."""
+        keys = {citation.key for citation in find_decision_citations(text)}
+        return tuple(
+            source_id
+            for source_id, known in self.sources.keys.items()
+            if keys & known
+        )
+
+    def _for_another_duration(self, text: str, figure: Figure) -> bool:
+        """Whether ``figure`` is given for a duration the calculation does
+        not count (« CHF 14'000 pour 70 jours » beside the client's 137)."""
+        found = _FOR_RE.match(text, figure.end)
+        if not found:
+            return False
+        rest = text[found.end() : found.end() + 60]
+        duration = next(iter(find_durations(rest)), None)
+        if (
+            duration is None
+            or duration.unit == "year"
+            or re.search(r"[\d.;:,]", rest[: duration.start])
+            or len(rest[: duration.start].split()) > 3
+        ):
+            return False
+        days = durations_in_days(rest[: duration.end])
+        for unit, quantity in self.quantities:
+            if unit == "month" and duration.unit == "month":
+                if any(abs(v - quantity) <= 0.02 for v in duration.values):
+                    return False
+            elif unit != "month" and any(
+                abs(value - quantity) <= 1 for value in days
+            ):
+                return False
+        return True
+
 
 def _guard(
     calculation: dict[str, Any],
@@ -1004,19 +1203,27 @@ def _guard(
     warn: Callable[..., None],
     *,
     determined: bool,
+    rights: Iterable[float] = (),
 ) -> _Guard:
     ids = set(calculation.get("citations", []))
+    quantities: list[tuple[str, float]] = []
     for component in calculation.get("components", []):
         ids |= set(component.get("citations", []))
         for rate in (component.get("rate"), component.get("low_rate")):
             if rate:
                 ids |= set(rate.get("citations", []))
+        for key in ("quantity", "quantity_high"):
+            value = component.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                quantities.append((component.get("unit", "day"), float(value)))
     return _Guard(
         sources=sources,
         calculation_ids=frozenset(ids),
         question=frozenset(
             money_values(sources.question) | salary_values(sources.question)
         ),
+        quantities=tuple(quantities),
+        rights=frozenset(rights),
         determined=determined,
         warn=warn,
     )
@@ -1031,9 +1238,10 @@ def _scrub_undetermined(
     language: str,
 ) -> None:
     """Replace by a placeholder each figure equal to one of ``targets``
-    (or, after an approximation word, rounding one) on page 1, in the
-    conclusions and in ``amounts``; the short answer also says why. A
-    range goes as a whole; a protected figure stays."""
+    (or, after an approximation word, rounding one) in the short answer,
+    the rest of the memo (:func:`_memo_fields`) and ``amounts``; the short
+    answer also says why. A range goes as a whole; a protected figure
+    stays."""
     placeholder = t("calculation.placeholder", language)
 
     def choose(value: float, approximate: bool) -> str | None:
@@ -1050,7 +1258,7 @@ def _scrub_undetermined(
     if changed and fold(statement) not in fold(short):
         short = f"{short.rstrip()} {statement}"
     memo["short_answer"] = short
-    for field_ in (*_page_one_fields(memo), *_amount_fields(memo)):
+    for field_ in (*_memo_fields(memo), *_amount_fields(memo)):
         text = field_.get()
         new, changed = _rewrite_figures(
             text, choose, currency, guard.protects(text, field_.citations)
@@ -1072,11 +1280,30 @@ _FR_TRANSITIVE = (
     r"allou\w*|accord\w*|octroy\w*|obten\w*|obtien\w*|reclam\w*|demand\w*"
     r"|recev\w*|recoi\w*|percev\w*|percoi\w*|touch\w*|pay\w*|vers\w*"
     r"|attribu\w*|reten\w*|retien\w*|reconn\w*|prevoi\w*|prevo\w*|envisag\w*"
+    r"|attein\w*|represent\w*|compt\w*|esper\w*"
 )
+# A verb whose object is a range « de X à Y » (« obtenir de CHF 20'000 à
+# 30'000 »): its forms only, never a noun (« une demande de … »).
+_FR_TAKES_RANGE = (
+    r"obtenir|obtiendr\w*|obtien(?:t|nent)|recevoir|recevr\w*|recoi(?:t|vent)"
+    r"|percevoir|percevr\w*|percoi(?:t|vent)|toucher\w*|touch(?:e|ent)"
+    r"|esperer|compter|atteindr\w*|atteint|allouer\w*|allou(?:e|ent)"
+    r"|accorder\w*|accord(?:e|ent)|octroyer|octroier\w*|octroi(?:e|ent)"
+    r"|reclamer\w*|demander\w*|verser\w*|vers(?:e|ent)|payer\w*"
+    r"|attribuer\w*"
+)
+# An adverb between the verb and the range (« allouera vraisemblablement
+# entre … »).
+_FR_ADVERB = r"(?:\w+ment\s+)?"
 _IT_TRANSITIVE = (
     r"otten\w*|ottien\w*|chied\w*|chiede\w*|riconosc\w*|accord\w*"
     r"|percepi\w*|ricev\w*|pretend\w*|rivendic\w*|vers\w*|pagar\w*"
-    r"|attribui\w*|assegn\w*"
+    r"|attribui\w*|assegn\w*|raggiung\w*"
+)
+# Its verb forms, for a range « da X a Y » (never « un versamento da … »).
+_IT_TAKES_RANGE = (
+    r"otten\w*|ottien\w*|chied\w*|ricev\w*|percepi\w*|riconosc\w*"
+    r"|raggiung\w*|pagar\w*|versar\w*|attribuir\w*|assegnar\w*|accordar\w*"
 )
 _CLAUSE_START = r"(?:^|[.,:;(«\"\N{EN DASH}\N{EM DASH}-])\s*"
 # The opening stays as written (« une indemnité de X à Y » → « une
@@ -1090,8 +1317,8 @@ _COLLAPSE_RULES: tuple[tuple[re.Pattern[str], str | None], ...] = tuple(
         (r"\b(?:varie|oscille|fluctue)\s+entre", "s'élève à"),
         (r"\b(?:varient|oscillent|fluctuent)\s+entre", "s'élèvent à"),
         (r"\b(?:variant|oscillant|compris\w*)\s+entre", "de"),
-        (rf"\b(?:{_FR_TAKES_A})\s+(?P<cut>entre)", "à"),
-        (rf"\b(?:{_FR_TRANSITIVE})\s+(?P<cut>entre)", ""),
+        (rf"\b(?:{_FR_TAKES_A})\s+{_FR_ADVERB}(?P<cut>entre)", "à"),
+        (rf"\b(?:{_FR_TRANSITIVE})\s+{_FR_ADVERB}(?P<cut>entre)", ""),
         (r"\b(?P<cut>entre)", "de"),
         # French: « de X à Y ».
         (
@@ -1106,6 +1333,8 @@ _COLLAPSE_RULES: tuple[tuple[re.Pattern[str], str | None], ...] = tuple(
             r"\b(?:allant|variant|oscillant|s['\N{RIGHT SINGLE QUOTATION MARK}]?\s*echelonnant)\s+d[eu]",
             "de",
         ),
+        (_CLAUSE_START + r"(?P<cut>d[eu])", ""),
+        (rf"\b(?:{_FR_TAKES_RANGE})\s+{_FR_ADVERB}(?P<cut>d[eu])", ""),
         (r"\bd[eu]", _KEEP),
         # German: « zwischen X und Y ».
         (_CLAUSE_START + r"(?P<cut>zwischen)", ""),
@@ -1116,8 +1345,8 @@ _COLLAPSE_RULES: tuple[tuple[re.Pattern[str], str | None], ...] = tuple(
         (r"\b(?:bewegt\s+sich|schwankt|variiert)\s+zwischen", "liegt bei"),
         (r"\b(?:bewegen\s+sich|schwanken|variieren)\s+zwischen", "liegen bei"),
         (
-            r"\b(?:betragt|betragen|betrug|ergibt|ergeben|auf)\s+"
-            r"(?P<cut>zwischen)",
+            r"\b(?:betragt|betragen|betrug|ergibt|ergeben|auf|mit|um|fur"
+            r"|uber|unter)\s+(?P<cut>zwischen)",
             "",
         ),
         (
@@ -1129,6 +1358,7 @@ _COLLAPSE_RULES: tuple[tuple[re.Pattern[str], str | None], ...] = tuple(
         # German: « von X bis Y ».
         (r"\b(?:reicht|erstreckt\s+sich|bewegt\s+sich)\s+von", "beträgt"),
         (r"\b(?:reichen|erstrecken\s+sich|bewegen\s+sich)\s+von", "betragen"),
+        (_CLAUSE_START + r"(?P<cut>von)", ""),
         (r"\bvon", _KEEP),
         # Italian: « tra X e Y ».
         (_CLAUSE_START + r"(?P<cut>tra|fra)", ""),
@@ -1141,6 +1371,8 @@ _COLLAPSE_RULES: tuple[tuple[re.Pattern[str], str | None], ...] = tuple(
             "ammontano a",
         ),
         (r"\b(?:compres[aoie])\s+(?:tra|fra)", "di"),
+        (r"\bsi\s+aggira\s+(?:tra|fra)", "si aggira intorno a"),
+        (r"\bsi\s+aggirano\s+(?:tra|fra)", "si aggirano intorno a"),
         (
             r"\b(?:stimat|valutat|quantificat|fissat|calcolat)[aoie]\s+"
             r"(?P<cut>tra|fra)",
@@ -1152,6 +1384,8 @@ _COLLAPSE_RULES: tuple[tuple[re.Pattern[str], str | None], ...] = tuple(
         # Italian: « da X a Y ».
         (r"\b(?:va|varia|oscilla)\s+dal?", "ammonta a"),
         (r"\b(?:vanno|variano|oscillano)\s+dal?", "ammontano a"),
+        (_CLAUSE_START + r"(?P<cut>dal?)", ""),
+        (rf"\b(?:{_IT_TAKES_RANGE})\s+(?P<cut>dal?)", ""),
         (r"\b(?P<cut>dal?)", "di"),
         # English: « between X and Y », « from X to Y ».
         (_CLAUSE_START + r"(?P<cut>between)", ""),
@@ -1168,9 +1402,11 @@ _COLLAPSE_RULES: tuple[tuple[re.Pattern[str], str | None], ...] = tuple(
     )
 )
 # After a German range: « … zwischen X und Y liegen » reads « bei X
-# liegen », « … geschätzt » « auf X geschätzt »; « … zwischen X und Y
-# fordern » drops the opening.
+# liegen », « … bewegen » « um X bewegen », « … geschätzt » « auf X
+# geschätzt »; « … zwischen X und Y fordern », « … betragen », « …
+# verlangt werden » drop the opening.
 _DE_LIEGEN_AFTER_RE = re.compile(r"\s*(?:zu\s+)?lieg\w*\b")
+_DE_BEWEGEN_AFTER_RE = re.compile(r"\s*(?:zu\s+)?beweg\w*\b")
 _DE_ESTIMATED_AFTER_RE = re.compile(
     r"\s*(?:geschatzt|veranschlagt|beziffert|festgesetzt|bemessen"
     r"|festgelegt|angesetzt|zu\s+schatzen|zu\s+beziffern)\b"
@@ -1178,7 +1414,9 @@ _DE_ESTIMATED_AFTER_RE = re.compile(
 _DE_VERB_AFTER_RE = re.compile(
     r"\s*(?:zu\s+)?(?:fordern|verlangen|erhalten|beanspruchen|einklagen"
     r"|geltend|zusprechen|zuzusprechen|zugesprochen|bezahlen|zahlen"
-    r"|ersetzen|beantragen|einfordern|ausrichten)\b"
+    r"|ersetzen|beantragen|einfordern|ausrichten|betragen|ausmachen"
+    r"|erreichen|kosten|verlangt|gefordert|beantragt|bezahlt|ersetzt"
+    r"|ausgerichtet|beansprucht|eingeklagt)\b"
 )
 
 
@@ -1194,6 +1432,8 @@ def _collapsed_opening(
         after = fold(text[figure.end :])
         if _DE_LIEGEN_AFTER_RE.match(after):
             return opening, "bei "
+        if _DE_BEWEGEN_AFTER_RE.match(after):
+            return opening, "um "
         if _DE_VERB_AFTER_RE.match(after):
             return opening, ""
         if _DE_ESTIMATED_AFTER_RE.match(after) and not re.search(
@@ -1215,6 +1455,8 @@ def _collapsed_opening(
     return opening, ""
 
 
+# The start of a sentence, before a range whose opening goes.
+_SENTENCE_START_RE = re.compile(r"(?:^|[.!?]\s+)\s*$")
 # The word joining the two ends of a range (« et », « und », « à », « - »).
 _RANGE_JOIN_RE = re.compile(
     r"\s*(?:[-\N{EN DASH}\N{EM DASH}]|\b(?:à|a|bis|to|und|et|e|and)\b)\s*",
@@ -1260,7 +1502,17 @@ def _corrected(
             opening = range_opening(text, figure)
             if opening < figure.start:
                 start, words = _collapsed_opening(text, opening, figure)
-                edits.append((start, figure.start, words))
+                head = text[figure.start : low_start]
+                if not words and _SENTENCE_START_RE.search(text, 0, start):
+                    # « Da fr. 20'000 a 30'000 possono … » → « Fr. 27'400
+                    # possono … »: the sentence starts with a capital.
+                    edits.append(
+                        (start, low_start, head[:1].upper() + head[1:])
+                    )
+                    if not head:
+                        edits[0] = (low_start, high_end, number.capitalize())
+                else:
+                    edits.append((start, figure.start, words))
             return edits
         return [
             (low_start, low_end, format_number(right[0])),
@@ -1321,13 +1573,13 @@ def _rewrite_recomputed(
     currency: str,
 ) -> None:
     """Write the recomputed figures where the model wrote its own wrong
-    ones: the short answer, page 1, the conclusions, ``amounts`` and the
-    calculation's text."""
+    ones: the short answer, the rest of the memo (:func:`_memo_fields`),
+    ``amounts`` and the calculation's text."""
     calculation = memo["amounts"]["calculation"]
     fields = [
         _entry(memo, "short_answer"),
         _entry(calculation, "text", calculation.get("citations") or ()),
-        *_page_one_fields(memo),
+        *_memo_fields(memo),
         *_amount_fields(memo),
     ]
     for field_ in fields:
@@ -1405,17 +1657,17 @@ def check_calculation(
     each figure exactly equal to the model's total or to an undetermined
     line's figure (or rounding one after « environ ») is replaced by a
     placeholder there, the short answer saying why. A figure in another
-    currency is never touched, nor one :class:`_Guard` protects: a sum of
-    the question, or a sum a source cited next to it holds; when the
-    calculation is determined, also a figure citing only other decisions
-    or stated as a claim.
+    currency is never touched, nor one :class:`_Guard` protects: a quoted
+    figure, a sum of the question, a past award told of another case, a
+    sum of a decision the sentence speaks of; when the calculation is
+    determined, also a figure citing only other decisions or stated as a
+    claim. A wrong figure that is also a decision's award is warned of.
     """
     calculation = (memo.get("amounts") or {}).get("calculation")
     if not calculation:
         return set()
     currency = calculation.get("currency") or "CHF"
     stated = _stated(calculation)
-    guard = _guard(calculation, sources, warn, determined=True)
     components = calculation.get("components", [])
     reasons = [
         check_component(
@@ -1448,6 +1700,12 @@ def check_calculation(
             if not found
         ]
         fixes = _corrections(stated, lines)
+        rights = [value for pair in good for value in pair]
+        guard = _guard(
+            calculation, sources, warn, determined=True, rights=rights
+        )
+        targets = _undetermined(stated, reasons, good)
+        _warn_awards(fixes.wrongs | targets, sources, calculation, warn)
         if fixes.wrongs or fixes.ranges:
             for written, right in lines:
                 if written and not (
@@ -1461,7 +1719,7 @@ def check_calculation(
             _rewrite_recomputed(memo, fixes, guard, currency)
         _scrub_undetermined(
             memo,
-            _undetermined(stated, reasons, good),
+            targets,
             _guard(calculation, sources, warn, determined=False),
             currency,
             statement,
@@ -1473,6 +1731,9 @@ def check_calculation(
     corrections = _corrections(
         stated, [(stated.totals, (low, high)), *zip(stated.lines, good)]
     )
+    rights = [float(low), float(high), *(v for pair in good for v in pair)]
+    guard = _guard(calculation, sources, warn, determined=True, rights=rights)
+    _warn_awards(corrections.wrongs, sources, calculation, warn)
     if corrections.wrongs or corrections.ranges:
         warn(
             "warn.calculation_recomputed",
@@ -1493,6 +1754,24 @@ def check_calculation(
     for pair in good:
         determined |= set(pair)
     return {round(value, 2) for value in determined}
+
+
+def _warn_awards(
+    wrongs: Iterable[float],
+    sources: CalculationSources,
+    calculation: dict[str, Any],
+    warn: Callable[..., None],
+) -> None:
+    """Warn of each wrong figure that is also a sum a read decision awards
+    or claims: where it speaks of that decision it stays, elsewhere it is
+    the client's and goes (``warn.calculation_figure_is_award``)."""
+    held = {value for amounts in sources.amounts.values() for value in amounts}
+    for wrong in sorted(wrongs):
+        if _among(wrong, held):
+            warn(
+                "warn.calculation_figure_is_award",
+                figure=_money(calculation, wrong, wrong),
+            )
 
 
 def _undetermined(
