@@ -409,25 +409,89 @@ For each `<source>_sections`, smallest first:
    was.
 4. **Merge.** Wait until every shard copy's retention lease has passed the
    copy's last operation (Elasticsearch syncs them every 30 s; it gives up after
-   10 minutes), flush, and force-merge the copy into one segment per shard.
+   10 minutes), flush, and force-merge the copy: into one segment per shard by
+   default, into at most N with `--max-segments N`, not at all with
+   `--no-merge` (see [Choosing the merge](#choosing-the-merge)).
 
 Step 4 is what frees the disk. When `_source` is filtered, Elasticsearch keeps
 each newly written document's whole original source as `_recovery_source`, for
 replicas and peer recoveries, until a merge rewrites the document after every
-retention lease has passed it. Right after the copy, the copy is as large as the
-old index (measured: 62.5 KB per chunk against 63.7 KB); after the merge, 15.4
-KB. Merging before the swap would need the old index, the copy and the merged
-copy at once; after it, the peak stays at one extra copy of the index. A merge
-that fails leaves the copy swapped in, complete and searchable, only large: the
-command exits with an error, and running it again for that source merges it.
+retention lease has passed it. Right after a short copy, the copy is as large as
+the old index (measured on 30,000 chunks: 62.5 KB per chunk against 63.7 KB).
+During a long one, Elasticsearch's own merges already drop it from the older
+chunks: they run all along the copy, and a flush (every minute) and the leases
+(every 30 s) soon pass the chunks they rewrite. The recent segments, the
+smallest, keep it. After a merge into one segment, 15.4 KB per chunk. Merging
+before the swap would need the old index, the copy and the merged copy at once;
+after it, the peak stays at one extra copy of the index. A merge that fails
+leaves the copy swapped in, complete and searchable, only large: the command
+exits with an error, and running it again for that source merges it.
 
 Indexes already compact are never copied, even with `--force`: their `_source`
 has no vector, so the copy would have none (the command refuses). They are
-merged when they have more than one segment per shard (one built by
-`embed_sections_to_es`, or one whose merge failed), and skipped otherwise. A
-merge to one segment does not rewrite a shard that is already one segment, so a
-small index whose copy ends in one segment per shard keeps its recovery source;
-the production indexes are far too large for that.
+merged when a shard has more segments than the merge leaves (one built by
+`embed_sections_to_es`, one left by `--max-segments` or `--no-merge`, or one
+whose merge failed), and skipped otherwise. A merge does not rewrite a shard
+that has no more segments than it leaves, so a small index whose copy ends in
+one segment per shard keeps its recovery source; the production indexes are far
+too large for that.
+
+### Choosing the merge
+
+| Option                       | What it rewrites                                                                               | Disk freed                                                         | Cost                                                                                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--max-segments 1` (default) | every chunk, into one segment per shard                                                        | all the recovery source                                            | each shard's HNSW graph built again over all its chunks: hours to days on the largest indexes when their int8 vectors do not fit in the page cache |
+| `--max-segments N`           | the smallest segments of each shard, as many as it takes to leave N (none when it has no more) | theirs; after a long copy, most of what the copy's own merges left | one HNSW graph per shard over the chunks of those segments                                                                                         |
+| `--no-merge`                 | nothing                                                                                        | only what the copy's own merges dropped                            | none                                                                                                                                               |
+
+What the measurements say (Elasticsearch 8.14, the production version):
+
+- **A merge into N segments only rewrites the smallest ones.** Six segments of
+  3,000, 1,500, 800, 400, 200 and 100 chunks merged into 3: the four smallest
+  became one segment and lost their recovery source, the two largest kept
+  theirs (8.3 MB of the 11.1 MB stayed). A second merge into 3 did nothing; a
+  merge into 1 dropped it all. The disposable-cluster test
+  `test_a_merge_into_several_segments_keeps_the_rest` checks this.
+- **A long copy sheds most of it by itself.** A scaled model of a production
+  copy: 60,000 chunks of 256 dims, the copy slowed down to 6 minutes, with
+  flushes every 10 s and merges capped at 60 MB to stand for the production
+  minute and 5 GB. The old index was 328.9 MB; right after the copy, 175.2 MB
+  (65.5 MB of recovery source left, in the ten most recent, smallest segments);
+  merged into 10 segments, 148.5 MB (42.2 MB left, 2.8 s); merged into one,
+  86.4 MB (none left, 34 s).
+- **On the 15 GB VM, one segment is what hurts.** The merge of
+  `chambre_penale_sections` (542,594 chunks) into one segment ran for over 7
+  hours, reading the disk and writing nothing for hours: building its HNSW graph
+  reads the int8 vectors (1.7 GB) at random, and they did not stay in the page
+  cache. `chambre_civile` (1.4 million chunks, 4.3 GB of int8 vectors) and
+  `chambre_administrative` (2.2 million, 6.8 GB) would take days.
+
+So, on a host of about 15 GB of RAM, compact the indexes above about 500,000
+chunks with **`--max-segments 10`**, and the smaller ones (`atf`) with the
+default. Elasticsearch's own merges make segments of up to 5 GB, which hold most
+of the chunks and little recovery source; ten leaves the largest of them and
+rewrites the recent ones. With 10 segments a kNN search visits up to ten graphs
+per shard: the section RAG's search, filtered to one decision, barely notices;
+an unfiltered one (the research dense leg) is slower. After the merge the
+command prints the store and, when it is still more than 25 % above the
+estimate, about what a merge into one segment would leave.
+
+A later merge into one segment frees the rest and speeds up kNN. Run it
+off-hours, once per source: `python manage.py reindex_sections --source <source>`
+(it waits for the leases and flushes first). `--dry-run` shows what it rewrites
+(chunks and GB, the int8 vectors its graph build reads) and the disk after.
+RAG keeps working meanwhile, but the merge loads the disk and cannot be
+cancelled: only a restart of the node stops it, which leaves the index complete
+and searchable, as it was before the merge.
+
+`--no-merge` stops after the swap. A `--dry-run --max-segments N` for a few N
+then shows what each merge would rewrite and leave, read from the index's
+segments, and a run with the chosen N does it.
+
+With `--max-segments` above 1 or `--no-merge`, the dry run shows the disk after
+each source as a range: compacted, or as large as before (all that such a merge
+guarantees until the copy is made). The peaks of the following sources count
+the upper end.
 
 **Never `_reindex` or `_update_by_query` a compact index, nor change its
 documents with the `_update` API**: these read `_source`, so the result has no
@@ -480,10 +544,11 @@ python manage.py reindex_sections --all --dry-run --migrate-concrete-index
 ```
 
 It lists the sources smallest first with their chunks, dims, replicas, store
-size (primaries and total) and estimated size once compacted, and the disk used
-at each one's peak and after it (summed over the data nodes, counting the
-sources before it as compacted), then each node's free disk and the watermarks
-in force. With the figures above:
+size (primaries and total) and estimated size once compacted, the merge that
+would follow and its cost, and the disk used at each one's peak and after it
+(summed over the data nodes, counting the sources before it as compacted), then
+each node's free disk and the watermarks in force. With the figures above and
+the default merge into one segment:
 
 | Source                            | Peak used       | After           |
 | --------------------------------- | --------------- | --------------- |
@@ -498,28 +563,45 @@ merges, which write a merged segment (up to 5 GB) before deleting its parts. Do
 not start a source whose peak plus that margin reaches the flood stage (279 GB
 here); stay below the high watermark (265 GB) where you can. Anything else
 written to the disk meanwhile counts too. The indexes built before aliases are
-concrete, hence `--migrate-concrete-index`.
+concrete, hence `--migrate-concrete-index`. Plan each large source again with
+the merge it will get (`--source chambre_civile --dry-run --max-segments 10`):
+its disk after is then a range, and the next source's peak counts its upper end
+(the index as large as before).
 
-**2. Compact, one source at a time.**
+**2. Compact, one source at a time.** On the 15 GB VM, the three chambers merge
+into 10 segments ([Choosing the merge](#choosing-the-merge)):
 
 ```bash
 python manage.py reindex_sections --source atf --migrate-concrete-index
-python manage.py reindex_sections --source chambre_penale --migrate-concrete-index
-python manage.py reindex_sections --source chambre_civile --migrate-concrete-index
-python manage.py reindex_sections --source chambre_administrative --migrate-concrete-index
+python manage.py reindex_sections --source chambre_penale --migrate-concrete-index --max-segments 10
+python manage.py reindex_sections --source chambre_civile --migrate-concrete-index --max-segments 10
+python manage.py reindex_sections --source chambre_administrative --migrate-concrete-index --max-segments 10
 ```
 
-Run them in `tmux` or `screen`: the copy and the merge of
-`chambre_administrative` take hours each (locally, about 250 chunks per second
-copied and 320 per second merged). Between two sources, check the disk
+Run them in `tmux` or `screen`: the copy of `chambre_administrative` takes hours
+(locally, about 250 chunks per second copied and 320 per second merged into one
+segment while the vectors fit in memory). Between two sources, check the disk
 (`GET _cat/allocation?v`) and the previous source (step 3). `--all` does the
-same in one run, smallest first, without stopping for those checks.
+same in one run, smallest first, without stopping for those checks, and with one
+merge for every source.
 
 The command prints the copy's progress, then
 `atf_sections: N documents, alias now points to atf_sections-<timestamp> (removed atf_sections). atf_sections-<timestamp> merged into 1 segment(s): store … primaries, … total.`
-Ctrl-C during the copy cancels the copy and deletes it; during the merge, the
-merge goes on in Elasticsearch (run the command again later: it merges an index
-left unmerged).
+After a merge into more segments, or `--no-merge`, the line ends with what a
+merge into one segment would leave when the index is still more than 25 % above
+it (`About … GB total once merged into one segment per shard …`). Ctrl-C during
+the copy cancels the copy and deletes it; during the merge, the merge goes on in
+Elasticsearch (run the command again later: it merges an index left unmerged).
+
+A merge into one segment that runs for too long (`chambre_penale_sections`,
+December 2026: over 7 hours) cannot be cancelled. Follow it with
+`GET _tasks?actions=*forcemerge*&detailed` and
+`GET _cat/segments/chambre_penale_sections*?v`. Either let it finish, or restart
+Elasticsearch, the only way to stop it: searches fail until the node is back,
+and the index stays complete and searchable as it was before the merge. Then
+`python manage.py reindex_sections --source chambre_penale --dry-run --max-segments 10`
+shows what a merge into 10 would rewrite, and the same command without
+`--dry-run` runs it.
 
 **3. Verify each source.**
 
@@ -527,7 +609,8 @@ left unmerged).
 # The alias names one version, with as many chunks as before, near the estimate.
 curl -s "$ES/_cat/aliases/atf_sections?v"
 curl -s "$ES/_cat/indices/atf_sections*?v&h=index,docs.count,pri.store.size,store.size"
-# Mapping version 1 with the vector out of _source; one segment per shard.
+# Mapping version 1 with the vector out of _source; one segment per shard (at
+# most 10 with --max-segments 10).
 curl -s "$ES/atf_sections/_mapping" | jq '.[].mappings | {_meta, _source}'
 curl -s "$ES/atf_sections/_stats/segments" | jq '._all.primaries.segments.count'
 # Every chunk has a vector: the same number as docs.count.
@@ -551,7 +634,11 @@ Then `python manage.py rag_section_status` (the source's chunk count) and, with
 **4. Afterwards.** Take a new snapshot if you keep them: one taken before holds
 the old format. Merge `bundesgericht_sections` once its build is complete:
 `python manage.py reindex_sections --source bundesgericht` (`--dry-run` shows
-its segments and the size it should reach).
+what the merge rewrites and the size it should reach; on the 15 GB VM, add
+`--max-segments 10`: about 3.1 million chunks). When the disk or kNN speed calls
+for it, merge the indexes left in 10 segments into one, off-hours, one source
+per night: `python manage.py reindex_sections --source chambre_civile`
+(`--dry-run` first).
 
 **Rollback.** A failure before the swap needs none. After the swap the old index
 is gone, and the copy holds the same vectors, so there is normally nothing to

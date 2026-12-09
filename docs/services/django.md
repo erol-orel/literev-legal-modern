@@ -471,10 +471,16 @@ index(es) behind the alias by name and starts a new version; it refuses an alias
 that names an index which is not one of its versions. `reindex_sections`
 (`makim django.reindex-sections`) compacts the section indexes built before
 that mapping: same options as `reindex_case_law`, the same copy, checks and swap,
-plus a vector check before the swap and a force merge after it; a compact index
-in several segments is only merged. Its `--dry-run` prints each index's size,
-the disk used during and after, and the watermarks. See
-[../hybrid-retrieval.md](../hybrid-retrieval.md#compact-section-indexes-reindex_sections).
+plus a vector check before the swap and a force merge after it, into one segment
+per shard by default. `--max-segments N` merges into at most N per shard (only
+the smallest segments are rewritten: cheaper, but the others keep their recovery
+source; 10 for the indexes above about 500,000 chunks on a 15 GB host) and
+`--no-merge` skips the merge; running the command again later (off-hours)
+merges what is left. A compact index with more segments per shard than the merge
+leaves is only merged. Its `--dry-run` prints each index's size, the merge and
+its cost (for a compact index, the chunks and bytes it rewrites), the disk used
+during and after, and the watermarks. See
+[../hybrid-retrieval.md](../hybrid-retrieval.md#choosing-the-merge).
 
 `import_geneva_export <export> [--chamber a,b] [--min-ratio 0.95] [--migrate-concrete-index] [--dry-run]`
 (`makim django.import-geneva-export`) rebuilds the Geneva chamber sources from
