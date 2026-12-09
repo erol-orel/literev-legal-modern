@@ -388,13 +388,18 @@ def check_page(payload: Any, index_prefix: str) -> None:
 
 
 class Throttle:
-    """Keep at least ``delay`` seconds between upstream requests."""
+    """Keep at least ``delay`` seconds between upstream requests.
+
+    ``calls`` counts the requests it spaced.
+    """
 
     def __init__(self, delay: float) -> None:
         self.delay = delay
+        self.calls = 0
         self._last = 0.0
 
     def wait(self) -> None:
+        self.calls += 1
         pause = self._last + self.delay - time.monotonic()
         if pause > 0:
             time.sleep(pause)
@@ -450,6 +455,8 @@ def iter_decisions(
     stats: CourtStats,
     index_prefix: str = DECISION_INDEX_PREFIX,
     throttle: Throttle | None = None,
+    fields: Sequence[str] = SOURCE_FIELDS,
+    stop_at_total: bool = False,
 ) -> Iterator[dict[str, Any]]:
     """Yield the decision ``_source`` dicts matching ``body``, page by page.
 
@@ -457,14 +464,25 @@ def iter_decisions(
     empty. The number of matching decisions is stored in ``stats.matching``
     once the first page arrives and the number of records received in
     ``stats.seen``.
+
+    Parameters
+    ----------
+    fields
+        The ``_source`` fields read (default: what ``map_hit`` reads).
+    stop_at_total
+        Stop, without asking for the next page, once as many records
+        arrived as the first page counted (an exact count): saves the empty
+        page that ends every search, the one request of most searches of a
+        weekly update. A short page alone never ends the paging.
     """
     throttle = throttle or Throttle(0)
     search_after: list[Any] | None = None
+    exact = False
     while True:
         page: dict[str, Any] = {
             **body,
             "size": batch_size,
-            "_source": list(SOURCE_FIELDS),
+            "_source": list(fields),
             "track_total_hits": search_after is None,
         }
         if search_after is not None:
@@ -483,6 +501,9 @@ def iter_decisions(
             stats.matching = int(
                 total.get("value", 0) if isinstance(total, dict) else total
             )
+            exact = not isinstance(total, dict) or (
+                total.get("relation", "eq") == "eq"
+            )
         page_hits = hits.get("hits", [])
         if not page_hits:
             return
@@ -491,6 +512,8 @@ def iter_decisions(
             source = hit.get("_source")
             if isinstance(source, dict):
                 yield source
+        if stop_at_total and exact and stats.seen >= stats.matching:
+            return
         search_after = page_hits[-1].get("sort")
         if not search_after:
             raise SourceQueryError(
@@ -621,6 +644,40 @@ def is_complete_text(full_text: str, cut_text: str) -> bool:
     return letters >= _FULL_TEXT_MIN_RATIO * sum(
         char.isalpha() for char in cut_text
     )
+
+
+def complete_text(
+    document: dict[str, Any],
+    remap: Any,
+    fetch: Any,
+) -> dict[str, Any]:
+    """The document with the full text of a record cut upstream.
+
+    Parameters
+    ----------
+    document
+        The mapped document, ``truncated``.
+    remap
+        Maps the record again with a full text (``full_text -> document |
+        None``).
+    fetch
+        Downloads and extracts an original (``url -> text | None``).
+
+    Returns
+    -------
+    dict[str, Any]
+        The document mapped from the original's text when it downloads and
+        holds the cut text (:func:`is_complete_text`), else ``document``.
+    """
+    full_text = fetch(document["url"])
+    if full_text is None:
+        return document
+    complete = remap(full_text)
+    if complete is not None and is_complete_text(
+        complete["document_text"], document["document_text"]
+    ):
+        return complete
+    return document
 
 
 def _may_replace_concrete(
@@ -898,21 +955,20 @@ class Command(BaseCommand):
                 stats.outside_dates += 1
                 continue
             if document["truncated"]:
-                full_text = fetch(document["url"])
-                if full_text is not None:
-                    complete = map_hit(
+                document = complete_text(
+                    document,
+                    lambda text, source=source: map_hit(
                         source,
                         collector_name=index,
                         court=court,
-                        full_text=full_text,
-                    )
-                    if complete is not None and is_complete_text(
-                        complete["document_text"], document["document_text"]
-                    ):
-                        document = complete
-                        stats.full_text += 1
+                        full_text=text,
+                    ),
+                    fetch,
+                )
                 if document["truncated"]:
                     stats.truncated += 1
+                else:
+                    stats.full_text += 1
             if options["dry_run"] and stats.mapped < 3:
                 preview = {
                     **document,

@@ -302,6 +302,25 @@ def test_iter_decisions_pages_until_an_empty_page() -> None:
     assert "attachment.content_length" in session.bodies[0]["_source"]
 
 
+def test_iter_decisions_can_stop_at_the_count_without_an_empty_page() -> None:
+    first = [record(ZH_OG)] * 2
+    # A short page below the count does not end the paging...
+    session = FakeSession([page(first, 3), page([record(TI_TRAP)], 3)])
+    results = _iterate(
+        session, CourtStats(), stop_at_total=True, fields=("id",)
+    )
+    assert len(results) == 3
+    # ...the count does: no third request for the empty page.
+    assert len(session.bodies) == 2
+    assert session.bodies[0]["_source"] == ["id"]
+    # An estimated count ("gte") is not trusted.
+    estimate = page(first, 2)
+    estimate.payload["hits"]["total"]["relation"] = "gte"
+    session = FakeSession([estimate])
+    assert len(_iterate(session, CourtStats(), stop_at_total=True)) == 2
+    assert len(session.bodies) == 2
+
+
 @pytest.mark.parametrize(
     "response",
     [

@@ -24,15 +24,16 @@ the decisions a chamber does not hold yet:
 
 The mapping was checked against the export's collections
 (:data:`lr_search.geneva_export.GENEVA_COLLECTIONS`) and the decision series
-of each chamber: see ``docs/federal-court-integration.md``.
+of each chamber: see ``docs/federal-court-integration.md``. Reading by
+scrape date, the high-water mark and the writing through the chamber's
+alias are shared with ``update_entscheidsuche``
+(:mod:`literev.libs.entscheidsuche_update`).
 """
 
 from __future__ import annotations
 
 import datetime
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,14 +45,13 @@ from literev.libs.entscheidsuche import (
     map_hit,
     source_series,
 )
-from literev.libs.search import FRESHNESS_BODY
+from literev.libs.entscheidsuche_update import scrape_query
 from lr_legal import (
     decision_number,
     identity_keys,
     number_variants,
     same_decision,
 )
-from lr_search import alias_state
 
 GENEVA_CANTON = "GE"
 # Fields of an existing chamber document the presence check compares.
@@ -68,9 +68,6 @@ EARLIER_RUN = "entscheidsuche"
 # The same, stored with a text cut upstream or another decision number than
 # the record now gives: written again.
 TO_REFRESH = "entscheidsuche, to refresh"
-_NUMERIC_TYPES = frozenset(
-    {"long", "integer", "short", "byte", "double", "float", "unsigned_long"}
-)
 _MAX_PRESENCE_HITS = 10_000
 
 
@@ -161,10 +158,6 @@ COLLECTION_CODES: dict[str, str] = {
 }
 
 
-class ChamberIndexError(RuntimeError):
-    """A chamber's index cannot take the update."""
-
-
 def _body(response: Any) -> Any:
     return getattr(response, "body", response)
 
@@ -212,42 +205,14 @@ def feed_query(
 ) -> dict[str, Any]:
     """The entscheidsuche search for ``feeds`` scraped on or after ``since``.
 
-    By scrape date, not decision date: a decision published late, or with
-    no date or a placeholder one (``2021-01-01``), is scraped after the
-    previous run all the same. Records without a scrape date are read on
-    every run. Oldest scraped first, then by id: an interrupted run resumes
-    from the newest record it wrote (the default ``--since``), and
-    ``search_after`` pages on a stable order.
+    See :func:`~literev.libs.entscheidsuche_update.scrape_query`: by scrape
+    date, records without one on every run, oldest scraped first.
     """
-    filters: list[dict[str, Any]] = [
-        {"prefix": {"_index": index_prefix}},
+    return scrape_query(
         {"terms": {"hierarchy": [feed.code for feed in feeds]}},
-    ]
-    if since is not None:
-        filters.append(
-            {
-                "bool": {
-                    "should": [
-                        {"range": {"scrapedate": {"gte": since.isoformat()}}},
-                        {
-                            "bool": {
-                                "must_not": [
-                                    {"exists": {"field": "scrapedate"}}
-                                ]
-                            }
-                        },
-                    ],
-                    "minimum_should_match": 1,
-                }
-            }
-        )
-    return {
-        "query": {"bool": {"filter": filters}},
-        "sort": [
-            {"scrapedate": {"order": "asc", "unmapped_type": "date"}},
-            {"id": "asc"},
-        ],
-    }
+        since,
+        index_prefix=index_prefix,
+    )
 
 
 def _is_keyword_list(segment: str) -> bool:
@@ -429,112 +394,3 @@ def present_records(
                 found[record_key] = str(source.get("collector_name") or "")
                 break
     return found
-
-
-def newest_decision(client: Any, index: str) -> datetime.date | None:
-    """The newest decision date in ``index`` that is not in the future."""
-    response = _body(client.search(index=index, **FRESHNESS_BODY))
-    latest = (
-        ((response.get("aggregations") or {}).get("decided") or {}).get(
-            "latest"
-        )
-        or {}
-    ).get("value_as_string")
-    return datetime.date.fromisoformat(latest[:10]) if latest else None
-
-
-def newest_scraped(client: Any, index: str) -> datetime.date | None:
-    """The newest scrape date of the entscheidsuche records in ``index``.
-
-    The records an update wrote carry it (``scraped_at``); the export's do
-    not. ``None`` before the first update.
-    """
-    response = _body(
-        client.search(
-            index=index,
-            size=1,
-            query={"exists": {"field": "scraped_at"}},
-            sort=[
-                {
-                    "scraped_at": {
-                        "order": "desc",
-                        "unmapped_type": "date",
-                    }
-                }
-            ],
-            source=["scraped_at"],
-        )
-    )
-    hits = response.get("hits", {}).get("hits", [])
-    if not hits:
-        return None
-    value = str((hits[0].get("_source") or {}).get("scraped_at") or "")
-    try:
-        return datetime.date.fromisoformat(value[:10])
-    except ValueError:
-        return None
-
-
-def write_index(client: Any, chamber: str) -> str:
-    """The one index behind the chamber's alias, which the update writes.
-
-    Raises
-    ------
-    ChamberIndexError
-        When the chamber has no index or several, or keys its records as
-        numbers (``record_key`` mapped as a number would refuse
-        entscheidsuche's ids).
-    """
-    state = alias_state(client, chamber)
-    if not state.exists:
-        raise ChamberIndexError(f"'{chamber}' has no index.")
-    if len(state.indices) != 1:
-        raise ChamberIndexError(
-            f"'{chamber}' points at several indexes "
-            f"({', '.join(state.indices)}): update one at a time."
-        )
-    [index] = state.indices
-    mappings = _body(client.indices.get_mapping(index=index))
-    properties = (
-        (mappings.get(index) or {}).get("mappings", {}).get("properties", {})
-    )
-    kind = (properties.get("record_key") or {}).get("type")
-    if kind in _NUMERIC_TYPES:
-        raise ChamberIndexError(
-            f"'{index}' maps record_key as {kind}: entscheidsuche ids would "
-            "be refused."
-        )
-    return index
-
-
-def _write_blocked(client: Any, index: str) -> bool:
-    settings = _body(
-        client.indices.get_settings(index=index, name="index.blocks.write")
-    )
-    value = (
-        ((settings.get(index) or {}).get("settings") or {})
-        .get("index", {})
-        .get("blocks", {})
-        .get("write")
-    )
-    return str(value).lower() == "true"
-
-
-@contextmanager
-def writable(client: Any, index: str) -> Iterator[None]:
-    """Lift the write block of ``index`` (``es-legal-setup``) while writing.
-
-    The block is put back afterwards, also when the writing fails.
-    """
-    blocked = _write_blocked(client, index)
-    if blocked:
-        client.indices.put_settings(
-            index=index, settings={"index.blocks.write": False}
-        )
-    try:
-        yield
-    finally:
-        if blocked:
-            client.indices.put_settings(
-                index=index, settings={"index.blocks.write": True}
-            )

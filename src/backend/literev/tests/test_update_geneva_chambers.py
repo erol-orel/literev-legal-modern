@@ -27,6 +27,11 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from literev.libs.entscheidsuche import GENEVA_SERIES
+from literev.libs.entscheidsuche_update import (
+    newest_decision,
+    newest_scraped,
+    writable,
+)
 from literev.libs.geneva_update import (
     COLLECTION_CODES,
     EARLIER_RUN,
@@ -38,11 +43,8 @@ from literev.libs.geneva_update import (
     document_series,
     feed_query,
     feeds_of,
-    newest_decision,
-    newest_scraped,
     present_records,
     split_abstract,
-    writable,
 )
 from literev.libs.search import FRESHNESS_BODY
 from literev.management.commands import update_geneva_chambers as command
