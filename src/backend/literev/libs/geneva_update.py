@@ -15,7 +15,8 @@ the decisions a chamber does not hold yet:
   (:func:`collection_series`), or the entscheidsuche record itself from an
   earlier run (:func:`present_records`); a record of an earlier run stored
   with a cut text or another decision number is written again
-  (:data:`TO_REFRESH`);
+  (:data:`TO_REFRESH`, :data:`TO_RENUMBER`), but a full text is never
+  replaced by a cut one;
 - a new decision is written in the chamber's document shape
   (:func:`chamber_document`): ``decision_type`` the decision number,
   ``procedure_type`` the case number, ``collector_name`` the collection,
@@ -65,9 +66,11 @@ PRESENCE_FIELDS: tuple[str, ...] = (
 )
 # Matched by its own record key: a decision imported by an earlier run.
 EARLIER_RUN = "entscheidsuche"
-# The same, stored with a text cut upstream or another decision number than
-# the record now gives: written again.
+# The same, stored with a text cut upstream: written again.
 TO_REFRESH = "entscheidsuche, to refresh"
+# The same, stored whole with another decision number than the record now
+# gives: written again, unless only a cut text can be had.
+TO_RENUMBER = "entscheidsuche, to renumber"
 _MAX_PRESENCE_HITS = 10_000
 
 
@@ -309,11 +312,15 @@ def document_keys(document: dict[str, Any]) -> frozenset[str]:
     )
 
 
-def _stale(held: dict[str, Any], document: dict[str, Any]) -> bool:
+def _earlier_run(held: dict[str, Any], document: dict[str, Any]) -> str:
     """Whether a record of an earlier run is worth writing again."""
-    return bool(held.get("truncated")) or str(
-        held.get("decision_type") or ""
-    ) != str(document.get("decision_type") or "")
+    if held.get("truncated"):
+        return TO_REFRESH
+    if str(held.get("decision_type") or "") != str(
+        document.get("decision_type") or ""
+    ):
+        return TO_RENUMBER
+    return EARLIER_RUN
 
 
 def presence_query(documents: list[dict[str, Any]]) -> dict[str, Any]:
@@ -358,8 +365,9 @@ def present_records(
         ``record_key`` of each document held → the collection
         (``collector_name``) of the record that holds it, or
         :data:`EARLIER_RUN` when it is the entscheidsuche record itself
-        (:data:`TO_REFRESH` when that record was stored with a cut text or
-        another decision number than ``document`` gives).
+        (:data:`TO_REFRESH` when that record was stored with a cut text,
+        :data:`TO_RENUMBER` when stored whole with another decision number
+        than ``document`` gives).
     """
     if not documents:
         return {}
@@ -382,9 +390,7 @@ def present_records(
         own = document_keys(document)
         for key, source, other in keys:
             if key == record_key:
-                found[record_key] = (
-                    TO_REFRESH if _stale(source, document) else EARLIER_RUN
-                )
+                found[record_key] = _earlier_run(source, document)
                 break
             if same_decision(own, other):
                 found[record_key] = str(source.get("collector_name") or "")

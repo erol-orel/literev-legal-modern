@@ -9,7 +9,8 @@ decision the chamber holds under its decision number, under its case number
 on its date, or from an earlier run is skipped (see
 :mod:`literev.libs.geneva_update`). A record of an earlier run stored with a
 cut text or another decision number than it now gives is written again,
-with the original's full text when it can be downloaded.
+with the original's full text when it can be downloaded; a record stored
+whole is never written again with a cut text.
 
 Each chamber is read by scrape date (entscheidsuche's ``scrapedate``), from
 ``--since`` on, by default from the newest scrape date of the records an
@@ -71,6 +72,7 @@ from literev.libs.geneva_update import (
     EARLIER_RUN,
     GENEVA_CHAMBER_SOURCES,
     TO_REFRESH,
+    TO_RENUMBER,
     GenevaFeed,
     chamber_document,
     document_keys,
@@ -119,6 +121,7 @@ class FeedStats:
     without_number: int = 0
     full_text: int = 0
     truncated: int = 0
+    kept_full: int = 0
 
 
 @dataclass(slots=True)
@@ -369,7 +372,8 @@ class Command(BaseCommand):
                     if key in written
                 ):
                     holder = "this run"
-                if holder is not None and holder != TO_REFRESH:
+                refresh = holder in (TO_REFRESH, TO_RENUMBER)
+                if holder is not None and not refresh:
                     stats.present[holder or "?"] += 1
                     continue
                 if document["truncated"]:
@@ -380,13 +384,18 @@ class Command(BaseCommand):
                         ),
                         fetch,
                     )
-                    if document["truncated"]:
-                        stats.truncated += 1
-                    else:
+                    if not document["truncated"]:
                         stats.full_text += 1
+                if document["truncated"] and holder == TO_RENUMBER:
+                    # Held whole: a cut text never replaces it.
+                    stats.present[EARLIER_RUN] += 1
+                    stats.kept_full += 1
+                    continue
+                if document["truncated"]:
+                    stats.truncated += 1
                 for key in keys:
                     written[key] = keys
-                if holder == TO_REFRESH:
+                if refresh:
                     stats.present[EARLIER_RUN] += 1
                     stats.refreshed += 1
                     yield document
@@ -443,6 +452,11 @@ class Command(BaseCommand):
                     f", full text downloaded for {stats.full_text}, "
                     f"{stats.truncated} left truncated"
                     if stats.full_text or stats.truncated
+                    else ""
+                )
+                + (
+                    f", {stats.kept_full} kept with their indexed full text"
+                    if stats.kept_full
                     else ""
                 )
                 + "."

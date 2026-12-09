@@ -113,7 +113,11 @@ do not hold yet:
   record from an earlier run. Two upstream records of one decision are added
   once. A record an earlier run wrote with a cut text or another decision
   number is written again (with the original's full text when it can be
-  downloaded).
+  downloaded), but a record held whole is never written again with a cut
+  text: when only the cut text can be had, it keeps its text and number
+  (« kept with their indexed full text ») until a run gets the original. A
+  record held cut is tried again each time it is listed: the chambers keep no
+  count of tries nor records to read again (`update_entscheidsuche` does).
 - **The chamber's shape.** `decision_type` is the decision number (empty when
   the header has none), `procedure_type` the case number, `collector_name` the
   collection, `descriptors` the abstract's keywords

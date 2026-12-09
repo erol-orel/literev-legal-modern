@@ -7,8 +7,10 @@ mapping, keep the ``standard`` analyzer until they are rebuilt. This
 command copies the indexes behind each source inside Elasticsearch
 (``_reindex``, no re-download) into a new version ``<source>-<timestamp>``
 created with :func:`lr_search.case_law_index_body` (the other fields keep
-the old index's types), checks that every document arrived and that the
-source still names the indexes it copied, and points the alias named after
+the old index's types, and its ``_meta`` the state of
+``update_entscheidsuche``: mark, records to read again, baseline day),
+checks that every document arrived and that the source still names the
+indexes it copied, and points the alias named after
 the source at the copy in one atomic ``_aliases`` call that also deletes
 the previous index (:func:`lr_search.swap_alias`). On any failure,
 including Ctrl-C, the copy task is cancelled, the new index deleted and the
@@ -52,6 +54,7 @@ from django.core.management.base import (
     CommandParser,
 )
 
+from literev.libs.entscheidsuche_update import carried_update_meta
 from literev.libs.sources import SOURCES, SOURCES_BY_KEY
 from lr_search import (
     CASE_LAW_MAPPING_VERSION,
@@ -200,10 +203,17 @@ class Command(BaseCommand):
         return case_law_mapping_version(mappings) >= CASE_LAW_MAPPING_VERSION
 
     def _index_body(self, client: Any, plan: Plan) -> dict[str, Any]:
-        """Keyword arguments of ``indices.create`` for the copy."""
-        return case_law_index_body(
-            self._properties(client, list(plan.state.indices))
-        )
+        """Keyword arguments of ``indices.create`` for the copy.
+
+        The ``_meta`` carries the scheduled update's state over (its mark,
+        records to read again, baseline day), read before the copy starts:
+        without it, the next update would seed its mark again from the
+        documents.
+        """
+        indices = list(plan.state.indices)
+        body = case_law_index_body(self._properties(client, indices))
+        body["mappings"]["_meta"].update(carried_update_meta(client, indices))
+        return body
 
     def _copy_source(self, indices: list[str]) -> dict[str, Any]:
         """The ``source`` of the ``_reindex`` request."""

@@ -12,8 +12,8 @@ the importer's document shape, under their ``record_key``:
    on the first run from the newest real ``scraped_at`` the index holds (or,
    with none, its newest decision). Once seeded, no other writer moves it:
    an import that writes recent decisions does not shorten the next update.
-   Records that were rejected or listed but not returned leave a retry point
-   there too, and the next run starts at it at the latest. Records decided
+   A listing that ends before the count entscheidsuche gave leaves it too
+   (and fails the source). Records decided
    since the newest decision held (less the same overlap) are read too,
    whatever their scrape date: entscheidsuche stamps 44 % of its records
    with the placeholder scrape date ``2023-01-01``, which never counts as a
@@ -28,7 +28,15 @@ the importer's document shape, under their ``record_key``:
 3. **Reading** the records to write, 100 per request, mapped with
    ``map_hit`` like the importer; a text cut at 100,000 characters is
    completed from the original document (HTML or PDF) when it downloads,
-   and a full text already indexed is never replaced by a cut one.
+   and a full text already indexed is never replaced by a cut one. An id
+   listed twice is read once, in its newest scrape.
+   Records that failed (rejected, or listed but not returned) are kept in
+   ``_meta`` by id and read again by id by the next runs, at most three,
+   then given up: named in the output, kept in ``_meta`` (the latest 20),
+   no longer read nor counted, even when listed again. More than 100
+   failing in one run are not all kept: the output gives the ``--since``
+   that reads the others again once the cause is fixed.
+   ``--forget-retries`` clears both lists by hand.
 4. **Writing** through the source's alias (``require_alias``: a rebuild
    swapping it meanwhile is written into, never re-created), oldest scraped
    first, so an interrupted run resumes when run again. A source without an
@@ -48,20 +56,22 @@ What a run would read, per source, without downloading or writing::
     python manage.py update_entscheidsuche --all --dry-run
 
 The first run on a deployment, from a sound baseline (every record listed
-once), then weekly (a cron line is in
-``docs/federal-court-integration.md``)::
+once; ``baseline_completed`` is recorded per source when it finishes), then
+weekly (a cron line is in ``docs/federal-court-integration.md``)::
 
     python manage.py update_entscheidsuche --all --since 2023-01-01
     python manage.py update_entscheidsuche --all
 
-The command exits with an error when failed sources, rejected documents and
-records listed but not returned exceed ``--max-failures`` (default 0), or
-when the run stopped because entscheidsuche kept failing.
+The command exits with an error when failed sources, short listings,
+rejected documents and records listed but not returned exceed
+``--max-failures`` (default 0; a record given up after its last retry is
+not counted), or when the run stopped because entscheidsuche kept failing.
 """
 
 from __future__ import annotations
 
 import collections
+import dataclasses
 import datetime
 import logging
 
@@ -86,13 +96,14 @@ from literev.libs.entscheidsuche import (
 from literev.libs.entscheidsuche_update import (
     LISTING_FIELDS,
     PLACEHOLDER_SCRAPE_DATE,
+    RETRY_MAX,
+    RETRY_RUNS,
     UpdateIndexError,
     UpdateState,
     WriteTarget,
     bulk_write,
     held_records,
     ids_query,
-    iso_day,
     needs_reading,
     newest_decision,
     newest_scraped,
@@ -130,16 +141,20 @@ _DEFAULT_LIST_SIZE = 1000
 _DEFAULT_DELAY_S = 0.5
 _REQUEST_TIMEOUT_S = 120
 _PREVIEWS = 3
+# Record keys, or sources, printed in one list.
+_LISTED = 20
 # Sources failing upstream in a row before the run stops.
 _UNAVAILABLE_AFTER = 3
 
 
 class Wanted(NamedTuple):
-    """A listed record to download."""
+    """A record to download."""
 
     record_key: str
     reason: str
     held: dict[str, Any] | None
+    # A record that failed in an earlier run, read again by its id.
+    retry: bool = False
 
 
 @dataclass(slots=True)
@@ -157,10 +172,22 @@ class SourceRun:
     to_read: collections.Counter[str] = field(
         default_factory=collections.Counter
     )
-    # record_key → (scrape date, decision date) of the records to read, for
-    # the retry point of those that fail.
-    dates: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # record_key → scrape date of the listed records to read, to order the
+    # retries of those that fail.
+    dates: dict[str, str] = field(default_factory=dict)
+    # Records rejected or listed but not returned in this run.
     problems: set[str] = field(default_factory=set)
+    # Records of earlier runs read again by id, and those held meanwhile.
+    retried: set[str] = field(default_factory=set)
+    settled: set[str] = field(default_factory=set)
+    # Records given up after their last retry (not counted), given-up
+    # records listed again and passed over, failed records beyond the
+    # retries kept (counted, read again with --since dropped_since).
+    given_up: list[str] = field(default_factory=list)
+    passed_over: int = 0
+    dropped: list[str] = field(default_factory=list)
+    dropped_since: datetime.date | None = None
+    pending: int = 0
     scraped_through: datetime.date | None = None
     new: int = 0
     updated: int = 0
@@ -173,7 +200,11 @@ class SourceRun:
     failed: int = 0
     limited: bool = False
     mark_kept: bool = False
-    retry: UpdateState | None = None
+    # Why the listing is incomplete (it ended before the count), or "".
+    short: str = ""
+    # The day this run finished a baseline; whether the source has one.
+    baseline: datetime.date | None = None
+    has_baseline: bool = False
     skipped: str = ""
     error: str = ""
     previews: list[str] = field(default_factory=list)
@@ -277,8 +308,19 @@ class Command(BaseCommand):
             type=_non_negative_int,
             default=0,
             help=(
-                "Failed sources, rejected documents and records listed but "
-                "not returned tolerated before exiting non-zero (default 0)."
+                "Failed sources, short listings, rejected documents and "
+                "records listed but not returned tolerated before exiting "
+                "non-zero (default 0); a record given up after its last "
+                "retry is not counted."
+            ),
+        )
+        parser.add_argument(
+            "--forget-retries",
+            action="store_true",
+            help=(
+                "Only clear the selected sources' records to read again "
+                "(failed in earlier runs) and given-up list, then stop; "
+                "with --dry-run, say what would be cleared."
             ),
         )
         parser.add_argument(
@@ -342,10 +384,13 @@ class Command(BaseCommand):
             raise CommandError(
                 f"Elasticsearch is not reachable at {settings.ES_HOST_URL}."
             )
+        dry_run: bool = options["dry_run"]
+        if options["forget_retries"]:
+            self._forget(courts, client, dry_run)
+            return
         session = source_session()
         # One pace for every request of the run, whatever the source.
         throttle = Throttle(options["delay"])
-        dry_run: bool = options["dry_run"]
         self.stdout.write(
             f"Updating {len(courts)} source(s) from entscheidsuche.ch "
             f"(overlap {options['overlap_days']} days, "
@@ -383,20 +428,65 @@ class Command(BaseCommand):
                 break
         self._summary(runs, throttle, dry_run)
         problems = [f"{run.source}: {run.error}" for run in runs if run.error]
+        problems += [f"{run.source}: {run.short}" for run in runs if run.short]
         failed_writes = sum(run.failed for run in runs)
         if failed_writes:
             problems.append(f"{failed_writes} document(s) rejected")
         missing = sum(run.missing for run in runs)
         if missing:
             problems.append(f"{missing} record(s) listed but not returned")
-        failures = sum(bool(run.error) for run in runs) + failed_writes
-        failures += missing
+        # A record given up after its last retry is reported, not counted:
+        # it no longer fails the run week after week.
+        given_up = sum(len(run.given_up) for run in runs)
+        if given_up:
+            problems.append(f"{given_up} given up, not counted")
+        failures = sum(bool(run.error) + bool(run.short) for run in runs)
+        failures += failed_writes + missing - given_up
         if stopped or failures > options["max_failures"]:
             raise CommandError(
                 (f"{stopped} " if stopped else "")
                 + f"{len(problems)} problem(s) "
                 f"(--max-failures {options['max_failures']}): "
                 + "; ".join(problems)
+            )
+
+    def _forget(
+        self,
+        courts: list[EntscheidsucheCourt],
+        client: Any,
+        dry_run: bool,
+    ) -> None:
+        """Clear the records to read again and the given-up list."""
+        from elasticsearch import ApiError, TransportError
+
+        failures: list[str] = []
+        for court in courts:
+            if not alias_state(client, court.source).exists:
+                self.stdout.write(f"{court.source}: skipped, no index.")
+                continue
+            try:
+                target = write_target(client, court.source)
+                state = update_state(client, target.index)
+                if not state.retries and not state.given_up:
+                    self.stdout.write(f"{court.source}: nothing to forget.")
+                    continue
+                keys = ", ".join(sorted(state.retries))
+                self.stdout.write(
+                    f"{court.source}: "
+                    + ("would forget " if dry_run else "forgot ")
+                    + f"{len(state.retries)} record(s) to read again"
+                    + (f" ({keys})" if keys else "")
+                    + f" and {len(state.given_up)} given up."
+                )
+                if not dry_run:
+                    # The mark and the baseline day are kept.
+                    save_update_state(client, target.index, UpdateState())
+            except (UpdateIndexError, ApiError, TransportError) as error:
+                failures.append(f"{court.source}: {error}")
+                self.stderr.write(f"{court.source}: {error}")
+        if failures:
+            raise CommandError(
+                f"{len(failures)} problem(s): " + "; ".join(failures)
             )
 
     def _update(
@@ -433,13 +523,17 @@ class Command(BaseCommand):
             fields=LISTING_FIELDS,
             stop_at_total=True,
         )
-        wanted = self._to_read(listing, client, target.index, run, options)
+        wanted = self._to_read(
+            listing, state, client, target.index, run, options, today
+        )
         if options["dry_run"]:
             for item in wanted:
                 if len(run.previews) < _PREVIEWS:
                     run.previews.append(
-                        f"would read {item.record_key} ({item.reason})"
+                        f"would read {item.record_key} "
+                        f"({'retried' if item.retry else item.reason})"
                     )
+            self._check_listing(run)
             return
 
         def fetch(url: str) -> str | None:
@@ -468,6 +562,7 @@ class Command(BaseCommand):
             )
         if run.written:
             client.indices.refresh(index=target.name)
+        self._check_listing(run)
         if not still_behind(client, target):
             raise UpdateIndexError(
                 f"'{target.name}' no longer points at {target.index} alone "
@@ -475,6 +570,20 @@ class Command(BaseCommand):
                 "again."
             )
         self._save(client, target, run, state, today)
+
+    def _check_listing(self, run: SourceRun) -> None:
+        """A listing that ended before entscheidsuche's count is short.
+
+        ``iter_decisions`` stops at the first empty page: an upstream glitch
+        would look like the end of the records. Such a run is treated like
+        one stopped by ``--limit`` (the mark stays) and fails the source.
+        """
+        if not run.limited and run.listing.seen < run.listing.matching:
+            run.short = (
+                f"the listing ended after {run.listing.seen} of the "
+                f"{run.listing.matching} records entscheidsuche counted; the "
+                "mark stays where it was, run again"
+            )
 
     def _start(
         self,
@@ -485,6 +594,7 @@ class Command(BaseCommand):
     ) -> UpdateState:
         """Set the run's windows; seed the mark on a first run."""
         state = update_state(client, target.index)
+        run.has_baseline = state.baseline is not None
         overlap = datetime.timedelta(days=options["overlap_days"])
         mark = state.mark
         if mark is None:
@@ -494,26 +604,14 @@ class Command(BaseCommand):
             mark = newest_scraped(client, target.index, real_only=True)
             if mark is not None and not options["dry_run"]:
                 save_update_state(
-                    client,
-                    target.index,
-                    UpdateState(
-                        mark, state.retry_from, state.retry_decided_from
-                    ),
+                    client, target.index, dataclasses.replace(state, mark=mark)
                 )
         newest = newest_decision(client, target.index)
         # Before any real scrape date, the newest decision stands in: a
         # decision is scraped after it is taken.
         base = mark or newest
-        starts = [state.retry_from] if state.retry_from else []
-        if base is not None:
-            starts.append(base - overlap)
-        run.default_start = min(starts) if starts else None
-        decided = (
-            [state.retry_decided_from] if state.retry_decided_from else []
-        )
-        if newest is not None:
-            decided.append(newest - overlap)
-        run.decided_since = min(decided) if decided else None
+        run.default_start = base - overlap if base else None
+        run.decided_since = newest - overlap if newest else None
         run.since = options["since"] or run.default_start
         if run.since is None:
             raise UpdateIndexError(
@@ -534,66 +632,126 @@ class Command(BaseCommand):
         state: UpdateState,
         today: datetime.date,
     ) -> None:
-        """Move the mark and keep the retry point of the records that
-        failed."""
-        scraped: list[datetime.date] = []
-        decided: list[datetime.date] = []
-        for record_key in run.problems:
-            raw_scraped, raw_decided = run.dates.get(record_key, ("", ""))
-            day = iso_day(raw_scraped)
-            if day is None or day > today:
-                continue  # listed by every run
-            real = real_scrape_day(raw_scraped, today)
-            decided_on = iso_day(raw_decided)
-            if real is not None and run.since and real >= run.since:
-                scraped.append(real)
-            elif decided_on is not None:
-                # Found by its decision date (the placeholder scrape date,
-                # or one older than the run's start): retried by it, not by
-                # listing every record scraped since.
-                decided.append(decided_on)
+        """Move the mark, and keep the records that failed to read them
+        again by id."""
+        retries = dict(state.retries)
+        for key in run.settled:
+            retries.pop(key, None)
+        for key in sorted(run.retried):
+            if key not in run.problems:
+                retries.pop(key, None)
+                continue
+            runs = retries.get(key, 1) + 1
+            if runs > RETRY_RUNS:
+                del retries[key]
+                run.given_up.append(key)
             else:
-                scraped.append(real or PLACEHOLDER_SCRAPE_DATE)
-        # A retry point this run read from (and finished) is settled.
-        if state.retry_from and (
-            run.limited or run.since is None or run.since > state.retry_from
-        ):
-            scraped.append(state.retry_from)
-        if state.retry_decided_from and (
-            run.limited
-            or run.decided_since is None
-            or run.decided_since > state.retry_decided_from
-        ):
-            decided.append(state.retry_decided_from)
-        complete = not run.limited and not run.mark_kept
-        run.retry = UpdateState(
-            run.scraped_through if complete else None,
-            min(scraped) if scraped else None,
-            min(decided) if decided else None,
+                retries[key] = runs
+        # Oldest scraped first, as they were listed.
+        new = sorted(
+            run.problems - run.retried,
+            key=lambda key: (run.dates.get(key, ""), key),
         )
-        save_update_state(client, target.index, run.retry)
+        for key in new:
+            if len(retries) < RETRY_MAX:
+                retries[key] = 1
+            else:
+                run.dropped.append(key)
+        if run.dropped:
+            days = [
+                real_scrape_day(run.dates.get(key), today)
+                for key in run.dropped
+            ]
+            # A record without a real scrape date is listed again only
+            # from the placeholder date on.
+            run.dropped_since = (
+                min(day for day in days if day)
+                if all(days)
+                else PLACEHOLDER_SCRAPE_DATE
+            )
+        run.pending = len(retries)
+        complete = not (run.limited or run.mark_kept or run.short)
+        if (
+            complete
+            and not run.dropped
+            and run.since is not None
+            and run.since <= PLACEHOLDER_SCRAPE_DATE
+        ):
+            # Every record was listed: the baseline run finished.
+            run.baseline = today
+            run.has_baseline = True
+        day = today.isoformat()
+        save_update_state(
+            client,
+            target.index,
+            UpdateState(
+                mark=run.scraped_through if complete else None,
+                retries=retries,
+                given_up=state.given_up
+                + tuple((key, day) for key in run.given_up),
+                baseline=run.baseline,
+            ),
+        )
 
     def _to_read(
         self,
         listing: Iterator[dict[str, Any]],
+        state: UpdateState,
         client: Any,
         index: str,
         run: SourceRun,
         options: dict[str, Any],
+        today: datetime.date,
     ) -> Iterator[Wanted]:
-        """The listed records to download, with the reason, in order."""
-        today = timezone.localdate()
+        """The records to download, with the reason, in order: first those
+        that failed in earlier runs (by id), then the listed ones."""
         limit: int = options["limit"]
+        # Each id once per run: an id listed twice upstream is read once
+        # (the read by id returns its newest scrape).
+        wanted: set[str] = set()
+        given_up = {key for key, _ in state.given_up}
+
+        def enough() -> bool:
+            if limit and sum(run.to_read.values()) >= limit:
+                run.limited = True
+            return run.limited
+
+        retries = sorted(state.retries)
+        held = held_records(client, index, retries)
+        for key in retries:
+            wanted.add(key)
+            reason = needs_reading(
+                held.get(key), {}, rescraped=False, today=today
+            )
+            if not reason:
+                run.settled.add(key)  # held meanwhile (an import, a rerun)
+                continue
+            run.to_read["retried"] += 1
+            run.retried.add(key)
+            yield Wanted(key, reason, held.get(key), retry=True)
+            if enough():
+                return
         for page in iter_batches(listing, options["list_size"]):
             keys = [str(record.get("id") or "") for record in page]
-            held = held_records(client, index, [key for key in keys if key])
+            held = held_records(
+                client,
+                index,
+                [
+                    key
+                    for key in keys
+                    if key and key not in wanted and key not in given_up
+                ],
+            )
             for key, record in zip(keys, page):
                 scraped = real_scrape_day(record.get("scrapedate"), today)
                 if scraped:
                     run.scraped_through = max(
                         scraped, run.scraped_through or scraped
                     )
-                if not key:
+                if not key or key in wanted:
+                    continue
+                if key in given_up:
+                    run.passed_over += 1
                     continue
                 indexed = held.get(key)
                 reason = needs_reading(
@@ -607,14 +765,11 @@ class Command(BaseCommand):
                     if indexed and indexed.get("truncated"):
                         run.cut_waiting += 1
                     continue
+                wanted.add(key)
                 run.to_read[reason] += 1
-                run.dates[key] = (
-                    str(record.get("scrapedate") or ""),
-                    str(record.get("date") or ""),
-                )
+                run.dates[key] = str(record.get("scrapedate") or "")
                 yield Wanted(key, reason, indexed)
-                if limit and sum(run.to_read.values()) >= limit:
-                    run.limited = True
+                if enough():
                     return
 
     def _documents(
@@ -759,7 +914,7 @@ class Command(BaseCommand):
         if run.error:
             self.stdout.write(self.style.WARNING(line))
             self.stderr.write(f"{run.source}: update failed: {run.error}")
-        elif run.failed or run.missing:
+        elif run.failed or run.missing or run.short:
             self.stdout.write(self.style.WARNING(line))
         else:
             self.stdout.write(self.style.SUCCESS(line))
@@ -770,37 +925,68 @@ class Command(BaseCommand):
                 f"  {run.cut_waiting} cut text(s) indexed, original not due "
                 "again yet (every 28 days, three tries in all)."
             )
-        if run.mark_kept and not dry_run and not run.error:
-            self.stdout.write(
-                f"  --since is after the default start "
-                f"{run.default_start}: the mark stays where it was."
-            )
-        retry = run.retry
-        if retry is not None and (
-            retry.retry_from or retry.retry_decided_from
-        ):
-            points = [
-                f"scraped since {retry.retry_from}"
-                if retry.retry_from
-                else "",
-                f"decided since {retry.retry_decided_from}"
-                if retry.retry_decided_from
-                else "",
-            ]
-            self.stdout.write(
-                "  The next run reads again the records "
-                + " or ".join(point for point in points if point)
-                + " (rejected or not returned)."
-            )
-        if (
-            not run.error
-            and not run.limited
-            and run.listing.seen != run.listing.matching
-        ):
+        if run.error:
+            return
+        if run.short:
+            self.stderr.write(f"{run.source}: {run.short}.")
+        elif not run.limited and run.listing.seen > run.listing.matching:
             self.stderr.write(
                 f"{run.source}: warning: entscheidsuche reported "
                 f"{run.listing.matching} matching records but listed "
                 f"{run.listing.seen}."
+            )
+        if dry_run:
+            return
+        if run.mark_kept:
+            self.stdout.write(
+                f"  --since is after the default start "
+                f"{run.default_start}: the mark stays where it was."
+            )
+        self._report_retries(run)
+        if run.baseline:
+            self.stdout.write(
+                f"  Baseline completed {run.baseline}: every record listed."
+            )
+
+    def _report_retries(self, run: SourceRun) -> None:
+        """What became of the records that failed."""
+        if run.retried or run.settled:
+            again = len(run.retried) - len(run.retried & run.problems)
+            self.stdout.write(
+                f"  {len(run.retried) + len(run.settled)} record(s) that "
+                f"failed before: {again + len(run.settled)} now indexed, "
+                f"{len(run.retried & run.problems)} failed again."
+            )
+        if run.given_up:
+            shown = ", ".join(run.given_up[:_LISTED])
+            more = len(run.given_up) - _LISTED
+            self.stdout.write(
+                self.style.WARNING(
+                    f"  Given up after {RETRY_RUNS} more runs, no longer "
+                    f"read again nor counted: {shown}"
+                    + (f" and {more} more" if more > 0 else "")
+                    + "."
+                )
+            )
+        if run.passed_over:
+            self.stdout.write(
+                f"  {run.passed_over} given-up record(s) listed again and "
+                "passed over (update_entscheidsuche --forget-retries reads "
+                "them again)."
+            )
+        if run.dropped:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"  {len(run.dropped)} failed record(s) beyond the "
+                    f"{RETRY_MAX} kept to read again by id: once the cause "
+                    "is fixed, run update_entscheidsuche --source "
+                    f"{run.source} --since {run.dropped_since}."
+                )
+            )
+        if run.pending:
+            self.stdout.write(
+                f"  {run.pending} record(s) that failed (rejected or not "
+                "returned) are read again by id next run."
             )
 
     def _summary(
@@ -817,12 +1003,14 @@ class Command(BaseCommand):
             )
         else:
             missing = sum(run.missing for run in runs)
+            given_up = sum(len(run.given_up) for run in runs)
             totals = (
                 f"{sum(run.new for run in done)} new, "
                 f"{sum(run.updated for run in done)} updated, "
                 f"{sum(run.without_text for run in done)} skipped without "
                 f"text, {sum(run.failed for run in runs)} failed"
                 + (f", {missing} not returned" if missing else "")
+                + (f", {given_up} given up" if given_up else "")
             )
         line = (
             f"{len(runs)} source(s): {len(done)} checked, {skipped} skipped "
@@ -834,3 +1022,13 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.WARNING(line) if failed else self.style.SUCCESS(line)
         )
+        without = [run.source for run in done if not run.has_baseline]
+        if without:
+            self.stdout.write(
+                f"{len(without)} source(s) without a completed baseline run "
+                "(update_entscheidsuche --since 2023-01-01 lists every "
+                "record once): "
+                + ", ".join(without[:_LISTED])
+                + (" …" if len(without) > _LISTED else "")
+                + "."
+            )

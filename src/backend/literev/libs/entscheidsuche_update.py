@@ -16,9 +16,12 @@ registered source, in the importer's document shape) and
   newest real scrape date a run listed from its default start, seeded on the
   first run from the newest real ``scraped_at`` of the documents (what the
   importer read). Once set, no other writer (the importer, a run with a later
-  ``--since``) moves it. Records that failed or were listed but not returned
-  leave a retry point beside it. The Geneva chambers keep the older rule:
-  the newest ``scraped_at`` of the documents written (:func:`start_date`).
+  ``--since``) moves it. Records that failed (rejected, or listed but not
+  returned) are kept beside it by id and read again by id, in at most
+  :data:`RETRY_RUNS` runs, then given up. A rebuild carries this state into
+  the new index (:func:`carried_update_meta`). The Geneva chambers keep the
+  older rule: the newest ``scraped_at`` of the documents written
+  (:func:`start_date`).
 - **Writing** goes through the source's alias with ``require_alias`` when it
   is one (:func:`write_target`, :func:`bulk_write`), so a rebuild that swaps
   the alias during a run is written into, never re-created as a dynamic
@@ -30,9 +33,9 @@ from __future__ import annotations
 
 import datetime
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from literev.libs.entscheidsuche import DECISION_INDEX_PREFIX
@@ -61,6 +64,17 @@ FULL_TEXT_RETRY_DAYS = 28
 #: …and this many times in all (the import counts as one when it left no
 #: count): scanned PDFs without a text layer never download.
 FULL_TEXT_MAX_ATTEMPTS = 3
+#: Runs in which a record that failed (rejected, or listed but not returned)
+#: is read again by its id; failing in all of them, it is given up.
+RETRY_RUNS = 3
+#: Failed records kept for retry per source. More in one run point at a
+#: cause to fix (a mapping conflict, an outage), not at records to chase one
+#: by one: the others are not kept, and the run gives the date to read them
+#: again from.
+RETRY_MAX = 100
+#: Given-up records kept in ``_meta`` (the latest): named for the operator,
+#: and passed over when a later listing holds them again.
+GIVEN_UP_KEPT = 20
 _NUMERIC_TYPES = frozenset(
     {"long", "integer", "short", "byte", "double", "float", "unsigned_long"}
 )
@@ -253,66 +267,137 @@ class UpdateState:
     mark
         ``scraped_through``: every record scraped before it (less the
         overlap) was read, or was held when the update first ran.
-    retry_from
-        The oldest scrape date of a record that failed or was listed but
-        not returned: the next run starts there at the latest.
-    retry_decided_from
-        The same for records with no real scrape date, by decision date.
+    retries
+        ``record_key`` → the runs that failed it (rejected, or listed but
+        not returned): read again by id by the next run, given up after
+        :data:`RETRY_RUNS` more failing runs.
+    given_up
+        The latest records given up, as ``(record_key, day)``: never read
+        again, even when listed, until ``--forget-retries`` clears them.
+    baseline
+        The day a run listing every record (``--since 2023-01-01``) last
+        finished.
     """
 
     mark: datetime.date | None = None
-    retry_from: datetime.date | None = None
-    retry_decided_from: datetime.date | None = None
+    retries: Mapping[str, int] = field(default_factory=dict)
+    given_up: tuple[tuple[str, str], ...] = ()
+    baseline: datetime.date | None = None
 
 
-def _meta(client: Any, index: str) -> dict[str, Any]:
-    mappings = _body(client.indices.get_mapping(index=index))
-    meta = ((mappings.get(index) or {}).get("mappings") or {}).get("_meta")
-    return dict(meta) if isinstance(meta, dict) else {}
+def _meta(client: Any, name: str) -> tuple[str, dict[str, Any]]:
+    """The one index behind ``name`` (an alias or an index) and its
+    ``_meta``.
+
+    Raises
+    ------
+    UpdateIndexError
+        When ``name`` names several indexes or none.
+    """
+    mappings = _body(client.indices.get_mapping(index=name))
+    if len(mappings) != 1:
+        raise UpdateIndexError(
+            f"'{name}' names {len(mappings)} indexes: the update keeps its "
+            "state on one."
+        )
+    [(index, entry)] = mappings.items()
+    meta = ((entry or {}).get("mappings") or {}).get("_meta")
+    return index, dict(meta) if isinstance(meta, dict) else {}
 
 
-def update_state(client: Any, index: str) -> UpdateState:
-    """The update's state kept in ``index``'s mapping ``_meta``."""
-    kept = _meta(client, index).get(UPDATE_META_KEY)
+def _state(kept: Any) -> UpdateState:
     if not isinstance(kept, dict):
         return UpdateState()
+    retries = {
+        str(entry["id"]): int(entry.get("runs") or 1)
+        for entry in kept.get("retries") or []
+        if isinstance(entry, dict) and entry.get("id")
+    }
+    given_up = tuple(
+        (str(entry["id"]), str(entry.get("on") or ""))
+        for entry in kept.get("given_up") or []
+        if isinstance(entry, dict) and entry.get("id")
+    )
     return UpdateState(
         mark=iso_day(kept.get("scraped_through")),
-        retry_from=iso_day(kept.get("retry_from")),
-        retry_decided_from=iso_day(kept.get("retry_decided_from")),
+        retries=retries,
+        given_up=given_up,
+        baseline=iso_day(kept.get("baseline_completed")),
     )
 
 
-def save_update_state(client: Any, index: str, state: UpdateState) -> None:
-    """Keep ``state`` in ``index``'s ``_meta``; the mark never moves back.
+def update_state(client: Any, name: str) -> UpdateState:
+    """The update's state kept in the ``_meta`` of the index behind
+    ``name``."""
+    return _state(_meta(client, name)[1].get(UPDATE_META_KEY))
 
-    Elasticsearch replaces ``_meta`` as a whole, so the other keys (the
-    case-law mapping version) are written back with it. The write block
-    does not stop a mapping update.
+
+def save_update_state(client: Any, name: str, state: UpdateState) -> None:
+    """Keep ``state`` in the ``_meta`` of the index behind ``name``.
+
+    The mark and the baseline day never move back (a state without them
+    keeps the held ones); the retries and the given-up records are written
+    as given (the latest :data:`GIVEN_UP_KEPT`). Elasticsearch replaces
+    ``_meta`` as a whole, so its other keys (the case-law mapping version)
+    are written back with it; ``name`` is resolved to its index first, so an
+    alias never reads an empty ``_meta`` and writes it back without them.
+    The write block does not stop a mapping update.
     """
-    meta = _meta(client, index)
-    held = update_state(client, index)
-    marks = [day for day in (held.mark, state.mark) if day]
+    index, meta = _meta(client, name)
+    held = _state(meta.get(UPDATE_META_KEY))
     kept: dict[str, Any] = {}
+    marks = [day for day in (held.mark, state.mark) if day]
     if marks:
         kept["scraped_through"] = max(marks).isoformat()
-    if state.retry_from:
-        kept["retry_from"] = state.retry_from.isoformat()
-    if state.retry_decided_from:
-        kept["retry_decided_from"] = state.retry_decided_from.isoformat()
+    if state.retries:
+        kept["retries"] = [
+            {"id": key, "runs": runs}
+            for key, runs in sorted(state.retries.items())
+        ]
+    if state.given_up:
+        kept["given_up"] = [
+            {"id": key, "on": day}
+            for key, day in state.given_up[-GIVEN_UP_KEPT:]
+        ]
+    baselines = [day for day in (held.baseline, state.baseline) if day]
+    if baselines:
+        kept["baseline_completed"] = max(baselines).isoformat()
     previous = meta.get(UPDATE_META_KEY)
     if not isinstance(previous, dict):
         previous = {}
-    if all(
-        previous.get(key) == kept.get(key)
-        for key in ("scraped_through", "retry_from", "retry_decided_from")
-    ):
+    if {k: v for k, v in previous.items() if k != "recorded_at"} == kept:
         return
     kept["recorded_at"] = datetime.datetime.now(datetime.UTC).isoformat(
         timespec="seconds"
     )
     meta[UPDATE_META_KEY] = kept
     client.indices.put_mapping(index=index, meta=meta)
+
+
+def carried_update_meta(client: Any, indices: Sequence[str]) -> dict[str, Any]:
+    """The update's state of ``indices``, for the index that replaces them.
+
+    A rebuild (``reindex_case_law``) copies the documents into a new index
+    created with the case-law ``_meta`` only; without this, the update's
+    mark, retries and baseline would go with the old index, and the next
+    run would seed its mark again from the documents. Read before the copy
+    starts, so it claims no more than the copy holds.
+
+    Returns
+    -------
+    dict[str, Any]
+        ``{UPDATE_META_KEY: state}`` to merge into the new index's
+        ``_meta``, or ``{}`` when no index, or more than one differing,
+        holds a state.
+    """
+    mappings = _body(client.indices.get_mapping(index=list(indices)))
+    states = []
+    for entry in mappings.values():
+        meta = ((entry or {}).get("mappings") or {}).get("_meta") or {}
+        kept = meta.get(UPDATE_META_KEY) if isinstance(meta, dict) else None
+        if isinstance(kept, dict) and kept not in states:
+            states.append(kept)
+    return {UPDATE_META_KEY: states[0]} if len(states) == 1 else {}
 
 
 def start_date(client: Any, index: str, overlap_days: int) -> datetime.date:

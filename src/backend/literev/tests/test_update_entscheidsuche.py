@@ -36,8 +36,10 @@ from literev.libs.entscheidsuche import (
 from literev.libs.entscheidsuche_update import (
     LISTING_FIELDS,
     UPDATE_META_KEY,
+    UpdateIndexError,
     UpdateState,
     bulk_write,
+    carried_update_meta,
     ids_query,
     needs_reading,
     save_update_state,
@@ -46,8 +48,9 @@ from literev.libs.entscheidsuche_update import (
     update_state,
 )
 from literev.libs.sources import SOURCES_BY_KEY
+from literev.management.commands import reindex_case_law
 from literev.management.commands import update_entscheidsuche as command
-from lr_search import case_law_index_body
+from lr_search import AliasState, case_law_index_body
 
 DATA = Path(__file__).parent / "data" / "entscheidsuche"
 BGER = "CH_BGer_006_6B-1374-2021_2023-01-18"
@@ -313,17 +316,31 @@ class FakeIndices:
     def exists(self, index: str) -> bool:
         return index in self.cluster.store
 
-    def get_mapping(self, index: str) -> dict[str, Any]:
-        mappings: dict[str, Any] = {
-            "properties": {"record_key": {"type": "text"}}
-        }
-        if self.cluster.meta.get(index):
-            mappings["_meta"] = dict(self.cluster.meta[index])
-        return {index: {"mappings": mappings}}
+    def _names(self, index: str | list[str]) -> list[str]:
+        """The indexes behind ``index`` (aliases resolved)."""
+        names = index if isinstance(index, list) else [index]
+        return [
+            name
+            for each in names
+            for name in self.cluster.aliases.get(each, [each])
+        ]
+
+    def get_mapping(self, index: str | list[str]) -> dict[str, Any]:
+        # Keyed by index, as Elasticsearch answers for an alias.
+        answer: dict[str, Any] = {}
+        for name in self._names(index):
+            mappings: dict[str, Any] = {
+                "properties": {"record_key": {"type": "text"}}
+            }
+            if self.cluster.meta.get(name):
+                mappings["_meta"] = copy.deepcopy(self.cluster.meta[name])
+            answer[name] = {"mappings": mappings}
+        return answer
 
     def put_mapping(self, index: str, meta: dict[str, Any]) -> None:
-        # Elasticsearch replaces _meta as a whole.
-        self.cluster.meta[index] = dict(meta)
+        # Elasticsearch replaces _meta as a whole, on every index behind.
+        for name in self._names(index):
+            self.cluster.meta[name] = copy.deepcopy(meta)
 
     def get_settings(self, index: str, name: str) -> dict[str, Any]:
         blocked = "true" if index in self.cluster.blocked else "false"
@@ -760,7 +777,7 @@ def test_rejected_documents_fail_the_run_above_the_threshold() -> None:
     with pytest.raises(CommandError, match="1 document"):
         run(cluster, FakeEntscheidsuche([record]), "--source", "bundesgericht")
     assert update_state(cluster, "bundesgericht-1") == UpdateState(
-        datetime.date(2026, 11, 28), datetime.date(2026, 11, 28), None
+        datetime.date(2026, 11, 28), {record["id"]: 1}
     )
     out, _ = run(
         cluster,
@@ -771,6 +788,13 @@ def test_rejected_documents_fail_the_run_above_the_threshold() -> None:
         "1",
     )
     assert "0 new" not in out and "1 new" in out and "1 failed" in out
+    assert (
+        "1 record(s) that failed before: 0 now indexed, 1 failed again."
+        in (out)
+    )
+    assert update_state(cluster, "bundesgericht-1").retries == {
+        record["id"]: 2
+    }
 
 
 def test_entscheidsuche_failing_stops_the_run_after_three_sources() -> None:
@@ -833,28 +857,108 @@ def test_bad_selections_are_refused(args: list[str], message: str) -> None:
 def test_the_mark_never_moves_back_and_keeps_the_mapping_meta() -> None:
     cluster = federal_cluster()
     index = "bundesgericht-1"
-    save_update_state(cluster, index, UpdateState(datetime.date(2026, 12, 1)))
     save_update_state(
         cluster,
         index,
         UpdateState(
-            datetime.date(2026, 11, 1), datetime.date(2026, 10, 3), None
+            datetime.date(2026, 12, 1), baseline=datetime.date(2026, 12, 2)
+        ),
+    )
+    save_update_state(
+        cluster,
+        index,
+        UpdateState(
+            datetime.date(2026, 11, 1),
+            {"a": 2},
+            (("b", "2026-12-01"),),
         ),
     )
     assert update_state(cluster, index) == UpdateState(
-        datetime.date(2026, 12, 1), datetime.date(2026, 10, 3), None
+        datetime.date(2026, 12, 1),
+        {"a": 2},
+        (("b", "2026-12-01"),),
+        datetime.date(2026, 12, 2),
     )
     assert cluster.meta[index]["lr_case_law_mapping"] == 1
-    # Without a retry point, the key goes.
+    # Without retries nor given-up records, their keys go; the mark and
+    # the baseline day stay.
     save_update_state(cluster, index, UpdateState())
     assert cluster.meta[index][UPDATE_META_KEY] == {
         "scraped_through": "2026-12-01",
+        "baseline_completed": "2026-12-02",
         "recorded_at": mock.ANY,
     }
+    # Only the latest given-up records are kept.
+    save_update_state(
+        cluster,
+        index,
+        UpdateState(
+            given_up=tuple((f"r{i}", "2026-12-09") for i in range(25))
+        ),
+    )
+    assert [key for key, _ in update_state(cluster, index).given_up] == [
+        f"r{i}" for i in range(5, 25)
+    ]
     # The Geneva chambers keep the documents' newest scrape date.
     assert start_date(cluster, "bundesgericht", 14) == datetime.date(
         2026, 10, 27
     )
+
+
+def test_the_state_saved_through_the_alias_lands_on_its_index() -> None:
+    cluster = federal_cluster()
+    save_update_state(
+        cluster, "bundesgericht", UpdateState(datetime.date(2026, 12, 1))
+    )
+    # Read and written back on the index behind the alias: the case-law
+    # mapping version stays beside the state.
+    assert cluster.meta["bundesgericht-1"]["lr_case_law_mapping"] == 1
+    assert update_state(cluster, "bundesgericht").mark == datetime.date(
+        2026, 12, 1
+    )
+    # An alias over two indexes has no one state: refused, nothing written.
+    cluster.store["bundesgericht-2"] = {}
+    cluster.aliases["bundesgericht"].append("bundesgericht-2")
+    with pytest.raises(UpdateIndexError, match="names 2 indexes"):
+        save_update_state(
+            cluster, "bundesgericht", UpdateState(datetime.date(2026, 12, 5))
+        )
+    assert "bundesgericht-2" not in cluster.meta
+    assert update_state(cluster, "bundesgericht-1").mark == datetime.date(
+        2026, 12, 1
+    )
+
+
+def test_a_rebuild_carries_the_update_state_into_the_new_index() -> None:
+    cluster = federal_cluster()
+    state = UpdateState(
+        datetime.date(2026, 12, 1),
+        {"CH_BGer_x": 2},
+        (("CH_BGer_y", "2026-11-30"),),
+        datetime.date(2026, 11, 2),
+    )
+    save_update_state(cluster, "bundesgericht-1", state)
+    plan = reindex_case_law.Plan(
+        source="bundesgericht",
+        state=AliasState("bundesgericht", ("bundesgericht-1",), False),
+        current=False,
+    )
+    body = reindex_case_law.Command()._index_body(cluster, plan)
+    meta = body["mappings"]["_meta"]
+    assert meta["lr_case_law_mapping"] >= 1
+    cluster.store["bundesgericht-2"] = {}
+    cluster.meta["bundesgericht-2"] = meta
+    assert update_state(cluster, "bundesgericht-2") == state
+    # Indexes holding differing states, or none, carry nothing over.
+    cluster.meta["bundesgericht-2"][UPDATE_META_KEY]["scraped_through"] = (
+        "2026-11-01"
+    )
+    assert (
+        carried_update_meta(cluster, ["bundesgericht-1", "bundesgericht-2"])
+        == {}
+    )
+    cluster.meta["bundesgericht-1"] = {"lr_case_law_mapping": 1}
+    assert carried_update_meta(cluster, ["bundesgericht-1"]) == {}
 
 
 # -- the mark, retries and resuming -------------------------------------------
@@ -982,7 +1086,7 @@ def test_the_baseline_run_reads_everything_and_records_the_mark() -> None:
     )
 
 
-def test_a_rejected_record_is_read_again_after_newer_ones() -> None:
+def test_a_rejected_record_is_read_again_by_its_id() -> None:
     cluster = cluster_holding("2026-10-20", "2026-10-25")
     first = bger(301, "2026-06-01", "2026-11-01T04:00:00")
     second = bger(302, "2026-12-01", "2026-12-05T04:00:00")
@@ -995,22 +1099,111 @@ def test_a_rejected_record_is_read_again_after_newer_ones() -> None:
             "bundesgericht",
         )
     assert cluster.written == [second["id"]]
-    # The mark moves on; the rejected record leaves a retry point.
+    # The mark moves on; the rejected record is kept to read by its id.
     assert update_state(cluster, "bundesgericht-1") == UpdateState(
-        datetime.date(2026, 12, 5), datetime.date(2026, 11, 1), None
+        datetime.date(2026, 12, 5), {first["id"]: 1}
     )
     cluster.rejected.clear()
-    out, _ = run(
-        cluster,
-        FakeEntscheidsuche([first, second]),
-        "--source",
-        "bundesgericht",
+    session = FakeEntscheidsuche([first, second])
+    out, _ = run(cluster, session, "--source", "bundesgericht")
+    # The listing starts from the mark, not from the failed record.
+    assert "bundesgericht: since 2026-11-21, decided since 2026-11-17" in out
+    [reading] = session.readings()
+    assert {"terms": {"id": [first["id"]]}} in (
+        reading["query"]["bool"]["filter"]
     )
-    assert "bundesgericht: since 2026-11-01" in out
     assert cluster.written == [second["id"], first["id"]]
+    assert (
+        "1 record(s) that failed before: 1 now indexed, 0 failed again."
+        in (out)
+    )
     assert update_state(cluster, "bundesgericht-1") == UpdateState(
         datetime.date(2026, 12, 5)
     )
+
+
+def test_a_record_failing_every_run_is_given_up_after_three_retries() -> None:
+    # Six months of weekly decisions, held; one record of June rejected for
+    # good (a mapping conflict).
+    weekly = [
+        bger(
+            200 + week,
+            "2026-06-01",
+            (
+                datetime.date(2026, 6, 2) + datetime.timedelta(weeks=week)
+            ).isoformat()
+            + "T04:00:00",
+        )
+        for week in range(26)
+    ]
+    cluster = FakeCluster({"bundesgericht": [indexed(r) for r in weekly]})
+    bad = bger(1, "2026-05-20", "2026-06-01T04:00:00")
+    cluster.rejected.add(bad["id"])
+    upstream = [bad, *weekly]
+    with pytest.raises(CommandError, match="1 document"):
+        run(
+            cluster,
+            FakeEntscheidsuche(upstream),
+            "--source",
+            "bundesgericht",
+            "--since",
+            "2026-05-01",
+        )
+    starts = []
+    for week in (1, 2, 3):
+        session = FakeEntscheidsuche(upstream)
+        day = TODAY + datetime.timedelta(weeks=week)
+        if week < 3:
+            with pytest.raises(CommandError, match="1 document"):
+                run(cluster, session, "--source", "bundesgericht", today=day)
+            assert update_state(cluster, "bundesgericht-1").retries == {
+                bad["id"]: week + 1
+            }
+        else:
+            # The third retry fails too: given up, no longer counted.
+            out, _ = run(
+                cluster, session, "--source", "bundesgericht", today=day
+            )
+            assert (
+                "Given up after 3 more runs, no longer read again nor "
+                f"counted: {bad['id']}." in out
+            )
+            assert "1 given up" in out
+        [listing] = session.listings()
+        window = listing["query"]["bool"]["filter"][2]["bool"]["should"]
+        starts.append(window[0]["range"]["scrapedate"]["gte"])
+        # Read by its id, never by widening the listing window.
+        [reading] = session.readings()
+        assert {"terms": {"id": [bad["id"]]}} in (
+            reading["query"]["bool"]["filter"]
+        )
+    assert starts == ["2026-11-10"] * 3
+    state = update_state(cluster, "bundesgericht-1")
+    assert state.retries == {}
+    given_up_on = (TODAY + datetime.timedelta(weeks=3)).isoformat()
+    assert state.given_up == ((bad["id"], given_up_on),)
+    # Given up: listed again, passed over.
+    session = FakeEntscheidsuche(upstream)
+    out, _ = run(
+        cluster,
+        session,
+        "--source",
+        "bundesgericht",
+        "--since",
+        "2026-05-01",
+        today=TODAY + datetime.timedelta(weeks=4),
+    )
+    assert session.readings() == []
+    assert "1 given-up record(s) listed again and passed over" in out
+    # --forget-retries clears the list: the next run reads it again.
+    out, _ = run(
+        cluster,
+        FakeEntscheidsuche([]),
+        "--source",
+        "bundesgericht",
+        "--forget-retries",
+    )
+    assert update_state(cluster, "bundesgericht-1").given_up == ()
 
 
 def test_a_record_listed_but_not_returned_fails_and_is_read_again() -> None:
@@ -1036,19 +1229,17 @@ def test_a_record_listed_but_not_returned_fails_and_is_read_again() -> None:
     )
     assert "1 new, 0 updated" in out and "1 listed but not returned" in out
     assert (
-        "The next run reads again the records scraped since 2026-11-01 "
-        "(rejected or not returned)." in out
+        "1 record(s) that failed (rejected or not returned) are read again "
+        "by id next run." in out
     )
     out, _ = run(
         cluster, FakeEntscheidsuche(upstream), "--source", "bundesgericht"
     )
     assert first["id"] in cluster.store["bundesgericht-1"]
-    assert update_state(cluster, "bundesgericht-1").retry_from is None
+    assert update_state(cluster, "bundesgericht-1").retries == {}
 
 
-def test_a_rejected_record_without_scrape_date_is_retried_by_its_date() -> (
-    None
-):
+def test_a_rejected_record_without_scrape_date_keeps_no_wide_window() -> None:
     cluster = FakeCluster(
         {
             "lu_rr": [
@@ -1069,17 +1260,246 @@ def test_a_rejected_record_without_scrape_date_is_retried_by_its_date() -> (
     with pytest.raises(CommandError, match="1 document"):
         run(cluster, FakeEntscheidsuche([first, later]), "--source", "lu_rr")
     assert update_state(cluster, "lu_rr-1") == UpdateState(
-        None, None, datetime.date(2025, 11, 4)
+        retries={first["id"]: 1}
     )
     cluster.rejected.clear()
-    # The newest decision is now of December: the retry point keeps the
-    # rejected one in the decision window.
-    out, _ = run(
-        cluster, FakeEntscheidsuche([first, later]), "--source", "lu_rr"
-    )
-    assert "lu_rr: since 2026-11-17, decided since 2025-11-04" in out
+    # The newest decision is now of December: the decision window follows
+    # it, and the rejected record of 2025 is read by its id.
+    session = FakeEntscheidsuche([first, later])
+    out, _ = run(cluster, session, "--source", "lu_rr")
+    assert "lu_rr: since 2026-11-17, decided since 2026-11-17" in out
+    [listing] = session.listings()
+    assert listing["query"]["bool"]["filter"][2]["bool"]["should"][2] == {
+        "range": {"date": {"gte": "2026-11-17"}}
+    }
     assert first["id"] in cluster.store["lu_rr-1"]
     assert update_state(cluster, "lu_rr-1") == UpdateState()
+
+
+class ShortListing(FakeEntscheidsuche):
+    """The listing ends with an empty page after its first page, before
+    the count it gave: an upstream glitch ``iter_decisions`` cannot tell
+    from the end of the records."""
+
+    def post(
+        self, url: str, *, json: dict[str, Any], **kwargs: Any
+    ) -> FakeResponse:
+        response = super().post(url, json=json, **kwargs)
+        listing = json["_source"] == list(LISTING_FIELDS)
+        if listing and json.get("search_after") is not None:
+            response.payload["hits"]["hits"] = []
+        return response
+
+
+def test_a_listing_that_ends_short_keeps_the_mark_and_fails() -> None:
+    cluster = cluster_holding("2026-10-20", "2026-10-25")
+    # A record that failed before, older than the window.
+    failed = bger(300, "2026-08-20", "2026-09-01T04:00:00")
+    save_update_state(
+        cluster,
+        "bundesgericht-1",
+        UpdateState(datetime.date(2026, 11, 1), {failed["id"]: 1}),
+    )
+    listed = [
+        bger(301, "2026-11-01", "2026-11-05T04:00:00"),
+        bger(302, "2026-11-25", "2026-12-01T04:00:00"),
+        bger(303, "2026-11-30", "2026-12-05T04:00:00"),
+    ]
+    upstream = [failed, *listed]
+    with pytest.raises(CommandError, match="ended after 1 of the 3 records"):
+        run(
+            cluster,
+            ShortListing(upstream),
+            "--source",
+            "bundesgericht",
+            "--list-size",
+            "1",
+        )
+    # What was read is written, the record to retry too (by its id); the
+    # mark stays where it was.
+    assert cluster.written == [failed["id"], listed[0]["id"]]
+    assert update_state(cluster, "bundesgericht-1") == UpdateState(
+        datetime.date(2026, 11, 1)
+    )
+    # Upstream answers whole again: the rest is read, the mark moves.
+    out, err = run(
+        cluster, FakeEntscheidsuche(upstream), "--source", "bundesgericht"
+    )
+    assert "since 2026-10-18" in out and "1 already indexed; 2 new" in out
+    assert err == ""
+    assert update_state(cluster, "bundesgericht-1").mark == datetime.date(
+        2026, 12, 5
+    )
+
+
+def test_an_id_listed_twice_is_read_and_written_once() -> None:
+    record = bger(60, "2026-11-01", "2026-11-20T04:00:00")
+    record["attachment"]["content_length"] = 100_000
+    url = record["attachment"]["content_url"]
+    original = FakeResponse(
+        content=(
+            "<html><body><p>"
+            + record["attachment"]["content"].replace("\n", " ")
+            + " Fin de l'arrêt complet.</p></body></html>"
+        ).encode(),
+        content_type="text/html",
+    )
+
+    class OnceOnly(FakeEntscheidsuche):
+        """The original downloads once, then fails."""
+
+        def get(self, url: str, **kwargs: Any) -> FakeResponse:
+            if self.downloads:
+                self.downloads.append(url)
+                return FakeResponse(status_code=503)
+            return super().get(url, **kwargs)
+
+    # The same id twice upstream, scraped weeks apart, other records
+    # between them: two chunks of the reading would hold it.
+    rescraped = copy.deepcopy(record)
+    rescraped["scrapedate"] = "2026-12-05T04:00:00"
+    between = [
+        bger(700 + i, "2026-11-25", "2026-11-25T04:00:00") for i in range(3)
+    ]
+    session = OnceOnly([record, *between, rescraped], {url: original})
+    cluster = federal_cluster()
+    out, _ = run(
+        cluster, session, "--source", "bundesgericht", "--batch-size", "2"
+    )
+    assert cluster.written.count(record["id"]) == 1
+    assert "5 listed, 0 already indexed; 4 new" in out
+    assert session.downloads == [url]
+    document = cluster.store["bundesgericht-1"][record["id"]]
+    assert document["truncated"] is False
+    # The newest scrape of the record is the one written.
+    assert document["scraped_at"] == "2026-12-05"
+
+
+def test_more_failures_than_kept_give_the_since_to_read_them_again() -> None:
+    cluster = cluster_holding("2026-10-20", "2026-10-25")
+    failing = [
+        bger(400 + i, "2026-06-01", f"2026-11-0{i + 1}T04:00:00")
+        for i in range(3)
+    ]
+    cluster.rejected.update(record["id"] for record in failing)
+    with mock.patch.object(command, "RETRY_MAX", 2):
+        out, _ = run(
+            cluster,
+            FakeEntscheidsuche(failing),
+            "--source",
+            "bundesgericht",
+            "--max-failures",
+            "3",
+        )
+    # The oldest scraped are kept to read again by id; the others are left
+    # to a --since run once the cause is fixed, and fail the run.
+    assert update_state(cluster, "bundesgericht-1").retries == {
+        failing[0]["id"]: 1,
+        failing[1]["id"]: 1,
+    }
+    assert (
+        "1 failed record(s) beyond the 2 kept to read again by id: once the "
+        "cause is fixed, run update_entscheidsuche --source bundesgericht "
+        "--since 2026-11-03." in out
+    )
+    assert update_state(cluster, "bundesgericht-1").given_up == ()
+    with (
+        mock.patch.object(command, "RETRY_MAX", 2),
+        pytest.raises(CommandError, match="3 document"),
+    ):
+        run(
+            cluster,
+            FakeEntscheidsuche(failing),
+            "--source",
+            "bundesgericht",
+            "--since",
+            "2026-11-01",
+        )
+
+
+def test_forget_retries_clears_them_by_hand() -> None:
+    cluster = federal_cluster()
+    state = UpdateState(
+        datetime.date(2026, 12, 1),
+        {"CH_BGer_a": 2, "CH_BGer_b": 1},
+        (("CH_BGer_c", "2026-12-01"),),
+        datetime.date(2026, 11, 30),
+    )
+    save_update_state(cluster, "bundesgericht-1", state)
+    session = FakeEntscheidsuche([])
+    out, _ = run(
+        cluster,
+        session,
+        "--source",
+        "bundesgericht,zh_og",
+        "--forget-retries",
+        "--dry-run",
+    )
+    assert (
+        "bundesgericht: would forget 2 record(s) to read again (CH_BGer_a, "
+        "CH_BGer_b) and 1 given up." in out
+    )
+    assert "zh_og: skipped, no index." in out
+    assert update_state(cluster, "bundesgericht-1") == state
+    out, _ = run(
+        cluster, session, "--source", "bundesgericht", "--forget-retries"
+    )
+    assert "bundesgericht: forgot 2 record(s) to read again" in out
+    # The mark and the baseline day are kept.
+    assert update_state(cluster, "bundesgericht-1") == UpdateState(
+        datetime.date(2026, 12, 1), baseline=datetime.date(2026, 11, 30)
+    )
+    out, _ = run(
+        cluster, session, "--source", "bundesgericht", "--forget-retries"
+    )
+    assert "bundesgericht: nothing to forget." in out
+    assert session.bodies == []
+
+
+def test_only_a_finished_baseline_run_is_recorded() -> None:
+    held = bger(100, "2026-09-20", "2026-10-01T04:00:00")
+    upstream = [
+        held,
+        bger(201, "2026-06-01", "2026-10-20T04:00:00"),
+        bger(202, "2026-12-01", "2026-12-07T04:00:00"),
+    ]
+    cluster = FakeCluster({"bundesgericht": [indexed(held)]})
+    missing = (
+        "1 source(s) without a completed baseline run (update_entscheidsuche "
+        "--since 2023-01-01 lists every record once): bundesgericht."
+    )
+    # Interrupted (--limit): not recorded, and the summary says so.
+    out, _ = run(
+        cluster,
+        FakeEntscheidsuche(upstream),
+        "--source",
+        "bundesgericht",
+        "--since",
+        "2023-01-01",
+        "--limit",
+        "1",
+    )
+    assert update_state(cluster, "bundesgericht-1").baseline is None
+    assert "Baseline completed" not in out
+    assert missing in out
+    # Run again to the end: recorded.
+    out, _ = run(
+        cluster,
+        FakeEntscheidsuche(upstream),
+        "--source",
+        "bundesgericht",
+        "--since",
+        "2023-01-01",
+    )
+    assert "Baseline completed 2026-12-09: every record listed." in out
+    assert "without a completed baseline" not in out
+    assert update_state(cluster, "bundesgericht-1").baseline == TODAY
+    # The weekly runs keep it.
+    out, _ = run(
+        cluster, FakeEntscheidsuche(upstream), "--source", "bundesgericht"
+    )
+    assert "without a completed baseline" not in out
+    assert update_state(cluster, "bundesgericht-1").baseline == TODAY
 
 
 def test_a_run_stopped_midway_resumes() -> None:
@@ -1391,6 +1811,40 @@ def test_update_on_a_real_index(source_alias: tuple[Any, str, str]) -> None:
     # The write block was lifted for the writing only.
     settings = es.indices.get_settings(index=index)[index]["settings"]
     assert settings["index"]["blocks"]["write"] == "true"
+
+
+def test_the_update_state_survives_reindex_case_law() -> None:
+    es = _local_es_or_skip()
+    alias = f"test-update-{uuid.uuid4().hex[:8]}"
+    index = f"{alias}-20261201000000000000"
+    es.indices.create(index=index, **case_law_index_body())
+    es.indices.put_alias(index=index, name=alias)
+    held = indexed(bger(100, "2026-11-02", "2026-11-10T04:00:00"))
+    es.index(index=index, id=held["record_key"], document=held, refresh=True)
+    state = UpdateState(
+        datetime.date(2026, 11, 28),
+        {"CH_BGer_x": 2},
+        (("CH_BGer_y", "2026-11-30"),),
+        datetime.date(2026, 11, 2),
+    )
+    try:
+        # Saved through the alias, beside the case-law mapping version.
+        save_update_state(es, alias, state)
+        meta = es.indices.get_mapping(index=index)[index]["mappings"]["_meta"]
+        assert meta["lr_case_law_mapping"] >= 1
+        assert update_state(es, alias) == state
+        rebuild = reindex_case_law.Command()
+        rebuild._rebuild(es, rebuild._plan(es, alias, False), False)
+        [new_index] = list(es.indices.get_alias(name=alias).body)
+        assert new_index != index
+        assert update_state(es, new_index) == state
+        new_meta = es.indices.get_mapping(index=new_index)[new_index][
+            "mappings"
+        ]["_meta"]
+        assert new_meta["lr_case_law_mapping"] >= 1
+        assert es.count(index=alias)["count"] == 1
+    finally:
+        es.indices.delete(index=f"{alias}-*", ignore_unavailable=True)
 
 
 def test_bulk_write_requires_the_alias_on_a_real_cluster() -> None:

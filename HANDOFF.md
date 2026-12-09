@@ -1081,10 +1081,15 @@ those migrated from Chroma wherever the two cuttings differ.
     once from the newest real `scraped_at`, then moved only by runs from the
     default start, never by a later `--since`, `--limit` or an import) less 14
     days, plus the records decided since the newest decision held (placeholder
-    scrape dates). Records it could not write (rejected, or listed but not
-    returned, which now count toward `--max-failures`) leave a retry point the
-    next run starts from; a text still cut is downloaded again at most every 28
-    days, three times in all, and never written over a full one; documents go
+    scrape dates). A listing that ends before entscheidsuche's count leaves the
+    mark and fails the source. Records it could not write (rejected, or listed
+    but not returned, which count toward `--max-failures`) are kept by id and
+    read again by id by the next three runs, then given up (named, kept in
+    `_meta`, no longer counted nor read; `--forget-retries` clears them); more
+    than 100 in one run fail it with the `--since` that reads them again.
+    `reindex_case_law` and `import_entscheidsuche --recreate-index` carry the
+    state into the new index. A text still cut is downloaded again at most every
+    28 days, three times in all, and never written over a full one; documents go
     through the alias with `require_alias`. It lists ids first and downloads
     only what an index lacks or holds truncated, at one request per 0.5 s, and
     never creates an index
@@ -1101,13 +1106,19 @@ those migrated from Chroma wherever the two cuttings differ.
     2. The baseline run, once:
        `dc.sh exec -T literev python manage.py update_entscheidsuche --all --dry-run --since 2023-01-01`
        shows what each source would read (sources listed as « skipped, no index
-       » are not imported), then the same without `--dry-run` (about 900 listing
-       requests, under an hour, plus the downloads the indexes lack and one more
-       try of the originals the imports left cut). It lists every record and
-       records a sound mark for every source; without it, a source an import
-       touched recently starts from that import's scrape date and misses what
-       was published late before it. Check the summary (requests, new, failed,
-       not returned) and that it exits 0.
+       » are not imported), then the same without `--dry-run`: about 900 listing
+       requests plus one more try of the originals the imports left cut (about
+       10,000 downloads) and the records the indexes lack, so about 1.5 hours at
+       0.5 s, longer if many records are missing; run it in `tmux` or with
+       `nohup`. It lists every record and records a sound mark for every source;
+       without it, a source an import touched recently starts from that import's
+       scrape date and misses what was published late before it. Each source
+       records `baseline_completed` in its `_meta` only when its own run
+       finished: after an interruption the summary ends with « N source(s)
+       without a completed baseline run … » naming them, and the same command
+       resumes (what was written is skipped). Check the summary (requests, new,
+       failed, not returned), that no source is named as without a baseline, and
+       that it exits 0.
     3. Add the Wednesday 05:13 line of docs/federal-court-integration.md.
     4. Add the two ECtHR lines (Friday 05:31, the 2nd of the month 06:19). A
        `/home/deploy/logs/` directory must exist; the locks are in `/tmp`. Not
@@ -1124,7 +1135,10 @@ those migrated from Chroma wherever the two cuttings differ.
     The Geneva chambers' `update_geneva_chambers` still starts from their newest
     `scraped_at` (no `_meta` mark): a run with a later `--since` there can move
     its start past decisions not yet read. Use `--since` on the chambers only
-    with a date before their newest scrape date.
+    with a date before their newest scrape date. Nor do the chambers keep
+    records to read again: a record rejected or not returned there is read again
+    only while it is in the scrape window, and a record held cut is tried again
+    each time it is listed (never written over a whole text).
 
 ## Frontend contract (still applies)
 

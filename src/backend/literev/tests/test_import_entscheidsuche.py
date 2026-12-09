@@ -6,6 +6,7 @@ records are the real fixtures used by ``test_entscheidsuche``.
 
 from __future__ import annotations
 
+import copy
 import datetime
 import io
 import json
@@ -26,6 +27,7 @@ from literev.libs.entscheidsuche import (
     COURTS_BY_SOURCE,
     FEDERAL_COURTS,
 )
+from literev.libs.entscheidsuche_update import UPDATE_META_KEY
 from literev.management.commands import import_entscheidsuche as command
 from literev.management.commands.import_entscheidsuche import (
     USER_AGENT,
@@ -44,7 +46,7 @@ from literev.management.commands.import_entscheidsuche import (
     select_courts,
     source_session,
 )
-from lr_search import case_law_index_body
+from lr_search import CASE_LAW_MAPPING_VERSION, case_law_index_body
 
 DATA = Path(__file__).parent / "data" / "entscheidsuche"
 ZH_OG = "ZH_OG_002_UH110338_2013-01-08"
@@ -520,6 +522,8 @@ class FakeIndices:
         self.actions: list[list[dict[str, Any]]] = []
         self.deleted: list[str] = []
         self.created: dict[str, dict[str, Any]] = {}
+        # Each index's mapping _meta.
+        self.meta: dict[str, dict[str, Any]] = {}
 
     def exists(self, *, index: str) -> bool:
         return index in self.indexes or index in self.aliases
@@ -527,7 +531,27 @@ class FakeIndices:
     def create(self, *, index: str, **body: Any) -> None:
         assert not self.exists(index=index)
         self.created[index] = body
+        self.meta[index] = copy.deepcopy(body["mappings"]["_meta"])
         self.indexes.add(index)
+
+    def _names(self, index: str | list[str]) -> list[str]:
+        names = index if isinstance(index, list) else [index]
+        return sorted(
+            name for each in names for name in self.aliases.get(each, {each})
+        )
+
+    def get_mapping(self, *, index: str | list[str]) -> dict[str, Any]:
+        return {
+            name: {
+                "mappings": {"_meta": copy.deepcopy(self.meta.get(name, {}))}
+            }
+            for name in self._names(index)
+        }
+
+    def put_mapping(self, *, index: str, meta: dict[str, Any]) -> None:
+        # Elasticsearch replaces _meta as a whole.
+        for name in self._names(index):
+            self.meta[name] = copy.deepcopy(meta)
 
     def exists_alias(self, *, name: str) -> bool:
         return name in self.aliases
@@ -810,6 +834,119 @@ def test_recreate_index_swaps_in_a_new_version() -> None:
     assert (
         f"zh_og: alias now points to {new_index} (removed zh_og-1)." in output
     )
+
+
+#: The update's state of an index (``update_entscheidsuche``).
+UPDATE_STATE = {
+    "scraped_through": "2026-11-01",
+    "retries": [{"id": "ZH_OG_lost", "runs": 2}],
+    "recorded_at": "2026-11-02T00:00:00+00:00",
+}
+
+
+def _today() -> Any:
+    return mock.patch.object(
+        command.timezone, "localdate", return_value=datetime.date(2026, 12, 9)
+    )
+
+
+def test_a_whole_import_into_a_new_index_records_the_update_baseline() -> None:
+    indices = aliased("zh_og")
+    indices.meta["zh_og-1"] = {
+        "lr_case_law_mapping": 1,
+        UPDATE_META_KEY: UPDATE_STATE,
+    }
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    patches = index_with([], indices)
+    with patches[0], patches[1], _today():
+        run("--source", "zh_og", "--recreate-index", session=session)
+    [new_index] = indices.aliases["zh_og"]
+    # The mark is carried over; every record was listed and written: the
+    # baseline is recorded and nothing is left to read again.
+    assert indices.meta[new_index] == {
+        "lr_case_law_mapping": CASE_LAW_MAPPING_VERSION,
+        UPDATE_META_KEY: {
+            "scraped_through": "2026-11-01",
+            "baseline_completed": "2026-12-09",
+            "recorded_at": mock.ANY,
+        },
+    }
+    # A first import too.
+    indices = FakeIndices(set())
+    patches = index_with([], indices)
+    with patches[0], patches[1], _today():
+        run(
+            "--source",
+            "zh_og",
+            session=FakeSession([page([record(ZH_OG)], 1)]),
+        )
+    [new_index] = indices.aliases["zh_og"]
+    assert indices.meta[new_index][UPDATE_META_KEY] == {
+        "baseline_completed": "2026-12-09",
+        "recorded_at": mock.ANY,
+    }
+
+
+def test_an_incomplete_rebuild_carries_the_update_state_unchanged() -> None:
+    indices = aliased("zh_og")
+    indices.meta["zh_og-1"] = {
+        "lr_case_law_mapping": 1,
+        UPDATE_META_KEY: UPDATE_STATE,
+    }
+    rejected = {**record(ZH_OG), "id": "ZH_OG_rejected"}
+    session = FakeSession([page([record(ZH_OG), rejected], 2)])
+    patches = index_with([], indices, failing=("ZH_OG_rejected",))
+    with patches[0], patches[1]:
+        run(
+            "--source",
+            "zh_og",
+            "--recreate-index",
+            "--max-failures",
+            "1",
+            session=session,
+        )
+    [new_index] = indices.aliases["zh_og"]
+    assert indices.meta[new_index][UPDATE_META_KEY] == UPDATE_STATE
+
+
+def test_a_partial_rebuild_starts_without_the_update_state() -> None:
+    indices = aliased("zh_og")
+    indices.meta["zh_og-1"] = {
+        "lr_case_law_mapping": 1,
+        UPDATE_META_KEY: UPDATE_STATE,
+    }
+    session = FakeSession([page([record(ZH_OG)], 1)])
+    patches = index_with([], indices)
+    with patches[0], patches[1]:
+        run(
+            "--source",
+            "zh_og",
+            "--recreate-index",
+            "--allow-partial-recreate",
+            "--from-date",
+            "2010-01-01",
+            session=session,
+        )
+    [new_index] = indices.aliases["zh_og"]
+    assert indices.meta[new_index] == {
+        "lr_case_law_mapping": CASE_LAW_MAPPING_VERSION
+    }
+
+
+def test_a_rebuild_whose_listing_ends_short_is_not_swapped_in() -> None:
+    indices = aliased("zh_og")
+    # entscheidsuche counts 5 records, then sends an empty page after one.
+    session = FakeSession([page([record(ZH_OG)], 5)])
+    indexed: list[dict[str, Any]] = []
+    patches = index_with(indexed, indices)
+    with (
+        patches[0],
+        patches[1],
+        pytest.raises(CommandError, match="ended after 1 of the 5"),
+    ):
+        run("--source", "zh_og", "--recreate-index", session=session)
+    assert indices.aliases == {"zh_og": {"zh_og-1"}}
+    assert indices.deleted == [indexed[0]["_index"]]
 
 
 def test_recreate_index_refuses_a_concrete_index_before_fetching() -> None:

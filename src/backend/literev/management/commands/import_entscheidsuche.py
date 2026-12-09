@@ -49,6 +49,13 @@ before aliases were used)::
     python manage.py import_entscheidsuche --canton VS --recreate-index \
         --migrate-concrete-index
 
+A rebuild is swapped in only when its listing reached the count
+entscheidsuche gave, and carries over the state ``update_entscheidsuche``
+keeps in the index's ``_meta`` (mark, records to read again, baseline day);
+a rebuild with a subset (``--allow-partial-recreate``) starts without it.
+An import of a whole court into a new index (a first import, a rebuild)
+that listed and wrote every record is recorded as the update's baseline.
+
 Documents are indexed under their ``record_key``, so a re-run overwrites
 rather than duplicates. The command exits with an error when a court fails
 or when more bulk actions failed than ``--max-failures`` allows.
@@ -74,6 +81,7 @@ from django.core.management.base import (
     CommandError,
     CommandParser,
 )
+from django.utils import timezone
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -89,6 +97,11 @@ from literev.libs.entscheidsuche import (
     map_hit,
 )
 from literev.libs.entscheidsuche_text import document_to_text
+from literev.libs.entscheidsuche_update import (
+    UpdateState,
+    carried_update_meta,
+    save_update_state,
+)
 from literev.libs.sources import SOURCES_BY_KEY
 from lr_search import (
     AliasSwapRefused,
@@ -135,6 +148,21 @@ class PartialPage(SourceQueryError):
 
 class ImportFailed(RuntimeError):
     """A court's import did not complete; its index was left unchanged."""
+
+
+def _partial_options(options: dict[str, Any]) -> list[str]:
+    """The options that import a subset of a court."""
+    return [
+        name
+        for name, active in (
+            ("--query", bool(options["query"])),
+            ("--limit", bool(options["limit"])),
+            ("--language", options["language"] != "all"),
+            ("--from-date", bool(options["from_date"])),
+            ("--to-date", bool(options["to_date"])),
+        )
+        if active
+    ]
 
 
 @dataclass(slots=True)
@@ -1036,10 +1064,12 @@ class Command(BaseCommand):
             # The version gets the case-law text analyzer (elision).
             write_index = versioned_index_name(target)
             removed: list[str] = []
+            index_body = case_law_index_body()
+            index_body["mappings"]["_meta"].update(
+                self._carried_meta(client, court, target, options)
+            )
             try:
-                client.indices.create(
-                    index=write_index, **case_law_index_body()
-                )
+                client.indices.create(index=write_index, **index_body)
                 self._bulk_index(
                     client,
                     write_index,
@@ -1056,8 +1086,23 @@ class Command(BaseCommand):
                     raise ImportFailed(
                         f"nothing was imported; '{target}' was left unchanged."
                     )
+                if (
+                    rebuild
+                    and not stats.limited
+                    and stats.seen < stats.matching
+                ):
+                    # The paging stops at the first empty page: an upstream
+                    # glitch would drop the rest of the court.
+                    raise ImportFailed(
+                        f"the listing ended after {stats.seen} of the "
+                        f"{stats.matching} decisions entscheidsuche counted; "
+                        f"'{target}' was left unchanged."
+                    )
                 if stats.indexed:
                     client.indices.refresh(index=write_index)
+                    self._record_baseline(
+                        client, court, target, write_index, stats, options
+                    )
                     removed = swap_alias(
                         client,
                         target,
@@ -1088,6 +1133,59 @@ class Command(BaseCommand):
             )
         return stats
 
+    # -- the scheduled update's state ---------------------------------------
+
+    def _carried_meta(
+        self,
+        client: Any,
+        court: EntscheidsucheCourt,
+        target: str,
+        options: dict[str, Any],
+    ) -> dict[str, Any]:
+        """The state ``update_entscheidsuche`` keeps in the ``_meta`` of the
+        index a rebuild replaces, for the new index.
+
+        A full rebuild reads every record of the court again, and is swapped
+        in only when its listing was complete: the update's mark (every
+        record scraped before it was read) and its records to read again
+        hold for the new index as they held for the old one. A rebuild with
+        a subset (``--allow-partial-recreate``) starts without state: its
+        index holds what the operator chose, not what the mark vouches for,
+        and the next update seeds the mark from its documents, as after a
+        first import.
+        """
+        if target != court.source or _partial_options(options):
+            return {}
+        state = alias_state(client, target)
+        if not state.exists:
+            return {}
+        return carried_update_meta(client, list(state.indices))
+
+    def _record_baseline(
+        self,
+        client: Any,
+        court: EntscheidsucheCourt,
+        target: str,
+        index: str,
+        stats: CourtStats,
+        options: dict[str, Any],
+    ) -> None:
+        """Record a complete import of the whole court as the update's
+        baseline: every record was listed and written, so the records left
+        to read again are cleared too. Partial or incomplete imports record
+        nothing."""
+        if (
+            target != court.source
+            or _partial_options(options)
+            or stats.limited
+            or stats.failed
+            or stats.seen != stats.matching
+        ):
+            return
+        save_update_state(
+            client, index, UpdateState(baseline=timezone.localdate())
+        )
+
     # -- entry point -----------------------------------------------------
 
     def _check_options(
@@ -1114,17 +1212,7 @@ class Command(BaseCommand):
             and options["from_date"] > options["to_date"]
         ):
             raise CommandError("--from-date is after --to-date.")
-        partial = [
-            name
-            for name, active in (
-                ("--query", bool(options["query"])),
-                ("--limit", bool(options["limit"])),
-                ("--language", options["language"] != "all"),
-                ("--from-date", bool(options["from_date"])),
-                ("--to-date", bool(options["to_date"])),
-            )
-            if active
-        ]
+        partial = _partial_options(options)
         if (
             options["recreate_index"]
             and partial

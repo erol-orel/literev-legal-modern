@@ -1205,6 +1205,7 @@ groups:
                makim federal.update --all
                makim federal.update --canton VD,GE
                makim federal.update --source bundesgericht --since 2026-01-01
+               makim federal.update --source vd_tc --forget-retries --dry-run
         env-files: .env
         args:
           source:
@@ -1242,12 +1243,16 @@ groups:
             default: "0"
             required: false
           max-failures:
-            help: Failed sources, rejected documents and records listed but not returned allowed before the run fails.
+            help: Failed sources, short listings, rejected documents and records listed but not returned allowed before the run fails (records given up after their last retry are not counted).
             type: string
             default: "0"
             required: false
           refresh-rescraped:
             help: Also download again the indexed records entscheidsuche scraped anew.
+            type: bool
+            action: store_true
+          forget-retries:
+            help: Only clear the selected sources' records to read again and their given-up list (with dry-run, say what would be cleared).
             type: bool
             action: store_true
           dry-run:
@@ -1270,6 +1275,7 @@ groups:
           fi
           CMD="$CMD ${{ '--all' if args.all else '' }}"
           CMD="$CMD ${{ '--refresh-rescraped' if args.refresh_rescraped else '' }}"
+          CMD="$CMD ${{ '--forget-retries' if args.forget_retries else '' }}"
           CMD="$CMD ${{ '--dry-run' if args.dry_run else '' }}"
 
           if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
