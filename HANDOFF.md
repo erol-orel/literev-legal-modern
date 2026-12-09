@@ -1078,8 +1078,15 @@ those migrated from Chroma wherever the two cuttings differ.
     only and are never reranked, practice sub-searches ask for the quarter kept,
     and every sub-search of a query has a stable `preference`. The long-query
     match (`LONG_QUERY_TERMS` 5, on) is now the strict 75 % match or 60 % with
-    the article and act; its first form read 17 (within the noise) and lowered
-    the local G1 MRR. To do: replay the new head on the server, with and without
+    the article and act, their scores summed (a 75 % match holding the article
+    and act scores about 1.5 times one without them); its first form read 17
+    (within the noise) and lowered the local G1 MRR. After the second review a
+    long query without an article and act needs 75 %, as a short one (at ed5c94e
+    it needed 60 % with no condition), an added authority takes only the issues
+    its citers rank high for, and `keep_forum` replaces a pick whose issues the
+    others still cover. Whether to keep the summed scores or take the better of
+    the two matches (`dis_max`) waits on the replay of ed5c94e with and without
+    the lever. To do: replay the new head on the server, with and without
     `LONG_QUERY_TERMS` (the commands are under « Recall levers » in
     `docs/rag-evaluation.md`), several runs each, and keep the lever only if it
     reads more than without it; then what the model's choice reads from the

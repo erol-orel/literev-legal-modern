@@ -229,8 +229,9 @@ most cited decisions stayed within it too, and co-citation is still what most
 of the gain rests on. After review the seats were removed (under a tight budget
 they took the places of the forum's and of recent leading decisions),
 `MAX_SEARCHES` went back to 60, and the long-query match became the strict match
-or the looser one with the article and act: both are to be measured again, over
-repeated runs. On the local G1 plan (7 of 11 gold decisions indexed), read /
+or the looser one with the article and act (their scores summed; a long query
+without an article and act matches as a short one since the second review):
+both are to be measured again, over repeated runs. On the local G1 plan (7 of 11 gold decisions indexed), read /
 pool / MRR: origin 3 / – / 0.17; 4d2c1c9 5 / 6 / 0.21; `BEST_SHARE` 0 (the
 plain mean) 5 / 6 / 0.22, 0.5 4 / 6 / 0.22; `SEARCH_SIZE` 20 4 / 6 / 0.18; no
 seats 4 / 6 / 0.22 (ATF 149 IV 289 read in place of ATF 143 IV 339);

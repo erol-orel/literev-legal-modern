@@ -278,16 +278,24 @@ decisions containing most of their terms
 adapter sets `minimum_should_match` 75 %), which read more relevant decisions
 on every plan measured (`docs/rag-evaluation.md`); the ECHR queries, not
 measured, match on any term. A query of more than `LONG_QUERY_TERMS` (5) words
-also lets in decisions holding `LONG_QUERY_MINIMUM_SHOULD_MATCH` (60 %) of its
-words and both the article and the act it starts with (« 429 CPP »); those
-holding 75 % are found without them, as for a shorter query, and rank first
-(their match counts `STRICT_BOOST`, twice); `None` turns it off. On the server
-4 of 41 gold decisions held only 4 of 7 or 5 of 8 words of every query meant
-for them. A first form, which required the article and act of every decision
-found, those holding 75 % included, read 17 of 41 there against 16 without it,
-within the 1 or 2 decisions of noise between runs, and lowered the MRR of the
-local G1 plan (0.21 to 0.12): the present form is to be measured again, over
-repeated runs, before it is kept.
+that opens with an article and an act (« 429 CPP », `query_anchor`: an act
+abbreviation with two capitals at least) also lets in decisions holding
+`LONG_QUERY_MINIMUM_SHOULD_MATCH` (60 %) of its words and both the article and
+the act; those holding 75 % are found without them, as for a shorter query.
+The two matches are summed: the 75 % match weighs `STRICT_BOOST` (2) times its
+score S and the 60 % match S, so a decision holding 75 % of the words scores 3S
+with the article and act and 2S without them (about 1.5 times more), and one
+holding 60 % with them S. This is a weighting, not an order: a short decision
+holding 60 % can outscore a long one holding 75 %. A long query that does not
+open with an article and act is matched as a shorter one (75 %): the article is
+what keeps 60 % precise, and stop words count among the words (60 % of six
+words is three, which « de », « la » and one term would reach). `None` turns
+the looser match off. On the server 4 of 41 gold decisions held only 4 of 7 or
+5 of 8 words of every query meant for them. A first form, which required the
+article and act of every decision found, those holding 75 % included, read 17
+of 41 there against 16 without it, within the 1 or 2 decisions of noise
+between runs, and lowered the MRR of the local G1 plan (0.21 to 0.12): the
+present form is to be measured again, over repeated runs, before it is kept.
 
 Each search asks for `SEARCH_SIZE` (40) hits, shared round-robin by court
 level (about 13 per level; a forum search, cantonal only, keeps 40). On the
@@ -451,8 +459,10 @@ least `COCITED_MIN` (3) of them is an authority:
   looked up by their citation (one search each, `LOOKUP_SIZE` hits, in
   parallel; a hit is accepted only when it is that decision, as in citation
   chaining) and join the candidates without passages (a lookup's highlights
-  only repeat the citation), with the issues and up to `AUTHORITY_QUERIES` (6)
-  queries of the candidates citing them for the reader's excerpts. A failed
+  only repeat the citation), with the issues the candidates citing them rank
+  high for (their `strong_issues`: none when no citing candidate ranks high for
+  one, and the reader then reads it against every issue) and up to
+  `AUTHORITY_QUERIES` (6) of their queries for the reader's excerpts. A failed
   lookup is skipped. The Elasticsearch adapter looks an ATF or a federal docket
   number up in the federal courts only, and never reranks a lookup
   (`reference_key`): the cross-encoder reads a citation as text. A decision
@@ -461,7 +471,10 @@ least `COCITED_MIN` (3) of them is an authority:
 - an authority added by a lookup answers no issue in the quota selection (it
   has no `strong_issues`): cited for every issue whose searches found a
   decision citing it, it would otherwise stand in for all of them in a single
-  place.
+  place. Nor does it answer one through the selection's fallback (an issue no
+  decision ranks high for, such as one found by the forum's searches alone,
+  takes the best decision found for it): its issues are only those its citing
+  candidates rank high for, which such an issue is not.
 
 The step reads no text and costs at most ten searches; it is model-free, so
 `scripts/replay_retrieval.py` measures it. Setting `AUTHORITY_POOL` to 0 turns
@@ -489,9 +502,13 @@ forum's decisions than the quota selection reserved (up to `FORUM_MIN`, 2),
 the reserved ones replace its last picks from other courts
 (`choosing.keep_forum`): the forum's practice (the daily rate a chamber
 grants, its interest rules) is what the lawyer pleads before it; no more than
-`FORUM_MIN` of the model's picks are replaced. An unusable reply is retried once; if the model still fails, or there are no more
-candidates than slots, the quota selection is kept unchanged. Setting
-`CHOOSING_POOL` to 0 turns the step off.
+`FORUM_MIN` of the model's picks are replaced. The pick replaced is the last
+one whose issues (those the model is shown for it) the other decisions read
+still cover, the forum's included, so the model's only pick for an issue
+stays; when every pick is the only one for one of its issues, the last pick
+goes. An unusable reply is retried once; if the model still fails, or there
+are no more candidates than slots, the quota selection is kept unchanged.
+Setting `CHOOSING_POOL` to 0 turns the step off.
 
 Replayed on the eight gold questions (their recorded searches, 12 slots), the
 quota selection read 6 of the 30 gold decisions; the model's choice read 13
