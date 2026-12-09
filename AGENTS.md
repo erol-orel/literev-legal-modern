@@ -123,7 +123,7 @@ src/
         account_emails.py  Records User.email as an allauth address at sign-in (users made outside allauth)
         research/          Legal research assistant: ES case-law port, similar-decision (dense) port,
                            LLM port (OpenAI/Hactar), statute port, Celery runner, service layer,
-                           feedback, Word memo
+                           feedback, Word memo, gold-decision probe (scripts/diagnose_gold.py)
         etl.py             Loading documents into Elasticsearch
         extract_minor_major.py  Legal section classification
                                (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion)
@@ -241,6 +241,7 @@ docs/
 scripts/                   Install, deploy, benchmark, evaluation, import, and CI helper scripts
                            (eval_research.py + research_gold_set.json score research memos;
                            replay_retrieval.py + retrieval_plans/ score the case-law search;
+                           diagnose_gold.py says why a gold decision is missed;
                            build_fedlex_catalogue.py: the catalogue build outside Django)
 .github/workflows/         GitHub Actions: main (CI), release, secret-scan
 pyproject.toml             Package config + all tool settings
@@ -303,10 +304,13 @@ lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     ├── planning   LLM: facts, missing facts, scenarios, issues, legal bases, queries per language
     ├── statutes   StatutePort.get/search  → fedlex_articles (lr_fedlex store)
     ├── case_law   CaseLawSearchPort.search → every case-law index, per court level (+ echr in fr/en);
+    │              searches budgeted per language (MAX_SEARCHES), the forum's never cut;
     │              practice (authorities, sports tribunals) after the courts, at most a quarter;
     │              with RESEARCH_DENSE_ENABLED, SimilarCaseLawPort.similar → kNN over the courts'
     │              <source>_sections, fused by rank;
-    │              LLM chooses the decisions to read among the best 60 (fallback: quotas)
+    │              co-citation: decisions the found ones cite rank higher, unfound ones looked up;
+    │              LLM chooses the decisions to read among the best 60 and the forum's best 6
+    │              (fallback: quotas)
     ├── reading    LLM per decision, quotes/pinpoints/amounts verified against the full text;
     │              citation chaining to leading decisions the read decisions cite
     ├── writing    LLM writes the memo citing only [L#]/[S#] it was given
@@ -604,6 +608,7 @@ makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json --dense  # the same with the dense leg
+python scripts/diagnose_gold.py scripts/retrieval_plans/*.json  # why each gold decision is missed (read-only)
 ```
 
 Task groups: `clean`, `tests`, `reactjs`, `django`, `federal`, `echr`,

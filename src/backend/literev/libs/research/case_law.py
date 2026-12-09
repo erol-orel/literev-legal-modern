@@ -22,7 +22,9 @@ Five properties matter for the engine:
   subject, the words of the query are common and score low, so its
   decisions would rank below those of a larger index. Each sub-search runs
   as ``dfs_query_then_fetch`` so BM25 uses term statistics gathered across
-  all the indexes it searches.
+  all the indexes it searches, with a ``preference`` derived from the query
+  (:func:`search_preference`): a query is served by the same shard copies
+  on every run, so it ranks its decisions the same way each time.
 - **An outage is never "no case law".** Sub-searches rejected for load
   (HTTP 429) are retried; when every sub-search fails, ``search`` raises
   :class:`CaseLawUnavailable`. A partial failure (one level failing, or
@@ -45,6 +47,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import hashlib
 import html
 import logging
 import math
@@ -70,6 +73,7 @@ from lr_contracts.research import (
 )
 from lr_legal import decision_outcome, outcome_from_label
 from lr_legal.structure import DecisionParts, split_decision
+from lr_research.citations import find_decision_citations
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +100,31 @@ CITATION_MINIMUM_SHOULD_MATCH = "-1"
 # four, though not every one ranks higher; 60 % did no better. The ECHR
 # queries were not measured and match on any term.
 KEYWORD_MINIMUM_SHOULD_MATCH = "75%"
+# A query of more than LONG_QUERY_TERMS words that opens with an article
+# and act ("429 CPP", query_anchor) also lets in decisions matching
+# LONG_QUERY_MINIMUM_SHOULD_MATCH of its words and holding both the article
+# and the act; those matching KEYWORD_MINIMUM_SHOULD_MATCH are still found
+# without them. The two matches are summed: the strict one weighs
+# STRICT_BOOST (2) times its score S, the looser one S, so a decision
+# matching 75 % scores 3S with the article and act and 2S without them
+# (about 1.5 times more), one matching 60 % with them S. It is a weighting,
+# not an order: a short decision matching 60 % can outscore a long one
+# matching 75 %. A long query without an article and act is matched as a
+# shorter one (75 %): the article is what makes 60 % precise, stop words
+# counting among the words (3 of 6 words could be « de », « la » and one
+# term). On the server, 4 of 41 gold decisions held only 4 of 7 or 5 of 8
+# words of every query meant for them. A first form, which also required
+# the article and act of the decisions matching 75 %, read 17 gold
+# decisions against 16 there (within the 1 or 2 of noise between runs) and
+# lowered the MRR on the local G1 plan (0.21 to 0.12): this form needs
+# repeated measurement. None turns it off.
+LONG_QUERY_TERMS: int | None = 5
+LONG_QUERY_MINIMUM_SHOULD_MATCH = "60%"
+STRICT_BOOST = 2.0
+# An article number and an act abbreviation opening a query: "429 CPP",
+# "8a LTr", "337 OR".
+_ANCHOR = re.compile(r"^\s*(\d{1,4}[a-z]?)\s+([A-Z][A-Za-z]{1,9})(?=\s|$)")
+_QUERY_WORD = re.compile(r"\w+")
 # Languages the importers tag reliably. A document tagged with one of these
 # that the caller did not ask for is excluded; any other tag (or none) is
 # treated as unknown and kept.
@@ -104,6 +133,9 @@ LANGUAGE_BOOST = 2.0
 LEVEL_ORDER: tuple[CourtLevel, ...] = (*COURT_LEVELS, *PRACTICE_LEVELS)
 # BM25 with term statistics gathered across every index of a sub-search.
 SEARCH_TYPE = "dfs_query_then_fetch"
+# Citation keys of the federal courts' decisions (lr_research.citations): a
+# query that is one of them searches the federal courts only.
+FEDERAL_CITATIONS = ("atf:", "docket:")
 
 PASSAGE_CHARS = 500
 PASSAGES_PER_HIT = 3
@@ -363,6 +395,75 @@ def language_clauses(
     return [language_filter], [boost]
 
 
+def query_words(query: str) -> list[str]:
+    """The words of ``query`` counted for ``minimum_should_match``.
+
+    The analyser keeps stop words and drops elided articles (``l'``,
+    ``d'``): one-letter words other than digits are left out.
+    """
+    return [
+        word
+        for word in _QUERY_WORD.findall(query)
+        if len(word) > 1 or word.isdigit()
+    ]
+
+
+def _is_long(query: str) -> bool:
+    """Whether ``query`` has more than ``LONG_QUERY_TERMS`` words (never
+    while ``LONG_QUERY_TERMS`` is ``None``)."""
+    return (
+        LONG_QUERY_TERMS is not None
+        and len(query_words(query)) > LONG_QUERY_TERMS
+    )
+
+
+def most_terms(query: str) -> str:
+    """The share of its words a decision holding the query's article and
+    act must match when the search asks for most terms:
+    ``LONG_QUERY_MINIMUM_SHOULD_MATCH`` for a query of more than
+    ``LONG_QUERY_TERMS`` words opening with them (:func:`query_anchor`),
+    else ``KEYWORD_MINIMUM_SHOULD_MATCH``, the share any decision must
+    match."""
+    if query_anchor(query):
+        return LONG_QUERY_MINIMUM_SHOULD_MATCH
+    return KEYWORD_MINIMUM_SHOULD_MATCH
+
+
+def query_anchor(query: str) -> str:
+    """The article and act opening a long query (``"429 CPP"``), or ``""``.
+
+    Only beyond ``LONG_QUERY_TERMS`` words, and only an act abbreviation
+    with two capitals at least (``CPP``, ``StPO``, ``SchKG``), not a noun.
+    """
+    if not _is_long(query):
+        return ""
+    match = _ANCHOR.match(query)
+    if match is None or sum(c.isupper() for c in match.group(2)) < 2:
+        return ""
+    return f"{match.group(1)} {match.group(2)}"
+
+
+def reference_key(query: str) -> str:
+    """The key of the decision ``query`` cites when it is one citation and
+    nothing else (``"ATF 143 IV 339"``, ``"6B_478/2016"``: a lookup by
+    reference), else ``""``."""
+    citations = find_decision_citations(query)
+    if len(citations) != 1:
+        return ""
+    citation = citations[0]
+    if query[: citation.start].strip() or query[citation.stop :].strip():
+        return ""
+    return citation.key
+
+
+def search_preference(query: str) -> str:
+    """The ``preference`` of the sub-searches of ``query``: the same query
+    is served by the same shard copies, whose scores can differ slightly
+    (deleted documents still counted), so it ranks the same on every run."""
+    digest = hashlib.sha256(query.encode("utf-8")).hexdigest()
+    return f"lr-{digest[:16]}"
+
+
 def build_search_body(
     query: str,
     *,
@@ -374,8 +475,11 @@ def build_search_body(
 
     A ``multi_match`` over title / descriptors / summary / full text (that
     must match ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms when
-    ``require_most_terms``), or a match of the whole query on the citation
-    or docket number (a lookup by reference), the
+    ``require_most_terms``; for a long query opening with an article and
+    act, :func:`query_anchor`, either those or :func:`most_terms` of them
+    with the article and act, the two scores summed and the first weighted
+    ``STRICT_BOOST``), or a match of the whole
+    query on the citation or docket number (a lookup by reference), the
     language preference from :func:`language_clauses`, and plain-text
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
@@ -389,14 +493,55 @@ def build_search_body(
         "type": "best_fields",
         "tie_breaker": 0.3,
     }
+    text_clause: dict[str, Any] = {"multi_match": text_match}
     if require_most_terms:
         text_match["minimum_should_match"] = KEYWORD_MINIMUM_SHOULD_MATCH
+        share = most_terms(query)
+        if share != KEYWORD_MINIMUM_SHOULD_MATCH:
+            # Either the strict match, or the looser one with the article
+            # and act. The scores add up: a decision matching 75 % scores
+            # STRICT_BOOST times S, plus S when it holds the article and
+            # act too; one matching 60 % with them S.
+            looser: dict[str, Any] = {
+                "bool": {
+                    "must": [
+                        {
+                            "multi_match": {
+                                **text_match,
+                                "minimum_should_match": share,
+                            }
+                        }
+                    ],
+                    "filter": [
+                        {
+                            "multi_match": {
+                                "query": query_anchor(query),
+                                "fields": [
+                                    name.split("^")[0]
+                                    for name in SEARCH_FIELDS
+                                ],
+                                "type": "cross_fields",
+                                "operator": "and",
+                            }
+                        }
+                    ],
+                }
+            }
+            text_clause = {
+                "bool": {
+                    "should": [
+                        {"multi_match": {**text_match, "boost": STRICT_BOOST}},
+                        looser,
+                    ],
+                    "minimum_should_match": 1,
+                }
+            }
     bool_query: dict[str, Any] = {
         "must": [
             {
                 "bool": {
                     "should": [
-                        {"multi_match": text_match},
+                        text_clause,
                         {
                             "multi_match": {
                                 "query": query,
@@ -935,7 +1080,9 @@ class ElasticsearchCaseLawSearch:
         ``require_most_terms``, a decision must contain
         ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), optionally
         reranks each level with the cross-encoder (``RERANK_ENABLED``) and
-        interleaves the levels by rank.
+        interleaves the levels by rank. A lookup by reference
+        (:func:`reference_key`) is never reranked: the cross-encoder
+        reads a citation as text, and could drop the decision it names.
 
         Raises
         ------
@@ -944,49 +1091,23 @@ class ElasticsearchCaseLawSearch:
         """
         text = (query or "").strip()
         size = max(1, min(int(size), MAX_SIZE))
-        selected = resolve_sources(
-            sources if sources is not None else self._default_sources
+        rerank = bool(getattr(settings, "RERANK_ENABLED", False)) and not (
+            reference_key(text)
         )
-        if cantons is not None:
-            wanted = {str(code).strip().upper() for code in cantons}
-            selected = [
-                source
-                for source in selected
-                if source.level == "cantonal" and source.canton in wanted
-            ]
-        if not text or not selected:
-            return []
-
-        rerank = bool(getattr(settings, "RERANK_ENABLED", False))
         pool = size
         if rerank:
             top_k = int(getattr(settings, "RERANK_TOP_K", 50))
             pool = max(size, min(top_k, MAX_RERANK_POOL))
-
-        body = build_search_body(
+        plan = self.level_searches(
             text,
             languages=languages,
+            sources=sources,
             size=pool,
+            cantons=cantons,
             require_most_terms=require_most_terms,
         )
-        plan: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
-            (
-                level,
-                {
-                    "index": ",".join(
-                        source.key
-                        for source in selected
-                        if source.level == level
-                    ),
-                    "ignore_unavailable": True,
-                    "allow_no_indices": True,
-                    "search_type": SEARCH_TYPE,
-                },
-                authority_ranked(body) if level == "international" else body,
-            )
-            for level in LEVEL_ORDER
-            if any(source.level == level for source in selected)
-        ]
+        if not plan:
+            return []
         results = self._msearch(plan)
 
         failed = {
@@ -1043,6 +1164,94 @@ class ElasticsearchCaseLawSearch:
         if rerank:
             groups = _rerank_by_level(text, groups, factors)
         return interleave_levels(groups, size)
+
+    def level_searches(
+        self,
+        query: str,
+        *,
+        languages: Sequence[str] = (),
+        sources: Sequence[str] | None = None,
+        size: int = 20,
+        cantons: Sequence[str] | None = None,
+        require_most_terms: bool = False,
+    ) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
+        """The ``msearch`` sub-searches :meth:`search` runs for ``query``.
+
+        ``scripts/diagnose_gold.py`` runs the same bodies to explain why a
+        decision is found or not.
+
+        Parameters
+        ----------
+        query
+            The query text (stripped).
+        languages, sources, cantons, require_most_terms
+            As for :meth:`search`.
+        size
+            Hits each sub-search returns (the reranker's pool when it is
+            on).
+
+        Returns
+        -------
+        list[tuple[str, dict, dict]]
+            One ``(level, header, body)`` per level holding a selected
+            source, in ``LEVEL_ORDER`` (the federal level alone for an ATF
+            or a federal docket number, :data:`FEDERAL_CITATIONS`): the
+            header names the level's indexes, asks for ``SEARCH_TYPE`` and
+            gives the query's :func:`search_preference`; the international
+            body is ranked by authority (:func:`authority_ranked`), and a
+            practice level returns what :func:`interleave_levels` keeps of
+            it, ``PRACTICE_SHARE`` of ``size``. Empty without a query or a
+            source.
+        """
+        selected = resolve_sources(
+            sources if sources is not None else self._default_sources
+        )
+        if cantons is not None:
+            wanted = {str(code).strip().upper() for code in cantons}
+            selected = [
+                source
+                for source in selected
+                if source.level == "cantonal" and source.canton in wanted
+            ]
+        if reference_key(query).startswith(FEDERAL_CITATIONS):
+            selected = [
+                source for source in selected if source.level == "federal"
+            ]
+        if not query or not selected:
+            return []
+        body = build_search_body(
+            query,
+            languages=languages,
+            size=size,
+            require_most_terms=require_most_terms,
+        )
+        bodies = {
+            "international": authority_ranked(body),
+            **{
+                level: {**body, "size": math.ceil(size * PRACTICE_SHARE)}
+                for level in PRACTICE_LEVELS
+            },
+        }
+        preference = search_preference(query)
+        return [
+            (
+                level,
+                {
+                    "index": ",".join(
+                        source.key
+                        for source in selected
+                        if source.level == level
+                    ),
+                    "ignore_unavailable": True,
+                    "allow_no_indices": True,
+                    "search_type": SEARCH_TYPE,
+                    "preference": preference,
+                },
+                bodies.get(level, body),
+            )
+            for level in LEVEL_ORDER
+            if any(source.level == level for source in selected)
+        ]
 
     def _msearch(
         self, plan: list[tuple[str, dict[str, Any], dict[str, Any]]]

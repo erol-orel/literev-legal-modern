@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import dataclasses
 
+import pytest
+
 from lr_contracts.research import CaseLawHit
 from lr_research.case_law import (
     FORMER_LAW_FACTOR,
+    OTHER_LANGUAGE_FACTOR,
+    PRACTICE_FACTOR,
     Search,
     apply_regime_changes,
     build_searches,
@@ -115,14 +119,17 @@ def test_build_searches_deduplicates_and_scopes_languages() -> None:
     ) in (searches)
     assert [s.query for s in searches].count("tort moral détention") == 1
     assert len(searches) == 7
-    assert [search_kind(s) for s in searches] == [
-        "rule",
-        "rule",
-        "adverse",
-        "echr",
-        "echr",
-        "rule",
-        "rule",
+    # Each language (and the ECHR) gives a search in turn, the question's
+    # language first; within a language, rule before adverse queries and
+    # first queries before second ones.
+    assert [(search_kind(s), s.language) for s in searches] == [
+        ("rule", "fr"),
+        ("rule", "de"),
+        ("echr", "en"),
+        ("adverse", "fr"),
+        ("echr", "fr"),
+        ("rule", "fr"),
+        ("rule", "fr"),
     ]
 
 
@@ -163,17 +170,18 @@ def test_merge_scores_by_query_hits_issue_count_and_leading() -> None:
     ranked = merge_hits(searches, results)
     by_key = {c.hit.record_key: c for c in ranked}
 
-    # One contribution per search; the score is the mean of the best three.
+    # One contribution per search; the score is a quarter of the best
+    # contribution and three quarters of the mean of the best three.
     assert by_key["x"].contributions == [1.0]
-    assert by_key["x"].score == 1.0 / 3
+    assert by_key["x"].score == pytest.approx(0.25 + 0.75 / 3)
     assert by_key["x"].passages == ["tort moral"]
     assert by_key["y"].issues == ["I1", "I2"]
     # y was found first by the adverse search: it counts as adverse.
     assert by_key["y"].adverse is True
     assert by_key["x"].adverse is False
     assert by_key["z"].leading is True
-    # y: (6/7 + 1.0) / 3 + issue bonus; z: (6/7) / 3 + leading bonus;
-    # x: 1.0 / 3.
+    # y: 1.0 / 2 + (6/7 + 1.0) / 6 + issue bonus; z: 6/7 / 2 + 6/7 / 6 +
+    # leading bonus; x: 1.0 / 2 + 1.0 / 6.
     assert by_key["y"].strong_issues == ["I1", "I2"]
     assert [c.hit.record_key for c in ranked] == ["y", "z", "x"]
 
@@ -263,8 +271,8 @@ def test_foreign_ecthr_cases_leave_the_swiss_quotas_alone() -> None:
     )
     keys = [c.hit.record_key for c in selected]
 
-    assert keys[0] == "CH1"
-    assert "GC" in keys
+    # The case against Switzerland ranks above the foreign Grand Chamber.
+    assert keys.index("CH1") < keys.index("GC")
     assert "IT" not in keys
     levels = [c.hit.level for c in selected]
     assert levels.count("federal") >= 2
@@ -302,9 +310,44 @@ def test_quotas_skip_decisions_far_below_the_best() -> None:
     assert [c.hit.record_key for c in selected] == ["f0", "f1", "f2", "c0"]
 
 
+def test_the_co_citation_bonus_takes_the_score_factors() -> None:
+    practice = _candidate("p", "administrative", 0, score=1.0)
+    practice.authority = 1.0
+    foreign = _candidate("x", "federal", 1, score=1.0)
+    foreign.authority, foreign.language_factor = 1.0, OTHER_LANGUAGE_FACTOR
+
+    # Practice and a decision in another language keep their share of the
+    # bonus as of their score.
+    assert final_score(practice) == pytest.approx(2.0 * PRACTICE_FACTOR)
+    assert final_score(practice, authority=False) == pytest.approx(
+        PRACTICE_FACTOR
+    )
+    assert final_score(foreign) == pytest.approx(2.0 * OTHER_LANGUAGE_FACTOR)
+
+
+def test_the_co_citation_bonus_does_not_raise_the_floors() -> None:
+    most_cited = _candidate("f0", "federal", 0, score=4.0)
+    most_cited.authority, most_cited.cited_by = 4.0, 3
+    ranked = [
+        most_cited,
+        _candidate("f1", "federal", 1, score=3.9),
+        _candidate("f2", "federal", 2, score=3.8),
+        _candidate("c0", "cantonal", 3, score=1.5),
+    ]
+
+    selected = select_decisions(
+        ranked, max_decisions=3, per_level_min=1, issue_ids=["I1"]
+    )
+
+    # The cantonal decision clears a quarter of the best score without its
+    # bonus (4.0), not with it (8.0).
+    assert [c.hit.record_key for c in selected] == ["f0", "f1", "c0"]
+
+
 def test_decisions_under_the_former_law_rank_lower() -> None:
     old = _candidate("old", "federal", 0, score=10.0)
     old.hit = dataclasses.replace(old.hit, decision_date="2009-05-04")
+    old.authority = 1.0
     new = _candidate("new", "federal", 1, score=7.0)
     new.hit = dataclasses.replace(new.hit, decision_date="2015-02-01")
     undated = _candidate("undated", "federal", 2, score=6.0)
@@ -318,6 +361,9 @@ def test_decisions_under_the_former_law_rank_lower() -> None:
     ranked = apply_regime_changes([old, new, undated], plan)
     assert [c.hit.record_key for c in ranked] == ["new", "undated", "old"]
     assert old.score == 10.0 * FORMER_LAW_FACTOR
+    # Its co-citation bonus too: the former law's leading decisions are
+    # those the older judgments cite most.
+    assert old.authority == FORMER_LAW_FACTOR
 
 
 def test_selection_without_diversity_is_pure_rank() -> None:
@@ -510,3 +556,33 @@ def test_leading_decisions_leave_room_for_the_courts_practice() -> None:
         ranked[:10], max_decisions=8, per_level_min=1, issue_ids=["I1"]
     )
     assert len(only_leading) == 8
+
+
+def test_co_cited_decisions_leave_the_forum_and_leading_quotas_alone() -> None:
+    cited = [_scored(f"f{n}", 1.0 - n / 100) for n in range(4)]
+    for candidate in cited:
+        candidate.authority, candidate.cited_by = 2.0, 5
+    leading = _scored("atf", 0.6, leading=True, best_rank=0)
+    local = [_scored(f"ge{n}", 0.4, level="cantonal") for n in range(2)]
+    for n, candidate in enumerate(local):
+        candidate.hit = dataclasses.replace(candidate.hit, canton="GE")
+        candidate.forum_score = 0.5 - n / 10
+    ranked = sorted([*cited, leading, *local], key=lambda c: -final_score(c))
+
+    selected = select_decisions(
+        ranked,
+        max_decisions=4,
+        per_level_min=0,
+        issue_ids=["I1"],
+        forum="GE",
+    )
+
+    # Four places: the issue's best decision, the leading decision ranking
+    # first in a search and two of the forum's courts; the other decisions
+    # the found ones cite most are left to the model's choice.
+    assert sorted(c.hit.record_key for c in selected) == [
+        "atf",
+        "f0",
+        "ge0",
+        "ge1",
+    ]

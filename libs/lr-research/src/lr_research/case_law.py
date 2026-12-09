@@ -1,34 +1,39 @@
 """Case-law stage: run the planned searches, merge, rank and select.
 
 Every query runs in its own language against the Swiss sources (and, in
-English and French, against the ECHR). Each issue's search of the forum
-canton's courts runs first and is never cut by ``MAX_SEARCHES``. Hits are
-merged by ``(source, record_key)``,
+English and French, against the ECHR). Each issue's searches of the forum
+canton's courts run first and are never cut by ``MAX_SEARCHES``; the other
+searches share that budget by language (``lr_research.search_budget``).
+Hits are merged by ``(source, record_key)``,
 except that an ATF and the Federal Court docket it was published from (its
 ``aliases``) are one decision, kept under the ATF. Each search gives a
 decision a rank-based contribution, computed within its court level; a
-decision's retrieval score is the mean of its ``FUSION_DEPTH`` best
-contributions, so being returned by many searches cannot outweigh ranking
-high in a few. That matters because
+decision's retrieval score blends its best contribution with the mean of
+its ``FUSION_DEPTH`` best (``BEST_SHARE``), so being returned by many
+searches cannot outweigh ranking high in a few, nor first in one. That
+matters because
 the language pools differ in size: a small pool (few Italian decisions)
 returns the same decisions to every query of its language, and summing
 contributions would let them crowd out the leading decisions of a larger
 pool. A small bonus goes to decisions ranking high for several issues;
 decisions in another language than the question's (leading ones excepted)
 then keep ``OTHER_LANGUAGE_FACTOR`` of their score; leading decisions (ATF /
-BGE / DTF, ECtHR Grand Chamber) get a bonus. Decisions of administrative
-authorities and private tribunals (``model.PRACTICE_LEVELS``: practice, not
-case law) keep ``PRACTICE_FACTOR`` of theirs, so they rank below the court
-decisions ranked as high in their own searches.
+BGE / DTF, ECtHR Grand Chamber) get a bonus, and so do the decisions the
+decisions found keep citing (``lr_research.authority``, which also adds the
+most cited of them when no search found them; that bonus is weighed by the
+same factors as the score). Decisions of administrative authorities and
+private tribunals (``model.PRACTICE_LEVELS``: practice, not case law) keep
+``PRACTICE_FACTOR`` of theirs, so they rank below the court decisions ranked
+as high in their own searches.
 
 The selection keeps ``max_decisions``: the best decision of every issue,
 the minimum per court level, the leading decisions that rank among the
-first three of some search, some adverse authority, then the best remaining
-ones. Leading decisions take at most ``LEADING_SHARE`` of the budget and
-decisions in another language than the question's at most
-``OTHER_LANGUAGE_SHARE``, unless nothing else is left: the budget goes to the
-question's language and the leading decisions, with room for the courts'
-practice. When the question names the forum canton, up to ``FORUM_MIN``
+first three of some search, the forum's (below), some adverse authority,
+then the best remaining ones. Leading decisions take at most
+``LEADING_SHARE`` of the budget and decisions in another language than the
+question's at most ``OTHER_LANGUAGE_SHARE``, unless nothing else is left: the
+budget goes to the question's language and the leading decisions, with room
+for the courts' practice. When the question names the forum canton, up to ``FORUM_MIN``
 decisions of its courts are read too; the searches scoped to the forum only
 count for those slots, so they never lift a decision above the others.
 Practice decisions never take more than ``model.practice_cap`` of the
@@ -82,16 +87,33 @@ logger = logging.getLogger(__name__)
 # Source keys searched with the English queries.
 INTERNATIONAL_SOURCES: tuple[str, ...] = ("echr",)
 
-SEARCH_SIZE = 20
-# Keyword searches run at most; the forum searches (one per issue at
-# most) come on top. The keyword searches beyond the cap are reported as
-# dropped.
-MAX_SEARCHES = 60
+# Court decisions a search keeps, shared round-robin by court level (about
+# 13 per level). Measured on the server (9 plans, 41 gold decisions): 40
+# against 20 read one more gold decision and put three more in the
+# chooser's pool, for about 10 % more time.
+SEARCH_SIZE = 40
+# Keyword searches run at most, shared by language
+# (``search_budget.budget_searches``); the forum searches (``FORUM_QUERIES``
+# per issue at most) come on top. The keyword searches beyond the cap are
+# reported as dropped. On the server (9 plans, 41 gold decisions, runs
+# repeatable), 96 against 60 found 35 gold decisions against 32, pooled 23
+# against 22 (MRR 0.24 against 0.22) and dropped 174 searches against 430,
+# for about twice the search time.
+MAX_SEARCHES = 96
+# An issue's first queries in a language of the forum's courts, each also
+# run on those courts alone.
+FORUM_QUERIES = 2
 # A search contributes (RANK_K + 1) / (RANK_K + 1 + rank): 1.0 for the first
 # decision of a court level, about 0.5 for the seventh.
 RANK_K = 5
-# The retrieval score is the mean of this many best contributions.
+# The retrieval score is BEST_SHARE of the best contribution plus the rest
+# of the mean of the FUSION_DEPTH best: a decision one precise search ranks
+# first is not drowned by decisions ranked mid-list by many searches. On the
+# server, 9 of 41 gold decisions were ranked high by one search and fused
+# low. On the local G1 replay, 0.25 read 5 of 11 gold decisions, 0.5 four
+# and 0 (the plain mean) five, the first five ranks holding four of them.
 FUSION_DEPTH = 3
+BEST_SHARE = 0.25
 # Ranking within the first STRONG_RANK + 1 of a level ties a decision to the
 # issue the search was for.
 STRONG_RANK = 4
@@ -170,7 +192,8 @@ class CaseLawResult:
 
     ``searches`` lists the searches run, the ``similar`` ones (the dense
     leg) last; ``dropped`` the keyword searches of the plan that
-    ``MAX_SEARCHES`` left out.
+    ``MAX_SEARCHES`` left out; ``results`` each search's hits, in the order
+    of ``searches`` (empty for a failed one).
     """
 
     selected: list[Candidate]
@@ -180,6 +203,7 @@ class CaseLawResult:
     sources_without_results: list[str]
     warnings: list[str] = field(default_factory=list)
     dropped: list[Search] = field(default_factory=list)
+    results: list[list[CaseLawHit]] = field(default_factory=list)
 
 
 class SearchUnavailable(Exception):
@@ -216,6 +240,41 @@ def canton_of(hit: CaseLawHit) -> str:
         prefix = hit.source.split("_", 1)[0].upper()
         return prefix if prefix in CANTON_LANGUAGES else ""
     return ""
+
+
+def forum_decisions(
+    ranked: list[Candidate], forum: str, *, skip: set[tuple[str, str]]
+) -> list[Candidate]:
+    """The forum canton's court decisions a search found, best first.
+
+    Parameters
+    ----------
+    ranked
+        Candidates, best first.
+    forum
+        The forum canton's code (``""``: none).
+    skip
+        Keys of candidates to leave out.
+
+    Returns
+    -------
+    list[Candidate]
+        The cantonal decisions of ``forum`` with a ``forum_score``, not in
+        ``skip``, best ``forum_score`` first (ties in ``ranked`` order). A
+        decision found by the forum's searches alone has no score of its
+        own and ranks last in ``ranked``.
+    """
+    if not forum:
+        return []
+    local = [
+        candidate
+        for candidate in ranked
+        if candidate.key not in skip
+        and candidate.forum_score > 0
+        and candidate.hit.level == "cantonal"
+        and canton_of(candidate.hit) == forum
+    ]
+    return sorted(local, key=lambda candidate: -candidate.forum_score)
 
 
 def search_kind(search: Search) -> str:
@@ -289,10 +348,11 @@ def _query_key(language: str, query: str) -> tuple[str, frozenset[str]]:
     return language, frozenset(words or {fold(query).strip()})
 
 
-def _forum_query(
+def _forum_queries(
     issue: PlannedIssue, plan: Plan, languages: list[str]
-) -> tuple[str, str] | None:
-    """The issue's first keyword query in a language of the forum's courts.
+) -> tuple[str, list[str]] | None:
+    """The issue's first ``FORUM_QUERIES`` keyword queries in a language of
+    the forum's courts.
 
     The question's language is preferred when the forum's courts use it.
     """
@@ -302,7 +362,7 @@ def _forum_query(
     for lang in order:
         queries = issue.queries.get(lang, [])
         if lang in languages and queries:
-            return lang, queries[0]
+            return lang, queries[:FORUM_QUERIES]
     return None
 
 
@@ -330,10 +390,14 @@ def build_searches(
     -------
     tuple[list[Search], list[Search]]
         The searches to run, best first, and the keyword searches the cap
-        left out. Each issue's search of the forum canton's courts comes
-        first and is never dropped. The keyword searches follow, queries with the same words merged, each issue's
-        first query in every language before any second query, so the cap
-        of ``MAX_SEARCHES`` trims the least useful ones.
+        left out. Each issue's searches of the forum canton's courts (its
+        first ``FORUM_QUERIES`` queries in the forum's language) come first
+        and are never dropped. The keyword searches follow, queries with the
+        same words merged, each issue's first query in every language before
+        any second query; :func:`~lr_research.search_budget.budget_searches`
+        merges the near duplicates and keeps ``MAX_SEARCHES`` of them, each
+        query language (and the ECHR) its share, so the cap trims each
+        language's least useful ones.
     """
     international = tuple(
         s for s in INTERNATIONAL_SOURCES if sources is None or s in sources
@@ -357,9 +421,11 @@ def build_searches(
             )
 
     for issue in plan.issues:
-        forum = _forum_query(issue, plan, languages)
-        if forum is not None:
-            lang, query = forum
+        forum = _forum_queries(issue, plan, languages)
+        if forum is None:
+            continue
+        lang, queries = forum
+        for query in queries:
             add(
                 Search(
                     lang,
@@ -415,8 +481,13 @@ def build_searches(
                             "ch",
                         )
     searches = [merged[key] for key in order]
-    cap = priority + MAX_SEARCHES
-    return searches[:cap], searches[cap:]
+    # Imported here: the budget builds on this module's searches.
+    from .search_budget import budget_searches
+
+    kept, dropped = budget_searches(
+        searches[priority:], language=plan.language, limit=MAX_SEARCHES
+    )
+    return searches[:priority] + kept, dropped
 
 
 def _shortened(text: str, limit: int) -> str:
@@ -468,22 +539,26 @@ def similar_searches(
     ]
 
 
-def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
-    """Run one search; Swiss keyword searches must match most terms.
+def search_arguments(search: Search) -> dict[str, Any]:
+    """The keyword arguments of ``port.search`` for ``search``'s query.
 
-    Requiring most terms was measured on the Swiss searches only
-    (``docs/rag-evaluation.md``); the ECHR queries match on any term.
+    Swiss keyword searches must match most terms: requiring them was
+    measured on the Swiss searches only (``docs/rag-evaluation.md``); the
+    ECHR queries match on any term. ``scripts/diagnose_gold.py`` probes a
+    search with the same arguments.
     """
-    return list(
-        port.search(
-            search.query,
-            languages=(search.language,),
-            sources=search.sources,
-            size=SEARCH_SIZE,
-            cantons=search.cantons or None,
-            require_most_terms=search_kind(search) != "echr",
-        )
-    )
+    return {
+        "languages": (search.language,),
+        "sources": search.sources,
+        "size": SEARCH_SIZE,
+        "cantons": search.cantons or None,
+        "require_most_terms": search_kind(search) != "echr",
+    }
+
+
+def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
+    """Run one keyword search (:func:`search_arguments`)."""
+    return list(port.search(search.query, **search_arguments(search)))
 
 
 def _run_similar(
@@ -539,23 +614,43 @@ def _store_similar(
 
 
 def _strong_issues(candidate: Candidate) -> list[str]:
-    """Issues the decision ranks high for (all its issues when unknown)."""
-    if candidate.contributions or candidate.forum_score:
-        return candidate.strong_issues
-    return candidate.issues
+    """Issues the decision ranks high for.
+
+    A decision no search found takes the issues it was cited for when
+    citation chaining found it. An authority no search found
+    (``lr_research.authority``) has none: it is cited for every issue whose
+    searches found a decision citing it, and would otherwise stand in for
+    all of them in the reading set.
+    """
+    searched = bool(candidate.contributions or candidate.forum_score)
+    if candidate.chained and not searched:
+        return candidate.issues
+    return candidate.strong_issues
 
 
 def _fused(contributions: list[float]) -> float:
-    """The mean of the ``FUSION_DEPTH`` best contributions."""
-    return (
-        sum(sorted(contributions, reverse=True)[:FUSION_DEPTH]) / FUSION_DEPTH
-    )
+    """``BEST_SHARE`` of the best contribution, the rest the mean of the
+    ``FUSION_DEPTH`` best (0 without any)."""
+    if not contributions:
+        return 0.0
+    best = sorted(contributions, reverse=True)
+    mean = sum(best[:FUSION_DEPTH]) / FUSION_DEPTH
+    return BEST_SHARE * best[0] + (1 - BEST_SHARE) * mean
 
 
-def final_score(candidate: Candidate) -> float:
-    """Ranking score of a merged decision."""
+def final_score(candidate: Candidate, *, authority: bool = True) -> float:
+    """Ranking score of a merged decision.
+
+    The fused score with the issue bonus and the co-citation ``authority``
+    (``lr_research.authority``; left out with ``authority=False``), times
+    the language and practice factors, plus the leading bonus. The former
+    law's factor is already in the score and the bonus
+    (:func:`apply_regime_changes`).
+    """
     extra = max(0, len(_strong_issues(candidate)) - 1)
     bonus = min(MAX_ISSUE_BONUS, ISSUE_BONUS * extra)
+    if authority:
+        bonus += candidate.authority
     factor = candidate.language_factor
     if is_practice(candidate.hit):
         factor *= PRACTICE_FACTOR
@@ -571,8 +666,10 @@ def apply_regime_changes(
 
     When the planner reports that the law governing the issues changed on a
     date (for example the CPP on 1 January 2011), a decision dated before
-    that date keeps only ``FORMER_LAW_FACTOR`` of its score. Candidates are
-    returned re-ranked.
+    that date keeps only ``FORMER_LAW_FACTOR`` of its score, its forum score
+    and its co-citation bonus (run after ``lr_research.authority``, so the
+    authorities no search found are demoted too). Candidates are returned
+    re-ranked.
     """
     dates = [change.since for change in plan.regime_changes]
     if not dates:
@@ -583,6 +680,7 @@ def apply_regime_changes(
         if decided and decided[:10] < cutoff:
             candidate.score *= FORMER_LAW_FACTOR
             candidate.forum_score *= FORMER_LAW_FACTOR
+            candidate.authority *= FORMER_LAW_FACTOR
     return sorted(candidates, key=lambda c: (-final_score(c), c.order))
 
 
@@ -702,8 +800,9 @@ def merge_hits(
     Each search contributes ``(RANK_K + 1) / (RANK_K + 1 + rank)`` to a
     decision, where ``rank`` is its position within its court level in that
     search; a ``similar`` search (the dense leg) contributes that times
-    ``SIMILAR_WEIGHT``. The decision's score is the mean of its
-    ``FUSION_DEPTH`` best contributions; its ``language_factor`` is
+    ``SIMILAR_WEIGHT``. The decision's score is ``BEST_SHARE`` of its best
+    contribution plus the rest of the mean of its ``FUSION_DEPTH`` best
+    (:func:`_fused`); its ``language_factor`` is
     ``OTHER_LANGUAGE_FACTOR`` when it is tagged with another language than
     ``language`` and is not a leading decision. A similar search's text is
     not added to the decision's ``queries``, whose terms the reader looks
@@ -824,17 +923,21 @@ def select_decisions(
     list[Candidate]
         The selection, in rank order: first the best decision of every
         issue that has one (so no issue is left unread while decisions
-        exist), then the level minimum, then the leading decisions ranking
-        among the first ``LEADING_TOP_RANK + 1`` of some search, then up to
-        ``FORUM_MIN`` decisions of the forum's courts by ``forum_score``
-        (their best hit, which must reach ``SCORE_FLOOR`` of the best
-        decision's raw score), then up to ``ADVERSE_MIN`` decisions found mainly by adverse
-        queries, then the best remaining ones. Leading decisions take at most
+        exist; a decision no search found, added because the others cite
+        it, answers no issue here), then the level minimum, then the
+        leading decisions ranking among the first ``LEADING_TOP_RANK + 1``
+        of some search, then up to ``FORUM_MIN`` decisions of the forum's
+        courts by ``forum_score`` (their best hit, which must reach
+        ``SCORE_FLOOR`` of the best decision's raw score), then up to
+        ``ADVERSE_MIN`` decisions found mainly by adverse queries, then the
+        best remaining ones. Leading decisions take at most
         ``LEADING_SHARE`` of the budget, and decisions in another language
         than the question's (leading ones and the forum's excepted) at most
         ``OTHER_LANGUAGE_SHARE``, unless nothing else is left or an issue
         has no other decision. Every other quota only takes decisions
-        scoring at least ``SCORE_FLOOR`` of the best one. Decisions of the
+        scoring at least ``SCORE_FLOOR`` (leading ones ``LEADING_FLOOR``)
+        of the best one, the best measured without its co-citation bonus
+        so that the bonus does not raise the floors. Decisions of the
         practice levels (administrative authorities, private tribunals)
         never take more than ``practice_cap(max_decisions)`` places, and an
         issue's first decision is a court decision whenever one was found
@@ -889,7 +992,11 @@ def select_decisions(
             take(best, shares=False)
     # Quotas never bring in decisions far below the best one: a generic
     # ECtHR hit is not worth a reading slot because it is international.
-    best_score = max((final_score(c) for c in ranked), default=0.0)
+    # The best is measured without its co-citation bonus, which would raise
+    # the floors above the decisions the searches rank first.
+    best_score = max(
+        (final_score(c, authority=False) for c in ranked), default=0.0
+    )
     floor = SCORE_FLOOR * best_score
     for level in COURT_LEVELS:
         have = sum(1 for c in chosen if c.hit.level == level)
@@ -1014,6 +1121,9 @@ def run_searches(
 
     ``plan`` gives the question's language, the issues, the forum canton
     and the regime changes; ``dropped`` the searches the cap left out.
+    After the merge, :func:`lr_research.authority.add_authorities` ranks
+    the decisions the decisions found keep citing higher, and adds the
+    most cited of them that no search found (looked up through ``port``).
     ``scripts/replay_retrieval.py`` runs a stored research's searches
     (rebuilt with :func:`search_from_record`) through it.
 
@@ -1105,9 +1215,18 @@ def run_searches(
                 total=len(keyword),
             )
         )
-    ranked = apply_regime_changes(
-        merge_hits(searches, results, language=plan.language), plan
+    # Imported here: the co-citation step builds on this module's ranking.
+    from .authority import add_authorities
+
+    ranked = add_authorities(
+        merge_hits(searches, results, language=plan.language),
+        port,
+        sources=sources,
+        max_workers=max_workers,
+        forum=plan.forum_canton,
+        language=plan.language,
     )
+    ranked = apply_regime_changes(ranked, plan)
     selected = select_decisions(
         ranked,
         max_decisions=max_decisions,
@@ -1133,4 +1252,5 @@ def run_searches(
         sources_without_results=without,
         warnings=warnings,
         dropped=dropped,
+        results=results,
     )

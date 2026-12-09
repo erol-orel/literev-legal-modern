@@ -20,7 +20,10 @@ A plan file is either
     ``scripts/retrieval_plans/``, validated like a planner reply
     (``lr_research.planning.validate_plan``) and searched as
     ``search_case_law`` does. Measure a change to how the searches are
-    built (the cap, deduplication, the forum search) on such plans.
+    built (the cap, deduplication, the forum search) on such plans, or
+    with ``--rebuild`` on a stored research: its recorded searches, run
+    and dropped, become a plan again (each issue's queries per language in
+    the order they were recorded) and are built anew, cap included.
 
 ``--dense`` adds the dense leg (the similar-decision searches over the
 ``<source>_sections`` indexes, ``RESEARCH_DENSE_ENABLED``): a hand-written
@@ -36,11 +39,17 @@ texts once per plan with ``HYBRID_EMBED_ENGINE``: the only call to a model.
 The gold case is ``--case``, else the plan's ``case`` key, else the file
 name. For every gold decision (``must_cite_decisions``, matched by citation,
 including the docket an ATF was published from) the script prints its rank
-in the fused ranking, its rank within its court level and whether it is in
-the reading set; then the reading set and the searches the cap dropped.
-``MRR`` is the mean over the gold decisions of 1 / rank within the level
-(0 for a decision not retrieved). A gold decision missing from the indexes
-cannot be retrieved: compare runs on the same indexes.
+in the fused ranking, its rank within its court level, its best rank within
+its level in any single search (``1-search``), whether the model choosing
+the reading set would see it (``pool``, ``lr_research.choosing
+.chooser_pool``), whether the quotas put it in the reading set (``read``)
+and how many of the decisions found cite it (``cited``,
+``lr_research.authority``); then the reading set and the searches the cap
+dropped. ``MRR`` is the mean over the gold decisions of 1 / rank within the
+level (0 for a decision not retrieved). A gold decision missing from the
+indexes cannot be retrieved: compare runs on the same indexes, or run
+``scripts/diagnose_gold.py`` to see why a search misses it. The first line
+of each plan ends with the seconds the case-law stage took.
 
 The default port is the Django adapter on ``ES_HOST_URL`` (``django.setup()``
 with ``DJANGO_SETTINGS_MODULE``, default ``config.settings.dev``); it only
@@ -48,8 +57,13 @@ reads. ``--rerank`` / ``--no-rerank`` override ``RERANK_ENABLED`` for it.
 ``--port module:function`` names another factory returning a
 ``CaseLawSearchPort``. ``--set module:NAME=<json>`` overrides a module
 constant for the run (applied after the port is built), to measure a change
-before making it. Nothing calls a chat model. With several plans, a last
-line totals the gold decisions read and the MRR over all of them.
+before making it; ``lr_research.authority`` and ``lr_research.choosing``
+read the constants of ``lr_research.case_law`` through that module
+(``case_law.RANK_K``, ``case_law.FORUM_MIN``…), so one override reaches
+them too, while a name a module imports into its own namespace keeps its
+value there. Nothing calls a chat model. With several plans, a last
+line totals the gold decisions read, in the chooser's pool and found, the
+MRR and the seconds over all of them.
 
 Usage::
 
@@ -58,6 +72,7 @@ Usage::
     python scripts/replay_retrieval.py plan.json --no-forum
     python scripts/replay_retrieval.py plan.json --no-rerank --json out.json
     python scripts/replay_retrieval.py plan.json --set lr_research.case_law:MAX_SEARCHES=80
+    python scripts/replay_retrieval.py research-42.json --rebuild
     python scripts/replay_retrieval.py scripts/retrieval_plans/*.json --no-dense --json keyword.json
     python scripts/replay_retrieval.py scripts/retrieval_plans/*.json --dense --json dense.json
 """
@@ -67,8 +82,10 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import math
 import os
 import sys
+import time
 
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -83,7 +100,11 @@ except ImportError:  # pragma: no cover - depends on the environment
     for lib in ("lr-contracts", "lr-fedlex", "lr-research"):
         sys.path.insert(0, str(ROOT / "libs" / lib / "src"))
 
-from lr_contracts.research import CaseLawSearchPort, SimilarCaseLawPort
+from lr_contracts.research import (
+    CaseLawHit,
+    CaseLawSearchPort,
+    SimilarCaseLawPort,
+)
 from lr_research import ResearchOptions
 from lr_research.case_law import (
     CaseLawResult,
@@ -96,6 +117,7 @@ from lr_research.case_law import (
     similar_languages,
     similar_searches,
 )
+from lr_research.choosing import chooser_pool
 from lr_research.citations import decision_keys, find_decision_citations
 from lr_research.model import Plan, PlannedIssue, RegimeChange
 from lr_research.planning import validate_plan
@@ -266,6 +288,75 @@ def recorded_searches(
     return plan, [*searches, *similar], rebuild(trace.get("dropped"))
 
 
+def plan_from_trace(
+    raw: dict[str, Any], options: ResearchOptions, *, forum: bool = True
+) -> Plan:
+    """A stored research's searches, run and dropped, as a plan again.
+
+    Parameters
+    ----------
+    raw
+        :func:`load_plan`'s reply for a stored research.
+    options
+        The run's options (query languages).
+    forum
+        ``False`` leaves out the forum canton.
+
+    Returns
+    -------
+    Plan
+        Its issues hold the rule, adverse and ECHR queries of the trace's
+        ``queries`` then ``dropped``, per language in the order recorded (a
+        query that served several issues goes to each). The forum and
+        similar searches are left to ``search_case_law``, which builds
+        them, and the cap, anew from the plan.
+    """
+    trace = raw["search_trace"]
+    statements = {
+        str(issue.get("id") or ""): str(issue.get("question") or "")
+        for issue in raw.get("issues") or []
+    }
+    issues: dict[str, PlannedIssue] = {}
+    records = [*(trace.get("queries") or []), *(trace.get("dropped") or [])]
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        kind = str(record.get("kind") or "rule")
+        language = str(record.get("language") or "")
+        query = str(record.get("query") or "")
+        if kind not in ("rule", "adverse", "echr") or not query:
+            continue
+        for issue_id in record.get("issues") or []:
+            key = str(issue_id)
+            issue = issues.setdefault(
+                key, PlannedIssue(key, statements.get(key, ""))
+            )
+            pool = {
+                "rule": issue.queries,
+                "adverse": issue.adverse_queries,
+                "echr": issue.echr_queries,
+            }[kind]
+            queries = pool.setdefault(language, [])
+            if query not in queries:
+                queries.append(query)
+    return Plan(
+        language=str(raw.get("language") or options.languages[0]),
+        title="",
+        facts=str(raw.get("facts") or ""),
+        assumptions=[],
+        missing_facts=[],
+        issues=list(issues.values()),
+        procedure=[],
+        evidence=[],
+        regime_changes=[
+            RegimeChange(str(change.get("act", "")), str(change["since"]))
+            for change in trace.get("regime_changes") or []
+            if isinstance(change, dict) and change.get("since")
+        ],
+        forum_canton=str(trace.get("forum_canton") or "") if forum else "",
+    )
+
+
 def load_factory(spec: str) -> Callable[[], CaseLawSearchPort]:
     """Import the ``module:function`` port factory."""
     module_name, _, attribute = spec.partition(":")
@@ -414,9 +505,58 @@ def replay(
     )
 
 
+def level_rank_of(hits: Sequence[CaseLawHit], key: str) -> int | None:
+    """The 1-based rank within its court level of the decision ``key``
+    names among one search's ``hits``, or ``None`` when absent.
+
+    Ranks are the engine's (``lr_research.case_law.merge_hits``): by score
+    within the level, ties in the order returned.
+    """
+    for position, hit in enumerate(hits):
+        if key not in decision_keys(hit):
+            continue
+        same = [
+            (index, other)
+            for index, other in enumerate(hits)
+            if other.level == hit.level
+        ]
+        same.sort(
+            key=lambda pair: (
+                -(pair[1].score if math.isfinite(pair[1].score) else -1e18),
+                pair[0],
+            )
+        )
+        return 1 + [index for index, _ in same].index(position)
+    return None
+
+
+def best_search_rank(
+    result: CaseLawResult, key: str
+) -> tuple[int | None, Search | None]:
+    """The decision's best rank within its level in any single search.
+
+    Returns
+    -------
+    tuple[int | None, Search | None]
+        The rank (1-based) and the first search reaching it; ``(None,
+        None)`` when no search returned the decision.
+    """
+    best: tuple[int | None, Search | None] = (None, None)
+    for search, hits in zip(result.searches, result.results):
+        rank = level_rank_of(hits, key)
+        if rank is not None and (best[0] is None or rank < best[0]):
+            best = (rank, search)
+    return best
+
+
 @dataclass
 class GoldRow:
-    """Where one gold decision ended up."""
+    """Where one gold decision ended up.
+
+    ``search_rank`` is its best rank within its level in a single search
+    (``search``: that search's record), ``pool`` whether the model choosing
+    the reading set sees it, ``cited_by`` how many decisions found cite it.
+    """
 
     label: str
     key: str
@@ -425,6 +565,10 @@ class GoldRow:
     level_rank: int | None = None
     read: bool = False
     issues: list[str] = field(default_factory=list)
+    search_rank: int | None = None
+    search: dict[str, Any] | None = None
+    pool: bool = False
+    cited_by: int = 0
 
 
 @dataclass
@@ -439,11 +583,17 @@ class CaseReplay:
     gold: list[GoldRow]
     reading: list[dict[str, Any]]
     similar: int = 0
+    seconds: float = 0.0
 
     @property
     def gold_read(self) -> int:
         """Gold decisions in the reading set."""
         return sum(1 for row in self.gold if row.read)
+
+    @property
+    def gold_pool(self) -> int:
+        """Gold decisions the model choosing the reading set sees."""
+        return sum(1 for row in self.gold if row.pool)
 
     @property
     def mrr(self) -> float | None:
@@ -475,6 +625,10 @@ def score(
     """Locate each gold decision in ``result``."""
     rows = gold_rows(gold)
     selected = {candidate.key for candidate in result.selected}
+    pool = {
+        candidate.key
+        for candidate in chooser_pool(result.ranked, plan.forum_canton)
+    }
     level_seen: dict[str, int] = {}
     for rank, candidate in enumerate(result.ranked, start=1):
         level = candidate.hit.level
@@ -485,7 +639,12 @@ def score(
                 row.level, row.rank = level, rank
                 row.level_rank = level_seen[level]
                 row.read = candidate.key in selected
+                row.pool = candidate.key in pool
                 row.issues = list(candidate.issues)
+                row.cited_by = candidate.cited_by
+    for row in rows:
+        row.search_rank, search = best_search_rank(result, row.key)
+        row.search = None if search is None else search_record(search)
     reading = [
         {
             "level": candidate.hit.level,
@@ -523,24 +682,29 @@ def format_replay(replay: CaseReplay) -> str:
     lines = [
         f"{replay.case} ({replay.plan}): {replay.searches} "
         f"searches ({replay.similar} similar), {len(replay.dropped)} "
-        f"dropped, forum {replay.forum_canton or '-'}"
+        f"dropped, forum {replay.forum_canton or '-'}, "
+        f"{replay.seconds:.1f} s"
     ]
     if replay.gold:
         width = max(len(row.label) for row in replay.gold)
         lines.append(
-            f"  {'gold decision'.ljust(width)}  level     rank  in level  read"
-            "  issues"
+            f"  {'gold decision'.ljust(width)}  level     rank  in level"
+            "  1-search  pool  read  cited  issues"
         )
         for row in replay.gold:
             lines.append(
                 f"  {row.label.ljust(width)}  {(row.level or '-').ljust(8)}"
                 f"  {_number(row.rank).rjust(4)}  "
                 f"{_number(row.level_rank).rjust(8)}  "
-                f"{'yes' if row.read else 'no '}   {','.join(row.issues)}"
+                f"{_number(row.search_rank).rjust(8)}  "
+                f"{'yes' if row.pool else 'no '}   "
+                f"{'yes' if row.read else 'no '}   "
+                f"{str(row.cited_by).rjust(5)}  {','.join(row.issues)}"
             )
         mrr = replay.mrr
         lines.append(
-            f"  gold read {replay.gold_read}/{len(replay.gold)}, MRR in level "
+            f"  gold read {replay.gold_read}/{len(replay.gold)}, in pool "
+            f"{replay.gold_pool}/{len(replay.gold)}, MRR in level "
             f"{0.0 if mrr is None else mrr:.2f}"
         )
     lines.append("  reading set:")
@@ -560,19 +724,30 @@ def format_replay(replay: CaseReplay) -> str:
 
 
 def format_total(replays: Sequence[CaseReplay]) -> str:
-    """The gold decisions read and the MRR in level over every replay."""
+    """The gold decisions read, in the chooser's pool and found, the MRR in
+    level and the seconds over every replay."""
     rows = [row for replay in replays for row in replay.gold]
     read = sum(1 for row in rows if row.read)
+    pool = sum(1 for row in rows if row.pool)
+    found = sum(1 for row in rows if row.rank is not None)
     mrr = sum(1 / row.level_rank for row in rows if row.level_rank)
+    seconds = sum(replay.seconds for replay in replays)
     return (
         f"total over {len(replays)} plans: gold read {read}/{len(rows)}, "
-        f"MRR in level {mrr / len(rows) if rows else 0.0:.2f}"
+        f"in pool {pool}/{len(rows)}, found {found}/{len(rows)}, "
+        f"MRR in level {mrr / len(rows) if rows else 0.0:.2f}, "
+        f"{seconds:.0f} s"
     )
 
 
 def replay_record(replay: CaseReplay) -> dict[str, Any]:
     """A replay as JSON, with its summary figures."""
-    return {**asdict(replay), "gold_read": replay.gold_read, "mrr": replay.mrr}
+    return {
+        **asdict(replay),
+        "gold_read": replay.gold_read,
+        "gold_pool": replay.gold_pool,
+        "mrr": replay.mrr,
+    }
 
 
 # CLI ----------------------------------------------------------------------------
@@ -607,12 +782,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="ignore the plan's forum canton",
     )
     parser.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="build a stored research's searches anew from its trace (cap "
+        "and deduplication included) instead of running them again as run",
+    )
+    parser.add_argument(
         "--set",
         action="append",
         default=[],
         dest="overrides",
         metavar="module:NAME=<json>",
-        help="override a module constant for the run (repeatable)",
+        help=(
+            "override a module constant for the run (repeatable); the "
+            "modules reading it as module.NAME see it, a copy imported "
+            "by name does not"
+        ),
     )
     parser.add_argument(
         "--languages", default="fr,de,it", help="Swiss query languages"
@@ -656,7 +841,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 f"{case}: not in the gold set, nothing scored", file=sys.stderr
             )
-        if "search_trace" in raw:
+        started = time.perf_counter()
+        if "search_trace" in raw and not args.rebuild:
             plan, searches, dropped = recorded_searches(
                 raw,
                 options,
@@ -667,7 +853,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 plan, port, options, (searches, dropped), similar_port=similar
             )
         else:
-            plan = build_plan(raw, options, forum=not args.no_forum)
+            if "search_trace" in raw:
+                plan = plan_from_trace(raw, options, forum=not args.no_forum)
+            else:
+                plan = build_plan(raw, options, forum=not args.no_forum)
             result = replay(
                 plan,
                 port,
@@ -675,9 +864,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 similar_port=similar,
                 question=str(raw.get("question") or ""),
             )
+        seconds = time.perf_counter() - started
         replays.append(
             score(case, path.name, plan, result, gold.get(case, []))
         )
+        replays[-1].seconds = seconds
         print(format_replay(replays[-1]))
     if len(replays) > 1:
         print(format_total(replays))
