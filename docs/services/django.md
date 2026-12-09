@@ -19,7 +19,8 @@ The `src/frontend/` folder powers every page, through a minimal Django
 generic template (`generic.html`) and React Router: the public landing page
 `/`, the account pages (below), the authenticated `/research/`,
 `/research/<id>/`, `/decision/<source>/<record_key>/` (research assistant and
-case-law viewer, see [legal-research](../legal-research.md)), and the corpus
+case-law viewer, see [legal-research](../legal-research.md)), `/coverage/`
+(each court's decisions and dates, and the statute index), and the corpus
 workflow: `/search/` (new project), `/running/`, `/projects/`, `/project/<id>/`,
 `/project/<id>/selection/<refinement_id>/` (iteration, page and sort order in
 the query string: `?iteration=<id>&page=<n>&sort=<order>`), `/project/<id>/ask/`
@@ -29,7 +30,8 @@ one answer cited). `src/frontend/src/lib/routes.ts` lists these paths and
 `literev/urls.py` serves the same ones (URL names `home`, `login-page`,
 `signup-page`, `password-reset-page`, `password-reset-key-page`,
 `confirm-email-page`, `account-page`, `research`, `research-detail-page`,
-`decision-page`, `new-project-page`, `running-page`, `projects-page`,
+`decision-page`, `coverage-page`, `new-project-page`, `running-page`,
+`projects-page`,
 `project-page`, `selection-page`, `ask-page`, `ask-detail-page`,
 `document-page`); the URLs the API returns (`build_selection_url`,
 `reverse(...)`) use them. Signed-in users land on `/research/`:
@@ -110,7 +112,9 @@ Django still enforces the primary login boundary through
 `AuthenticatedFrontendView` while the React router mirrors that boundary for
 in-app navigation. The search workflow exposes dedicated DRF endpoints under
 `/api/project/search/` (including `search/sources/`: the source options with
-each source's `documents` and `latest_decision_date`, from one `msearch` cached
+each source's `documents`, `earliest_decision_date` and `latest_decision_date`
+(dates from 1848 to today only, so a misdated decision does not set them; the
+coverage page shows them), from one `msearch` cached
 an hour in the default cache, which is per process (LocMem), so each worker asks
 once; the `msearch` times out after 1 s and a failure is remembered for a
 minute, with `null` values; the source picker loads it lazily so no page render
@@ -287,11 +291,18 @@ Django by:
 | GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                               |
+| GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index, `503` when ES is unreachable |
+| GET    | `/api/project/statutes/coverage/`                                   | the statute index's acts, articles and build date for the coverage page (`{"statutes": null}` when the index is missing), cached an hour                                       |
 
 Rules the endpoints enforce:
 
 - A research is visible to its creator only; another user's research answers
-  `404`, like a missing one. The decision endpoint only needs a login.
+  `404`, like a missing one. The decision and statute endpoints only need a
+  login.
+- The decision object and each citing decision carry an `outcome` (admitted,
+  partly admitted, dismissed, inadmissible, moot) read at request time from
+  the decision's operative part (`lr_legal.decision_outcome`), else from the
+  court's own `result` label; `null` when neither says it.
 - `question` is 10 to 2,000 characters (control characters removed, whitespace
   collapsed; DRF rejects NUL); `sources` must be registered keys from
   `libs/sources.py` (at most 200) and `languages` a subset of `fr`, `de`, `it`
@@ -389,14 +400,21 @@ into a new index and swaps the alias when every curated act imported, at most
 new index holds at least 90% of the served acts and articles
 (`--allow-shrink` overrides that); `--recreate --resume` continues a rebuild
 that stopped, and a lock in the new index's `_meta` keeps two rebuilds from
-running at once (`makim django.import-fedlex`). A whole-catalogue run exits
-non-zero only when more than `--max-failures` percent of the act/language pairs
-it considered failed (with `--stale`, those up to date included) or a curated
-act failed, and lists
+running at once (`makim django.import-fedlex`). An act and language Fedlex
+publishes no Akoma Ntoso version of (confirmed by a second SPARQL query that
+answered; a failed query is a failure) is "not published", not a failure: the
+summary counts it apart with a few examples, the index's mapping records it
+(`_meta.lr_fedlex_unpublished`) and `--stale` does not ask again until Fedlex
+has a newer version of the act; a curated act must be published. A
+whole-catalogue run exits non-zero only when more than `--max-failures` percent
+of the act/language pairs it considered failed (with `--stale`, those up to
+date included; the pairs not published left out) or a curated act failed, and
+lists
 the failures either way; an `--acts` run fails on any failure. `fedlex_status` lists
 the indexed versions that expired or expire within `--days` and exits non-zero
 when one expired, an act is missing or incomplete, or the index holds acts that
-left the catalogue (`makim django.fedlex-status`), for a scheduled re-import.
+left the catalogue (`makim django.fedlex-status`), for a scheduled re-import;
+the pairs recorded as not published are counted as such, not as missing.
 `build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`, run in the app
 container) lists the acts in force from Fedlex (`--on`, `--fine`, `--min-acts`,
 `--output`) and replaces the catalogue file atomically; nothing is written when
@@ -408,7 +426,9 @@ within 30 seconds, and keep the catalogue they read when it becomes unusable.
 count, reference date, SHA-256), and fail when the file is unusable (a
 whole-catalogue import also refuses to start while it is missing). The statute
 API `GET /api/project/statutes/<act>/<article>/?lang=fr` serves one article
-from that index. See [statutes.md](../statutes.md).
+from that index, `…/cited-by/?lang=fr&page=1` the decisions applying it
+(`libs/research/statute_cited_by.py`), and `GET /api/project/statutes/coverage/`
+the size of the index (`libs/coverage.py`). See [statutes.md](../statutes.md).
 
 `export_research_feedback` writes the lawyers' feedback on research memos as
 JSON lines (question, memo provisions and decisions with the ones flagged as not

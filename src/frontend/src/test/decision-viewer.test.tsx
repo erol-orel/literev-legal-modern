@@ -19,6 +19,7 @@ import {
   citedByFixture,
   decisionBackend,
   linkedDecisionFixture,
+  statuteCitedByFixture,
   statuteFixture,
 } from "@/test/fixtures/decision";
 import { decisionFixture } from "@/test/fixtures/research-memo";
@@ -98,14 +99,26 @@ describe("decision text helpers", () => {
           // A label the server no longer sends, and an unknown outcome.
           treatment: "followed",
           appeal: { outcome: "remanded", passage: "x" },
+          outcome: { value: "moot", basis: "court" },
         },
-        { source: "a", record_key: "b", appeal: { outcome: "dismissed" } },
+        {
+          source: "a",
+          record_key: "b",
+          appeal: { outcome: "dismissed" },
+          outcome: { value: "won", basis: "operative", passage: "x" },
+        },
         { citation: "no record key" },
       ],
     });
     expect(citedBy.results).toHaveLength(2);
     expect(citedBy.results[0].treatment).toBe("cited");
     expect(citedBy.results[0].appeal).toBeNull();
+    expect(citedBy.results[0].outcome).toEqual({
+      value: "moot",
+      basis: "court",
+      passage: "",
+    });
+    expect(citedBy.results[1].outcome).toBeNull();
     expect(citedBy.results[1].appeal).toEqual({
       outcome: "dismissed",
       passage: "",
@@ -133,15 +146,30 @@ describe("decision text helpers", () => {
     expect(
       normalizeSourceStatus({
         sources: [
-          { value: "ge_tp", documents: 12, latest_decision_date: "2026-01-02" },
+          {
+            value: "ge_tp",
+            documents: 12,
+            earliest_decision_date: "1994-03-07",
+            latest_decision_date: "2026-01-02",
+          },
           { value: "vd_tc", documents: "12", latest_decision_date: "hier" },
           { documents: 3 },
           "garbage",
         ],
       }),
     ).toEqual([
-      { value: "ge_tp", documents: 12, latest_decision_date: "2026-01-02" },
-      { value: "vd_tc", documents: null, latest_decision_date: null },
+      {
+        value: "ge_tp",
+        documents: 12,
+        earliest_decision_date: "1994-03-07",
+        latest_decision_date: "2026-01-02",
+      },
+      {
+        value: "vd_tc",
+        documents: null,
+        earliest_decision_date: null,
+        latest_decision_date: null,
+      },
     ]);
   });
 });
@@ -173,6 +201,228 @@ describe("DecisionPage links", () => {
     expect(fetchCalls(fetch)).toContain(
       "GET /api/project/statutes/312.0/429/?lang=fr",
     );
+  });
+
+  it("lists the decisions applying a statute article from its preview", async () => {
+    const user = userEvent.setup();
+    const base = "/api/project/statutes/312.0/429/";
+    const fetch = mockFetch(
+      decisionBackend(linkedDecisionFixture, {
+        statutes: {
+          [`${base}?lang=fr`]: statuteFixture,
+          [`${base}cited-by/?lang=fr&count=1`]: {
+            ...statuteCitedByFixture,
+            has_more: false,
+            results: [],
+          },
+          [`${base}cited-by/?lang=fr&page=1`]: statuteCitedByFixture,
+        },
+      }),
+    );
+    renderDecision();
+    await user.click(
+      await screen.findByRole("button", { name: "art. 429 CPP" }),
+    );
+    const toggle = await screen.findByRole("button", {
+      name: "Décisions qui appliquent cet article (≤ 12,878)",
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // Counted only: the decisions are searched once the list is opened.
+    expect(fetchCalls(fetch)).not.toContain(
+      `GET ${base}cited-by/?lang=fr&page=1`,
+    );
+
+    await user.click(toggle);
+    const link = await screen.findByRole("link", {
+      name: "CAPE 10 novembre 2026/725",
+    });
+    // Opens on the citation, highlighted by find-in-text.
+    expect(link).toHaveAttribute(
+      "href",
+      "/decision/vd_tc/VD_TC_FIXTURE_429/?q=art.%20429%20al.%201%20let.%20c%20CPP",
+    );
+    const item = link.closest("li") as HTMLElement;
+    expect(within(item).getByText("Partiellement admis")).toBeInTheDocument();
+    expect(item.querySelector("[data-outcome]")).toHaveAttribute(
+      "data-outcome",
+      "partly_admitted",
+    );
+    expect(within(item).getByText("art. 429 al. 1 let. c CPP").tagName).toBe(
+      "MARK",
+    );
+    expect(
+      screen.getByText(
+        /Up to 12,878 decisions cite art\. 429 CPP, the most recent first/,
+      ),
+    ).toHaveTextContent(/Decisions from 01 Jan 2011 on/);
+    expect(screen.getByText("Page 1 of 50")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+  });
+
+  async function openArticleList(
+    pages: Record<string, typeof statuteCitedByFixture>,
+  ) {
+    const user = userEvent.setup();
+    const base = "/api/project/statutes/312.0/429/";
+    const statutes: Record<
+      string,
+      typeof statuteFixture | typeof statuteCitedByFixture
+    > = {
+      [`${base}?lang=fr`]: statuteFixture,
+      [`${base}cited-by/?lang=fr&count=1`]: {
+        ...statuteCitedByFixture,
+        results: [],
+      },
+    };
+    for (const [page, body] of Object.entries(pages)) {
+      statutes[`${base}cited-by/?lang=fr&page=${page}`] = body;
+    }
+    const fetch = mockFetch(decisionBackend(linkedDecisionFixture, { statutes }));
+    renderDecision();
+    await user.click(
+      await screen.findByRole("button", { name: "art. 429 CPP" }),
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: /Décisions qui appliquent cet article/,
+      }),
+    );
+    return { user, fetch, base };
+  }
+
+  it("pages through the decisions applying an article", async () => {
+    const second = {
+      ...statuteCitedByFixture,
+      page: 2,
+      has_more: false,
+      results: [
+        {
+          ...statuteCitedByFixture.results[0],
+          record_key: "VD_TC_FIXTURE_429_2",
+          citation: "CAPE 3 mars 2025/101",
+        },
+      ],
+    };
+    const { user, fetch, base } = await openArticleList({
+      1: statuteCitedByFixture,
+      2: second,
+    });
+    await screen.findByRole("link", { name: "CAPE 10 novembre 2026/725" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+      await screen.findByRole("link", { name: "CAPE 3 mars 2025/101" }),
+    ).toBeInTheDocument();
+    expect(fetchCalls(fetch)).toContain(`GET ${base}cited-by/?lang=fr&page=2`);
+    expect(screen.getByText("Page 2 of 50")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled();
+  });
+
+  it("says why a page lists none of the decisions the search matched", async () => {
+    // Twenty matches, all citing the Geneva code of the same name.
+    await openArticleList({
+      1: { ...statuteCitedByFixture, results: [], unconfirmed: 20 },
+    });
+    expect(
+      await screen.findByText(
+        /20 decisions on this page matched the search but cite another provision/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/–0 of/)).toBeNull();
+    expect(screen.getByText("Page 1 of 50")).toBeInTheDocument();
+    // More matches may cite it: the next page stays reachable.
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  it("offers to retry when the decisions applying an article fail", async () => {
+    const { user, fetch, base } = await openArticleList({});
+    const alert = await screen.findByRole("alert");
+    const before = fetchCalls(fetch).filter((call) =>
+      call.includes(`${base}cited-by/?lang=fr&page=1`),
+    ).length;
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(
+        fetchCalls(fetch).filter((call) =>
+          call.includes(`${base}cited-by/?lang=fr&page=1`),
+        ).length,
+      ).toBe(before + 1),
+    );
+  });
+
+  it("shows no number for a search cut short, and searches again", async () => {
+    const user = userEvent.setup();
+    const base = "/api/project/statutes/312.0/429/";
+    const cut = { ...statuteCitedByFixture, total: 3, timed_out: true };
+    const fetch = mockFetch(
+      decisionBackend(linkedDecisionFixture, {
+        statutes: {
+          [`${base}?lang=fr`]: statuteFixture,
+          [`${base}cited-by/?lang=fr&count=1`]: { ...cut, results: [] },
+          [`${base}cited-by/?lang=fr&page=1`]: cut,
+        },
+      }),
+    );
+    renderDecision();
+    await user.click(
+      await screen.findByRole("button", { name: "art. 429 CPP" }),
+    );
+    const toggle = await screen.findByRole("button", {
+      name: /Décisions qui appliquent cet article Not counted: the search took too long/,
+    });
+    expect(toggle).toHaveTextContent("(—)");
+    expect(toggle).not.toHaveTextContent(/\d/);
+
+    await user.click(toggle);
+    const status = await screen.findByText(
+      /took too long and stopped early: the number of decisions is unknown/,
+    );
+    expect(screen.queryByText(/Up to/)).toBeNull();
+    expect(screen.queryByText(/Page 1 of/)).toBeNull();
+    // What it reached is still listed.
+    expect(
+      screen.getByRole("link", { name: "CAPE 10 novembre 2026/725" }),
+    ).toBeInTheDocument();
+    const page = `${base}cited-by/?lang=fr&page=1`;
+    const before = fetchCalls(fetch).filter((call) =>
+      call.includes(page),
+    ).length;
+    const retry = within(status.closest("[role=status]") as HTMLElement);
+    await user.click(retry.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(
+        fetchCalls(fetch).filter((call) => call.includes(page)).length,
+      ).toBe(before + 1),
+    );
+  });
+
+  it("shows the decision's own outcome in its header", async () => {
+    mockFetch(decisionBackend(linkedDecisionFixture));
+    renderDecision();
+    const heading = await screen.findByRole("heading", { level: 1 });
+    const header = heading.closest("header") as HTMLElement;
+    const badge = within(header).getByText("Admis").closest("[data-outcome]");
+    expect(badge).toHaveAttribute("data-outcome", "admitted");
+    // Focusable, described for screen readers, the words in a tooltip.
+    expect(badge).toHaveAttribute("tabindex", "0");
+    expect(badge).toHaveAccessibleDescription(
+      "Read from the operative part: “Le recours est admis.”",
+    );
+    expect(badge).toHaveTextContent("Outcome: Admis");
+    (badge as HTMLElement).focus();
+    expect(
+      await screen.findByRole("tooltip", {
+        name: "Read from the operative part: “Le recours est admis.”",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no outcome when the decision does not say it", async () => {
+    mockFetch(decisionBackend(decisionFixture));
+    renderDecision();
+    await screen.findByRole("heading", { level: 1 });
+    expect(document.querySelector("[data-outcome]")).toBeNull();
   });
 
   it("still finds and highlights text inside a link", async () => {
@@ -279,7 +529,12 @@ describe("DecisionPage « Cited by »", () => {
       "aria-describedby",
     );
     expect(within(items[0]).getByText("6B_1234/2020").tagName).toBe("MARK");
+    // Each citing decision's own outcome, in its language; none when unknown.
+    expect(
+      within(items[0]).getByText("Rejeté").closest("[data-outcome]"),
+    ).toHaveAttribute("data-outcome", "dismissed");
     expect(within(items[1]).getByText("Cited")).toBeInTheDocument();
+    expect(items[1].querySelector("[data-outcome]")).toBeNull();
 
     // Negative wording is a signal to check, with its passage; the label's
     // explanation is visible text tied to the badge.
@@ -362,6 +617,8 @@ describe("DecisionPage « Cited by »", () => {
     const list = await screen.findByRole("list", { name: "Cited by" });
     const item = within(list).getByRole("listitem");
     expect(within(item).getByText("Appeal partly allowed")).toBeInTheDocument();
+    // The appeal badge says it already: no second badge for the outcome.
+    expect(item.querySelector("[data-outcome]")).toBeNull();
     expect(
       within(item).getByText(/Ruling on an appeal against this decision/),
     ).toBeInTheDocument();

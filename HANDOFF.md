@@ -479,6 +479,52 @@ add a daily cron line running `manage.py purge_research` (or
   found no decision in the entscheidsuche indexes.
 - Open: a decision cited only under another form (a cantonal number written
   differently, a generic number such as `2020/12`) shows no citing decision.
+- **Outcome badge** (from the old app): the decision object, « Cited by » and
+  the decisions applying an article carry `outcome` (admitted, partly admitted,
+  dismissed, inadmissible, moot), read at request time from the operative part
+  (`lr_legal.decision_outcome`), else, only when the operative part has no
+  ruling, from the Geneva chambers' own `result` label. It fails closed: `null`
+  rather than a guess (published ATF extracts, first-instance judgments, ECtHR
+  merits, appeals ruled differently, a clause naming the appeal the rules cannot
+  read, « admis » beside « confirmé pour le surplus », an operative part cut
+  before its closing), and the label never overrides rulings that disagree
+  (ATA/337/2023). After the review of PR #121 (adversarial probes in
+  `libs/lr-legal/tests/fixtures/outcome_formulas.json`): on the 188 labelled
+  Geneva decisions of `json_sample_data_200.json` the reading agrees with the
+  court's label 180 times, gives none 7 times and differs once (ATA/1133/2022,
+  `REJETE`, whose operative part declares the appeal inadmissible); on 200
+  random local decisions per source (16 sources, 3,046 decisions) it gives an
+  outcome for 2,159, against 2,193 before the review (`vd_tc` 184 → 175,
+  `ti_carp` 168 → 163, `ne_tc` 176 → 170, `fr_tc` 177 → 171, `zh_og` 61 → 57,
+  `bundesgericht` 186 → 189, `ge_cj_014` 178 → 178). The second review added the
+  Zurich « Beschluss » + « Urteil » (a second set of rulings after a decree
+  formula, read like the first; a ruling after the closing without one, or a
+  judgment announced and not read, gives none), the same-party check of the
+  ordinary and subsidiary appeals, the causal « in quanto », the claim of an
+  appeal or criminal judgment (not the outcome) and party-scoped moot appeals:
+  107 more probes (258 in all), the 188 Geneva decisions unchanged, and on 200
+  random local decisions of 35 sources (5,081 decisions) 3,187 → 3,188 outcomes
+  without any changed to another (Zurich: `zh_og` 57 → 54 and `zh_hg` 30 → 28,
+  each loss a « Mehrbetrag » residual, a claim in an appeal, a counterclaim, a
+  request moot in part or a Beschluss whose Urteil is not read; `bl_kg` 101 →
+  103, `sz_vg` 111 → 113). The viewer labels it in the decision's language; the
+  badge takes the focus and is described by its operative words.
+- **« Décisions qui appliquent cet article »** (from the old app):
+  `GET /api/project/statutes/<act>/<article>/cited-by/` lists the decisions
+  citing a federal article (one `intervals` query of the catalogue's citation
+  forms, cantonal homonyms excluded, the ECtHR left out for Swiss acts,
+  decisions before a renumbering left out, each passage confirmed by the
+  citation parser; `total` an upper bound, `unconfirmed` the hits a page left
+  out; counts cached ten minutes, a 10 s search without retries, a search cut
+  short flagged `timed_out`, never cached and shown as « — »), shown in the
+  statute popover of the viewer and under each article of the memo's appendix B
+  (counted there once opened). Local ES (one node, ~55k decisions): art. 429
+  CPP, 12,878 decisions, count 63–161 ms warm (about 1.1 s cold), page with
+  outcomes 445–465 ms end to end warm (1.2 s cold); Cst. 29, 6,885 decisions,
+  count ~30 ms, page ~350 ms.
+- **Coverage page** `/coverage/`: each source's decisions and oldest and newest
+  decision dates (`search/sources/` now gives the oldest too) and the statute
+  index's acts, articles and build date (`statutes/coverage/`).
 
 ## Geneva chambers kept current, one decision per source
 
@@ -853,10 +899,12 @@ those migrated from Chroma wherever the two cuttings differ.
     a source that is not federal (cantonal courts and authorities, sports
     tribunals, the ECtHR) a generated abbreviation resolves only with its SR
     number or title in the same text (`art. 12 LPers` in a Vaud decision stays
-    unresolved); federal decisions and the research memo still read them as
-    federal, and the planner is asked to write the canton after a cantonal act.
-    After the first build, compare the abbreviations of the catalogue file with
-    the unresolved acts of those decisions and extend
+    unresolved), and the research engine reads a decision it checks the same way
+    (the reader's basis, a memo citation backed by the reader's decision).
+    Federal decisions and the memo's own prose still read them as federal, and
+    the planner is asked to write the canton after a cantonal act. After the
+    first build, compare the abbreviations of the catalogue file with the
+    unresolved acts of those decisions and extend
     `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
     without their canton.
 48. **Memo v2 is tested on fake ports only; score it with the real model on the
@@ -936,7 +984,74 @@ those migrated from Chroma wherever the two cuttings differ.
     words in Word: their short answers run to 10–11 sentences and they have six
     scenarios, where the v2 engine asks for 3–6 sentences and at most three
     scenarios. Check page 1 on new memos.
-50. **Compact the large section indexes into 10 segments, merge into one
+50. **Acts Fedlex does not publish in Akoma Ntoso**: the first production
+    `import_fedlex --recreate` (2,641 acts) indexed 2,136 acts and counted 1,515
+    of 7,923 act/language pairs as failures ("no Akoma Ntoso version"), so it
+    needed `--max-failures 20`, which also hides real failures. Such a pair is
+    now "not published": confirmed by a second SPARQL query
+    (`FedlexClient.published_formats`, every file format of the act in force per
+    language) that must answer, list the act and no `xml` file in that language;
+    a failed query, an act Fedlex no longer lists in force or two answers that
+    disagree stay failures
+    ([docs/statutes.md](docs/statutes.md#acts-not-published-in-akoma-ntoso)).
+    Not published pairs count neither as failures nor in the total, are listed
+    apart in the summary, recorded in the index's `_meta.lr_fedlex_unpublished`
+    (shown as `not published` by `fedlex_status`) and skipped by `--stale` until
+    Fedlex has a newer version of the act. The formats query was run on the
+    server against the real endpoint (10 calls, 1.6 to 8.3 s, no error): the CC,
+    CPP, LPD and CO list `xml` in fr, de and it; of six acts the rebuild logged
+    without Akoma Ntoso, five have a version in force and no file in any format
+    (`no file in fr`), one PDF only (`only pdf-a`). The tests use answers shaped
+    like those (`sparql_formats_no_file.json`). On the next full run (the weekly
+    cron run, or `manage.py import_fedlex` by hand) with the default
+    `--max-failures 5`: check that about 1,500 pairs are reported
+    `not published` and almost none fail; failures reading
+    `checking what Fedlex publishes failed` are Fedlex outages and count as
+    such. Then `fedlex_status` should show them as `not published` and no longer
+    as `missing`, and drop `--max-failures 20` from any cron entry or script
+    that carries it.
+51. **Article cited-by on the production indexes**: measured on the local
+    single-node index only (about 55k decisions, the 30 curated acts). On the
+    server, time one count and one page of a busy article and check a generated
+    act (only the curated acts are indexed locally):
+    `manage.py shell -c "import time; from literev.libs.research.statute_cited_by import statute_cited_by as f; t=time.monotonic(); r=f('CPP','429'); print(r['total'], len(r['results']), time.monotonic()-t)"`,
+    then `curl …/api/project/statutes/CPP/429/cited-by/?lang=fr&count=1` and the
+    same for an act of the generated catalogue (e.g. `LPers` SR 172.220.1) in a
+    federal and a cantonal decision. The first query of an article is slower
+    (about 1 s locally) until Elasticsearch caches the `intervals` terms. Canton
+    codes that are common words (`NE`, `SO`, `AI`, `LU`, `FR`, `BE`, `UR`) are
+    left to the parser, which drops such a hit from the page (`unconfirmed`) but
+    not from `total`, labelled an upper bound; if lawyers see totals well above
+    the listed decisions, sample the `unconfirmed` ones. An article cited only
+    in a list or a range (« art. 426 et 429 CPP ») is not found, and
+    `RENUMBERED` holds the revisions of whole parts of the CP (1992, 1995,
+    2007), CC (1988, 2000, 2013) and CO (2008, 2013, 2021) only: an article an
+    amendment moved on its own is still counted before its revision. If
+    `timed_out` answers show up in the logs of a busy article, raise
+    `SEARCH_TIMEOUT_S` or cache the count longer. Like « Cited by », the list
+    does not merge a decision two sources hold (`ge_cj_014` and `ge_cj_015`
+    duplicate `chambre_administrative` until October 2025): it can show it
+    twice, and `total` counts both; research and projects merge them, these
+    lists do not.
+52. **Outcome badge coverage**: the operative-part rules were tuned on Geneva,
+    federal, Vaud and Ticino texts and fail closed; check a sample of other
+    cantons (Zurich, Bern, Basel German operative parts) on the server and widen
+    the rules only where a probe finds them right, adding the probe to
+    `outcome_formulas.json`. Deliberate choices: the ordinary and the subsidiary
+    constitutional appeal of the same party, one inadmissible, take the other's
+    outcome; « Le recours est admis. Le jugement est confirmé pour le surplus »
+    gives none; a Zurich « Beschluss » whose « Urteil » is not read gives none,
+    and so does a partial award « im Mehrbetrag » (the claim's other part is
+    admitted). ECtHR judgments (violation / no violation) have no outcome by
+    design.
+53. **Coverage page on production**: the oldest dates come from the same
+    `msearch` as the source picker's (cached an hour); a source with misdated
+    decisions before 1848 or in the future no longer sets them. Check
+    `curl …/api/project/search/sources/` and `…/api/project/statutes/coverage/`
+    once deployed (`built_on` is the creation date of the index the
+    `FEDLEX_INDEX` alias points to; `manage.py fedlex_status` lists the
+    versions).
+54. **Compact the large section indexes into 10 segments, merge into one
     later.** On the 15 GB VM the merge of `chambre_penale_sections` (542,594
     chunks) into one segment ran for over 7 hours, reading the disk and writing
     nothing; Elasticsearch cannot cancel a force merge (only a restart of the

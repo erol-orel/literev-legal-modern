@@ -41,6 +41,7 @@ from typing import Any
 
 from lr_contracts.research import PRACTICE_LEVELS, StatuteArticle
 
+from .case_law import canton_of
 from .chaining import read_keys
 from .citations import (
     DecisionCitation,
@@ -78,6 +79,7 @@ from .references import (
     find_references,
     same_act,
     same_article,
+    same_reference_act,
 )
 from .statutes import check_subdivision
 from .text import (
@@ -390,6 +392,14 @@ class DecisionSource:
     haystack: str
     level: str
     days: frozenset[float] = frozenset()
+    canton: str = ""
+
+    @property
+    def federal(self) -> bool:
+        """Whether the decision's text is federal: a federal court or
+        authority (``canton`` ``CH``, or a federal level without one)."""
+        canton = self.canton or ("CH" if self.level == "federal" else "")
+        return canton == "CH"
 
 
 @dataclass(frozen=True, slots=True)
@@ -422,6 +432,11 @@ class SourceIndex:
         if source_id in self.statutes:
             return self.statutes[source_id].article.text
         return ""
+
+    def federal(self, source_id: str) -> bool:
+        """Whether a source's text is federal (a statute article is)."""
+        decision = self.decisions.get(source_id)
+        return decision.federal if decision is not None else True
 
     def texts(self) -> list[str]:
         """Every source text."""
@@ -498,18 +513,22 @@ def _statute_support(
             # "art. 429 à 431 CPP": art. 430 need not be retrieved.
             continue
         elif own_id is None or not _reference_in(
-            reference, index.text(own_id)
+            reference, index.text(own_id), federal=index.federal(own_id)
         ):
             unsupported = True
     return matched, unsupported
 
 
-def _reference_in(reference: ArticleReference, text: str) -> bool:
-    for found in find_references(text):
+def _reference_in(
+    reference: ArticleReference, text: str, *, federal: bool
+) -> bool:
+    """Whether ``text`` cites the article of ``reference``; a text that is
+    not federal keeps a generated abbreviation as its own canton's act."""
+    for found in find_references(text, federal=federal):
         for cited in found.references:
-            if same_article(cited.article, reference.article) and same_act(
-                cited.act, reference.act
-            ):
+            if same_article(
+                cited.article, reference.article
+            ) and same_reference_act(cited, reference):
                 return True
     return False
 
@@ -1704,6 +1723,7 @@ def decision_source(source_id: str, decision: ReadDecision) -> DecisionSource:
         haystack=name_words(f"{hit.citation} {hit.title}"),
         level=hit.level,
         days=frozenset(day_values(decision.source_text)),
+        canton=canton_of(hit),
     )
 
 

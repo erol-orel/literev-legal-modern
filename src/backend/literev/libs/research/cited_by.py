@@ -47,10 +47,12 @@ from typing import Any
 
 from literev.libs.research.case_law import (
     HIT_SOURCE_FIELDS,
+    OUTCOME_SOURCE_FIELDS,
     CaseLawUnavailable,
     decision_metadata,
     describe_error,
     find_document,
+    outcome_of,
 )
 from literev.libs.research.decision_links import (
     ATF_COLLECTIONS,
@@ -106,13 +108,15 @@ NEGATIVE_TREATMENTS: tuple[Treatment, ...] = tuple(
 )
 # No appeal lies from these: the ECtHR and the published leading decisions.
 NO_APPEAL_SOURCES: tuple[str, ...] = ("echr", *LEADING_SOURCES)
+# A citing decision's metadata, and what its outcome badge is read from.
+CITING_SOURCE_FIELDS: list[str] = [*HIT_SOURCE_FIELDS, *OUTCOME_SOURCE_FIELDS]
 
 
 def _text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _hit_metadata(hit: dict[str, Any]) -> dict[str, Any] | None:
+def hit_metadata(hit: dict[str, Any]) -> dict[str, Any] | None:
     """Display metadata of a hit, ``None`` without a record key."""
     document = hit.get("_source") or {}
     record_key = _text(document.get("record_key")) or _text(hit.get("_id"))
@@ -251,7 +255,7 @@ def _passages(hit: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _citing_decision(hit: dict[str, Any]) -> dict[str, Any] | None:
-    meta = _hit_metadata(hit)
+    meta = hit_metadata(hit)
     if meta is None:
         return None
     passages = _passages(hit)
@@ -260,6 +264,7 @@ def _citing_decision(hit: dict[str, Any]) -> dict[str, Any] | None:
     )
     return {
         **meta,
+        "outcome": outcome_of(hit.get("_source") or {}),
         "treatment": treatment.value,
         "passages": passages,
         "appeal": None,
@@ -296,7 +301,7 @@ def _signal(
     the negative ones become the passages (the citation's sentence and the
     next one).
     """
-    meta = _hit_metadata(hit)
+    meta = hit_metadata(hit)
     text = _text((hit.get("_source") or {}).get("document_text"))
     if meta is None or not text:
         return None
@@ -321,6 +326,7 @@ def _signal(
     )
     return {
         **meta,
+        "outcome": outcome_of(hit.get("_source") or {}, text),
         "treatment": treatment.value,
         "passages": passages,
         "appeal": None,
@@ -339,7 +345,7 @@ def _appeals(
         return []
     rulings = []
     for hit in (item.get("hits") or {}).get("hits") or []:
-        meta = _hit_metadata(hit)
+        meta = hit_metadata(hit)
         text = _text((hit.get("_source") or {}).get("document_text"))
         if meta is None or not text:
             continue
@@ -356,7 +362,7 @@ def _appeals(
 
 
 def _published(hit: dict[str, Any]) -> dict[str, Any] | None:
-    meta = _hit_metadata(hit)
+    meta = hit_metadata(hit)
     if meta is None:
         return None
     return {
@@ -365,7 +371,7 @@ def _published(hit: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def _msearch(
+def run_msearch(
     client: Any, searches: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Run ``(header, body)`` pairs in one request; one response each."""
@@ -454,7 +460,8 @@ def _citing(
     return es, result, _Citing(meta, forms, query, published_body)
 
 
-def _header() -> dict[str, Any]:
+def case_law_header() -> dict[str, Any]:
+    """The ``msearch`` header of a search over every case-law index."""
     return {
         "index": ",".join(info.key for info in SOURCES),
         "ignore_unavailable": True,
@@ -462,7 +469,8 @@ def _header() -> dict[str, Any]:
     }
 
 
-def _total(item: dict[str, Any]) -> int:
+def hits_total(item: dict[str, Any]) -> int:
+    """The number of hits of one ``msearch`` response."""
     total = (item.get("hits") or {}).get("total") or {}
     return int(total.get("value", 0) if isinstance(total, dict) else total)
 
@@ -522,7 +530,7 @@ def cited_by(
     bodies: dict[str, dict[str, Any]] = {
         "main": cited_by_body(
             citing.query,
-            source_fields=HIT_SOURCE_FIELDS,
+            source_fields=CITING_SOURCE_FIELDS,
             offset=offset,
             size=PAGE_SIZE,
         ),
@@ -530,7 +538,7 @@ def cited_by(
             citing.forms.phrases,
             cues,
             query=citing.query,
-            source_fields=HIT_SOURCE_FIELDS,
+            source_fields=CITING_SOURCE_FIELDS,
             size=SIGNAL_CANDIDATES,
         ),
     }
@@ -539,11 +547,11 @@ def cited_by(
         bodies["appeals"] = appeal_body
     if citing.published_body is not None:
         bodies["published"] = citing.published_body
-    header = _header()
+    header = case_law_header()
     items = dict(
         zip(
             bodies,
-            _msearch(
+            run_msearch(
                 es,
                 [part for body in bodies.values() for part in (header, body)],
             ),
@@ -555,7 +563,7 @@ def cited_by(
         raise CaseLawUnavailable(
             "Cited-by search failed: " + describe_error(main["error"])
         )
-    result["total"] = _total(main)
+    result["total"] = hits_total(main)
     negative = items["signals"]
     if negative.get("error"):
         logger.warning(
@@ -652,15 +660,15 @@ def decision_history(
     appeal_body = citing.appeal_body()
     if appeal_body is not None:
         bodies.append(appeal_body)
-    header = _header()
-    count, *appeals = _msearch(
+    header = case_law_header()
+    count, *appeals = run_msearch(
         es, [part for body in bodies for part in (header, body)]
     )
     if count.get("error"):
         raise CaseLawUnavailable(
             "Cited-by count failed: " + describe_error(count["error"])
         )
-    result["cited_by_total"] = _total(count)
+    result["cited_by_total"] = hits_total(count)
     if appeals:
         result["subsequent_history"] = _appeals(
             appeals[0], citing.forms, citing.meta["decision_date"]

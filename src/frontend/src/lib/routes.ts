@@ -43,6 +43,8 @@ export const routes = {
   research: "/research/",
   researchDetail: (id: number | string) => `/research/${id}/`,
   // A case-law decision: `decisionPath` in `api/research.ts`.
+  /** The courts, dates and statutes the search covers. */
+  coverage: "/coverage/",
 
   // Corpus review: Boolean search, clustering, questions over a selection.
   newProject: "/search/",

@@ -53,6 +53,7 @@ import {
   type Decision,
 } from "@/api/research";
 import { CitedByPanel } from "@/components/decision/cited-by-panel";
+import { OutcomeBadge } from "@/components/decision/outcome-badge";
 import { PageTransition } from "@/components/layout/page-transition";
 import { DecisionTextBody } from "@/components/decision/decision-text-body";
 import { SectionNav } from "@/components/decision/section-nav";
@@ -242,6 +243,10 @@ function DecisionHeader({
               {decision.language.toUpperCase()}
             </Badge>
           )}
+          <OutcomeBadge
+            outcome={decision.outcome}
+            language={decision.language}
+          />
           {meta && (
             <span className="text-sm text-muted-foreground">{meta}</span>
           )}

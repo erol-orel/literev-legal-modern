@@ -177,6 +177,12 @@ describe("research routes", () => {
     expect(within(list).getByText("Completed")).toBeInTheDocument();
     expect(within(list).getByText("Running")).toBeInTheDocument();
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    // The page's footer says what the research covers (as does the sidebar).
+    const coverage = screen
+      .getAllByRole("link", { name: "Source coverage" })
+      .filter((link) => link.closest("footer"));
+    expect(coverage).toHaveLength(1);
+    expect(coverage[0]).toHaveAttribute("href", "/coverage/");
   });
 
   it("deletes a research after confirmation", async () => {
