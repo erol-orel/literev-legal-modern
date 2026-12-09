@@ -77,7 +77,14 @@ fixed before integration:
   server.
 - `scripts/replay_retrieval.py`: replays the case-law stage alone (no LLM) from
   a stored research's plan or a hand-written one and scores the gold set's
-  decisions (rank per court level, read or not), to measure retrieval changes.
+  decisions (rank per court level, best rank in a single search, in the
+  chooser's pool, read or not, cited by how many), to measure retrieval
+  changes; `--rebuild` builds a stored research's searches anew.
+- `scripts/diagnose_gold.py`: for each gold decision, whether it is indexed and
+  why the searches miss it or rank it low (dropped by the budget, matched below
+  the hits a search keeps, language filter, missing words), from the exact
+  Elasticsearch sub-searches restricted to it (`libs/research/gold_probe.py`).
+  Read-only, no LLM.
 
 ### Taken from the old app (December 2026 audit)
 
@@ -703,6 +710,24 @@ add a daily cron line running `manage.py purge_research` (or
     `USE_HACTAR_LLM` the leg stays off unless `HYBRID_EMBED_ENGINE` is
     `hactar`). Premises the keyword queries miss (item 43) are what it should
     catch.
+46. **Recall changes not yet measured on the server.** Replayed on the server
+    (9 plans), 8 of 41 gold decisions were read (MRR about 0.11); 14 were found
+    by no search, many others ranked 27 to 850. Shipped without server numbers,
+    measured on fake ports only: co-citation authority
+    (`lr_research.authority`: decisions cited by 3 or more of the best 100
+    candidates' passages rank higher, those no search found are looked up by
+    citation), a search budget shared by language (`MAX_SEARCHES` 60 → 96, near
+    duplicates merged, ECHR at most 12), two forum searches per issue, the
+    forum's decisions shown to the chooser and kept in its pick. Run
+    `scripts/diagnose_gold.py` on the gold plans and stored research to see
+    why each gold decision is missed, then `scripts/replay_retrieval.py` before
+    (deployed code) and after (`--rebuild` for stored research), and tune
+    `AUTHORITY_BONUS`, `COCITED_MIN` and `MAX_SEARCHES` with `--set` on the
+    totals. Still open whatever they show: the replay scores the quota
+    selection, not the model's choice (`pool` says what it could choose); 96
+    searches cost about 60 % more Elasticsearch time than 60; `SEARCH_SIZE`
+    (20 hits, about 7 per court level) was not raised: measure
+    `--set lr_research.case_law:SEARCH_SIZE=40` first.
 
 ## Frontend contract (still applies)
 

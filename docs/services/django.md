@@ -236,7 +236,11 @@ Django by:
 - `api/research.py`: the REST endpoints (thin views); `api/decisions.py`: the
   decision viewer's « Cited by » and history endpoints.
 - `libs/research/`: everything else. `case_law.py` implements
-  `CaseLawSearchPort` over the per-source indexes and the decision lookup,
+  `CaseLawSearchPort` over the per-source indexes and the decision lookup
+  (`level_searches` gives the sub-searches one query sends),
+  `gold_probe.py` probes those sub-searches for one decision, read-only, for
+  `scripts/diagnose_gold.py` (is the decision indexed, which searches match it
+  and at what rank, which clause excludes it: language filter, most terms),
   `similar.py` implements `SimilarCaseLawPort` (the dense leg, behind
   `RESEARCH_DENSE_ENABLED`) with kNN over the `<source>_sections` indexes,
   `decision_links.py` finds the decisions and statute articles a decision's text

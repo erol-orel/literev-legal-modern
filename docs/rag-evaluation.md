@@ -124,12 +124,19 @@ model: the script runs a stored research's recorded searches again
 planner reply and runs `lr_research.case_law.search_case_law`, against the
 Django adapter on `ES_HOST_URL` (read-only) and, for each of the case's
 `must_cite_decisions`, prints its rank among all decisions, its rank within its
-court level and whether it is in the reading set (an ATF also matches through
-the docket it was published from). Changes to how the searches are built (the
-cap, deduplication, the forum search) only show on a hand-written plan: a stored
-research runs the searches it ran. `MRR` is the mean of 1 / rank within the level, 0 for a gold
-decision not retrieved. A gold decision missing from the indexes cannot be
-found: compare runs on the same indexes.
+court level, its best rank within its level in a single search, whether the
+model choosing the reading set sees it, whether it is in the reading set and
+how many decisions found cite it (an ATF also matches through the docket it was
+published from). Changes to how the searches are built (the budget,
+deduplication, the forum searches) show on a hand-written plan, or on a stored
+research with `--rebuild`, which builds its recorded searches, run and dropped,
+anew; without it a stored research runs the searches it ran. `MRR` is the mean
+of 1 / rank within the level, 0 for a gold decision not retrieved. A gold
+decision missing from the indexes cannot be found: compare runs on the same
+indexes. `scripts/diagnose_gold.py` takes the same plans and says why each gold
+decision is missed or ranked low (not indexed, dropped by the budget, matched
+too low, excluded by the language filter, lacking words of the query;
+[legal-research.md](legal-research.md), "Case-law searches").
 
 ```bash
 # A hand-written plan (scripts/retrieval_plans/<case id>.json):
@@ -137,6 +144,11 @@ python scripts/replay_retrieval.py scripts/retrieval_plans/G1-crim-detention-com
 
 # The searches a real research ran (its search_trace), scored as G1:
 python scripts/replay_retrieval.py research-42.json --case G1-crim-detention-compensation
+# The same plan, its searches built anew (budget, forum searches):
+python scripts/replay_retrieval.py research-42.json --case G1-crim-detention-compensation --rebuild
+
+# Why each gold decision is missed:
+python scripts/diagnose_gold.py research-42.json --case G1-crim-detention-compensation --rebuild
 
 # What the forum canton's searches bring; the reranker on or off:
 python scripts/replay_retrieval.py plan.json --no-forum
