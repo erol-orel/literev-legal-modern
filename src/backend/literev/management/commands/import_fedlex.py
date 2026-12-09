@@ -100,6 +100,7 @@ from django.core.management.base import (
     CommandParser,
 )
 
+from literev.libs.coverage import refresh_statute_coverage
 from literev.libs.statutes import (
     check_mapping,
     create_versioned_index,
@@ -911,6 +912,20 @@ class Command(BaseCommand):
         )
         return f"{shrink}; --allow-shrink replaces it anyway" if shrink else ""
 
+    def _refresh_coverage(self, es: Any) -> None:
+        """Count the index for the coverage page now, not when its next
+        visitor asks; the import is done whether or not it can."""
+        try:
+            refresh_statute_coverage(es)
+        except Exception as error:
+            self.stderr.write(
+                self.style.WARNING(
+                    "Coverage page not refreshed "
+                    f"({type(error).__name__}): it counts the index again "
+                    "within a day."
+                )
+            )
+
     def _finish(
         self,
         alias: str,
@@ -934,6 +949,8 @@ class Command(BaseCommand):
             self.stdout.write(
                 f"Alias '{alias}' now points to '{target.index}'."
             )
+        if target.es is not None and alias == settings.FEDLEX_INDEX:
+            self._refresh_coverage(target.es)
         verb = "Would index" if target.es is None else "Indexed"
         self.stdout.write(
             self.style.SUCCESS(

@@ -862,7 +862,11 @@ is better than one citing another provision).
 `GET /api/project/statutes/coverage/` gives the coverage page the number of
 acts and articles of the index in use, its build date (the creation date of
 the index the alias points to), its newest version date and the catalogue's
-reference date, cached an hour (`{"statutes": null}` when the index is missing).
+reference date, cached a day (`{"statutes": null}` when the index is missing).
+`import_fedlex` counts the index again as it ends (into the alias of
+`FEDLEX_INDEX`, not with `--dry-run`), so the page never waits the seconds the
+count takes; a count that fails keeps the previous one and does not fail the
+import.
 
 ## Limitations
 
