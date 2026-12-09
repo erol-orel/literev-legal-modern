@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from elasticsearch import ConnectionError as ESConnectionError
 
 from literev.libs.research.decision_links import (
@@ -15,6 +17,8 @@ from literev.libs.research.decision_links import (
     decision_links,
     resolve_citations,
 )
+from lr_fedlex import CATALOGUE, ActCatalogue, FedlexAct
+from lr_fedlex import catalogue as catalogue_module
 from lr_legal import extract_citations
 
 # ATF 149 IV 289, consid. 2.1.2 (trimmed).
@@ -156,3 +160,36 @@ def test_no_search_without_cited_decisions() -> None:
         decision_links("", source="atf", record_key="x", client=client) == []
     )
     client.search.assert_not_called()
+
+
+def test_a_generated_act_links_in_federal_decisions_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ``LPers`` in a Geneva decision is the canton's staff act.
+    lpers = FedlexAct(
+        sr="172.220.1",
+        eli="eli/cc/2001/123",
+        abbreviations=(("fr", "LPers"), ("de", "BPG")),
+        titles=(("fr", "Loi sur le personnel de la Confédération"),),
+        kind="act",
+    )
+    monkeypatch.setattr(catalogue_module, "_path", "")
+    monkeypatch.setattr(
+        catalogue_module,
+        "_current",
+        catalogue_module.CatalogueSource(ActCatalogue(CATALOGUE, [lpers])),
+    )
+    text = "Vu l'art. 12 LPers et l'art. 429 CPP."
+
+    def linked(source: str, text: str = text) -> list[str | None]:
+        links = decision_links(
+            text, source=source, record_key="x", client=MagicMock()
+        )
+        return [link["sr"] for link in links]
+
+    assert linked("bundesgericht") == ["172.220.1", "312.0"]
+    assert linked("chambre_administrative") == ["312.0"]
+    # Unless the decision names the federal act.
+    assert linked(
+        "chambre_administrative", "Vu l'art. 12 LPers (RS 172.220.1)."
+    ) == ["172.220.1"]

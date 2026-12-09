@@ -51,7 +51,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Search           | Elasticsearch 8.x (Python client ≥8.12.1,<9; server version from `ES_STACK_VERSION`), basic license — no RRF                       |
 | Vector store     | ChromaDB 1.3.4 for section embeddings, being replaced by Elasticsearch `<source>_sections` dense-vector indexes                    |
 | Research engine  | `lr-research` (framework-free): plan → statutes → case law → read → write → verify, over ports in `lr_contracts.research`          |
-| Statutes         | `lr-fedlex`: Fedlex SPARQL + Akoma Ntoso parser, article-level index `fedlex_articles` (alias), citation parser                    |
+| Statutes         | `lr-fedlex`: federal acts in force (Fedlex SPARQL + Akoma Ntoso), article index `fedlex_articles` (alias), citation parser         |
 | ECtHR case law   | `lr-echr`: HUDOC client and mapper into the `echr` index (judgments and decisions, fr/en)                                          |
 | PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                        |
 | Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                          |
@@ -112,6 +112,7 @@ src/
         collectors.py      Elasticsearch integration
         entscheidsuche.py  Court and authority importer (entscheidsuche.ch): registry, mapping, dates, citations
         entscheidsuche_text.py Full text of decisions truncated upstream (HTML/PDF originals)
+        geneva_update.py   Geneva chambers kept current from entscheidsuche: feeds, chamber shape, presence check
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
@@ -124,6 +125,7 @@ src/
                                (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion)
         document_content.py  Text highlighting helpers
         search.py          Search sources, validation, preview, and project-launch helpers
+        project_documents.py Saves a project's documents, one per decision held by two sources
         project_listing.py Project list serialization, progress, sorting, and lifecycle helpers
         project_overview.py Project overview, refinements, filters, and cluster summary helpers
         project_workflows.py Shared project helpers: access checks, plot data, cluster grouping, RAG history removal
@@ -191,9 +193,10 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
   lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), minor/major
-                           extraction, legal references and Fedlex links
+                           extraction, legal references and Fedlex links, decision identity (duplicates)
   lr-research/             Legal research engine (framework-free, testable with fake ports)
-  lr-fedlex/               Fedlex act catalogue, SPARQL client, parser, citation parser, statute store
+  lr-fedlex/               Fedlex act catalogue (curated acts + every act in force, read from a catalogue
+                           file), SPARQL client and act inventory, parser, citation parser, statute store
   lr-echr/                 HUDOC (ECtHR) client, text extraction, citations, mapping
 tests/import_boundaries/   Checks that libs/ and src/backend/ import only in the allowed direction
 
@@ -228,7 +231,8 @@ docs/
 scripts/                   Install, deploy, benchmark, evaluation, import, and CI helper scripts
                            (eval_research.py + research_gold_set.json score research memos;
                            replay_retrieval.py + retrieval_plans/ score the case-law search;
-                           diagnose_gold.py says why a gold decision is missed)
+                           diagnose_gold.py says why a gold decision is missed;
+                           build_fedlex_catalogue.py: the catalogue build outside Django)
 .github/workflows/         GitHub Actions: main (CI), release, secret-scan
 pyproject.toml             Package config + all tool settings
 .makim.yaml                Task automation
@@ -530,6 +534,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `EMAIL_BACKEND` / `EMAIL_TIMEOUT` / `DEFAULT_FROM_EMAIL`                      | Production e-mail backend (SMTP default; console logs instead of sending), timeout 10 s     |
 | `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                    |
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                  |
+| `FEDLEX_CATALOGUE_PATH`                                                       | Catalogue of acts in force (default `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json`)        |
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                     |
 | `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                    |
 | `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)                 |
@@ -573,12 +578,14 @@ makim django.collectstatic      # build frontend then collect Django static file
 makim django.embed-sections     # build the ES <source>_sections indexes
 makim django.reindex-sections   # compact them: vector out of _source, then merge
 makim federal.import            # import court decisions (federal and cantonal) from entscheidsuche
-makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX
-makim django.fedlex-status      # list statute versions that expired or expire soon
+makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX (resumable; --stale true daily)
+makim django.build-fedlex-catalogue  # list the acts in force from Fedlex into FEDLEX_CATALOGUE_PATH (app container)
+makim django.fedlex-status      # list statute versions that expired, expire soon, are incomplete or missing
 makim django.purge-research    # delete research and access logs past retention (cron-safe)
 makim echr.import               # import ECtHR judgments and decisions (HUDOC; --scope leading adds every State's leading cases)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim django.import-geneva-export --export F  # rebuild the Geneva chambers from the court export
+makim django.update-geneva      # add the Geneva decisions published since (entscheidsuche, weekly)
 makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search

@@ -10,6 +10,10 @@ of the alias (``<alias>-<digits>``), plus, when the caller explicitly allows
 it, a concrete index called ``alias`` built before aliases were used. Any
 other index behind the alias makes it refuse, so a mistyped alias cannot
 destroy data the caller cannot rebuild.
+
+A rebuild that stops before its swap leaves a version the alias does not
+name (:func:`detached_versions`); the caller can resume filling it, or
+delete it before starting over.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ __all__ = [
     "AliasState",
     "AliasSwapRefused",
     "alias_state",
+    "detached_versions",
     "is_version_of",
     "swap_alias",
     "swap_refusal",
@@ -76,6 +81,31 @@ def is_version_of(index: str, alias: str) -> bool:
     prefix = f"{alias}-"
     suffix = index[len(prefix) :]
     return index.startswith(prefix) and suffix.isdigit()
+
+
+def detached_versions(client: Any, alias: str) -> list[str]:
+    """Versions of ``alias`` the alias does not point to, oldest first.
+
+    Parameters
+    ----------
+    client : Any
+        An ``elasticsearch.Elasticsearch`` client.
+    alias : str
+        The alias readers search.
+
+    Returns
+    -------
+    list[str]
+        Indexes named ``<alias>-<digits>`` (:func:`is_version_of`) that
+        are not behind the alias: rebuilds that did not finish.
+    """
+    served = set(alias_state(client, alias).indices)
+    names = _body(client.indices.get(index=f"{alias}-*"))
+    return sorted(
+        name
+        for name in names or ()
+        if is_version_of(name, alias) and name not in served
+    )
 
 
 def swap_refusal(

@@ -76,7 +76,8 @@ libs/
     tests/                package-local unit tests (fake ports, no network)
   lr-fedlex/
     pyproject.toml        standalone library metadata
-    src/lr_fedlex/        Fedlex statutes: catalogue, client, parser, citations, statute store
+    src/lr_fedlex/        Fedlex statutes: catalogue (curated + a catalogue file), client, act
+                          inventory, parser, citations, statute store
     tests/                package-local unit tests on trimmed real Fedlex files
 ```
 
@@ -153,7 +154,7 @@ User query
   -> React `/search/` (new project) page calls `/api/project/search/preview/`, `/projects/`, `/convert-query/` and `/sources/`
   -> `literev.libs.search` parses/validates Boolean syntax and counts Elasticsearch hits
   -> lr_search builds Elasticsearch requests and extracts metadata
-  -> Django app helpers persist Document rows
+  -> Django app helpers persist Document rows, one per decision held by two sources (`literev.libs.project_documents`, `lr_legal.decision_identity`)
 
 Project monitoring
   -> React `/running/` and `/projects/` pages call `/api/project/running/`, `/api/project/historical/`, and project lifecycle action endpoints

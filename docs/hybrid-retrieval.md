@@ -256,7 +256,11 @@ basic license (#79), and within a single decision the dense leg already picks
 out the relevant chunks; the Chroma path it replaces was dense-only too. With
 the flag off, the Chroma path is used unchanged. With it on, there is no
 fallback to Chroma: if retrieval fails for a decision, that decision gets the
-worker's empty default answer.
+worker's empty default answer. On either path, a decision the index holds no
+chunk of (outside the Majeure), such as one a Geneva chamber received from
+entscheidsuche after its index was built, is cut into sections from its own
+text instead (`lr_legal.question_section_chunks`: per section the 8 chunks
+sharing most words with the question, in text order).
 
 The section-vs-generic dispatch follows the same flag: with it on, a project's
 source gets the section pipeline when its `<source>_sections` index exists and

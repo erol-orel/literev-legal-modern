@@ -10,6 +10,12 @@ The decision viewer turns the references in a decision's text into links
   does not resolve, or a failed search, leaves the text plain;
 - a federal statute article (``art. 429 al. 1 let. c CPP``) of the Fedlex
   catalogue links to its text (``GET /api/project/statutes/<sr>/<article>/``).
+  In the decision of a source that is not federal (a cantonal court or
+  authority, a sports tribunal, the ECtHR: a ``SourceInfo.canton`` other
+  than ``CH``), an act generated from Fedlex links only when the
+  text also gives its SR number or title: ``art. 12 LPers`` in a cantonal
+  decision is the canton's staff act, not the federal one. The curated acts
+  (CPP, CO, Cst., …) link in every decision.
 
 Offsets are code points into the decision's ``text`` (Python string
 indices); the frontend converts them to UTF-16.
@@ -148,7 +154,9 @@ def decision_links(
     text
         The decision's full text.
     source, record_key
-        The decision itself, never linked to.
+        The decision itself, never linked to. Whether ``source`` is federal
+        decides which statute abbreviations link (see the module
+        documentation).
     client
         Elasticsearch client used for the one resolution search.
 
@@ -177,7 +185,9 @@ def decision_links(
                 "record_key": target[1],
             }
         )
-    for reference in extract_references(text):
+    info = source_info(source)
+    federal = info is not None and info.canton == "CH"
+    for reference in extract_references(text, federal=federal):
         if reference.sr is None or reference.end <= reference.start:
             continue
         links.append(

@@ -105,6 +105,37 @@ class DocumentContentApiTests(APITestCase):
             "This is a sentence. <mark>Another sentence.</mark>",
         )
 
+    def test_highlighting_marks_sentences_of_a_long_section_chunk(
+        self,
+    ) -> None:
+        """A decision answered from its own text keeps chunks of many
+        sentences; each of their sentences is matched on its own."""
+        self.document_rag.citation_context = {
+            "Majeure": [],
+            "Mineure-Faits": [],
+            "Mineure-Subsommation": [
+                "Another sentence. "
+                + " ".join(
+                    f"Unrelated filler number {n} about other matters."
+                    for n in range(12)
+                )
+            ],
+        }
+        self.document_rag.citation = ""
+        self.document_rag.save()
+
+        response = self.client.get(
+            reverse(
+                "api-document-content-highlighted",
+                args=[self.document_rag.id],
+            )
+        )
+
+        self.assertEqual(
+            response.json()["content"]["highlighted_text"],
+            "This is a sentence. <mark>Another sentence.</mark>",
+        )
+
 
 def test_highlighting_escapes_the_text_and_keeps_its_line_breaks() -> None:
     html = highlight_sentences_fuzzy(

@@ -302,6 +302,8 @@ RESEARCH_ACCESS_LOG_RETENTION_DAYS = _env_int(
 # statute API (/api/project/statutes/<act>/<article>/) and the legal research
 # assistant. Empty-string-safe like the settings above. See docs/statutes.md.
 FEDLEX_INDEX = os.environ.get("FEDLEX_INDEX", "").strip() or "fedlex_articles"
+# The catalogue of every federal act in force is FEDLEX_CATALOGUE_PATH, below
+# LITEREV_CACHE_DIR (cache block).
 
 APP_NAME = "literev"
 ALLOWED_HOSTS = [
@@ -701,6 +703,17 @@ PROCESS_ALL_CORPUS_QUERY = os.environ.get(
 )
 
 LITEREV_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+# Catalogue of the federal acts in force, listed from Fedlex by
+# ``manage.py build_fedlex_catalogue`` and read by every process (statute
+# lookups, citation parser, import_fedlex; reloaded when it changes). The
+# cache dir is a volume the web and Celery containers share. When the file
+# does not exist, the packaged placeholder (the curated acts) is used. See
+# docs/statutes.md.
+FEDLEX_CATALOGUE_PATH = Path(
+    os.environ.get("FEDLEX_CATALOGUE_PATH", "").strip()
+    or LITEREV_CACHE_DIR / "fedlex" / "catalogue_acts.json"
+)
 
 # LITEREV CHAMBERS
 LITEREV_CHAMBER_NAMES = [

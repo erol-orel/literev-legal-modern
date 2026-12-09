@@ -177,6 +177,18 @@ result checked by the parser. A reply that yields no usable query answers `502`
 with the reason; an unreachable model answers `502` too. The user can still edit
 the query before searching.
 
+A project keeps one document per decision. The collection tasks
+(`tasks.back_get_documents` and `tasks.back_get_update_documents`) save each
+index's documents through `libs/project_documents.ProjectDocuments`, which
+remembers each document's identity (`lr_legal.identity_keys` over
+`decision_type` and `procedure_type`, with the source's canton and level); once
+every index is saved, `finish()` deletes from the project the poorer copies of
+a decision two sources hold (the Geneva ATAS in `chambre_administrative` and
+`ge_cj_014`), keeping the document with most of HTML, summary, descriptors,
+provisions, outcome, language and date, and writes the Elasticsearch scores of
+the rest. The indexes are not changed. See
+[Duplicates across sources](../federal-court-integration.md#duplicates-across-sources).
+
 ## Project Clusters
 
 The clustering task (`task_clustering.back_clustering_documents`) stores each
@@ -367,15 +379,40 @@ index of each registered court or authority (`--source`, `--canton`, `--level`
 [federal-court-integration.md](../federal-court-integration.md).
 
 `import_fedlex` imports the current consolidated text of the federal acts of the
-`lr_fedlex` catalogue into the statute index (the alias
+`lr_fedlex` catalogue (the curated acts and every act in force listed in the
+catalogue file `settings.FEDLEX_CATALOGUE_PATH`) into the statute index (the alias
 `settings.FEDLEX_INDEX`), one document per article and language; `--acts`,
-`--languages`, `--index` and `--dry-run` narrow or preview it, and `--recreate`
-rebuilds the whole catalogue into a new index and swaps the alias when every act
-imported (`makim django.import-fedlex`). `fedlex_status` lists the indexed
-versions that expired or expire within `--days` and exits non-zero when one
-expired or an act is missing (`makim django.fedlex-status`), for a scheduled
-re-import. The statute API `GET /api/project/statutes/<act>/<article>/?lang=fr`
-serves one article from that index. See [statutes.md](../statutes.md).
+`--languages`, `--index` and `--dry-run` narrow or preview it. A run skips the
+versions already indexed whole (`--force` re-imports them), so an interrupted
+run resumes when started again; a failed act never stops it, and a run over the
+whole catalogue prunes the acts that left it (at most `--max-pruned`, default
+25). `--stale` imports only what is missing, incomplete or expired, and the
+acts Fedlex has a newer version of. `--recreate` rebuilds the whole catalogue
+into a new index and swaps the alias when every curated act imported, at most
+`--max-failures` percent of the imports failed, the mapping is current and the
+new index holds at least 90% of the served acts and articles
+(`--allow-shrink` overrides that); `--recreate --resume` continues a rebuild
+that stopped, and a lock in the new index's `_meta` keeps two rebuilds from
+running at once (`makim django.import-fedlex`). A whole-catalogue run exits
+non-zero only when more than `--max-failures` percent of the act/language pairs
+it considered failed (with `--stale`, those up to date included) or a curated
+act failed, and lists
+the failures either way; an `--acts` run fails on any failure. `fedlex_status` lists
+the indexed versions that expired or expire within `--days` and exits non-zero
+when one expired, an act is missing or incomplete, or the index holds acts that
+left the catalogue (`makim django.fedlex-status`), for a scheduled re-import.
+`build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`, run in the app
+container) lists the acts in force from Fedlex (`--on`, `--fine`, `--min-acts`,
+`--output`) and replaces the catalogue file atomically; nothing is written when
+a query fails, fewer than `--min-acts` acts are listed, or the list looks
+partial (an SR prefix without rows, a curated act missing, 10% fewer acts than
+the file it replaces) unless `--force`. Running processes read the new file
+within 30 seconds, and keep the catalogue they read when it becomes unusable.
+`fedlex_status` and `import_fedlex` first print the catalogue in use (file, act
+count, reference date, SHA-256), and fail when the file is unusable (a
+whole-catalogue import also refuses to start while it is missing). The statute
+API `GET /api/project/statutes/<act>/<article>/?lang=fr` serves one article
+from that index. See [statutes.md](../statutes.md).
 
 `export_research_feedback` writes the lawyers' feedback on research memos as
 JSON lines (question, memo provisions and decisions with the ones flagged as not
@@ -432,6 +469,24 @@ aliases only when every chamber loaded completely and kept at least
 `--min-ratio` of its decisions. See
 [elasticsearch.md](elasticsearch.md#rebuilding-the-geneva-chambers) and
 [../geneva-corpus.md](../geneva-corpus.md).
+
+`update_geneva_chambers [--chamber a,b] [--since YYYY-MM-DD] [--overlap-days 14] [--limit N] [--dry-run]`
+(`makim django.update-geneva`, weekly) adds to the Geneva chambers the Cour de
+justice decisions published on entscheidsuche.ch since the export
+(`libs/geneva_update.GENEVA_FEEDS`: nine entscheidsuche chambers, each with the
+export's collection). It reads each chamber by scrape date from `--since`
+(default: the newest `scraped_at` of the records it wrote, before the first run
+the chamber's newest decision, less `--overlap-days`), oldest scraped first, so
+undated and late-published decisions are read too; skips a decision the chamber
+holds already (same decision number, else same case number on the same date in
+the same court's series, else the same entscheidsuche record), writes again a
+record it wrote with a cut text or another decision number, fetches the full
+text of truncated records, and writes the rest in the chamber's document shape
+through its alias, lifting the write block for the writing only. `--dry-run`
+prints, per entscheidsuche chamber, what is present (and in which collection),
+what would be added or refreshed and how many lack a decision number. `--batch-size`, `--delay`,
+`--max-failures` and `--source-url` work as in `import_entscheidsuche`. See
+[../geneva-corpus.md](../geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech).
 
 ### Research retention
 

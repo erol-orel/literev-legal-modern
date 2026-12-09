@@ -68,6 +68,7 @@ from lr_contracts.research import (
 )
 
 from .citations import alias_keys, decision_keys
+from .duplicates import merge_duplicates
 from .i18n import t
 from .model import (
     CANTON_LANGUAGES,
@@ -796,6 +797,7 @@ def merge_hits(
         contribution in any search, so a decision found by one forum search
         scores what it would have as the first hit of a keyword search.
     """
+    results = merge_duplicates(results)
     identity = _twin_identity(results)
     candidates: dict[tuple[str, str], Candidate] = {}
     rule_score: dict[tuple[str, str], float] = {}
@@ -1194,7 +1196,9 @@ def run_searches(
         issue_ids=[issue.id for issue in plan.issues],
         forum=plan.forum_canton,
     )
-    with_hits = {c.hit.source for c in ranked}
+    # Before the copies of one decision are merged into one source's
+    # record: the other source returned it too.
+    with_hits = {hit.source for hits in results for hit in hits}
     if sources:
         searched = list(sources)
     else:

@@ -85,6 +85,7 @@ class ElasticSearchCollector:
                 "record_key",
                 "document",
                 "language",
+                "citation",
             ],
         )
         base_body = {
@@ -169,6 +170,7 @@ class ElasticSearchCollector:
             es_score=float(document.get("es_score", 0) or 0),
             record_key=str(document.get("record_key", "no record key")),
             language=str(document.get("language", "")),
+            citation=str(document.get("citation", "") or ""),
         )
 
     def get_max_documents(

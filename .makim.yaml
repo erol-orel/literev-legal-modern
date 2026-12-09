@@ -362,10 +362,19 @@ groups:
         help: |
           Import federal acts (current consolidated versions) from Fedlex into
           the statute index (FEDLEX_INDEX alias, default fedlex_articles): one
-          document per article and language. Idempotent; articles removed
-          from the current version are deleted. --recreate true rebuilds the
-          whole catalogue into a new index and swaps the alias at the end.
-          See docs/statutes.md.
+          document per article and language, for every act of the catalogue
+          (the curated acts and the acts in force of FEDLEX_CATALOGUE_PATH,
+          see django.build-fedlex-catalogue). Incremental and
+          resumable: versions already indexed whole are skipped (--force true
+          re-imports them), articles removed from the current version are
+          deleted, acts that left the catalogue are pruned (at most
+          --max-pruned acts). --stale true only imports what is missing,
+          incomplete or expired, and the acts Fedlex has a newer version of
+          (daily cron). --recreate true rebuilds the whole catalogue into a new
+          index and swaps the alias at the end, unless it holds less than 90%
+          of the served acts or articles (--allow-shrink true); --resume true
+          continues a rebuild that stopped. A whole-catalogue run refuses to
+          start without the catalogue file. See docs/statutes.md.
           e.g. makim django.import-fedlex --acts CPP,CEDH --languages fr
         env-files: .env
         args:
@@ -385,8 +394,32 @@ groups:
             help: Rebuild the whole catalogue into a new index (true or false; not with --acts).
             type: string
             default: "false"
+          resume:
+            help: With --recreate true, continue the rebuild that stopped (true or false).
+            type: string
+            default: "false"
+          stale:
+            help: Only import acts and languages missing, incomplete or expired in the index, or with a newer version on Fedlex (true or false).
+            type: string
+            default: "false"
+          force:
+            help: Re-import versions already indexed whole (true or false).
+            type: string
+            default: "false"
+          max-failures:
+            help: Percent of failed imports a whole-catalogue run may have and still succeed, and a rebuild still replace the served index (curated acts must not fail).
+            type: string
+            default: "5"
+          max-pruned:
+            help: Most acts that left the catalogue a whole-catalogue run deletes; more are reported, not pruned.
+            type: string
+            default: "25"
+          allow-shrink:
+            help: With --recreate true, swap even when the rebuild holds less than 90% of the served acts or articles (true or false).
+            type: string
+            default: "false"
         run: |
-          CMD="python manage.py import_fedlex --languages ${{ args.languages }}"
+          CMD="python manage.py import_fedlex --languages ${{ args.languages }} --max-failures ${{ args.max_failures }} --max-pruned ${{ args.max_pruned }}"
           if [[ -n "${{ args.acts }}" ]]; then
             CMD="$CMD --acts ${{ args.acts }}"
           fi
@@ -396,6 +429,18 @@ groups:
           if [[ "${{ args.recreate }}" == "true" ]]; then
             CMD="$CMD --recreate"
           fi
+          if [[ "${{ args.resume }}" == "true" ]]; then
+            CMD="$CMD --resume"
+          fi
+          if [[ "${{ args.stale }}" == "true" ]]; then
+            CMD="$CMD --stale"
+          fi
+          if [[ "${{ args.force }}" == "true" ]]; then
+            CMD="$CMD --force"
+          fi
+          if [[ "${{ args.allow_shrink }}" == "true" ]]; then
+            CMD="$CMD --allow-shrink"
+          fi
 
           if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
             sugar compose run --service literev --cmd "$CMD" -- --rm
@@ -404,6 +449,53 @@ groups:
             $CMD
           fi
           echo "[II] Fedlex import done."
+
+      build-fedlex-catalogue:
+        help: |
+          List the federal acts in force from the Fedlex SPARQL endpoint into
+          the catalogue file FEDLEX_CATALOGUE_PATH (default
+          LITEREV_CACHE_DIR/fedlex/catalogue_acts.json, shared by the web and
+          Celery containers), written atomically. Runs manage.py
+          build_fedlex_catalogue in the app container; prints a summary and
+          the file's SHA-256. Nothing is written when the list looks partial
+          (an empty SR prefix, a missing curated act, 10% fewer acts than the
+          file in use) unless --force true. Running processes read the new
+          file within 30 seconds; then run django.import-fedlex. See
+          docs/statutes.md.
+          e.g. makim django.build-fedlex-catalogue --fine true
+        env-files: .env
+        args:
+          date:
+            help: Date (YYYY-MM-DD) the acts must be in force on; empty = today.
+            type: string
+            default: ""
+          fine:
+            help: One SPARQL query per first two digits of the SR number (true or false), when Fedlex times out.
+            type: string
+            default: "false"
+          force:
+            help: Write a list that looks partial, once checked (true or false).
+            type: string
+            default: "false"
+        run: |
+          CMD="python manage.py build_fedlex_catalogue"
+          if [[ -n "${{ args.date }}" ]]; then
+            CMD="$CMD --on ${{ args.date }}"
+          fi
+          if [[ "${{ args.fine }}" == "true" ]]; then
+            CMD="$CMD --fine"
+          fi
+          if [[ "${{ args.force }}" == "true" ]]; then
+            CMD="$CMD --force"
+          fi
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            export POSTGRES_HOST=localhost
+            $CMD
+          fi
 
       import-geneva-export:
         help: |
@@ -442,6 +534,61 @@ groups:
             CMD="$CMD --chamber ${{ args.chamber }}"
           fi
           CMD="$CMD ${{ '--migrate-concrete-index' if args.migrate_concrete_index else '' }}"
+          CMD="$CMD ${{ '--dry-run' if args.dry_run else '' }}"
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            $CMD
+          fi
+
+      update-geneva:
+        help: |
+          Add to the Geneva chamber sources (chambre_civile,
+          chambre_administrative, chambre_penale) the Cour de justice
+          decisions published on entscheidsuche.ch that they do not hold yet
+          (by decision number, else case number and date). Incremental by
+          scrape date: by default from the newest scrape date of the records
+          earlier runs wrote (before the first run, the chamber's newest
+          decision) less 14 days. Safe to run weekly. See
+          docs/geneva-corpus.md.
+          e.g. makim django.update-geneva --dry-run
+               makim django.update-geneva --chamber chambre_penale --since 2025-01-01
+        env-files: .env
+        args:
+          chamber:
+            help: Comma-separated chambers (empty = all three).
+            type: string
+            default: ""
+            required: false
+          since:
+            help: Read records scraped on/after this date (YYYY-MM-DD; empty = newest scrape date written, else newest decision, less overlap-days).
+            type: string
+            default: ""
+            required: false
+          overlap-days:
+            help: Days read again before the newest scrape date when since is empty.
+            type: string
+            default: "14"
+            required: false
+          limit:
+            help: Add at most this many decisions per chamber (0 = no limit).
+            type: string
+            default: "0"
+            required: false
+          dry-run:
+            help: Read and compare, write nothing.
+            type: bool
+            action: store_true
+        run: |
+          CMD="python manage.py update_geneva_chambers --overlap-days ${{ args.overlap_days }} --limit ${{ args.limit }}"
+          if [[ -n "${{ args.chamber }}" ]]; then
+            CMD="$CMD --chamber ${{ args.chamber }}"
+          fi
+          if [[ -n "${{ args.since }}" ]]; then
+            CMD="$CMD --since ${{ args.since }}"
+          fi
           CMD="$CMD ${{ '--dry-run' if args.dry_run else '' }}"
 
           if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
@@ -553,8 +700,9 @@ groups:
       fedlex-status:
         help: |
           List the indexed statute versions that expired or expire within
-          --days; fails when one expired or an act is missing, so it can run
-          from cron to decide when to re-run django.import-fedlex.
+          --days; fails when one expired, an act is missing or incomplete, or
+          the index holds acts that left the catalogue, so it can run from
+          cron to decide when to re-run django.import-fedlex.
           e.g. makim django.fedlex-status --days 60
         env-files: .env
         args:
