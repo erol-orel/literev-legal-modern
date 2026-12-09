@@ -479,10 +479,10 @@ CANTONAL_COURTS: tuple[EntscheidsucheCourt, ...] = (
     ),
     EntscheidsucheCourt("ar_kg", (CourtSelector("AR_KG", meta=("KG",)),)),
     # Geneva courts cited by their decision number. The Cour de justice's
-    # chambers 014 (ATAS) and 015 (ACST) and the TAPI (JTAPI) are also in
-    # chambre_administrative's export (collections atas, cst and its JTAPI):
-    # the copies are merged at search time by that number. The other
-    # chambers feed the chambre_* sources (update_geneva_chambers).
+    # chambers 014 (ATAS) and 015 (ACST) are also in chambre_administrative's
+    # export (collections atas and cst): the copies are merged at search time
+    # by that number. The other chambers feed the chambre_* sources
+    # (update_geneva_chambers).
     *(
         EntscheidsucheCourt(
             code.lower(), (CourtSelector(code),), citation_style="geneva"
@@ -1602,7 +1602,8 @@ def geneva_decision_number(
     ----------
     source
         The entscheidsuche record; its ``hierarchy`` picks the series
-        (:data:`GENEVA_SERIES`).
+        (:data:`GENEVA_SERIES`) and its ``reference`` the case numbers on
+        whose header line the number stands.
     text
         The decision's text from its start, before cleaning.
     year
@@ -1613,9 +1614,20 @@ def geneva_decision_number(
     str | None
         The number as the header writes it (``ACJC/1352/2025``,
         ``DCSO/868/26``), or ``None`` for a court without a known series or
-        a header without such a number (some rulings of 2001-2002).
+        a header without such a number (some rulings of 2001-2002, the
+        ordinances whose text cites a ruling: « Vu l'arrêt AARP/98/2022 »).
     """
-    series = next(
+    series = _record_series(source)
+    if not series:
+        return None
+    return find_decision_number(
+        text, series, cases=_case_numbers(source), year=year
+    )
+
+
+def _record_series(source: dict[str, Any]) -> tuple[str, ...]:
+    """The series of an entscheidsuche record's court, the chamber's first."""
+    return next(
         (
             GENEVA_SERIES[code]
             for code in reversed(_hierarchy(source))
@@ -1623,9 +1635,34 @@ def geneva_decision_number(
         ),
         (),
     )
-    if not series:
-        return None
-    return find_decision_number(text, series, year=year)
+
+
+def source_series(source: str) -> tuple[str, ...]:
+    """The series a registered source's court numbers its decisions in.
+
+    Parameters
+    ----------
+    source
+        A source key (``ge_cj_014``).
+
+    Returns
+    -------
+    tuple[str, ...]
+        The :data:`GENEVA_SERIES` of a court cited by its decision number
+        (``("ATAS",)``), ``()`` for any other source: its case numbers
+        identify a decision only with its decision number (see
+        :func:`lr_legal.identity_keys`).
+    """
+    court = COURTS_BY_SOURCE.get(source)
+    if court is None or court.citation_style != "geneva":
+        return ()
+    return tuple(
+        dict.fromkeys(
+            series
+            for code in court.codes
+            for series in GENEVA_SERIES.get(code, ())
+        )
+    )
 
 
 def _scraped_at(source: dict[str, Any]) -> str | None:

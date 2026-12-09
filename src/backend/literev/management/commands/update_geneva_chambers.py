@@ -7,13 +7,20 @@ October 2025. This command reads the same chambers on entscheidsuche.ch
 chamber does not hold yet into it, in the chamber's document shape: a
 decision the chamber holds under its decision number, under its case number
 on its date, or from an earlier run is skipped (see
-:mod:`literev.libs.geneva_update`).
+:mod:`literev.libs.geneva_update`). A record of an earlier run stored with a
+cut text or another decision number than it now gives is written again,
+with the original's full text when it can be downloaded.
 
-Each chamber is read from ``--since`` on, by default from its newest
-decision minus ``--overlap-days`` (60): entscheidsuche publishes Geneva's
-decisions three to five weeks after they are taken, some later. Records are
-read oldest first, so an interrupted run resumes when run again; a run that
-finds nothing new writes nothing, so it is safe to run weekly.
+Each chamber is read by scrape date (entscheidsuche's ``scrapedate``), from
+``--since`` on, by default from the newest scrape date of the records an
+earlier run wrote minus ``--overlap-days`` (14): a decision published weeks
+or months after it was taken, or without a date, is read the week it is
+scraped. Before the first run the default is the chamber's newest decision
+minus the overlap (a decision is scraped after it is taken). Records are
+read oldest scraped first, so an interrupted run resumes when run again; a
+run that finds nothing new writes nothing, so it is safe to run weekly.
+After an ``import_geneva_export`` rebuild, which drops the records the
+updates wrote, run once with ``--since`` before the export's end.
 
 The chamber's index is written through its alias, which must point at one
 index; its write block (``es-legal-setup``) is lifted for the writing and
@@ -52,7 +59,9 @@ from django.core.management.base import (
 
 from literev.libs.entscheidsuche import DEFAULT_SOURCE_URL
 from literev.libs.geneva_update import (
+    EARLIER_RUN,
     GENEVA_CHAMBER_SOURCES,
+    TO_REFRESH,
     ChamberIndexError,
     GenevaFeed,
     chamber_document,
@@ -61,6 +70,7 @@ from literev.libs.geneva_update import (
     feed_query,
     feeds_of,
     newest_decision,
+    newest_scraped,
     present_records,
     writable,
     write_index,
@@ -83,7 +93,7 @@ from lr_legal import same_decision
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_OVERLAP_DAYS = 60
+_DEFAULT_OVERLAP_DAYS = 14
 _DEFAULT_BATCH_SIZE = 100
 _DEFAULT_DELAY_S = 0.5
 _REQUEST_TIMEOUT_S = 120
@@ -100,6 +110,7 @@ class FeedStats:
         default_factory=collections.Counter
     )
     new: int = 0
+    refreshed: int = 0
     without_number: int = 0
     full_text: int = 0
     truncated: int = 0
@@ -151,8 +162,10 @@ class Command(BaseCommand):
             type=_iso_date,
             default=None,
             help=(
-                "Read the decisions taken on or after this date (YYYY-MM-DD; "
-                "default: the chamber's newest decision minus --overlap-days)."
+                "Read the records entscheidsuche scraped on or after this "
+                "date (YYYY-MM-DD; default: the newest scrape date of the "
+                "records earlier runs wrote, else the chamber's newest "
+                "decision, minus --overlap-days)."
             ),
         )
         parser.add_argument(
@@ -160,8 +173,9 @@ class Command(BaseCommand):
             type=_non_negative_int,
             default=_DEFAULT_OVERLAP_DAYS,
             help=(
-                "Days before the chamber's newest decision to read again, for "
-                f"decisions published late (default {_DEFAULT_OVERLAP_DAYS})."
+                "Days before the newest scrape date to read again, for records "
+                "indexed upstream after they were scraped (default "
+                f"{_DEFAULT_OVERLAP_DAYS})."
             ),
         )
         parser.add_argument(
@@ -276,7 +290,9 @@ class Command(BaseCommand):
     ) -> datetime.date | None:
         if options["since"] is not None:
             return options["since"]
-        newest = newest_decision(client, chamber)
+        newest = newest_scraped(client, chamber) or newest_decision(
+            client, chamber
+        )
         if newest is None:
             raise ChamberIndexError(
                 "no dated decision to start from: give --since."
@@ -368,7 +384,7 @@ class Command(BaseCommand):
                     if key in written
                 ):
                     holder = "this run"
-                if holder is not None:
+                if holder is not None and holder != TO_REFRESH:
                     stats.present[holder or "?"] += 1
                     continue
                 if document["truncated"]:
@@ -377,10 +393,15 @@ class Command(BaseCommand):
                         stats.truncated += 1
                     else:
                         stats.full_text += 1
-                if not document["decision_type"]:
-                    stats.without_number += 1
                 for key in keys:
                     written[key] = keys
+                if holder == TO_REFRESH:
+                    stats.present[EARLIER_RUN] += 1
+                    stats.refreshed += 1
+                    yield document
+                    continue
+                if not document["decision_type"]:
+                    stats.without_number += 1
                 stats.new += 1
                 added += 1
                 yield document
@@ -446,7 +467,9 @@ class Command(BaseCommand):
                 f"{present} present"
                 + (f" ({holders})" if holders else "")
                 + f", {stats.new} new ({stats.without_number} without "
-                f"decision number), {stats.without_text} without text"
+                f"decision number)"
+                + (f", {stats.refreshed} refreshed" if stats.refreshed else "")
+                + f", {stats.without_text} without text"
                 + (
                     f", full text downloaded for {stats.full_text}, "
                     f"{stats.truncated} left truncated"

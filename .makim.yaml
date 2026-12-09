@@ -456,9 +456,11 @@ groups:
           Add to the Geneva chamber sources (chambre_civile,
           chambre_administrative, chambre_penale) the Cour de justice
           decisions published on entscheidsuche.ch that they do not hold yet
-          (by decision number, else case number and date). Incremental: by
-          default from each chamber's newest decision less 60 days. Safe to
-          run weekly. See docs/geneva-corpus.md.
+          (by decision number, else case number and date). Incremental by
+          scrape date: by default from the newest scrape date of the records
+          earlier runs wrote (before the first run, the chamber's newest
+          decision) less 14 days. Safe to run weekly. See
+          docs/geneva-corpus.md.
           e.g. makim django.update-geneva --dry-run
                makim django.update-geneva --chamber chambre_penale --since 2025-01-01
         env-files: .env
@@ -469,14 +471,14 @@ groups:
             default: ""
             required: false
           since:
-            help: Read decisions on/after this date (YYYY-MM-DD; empty = newest decision less overlap-days).
+            help: Read records scraped on/after this date (YYYY-MM-DD; empty = newest scrape date written, else newest decision, less overlap-days).
             type: string
             default: ""
             required: false
           overlap-days:
-            help: Days read again before the newest decision when since is empty.
+            help: Days read again before the newest scrape date when since is empty.
             type: string
-            default: "60"
+            default: "14"
             required: false
           limit:
             help: Add at most this many decisions per chamber (0 = no limit).

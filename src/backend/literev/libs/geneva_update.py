@@ -11,8 +11,11 @@ the decisions a chamber does not hold yet:
 - a decision is *present* when the chamber holds a record with its decision
   number (``ACJC/1352/2025``, read from the header of the published text,
   see :func:`~literev.libs.entscheidsuche.geneva_decision_number`), else
-  with its case number on its date, or the entscheidsuche record itself
-  from an earlier run (:func:`present_records`);
+  with its case number on its date in the series of the same court
+  (:func:`collection_series`), or the entscheidsuche record itself from an
+  earlier run (:func:`present_records`); a record of an earlier run stored
+  with a cut text or another decision number is written again
+  (:data:`TO_REFRESH`);
 - a new decision is written in the chamber's document shape
   (:func:`chamber_document`): ``decision_type`` the decision number,
   ``procedure_type`` the case number, ``collector_name`` the collection,
@@ -35,9 +38,11 @@ from typing import Any
 
 from literev.libs.entscheidsuche import (
     DECISION_INDEX_PREFIX,
+    GENEVA_SERIES,
     CourtSelector,
     EntscheidsucheCourt,
     map_hit,
+    source_series,
 )
 from literev.libs.search import FRESHNESS_BODY
 from lr_legal import (
@@ -56,9 +61,13 @@ PRESENCE_FIELDS: tuple[str, ...] = (
     "procedure_type",
     "decision_date",
     "collector_name",
+    "truncated",
 )
 # Matched by its own record key: a decision imported by an earlier run.
 EARLIER_RUN = "entscheidsuche"
+# The same, stored with a text cut upstream or another decision number than
+# the record now gives: written again.
+TO_REFRESH = "entscheidsuche, to refresh"
 _NUMERIC_TYPES = frozenset(
     {"long", "integer", "short", "byte", "double", "float", "unsigned_long"}
 )
@@ -142,6 +151,15 @@ GENEVA_CHAMBER_SOURCES: tuple[str, ...] = tuple(
     dict.fromkeys(feed.chamber for feed in GENEVA_FEEDS)
 )
 
+#: The entscheidsuche chamber of each collection of the chamber sources:
+#: the feeds', and ``atas`` / ``cst``, published as ``ge_cj_014`` /
+#: ``ge_cj_015``. ``dccr`` (control of the communes) is not published.
+COLLECTION_CODES: dict[str, str] = {
+    **{feed.collection: feed.code for feed in GENEVA_FEEDS},
+    "atas": "GE_CJ_014",
+    "cst": "GE_CJ_015",
+}
+
 
 class ChamberIndexError(RuntimeError):
     """A chamber's index cannot take the update."""
@@ -164,27 +182,68 @@ def feed_for_record(
     return next((feed for feed in feeds if feed.code in codes), None)
 
 
+def collection_series(collection: str) -> tuple[str, ...]:
+    """The series the decisions of a chamber collection are numbered in.
+
+    ``("DCSO",)`` for ``dcso``, ``("ATAS",)`` for ``atas``; ``()`` for a
+    collection without a known series (``dccr``).
+    """
+    code = COLLECTION_CODES.get((collection or "").strip().lower())
+    return GENEVA_SERIES.get(code, ()) if code else ()
+
+
+def document_series(source: str, collection: str) -> tuple[str, ...]:
+    """The series a document of ``source`` is numbered in, when known.
+
+    Per collection (``collector_name``) in a chamber source, else the
+    source's (:func:`~literev.libs.entscheidsuche.source_series`): a case
+    number identifies a decision only within it.
+    """
+    if source in GENEVA_CHAMBER_SOURCES:
+        return collection_series(collection)
+    return source_series(source)
+
+
 def feed_query(
     feeds: tuple[GenevaFeed, ...],
     since: datetime.date | None,
     *,
     index_prefix: str = DECISION_INDEX_PREFIX,
 ) -> dict[str, Any]:
-    """The entscheidsuche search for ``feeds`` decided on or after ``since``.
+    """The entscheidsuche search for ``feeds`` scraped on or after ``since``.
 
-    Oldest first, then by id: an interrupted run resumes from the newest
-    decision it wrote (the default ``--since``), and ``search_after``
-    pages on a stable order.
+    By scrape date, not decision date: a decision published late, or with
+    no date or a placeholder one (``2021-01-01``), is scraped after the
+    previous run all the same. Records without a scrape date are read on
+    every run. Oldest scraped first, then by id: an interrupted run resumes
+    from the newest record it wrote (the default ``--since``), and
+    ``search_after`` pages on a stable order.
     """
     filters: list[dict[str, Any]] = [
         {"prefix": {"_index": index_prefix}},
         {"terms": {"hierarchy": [feed.code for feed in feeds]}},
     ]
     if since is not None:
-        filters.append({"range": {"date": {"gte": since.isoformat()}}})
+        filters.append(
+            {
+                "bool": {
+                    "should": [
+                        {"range": {"scrapedate": {"gte": since.isoformat()}}},
+                        {
+                            "bool": {
+                                "must_not": [
+                                    {"exists": {"field": "scrapedate"}}
+                                ]
+                            }
+                        },
+                    ],
+                    "minimum_should_match": 1,
+                }
+            }
+        )
     return {
         "query": {"bool": {"filter": filters}},
-        "sort": [{"date": "asc"}, {"id": "asc"}],
+        "sort": [{"scrapedate": "asc"}, {"id": "asc"}],
     }
 
 
@@ -282,7 +341,15 @@ def document_keys(document: dict[str, Any]) -> frozenset[str]:
         ],
         canton=GENEVA_CANTON,
         decision_date=str(document.get("decision_date") or "") or None,
+        series=collection_series(str(document.get("collector_name") or "")),
     )
+
+
+def _stale(held: dict[str, Any], document: dict[str, Any]) -> bool:
+    """Whether a record of an earlier run is worth writing again."""
+    return bool(held.get("truncated")) or str(
+        held.get("decision_type") or ""
+    ) != str(document.get("decision_type") or "")
 
 
 def presence_query(documents: list[dict[str, Any]]) -> dict[str, Any]:
@@ -326,7 +393,9 @@ def present_records(
     dict[str, str]
         ``record_key`` of each document held → the collection
         (``collector_name``) of the record that holds it, or
-        :data:`EARLIER_RUN` when it is the entscheidsuche record itself.
+        :data:`EARLIER_RUN` when it is the entscheidsuche record itself
+        (:data:`TO_REFRESH` when that record was stored with a cut text or
+        another decision number than ``document`` gives).
     """
     if not documents:
         return {}
@@ -349,7 +418,9 @@ def present_records(
         own = document_keys(document)
         for key, source, other in keys:
             if key == record_key:
-                found[record_key] = EARLIER_RUN
+                found[record_key] = (
+                    TO_REFRESH if _stale(source, document) else EARLIER_RUN
+                )
                 break
             if same_decision(own, other):
                 found[record_key] = str(source.get("collector_name") or "")
@@ -367,6 +438,38 @@ def newest_decision(client: Any, index: str) -> datetime.date | None:
         or {}
     ).get("value_as_string")
     return datetime.date.fromisoformat(latest[:10]) if latest else None
+
+
+def newest_scraped(client: Any, index: str) -> datetime.date | None:
+    """The newest scrape date of the entscheidsuche records in ``index``.
+
+    The records an update wrote carry it (``scraped_at``); the export's do
+    not. ``None`` before the first update.
+    """
+    response = _body(
+        client.search(
+            index=index,
+            size=1,
+            query={"exists": {"field": "scraped_at"}},
+            sort=[
+                {
+                    "scraped_at": {
+                        "order": "desc",
+                        "unmapped_type": "date",
+                    }
+                }
+            ],
+            source=["scraped_at"],
+        )
+    )
+    hits = response.get("hits", {}).get("hits", [])
+    if not hits:
+        return None
+    value = str((hits[0].get("_source") or {}).get("scraped_at") or "")
+    try:
+        return datetime.date.fromisoformat(value[:10])
+    except ValueError:
+        return None
 
 
 def write_index(client: Any, chamber: str) -> str:

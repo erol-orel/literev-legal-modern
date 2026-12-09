@@ -9,8 +9,14 @@ matched by what identifies the decision:
 - its *decision number*: a series of three to six capitals, the number and
   the year, the way Geneva numbers its rulings (``ATA/975/2025``,
   ``ACJC/1352/2025``, ``DCSO/868/26`` with a two-digit year);
-- else its case number on its date (``A/1951/2013`` on ``2014-09-29``): a
-  case leads to several decisions, but rarely to two on one day.
+- else its case number on its date, within one series (``A/1951/2013`` on
+  ``2014-09-29`` in the ``ATAS``): a case leads to several decisions, but
+  rarely to two of one court on one day. The case number follows a case
+  through its instances (the TAPI's ``JTAPI`` and the Chambre
+  administrative's ``ATA``, the Tribunal pénal and the ``ACPR``), so it only
+  identifies a decision together with the series of the court that took it:
+  the record's own decision number's, else the series its source is known
+  to number in. A record with neither is matched by decision number only.
 
 Two records with different decision numbers are never the same decision.
 :func:`duplicate_groups` groups the records of a result list that are the
@@ -47,6 +53,10 @@ DECISION_NUMBER_RE = re.compile(
 _HEAD_CHARS = 1000
 # A two-digit year from 50 on is 19xx (the DCSO numbers of 2006: "/06").
 _CENTURY_PIVOT = 50
+# A header line holding only the decision number, maybe in parentheses.
+_LONE_NUMBER_RE = re.compile(
+    r"\(?\s*(?P<number>[A-Z]{3,6}\s?/[\d\s/]+?)\s*\)?"
+)
 _NUMBER_KEY = "no"
 _CASE_KEY = "case"
 
@@ -96,10 +106,28 @@ def number_variants(number: str) -> tuple[str, ...]:
     return (normalised, f"{series}/{count}/{year[2:]}")
 
 
+def _case_pattern(case: str) -> re.Pattern[str] | None:
+    parts = [part for part in re.split(r"\s*/\s*", case.strip()) if part]
+    if len(parts) < 2:
+        return None
+    body = r"\s?/\s?".join(re.escape(part) for part in parts)
+    return re.compile(rf"(?<![A-Za-z0-9/]){body}(?![\d/])")
+
+
 def find_decision_number(
-    text: str, series: Iterable[str], *, year: int | None = None
+    text: str,
+    series: Iterable[str],
+    *,
+    cases: Iterable[str],
+    year: int | None = None,
 ) -> str | None:
     """The court's own decision number at the head of a decision's text.
+
+    The header gives it on the line of the case number
+    (``C/4866/2025 ACJC/1352/2025``, ``A/1963/2020 ICC/IFD JTAPI/323/2021``);
+    older rulings on a line of its own (``DCSO/36/09``,
+    ``(CAPH/115/2007)``). A number anywhere else, such as the « Vu l'arrêt
+    AARP/98/2022 » of an ordinance, is a decision the text cites.
 
     Parameters
     ----------
@@ -109,6 +137,8 @@ def find_decision_number(
         The series the court numbers its decisions in (``ACJC``, ``CAPH``).
         Numbers of other series in the header are the lower court's
         (``JTPI/7739/2023``) and are skipped.
+    cases
+        The record's own case numbers (``P/16296/2020``).
     year
         The decision's year, when known: a number of another year (give or
         take one) is a decision the header cites, not the decision's own.
@@ -116,22 +146,46 @@ def find_decision_number(
     Returns
     -------
     str | None
-        The first such number in the first :data:`_HEAD_CHARS` characters,
-        as written there with its whitespace removed (``DCSO/868/26``), or
-        ``None``.
+        The first such number, in the first :data:`_HEAD_CHARS` characters,
+        on a line holding one of ``cases``, else on a line holding nothing
+        else, as written there with its whitespace removed
+        (``DCSO/868/26``); ``None`` otherwise.
     """
     wanted = frozenset(series)
-    for match in DECISION_NUMBER_RE.finditer(text[:_HEAD_CHARS]):
-        if match["series"] not in wanted:
-            continue
-        if year is not None and abs(_year(match["year"]) - year) > 1:
-            continue
-        return f"{match['series']}/{match['number']}/{match['year']}"
+    patterns = [
+        pattern for pattern in map(_case_pattern, cases) if pattern is not None
+    ]
+
+    def own(line: str) -> str | None:
+        for match in DECISION_NUMBER_RE.finditer(line):
+            if match["series"] not in wanted:
+                continue
+            if year is not None and abs(_year(match["year"]) - year) > 1:
+                continue
+            return f"{match['series']}/{match['number']}/{match['year']}"
+        return None
+
+    lines = text[:_HEAD_CHARS].splitlines()
+    for line in lines:
+        if any(pattern.search(line) for pattern in patterns):
+            number = own(line)
+            if number is not None:
+                return number
+    for line in lines:
+        match = _LONE_NUMBER_RE.fullmatch(line.strip())
+        if match is not None:
+            number = own(match["number"])
+            if number is not None:
+                return number
     return None
 
 
 def identity_keys(
-    references: Iterable[str], *, canton: str, decision_date: str | None
+    references: Iterable[str],
+    *,
+    canton: str,
+    decision_date: str | None,
+    series: Iterable[str] = (),
 ) -> frozenset[str]:
     """The keys under which a record is the same decision as another.
 
@@ -146,26 +200,43 @@ def identity_keys(
     decision_date
         The decision's date (ISO, a time is ignored), needed for a case
         number to count.
+    series
+        The series the record's court numbers its decisions in, when its
+        source tells (``("ATAS",)`` for ``ge_cj_014``); used when the
+        references hold no decision number.
 
     Returns
     -------
     frozenset[str]
         ``GE|no|ATAS/1030/2014`` per decision number, and
-        ``GE|case|a/1951/2013|2014-09-29`` per other reference that
+        ``GE|case|ATAS|a/1951/2013|2014-09-29`` per other reference that
         :func:`~lr_legal.case_citations.docket_phrase` finds distinctive,
-        when the date is known.
+        per series (the decision numbers', else ``series``), when the date
+        is known. Without a series a case number adds no key: one case
+        number is shared by the decisions of every instance.
     """
     day = (decision_date or "")[:10]
     region = (canton or "").strip().upper()
-    keys: set[str] = set()
+    numbers: set[str] = set()
+    phrases: set[str] = set()
     for reference in references:
         number = decision_number(reference)
         if number is not None:
-            keys.add(f"{region}|{_NUMBER_KEY}|{number}")
+            numbers.add(number)
             continue
         phrase = docket_phrase(reference)
-        if phrase and day:
-            keys.add(f"{region}|{_CASE_KEY}|{phrase.casefold()}|{day}")
+        if phrase:
+            phrases.add(phrase.casefold())
+    keys = {f"{region}|{_NUMBER_KEY}|{number}" for number in numbers}
+    courts = {number.split("/")[0] for number in numbers} or {
+        str(name).strip().upper() for name in series if str(name).strip()
+    }
+    if day:
+        keys.update(
+            f"{region}|{_CASE_KEY}|{court}|{phrase}|{day}"
+            for court in courts
+            for phrase in phrases
+        )
     return frozenset(keys)
 
 

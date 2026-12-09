@@ -28,13 +28,18 @@ from django.core.management.base import CommandError
 
 from literev.libs.entscheidsuche import GENEVA_SERIES
 from literev.libs.geneva_update import (
+    COLLECTION_CODES,
     EARLIER_RUN,
     GENEVA_CHAMBER_SOURCES,
     GENEVA_FEEDS,
+    TO_REFRESH,
     chamber_document,
+    collection_series,
+    document_series,
     feed_query,
     feeds_of,
     newest_decision,
+    newest_scraped,
     present_records,
     split_abstract,
     writable,
@@ -105,6 +110,20 @@ def test_feeds_follow_the_exports_collections() -> None:
     }
 
 
+def test_each_collection_has_the_series_of_its_court() -> None:
+    assert set(COLLECTION_CODES) == set(GENEVA_COLLECTIONS) - {"dccr"}
+    assert collection_series("pcpr") == ("ACPR",)
+    assert collection_series("CAPH") == ("ACJC", "CAPH")
+    assert collection_series("atas") == ("ATAS",)
+    assert collection_series("dccr") == ()
+    # A chamber source by its collection, another source by its court.
+    assert document_series("chambre_administrative", "ata") == ("ATA",)
+    assert document_series("ge_cj_014", "ge_cj_014") == ("ATAS",)
+    assert document_series("ge_tapi", "ge_tapi") == ("JTAPI",)
+    assert document_series("ge_tp", "ge_tp") == ()
+    assert document_series("bundesgericht", "bundesgericht") == ()
+
+
 def test_chamber_document_has_the_export_shape() -> None:
     document = chamber_document(geneva(ACPR), feed("GE_CJ_011"))
     assert document is not None
@@ -156,12 +175,30 @@ def test_split_abstract() -> None:
     assert split_abstract("") == ("", "")
 
 
-def test_feed_query_reads_oldest_first_from_since() -> None:
+def scrape_window(body: dict[str, Any]) -> str | None:
+    """The scrape date a feed query reads from."""
+    for clause in body["query"]["bool"]["filter"]:
+        for option in clause.get("bool", {}).get("should", []):
+            if "range" in option:
+                return str(option["range"]["scrapedate"]["gte"])
+    return None
+
+
+def test_feed_query_reads_oldest_scraped_first_from_since() -> None:
     body = feed_query(feeds_of("chambre_penale"), datetime.date(2025, 8, 1))
-    assert body["sort"] == [{"date": "asc"}, {"id": "asc"}]
+    assert body["sort"] == [{"scrapedate": "asc"}, {"id": "asc"}]
     filters = body["query"]["bool"]["filter"]
     assert {"terms": {"hierarchy": ["GE_CJ_009", "GE_CJ_011"]}} in filters
-    assert {"range": {"date": {"gte": "2025-08-01"}}} in filters
+    assert scrape_window(body) == "2025-08-01"
+    # By scrape date only: undated decisions, those with the placeholder
+    # date and those published late are read the week they are scraped;
+    # records without a scrape date on every run.
+    assert not any("date" in clause.get("range", {}) for clause in filters)
+    [window] = [clause for clause in filters if "bool" in clause]
+    assert {
+        "bool": {"must_not": [{"exists": {"field": "scrapedate"}}]}
+    } in window["bool"]["should"]
+    assert "query" in feed_query(feeds_of("chambre_penale"), None)
 
 
 # -- fakes --------------------------------------------------------------------
@@ -193,7 +230,7 @@ def page(records: list[dict[str, Any]]) -> FakeResponse:
             "hits": {
                 "total": {"value": len(records), "relation": "eq"},
                 "hits": [
-                    {"_source": r, "sort": [r["date"], r["id"]]}
+                    {"_source": r, "sort": [r.get("scrapedate"), r["id"]]}
                     for r in records
                 ],
             },
@@ -320,6 +357,21 @@ class FakeCluster:
             ]
             latest = {"value_as_string": max(dates)} if dates else {}
             return {"aggregations": {"decided": {"latest": latest}}}
+        if "sort" in kwargs:
+            # newest_scraped: the newest scraped_at first.
+            scraped = sorted(
+                (d for d in documents.values() if d.get("scraped_at")),
+                key=lambda d: d["scraped_at"],
+                reverse=True,
+            )
+            return {
+                "hits": {
+                    "hits": [
+                        {"_id": d["record_key"], "_source": d}
+                        for d in scraped[: kwargs.get("size", 10)]
+                    ]
+                }
+            }
         return {
             "hits": {
                 "hits": [
@@ -427,6 +479,46 @@ def test_present_by_number_case_and_date_or_earlier_run() -> None:
     ) == {ATA: "ata", OLD_ATA: EARLIER_RUN}
 
 
+def test_a_case_number_matches_only_in_the_series_of_the_collection() -> None:
+    # ATA/975/2025 in case A/2770/2025: a record of the ATA collection in
+    # that case on that day is the ruling; one of the Chambre
+    # constitutionnelle (ACST) or of the communes' control is another.
+    cluster = FakeCluster(
+        {
+            "chambre_administrative": [
+                export_record("3", "", "A/2770/2025", "2025-09-08", "ata"),
+                export_record("4", "", "A/2770/2025", "2025-09-08", "cst"),
+                export_record("5", "", "A/2770/2025", "2025-09-08", "dccr"),
+            ]
+        }
+    )
+    assert present_records(
+        cluster, "chambre_administrative", _documents(ATA)
+    ) == {ATA: "ata"}
+    cluster.store["chambre_administrative-1"].pop("3")
+    assert (
+        present_records(cluster, "chambre_administrative", _documents(ATA))
+        == {}
+    )
+
+
+def test_a_record_of_an_earlier_run_is_refreshed_when_stale() -> None:
+    [document] = _documents(ACJC)
+    held = dict(document)
+    cluster = FakeCluster({"chambre_civile": [held]})
+    assert present_records(cluster, "chambre_civile", [document]) == {
+        ACJC: EARLIER_RUN
+    }
+    held["truncated"] = True
+    assert present_records(cluster, "chambre_civile", [document]) == {
+        ACJC: TO_REFRESH
+    }
+    held.update(truncated=False, decision_type="")
+    assert present_records(cluster, "chambre_civile", [document]) == {
+        ACJC: TO_REFRESH
+    }
+
+
 # -- command ------------------------------------------------------------------
 
 
@@ -438,7 +530,7 @@ def test_dry_run_reports_and_writes_nothing() -> None:
     assert "GE_CJ_009 -> chambre_penale: 1 read, 0 present, 1 new" in out
     assert f"would add {OARP}: OARP/19/2022 of 2022-05-12 (parp)" in out
     assert (
-        "chambre_penale: since 2025-08-08, 2 on entscheidsuche, would add 1."
+        "chambre_penale: since 2025-09-23, 2 on entscheidsuche, would add 1."
         in out
     )
     assert cluster.written == []
@@ -460,21 +552,24 @@ def test_adds_the_new_decisions_and_puts_the_block_back() -> None:
     assert cluster.blocked == {"chambre_penale-1"}
     assert cluster.refreshed == ["chambre_penale-1"]
     assert "added 1." in out
-    # Default --since: the newest decision held, minus 60 days.
+    # Default --since before any update: the newest decision held, minus
+    # 14 days, as a scrape date (a decision is scraped after it is taken).
     [body] = [b for b in session.bodies if "search_after" not in b]
-    assert {"range": {"date": {"gte": "2025-08-08"}}} in body["query"]["bool"][
-        "filter"
-    ]
+    assert scrape_window(body) == "2025-09-23"
+    assert added["scraped_at"] == "2023-01-01"
 
-    # A second run finds the decision it wrote: nothing more to add.
-    out, _ = run(
-        cluster,
-        FakeSession({"penal": [geneva(OARP)]}),
-        "--chamber",
-        "chambre_penale",
-    )
+    # A second run finds the decision it wrote: nothing more to add. It
+    # reads from the newest scrape date of what the updates wrote, minus
+    # 14 days.
+    second = FakeSession({"penal": [geneva(OARP)]})
+    out, _ = run(cluster, second, "--chamber", "chambre_penale")
     assert cluster.written == [OARP]
     assert f"1 present ({EARLIER_RUN} 1)" in out
+    [body] = [b for b in second.bodies if "search_after" not in b]
+    assert scrape_window(body) == "2022-12-18"
+    assert newest_scraped(cluster, "chambre_penale") == datetime.date(
+        2023, 1, 1
+    )
 
 
 def test_the_block_is_put_back_when_writing_fails() -> None:
@@ -510,9 +605,7 @@ def test_since_and_limit() -> None:
     assert cluster.written == [ACJC]
     assert "(--limit reached)" in out
     [body, *_] = session.bodies
-    assert {"range": {"date": {"gte": "2025-01-01"}}} in body["query"]["bool"][
-        "filter"
-    ]
+    assert scrape_window(body) == "2025-01-01"
 
 
 def test_the_same_decision_twice_upstream_is_added_once() -> None:
@@ -545,6 +638,54 @@ def test_capped_texts_are_completed_from_the_original() -> None:
     assert added["truncated"] is False
     assert "Fin de l'ordonnance complète." in added["document_text"]
     assert "full text downloaded for 1" in out
+
+
+def test_a_record_written_cut_or_misnumbered_is_written_again() -> None:
+    record = geneva(OARP)
+    record["attachment"]["content_length"] = 100_000
+    url = record["attachment"]["content_url"]
+    original = (
+        "<html><body><p>"
+        + record["attachment"]["content"].replace("\n", " ")
+        + " Fin de l'ordonnance complète.</p></body></html>"
+    ).encode()
+    # An earlier run wrote it cut (the original could not be downloaded).
+    cluster = penal_cluster()
+    session = FakeSession({"penal": [record]})
+    run(cluster, session, "--chamber", "chambre_penale")
+    assert cluster.store["chambre_penale-1"][OARP]["truncated"] is True
+    # The next run downloads the original and writes the record again.
+    session = FakeSession(
+        {"penal": [record]},
+        {url: FakeResponse(content=original, content_type="text/html")},
+    )
+    out, _ = run(cluster, session, "--chamber", "chambre_penale")
+    refreshed = cluster.store["chambre_penale-1"][OARP]
+    assert refreshed["truncated"] is False
+    assert "Fin de l'ordonnance complète." in refreshed["document_text"]
+    assert "0 new (0 without decision number), 1 refreshed" in out
+    # A record written with another number (a number its text cites) is
+    # written again with its own.
+    refreshed["decision_type"] = "AARP/98/2022"
+    out, _ = run(
+        cluster,
+        FakeSession({"penal": [geneva(OARP)]}),
+        "--chamber",
+        "chambre_penale",
+    )
+    assert cluster.store["chambre_penale-1"][OARP]["decision_type"] == (
+        "OARP/19/2022"
+    )
+    assert "1 refreshed" in out
+    # Up to date: left alone.
+    out, _ = run(
+        cluster,
+        FakeSession({"penal": [geneva(OARP)]}),
+        "--chamber",
+        "chambre_penale",
+    )
+    assert "refreshed" not in out
+    assert cluster.written == [OARP, OARP, OARP]
 
 
 @pytest.mark.parametrize(
@@ -635,6 +776,8 @@ def test_writing_through_the_block_on_a_real_index(
     es, index = chamber_index
     [document] = _documents(ACJC)
     document["decision_date"] = "2026-11-20"
+    # The export's records have no scrape date (the field is not mapped).
+    assert newest_scraped(es, index) is None
     with pytest.raises(ApiError):
         es.index(index=index, id="x", document={"record_key": "x"})
     with writable(es, index):
@@ -643,6 +786,7 @@ def test_writing_through_the_block_on_a_real_index(
     with pytest.raises(ApiError):
         es.index(index=index, id="y", document={"record_key": "y"})
     assert present_records(es, index, [document]) == {ACJC: EARLIER_RUN}
+    assert newest_scraped(es, index) == datetime.date(2026, 10, 2)
     # The search page's freshness reads the new decision.
     response = es.search(index=index, **FRESHNESS_BODY)
     latest = response["aggregations"]["decided"]["latest"]["value_as_string"]
