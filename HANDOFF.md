@@ -1053,6 +1053,25 @@ those migrated from Chroma wherever the two cuttings differ.
     once deployed (`built_on` is the creation date of the index the
     `FEDLEX_INDEX` alias points to; `manage.py fedlex_status` lists the
     versions).
+54. **Compact the large section indexes into 10 segments, merge into one
+    later.** On the 15 GB VM the merge of `chambre_penale_sections` (542,594
+    chunks) into one segment ran for over 7 hours, reading the disk and writing
+    nothing; Elasticsearch cannot cancel a force merge (only a restart of the
+    node stops it). `reindex_sections` now takes `--max-segments N` (default 1)
+    and `--no-merge`. For indexes above about 500,000 chunks on a 15 GB host
+    (`chambre_civile`, `chambre_administrative`, and `chambre_penale` once its
+    merge ends or a restart stops it) run it with `--max-segments 10`: the
+    copy's own merges drop most of the recovery source, and a merge into 10
+    rewrites the recent, smallest segments that hold most of the rest. The
+    segments it leaves keep theirs: the command prints what a merge into one
+    segment would leave. That merge, which also speeds up kNN, can run later,
+    off-hours, one source at a time:
+    `python manage.py reindex_sections --source <source>` (`--dry-run` first
+    shows what it rewrites). Measured only on a scaled local model: right after
+    a 6-minute copy, recovery source still took a fifth of the old index's size,
+    and an eighth after a merge into 10. How much a production copy keeps, and
+    the kNN latency with 10 segments, are to be read on the VM. See
+    `docs/hybrid-retrieval.md` (Choosing the merge).
 
 ## Frontend contract (still applies)
 
