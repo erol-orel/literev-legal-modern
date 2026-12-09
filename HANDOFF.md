@@ -857,8 +857,15 @@ those migrated from Chroma wherever the two cuttings differ.
     CPP articles before art. 100 LTF, which the cap cut, so the memo gave no
     Federal Court deadline. Each issue's acts now take turns under the cap
     (`statutes._act_turns`), so an issue's first LTF article comes before its
-    tenth CPP one. Not yet measured: whether the code's own remedy articles
-    (396, 399 CPP) still lose to the planner's earlier CPP ones on a long plan.
+    tenth CPP one. Measured in research 33 (owner account, 9 December): the
+    code's own remedy articles (396, 399 CPP), added after the procedure issue's
+    dozen CPP articles, still lost every turn (« 28 plus pertinentes sur 39 »),
+    and with no court-holiday article in the brief the memo said it could not
+    tell whether court holidays apply. The articles `procedure.py` adds are now
+    kept first under the cap, and the supplements add the court holidays (art.
+    89 CPP and 46 LTF; art. 145 CPC and 46 LTF for employment). Check on the
+    next G1 run that the appeal (10 + 20 days) and the court holidays reach the
+    procedure.
 43. **Premises the search cannot reach: one query without the article.** A
     client's activity whose legal status matters (prostitution and the lost
     earnings it yields) is decided in judgments that never cite the provision at
@@ -866,7 +873,11 @@ those migrated from Chroma wherever the two cuttings differ.
     to her fee has economic value) is indexed but found by no query of the plan
     (« 429 CPP gain manqué prostitution revenu net »). The planner now writes,
     for such a side point, one query per language without the claim's article
-    (prompt examples deliberately not from G1). Not yet measured on a run.
+    (prompt examples deliberately not from G1). Measured in research 33: the
+    planner wrote such queries in three languages (« travail du sexe perte de
+    gain preuve revenu non déclaré », « Sexarbeit Erwerbsausfall Beweis… »), and
+    ATF 147 IV 73 was still not read: the judgment speaks of fraud and a fee's
+    economic value, not of lost earnings.
 44. **Run-to-run variance of the memo.** Two runs of the same question on the
     same corpus and model scored 8 and 6 of the 9 gold key points, each finding
     leading decisions the other missed (ATF 146 IV 332 and 142 IV 237 against

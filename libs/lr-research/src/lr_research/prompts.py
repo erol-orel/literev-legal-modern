@@ -310,7 +310,10 @@ Chamber); "cited by N" when N of the decisions found cite it (the courts rely \
 on it for the point searched); "#N in a search" for its best place among the \
 decisions of its court level in one search (#1: a search put it first, \
 often a precise one on the facts); "forum court" for a court of the forum \
-canton; then the issues whose searches found it.
+canton; then the issues whose searches found it. The list is in keyword \
+rank, then the forum canton's courts, then decisions one search put among \
+its first that few other searches found: rank is no reason to leave them \
+out.
 
 Choose the {count} candidates most worth reading, best first:
 - decisions that decide the same legal issue in a comparable situation \
@@ -673,7 +676,9 @@ it; the marker after it must be that statute, and the figure must appear in \
 its text as given in the brief. Say from which event it runs and before \
 which authority. State once, in the procedure, whether court holidays \
 (féries judiciaires, Gerichtsferien, ferie giudiziarie) suspend the time \
-limits of the governing code — not at every step. A statute that does not \
+limits of the governing code — not at every step — with the marker of the \
+listed statute that says so; when a listed statute's text says it, never \
+write that the sources leave it open. A statute that does not \
 apply to the client's situation sets no time limit for the client. If no \
 listed source gives the time limit, write that it must be confirmed and \
 how; never give a figure from memory.

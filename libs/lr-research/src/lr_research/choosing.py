@@ -11,7 +11,13 @@ while the quotas applied to the model's order kept only 9 to 10.
 
 The decisions of the forum canton's courts found by its own searches alone
 have no keyword score and rank last, so the best ``CHOOSING_FORUM`` of them
-(by ``forum_score``) are shown on top of the pool; and when the model picks
+(by ``forum_score``) are shown on top of the pool. So are up to
+``CHOOSING_TOP_EXTRA`` decisions one search ranked within the first
+``CHOOSING_TOP_RANK + 1`` of their court level but few others found, best
+place first: the fusion ranks a decision many searches return mid-list
+above one a single precise search puts first (research 32 and 33: 8 of 22
+gold cases were ranked 1st to 8th by a search and 68th to 2,175th after
+fusion). And when the model picks
 fewer of the forum's decisions than the case-law stage reserved for it
 (``case_law.FORUM_MIN``), the reserved ones replace its last picks whose
 issues the other decisions read still cover (else its last picks).
@@ -19,7 +25,10 @@ issues the other decisions read still cover (else its last picks).
 Each candidate carries the signals keyword scores hide from the model: a
 published leading decision, how many of the decisions found cite it, its
 best place in a single search, a court of the forum canton, and the issues
-whose searches found it.
+whose searches found it. The model still left out decisions the others
+cite (research 32: ATF 143 IV 339, the daily rate of moral damages, cited by
+five decisions found), so the ``AUTHORITY_READS`` most cited authorities of
+the pool are read whatever it picks (:func:`keep_authorities`).
 
 A failed or unusable reply keeps the case-law stage's own selection. The
 model's picks keep the case-law stage's cap on practice decisions
@@ -47,6 +56,16 @@ logger = logging.getLogger(__name__)
 CHOOSING_POOL = 60
 # Decisions of the forum canton's courts shown on top of the pool.
 CHOOSING_FORUM = 6
+# Decisions a search ranked within the first CHOOSING_TOP_RANK + 1 of their
+# court level shown on top of the pool and the forum's, best place first
+# (then the fused rank); 0 extra turns it off. Not yet measured on the
+# server's replay: sweep both with scripts/replay_retrieval.py --set.
+CHOOSING_TOP_RANK = 4
+CHOOSING_TOP_EXTRA = 12
+# The most cited authorities of the pool (cited by at least
+# authority.COCITED_MIN of the decisions found) read whatever the model
+# picks; 0 turns it off.
+AUTHORITY_READS = 2
 CHOOSING_MAX_TOKENS = 1000
 _ID_RE = re.compile(r"^\s*c?(\d+)\s*$", re.IGNORECASE)
 
@@ -111,15 +130,30 @@ def chooser_pool(
         The best ``pool`` of ``ranked``, then up to ``CHOOSING_FORUM``
         decisions of the forum's courts not among them, best
         ``forum_score`` first: found by the forum's searches alone, they
-        would rank last.
+        would rank last. Then up to ``CHOOSING_TOP_EXTRA`` decisions not
+        shown yet whose best place in a search (``best_rank``, within their
+        court level) is at most ``CHOOSING_TOP_RANK``, best place first,
+        then in ``ranked`` order.
     """
     candidates = ranked[: max(0, pool)]
     if not candidates:
         return candidates
-    local = case_law.forum_decisions(
-        ranked, forum, skip={candidate.key for candidate in candidates}
+    shown = {candidate.key for candidate in candidates}
+    local = case_law.forum_decisions(ranked, forum, skip=shown)[
+        : max(0, CHOOSING_FORUM)
+    ]
+    shown.update(candidate.key for candidate in local)
+    top = sorted(
+        (
+            candidate
+            for candidate in ranked
+            if candidate.key not in shown
+            and candidate.contributions
+            and candidate.best_rank <= CHOOSING_TOP_RANK
+        ),
+        key=lambda candidate: candidate.best_rank,
     )
-    return candidates + local[: max(0, CHOOSING_FORUM)]
+    return candidates + local + top[: max(0, CHOOSING_TOP_EXTRA)]
 
 
 def is_forum(candidate: Candidate, forum: str) -> bool:
@@ -202,6 +236,69 @@ def keep_forum(
     return kept + missing[: len(chosen) - len(kept)]
 
 
+def keep_authorities(
+    chosen: list[Candidate],
+    candidates: list[Candidate],
+    forum: str,
+    max_decisions: int,
+) -> list[Candidate]:
+    """Read the pool's most cited authorities the model left out.
+
+    Parameters
+    ----------
+    chosen
+        The reading set, best first.
+    candidates
+        The pool the model chose from (:func:`chooser_pool`).
+    forum
+        The forum canton's code, or ``""``.
+    max_decisions
+        How many decisions to read.
+
+    Returns
+    -------
+    list[Candidate]
+        ``chosen`` with the ``AUTHORITY_READS`` most cited authorities of
+        ``candidates`` (an ``authority`` bonus: cited by at least
+        ``authority.COCITED_MIN`` of the decisions found; most cited first,
+        then pool order; no practice decision) at the end. Each missing one
+        fills a free slot, else takes the place of the last pick that is
+        neither the forum's nor an authority and whose issues the other
+        decisions read still cover; with no such pick it is left out.
+    """
+    if AUTHORITY_READS <= 0:
+        return chosen
+    most_cited = sorted(
+        (
+            candidate
+            for candidate in candidates
+            if candidate.authority > 0 and not is_practice(candidate.hit)
+        ),
+        key=lambda candidate: -candidate.cited_by,
+    )[:AUTHORITY_READS]
+    keys = {candidate.key for candidate in chosen}
+    kept = list(chosen)
+    for authority in (c for c in most_cited if c.key not in keys):
+        if len(kept) < max_decisions:
+            kept.append(authority)
+            continue
+        drop = next(
+            (
+                index
+                for index in reversed(range(len(kept)))
+                if not is_forum(kept[index], forum)
+                and kept[index].authority <= 0
+                and _covered(kept, index, [authority])
+            ),
+            None,
+        )
+        if drop is None:
+            continue
+        del kept[drop]
+        kept.append(authority)
+    return kept
+
+
 def choose_decisions(
     llm: LLMPort,
     question: str,
@@ -240,7 +337,8 @@ def choose_decisions(
         out put back (:func:`keep_forum`); ``selected`` unchanged when there
         is nothing to choose or the model fails. At most
         ``practice_cap(max_decisions)`` of them are practice decisions: the
-        picks beyond it are left out.
+        picks beyond it are left out. The pool's most cited authorities
+        the model left out are then put back (:func:`keep_authorities`).
     """
     candidates = chooser_pool(ranked, plan.forum_canton, pool)
     if max_decisions <= 0 or len(candidates) <= max_decisions:
@@ -285,4 +383,9 @@ def choose_decisions(
             practice += 1
         chosen.append(candidate)
         keys.add(candidate.key)
-    return keep_forum(chosen, selected, plan.forum_canton)
+    return keep_authorities(
+        keep_forum(chosen, selected, plan.forum_canton),
+        candidates,
+        plan.forum_canton,
+        max_decisions,
+    )

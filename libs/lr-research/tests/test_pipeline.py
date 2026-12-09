@@ -728,6 +728,7 @@ def test_writing_brief_carries_comparables_adverse_and_leading(
     assert "do not mention any other decision" in system
     assert "cité in [S1]" in system
     assert "court holidays" in system
+    assert "never write that the sources leave it open" in system
 
 
 def test_search_trace_reports_queries_and_coverage(

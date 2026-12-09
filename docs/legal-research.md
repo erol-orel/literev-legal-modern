@@ -210,7 +210,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
-| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28, the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
+| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28: the forum's procedural articles the engine added first (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
@@ -494,8 +494,14 @@ canton of a cantonal court), date, what the searches say of it (« leading »,
 level in any search, « forum court », the issues it ranks high for), title and
 two matched passages each — then up to `CHOOSING_FORUM` (6) decisions of the
 forum's courts not among them, best `forum_score` first (found by the forum's
-searches alone, they have no keyword score and would rank last), with the
-question, the issues and the forum canton, and returns the ids of the
+searches alone, they have no keyword score and would rank last), then up to
+`CHOOSING_TOP_EXTRA` (12) decisions not shown yet that a search ranked within
+the first `CHOOSING_TOP_RANK + 1` (5) of their court level, best place first
+(the fusion ranks a decision many searches return mid-list above one a single
+precise search puts first: in research 32 and 33, 8 of 22 gold cases were
+ranked 1st to 8th by a search and 68th to 2,175th after fusion; both
+constants are to be swept on the server's replay), with the question, the
+issues and the forum canton, and returns the ids of the
 `max_decisions` worth reading, best first (`{"pick": ["c3", "c0", …]}`),
 favouring decisions on the same issue, the leading and most cited decisions
 on it, at least one per issue, the adverse ones and the forum's. A short pick
@@ -508,7 +514,14 @@ grants, its interest rules) is what the lawyer pleads before it; no more than
 one whose issues (those the model is shown for it) the other decisions read
 still cover, the forum's included, so the model's only pick for an issue
 stays; when every pick is the only one for one of its issues, the last pick
-goes. An unusable reply is retried once; if the model still fails, or there
+goes. Then the `AUTHORITY_READS` (2) most cited authorities of the pool (an
+authority bonus: cited by at least `COCITED_MIN` decisions found; no practice
+decision) are read whatever the model picked (`choosing.keep_authorities`): in
+research 32 the model left out ATF 143 IV 339, cited by five decisions found.
+Each missing one fills a free slot, else takes the place of the last pick that
+is neither the forum's nor an authority and whose issues the other decisions
+still cover; with no such pick it stays out. An unusable reply is retried
+once; if the model still fails, or there
 are no more candidates than slots, the quota selection is kept unchanged.
 Setting `CHOOSING_POOL` to 0 turns the step off.
 
@@ -2055,14 +2068,22 @@ The engine also enforces these content rules deterministically:
 The planning stage also requests the forum's procedural provisions,
 whatever the planner listed (`lr_research.procedure.add_procedural_bases`):
 when the plan cites the compensation articles of the CPP (art. 429-436),
-art. 318, 396, 399 and 429-431 CPP and art. 100 LTF are added; when it
-cites the employment contract (art. 319-362 CO), art. 113, 114, 209 and 243
-CPC, art. 128, 336b, 339 and 341 CO and art. 74 LTF are added; each article
+art. 318, 396, 399, 89 (no court holidays) and 429-431 CPP and art. 100
+and 46 LTF (court holidays) are added, and art. 220 CPP (when detention
+begins and ends) when the plan speaks of detention; when it cites the employment contract
+(art. 319-362 CO), art. 113, 114, 209, 243 and 145 CPC, art. 128, 336b, 339
+and 341 CO and art. 74 and 46 LTF are added; each article
 the plan does not list already, named in the memo's language (« Art. 243
 ZPO ») with a reason in that language as its relevance. They go to the
-issue about procedure (or the last one) and are retrieved like the
-planner's own; an added article that is not in the statute index gives no
+issue about procedure (or the last one), are retrieved like the planner's
+own and are kept first under the cap of 28 (added after the planner's
+references of that issue, they lost every turn: research 33 gave no time
+limit for the appeal); an added article that is not in the statute index gives no
 warning, and one the memo does not cite is dropped like any other. The
+writer states once, in the procedure, whether court holidays suspend the
+time limits, with the marker of the article that says so (art. 89 CPP,
+145 CPC, 46 LTF), and never writes that the sources leave it open when
+such an article is listed (research 34 wrote it). The
 issue about procedure is the first asking about procedure, remedies or time
 limits to act (« procédure », « recours », « délais », « Rechtsmittel »,
 « Frist(en) », « Wo ist zu klagen ? », « Klagefrist », « Zuständigkeit »,

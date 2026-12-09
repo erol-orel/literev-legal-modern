@@ -747,23 +747,33 @@ _MESSAGES: dict[str, dict[str, str]] = {
     },
     "procedure.why.criminal_compensation": {
         "fr": "Procédure de la demande : quand la présenter, voies de "
-        "recours et délais.",
+        "recours, délais et féries.",
         "de": "Verfahren des Anspruchs: wann er geltend zu machen ist, "
-        "Rechtsmittel und Fristen.",
+        "Rechtsmittel, Fristen und Gerichtsferien.",
         "it": "Procedura della pretesa: quando farla valere, rimedi "
-        "giuridici e termini.",
-        "en": "Procedure of the claim: when to raise it, remedies and time "
-        "limits.",
+        "giuridici, termini e ferie giudiziarie.",
+        "en": "Procedure of the claim: when to raise it, remedies, time "
+        "limits and court holidays.",
+    },
+    "procedure.why.detention": {
+        "fr": "Début et fin de la détention provisoire : les jours à "
+        "indemniser.",
+        "de": "Beginn und Ende der Untersuchungshaft: die zu entschädigenden "
+        "Tage.",
+        "it": "Inizio e fine della carcerazione preventiva: i giorni da "
+        "indennizzare.",
+        "en": "When pre-trial detention begins and ends: the days to "
+        "compensate.",
     },
     "procedure.why.employment": {
-        "fr": "Procédure, frais, prescription et renonciation aux créances "
-        "du contrat de travail.",
-        "de": "Verfahren, Kosten, Verjährung und Verzicht bei Forderungen "
-        "aus dem Arbeitsvertrag.",
-        "it": "Procedura, spese, prescrizione e rinuncia ai crediti del "
-        "contratto di lavoro.",
-        "en": "Procedure, costs, limitation and waiver of claims under the "
-        "employment contract.",
+        "fr": "Procédure, frais, féries, prescription et renonciation aux "
+        "créances du contrat de travail.",
+        "de": "Verfahren, Kosten, Gerichtsferien, Verjährung und Verzicht "
+        "bei Forderungen aus dem Arbeitsvertrag.",
+        "it": "Procedura, spese, ferie giudiziarie, prescrizione e rinuncia "
+        "ai crediti del contratto di lavoro.",
+        "en": "Procedure, costs, court holidays, limitation and waiver of "
+        "claims under the employment contract.",
     },
     "decision.former_law_note": {
         "fr": "{provision}, modifié le {since}",

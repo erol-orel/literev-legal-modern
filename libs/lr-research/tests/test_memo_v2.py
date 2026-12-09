@@ -1545,9 +1545,11 @@ def test_criminal_compensation_gets_its_procedure() -> None:
         "art. 318 CPP",
         "art. 396 CPP",
         "art. 399 CPP",
+        "art. 89 CPP",
         "art. 430 CPP",
         "art. 431 CPP",
         "art. 100 LTF",
+        "art. 46 LTF",
     ]
     assert [b.reference for b in plan.issues[1].bases] == added
     assert all(b.added for b in plan.issues[1].bases)
@@ -1558,9 +1560,38 @@ def test_employment_claims_get_their_procedure_in_german() -> None:
     added = add_procedural_bases(plan)
     assert "Art. 336b OR" in added and "Art. 243 ZPO" in added
     assert "Art. 74 BGG" in added
-    assert plan.issues[0].bases[-1].reference == "Art. 74 BGG"
+    # The court holidays: the code's and the Federal Supreme Court's.
+    assert "Art. 145 ZPO" in added
+    assert plan.issues[0].bases[-1].reference == "Art. 46 BGG"
     # The reason becomes the article's relevance: in the memo language.
     assert plan.issues[0].bases[-1].why.startswith("Verfahren, Kosten")
+
+
+@pytest.mark.parametrize(
+    ("language", "facts", "expected"),
+    [
+        ("fr", "4,5 mois de détention provisoire à Genève", "art. 220 CPP"),
+        (
+            "de",
+            "Viereinhalb Monate Untersuchungshaft in Genf",
+            "Art. 220 StPO",
+        ),
+        ("it", "4 mesi e mezzo di carcerazione preventiva", "art. 220 CPP"),
+    ],
+)
+def test_detention_compensation_gets_the_detention_period(
+    language: str, facts: str, expected: str
+) -> None:
+    # G1: when detention begins and ends (art. 220 CPP) sets the days.
+    plan = _plan(language, "art. 429 al. 1 let. c CPP")
+    plan.facts = facts
+    assert expected in add_procedural_bases(plan)
+
+
+def test_compensation_without_detention_gets_no_detention_period() -> None:
+    plan = _plan("fr", "art. 429 al. 1 let. a CPP")
+    plan.facts = "Frais d'avocat après un acquittement (Gesellschaft)."
+    assert "art. 220 CPP" not in add_procedural_bases(plan)
 
 
 def test_unrelated_plans_get_nothing() -> None:

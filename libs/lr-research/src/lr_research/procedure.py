@@ -6,8 +6,11 @@ forgets the procedural articles. When the plan's provisions show the area of
 law, the articles that govern raising the claim, the remedies, their time
 limits, limitation and waiver in that area are added to the issue that deals
 with the procedure (or the last one). They are retrieved like the planner's
-own; the memo drops every article it does not cite, so an article added here
-and not used costs nothing.
+own, and keep their place when the statutes are capped
+(:func:`lr_research.statutes.resolve_statutes`): the planner's references of
+the procedure issue come last in the round, and the cap cut the remedies'
+time limits. The memo drops every article it does not cite, so an article
+added here and not used costs nothing.
 """
 
 from __future__ import annotations
@@ -45,13 +48,17 @@ class Supplement:
     # and ``excluded_by_written`` in the text as written (case kept).
     excluded_by: re.Pattern[str] | None = None
     excluded_by_written: re.Pattern[str] | None = None
+    # A plan that must show this (folded text), or the area is not enough.
+    only_if: re.Pattern[str] | None = None
 
 
 SUPPLEMENTS: tuple[Supplement, ...] = (
     # Compensation of the accused (art. 429-431 CPP): the claim is raised
     # before the end of the investigation (art. 318), decided with the
     # judgment or the discontinuance, challenged by appeal (art. 399) or
-    # objection (art. 396), then before the Federal Court (art. 100 LTF).
+    # objection (art. 396), then before the Federal Court (art. 100 LTF);
+    # no court holidays in criminal procedure (art. 89 al. 2), court
+    # holidays before the Federal Court (art. 46 LTF).
     Supplement(
         act="CPP",
         articles=range(429, 437),
@@ -59,18 +66,35 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("CPP", "318"),
             ("CPP", "396"),
             ("CPP", "399"),
+            ("CPP", "89"),
             ("CPP", "429"),
             ("CPP", "430"),
             ("CPP", "431"),
             ("LTF", "100"),
+            ("LTF", "46"),
         ),
         why="procedure.why.criminal_compensation",
+    ),
+    # Compensation for detention: when it begins and ends (art. 220 CPP)
+    # sets the days to count.
+    Supplement(
+        act="CPP",
+        articles=range(429, 437),
+        provisions=(("CPP", "220"),),
+        why="procedure.why.detention",
+        only_if=re.compile(
+            r"\b(?:detentions?|detenu\w*|incarcer\w*|emprisonn\w*|haft"
+            r"|(?:untersuchungs|sicherheits|ausschaffungs)haft"
+            r"|haftentschadigung\w*|inhaftier\w*|detenzione|carcerazione"
+            r"|custody|remand)\b"
+        ),
     ),
     # Employment contract (art. 319-362 CO): conciliation and simplified
     # procedure, free of costs up to the threshold (art. 113, 114, 209, 243
     # CPC), limitation (art. 128 CO), objection to an abusive dismissal
     # (art. 336b CO), claims due at the end of the contract (art. 339 CO),
-    # no waiver (art. 341 CO), appeal threshold (art. 74 LTF).
+    # no waiver (art. 341 CO), appeal threshold (art. 74 LTF); court
+    # holidays (art. 145 CPC, art. 46 LTF).
     Supplement(
         act="CO",
         articles=range(319, 363),
@@ -79,11 +103,13 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("CPC", "114"),
             ("CPC", "209"),
             ("CPC", "243"),
+            ("CPC", "145"),
             ("CO", "128"),
             ("CO", "336b"),
             ("CO", "339"),
             ("CO", "341"),
             ("LTF", "74"),
+            ("LTF", "46"),
         ),
         why="procedure.why.employment",
         excluded_by=re.compile(
@@ -182,6 +208,8 @@ def add_procedural_bases(plan: Plan) -> list[str]:
     )
     for supplement in SUPPLEMENTS:
         if not any(_shows_area(i, supplement) for i in plan.issues):
+            continue
+        if supplement.only_if and not supplement.only_if.search(fold(told)):
             continue
         if (
             supplement.excluded_by

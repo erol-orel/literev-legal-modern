@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from research_fixtures import (
     ART_5_CEDH,
     ART_51,
+    ART_89,
     ART_100_LTF,
     ART_396,
     ART_429,
@@ -36,6 +38,7 @@ from lr_research.planning import (
     clean_query,
     validate_plan,
 )
+from lr_research.procedure import add_procedural_bases
 from lr_research.quantum import build_comparables, rate_groups
 from lr_research.statutes import (
     MAX_STATUTES,
@@ -438,6 +441,104 @@ def test_the_statute_cap_keeps_the_first_provisions_of_every_issue(
         ("CPP", "396"),
     ]
     assert [e.id for e in result.entries] == ["L1", "L2", "L3", "L4"]
+
+
+def test_the_statute_cap_keeps_the_added_procedural_articles(
+    monkeypatch: Any,
+) -> None:
+    # G1 (research 33): art. 396 and 399 CPP, added after the procedure
+    # issue's own references, lost every turn and the memo gave no time
+    # limit for the appeal.
+    monkeypatch.setattr(statutes_stage, "MAX_STATUTES", 4)
+    plan = _plan(
+        PlannedIssue(
+            "I1",
+            "Indemnité",
+            bases=[
+                PlannedBasis("art. 429 CPP", ""),
+                PlannedBasis("art. 430 CPP", ""),
+                PlannedBasis("art. 431 CPP", ""),
+            ],
+        ),
+        PlannedIssue(
+            "I2",
+            "Délais",
+            bases=[
+                PlannedBasis("art. 51 CP", ""),
+                PlannedBasis("art. 100 LTF", ""),
+                PlannedBasis("art. 396 CPP", "", added=True),
+            ],
+        ),
+    )
+    result = resolve_statutes(
+        plan,
+        FakeStatutes(
+            [ART_429, ART_430, ART_431, ART_51, ART_396, ART_100_LTF]
+        ),
+        languages=["fr"],
+        on_step=lambda d, n: None,
+    )
+    assert [
+        (e.article.act_abbr, e.article.article) for e in result.entries
+    ] == [
+        ("CPP", "429"),
+        ("CPP", "430"),
+        ("CP", "51"),
+        ("CPP", "396"),
+    ]
+
+
+def test_a_g1_plan_keeps_the_remedies_and_court_holidays() -> None:
+    # Research 32 and 33: four issues of twelve references each; the
+    # added procedural articles came last and the cap of 28 cut them, so
+    # the memo gave no appeal time limit and said nothing on court holidays.
+    def cpp(number: int) -> StatuteArticle:
+        return replace(ART_396, article=str(number), heading="", text="")
+
+    def issue(index: int, question: str, first: list[str]) -> PlannedIssue:
+        numbers = range(100 + 12 * index, 100 + 12 * index + 12)
+        references = first + [f"art. {n} CPP" for n in numbers]
+        return PlannedIssue(
+            f"I{index + 1}",
+            question,
+            bases=[PlannedBasis(r, "") for r in references[:12]],
+        )
+
+    plan = _plan(
+        issue(0, "Indemnité", ["art. 429 CPP", "art. 430 CPP"]),
+        issue(1, "Tort moral", ["art. 431 CPP"]),
+        issue(2, "Imputation", ["art. 51 CP"]),
+        issue(3, "Procédure et délais", ["art. 100 LTF"]),
+    )
+    plan.facts = "4,5 mois de détention provisoire à Genève."
+    add_procedural_bases(plan)
+    articles = [
+        ART_429,
+        ART_430,
+        ART_431,
+        ART_51,
+        ART_89,
+        ART_100_LTF,
+        replace(ART_100_LTF, article="46", text=""),
+        *(cpp(n) for n in (220, 318, 396, 399, *range(100, 148))),
+    ]
+    result = resolve_statutes(
+        plan,
+        FakeStatutes(articles),
+        languages=["fr"],
+        on_step=lambda d, n: None,
+    )
+    kept = {(e.article.act_abbr, e.article.article) for e in result.entries}
+    assert len(result.entries) == statutes_stage.MAX_STATUTES
+    assert {
+        ("CPP", "396"),
+        ("CPP", "399"),
+        ("CPP", "89"),
+        ("CPP", "220"),
+        ("CPP", "318"),
+        ("LTF", "46"),
+        ("LTF", "100"),
+    } <= kept
 
 
 def test_the_statute_cap_keeps_each_acts_first_provision(
