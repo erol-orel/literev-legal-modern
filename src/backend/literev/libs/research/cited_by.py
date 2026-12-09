@@ -47,10 +47,12 @@ from typing import Any
 
 from literev.libs.research.case_law import (
     HIT_SOURCE_FIELDS,
+    OUTCOME_SOURCE_FIELDS,
     CaseLawUnavailable,
     decision_metadata,
     describe_error,
     find_document,
+    outcome_of,
 )
 from literev.libs.research.decision_links import (
     ATF_COLLECTIONS,
@@ -106,6 +108,8 @@ NEGATIVE_TREATMENTS: tuple[Treatment, ...] = tuple(
 )
 # No appeal lies from these: the ECtHR and the published leading decisions.
 NO_APPEAL_SOURCES: tuple[str, ...] = ("echr", *LEADING_SOURCES)
+# A citing decision's metadata, and what its outcome badge is read from.
+CITING_SOURCE_FIELDS: list[str] = [*HIT_SOURCE_FIELDS, *OUTCOME_SOURCE_FIELDS]
 
 
 def _text(value: Any) -> str:
@@ -260,6 +264,7 @@ def _citing_decision(hit: dict[str, Any]) -> dict[str, Any] | None:
     )
     return {
         **meta,
+        "outcome": outcome_of(hit.get("_source") or {}),
         "treatment": treatment.value,
         "passages": passages,
         "appeal": None,
@@ -321,6 +326,7 @@ def _signal(
     )
     return {
         **meta,
+        "outcome": outcome_of(hit.get("_source") or {}, text),
         "treatment": treatment.value,
         "passages": passages,
         "appeal": None,
@@ -522,7 +528,7 @@ def cited_by(
     bodies: dict[str, dict[str, Any]] = {
         "main": cited_by_body(
             citing.query,
-            source_fields=HIT_SOURCE_FIELDS,
+            source_fields=CITING_SOURCE_FIELDS,
             offset=offset,
             size=PAGE_SIZE,
         ),
@@ -530,7 +536,7 @@ def cited_by(
             citing.forms.phrases,
             cues,
             query=citing.query,
-            source_fields=HIT_SOURCE_FIELDS,
+            source_fields=CITING_SOURCE_FIELDS,
             size=SIGNAL_CANDIDATES,
         ),
     }

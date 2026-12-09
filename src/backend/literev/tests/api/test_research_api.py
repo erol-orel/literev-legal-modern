@@ -1042,6 +1042,7 @@ class DecisionApiTests(ResearchApiTestCase):
                 "unofficial_translation": False,
                 "text": "Texte intégral",
                 "sections": None,
+                "outcome": None,
                 "links": [],
             },
         )

@@ -68,7 +68,8 @@ from lr_contracts.research import (
     CaseLawHit,
     CourtLevel,
 )
-from lr_legal.structure import split_decision
+from lr_legal import decision_outcome, outcome_from_label
+from lr_legal.structure import DecisionParts, split_decision
 
 logger = logging.getLogger(__name__)
 
@@ -166,10 +167,13 @@ HIT_SOURCE_FIELDS: list[str] = [
 # documents carry the Court's credit ("© ECHR-CEDH", or a translator's credit
 # for an unofficial translation) and whether the text is OCR of a scan.
 ATTRIBUTION_FIELDS: list[str] = ["credit", "ocr", "unofficial_translation"]
+# What the outcome badge is read from: the text's operative part, else the
+# court's own result label (the Geneva chambers' « résultat »).
+OUTCOME_SOURCE_FIELDS: list[str] = ["document_text", "result"]
 DECISION_SOURCE_FIELDS: list[str] = [
     *HIT_SOURCE_FIELDS,
     *ATTRIBUTION_FIELDS,
-    "document_text",
+    *OUTCOME_SOURCE_FIELDS,
     "document",
 ]
 _TRUE_STRINGS = frozenset({"true", "1", "yes"})
@@ -776,6 +780,50 @@ def decision_sections(text: str | None) -> dict[str, list[int]] | None:
     return parts.as_dict() if parts is not None else None
 
 
+def outcome_of(
+    document: dict[str, Any],
+    text: str | None = None,
+    *,
+    split: Callable[[str], DecisionParts | None] = split_decision,
+) -> dict[str, Any] | None:
+    """Return the ``outcome`` of a decision: admitted, dismissed, ...
+
+    Parameters
+    ----------
+    document : dict
+        The decision's ``_source``, with ``document_text`` (unless ``text``
+        is given) and the optional ``result`` label.
+    text : str or None
+        The decision's full text, when the caller already has it.
+    split : callable
+        How the text is split into its parts (a cached split when the
+        caller splits it too).
+
+    Returns
+    -------
+    dict or None
+        ``{"value", "basis", "passage"}``: the outcome read from the
+        operative part (``basis`` ``"operative"``, ``passage`` its words;
+        ``lr_legal.decision_outcome``), else the court's own result label
+        (``basis`` ``"court"``, empty ``passage``;
+        ``lr_legal.outcome_from_label``); ``None`` when neither says.
+    """
+    if text is None:
+        text = _text(document.get("document_text"))
+    parts = split(text) if text else None
+    ruling = decision_outcome(text, parts) if parts is not None else None
+    if ruling is not None:
+        return {
+            "value": ruling.outcome.value,
+            "basis": "operative",
+            "passage": ruling.passage,
+        }
+    label = outcome_from_label(_text(document.get("result")))
+    if label is not None:
+        return {"value": label.value, "basis": "court", "passage": ""}
+    return None
+
+
 def fetch_decision(
     source: str, record_key: str, client: Any | None = None
 ) -> dict[str, Any] | None:
@@ -784,8 +832,9 @@ def fetch_decision(
     Only registered sources are looked up. The shape is the "Decision
     object" of docs/legal-research.md: display metadata, the attribution
     (``credit``, ``ocr``, ``unofficial_translation``), the full ``text``,
-    its ``sections`` (:func:`decision_sections`) and the ``links`` of its
-    citations (``decision_links``).
+    its ``sections`` (:func:`decision_sections`), its ``outcome``
+    (:func:`outcome_of`) and the ``links`` of its citations
+    (``decision_links``).
 
     Raises
     ------
@@ -805,6 +854,8 @@ def fetch_decision(
         **decision_attribution(document),
         "text": text,
         "sections": decision_sections(text),
+        # decision_sections split the text already: the split is cached.
+        "outcome": outcome_of(document, text, split=_split_cached),
         "links": decision_links(
             text, source=source, record_key=key, client=es
         ),

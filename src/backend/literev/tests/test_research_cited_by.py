@@ -399,6 +399,64 @@ class TestCitedBy:
             "range": {"decision_date": {"gte": "2024-01-22"}}
         }
 
+    def test_citing_decisions_carry_their_outcome(self) -> None:
+        # Trimmed from 7B_229/2024.
+        ruling = (
+            "Faits :\n\nA.\nLe ministère public a classé la procédure. "
+            + "Le recourant demande une indemnité. " * 8
+            + "\n\nConsidérant en droit :\n\n1.\nLe recours est recevable. "
+            + "Le grief est infondé. " * 25
+            + "\n\nPar ces motifs, le Tribunal fédéral prononce :\n\n1.\nLe "
+            "recours est rejeté dans la mesure où il est recevable.\n\n2.\n"
+            "Les frais judiciaires sont mis à la charge du recourant.\n\n"
+            "Lausanne, le 24 juin 2025\n"
+        )
+        cited = _mark("Voir ATF 143 IV 339 consid. 2.1.", "143 IV 339")
+        client = _client(
+            ATF_DOCUMENT,
+            _page(
+                _hit(
+                    "bundesgericht",
+                    "BGER_1",
+                    cited,
+                    citation="7B_229/2024",
+                    document_text=ruling,
+                ),
+                # No operative part: the court's own label.
+                _hit(
+                    "ge_cj_014",
+                    "GE_1",
+                    cited,
+                    citation="ACPR/1/2025",
+                    document_text="Vu l'ATF 143 IV 339.",
+                    result="PARTIELMNT ADMIS",
+                ),
+                _hit("vd_tc", "VD_1", cited, citation="CAPE 1/2025"),
+            ),
+            _page(),
+        )
+
+        result = cited_by("atf", "x", client=client)
+
+        assert result is not None
+        assert [decision["outcome"] for decision in result["results"]] == [
+            {
+                "value": "dismissed",
+                "basis": "operative",
+                "passage": (
+                    "Le recours est rejeté dans la mesure où il est recevable."
+                ),
+            },
+            {"value": "partly_admitted", "basis": "court", "passage": ""},
+            None,
+        ]
+        # The text is read for the badge, never sent with the page.
+        for decision in result["results"]:
+            assert "document_text" not in decision
+            assert "result" not in decision
+        main = client.msearch.call_args.kwargs["searches"][1]
+        assert {"document_text", "result"} <= set(main["_source"])
+
     def test_pages(self) -> None:
         client = _client(ATF_DOCUMENT, _page(total=45), _page())
         result = cited_by("atf", "x", page=3, client=client)

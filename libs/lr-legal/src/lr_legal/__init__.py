@@ -58,6 +58,12 @@ from .legal_refs import (
     resolve_norm_token,
     rsge_url,
 )
+from .outcome import (
+    DecisionOutcome,
+    OutcomeRuling,
+    decision_outcome,
+    outcome_from_label,
+)
 from .section_chunks import (
     DEFAULT_CHUNK_CHARS,
     SECTIONS,
@@ -79,9 +85,11 @@ __all__ = [
     "Citation",
     "CitationSpan",
     "Classification",
+    "DecisionOutcome",
     "DecisionParts",
     "DecisionRecord",
     "NormRef",
+    "OutcomeRuling",
     "Treatment",
     "appeal_ruling",
     "build_citation_edges",
@@ -90,6 +98,7 @@ __all__ = [
     "classify_chunks_llm",
     "classify_treatment",
     "decision_number",
+    "decision_outcome",
     "docket_phrase",
     "duplicate_groups",
     "expected_ids",
@@ -107,6 +116,7 @@ __all__ = [
     "normalize_text",
     "number_variants",
     "openai_llm_call",
+    "outcome_from_label",
     "pack_chunks",
     "question_section_chunks",
     "resolve",
