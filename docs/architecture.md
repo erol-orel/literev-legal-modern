@@ -154,7 +154,7 @@ User query
   -> React `/search/` (new project) page calls `/api/project/search/preview/`, `/projects/`, `/convert-query/` and `/sources/`
   -> `literev.libs.search` parses/validates Boolean syntax and counts Elasticsearch hits
   -> lr_search builds Elasticsearch requests and extracts metadata
-  -> Django app helpers persist Document rows
+  -> Django app helpers persist Document rows, one per decision held by two sources (`literev.libs.project_documents`, `lr_legal.decision_identity`)
 
 Project monitoring
   -> React `/running/` and `/projects/` pages call `/api/project/running/`, `/api/project/historical/`, and project lifecycle action endpoints

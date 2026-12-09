@@ -135,9 +135,16 @@ ones the previous app reported when it built its indexes (issue #408 of
 `thegraphnetwork-literev/literev-legal`); use them to judge a new export.
 
 `atas` (Chambre des assurances sociales) and `cst` (Chambre constitutionnelle)
-are also the series of the entscheidsuche sources `ge_cj_014` and `ge_cj_015`,
-so the same decisions are probably in two sources; see
-[federal-court-integration.md](../federal-court-integration.md).
+are also the entscheidsuche sources `ge_cj_014` and `ge_cj_015`: the same
+decisions in two sources, merged where results are shown (research and
+projects), never deleted; see
+[Duplicates across sources](../federal-court-integration.md#duplicates-across-sources).
+
+The export stops in October 2025. The decisions taken since are added from
+entscheidsuche.ch by `manage.py update_geneva_chambers` (weekly, incremental,
+only what the chambers do not hold yet; `makim django.update-geneva`), see
+[geneva-corpus.md](../geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech).
+A rebuild from a new export replaces those records with the court's own.
 
 ```bash
 # What the export holds, per collection and chamber; changes nothing

@@ -55,7 +55,7 @@ shared algorithms in `libs/` free of Django imports.
 | [services/elasticsearch.md](services/elasticsearch.md) | Elasticsearch indexing and search infrastructure                                                        |
 | [infrastructure.md](infrastructure.md)                 | Where the current deployment runs (hosts, topology) and a read-only inspection checklist                |
 | [deployment-hetzner.md](deployment-hetzner.md)         | Stand up a standalone instance on a Hetzner VM: own ES seeded from prod (read-only) + Tribunal fédéral  |
-| [geneva-corpus.md](geneva-corpus.md)                   | Where the Geneva chambers come from; rebuild from the export or recover them from the old VM image      |
+| [geneva-corpus.md](geneva-corpus.md)                   | Where the Geneva chambers come from; rebuild from the export, keep current from entscheidsuche, recover from the old VM image |
 
 ## Test Commands
 

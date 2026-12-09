@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from lr_legal import section_chunks
+from lr_legal import SECTIONS, question_section_chunks, section_chunks
 
 HEADNOTE = (
     "Art. 429 al. 1 let. c CPP; indemnité pour tort moral en cas de "
@@ -90,3 +90,41 @@ def test_empty_text_and_bad_limit() -> None:
     assert section_chunks("   ") == []
     with pytest.raises(ValueError):
         section_chunks(DECISION, 0)
+
+
+def test_the_chunks_closest_to_the_question_are_kept_in_text_order() -> None:
+    # At 300 characters the reasoning is three chunks: the rule (tort
+    # moral), the CHF 200 a day, the circumstances (durée, adapté).
+    blocks = question_section_chunks(
+        DECISION,
+        "Quel montant par jour de détention pour le tort moral ?",
+        top_k=1,
+        max_chars=300,
+    )
+    assert list(blocks) == list(SECTIONS)
+    [reasoning] = blocks["Mineure-Subsommation"]
+    assert "CHF 200 par jour" in reasoning
+    assert blocks["Conclusion"] == [
+        chunk
+        for section, chunk in section_chunks(DECISION, 300)
+        if section == "Conclusion"
+    ]
+
+    kept = question_section_chunks(
+        DECISION,
+        "Le tort moral est-il adapté aux circonstances ?",
+        top_k=2,
+        max_chars=300,
+    )["Mineure-Subsommation"]
+    # The best is the third chunk, the next the first: kept in text order.
+    assert [chunk.split()[0] for chunk in kept] == ["Erwägungen:", "Ce"]
+
+
+def test_a_text_without_parts_is_one_reasoning_section() -> None:
+    blocks = question_section_chunks(REASONING, "tort moral", top_k=8)
+    assert blocks["Mineure-Subsommation"] == [REASONING]
+    assert blocks["Majeure"] == blocks["Mineure-Faits"] == []
+    assert blocks["Conclusion"] == []
+    assert question_section_chunks("", "tort moral", top_k=8) == {
+        section: [] for section in SECTIONS
+    }
