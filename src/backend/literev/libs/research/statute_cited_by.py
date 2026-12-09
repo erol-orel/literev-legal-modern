@@ -28,6 +28,9 @@ the curated ones only when it also gives its SR number or title
 A count is cached for :data:`COUNT_CACHE_TTL_S` (a decision page links
 many articles), and a search gives up after :data:`SEARCH_TIMEOUT_S`
 seconds without retrying, so a slow cluster never holds a worker long.
+A search Elasticsearch cut short (``timed_out``) counted only what its
+shards reached by then: its answer says so (``timed_out``), the page
+shows no number for it, and it is never cached.
 """
 
 from __future__ import annotations
@@ -259,6 +262,7 @@ def statute_cited_by(
         "page": page,
         "page_size": PAGE_SIZE,
         "total": 0,
+        "timed_out": False,
         "unconfirmed": 0,
         "has_more": False,
         "results": [],
@@ -284,8 +288,12 @@ def statute_cited_by(
             "Statute cited-by search failed: " + describe_error(item["error"])
         )
     result["total"] = hits_total(item)
+    # A search cut short counted only what its shards reached by then:
+    # the number is no bound of anything, and is kept for no one.
+    result["timed_out"] = item.get("timed_out") is True
     if count_only:
-        cache.set(count_key, result, COUNT_CACHE_TTL_S)
+        if not result["timed_out"]:
+            cache.set(count_key, result, COUNT_CACHE_TTL_S)
         return result
     hits = (item.get("hits") or {}).get("hits") or []
     decisions = (_citing_decision(hit, forms) for hit in hits)

@@ -44,6 +44,11 @@ export interface StatuteCitedBy {
    * bound, since the citation parser confirms each passage.
    */
   total: number;
+  /**
+   * The search stopped at its time limit: `total` counts only what it
+   * reached by then (a bound of nothing) and `results` may miss decisions.
+   */
+  timed_out: boolean;
   /** Decisions of this page the search matched but the parser did not. */
   unconfirmed: number;
   has_more: boolean;
@@ -107,6 +112,7 @@ export function normalizeStatuteCitedBy(raw: unknown): StatuteCitedBy {
     page: count(data.page) || 1,
     page_size: count(data.page_size) || 20,
     total: count(data.total) ?? 0,
+    timed_out: data.timed_out === true,
     unconfirmed: count(data.unconfirmed) ?? 0,
     has_more: data.has_more === true,
     results: results
@@ -174,6 +180,11 @@ export async function fetchStatuteCoverage(
 /** The citing decisions change only when decisions are imported. */
 const CITED_BY_STALE_MS = 10 * 60 * 1000;
 
+/** A search cut short is asked again whenever it is needed again. */
+function citedByStaleTime(query: { state: { data?: StatuteCitedBy } }): number {
+  return query.state.data?.timed_out ? 0 : CITED_BY_STALE_MS;
+}
+
 /** The server caches the statute coverage for an hour: so does the page. */
 const COVERAGE_STALE_MS = 60 * 60 * 1000;
 
@@ -192,7 +203,7 @@ export function useStatuteCitedByCount(
     queryKey: ["statute", act, article, lang, "cited-by", "count"] as const,
     queryFn: () => fetchStatuteCitedBy(apiUrls, act, article, lang, "count"),
     enabled: enabled && Boolean(act && article),
-    staleTime: CITED_BY_STALE_MS,
+    staleTime: citedByStaleTime,
     retry: false,
   });
 }
@@ -213,7 +224,7 @@ export function useStatuteCitedBy(
     queryKey: ["statute", act, article, lang, "cited-by", page] as const,
     queryFn: () => fetchStatuteCitedBy(apiUrls, act, article, lang, page),
     enabled: enabled && Boolean(act && article),
-    staleTime: CITED_BY_STALE_MS,
+    staleTime: citedByStaleTime,
     retry: false,
     // Keep the previous page of the same article only, never another's.
     placeholderData: (previous, previousQuery) =>

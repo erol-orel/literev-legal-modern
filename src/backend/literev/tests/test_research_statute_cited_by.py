@@ -168,6 +168,7 @@ class TestStatuteCitedBy:
             "page": 1,
             "page_size": PAGE_SIZE,
             "total": 254,
+            "timed_out": False,
             # The Geneva decision's only passage cites the Geneva code.
             "unconfirmed": 1,
             "has_more": True,
@@ -233,6 +234,32 @@ class TestStatuteCitedBy:
         # A page is not cached.
         statute_cited_by("CPP", "429", client=_client(_page()))
         assert store.get.call_count == 2
+
+    def test_a_count_cut_short_is_flagged_and_not_cached(
+        self, store: Any
+    ) -> None:
+        cut = {"timed_out": True, "hits": {"total": {"value": 3}, "hits": []}}
+        client = _client(cut)
+        first = statute_cited_by("CPP", "429", count_only=True, client=client)
+        assert first is not None
+        assert (first["timed_out"], first["total"]) == (True, 3)
+        # Asked again, the search runs again, and its full count is kept.
+        client.msearch.return_value = {
+            "responses": [{"hits": {"total": {"value": 41}, "hits": []}}]
+        }
+        again = statute_cited_by("CPP", "429", count_only=True, client=client)
+        cached = statute_cited_by("CPP", "429", count_only=True, client=client)
+        assert again == cached
+        assert again is not None
+        assert (again["timed_out"], again["total"]) == (False, 41)
+        assert client.msearch.call_count == 2
+
+    def test_a_page_cut_short_is_flagged(self) -> None:
+        page = _page(total=2)
+        page["timed_out"] = True
+        result = statute_cited_by("CPP", "429", client=_client(page))
+        assert result is not None
+        assert result["timed_out"] is True
 
     def test_the_shared_client_does_not_retry(self) -> None:
         shared = MagicMock()

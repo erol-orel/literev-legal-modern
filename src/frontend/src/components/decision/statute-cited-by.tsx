@@ -41,6 +41,10 @@ const STRINGS = {
   since: (date: string) =>
     `Decisions from ${formatDate(date)} on: before, this number named another provision (the act it replaced, or the article before a revision).`,
   window: `Only the ${formatNumber(MAX_LISTED)} most recent are searched.`,
+  countCutShort:
+    "Not counted: the search took too long. Open the list to search again.",
+  cutShort: (citation: string) =>
+    `The search for the decisions citing ${citation || "this article"} took too long and stopped early: the number of decisions is unknown, and the list below holds only those it reached, the most recent first.`,
   unconfirmed: (count: number) =>
     `${formatNumber(count)} ${count === 1 ? "decision" : "decisions"} on this page matched the search but cite another provision (a cantonal act of the same name, another article), and ${count === 1 ? "is" : "are"} not listed.`,
   range: (page: number, pages: number) =>
@@ -122,6 +126,38 @@ function CitingArticleList({
   }
 
   const data = query.data;
+  if (data.timed_out) {
+    return (
+      <div className="space-y-2">
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 text-xs"
+          role="status"
+        >
+          <span className="text-muted-foreground">
+            {STRINGS.cutShort(data.citation)}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={query.isFetching}
+            onClick={() => query.refetch()}
+          >
+            {STRINGS.retry}
+          </Button>
+        </div>
+        {data.results.length > 0 && (
+          <ol className="space-y-2">
+            {data.results.map((item) => (
+              <CitingArticleItem
+                key={`${item.source}/${item.record_key}`}
+                item={item}
+              />
+            ))}
+          </ol>
+        )}
+      </div>
+    );
+  }
   if (data.total === 0) {
     return (
       <p className="text-xs text-muted-foreground">
@@ -217,6 +253,7 @@ export function StatuteCitedBy({
   const headingLanguage = memoLanguage(language);
   const counted = useStatuteCitedByCount(act, article, lang);
   const total = counted.data?.total;
+  const cutShort = counted.data?.timed_out === true;
   return (
     <section className={cn("space-y-2 print:hidden", className)}>
       <button
@@ -237,13 +274,22 @@ export function StatuteCitedBy({
         <span lang={headingLanguage}>
           {STATUTE_CITED_BY_HEADINGS[headingLanguage]}
         </span>
-        {total !== undefined && (
+        {total !== undefined && !cutShort && (
           <>
             {" "}
             <span className="tabular-nums">
               ({total > 0 && "≤ "}
               {formatNumber(total)})
             </span>
+          </>
+        )}
+        {cutShort && (
+          <>
+            {" "}
+            <span aria-hidden title={STRINGS.countCutShort}>
+              (—)
+            </span>
+            <span className="sr-only">{STRINGS.countCutShort}</span>
           </>
         )}
       </button>

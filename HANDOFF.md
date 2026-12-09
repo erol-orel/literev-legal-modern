@@ -514,7 +514,8 @@ add a daily cron line running `manage.py purge_research` (or
   forms, cantonal homonyms excluded, the ECtHR left out for Swiss acts,
   decisions before a renumbering left out, each passage confirmed by the
   citation parser; `total` an upper bound, `unconfirmed` the hits a page left
-  out; counts cached ten minutes, a 10 s search without retries), shown in the
+  out; counts cached ten minutes, a 10 s search without retries, a search cut
+  short flagged `timed_out`, never cached and shown as « — »), shown in the
   statute popover of the viewer and under the memo's legal bases. Local ES (one
   node, ~55k decisions): art. 429 CPP, 12,878 decisions, count 63–161 ms warm
   (about 1.1 s cold), page with outcomes 445–465 ms end to end warm (1.2 s

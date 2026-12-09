@@ -349,6 +349,7 @@ class StatuteCitedByApiTests(APITestCase):
             },
         )
         self.assertEqual((payload["total"], payload["has_more"]), (21, False))
+        self.assertIs(payload["timed_out"], False)
         [decision] = payload["results"]
         self.assertEqual(decision["citation"], "CAPE 6 novembre 2026/327")
         self.assertIsNone(decision["outcome"])
@@ -363,6 +364,17 @@ class StatuteCitedByApiTests(APITestCase):
         self.assertEqual(response.json()["results"], [])
         [_, body] = self.case_law.msearch.call_args.kwargs["searches"]
         self.assertEqual(body["size"], 0)
+
+    def test_a_count_cut_short_says_so_and_is_asked_again(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        cut = _citing_page(3)
+        cut["responses"][0]["timed_out"] = True
+        self.case_law.msearch.return_value = cut
+        for _ in range(2):
+            response = self._get("CPP", "429", count="1")
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertIs(response.json()["timed_out"], True)
+        self.assertEqual(self.case_law.msearch.call_count, 2)
 
     def test_bad_parameters_are_400(self) -> None:
         self.client.force_authenticate(user=self.user)

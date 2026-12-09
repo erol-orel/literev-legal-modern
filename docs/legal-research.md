@@ -1048,6 +1048,7 @@ the SR number); `lang` picks the language of `citation`:
   "page": 1,
   "page_size": 20,
   "total": 12878,
+  "timed_out": false,
   "unconfirmed": 0,
   "has_more": true,
   "results": [
@@ -1123,6 +1124,12 @@ the SR number); `lang` picks the language of `citation`:
 - Not found by the search: an article cited only inside a list or a range of
   another article (« art. 426 et 429 CPP », « art. 429-431 CPP », « art. 429
   al. 1 let. a et c CPP »), which an `intervals` phrase cannot match without
+- `timed_out` is true when Elasticsearch stopped the search at that limit:
+  `total` then counts only what its shards reached (a bound of nothing) and
+  `results` may miss decisions. Such an answer is still `200`, but it is never
+  cached; the link shows « (—) » instead of a number, and the list says the
+  search stopped early, lists what it reached without « up to » or page
+  numbers, and offers to search again.
   a wildcard on the numbers; such a decision is listed when it also cites the
   article on its own, and the parser confirms the list or range then.
 
@@ -1495,10 +1502,10 @@ included (read-only, each opening logged); keep that group small.
 - `/decision/:source/*` — full-text viewer for any case-law index document:
   find in text (`?q=`), cited decisions and federal statute articles clickable
   (`links`; an article opens its text in a popover, with « Décisions qui
-  appliquent cet article (≤ N) »: N from `?count=1`, an upper bound, the
-  decisions listed with their outcome badge and citing passage once it is
-  opened, « Page X of Y », and a note when the parser left decisions of the
-  page out), the decision's outcome badge in the header (labelled in its
+  appliquent cet article (≤ N) »: N from `?count=1`, an upper bound, « (—) »
+  and a note when the search was cut short, the decisions listed with their
+  outcome badge and citing passage once it is opened, « Page X of Y », and a
+  note when the parser left decisions of the page out), the decision's outcome badge in the header (labelled in its
   language; the badge takes the focus and is described by the operative words
   it was read from, or as the court's own classification, also shown in a
   tooltip; none when `outcome` is `null`), jump links to the facts,

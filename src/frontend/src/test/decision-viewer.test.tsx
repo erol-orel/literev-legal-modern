@@ -351,6 +351,52 @@ describe("DecisionPage links", () => {
     );
   });
 
+  it("shows no number for a search cut short, and searches again", async () => {
+    const user = userEvent.setup();
+    const base = "/api/project/statutes/312.0/429/";
+    const cut = { ...statuteCitedByFixture, total: 3, timed_out: true };
+    const fetch = mockFetch(
+      decisionBackend(linkedDecisionFixture, {
+        statutes: {
+          [`${base}?lang=fr`]: statuteFixture,
+          [`${base}cited-by/?lang=fr&count=1`]: { ...cut, results: [] },
+          [`${base}cited-by/?lang=fr&page=1`]: cut,
+        },
+      }),
+    );
+    renderDecision();
+    await user.click(
+      await screen.findByRole("button", { name: "art. 429 CPP" }),
+    );
+    const toggle = await screen.findByRole("button", {
+      name: /Décisions qui appliquent cet article Not counted: the search took too long/,
+    });
+    expect(toggle).toHaveTextContent("(—)");
+    expect(toggle).not.toHaveTextContent(/\d/);
+
+    await user.click(toggle);
+    const status = await screen.findByText(
+      /took too long and stopped early: the number of decisions is unknown/,
+    );
+    expect(screen.queryByText(/Up to/)).toBeNull();
+    expect(screen.queryByText(/Page 1 of/)).toBeNull();
+    // What it reached is still listed.
+    expect(
+      screen.getByRole("link", { name: "CAPE 10 novembre 2026/725" }),
+    ).toBeInTheDocument();
+    const page = `${base}cited-by/?lang=fr&page=1`;
+    const before = fetchCalls(fetch).filter((call) =>
+      call.includes(page),
+    ).length;
+    const retry = within(status.closest("[role=status]") as HTMLElement);
+    await user.click(retry.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(
+        fetchCalls(fetch).filter((call) => call.includes(page)).length,
+      ).toBe(before + 1),
+    );
+  });
+
   it("shows the decision's own outcome in its header", async () => {
     mockFetch(decisionBackend(linkedDecisionFixture));
     renderDecision();
