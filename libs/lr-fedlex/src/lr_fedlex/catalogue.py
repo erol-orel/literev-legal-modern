@@ -2,13 +2,35 @@
 
 Each :class:`FedlexAct` carries the act's number in the Classified Compilation
 (SR / RS), its ELI path on Fedlex, and its official abbreviation and short title
-in French, German and Italian. SR numbers, ELI paths and abbreviations were
-checked against the Fedlex SPARQL endpoint (``jolux:titleShort`` of the act in
-force); titles are the official titles without the enactment date.
+in French, German and Italian.
 
-``aliases`` lists other abbreviations lawyers use for the same act: former names
-of the act (``LEtr`` / ``AuG`` for the LEI), common forms without an official
-abbreviation (``Pacte ONU II``) and English forms (``ECHR``).
+The catalogue has two parts:
+
+* :data:`CATALOGUE`, the hand-curated acts lawyers use most (the Constitution,
+  the codes, the main procedural and social insurance acts, the ECHR, ...).
+  SR numbers, ELI paths and abbreviations were checked against the Fedlex
+  SPARQL endpoint (``jolux:titleShort`` of the act in force); titles are the
+  official titles without the enactment date. ``aliases`` lists other
+  abbreviations lawyers use for the same act: former names (``LEtr`` /
+  ``AuG`` for the LEI), common forms without an official abbreviation
+  (``Pacte ONU II``) and English forms (``ECHR``). These entries are
+  authoritative.
+* the generated acts: every act of the internal Classified Compilation in
+  force, listed from Fedlex (:mod:`lr_fedlex.inventory`) into a catalogue
+  file. An SR number of the curated catalogue keeps its curated entry.
+
+:func:`default_catalogue` is both, curated acts first. Its generated acts
+come from the file :func:`use_catalogue_file` names (the app passes the one
+``manage.py build_fedlex_catalogue`` writes) when it exists and is valid,
+else from the packaged ``catalogue_acts.json`` (a placeholder without acts).
+The file is read once per process and again when it changes on disk
+(checked every :data:`CATALOGUE_RECHECK_S` seconds); a process keeps the
+catalogue it read when the file later disappears or becomes unusable.
+
+:class:`ActCatalogue` resolves abbreviations: a curated abbreviation always
+names its curated act; a generated one only when exactly one act uses it and
+it is not withheld (:data:`WITHHELD_ABBREVIATIONS`, :data:`NOT_ACTS`, canton
+codes). An ambiguous abbreviation resolves to nothing rather than to a guess.
 
 Lookups ignore case, dots, spaces, hyphens and apostrophes, so ``cst``,
 ``Cst.`` and ``CST`` all find the Federal Constitution.
@@ -16,24 +38,165 @@ Lookups ignore case, dots, spaces, hyphens and apostrophes, so ``cst``,
 
 from __future__ import annotations
 
+import collections
+import datetime as dt
+import hashlib
+import json
+import logging
+import os
 import re
+import threading
+import time
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from importlib import resources
+from typing import Any, Iterable, Mapping
 
 __all__ = [
+    "ACT_KINDS",
+    "CANTONS",
     "CATALOGUE",
+    "CATALOGUE_RECHECK_S",
     "FEDLEX_BASE_URL",
+    "GENERATED_ACTS_FILE",
     "LANGUAGES",
+    "NOT_ACTS",
+    "WITHHELD_ABBREVIATIONS",
+    "ActCatalogue",
+    "CatalogueSource",
     "FedlexAct",
+    "act_from_record",
+    "act_record",
+    "ambiguous_abbreviation",
+    "catalogue_source",
+    "default_catalogue",
     "find_act",
+    "load_catalogue",
+    "load_generated_acts",
     "normalize_act_key",
+    "use_catalogue_file",
 ]
+
+logger = logging.getLogger(__name__)
 
 LANGUAGES: tuple[str, ...] = ("fr", "de", "it")
 FEDLEX_BASE_URL = "https://www.fedlex.admin.ch"
+#: Package data file holding the generated part of the catalogue when no
+#: catalogue file is used (:func:`use_catalogue_file`): a placeholder.
+GENERATED_ACTS_FILE = "catalogue_acts.json"
+#: Seconds between two checks of the catalogue file for a change.
+CATALOGUE_RECHECK_S = 30.0
+#: ``core``: the curated acts; then, for generated acts, from the official
+#: title: federal acts (``act``), Federal Council and Federal Assembly
+#: ordinances (``ordinance``), ordinances of a department, an office or an
+#: authority (``departmental``), and the rest (regulations, decrees, ...).
+ACT_KINDS: tuple[str, ...] = (
+    "core",
+    "act",
+    "ordinance",
+    "departmental",
+    "other",
+)
+
+#: Canton codes: ``Art. 9 KV ZG`` names a cantonal act, so a code is never
+#: read as the abbreviation of a federal act.
+CANTONS: frozenset[str] = frozenset(
+    "AG AI AR BE BL BS FR GE GL GR JU LU NE NW OW SG SH SO SZ TG TI UR VD VS "
+    "ZG ZH".split()
+)
+#: Upper-case words that follow article numbers but are not acts: case-law
+#: collections, official publications, the SR itself, roman numerals.
+NOT_ACTS: frozenset[str] = frozenset(
+    {
+        "ATF",
+        "BGE",
+        "DTF",
+        "JdT",
+        "SJ",
+        "RO",
+        "AS",
+        "FF",
+        "BBl",
+        "RS",
+        "SR",
+        "TF",
+        "BGer",
+        "CHF",
+        "II",
+        "III",
+        "IV",
+        "VI",
+        "VII",
+        "VIII",
+        "IX",
+        "XI",
+        "XII",
+    }
+)
+#: Abbreviations of generated acts that are never resolved, besides
+#: :data:`NOT_ACTS` and :data:`CANTONS`: the abbreviations of cantonal acts
+#: the corpus cites without their canton (``art. 61 LPA`` in a Geneva
+#: decision is the Geneva administrative procedure act, not the federal
+#: Animal Protection Act; ``StG`` is the tax act of many cantons and the
+#: federal Stamp Duty Act; ``LT`` the Ticino tax act and the French name of
+#: the Stamp Duty Act; ``PG`` a cantonal staff act and the Postal Act), the
+#: Geneva acts the corpus cites most without their canton (``LCI``
+#: constructions, ``LIPP`` income tax, ``LOJ`` courts, ``LIP`` public
+#: education, ``LPol`` police), so a federal act given one of these names
+#: never captures them, and the commentaries cited next to articles (``BSK``,
+#: ``CR``, ...).
+WITHHELD_ABBREVIATIONS: frozenset[str] = frozenset(
+    {
+        "LPA",
+        "StG",
+        "LT",
+        "PG",
+        "LCI",
+        "LIPP",
+        "LOJ",
+        "LIP",
+        "LPol",
+        "BSK",
+        "BK",
+        "ZK",
+        "CR",
+        "CHK",
+        "OFK",
+        "SHK",
+        "KUKO",
+        "PC",
+    }
+)
 
 _SR_RE = re.compile(r"(?:(?:RS|SR)\s*)?(\d+(?:\.\d+)*)", re.IGNORECASE)
+_PLAIN_SR_RE = re.compile(r"\d+(?:\.\d+)*")
 _KEY_STRIP_RE = re.compile(r"[\s.\-'\u2019]+")
+
+_MONTHS = {
+    "fr": (
+        "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|"
+        "septembre|octobre|novembre|décembre|decembre"
+    ),
+    "de": (
+        "Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|"
+        "Oktober|November|Dezember"
+    ),
+    "it": (
+        "gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|"
+        "settembre|ottobre|novembre|dicembre"
+    ),
+}
+# "du 1er octobre 2010", "vom 5. Oktober 2007", "del 1° ottobre 2010",
+# "dell'11 aprile 1889": the enactment date in an act's title
+# (inventory.clean_title drops it; references ignores it in a text).
+_TITLE_DATE_RE = re.compile(
+    r"\s+(?:"
+    rf"du\s+(?:1er|\d{{1,2}})\s+(?:{_MONTHS['fr']})"
+    rf"|vom\s+\d{{1,2}}\.\s*(?:{_MONTHS['de']})"
+    rf"|(?:del|dell['\u2019])\s*(?:1°|1o|\d{{1,2}})\s+(?:{_MONTHS['it']})"
+    r")\s+\d{4}(?=[\s,;)]|$)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,12 +220,21 @@ class FedlexAct:
         classified under the same SR number (total revision), empty if none.
     previous_eli
         ELI path of that repealed act.
+    kind
+        One of :data:`ACT_KINDS`: ``core`` for the curated acts, otherwise
+        the type of act read from its official title. Search ranks the
+        articles of core acts first (see :func:`lr_fedlex.search_body`).
 
     A citation in a decision taken before ``replaced_on`` may refer to the
     repealed act's numbering (the 1992 LPD before 2023-09-01, the 1874
     Constitution before 2000) or, for an act that had no federal
     predecessor of the same name (CPP, CPC), to a cantonal code; see
     :meth:`predates`.
+
+    Generated acts may lack an abbreviation (many ordinances have none) or
+    a title in a language: the other languages fill in, and an act without
+    any abbreviation is designated by its SR number (``RS 832.102``,
+    ``SR 832.102`` in German).
     """
 
     sr: str
@@ -72,14 +244,29 @@ class FedlexAct:
     aliases: tuple[str, ...] = ()
     replaced_on: str = ""
     previous_eli: str = ""
+    kind: str = "core"
 
     def abbreviation(self, lang: str) -> str:
-        """Abbreviation in ``lang`` (French when ``lang`` is unknown)."""
-        return _pick(self.abbreviations, lang)
+        """Abbreviation in ``lang``, else in French, else in any language,
+        else the SR number (``RS 832.102``)."""
+        return _pick(self.abbreviations, lang) or (
+            f"{'SR' if lang == 'de' else 'RS'} {self.sr}"
+        )
 
     def title(self, lang: str) -> str:
-        """Short title in ``lang`` (French when ``lang`` is unknown)."""
+        """Short title in ``lang`` (French, then any language, when there is
+        none in ``lang``)."""
         return _pick(self.titles, lang)
+
+    def label(self, lang: str) -> str:
+        """``CPP (SR 312.0)``, or ``SR 832.102`` for an act without an
+        abbreviation; used in command output."""
+        abbreviation = _pick(self.abbreviations, lang)
+        return (
+            f"{abbreviation} (SR {self.sr})"
+            if abbreviation
+            else f"SR {self.sr}"
+        )
 
     @property
     def all_abbreviations(self) -> tuple[str, ...]:
@@ -123,8 +310,12 @@ class FedlexAct:
 
 
 def _pick(pairs: tuple[tuple[str, str], ...], lang: str) -> str:
-    values = dict(pairs)
-    return values.get(lang) or values.get(LANGUAGES[0], "")
+    values = {code: value for code, value in pairs if value}
+    return (
+        values.get(lang)
+        or values.get(LANGUAGES[0])
+        or next(iter(values.values()), "")
+    )
 
 
 def _act(
@@ -501,41 +692,438 @@ def normalize_act_key(name: str) -> str:
     return _KEY_STRIP_RE.sub("", name.casefold())
 
 
-def _build_indexes() -> tuple[dict[str, FedlexAct], dict[str, FedlexAct]]:
-    by_key: dict[str, FedlexAct] = {}
-    by_sr: dict[str, FedlexAct] = {}
-    for act in CATALOGUE:
-        if act.sr in by_sr:
-            raise ValueError(f"duplicate SR number in catalogue: {act.sr}")
-        by_sr[act.sr] = act
-        for abbreviation in act.all_abbreviations:
-            key = normalize_act_key(abbreviation)
-            other = by_key.get(key)
-            if other is not None and other.sr != act.sr:
-                raise ValueError(
-                    f"abbreviation {abbreviation!r} is ambiguous "
-                    f"({other.sr} and {act.sr})"
-                )
-            by_key[key] = act
-    return by_key, by_sr
+def _written_key(name: str) -> str:
+    """Lookup key of a generated abbreviation: dot- and space-insensitive,
+    case kept (``LPAc``, the Water Protection Act, is not ``LPAC``)."""
+    return _KEY_STRIP_RE.sub("", name)
 
 
-_BY_KEY, _BY_SR = _build_indexes()
+def act_record(act: FedlexAct) -> dict[str, Any]:
+    """JSON record of a generated act (see :func:`act_from_record`)."""
+    return {
+        "sr": act.sr,
+        "eli": act.eli,
+        "kind": act.kind,
+        "abbreviations": dict(act.abbreviations),
+        "titles": dict(act.titles),
+    }
+
+
+def _language_pairs(value: Any) -> tuple[tuple[str, str], ...]:
+    if not isinstance(value, Mapping):
+        return ()
+    pairs = []
+    for lang in LANGUAGES:
+        text = value.get(lang)
+        if isinstance(text, str) and text.strip():
+            pairs.append((lang, text.strip()))
+    return tuple(pairs)
+
+
+def act_from_record(record: Mapping[str, Any]) -> FedlexAct:
+    """A generated act from its JSON record (:func:`act_record`).
+
+    Raises
+    ------
+    ValueError
+        When the record has no plain SR number, no ELI path under
+        ``eli/cc/``, no title or a kind outside :data:`ACT_KINDS` (``core``
+        is reserved for the curated acts).
+    """
+    sr = str(record.get("sr") or "").strip()
+    eli = str(record.get("eli") or "").strip()
+    kind = str(record.get("kind") or "").strip()
+    titles = _language_pairs(record.get("titles"))
+    if not _PLAIN_SR_RE.fullmatch(sr):
+        raise ValueError(f"invalid SR number in catalogue record: {sr!r}")
+    if not eli.startswith("eli/cc/"):
+        raise ValueError(f"invalid ELI path for SR {sr}: {eli!r}")
+    if not titles:
+        raise ValueError(f"no title for SR {sr}")
+    if kind not in ACT_KINDS or kind == "core":
+        raise ValueError(f"invalid kind for SR {sr}: {kind!r}")
+    return FedlexAct(
+        sr=sr,
+        eli=eli,
+        abbreviations=_language_pairs(record.get("abbreviations")),
+        titles=titles,
+        kind=kind,
+    )
+
+
+def _read_catalogue(text: str) -> tuple[tuple[FedlexAct, ...], str]:
+    """Generated acts and reference date (``in_force_on``) of a file."""
+    payload = json.loads(text)
+    records = payload.get("acts") if isinstance(payload, Mapping) else None
+    if not isinstance(records, list):
+        raise ValueError("the catalogue file has no list of acts")
+    acts = []
+    for record in records:
+        if not isinstance(record, Mapping):
+            raise ValueError(f"invalid catalogue record: {record!r}")
+        acts.append(act_from_record(record))
+    return tuple(acts), str(payload.get("in_force_on") or "")
+
+
+def _packaged_text() -> str:
+    return (
+        resources.files("lr_fedlex")
+        .joinpath(GENERATED_ACTS_FILE)
+        .read_text(encoding="utf-8")
+    )
+
+
+def load_generated_acts(text: str | None = None) -> tuple[FedlexAct, ...]:
+    """The generated acts of a catalogue file's ``text`` (default: the
+    packaged :data:`GENERATED_ACTS_FILE`).
+
+    The file is written by :func:`lr_fedlex.inventory.catalogue_json`: an
+    object whose ``acts`` lists one :func:`act_record` per act, sorted by
+    SR number.
+
+    Raises
+    ------
+    ValueError
+        When the file is not such an object or a record is invalid.
+    """
+    return _read_catalogue(_packaged_text() if text is None else text)[0]
+
+
+_WITHHELD_KEYS = frozenset(
+    normalize_act_key(word)
+    for word in (*WITHHELD_ABBREVIATIONS, *NOT_ACTS, *CANTONS)
+)
+
+
+def _withheld(key: str) -> bool:
+    """Whether a generated abbreviation never resolves on its own."""
+    return len(key) < 2 or key.isdigit() or key in _WITHHELD_KEYS
+
+
+class ActCatalogue:
+    """Curated and generated acts, looked up by abbreviation or SR number.
+
+    Parameters
+    ----------
+    curated
+        The hand-curated acts (:data:`CATALOGUE`). Their SR numbers and
+        abbreviations must be unique; they win over generated entries.
+    generated
+        Acts listed from Fedlex. An entry whose SR number is curated is left
+        out, and a generated act loses the abbreviations a curated act uses
+        (a citation of "art. 5 CO" means the Code of Obligations). A
+        generated abbreviation resolves only as written (case kept: the
+        Water Protection Act's ``LPAc`` does not resolve a cantonal
+        ``LPAC``), when no other generated act uses it in any case and it is
+        not withheld (:data:`WITHHELD_ABBREVIATIONS`, :data:`NOT_ACTS`,
+        canton codes, a single character or digits only).
+
+    Raises
+    ------
+    ValueError
+        On a duplicate SR number or an abbreviation shared by two curated
+        acts.
+    """
+
+    def __init__(
+        self,
+        curated: Iterable[FedlexAct],
+        generated: Iterable[FedlexAct] = (),
+    ) -> None:
+        by_sr: dict[str, FedlexAct] = {}
+        by_key: dict[str, FedlexAct] = {}
+        for act in curated:
+            if act.sr in by_sr:
+                raise ValueError(f"duplicate SR number in catalogue: {act.sr}")
+            by_sr[act.sr] = act
+            for abbreviation in act.all_abbreviations:
+                key = normalize_act_key(abbreviation)
+                other = by_key.get(key)
+                if other is not None and other.sr != act.sr:
+                    raise ValueError(
+                        f"abbreviation {abbreviation!r} is ambiguous "
+                        f"({other.sr} and {act.sr})"
+                    )
+                by_key[key] = act
+        self.curated: tuple[FedlexAct, ...] = tuple(by_sr.values())
+        curated_srs = set(by_sr)
+        curated_keys = frozenset(by_key)
+        kept: list[FedlexAct] = []
+        for act in generated:
+            if act.sr in curated_srs:
+                continue
+            if act.sr in by_sr:
+                raise ValueError(f"duplicate SR number in catalogue: {act.sr}")
+            act = replace(
+                act,
+                abbreviations=tuple(
+                    (lang, abbreviation)
+                    for lang, abbreviation in act.abbreviations
+                    if normalize_act_key(abbreviation) not in curated_keys
+                ),
+            )
+            by_sr[act.sr] = act
+            kept.append(act)
+        self.generated: tuple[FedlexAct, ...] = tuple(kept)
+        self.acts: tuple[FedlexAct, ...] = (*self.curated, *self.generated)
+        claims: dict[str, set[str]] = collections.defaultdict(set)
+        for act in kept:
+            for abbreviation in act.all_abbreviations:
+                claims[normalize_act_key(abbreviation)].add(act.sr)
+        resolvable: dict[str, None] = {}
+        by_written: dict[str, FedlexAct] = {}
+        for act in kept:
+            for abbreviation in act.all_abbreviations:
+                key = normalize_act_key(abbreviation)
+                if len(claims[key]) == 1 and not _withheld(key):
+                    by_written[_written_key(abbreviation)] = act
+                    resolvable.setdefault(abbreviation, None)
+        self._by_sr = by_sr
+        self._by_key = by_key
+        self._by_written = by_written
+        self._ambiguous = frozenset(
+            key
+            for key, srs in claims.items()
+            if len(srs) > 1 or _withheld(key)
+        ) | (_WITHHELD_KEYS - curated_keys)
+        #: Abbreviations of the curated acts; citations match them in any
+        #: case (``cst``, ``Cst.``).
+        self.curated_abbreviations: tuple[str, ...] = tuple(
+            dict.fromkeys(
+                abbreviation
+                for act in self.curated
+                for abbreviation in act.all_abbreviations
+            )
+        )
+        #: Generated abbreviations that resolve. Citations match them only as
+        #: written: ``LA`` is the Aviation Act, ``la`` an article.
+        self.generated_abbreviations: tuple[str, ...] = tuple(resolvable)
+
+    def find(self, name_or_sr: str | None) -> FedlexAct | None:
+        """The act of an abbreviation (any language) or an SR number.
+
+        ``"CPP"``, ``"StPO"``, ``"cpp"``, ``"312.0"`` and ``"RS 312.0"`` all
+        return the Criminal Procedure Code; a generated abbreviation is
+        found only as written (``"LAMal"``, not ``"LAMAL"``). Returns
+        ``None`` for anything that is not in the catalogue and for
+        ambiguous abbreviations.
+        """
+        if not name_or_sr:
+            return None
+        text = str(name_or_sr).strip()
+        if not text:
+            return None
+        sr_match = _SR_RE.fullmatch(text)
+        if sr_match:
+            return self._by_sr.get(sr_match.group(1))
+        curated = self._by_key.get(normalize_act_key(text))
+        if curated is not None:
+            return curated
+        return self._by_written.get(_written_key(text))
+
+    def ambiguous(self, name: str | None) -> bool:
+        """Whether ``name`` is an abbreviation the catalogue refuses to
+        resolve: used by several generated acts, or withheld."""
+        if not name or not str(name).strip():
+            return False
+        return normalize_act_key(str(name)) in self._ambiguous
+
+
+@dataclass(frozen=True)
+class CatalogueSource:
+    """The catalogue in use and the file its generated acts come from.
+
+    ``path`` is the catalogue file in use (:func:`use_catalogue_file`), or
+    ``""`` when none is. The packaged :data:`GENERATED_ACTS_FILE` is read
+    instead when there is no file at ``path``, or when it is unusable:
+    ``error`` then says why. ``sha256`` and ``in_force_on`` describe the
+    file read, ``modified`` is the modification time of the file at
+    ``path`` (UTC, ISO 8601) and ``signature`` what tells a change of it.
+    """
+
+    catalogue: ActCatalogue
+    path: str = ""
+    sha256: str = ""
+    in_force_on: str = ""
+    modified: str = ""
+    error: str = ""
+    signature: tuple[int, int, int] | None = None
+
+    @property
+    def packaged(self) -> bool:
+        """Whether the generated acts are the packaged ones."""
+        return self.signature is None or bool(self.error)
+
+
+def _signature(path: str) -> tuple[int, int, int] | None:
+    """Identity of the file at ``path`` (``None`` when there is none)."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+
+
+def _from_text(text: str, **fields: Any) -> CatalogueSource:
+    acts, in_force_on = _read_catalogue(text)
+    return CatalogueSource(
+        catalogue=ActCatalogue(CATALOGUE, acts),
+        sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        in_force_on=in_force_on,
+        **fields,
+    )
+
+
+def _packaged(**fields: Any) -> CatalogueSource:
+    try:
+        return _from_text(_packaged_text(), **fields)
+    except Exception as exc:  # the lib suite checks the packaged file
+        logger.warning("Packaged Fedlex catalogue unusable: %s", exc)
+        return CatalogueSource(catalogue=ActCatalogue(CATALOGUE), **fields)
+
+
+def load_catalogue(
+    path: str | os.PathLike[str] | None = None,
+) -> CatalogueSource:
+    """The catalogue with the generated acts of the file at ``path``.
+
+    Parameters
+    ----------
+    path : str or os.PathLike, optional
+        A catalogue file (:func:`lr_fedlex.inventory.catalogue_json`). When
+        it is not given or does not exist, the packaged
+        :data:`GENERATED_ACTS_FILE` is read.
+
+    Returns
+    -------
+    CatalogueSource
+        The catalogue and where its generated acts come from. A file that
+        cannot be read or is not a valid catalogue logs a warning and gives
+        the packaged acts, with ``error`` set; it never raises.
+    """
+    source = _load(os.fspath(path) if path else "")
+    if source.error:
+        _warn_unusable(source)
+    return source
+
+
+def _load(location: str) -> CatalogueSource:
+    """:func:`load_catalogue` without the warning."""
+    signature = _signature(location) if location else None
+    if signature is None:
+        return _packaged(path=location)
+    try:
+        with open(location, encoding="utf-8") as handle:
+            text = handle.read()
+        modified = dt.datetime.fromtimestamp(
+            signature[0] / 1e9, tz=dt.timezone.utc
+        ).isoformat(timespec="seconds")
+        return _from_text(
+            text, path=location, modified=modified, signature=signature
+        )
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        return _packaged(path=location, error=error, signature=signature)
+
+
+def _warn_unusable(source: CatalogueSource) -> None:
+    logger.warning(
+        "Fedlex catalogue %s unusable (%s); using the packaged one.",
+        source.path,
+        source.error,
+    )
+
+
+_lock = threading.Lock()
+_path = ""
+_current: CatalogueSource | None = None
+# Signature of the file at _path when it was last examined.
+_seen: tuple[int, int, int] | None = None
+_checked = 0.0
+
+
+def use_catalogue_file(path: str | os.PathLike[str] | None) -> None:
+    """Read the generated acts from the file at ``path`` from now on.
+
+    The file is read on the next use of the catalogue, then again whenever
+    it changes on disk (checked at most every :data:`CATALOGUE_RECHECK_S`
+    seconds), so a rebuilt catalogue reaches running processes without a
+    restart. A file that disappears or becomes unusable after it was read
+    keeps the catalogue read from it, with one warning. ``None`` or ``""``
+    uses the packaged acts.
+    """
+    global _path, _current, _seen
+    with _lock:
+        _path = os.fspath(path) if path else ""
+        _current = None
+        _seen = None
+
+
+def _reload(current: CatalogueSource | None) -> CatalogueSource:
+    """The catalogue to use after examining the file (under ``_lock``)."""
+    global _seen
+    signature = _signature(_path) if _path else None
+    if current is not None and signature == _seen:
+        return current
+    _seen = signature
+    loaded = _load(_path)
+    if current is None or current.packaged or not loaded.packaged:
+        if loaded.error:
+            _warn_unusable(loaded)
+        return loaded
+    # A process that read a good file keeps its acts when the file is
+    # deleted, cannot be read or is replaced by an invalid one.
+    logger.warning(
+        "Fedlex catalogue %s is %s; keeping the catalogue read from it "
+        "earlier (%d acts, SHA-256 %s).",
+        _path,
+        f"unusable ({loaded.error})" if loaded.error else "missing",
+        len(current.catalogue.generated),
+        current.sha256,
+    )
+    return current
+
+
+def catalogue_source() -> CatalogueSource:
+    """The catalogue in use (:func:`use_catalogue_file`) and its file."""
+    global _current, _checked
+    current = _current
+    if current is None:
+        _lock.acquire()
+    elif not _path or time.monotonic() - _checked < CATALOGUE_RECHECK_S:
+        return current
+    elif not _lock.acquire(blocking=False):
+        # Another thread is checking the file: keep the current catalogue.
+        return current
+    try:
+        current = _reload(_current)
+        _current = current
+        _checked = time.monotonic()
+        return current
+    finally:
+        _lock.release()
+
+
+def default_catalogue() -> ActCatalogue:
+    """The catalogue :func:`find_act`, the citation parser, the statute
+    store and the importer read: the curated acts, then the generated ones
+    by SR number (see :func:`use_catalogue_file`)."""
+    return catalogue_source().catalogue
 
 
 def find_act(name_or_sr: str | None) -> FedlexAct | None:
     """Find a catalogue act by abbreviation (any language) or SR number.
 
     ``"CPP"``, ``"StPO"``, ``"cpp"``, ``"312.0"`` and ``"RS 312.0"`` all
-    return the Criminal Procedure Code. Returns ``None`` for anything that is
-    not in the catalogue.
+    return the Criminal Procedure Code; a generated abbreviation is found
+    only as written. Returns ``None`` for anything that is not in the
+    catalogue and for an abbreviation the catalogue does not resolve
+    (:meth:`ActCatalogue.ambiguous`).
     """
-    if not name_or_sr:
-        return None
-    text = str(name_or_sr).strip()
-    if not text:
-        return None
-    sr_match = _SR_RE.fullmatch(text)
-    if sr_match:
-        return _BY_SR.get(sr_match.group(1))
-    return _BY_KEY.get(normalize_act_key(text))
+    return default_catalogue().find(name_or_sr)
+
+
+def ambiguous_abbreviation(name: str | None) -> bool:
+    """Whether ``name`` names several acts or is withheld; see
+    :meth:`ActCatalogue.ambiguous`."""
+    return default_catalogue().ambiguous(name)
