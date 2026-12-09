@@ -960,7 +960,8 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
         text = "\n".join(paragraph.text for paragraph in document.paragraphs)
         self.assertIn(MEMO["title"], text)
         self.assertIn("6B_1234/2020", text)
-        self.assertIn("[Art. 429 al. 1 let. c CPP]", text)
+        self.assertIn("(Art. 429 al. 1 let. c CPP)", text)
+        self.assertNotIn("[L1]", text)
 
     def test_report_survives_control_characters(self) -> None:
         memo = {

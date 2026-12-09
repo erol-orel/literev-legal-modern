@@ -2,29 +2,64 @@
 
 DB- and request-free: the memo is a plain dict following the schema in
 docs/legal-research.md. The produced ``.docx`` is re-opened with python-docx
-to check what a lawyer would read.
+to check what a lawyer would read. The order and labels come from
+``src/frontend/src/lib/memo-labels.json``, the table the web page reads too;
+the memo of the frontend tests (``research-memo-v2.json``) is rendered here
+as well, so both renderers are checked on the same memo.
 """
 
 from __future__ import annotations
 
+import copy
 import datetime
+import json
+import re
 
 from io import BytesIO
+from pathlib import Path
 from typing import Any
+
+import pytest
 
 from docx import Document
 
 from literev.libs.research.report import (
+    annex_sections,
+    body_comparables,
     build_research_docx,
     format_amount,
+    format_number,
+    label_table,
+    memo_labels,
+    memo_sections,
+    normalize_memo,
     report_filename,
+    verification_line,
+)
+from lr_research import i18n
+
+LANGUAGES = ("fr", "de", "it", "en")
+
+# Typography of the rendered memo (ruff flags them in literals).
+DASH = "\u2013"
+TIMES = "\u00d7"
+
+V2_FIXTURE = (
+    Path(__file__).resolve().parents[3]
+    / "frontend"
+    / "src"
+    / "test"
+    / "fixtures"
+    / "research-memo-v2.json"
 )
 
+# A memo stored before v2: no next steps, calculation, kinds, conclusions,
+# search trace or limits.
 MEMO: dict[str, Any] = {
     "language": "fr",
     "title": "Indemnisation pour 4,5 mois de détention provisoire",
     "short_answer": "Une indemnité pour tort moral est due [L1]. Les "
-    "tribunaux allouent **en principe** CHF 200 par jour [S1, S2].",
+    "tribunaux allouent **en principe** CHF 200 par jour [S1] [S2].",
     "facts": {
         "summary": "La cliente a subi 135 jours de détention provisoire.",
         "assumptions": ["La procédure s'est terminée par un acquittement."],
@@ -33,7 +68,7 @@ MEMO: dict[str, Any] = {
     "issues": [
         {
             "id": "I1",
-            "question": "Droit à une indemnité pour la détention subie",
+            "question": "1. Droit à une indemnité pour la détention subie",
             "analysis": "L'art. 429 CPP prévoit [L1] :\n\n- une indemnité\n"
             "- une réparation du tort moral [S1]",
             "conclusion": "Le droit est ouvert [L1].",
@@ -104,7 +139,7 @@ MEMO: dict[str, Any] = {
         ],
     },
     "arguments": {
-        "for": [{"text": "Détention longue", "citations": ["S1"]}],
+        "for": [{"text": "Détention longue [S1]", "citations": ["S1"]}],
         "against": [
             {"text": "Faute de la prévenue [L1]", "citations": ["L1"]}
         ],
@@ -137,6 +172,12 @@ MEMO: dict[str, Any] = {
 }
 
 
+def _v2() -> dict[str, Any]:
+    memo = json.loads(V2_FIXTURE.read_text(encoding="utf-8"))
+    memo.pop("_comment", None)
+    return memo
+
+
 def _document(memo: dict[str, Any], **kwargs: Any) -> Any:
     return Document(BytesIO(build_research_docx(memo, **kwargs)))
 
@@ -144,168 +185,680 @@ def _document(memo: dict[str, Any], **kwargs: Any) -> Any:
 def _text(document: Any) -> str:
     paragraphs = "\n".join(p.text for p in document.paragraphs)
     cells = "\n".join(
-        cell.text
+        " | ".join(cell.text for cell in row.cells)
         for table in document.tables
         for row in table.rows
-        for cell in row.cells
     )
     return f"{paragraphs}\n{cells}"
 
 
-class TestBuildResearchDocx:
-    def test_renders_every_section_of_the_memo(self) -> None:
+def _headings(document: Any, level: int = 1) -> list[str]:
+    return [
+        p.text
+        for p in document.paragraphs
+        if p.style is not None and p.style.name == f"Heading {level}"
+    ]
+
+
+def _blocks(document: Any) -> list[tuple[str, str]]:
+    """Paragraphs and table rows in document order: ``(style, text)``."""
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
+    blocks: list[tuple[str, str]] = []
+    for child in document.element.body.iterchildren():
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "p":
+            paragraph = Paragraph(child, document)
+            style = paragraph.style.name if paragraph.style is not None else ""
+            blocks.append((style, paragraph.text))
+        elif tag == "tbl":
+            for row in Table(child, document).rows:
+                blocks.append(
+                    ("row", " | ".join(cell.text for cell in row.cells))
+                )
+    return blocks
+
+
+def _between(document: Any, start: str, end: str | None) -> str:
+    """The text from the Heading 1 ``start`` to the Heading 1 ``end``."""
+    lines: list[str] = []
+    inside = False
+    for style, text in _blocks(document):
+        if style == "Heading 1" and text == start:
+            inside = True
+        elif style == "Heading 1" and inside and (end is None or text == end):
+            break
+        if inside:
+            lines.append(text)
+    return "\n".join(lines)
+
+
+def _page_one(document: Any) -> str:
+    labels = memo_labels("fr")
+    return _between(document, labels["sections"]["essentials"], None)
+
+
+def _body(document: Any, language: str = "fr") -> str:
+    """Everything before the appendix."""
+    annex = memo_labels(language)["sections"]["annex"]
+    lines: list[str] = []
+    for style, text in _blocks(document):
+        if style == "Heading 1" and text == annex:
+            break
+        lines.append(text)
+    return "\n".join(lines)
+
+
+def _expected_headings(memo: dict[str, Any], language: str) -> list[str]:
+    labels = memo_labels(language)
+    document = _document({**memo, "language": language})
+    present = set(_headings(document))
+    body = [
+        labels["sections"][key]
+        for key in memo_sections()
+        if labels["sections"][key] in present
+    ]
+    annexes = [
+        labels["annexSections"][key]
+        for key in annex_sections()
+        if any(
+            heading.endswith(f". {labels['annexSections'][key]}")
+            for heading in present
+        )
+    ]
+    return [
+        *body,
+        labels["sections"]["annex"],
+        *(
+            f"{chr(65 + position)}. {title}"
+            for position, title in enumerate(annexes)
+        ),
+        labels["sections"]["followUp"],
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Order and labels: the same as the web page
+# ---------------------------------------------------------------------------
+
+
+class TestOrder:
+    def test_v2_memo_follows_the_reading_order(self) -> None:
+        document = _document(_v2(), question="Indemnisation ?")
+        assert _headings(document) == [
+            "L'essentiel",
+            "À demander au client",
+            "Chiffrage",
+            "Analyse",
+            "Risques et arguments adverses",
+            "Procédure et délais",
+            "Pièces à réunir",
+            "Limites de la recherche",
+            "Projet de conclusions",
+            "Annexes",
+            "A. Jurisprudence",
+            "B. Textes légaux",
+            "C. Tableau complet des montants",
+            "D. Méthode et vérification",
+            "Questions complémentaires",
+        ]
+        assert _headings(document, 2) == ["1. Montant du tort moral"]
+        # The disclaimer closes the memo.
+        assert document.paragraphs[-1].text.startswith("Document de travail")
+
+    @pytest.mark.parametrize("language", LANGUAGES)
+    def test_every_language_uses_the_shared_order_and_labels(
+        self, language: str
+    ) -> None:
+        memo = {**_v2(), "language": language}
+        assert _headings(_document(memo)) == _expected_headings(memo, language)
+        # Every body section and appendix of the fixture is there.
+        assert len(_headings(_document(memo))) == (
+            len(memo_sections()) + 1 + len(annex_sections()) + 1
+        )
+
+    def test_old_memo_has_every_field_in_place(self) -> None:
+        document = _document(MEMO, question="Indemnisation ?")
+        assert _headings(document) == [
+            "L'essentiel",
+            "À demander au client",
+            "Chiffrage",
+            "Analyse",
+            "Risques et arguments adverses",
+            "Procédure et délais",
+            "Pièces à réunir",
+            "Projet d'acte",
+            "Annexes",
+            "A. Jurisprudence",
+            "B. Textes légaux",
+            "C. Tableau complet des montants",
+            "D. Méthode et vérification",
+            "Questions complémentaires",
+        ]
+        text = _text(document)
+        for content in (
+            "Les conditions concrètes de détention.",
+            "Revenus perdus ?",
+            "La procédure s'est terminée par un acquittement.",
+            "Ordonnances de détention",
+            "Calculer les jours de détention",
+            "Principe, montant, intérêts",
+            "Une phrase sans source.",
+            "Dropped citation S9",
+            "Le gain manqué est-il indemnisable ?",
+            "Ne constitue pas un avis juridique.",
+        ):
+            assert content in text, content
+
+    def test_page_one_is_followed_by_a_page_break(self) -> None:
+        document = _document(_v2())
+        blocks = [p for p in document.paragraphs]
+        client = next(
+            i for i, p in enumerate(blocks) if p.text == "À demander au client"
+        )
+        assert 'w:type="page"' in blocks[client - 1]._p.xml
+
+
+class TestLabelTable:
+    def test_every_language_has_the_same_keys_and_placeholders(self) -> None:
+        def shape(value: Any) -> Any:
+            if isinstance(value, dict):
+                return {key: shape(item) for key, item in value.items()}
+            return sorted(re.findall(r"\{\w+\}", str(value)))
+
+        table = label_table()["labels"]
+        assert sorted(table) == sorted(LANGUAGES)
+        reference = shape(table["fr"])
+        for language in LANGUAGES:
+            assert shape(table[language]) == reference, language
+
+    @pytest.mark.parametrize(
+        "group", ["verifierRemovals", "verifierUnverified"]
+    )
+    def test_verifier_messages_are_the_engines(self, group: str) -> None:
+        checked = 0
+        for messages in label_table()[group].values():
+            for key, templates in messages.items():
+                # A message newer than the installed engine is checked once
+                # the engine writes it.
+                if key not in i18n._MESSAGES:
+                    continue
+                checked += 1
+                for language in LANGUAGES:
+                    assert (
+                        templates[language] == i18n._MESSAGES[key][language]
+                    ), (key, language)
+        assert checked
+
+    @pytest.mark.parametrize("language", LANGUAGES)
+    def test_unverified_markers_are_the_engines(self, language: str) -> None:
+        # Older memos carry these markers in their text; the engine may no
+        # longer write the figure markers, never a different wording.
+        markers = memo_labels(language)["unverifiedMarkers"]
+        engine = {
+            "amount": "figure.unverified",
+            "duration": "figure.unverified_days",
+            "deadline": "deadline.to_verify",
+        }
+        assert markers["deadline"] == i18n.t("deadline.to_verify", language)
+        for kind, key in engine.items():
+            if key in i18n._MESSAGES:
+                assert markers[kind] == i18n.t(key, language)
+
+    def test_every_canton_is_named_in_every_language(self) -> None:
+        cantons = label_table()["cantons"]
+        assert len(cantons) == 26
+        for names in cantons.values():
+            assert sorted(names) == sorted(LANGUAGES)
+
+
+# ---------------------------------------------------------------------------
+# Page 1
+# ---------------------------------------------------------------------------
+
+
+class TestPageOne:
+    def test_answer_amount_todo_risk_chances_and_verification(self) -> None:
+        document = _document(_v2())
+        page = _page_one(document)
+        assert f"Montant : CHF 13'700 {DASH} 27'400" in page
+        assert "Intérêts : 5 % dès la date moyenne de la détention" in page
+        # The step whose deadline forfeits a right comes first, marked.
+        assert (
+            "Chiffrer et documenter les prétentions | dans le délai fixé par "
+            "le Ministère public — droit perdu si le délai est manqué"
+        ) in page
+        assert page.index("Chiffrer et documenter") < page.index(
+            "Recourir contre une indemnité"
+        )
+        assert "Risque principal : Prétention perdue" in page
+        assert "Appréciation : Bonnes chances" in page
+        assert "Fiabilité de la recherche : moyenne" in page
+        assert (
+            "1 extrait retrouvé mot pour mot dans les décisions citées · "
+            "Retirés car introuvables dans la source : 1 montant · "
+            "détails en annexe"
+        ) in page
+
+    def test_header_gives_forum_date_and_law_as_of(self) -> None:
         document = _document(
-            MEMO,
-            question="Indemnisation d'une prostituée ?",
+            _v2(),
+            question="Indemnisation ?",
             created_at=datetime.datetime(2026, 11, 30, 10, 0),
         )
-        text = _text(document)
-        headings = [
-            p.text
-            for p in document.paragraphs
-            if p.style.name.startswith("Heading")
+        assert document.paragraphs[2].text == (
+            "Canton du for : Genève · Recherche du 30 novembre 2026 · "
+            "Droit en vigueur au 1 janvier 2024"
+        )
+        assert document.paragraphs[3].text == "Question : Indemnisation ?"
+
+    def test_old_memo_falls_back_to_amount_items_and_procedure(self) -> None:
+        page = _page_one(_document(MEMO))
+        assert "Tort moral : CHF 27'000 (6B_1234/2020)" in page
+        assert (
+            "Requête d'indemnisation | Avec la décision finale | "
+            "Art. 429 al. 1 let. c CPP"
+        ) in page
+        assert "Risque principal : Réduction pour comportement fautif" in page
+
+    def test_verification_never_reads_all_clear_after_removals(self) -> None:
+        memo = normalize_memo(_v2())
+        state, parts = verification_line(memo)
+        assert state == "attention"
+        assert "Retirés car introuvables dans la source : 1 montant" in parts
+
+        clean = _v2()
+        clean["verification"] = {
+            **clean["verification"],
+            "removed": 0,
+            "unverified": 0,
+            "warnings": [],
+            "unsupported_statements": [],
+        }
+        state, parts = verification_line(normalize_memo(clean))
+        assert state == "verified"
+        assert parts == [
+            "1 extrait retrouvé mot pour mot dans les décisions citées"
         ]
 
-        assert document.paragraphs[0].text == MEMO["title"]
-        assert "LiteRev — Recherche juridique · Établi le 30.11.2026" in text
-        for heading in (
-            "Question",
-            "En bref",
-            "Faits",
-            "Questions juridiques",
-            "Bases légales",
-            "Jurisprudence",
-            "Tribunaux fédéraux",
-            "Tribunaux cantonaux",
-            "Juridictions internationales",
-            "Calcul des montants",
-            "Arguments",
-            "Procédure et délais",
-            "Préparation de l'audience",
-            "Risques",
-            "Questions complémentaires",
-            "Vérification",
-        ):
-            assert heading in headings, heading
-        assert "Indemnisation d'une prostituée ?" in text
-        assert "c. une réparation du tort moral." in text
-        assert "« un montant de 200 francs par jour » (consid. 2.3)" in text
-        assert "6B_1234/2020 — Tribunal fédéral, 01.03.2021" in headings
-        assert "CHF 200 par jour — tort moral" in text
-        assert "CHF 27'000" in text
-        assert "Degré de confiance : élevé" in text
-        assert "Références vérifiées : 14/14" in text
-        assert "Citations retrouvées dans les décisions : 5/6" in text
-        assert "Dropped citation S9" in text
-        assert "Ne constitue pas un avis juridique." in text
+    def test_figures_an_old_memo_marked_unverified_are_counted(self) -> None:
+        memo = _v2()
+        memo["verification"]["warnings"] = []
+        del memo["verification"]["removed"], memo["verification"]["unverified"]
+        marker = memo_labels("fr")["unverifiedMarkers"]["amount"]
+        memo["short_answer"] += f" Environ CHF 30'000 {marker}."
+        state, parts = verification_line(normalize_memo(memo))
+        assert state == "attention"
+        assert "À vérifier : 1 montant" in parts
 
-    def test_citation_markers_become_references(self) -> None:
+    def test_the_engines_counts_are_used(self) -> None:
+        unverified = label_table()["verifierUnverified"]
+        figure = unverified["figure"]["warn.number_unsourced"]["fr"]
+        memo = _v2()
+        memo["verification"].update(
+            removed=3,
+            unverified=2,
+            warnings=[
+                *memo["verification"]["warnings"],
+                figure.format(value="CHF 30'000"),
+            ],
+        )
+        state, parts = verification_line(normalize_memo(memo))
+        assert state == "attention"
+        assert parts[1:] == [
+            "Retirés car introuvables dans la source : 1 montant, "
+            "2 autres éléments",
+            "À vérifier : 1 chiffre sans source, 1 autre point",
+        ]
+        memo["verification"].update(removed=2, unverified=1, warnings=[])
+        state, parts = verification_line(normalize_memo(memo))
+        assert state == "attention"
+        assert parts[1:] == [
+            "Retirés car introuvables dans la source : 2 éléments",
+            "À vérifier : 1 point non vérifié",
+        ]
+
+    def test_no_verification_report_says_so(self) -> None:
+        memo = {**_v2(), "verification": None}
+        state, parts = verification_line(normalize_memo(memo))
+        assert state == "unavailable"
+        assert parts[0].startswith("Rapport de vérification indisponible")
+        # No report, no method appendix to point to.
+        assert "détails en annexe" not in _page_one(_document(memo))
+
+    def test_former_law_flag_carries_its_reason(self) -> None:
+        document = _document(_v2())
+        assert "ancien droit" not in _body(document)
+        assert "ancien droit : art. 429 CPP, modifié le 1.1.2024" in _text(
+            document
+        )
+
+
+# ---------------------------------------------------------------------------
+# Text: references, numbering, lawyer language
+# ---------------------------------------------------------------------------
+
+
+class TestText:
+    def test_markers_become_one_parenthesis_of_references(self) -> None:
         text = _text(_document(MEMO))
-        assert "est due [Art. 429 al. 1 let. c CPP]." in text
-        assert "par jour [6B_1234/2020; ACPR/1/2021]." in text
+        assert "est due (Art. 429 al. 1 let. c CPP)." in text
+        assert "par jour (6B_1234/2020; ACPR/1/2021)." in text
         assert "[L1]" not in text
         assert "[S1" not in text
-        assert "Sources : Art. 429 al. 1 let. c CPP; 6B_1234/2020" in text
+        assert ") (" not in text
+
+    def test_a_reference_the_sentence_names_is_not_repeated(self) -> None:
+        memo = copy.deepcopy(MEMO)
+        memo["short_answer"] = "Selon l'arrêt 6B_1234/2020 [S1], c'est dû."
+        memo["arguments"]["for"] = [
+            {"text": "Détention longue [S1]", "citations": ["S1"]}
+        ]
+        text = _text(_document(memo))
+        assert "Selon l'arrêt 6B_1234/2020, c'est dû." in text
+        assert text.count("Détention longue (6B_1234/2020)") == 1
+        assert "Détention longue (6B_1234/2020) (6B_1234/2020)" not in text
+
+    def test_extra_citations_follow_the_text_with_a_space(self) -> None:
+        memo = copy.deepcopy(MEMO)
+        memo["arguments"]["for"] = [
+            {"text": "Détention longue.", "citations": ["S1"]}
+        ]
+        assert "Détention longue. (6B_1234/2020)" in _text(_document(memo))
+
+    def test_numbering_is_never_doubled(self) -> None:
+        memo = {
+            **_v2(),
+            "issues": [
+                {"id": "I1", "question": "1. Montant", "analysis": "x"},
+                {"id": "I2", "question": "2) Délai", "analysis": "y"},
+            ],
+            "conclusions": ["1. Allouer CHF 1'000.", "2. Frais à l'État."],
+        }
+        document = _document(memo)
+        assert _headings(document, 2) == ["1. Montant", "2. Délai"]
+        lines = [p.text for p in document.paragraphs]
+        assert "1. Allouer CHF 1'000." in lines
+        assert "2. Frais à l'État." in lines
+        assert not any(re.match(r"^\d+\.\s+\d+[.)]\s", line) for line in lines)
+        assert not any(
+            p.style is not None and p.style.name == "List Number"
+            for p in document.paragraphs
+        )
+
+    def test_each_numbered_list_starts_at_one(self) -> None:
+        memo = {
+            "issues": [
+                {"question": "Q1", "analysis": "Étapes :\n1. a\n2. b"},
+                {"question": "Q2", "analysis": "1. c\n2. d"},
+            ],
+        }
+        lines = [p.text for p in _document(memo).paragraphs]
+        assert lines.index("1. a") < lines.index("2. b") < lines.index("1. c")
+        assert "2. d" in lines
+
+    def test_no_source_keys_or_issue_ids_in_the_body(self) -> None:
+        memo = copy.deepcopy(MEMO)
+        memo["risks"] = ["Rien trouvé dans chambre_penale pour I1 [L1]."]
+        body = _body(_document(memo))
+        assert "chambre_penale" not in body
+        assert not re.search(r"\bI1\b", body)
+        assert "question 1" in body
+
+    def test_courts_with_no_results_go_to_the_method_appendix(self) -> None:
+        document = _document(_v2())
+        limits = _between(
+            document, "Limites de la recherche", "Projet de conclusions"
+        )
+        assert "La pratique genevoise récente" in limits
+        assert "Aucune décision trouvée" not in limits
+        method = _between(
+            document,
+            "D. Méthode et vérification",
+            "Questions complémentaires",
+        )
+        assert "Aucune décision trouvée dans : " in method
+        assert "vd_tc" not in method
+        assert "chambre_penale" not in method
 
     def test_markdown_lists_and_emphasis_are_kept(self) -> None:
         document = _document(MEMO)
         bullets = [
             p.text
             for p in document.paragraphs
-            if p.style.name == "List Bullet"
+            if p.style is not None and p.style.name == "List Bullet"
         ]
         assert "une indemnité" in bullets
-        assert "une réparation du tort moral [6B_1234/2020]" in bullets
+        assert "une réparation du tort moral (6B_1234/2020)" in bullets
         bold = [
             run.text for p in document.paragraphs for run in p.runs if run.bold
         ]
         assert "en principe" in bold
 
-    def test_echr_decisions_carry_the_court_credit(self) -> None:
-        paragraphs = [p.text for p in _document(MEMO).paragraphs]
-        echr = next(
-            i
-            for i, text in enumerate(paragraphs)
-            if "CEDH, X c. Suisse" in text
-        )
-        following = paragraphs[echr + 1 :]
-        assert "© ECHR-CEDH" in following
-        # Only once, and only for the ECHR decision (the last one listed).
-        assert paragraphs.count("© ECHR-CEDH") == 1
-        assert "© ECHR-CEDH" not in paragraphs[:echr]
+    def test_the_memo_language_names_every_label(self) -> None:
+        text = _text(_document({**MEMO, "language": "de"}))
+        for label in ("Das Wichtigste", "Antwort", "Rechtliche Würdigung"):
+            assert label in text
+        for french in ("L'essentiel", "Réponse", "Chiffrage", "Annexes"):
+            assert french not in text
 
-    def test_unverified_quote_is_flagged(self) -> None:
-        text = _text(_document(MEMO))
+
+# ---------------------------------------------------------------------------
+# Amounts
+# ---------------------------------------------------------------------------
+
+
+class TestCalculation:
+    def test_one_row_per_head_of_claim_then_the_other_items(self) -> None:
+        amounts = _between(_document(_v2()), "Chiffrage", "Analyse")
         assert (
-            "« citation inventée » [citation non retrouvée dans le texte]"
-            in text
+            "Tort moral | art. 429 al. 1 let. c CPP | "
+            f"137 jours {TIMES} CHF 100 {DASH} 200 par jour | CHF 13'700 | "
+            "CHF 27'400"
+        ) in amounts
+        assert "Intérêts moratoires | art. 73 al. 1 CO | 5 % l'an" in amounts
+        # The item the component covers is not listed twice.
+        assert amounts.count("Tort moral |") == 1
+
+    def test_an_undetermined_amount_is_never_a_figure(self) -> None:
+        memo = _v2()
+        memo["amounts"]["calculation"].update(
+            determined=False,
+            low=13700,
+            high=27400,
+            text="Montant non déterminé : le taux n'est pas établi.",
+            reason="le taux n'est pas établi",
         )
-
-    def test_argument_citations_are_not_repeated(self) -> None:
-        text = _text(_document(MEMO))
-        assert "Détention longue [6B_1234/2020]" in text
-        assert "Faute de la prévenue [Art. 429 al. 1 let. c CPP]\n" in text
-
-    def test_headings_follow_the_memo_language(self) -> None:
-        text = _text(
-            _document(
-                {**MEMO, "language": "de", "disclaimer": ""},
-                question="Entschädigung?",
-            )
+        page = _page_one(_document(memo))
+        assert (
+            "Montant : Montant non déterminé : le taux n'est pas établi"
+            in (page)
         )
-        assert "Das Wichtigste in Kürze" in text
-        assert "Rechtsgrundlagen" in text
-        assert "Bundesgerichte" in text
-        assert "Automatisch aus den zitierten Quellen" in text
+        assert f"CHF 13'700 {DASH} 27'400" not in page
+        rows = _between(_document(memo), "Chiffrage", "Analyse")
+        assert "CHF 13'700 |" not in rows
 
-    def test_minimal_memo_still_renders(self) -> None:
-        text = _text(_document({}, question="Une question ?"))
-        assert "Une question ?" in text
-        assert "Document de travail généré automatiquement" in text
-
-    def test_malformed_fields_are_ignored(self) -> None:
-        memo = {
-            "title": "T",
-            "issues": "not a list",
-            "legal_bases": [None, "x"],
-            "case_law": [{"level": "unknown", "citation": "X/1"}],
-            "amounts": [],
-            "verification": {"citations_total": "a"},
-        }
-        text = _text(_document(memo))
-        assert "Autres décisions" in text
-        assert "X/1" in text
-
-
-def test_format_amount_variants() -> None:
-    labels = {"per_day": "par jour"}
-    assert (
-        format_amount(
-            {"amount": 10000, "currency": "CHF", "unit": "total"}, labels
+    def test_the_reason_is_read_from_the_text_when_absent(self) -> None:
+        memo = _v2()
+        memo["amounts"]["calculation"].update(
+            determined=False,
+            text="Montant non déterminé : durée inconnue.",
+            reason="",
         )
-        == "CHF 10'000"
-    )
-    assert (
-        format_amount(
-            {"amount": 12.5, "unit": "percent", "context": "x"}, labels
+        page = _page_one(_document(memo))
+        assert "Montant : Montant non déterminé : durée inconnue." in page
+
+
+class TestComparables:
+    def test_body_shows_awarded_amounts_only(self) -> None:
+        document = _document(_v2())
+        amounts = _between(document, "Chiffrage", "Analyse")
+        assert "Décisions comparables" in amounts
+        assert "CHF 15'000 au total" in amounts
+        assert "CHF 30'000" not in amounts  # claimed
+        assert "CHF 2'500" not in amounts  # costs
+        assert "3 autres montants en annexe" in amounts
+        annex = _between(
+            document,
+            "C. Tableau complet des montants",
+            "D. Méthode et vérification",
         )
-        == "12.50 % — x"
-    )
-    assert format_amount({"context": "à préciser"}, labels) == "à préciser"
-    assert (
-        format_amount(
+        for row in (
+            "| alloué |",
+            "| demandé |",
+            "| frais |",
+            "CHF 30 par jour | autre (peine, restitution) |",
+        ):
+            assert row in annex
+
+    def test_old_comparables_stay_in_the_appendix(self) -> None:
+        memo = copy.deepcopy(MEMO)
+        memo["amounts"]["comparables"] = [
             {
+                "source_id": "S1",
                 "amount": 200,
                 "currency": "CHF",
                 "unit": "per_day",
-                "context": "tort moral",
-                "days": 22,
-                "basis": "art. 429 CPP",
             },
-            {"per_day": "par jour", "days": "jours"},
+            {"source_id": "S1", "amount": 5000, "currency": "EUR"},
+        ]
+        rows, unclassified, more = body_comparables(normalize_memo(memo))
+        assert (rows, more) == ([], 0)
+        assert unclassified == 2
+        document = _document(memo)
+        amounts = _between(document, "Chiffrage", "Analyse")
+        assert "Décisions comparables" not in amounts
+        assert "2 montants extraits des décisions" in amounts
+        annex = _between(
+            document,
+            "C. Tableau complet des montants",
+            "D. Méthode et vérification",
         )
-        == "CHF 200 par jour — tort moral (22 jours; art. 429 CPP)"
-    )
+        assert "EUR 5'000 au total | non précisé" in annex
+
+    def test_indemnities_compare_in_months_of_salary(self) -> None:
+        memo = _v2()
+        memo["amounts"]["comparables"] = [
+            {
+                **memo["amounts"]["comparables"][0],
+                "amount": 11200,
+                "unit": "total",
+                "days": None,
+                "months": 2,
+                "daily_rate": None,
+            }
+        ]
+        amounts = _between(_document(memo), "Chiffrage", "Analyse")
+        assert "| Mois |" in amounts
+        assert "CHF 11'200 au total | 2 |" in amounts
+        assert format_amount(
+            {"amount": 5600, "currency": "CHF", "unit": "per_month"},
+            memo_labels("de"),
+            "de",
+        ) == ("CHF 5'600 pro Monat")
+
+    def test_format_amount_follows_the_memo_language(self) -> None:
+        fr = memo_labels("fr")
+        assert (
+            format_amount(
+                {"amount": 10000, "currency": "CHF", "unit": "total"},
+                fr,
+                "fr",
+            )
+            == "CHF 10'000 au total"
+        )
+        assert (
+            format_amount(
+                {"amount": 12.5, "currency": "", "unit": "percent"}, fr, "fr"
+            )
+            == "12,5 %"
+        )
+        assert (
+            format_amount(
+                {"amount": 2500.5, "currency": "CHF", "unit": "per_day"},
+                memo_labels("de"),
+                "de",
+            )
+            == "CHF 2'500.5 pro Tag"
+        )
+        assert format_number(13700, "en") == "13,700"
+
+
+# ---------------------------------------------------------------------------
+# Appendix
+# ---------------------------------------------------------------------------
+
+
+class TestAppendix:
+    def test_cited_decisions_are_cards_the_others_a_table(self) -> None:
+        document = _document(_v2())
+        case_law = _between(document, "A. Jurisprudence", "B. Textes légaux")
+        assert "Tribunal fédéral, 6B_1111/2022, 1 février 2023" in case_law
+        assert "« un montant de 200 francs par jour » (consid. 2.1)" in (
+            case_law
+        )
+        assert "Autres décisions consultées" in case_law
+        assert "6B_3333/2019 | Tribunal fédéral | 10 septembre 2019" in (
+            case_law
+        )
+
+    def test_unverified_quotes_are_not_shown(self) -> None:
+        assert "citation inventée" not in _text(_document(MEMO))
+
+    def test_echr_text_carries_the_court_credit_once(self) -> None:
+        paragraphs = [p.text for p in _document(MEMO).paragraphs]
+        assert paragraphs.count("© ECHR-CEDH") == 1
+
+    def test_statutes_show_their_text_and_link(self) -> None:
+        text = _text(_document(MEMO))
+        assert "Art. 429 al. 1 let. c CPP · RS 312.0 — Prétentions" in text
+        assert "c. une réparation du tort moral." in text
+        assert "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_429" in text
+
+    def test_method_names_sources_and_never_lists_queries(self) -> None:
+        memo = _v2()
+        memo["search_trace"]["queries"] = [
+            {"level": "federal", "language": "fr", "query": "tort AND moral"}
+        ]
+        document = _document(memo)
+        method = _between(
+            document,
+            "D. Méthode et vérification",
+            "Questions complémentaires",
+        )
+        assert "Décisions examinées : 28" in method
+        assert "Jurisprudence fédérale | 20 | 2 | 2" in method
+        assert "Tribunal fédéral" in method
+        assert "tort AND moral" not in _text(document)
+        assert "Références : 9 sur 9" in method
+
+
+# ---------------------------------------------------------------------------
+# Robustness
+# ---------------------------------------------------------------------------
+
+
+def test_minimal_memo_still_renders() -> None:
+    text = _text(_document({}, question="Une question ?"))
+    assert "Une question ?" in text
+    assert "Document de travail généré automatiquement" in text
+
+
+def test_malformed_fields_are_ignored() -> None:
+    memo = {
+        "title": "T",
+        "issues": "not a list",
+        "legal_bases": [None, "x"],
+        "case_law": [{"level": "unknown", "citation": "X/1"}],
+        "amounts": [],
+        "assessment": {"scenarios": "x", "chances": [], "next_action": 1},
+        "next_steps": "x",
+        "conclusions": {"a": 1},
+        "search_trace": 3,
+        "verification": {"citations_total": "a"},
+    }
+    assert "X/1" in _text(_document(memo))
 
 
 def test_control_characters_are_cleaned_not_fatal() -> None:
@@ -318,6 +871,7 @@ def test_control_characters_are_cleaned_not_fatal() -> None:
                 "level": "federal",
                 "citation": "6B_1/2020",
                 "quote": "fin de page\x0cdébut de la suivante\x1b",
+                "quote_verified": True,
             }
         ],
     }
@@ -328,353 +882,9 @@ def test_control_characters_are_cleaned_not_fatal() -> None:
     assert "« fin de page début de la suivante »" in text
 
 
-def test_each_numbered_list_starts_at_one() -> None:
-    memo = {
-        "issues": [
-            {"question": "Q1", "analysis": "Étapes :\n1. a\n2. b"},
-            {"question": "Q2", "analysis": "1. c\n2. d"},
-        ],
-        "procedure": [
-            {"step": "Requête", "details": "1. Rédiger\n2. Déposer"},
-            {"step": "Audience"},
-        ],
-    }
-    lines = [p.text for p in _document(memo).paragraphs]
-    assert lines.index("1. a") < lines.index("2. b") < lines.index("1. c")
-    assert "2. d" in lines
-    assert lines.index("1. Requête") < lines.index("1. Rédiger")
-    assert lines.index("2. Déposer") < lines.index("2. Audience")
-    assert not any(
-        p.style.name == "List Number" for p in _document(memo).paragraphs
-    )
-
-
 def test_report_filename_is_ascii() -> None:
     assert (
         report_filename("Indemnisation pour détention : 4,5 mois")
         == "indemnisation-pour-detention-4-5-mois.docx"
     )
     assert report_filename("") == "literev-research.docx"
-
-
-MEMO_V2: dict[str, Any] = {
-    **MEMO,
-    "assessment": {
-        "scenarios": [
-            {
-                "id": "A",
-                "condition": "Acquittement ou classement\x07",
-                "outcome": "Indemnité due [L1].",
-                "amount_range": "CHF 13'700 - 20'550",
-                "citations": ["L1", "S1"],
-            },
-            {
-                "id": "B",
-                "condition": "Condamnation",
-                "outcome": "Imputation sur la peine.",
-            },
-        ],
-        "chances": {"rating": "good", "reason": "Acquittement probable [S1]"},
-        "next_action": {
-            "action": "Chiffrer et justifier les prétentions",
-            "deadline": "Avant la clôture des débats [L1]",
-            "citations": ["L1"],
-        },
-    },
-    "amounts": {
-        "summary": "Barème de CHF 200 par jour [S1].",
-        "items": [
-            {
-                "label": "Tort moral",
-                "value": "CHF 27'400",
-                "citations": ["S1"],
-                "days": 137,
-                "basis": "art. 429 al. 1 let. c CPP",
-            }
-        ],
-        "comparables": [
-            {
-                "source_id": "S1",
-                "court": "Tribunal fédéral",
-                "year": 2017,
-                "amount": 200,
-                "currency": "CHF",
-                "unit": "per_day",
-                "days": 22,
-                "daily_rate": 200,
-                "basis": "art. 429 al. 1 let. c CPP",
-                "context": "tort moral\x0cpour détention",
-            },
-            {"source_id": "S9", "amount": 5000, "currency": "CHF"},
-        ],
-    },
-    "case_law": [
-        {
-            **MEMO["case_law"][0],
-            "points": [
-                {
-                    "rule": "Le barème de 200 francs par jour est indicatif",
-                    "quote": "en principe 200 francs par jour",
-                    "pinpoint": "consid. 3.1",
-                    "quote_verified": False,
-                }
-            ],
-            "cited": ["ATF 149 IV 289", "ATF 146 IV 231"],
-            "amounts": [
-                {
-                    "amount": 200,
-                    "currency": "CHF",
-                    "unit": "per_day",
-                    "context": "tort moral",
-                    "days": 22,
-                    "basis": "art. 429 al. 1 let. c CPP",
-                }
-            ],
-        },
-        *MEMO["case_law"][1:],
-    ],
-    "draft": {
-        "title": "Requête en indemnisation (art. 429 CPP)",
-        "outline": ["Faits\x00 et détention subie", "Droit [L1]"],
-    },
-    "gaps": ["Aucune décision cantonale vaudoise trouvée"],
-}
-
-
-class TestMemoV2:
-    """Optional keys of the memo contract and the lawyer's reading order."""
-
-    def test_sections_follow_the_reading_order(self) -> None:
-        document = _document(MEMO_V2, question="Indemnisation ?")
-        top_level = [
-            p.text for p in document.paragraphs if p.style.name == "Heading 1"
-        ]
-        assert top_level == [
-            "Question",
-            "En bref",
-            "Scénarios",
-            "Faits",
-            "Calcul des montants",
-            "Questions juridiques",
-            "Arguments",
-            "Procédure et délais",
-            "Préparation de l'audience",
-            "Projet d'acte",
-            "Bases légales",
-            "Jurisprudence",
-            "Risques",
-            "Lacunes de la recherche",
-            "Questions complémentaires",
-            "Vérification",
-        ]
-        second_level = [
-            p.text for p in document.paragraphs if p.style.name == "Heading 2"
-        ]
-        assert second_level.index("Plan de plaidoirie") < second_level.index(
-            "Liste de contrôle"
-        )
-
-    def test_bottom_line_has_chances_and_next_action(self) -> None:
-        text = _text(_document(MEMO_V2))
-        assert (
-            "Chances de succès : bonnes — Acquittement probable "
-            "[6B_1234/2020] (estimation indicative, non garantie)"
-        ) in text
-        assert (
-            "Prochaine démarche : Chiffrer et justifier les prétentions"
-            in text
-        )
-        assert (
-            "Délai : Avant la clôture des débats [Art. 429 al. 1 let. c CPP]"
-        ) in text
-
-    def test_scenarios_branch_on_open_facts(self) -> None:
-        document = _document(MEMO_V2)
-        headings = [p.text for p in document.paragraphs]
-        assert "A — Acquittement ou classement" in headings
-        assert "B — Condamnation" in headings
-        assert "Fourchette : CHF 13'700 - 20'550" in _text(document)
-
-    def test_comparables_are_a_real_table(self) -> None:
-        document = _document(MEMO_V2)
-        tables = [
-            [[cell.text for cell in row.cells] for row in table.rows]
-            for table in document.tables
-        ]
-        items, comparables = tables
-        assert items[0] == [
-            "Poste",
-            "Montant",
-            "Jours",
-            "Base légale",
-            "Sources",
-        ]
-        assert items[1] == [
-            "Tort moral",
-            "CHF 27'400",
-            "137",
-            "art. 429 al. 1 let. c CPP",
-            "6B_1234/2020",
-        ]
-        assert comparables[0] == [
-            "Arrêt",
-            "Tribunal",
-            "Année",
-            "Montant",
-            "Jours",
-            "Par jour",
-            "Base légale",
-            "Contexte",
-        ]
-        assert comparables[1] == [
-            "6B_1234/2020",
-            "Tribunal fédéral",
-            "2017",
-            "CHF 200 par jour",
-            "22",
-            "CHF 200",
-            "art. 429 al. 1 let. c CPP",
-            "tort moral pour détention",
-        ]
-        assert comparables[2] == ["S9", "", "", "CHF 5'000", "", "", "", ""]
-
-    def test_decision_points_cited_cases_and_amount_details(self) -> None:
-        document = _document(MEMO_V2)
-        text = _text(document)
-        bullets = [
-            p.text
-            for p in document.paragraphs
-            if p.style.name == "List Bullet"
-        ]
-        assert "Le barème de 200 francs par jour est indicatif" in bullets
-        assert (
-            "« en principe 200 francs par jour » (consid. 3.1) "
-            "[citation non retrouvée dans le texte]"
-        ) in text
-        assert "Jurisprudence citée : ATF 149 IV 289; ATF 146 IV 231" in text
-        assert (
-            "CHF 200 par jour — tort moral (22 jours; art. 429 al. 1 let. c "
-            "CPP)"
-        ) in bullets
-
-    def test_draft_outline_is_numbered(self) -> None:
-        lines = [p.text for p in _document(MEMO_V2).paragraphs]
-        title = lines.index("Requête en indemnisation (art. 429 CPP)")
-        assert lines[title + 1 : title + 3] == [
-            "1. Faits et détention subie",
-            "2. Droit [Art. 429 al. 1 let. c CPP]",
-        ]
-
-    def test_gaps_are_listed(self) -> None:
-        assert "Aucune décision cantonale vaudoise trouvée" in _text(
-            _document(MEMO_V2)
-        )
-
-    def test_new_sections_follow_the_memo_language(self) -> None:
-        text = _text(_document({**MEMO_V2, "language": "it"}))
-        for label in (
-            "In breve",
-            "Probabilità di successo",
-            "Scenari",
-            "Decisioni comparabili",
-            "Bozza dell'atto",
-            "Lacune della ricerca",
-            "Giurisprudenza citata",
-        ):
-            assert label in text, label
-
-    def test_memo_without_the_new_keys_has_none_of_their_sections(
-        self,
-    ) -> None:
-        text = _text(_document(MEMO))
-        for label in (
-            "Scénarios",
-            "Chances de succès",
-            "Décisions comparables",
-            "Projet d'acte",
-            "Lacunes de la recherche",
-            "Jurisprudence citée",
-        ):
-            assert label not in text, label
-
-    def test_malformed_new_keys_are_ignored(self) -> None:
-        memo = {
-            "title": "T",
-            "assessment": {"scenarios": "x", "chances": [], "next_action": 1},
-            "amounts": {"comparables": [None, 3]},
-            "draft": "not an object",
-            "gaps": "not a list",
-            "case_law": [{"citation": "X/1", "points": "x", "cited": 4}],
-        }
-        text = _text(_document(memo))
-        assert "X/1" in text
-        assert "Scénarios" not in text
-
-
-ASSESSED_MEMO: dict[str, Any] = {
-    **MEMO,
-    "issues": [
-        {"id": "I1", "question": "Droit à une indemnité"},
-        {"id": "I2", "question": "Montant"},
-    ],
-    "case_law": [
-        {
-            **MEMO["case_law"][0],
-            "stance": "adverse",
-            "relevance_level": "high",
-            "issues": ["I2", "I1", "I9"],
-            "leading": True,
-            "former_law": True,
-        },
-        {**MEMO["case_law"][1], "issues": [], "leading": False},
-    ],
-}
-
-
-class TestDecisionAssessment:
-    """One line per decision with the reading stage's assessment."""
-
-    def test_each_decision_carries_its_assessment(self) -> None:
-        paragraphs = [p.text for p in _document(ASSESSED_MEMO).paragraphs]
-        heading = paragraphs.index(
-            "6B_1234/2020 — Tribunal fédéral, 01.03.2021"
-        )
-        assert paragraphs[heading + 1] == (
-            "Appréciation de l'assistant : défavorable · pertinence élevée · "
-            "questions 1, 2 · arrêt de principe · ancien droit"
-        )
-        # Nothing recorded, nothing to say: no empty line.
-        assert sum("Appréciation" in text for text in paragraphs) == 1
-
-    def test_issue_headings_are_numbered_like_the_assessment(self) -> None:
-        headings = [
-            p.text
-            for p in _document(ASSESSED_MEMO).paragraphs
-            if p.style.name == "Heading 2"
-        ]
-        assert "1. Droit à une indemnité" in headings
-        assert "2. Montant" in headings
-
-    def test_assessment_follows_the_memo_language(self) -> None:
-        text = _text(_document({**ASSESSED_MEMO, "language": "de"}))
-        assert (
-            "Einschätzung des Assistenten: ungünstig · hohe Bedeutung · "
-            "Rechtsfragen 1, 2 · Leitentscheid · altes Recht"
-        ) in text
-
-    def test_memo_without_assessments_has_no_assessment_line(self) -> None:
-        assert "Appréciation" not in _text(_document(MEMO))
-
-    def test_unknown_values_are_ignored(self) -> None:
-        memo = {
-            "case_law": [
-                {
-                    "citation": "X/1",
-                    "stance": "hostile",
-                    "relevance_level": 3,
-                    "issues": "I1",
-                    "leading": "yes",
-                }
-            ]
-        }
-        assert "Appréciation" not in _text(_document(memo))

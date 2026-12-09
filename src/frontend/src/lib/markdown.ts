@@ -622,34 +622,58 @@ export function extractCitations(source: string): {
 /** Resolve a citation id to the text used in plain-text exports. */
 export type CitationResolver = (id: string) => string | null;
 
-function inlineToText(nodes: InlineNode[], resolve: CitationResolver): string {
-  return nodes
-    .map((node) => {
-      switch (node.type) {
-        case "text":
-        case "code":
-          return node.value;
-        case "break":
-          return "\n";
-        case "strong":
-        case "em":
-        case "del":
-          return inlineToText(node.children, resolve);
-        case "link": {
-          const label = inlineToText(node.children, resolve);
-          return label === node.href ? label : `${label} (${node.href})`;
-        }
-        case "citation":
-          return `[${node.ids.map((id) => resolve(id) ?? id).join("; ")}]`;
+/**
+ * Write a citation marker in plain text, knowing the text before it in the
+ * same paragraph (to leave out a reference the sentence already spells).
+ */
+export type CitationFormatter = (ids: string[], before: string) => string;
+
+function inlineToText(
+  nodes: InlineNode[],
+  resolve: CitationResolver,
+  format?: CitationFormatter,
+  prefix = "",
+): string {
+  let out = "";
+  for (const node of nodes) {
+    switch (node.type) {
+      case "text":
+      case "code":
+        out += node.value;
+        break;
+      case "break":
+        out += "\n";
+        break;
+      case "strong":
+      case "em":
+      case "del":
+        out += inlineToText(node.children, resolve, format, prefix + out);
+        break;
+      case "link": {
+        const label = inlineToText(
+          node.children,
+          resolve,
+          format,
+          prefix + out,
+        );
+        out += label === node.href ? label : `${label} (${node.href})`;
+        break;
       }
-    })
-    .join("");
+      case "citation":
+        out += format
+          ? format(node.ids, prefix + out)
+          : `[${node.ids.map((id) => resolve(id) ?? id).join("; ")}]`;
+        break;
+    }
+  }
+  return out;
 }
 
 function blocksToText(
   blocks: BlockNode[],
   resolve: CitationResolver,
   indent = "",
+  format?: CitationFormatter,
 ): string {
   return blocks
     .map((block) => {
@@ -658,7 +682,10 @@ function blocksToText(
         case "heading":
           return (
             indent +
-            inlineToText(block.children, resolve).replace(/\n/g, `\n${indent}`)
+            inlineToText(block.children, resolve, format).replace(
+              /\n/g,
+              `\n${indent}`,
+            )
           );
         case "code":
           return block.value
@@ -668,13 +695,15 @@ function blocksToText(
         case "rule":
           return `${indent}———`;
         case "blockquote":
-          return blocksToText(block.children, resolve, `${indent}> `);
+          return blocksToText(block.children, resolve, `${indent}> `, format);
         case "table":
           return [block.header, ...block.rows]
             .map(
               (row) =>
                 indent +
-                row.map((cell) => inlineToText(cell, resolve)).join(" | "),
+                row
+                  .map((cell) => inlineToText(cell, resolve, format))
+                  .join(" | "),
             )
             .join("\n");
         case "list":
@@ -685,6 +714,7 @@ function blocksToText(
                 item,
                 resolve,
                 " ".repeat(bullet.length),
+                format,
               );
               return indent + bullet + body.trimStart();
             })
@@ -698,6 +728,7 @@ function blocksToText(
 export function markdownToText(
   source: string,
   resolve: CitationResolver = () => null,
+  format?: CitationFormatter,
 ): string {
-  return blocksToText(parseMarkdown(source), resolve).trim();
+  return blocksToText(parseMarkdown(source), resolve, "", format).trim();
 }

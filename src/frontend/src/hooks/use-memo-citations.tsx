@@ -11,8 +11,13 @@ import {
 } from "react";
 
 import type { ResearchMemo } from "@/api/research";
+import { useAppContext } from "@/hooks/use-app-context";
 import { memoLabels, type MemoLabels } from "@/lib/research-labels";
-import { buildCitationIndex, type CitationTarget } from "@/lib/research-memo";
+import {
+  memoContext,
+  type CitationTarget,
+  type MemoContext,
+} from "@/lib/research-memo";
 import { scrollToElement } from "@/lib/scroll";
 
 /** How long a cited item stays highlighted after its marker is clicked. */
@@ -51,6 +56,10 @@ interface MemoCitations {
   index: Map<string, CitationTarget>;
   /** Labels in the memo's language (for the citation previews). */
   labels: MemoLabels;
+  /** Puts engine text in a lawyer's words (court names, issue numbers). */
+  clean: (text: string) => string;
+  /** The memo with its labels, citations and sources; null outside a memo. */
+  context: MemoContext | null;
   highlightedId: string | null;
   /** Jump to the cited item; `origin` is where to come back to. */
   focusCitation: (id: string, origin?: HTMLElement | null) => void;
@@ -59,6 +68,8 @@ interface MemoCitations {
 const EMPTY: MemoCitations = {
   index: new Map(),
   labels: memoLabels(null),
+  clean: (text) => text,
+  context: null,
   highlightedId: null,
   focusCitation: () => undefined,
 };
@@ -79,7 +90,15 @@ export function MemoCitationsProvider({
   memo: ResearchMemo;
   children: ReactNode;
 }) {
-  const index = useMemo(() => buildCitationIndex(memo), [memo]);
+  const { search } = useAppContext();
+  const context = useMemo(
+    () =>
+      memoContext(
+        memo,
+        new Map(search.sources.map((source) => [source.value, source.label])),
+      ),
+    [memo, search.sources],
+  );
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<HTMLElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -128,12 +147,14 @@ export function MemoCitationsProvider({
 
   const value = useMemo(
     () => ({
-      index,
-      labels: memoLabels(memo.language),
+      index: context.index,
+      labels: context.labels,
+      clean: context.clean,
+      context,
       highlightedId,
       focusCitation,
     }),
-    [index, memo.language, highlightedId, focusCitation],
+    [context, highlightedId, focusCitation],
   );
 
   return (
@@ -146,7 +167,7 @@ export function MemoCitationsProvider({
           className="fixed bottom-5 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-card px-4 py-2 text-sm font-medium text-foreground shadow-lg transition-colors hover:bg-accent print:hidden"
         >
           <CornerUpLeft className="size-4" aria-hidden />
-          Back to the text
+          {context.labels.backToText}
         </button>
       )}
     </MemoCitationsContext.Provider>

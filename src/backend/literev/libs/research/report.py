@@ -3,38 +3,54 @@
 Free of Django imports, like ``libs.report_docx`` whose document setup and
 text helpers it reuses; ``python-docx`` is only imported (lazily) by
 ``report_docx.new_memo_document``. The memo schema is the one in
-docs/legal-research.md; every field is optional here, so a partial memo (or
-one without the newer keys) still renders. The memo and the question are
+docs/legal-research.md; every field is optional here, so a stored memo
+written before the newer keys still renders. The memo and the question are
 cleaned once (``text_cleaning``) before anything is written, so no control
 character can reach python-docx.
 
-The memo is rendered in its own language (French, German or Italian
-headings) and in the order a lawyer reads it: the bottom line (short answer,
-chances with their reason, next action and its deadline), scenarios, facts
-and missing facts, the calculation (amounts and the comparables table), the
-analysis by issue, arguments, procedure, court preparation, the draft
-outline, legal bases and case law (grouped by court level, with the rules
-each decision states and the decisions it cites), risks and gaps, follow-up
-questions, then the verification summary and the disclaimer. Inline
-``[L1]`` / ``[S1]`` markers become the cited article or decision
-(``[Art. 429 CPP]``, ``[6B_1234/2020]``) so the memo reads on paper; Markdown
-bullets, numbered lists and bold/italic are kept.
+The layout is the web page's (« Memo layout » in docs/legal-research.md), in
+the same order and with the same headings: page 1 « L'essentiel » (answer,
+scenarios, amount, what to do, main risk, chances, reliability, one line on
+verification), the body sections that have content, then the appendices
+(case law, statutes, every amount, method and verification), the follow-up
+questions and the disclaimer. The headings, the section order and the rules
+for each section come from ``memo-labels.json``, the table the web page
+reads too (``src/frontend/src/lib/memo-labels.json``), so the two cannot
+drift apart; the selection rules below mirror
+``src/frontend/src/lib/research-memo.ts``: change one, change the other.
+
+Inline ``[L1]`` / ``[S1]`` markers become the references they cite
+(``(Art. 429 CPP)``, ``(6B_1234/2020)``) unless the sentence already names
+them; source keys become court names and issue ids « question N ».
 """
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 
 from datetime import datetime
-from typing import Any, Callable, Iterable
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Iterable, Sequence
 
 from literev.libs.report_docx import (
     as_text,
     document_bytes,
     new_memo_document,
 )
+from literev.libs.sources import SOURCES_BY_KEY
 from literev.libs.text_cleaning import clean_json, clean_text
+
+# The label and order table shared with the web page.
+LABELS_FILE = (
+    Path(__file__).resolve().parents[4]
+    / "frontend"
+    / "src"
+    / "lib"
+    / "memo-labels.json"
+)
 
 LEVELS: tuple[str, ...] = (
     "federal",
@@ -50,266 +66,34 @@ PRACTICE_LEVELS: tuple[str, ...] = ("administrative", "arbitration")
 ECHR_SOURCE = "echr"
 ECHR_CREDIT = "© ECHR-CEDH"
 
-LABELS: dict[str, dict[str, str]] = {
-    "fr": {
-        "app": "LiteRev — Recherche juridique",
-        "bottom_line": "En bref",
-        "chances": "Chances de succès",
-        "chances_good": "bonnes",
-        "chances_uncertain": "incertaines",
-        "chances_poor": "faibles",
-        "estimate": "estimation indicative, non garantie",
-        "next_action": "Prochaine démarche",
-        "scenarios": "Scénarios",
-        "amount_range": "Fourchette",
-        "comparables": "Décisions comparables",
-        "judgment": "Arrêt",
-        "court": "Tribunal",
-        "year": "Année",
-        "days": "jours",
-        "daily_rate": "Par jour",
-        "basis": "Base légale",
-        "context": "Contexte",
-        "cited": "Jurisprudence citée",
-        "draft": "Projet d'acte",
-        "gaps": "Lacunes de la recherche",
-        "date": "Établi le",
-        "sep": " : ",
-        "question": "Question",
-        "facts": "Faits",
-        "assumptions": "Hypothèses",
-        "missing_facts": "Faits à établir",
-        "issues": "Questions juridiques",
-        "conclusion": "Conclusion",
-        "confidence": "Degré de confiance",
-        "high": "élevé",
-        "medium": "moyen",
-        "low": "faible",
-        "sources": "Sources",
-        "legal_bases": "Bases légales",
-        "relevance": "Pertinence",
-        "case_law": "Jurisprudence",
-        "case_law_and_practice": "Jurisprudence et pratique",
-        "federal": "Tribunaux fédéraux",
-        "cantonal": "Tribunaux cantonaux",
-        "international": "Juridictions internationales",
-        "administrative": "Pratique administrative (autorités qui ne sont pas des tribunaux)",
-        "arbitration": "Arbitrage (tribunaux privés, pas des tribunaux étatiques)",
-        "other": "Autres décisions",
-        "holding": "Décision",
-        "pinpoint": "Passage",
-        "quote_unverified": "citation non retrouvée dans le texte",
-        "amounts": "Calcul des montants",
-        "item": "Poste",
-        "value": "Montant",
-        "per_day": "par jour",
-        "arguments": "Arguments",
-        "for": "En faveur",
-        "against": "En défaveur",
-        "procedure": "Procédure et délais",
-        "deadline": "Délai",
-        "court_preparation": "Préparation de l'audience",
-        "checklist": "Liste de contrôle",
-        "evidence": "Pièces à réunir",
-        "client_questions": "Questions au client",
-        "pleading_outline": "Plan de plaidoirie",
-        "risks": "Risques",
-        "follow_up": "Questions complémentaires",
-        "verification": "Vérification",
-        "citations_verified": "Références vérifiées",
-        "quotes_verified": "Citations retrouvées dans les décisions",
-        "unsupported": "Affirmations sans source",
-        "warnings": "Avertissements",
-        "assessment": "Appréciation de l'assistant",
-        "stance_favourable": "favorable",
-        "stance_adverse": "défavorable",
-        "stance_mixed": "mitigée",
-        "stance_neutral": "neutre",
-        "relevance_high": "pertinence élevée",
-        "relevance_medium": "pertinence moyenne",
-        "relevance_low": "pertinence faible",
-        "issue_numbers": "questions",
-        "leading": "arrêt de principe",
-        "former_law": "ancien droit",
-        "disclaimer": (
-            "Document de travail généré automatiquement à partir des sources "
-            "citées ; à vérifier avant tout usage professionnel."
-        ),
-    },
-    "de": {
-        "app": "LiteRev — Rechtsrecherche",
-        "bottom_line": "Das Wichtigste in Kürze",
-        "chances": "Erfolgsaussichten",
-        "chances_good": "gut",
-        "chances_uncertain": "ungewiss",
-        "chances_poor": "gering",
-        "estimate": "unverbindliche Einschätzung",
-        "next_action": "Nächster Schritt",
-        "scenarios": "Szenarien",
-        "amount_range": "Bandbreite",
-        "comparables": "Vergleichbare Entscheide",
-        "judgment": "Urteil",
-        "court": "Gericht",
-        "year": "Jahr",
-        "days": "Tage",
-        "daily_rate": "Pro Tag",
-        "basis": "Rechtsgrundlage",
-        "context": "Kontext",
-        "cited": "Zitierte Rechtsprechung",
-        "draft": "Entwurf der Eingabe",
-        "gaps": "Lücken der Recherche",
-        "date": "Erstellt am",
-        "sep": ": ",
-        "question": "Frage",
-        "facts": "Sachverhalt",
-        "assumptions": "Annahmen",
-        "missing_facts": "Abzuklärende Tatsachen",
-        "issues": "Rechtsfragen",
-        "conclusion": "Ergebnis",
-        "confidence": "Verlässlichkeit",
-        "high": "hoch",
-        "medium": "mittel",
-        "low": "gering",
-        "sources": "Quellen",
-        "legal_bases": "Rechtsgrundlagen",
-        "relevance": "Bedeutung",
-        "case_law": "Rechtsprechung",
-        "case_law_and_practice": "Rechtsprechung und Praxis",
-        "federal": "Bundesgerichte",
-        "cantonal": "Kantonale Gerichte",
-        "international": "Internationale Gerichte",
-        "administrative": "Verwaltungspraxis (Behörden, keine Gerichte)",
-        "arbitration": "Schiedsgerichte (private, keine staatlichen Gerichte)",
-        "other": "Weitere Entscheide",
-        "holding": "Entscheid",
-        "pinpoint": "Fundstelle",
-        "quote_unverified": "Zitat im Text nicht gefunden",
-        "amounts": "Berechnung der Beträge",
-        "item": "Position",
-        "value": "Betrag",
-        "per_day": "pro Tag",
-        "arguments": "Argumente",
-        "for": "Dafür",
-        "against": "Dagegen",
-        "procedure": "Verfahren und Fristen",
-        "deadline": "Frist",
-        "court_preparation": "Vorbereitung der Verhandlung",
-        "checklist": "Checkliste",
-        "evidence": "Zu beschaffende Beweismittel",
-        "client_questions": "Fragen an die Klientschaft",
-        "pleading_outline": "Gliederung des Plädoyers",
-        "risks": "Risiken",
-        "follow_up": "Weiterführende Fragen",
-        "verification": "Überprüfung",
-        "citations_verified": "Überprüfte Verweise",
-        "quotes_verified": "In den Entscheiden gefundene Zitate",
-        "unsupported": "Aussagen ohne Quelle",
-        "warnings": "Hinweise",
-        "assessment": "Einschätzung des Assistenten",
-        "stance_favourable": "günstig",
-        "stance_adverse": "ungünstig",
-        "stance_mixed": "gemischt",
-        "stance_neutral": "neutral",
-        "relevance_high": "hohe Bedeutung",
-        "relevance_medium": "mittlere Bedeutung",
-        "relevance_low": "geringe Bedeutung",
-        "issue_numbers": "Rechtsfragen",
-        "leading": "Leitentscheid",
-        "former_law": "altes Recht",
-        "disclaimer": (
-            "Automatisch aus den zitierten Quellen erstelltes "
-            "Arbeitsdokument; vor jeder beruflichen Verwendung zu prüfen."
-        ),
-    },
-    "it": {
-        "app": "LiteRev — Ricerca giuridica",
-        "bottom_line": "In breve",
-        "chances": "Probabilità di successo",
-        "chances_good": "buone",
-        "chances_uncertain": "incerte",
-        "chances_poor": "scarse",
-        "estimate": "stima indicativa, non vincolante",
-        "next_action": "Prossimo passo",
-        "scenarios": "Scenari",
-        "amount_range": "Forchetta",
-        "comparables": "Decisioni comparabili",
-        "judgment": "Sentenza",
-        "court": "Tribunale",
-        "year": "Anno",
-        "days": "giorni",
-        "daily_rate": "Al giorno",
-        "basis": "Base legale",
-        "context": "Contesto",
-        "cited": "Giurisprudenza citata",
-        "draft": "Bozza dell'atto",
-        "gaps": "Lacune della ricerca",
-        "date": "Redatto il",
-        "sep": ": ",
-        "question": "Domanda",
-        "facts": "Fatti",
-        "assumptions": "Ipotesi",
-        "missing_facts": "Fatti da accertare",
-        "issues": "Questioni giuridiche",
-        "conclusion": "Conclusione",
-        "confidence": "Grado di affidabilità",
-        "high": "elevato",
-        "medium": "medio",
-        "low": "basso",
-        "sources": "Fonti",
-        "legal_bases": "Basi legali",
-        "relevance": "Pertinenza",
-        "case_law": "Giurisprudenza",
-        "case_law_and_practice": "Giurisprudenza e prassi",
-        "federal": "Tribunali federali",
-        "cantonal": "Tribunali cantonali",
-        "international": "Tribunali internazionali",
-        "administrative": "Prassi amministrativa (autorità che non sono tribunali)",
-        "arbitration": "Arbitrato (tribunali privati, non statali)",
-        "other": "Altre decisioni",
-        "holding": "Decisione",
-        "pinpoint": "Passaggio",
-        "quote_unverified": "citazione non ritrovata nel testo",
-        "amounts": "Calcolo degli importi",
-        "item": "Voce",
-        "value": "Importo",
-        "per_day": "al giorno",
-        "arguments": "Argomenti",
-        "for": "A favore",
-        "against": "Contro",
-        "procedure": "Procedura e termini",
-        "deadline": "Termine",
-        "court_preparation": "Preparazione dell'udienza",
-        "checklist": "Lista di controllo",
-        "evidence": "Prove da raccogliere",
-        "client_questions": "Domande al cliente",
-        "pleading_outline": "Schema dell'arringa",
-        "risks": "Rischi",
-        "follow_up": "Domande di approfondimento",
-        "verification": "Verifica",
-        "citations_verified": "Riferimenti verificati",
-        "quotes_verified": "Citazioni ritrovate nelle decisioni",
-        "unsupported": "Affermazioni senza fonte",
-        "warnings": "Avvertenze",
-        "assessment": "Valutazione dell'assistente",
-        "stance_favourable": "favorevole",
-        "stance_adverse": "sfavorevole",
-        "stance_mixed": "mista",
-        "stance_neutral": "neutra",
-        "relevance_high": "pertinenza elevata",
-        "relevance_medium": "pertinenza media",
-        "relevance_low": "pertinenza bassa",
-        "issue_numbers": "questioni",
-        "leading": "decisione di principio",
-        "former_law": "diritto previgente",
-        "disclaimer": (
-            "Documento di lavoro generato automaticamente dalle fonti "
-            "citate; da verificare prima di ogni uso professionale."
-        ),
-    },
-}
+# Page 1 limits and body limits, as on the web page.
+BODY_COMPARABLES = 5
+ESSENTIAL_TODO = 5
+ESSENTIAL_AMOUNT_ITEMS = 3
+HOLDING_LINE_CHARS = 160
+# Share of a facts summary's words the question must contain for the
+# summary to add nothing.
+SUMMARY_OVERLAP = 0.5
+# How far back a sentence is searched for the reference a marker repeats.
+REDUNDANT_WINDOW = 120
 
-_MARKER = re.compile(r"\[([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\]")
+_UNITS = ("per_day", "per_month", "total", "percent")
+_RATE_UNITS = ("per_day", "per_month")
+_QUANTITY_UNITS = ("day", "month")
+_KINDS = ("awarded", "claimed", "costs", "other")
+_CONFIDENCES = ("high", "medium", "low")
+_RATINGS = ("good", "uncertain", "poor")
+_STANCES = ("favourable", "adverse", "mixed", "neutral")
+
+_MARKER = re.compile(r"\[\s*([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\](?!\()")
 _MARKER_ID = re.compile(r"[LS]\d+")
+_ADJACENT_MARKERS = re.compile(
+    r"(\[\s*[LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\]\s*\[\s*"
+    r"(?=[LS]\d+(?:\s*[,;]\s*[LS]\d+)*\s*\])"
+)
+_SOURCE_KEY = re.compile(
+    r"(https?://\S+)|(?<![\w/.-])([a-z][a-z0-9]*(?:_[a-z0-9]+)*)(?![\w/-])"
+)
 _BULLET = re.compile(r"^\s*[-*+•]\s+(.*)$")
 _NUMBERED = re.compile(r"^\s*(\d+)[.)]\s+(.*)$")
 _HEADING = re.compile(r"^\s*#{1,6}\s+(.*)$")
@@ -317,15 +101,186 @@ _LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 _CODE = re.compile(r"`([^`]+)`")
 _EMPHASIS = re.compile(r"(\*\*[^*]+?\*\*|\*[^*\s](?:[^*]*?[^*\s])?\*)")
 _ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
+_LEADING_NUMBER = re.compile(r"^\s*\d{1,2}[.)]\s+")
+_VERSION = re.compile(r"[?&]version=(\d{8})\b")
+_WORD = re.compile(r"[^\W\d_]{4,}")
 
-Cite = Callable[[str], str]
+_MONTHS: dict[str, tuple[str, ...]] = {
+    "fr": (
+        "janvier",
+        "février",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "août",
+        "septembre",
+        "octobre",
+        "novembre",
+        "décembre",
+    ),
+    "de": (
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ),
+    "it": (
+        "gennaio",
+        "febbraio",
+        "marzo",
+        "aprile",
+        "maggio",
+        "giugno",
+        "luglio",
+        "agosto",
+        "settembre",
+        "ottobre",
+        "novembre",
+        "dicembre",
+    ),
+    "en": (
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ),
+}
+# Group separator, decimal separator and the fewest integer digits that
+# are grouped (the web page's Intl.NumberFormat for fr-CH, de-CH, it-CH and
+# en-GB).
+_NUMBER_FORMATS: dict[str, tuple[str, str, int]] = {
+    "fr": ("'", ",", 4),
+    "de": ("'", ".", 4),
+    "it": ("'", ".", 5),
+    "en": (",", ".", 4),
+}
+
+_TABLE_STYLE = "Light Grid Accent 1"
+_EN_DASH = " \u2013 "
+_TIMES = " \u00d7 "
+
+Memo = dict[str, Any]
 
 
-def _labels(language: Any) -> dict[str, str]:
-    return LABELS.get(as_text(language).lower()[:2], LABELS["fr"])
+# ---------------------------------------------------------------------------
+# Labels
+# ---------------------------------------------------------------------------
 
 
-def _dicts(value: Any) -> list[dict[str, Any]]:
+@lru_cache(maxsize=1)
+def label_table() -> dict[str, Any]:
+    """The label and order table shared with the web page."""
+    with LABELS_FILE.open(encoding="utf-8") as handle:
+        table: dict[str, Any] = json.load(handle)
+    return table
+
+
+def memo_language(language: Any) -> str:
+    """``fr``, ``de`` or ``it`` for a memo in that language, else ``en``."""
+    code = as_text(language).lower()[:2]
+    return code if code in ("fr", "de", "it") else "en"
+
+
+def memo_labels(language: Any) -> dict[str, Any]:
+    """The memo's labels in its language."""
+    labels: dict[str, Any] = label_table()["labels"][memo_language(language)]
+    return labels
+
+
+def memo_sections() -> list[str]:
+    """Body sections in reading order, page 1 first."""
+    return list(label_table()["sections"])
+
+
+def annex_sections() -> list[str]:
+    """Appendix sections in order."""
+    return list(label_table()["annexSections"])
+
+
+def fill(template: str, **values: Any) -> str:
+    """Fill ``{name}`` placeholders of a label."""
+    return re.sub(
+        r"\{(\w+)\}",
+        lambda match: (
+            str(values[match.group(1)])
+            if match.group(1) in values
+            else match.group(0)
+        ),
+        template,
+    )
+
+
+def plural(forms: dict[str, str], count: float, language: str) -> str:
+    """A counted label in the right form (French counts 0 and 1 as one)."""
+    one = 0 <= count < 2 if language == "fr" else count == 1
+    return fill(forms["one"] if one else forms["other"], count=count)
+
+
+def format_number(value: float, language: str) -> str:
+    """``13'700`` / ``2'500,5`` / ``13,700``, as the web page shows it."""
+    group, decimal, min_digits = _NUMBER_FORMATS[language]
+    rounded = round(float(value), 2)
+    integer, _, fraction = f"{abs(rounded):.2f}".partition(".")
+    fraction = fraction.rstrip("0")
+    if len(integer) >= min_digits:
+        head = len(integer) % 3 or 3
+        integer = group.join(
+            [integer[:head]]
+            + [integer[i : i + 3] for i in range(head, len(integer), 3)]
+        )
+    text = f"{integer}{decimal}{fraction}" if fraction else integer
+    return f"-{text}" if rounded < 0 else text
+
+
+def format_date(value: Any, language: str) -> str:
+    """``1 mars 2021`` / ``1. März 2021``; the raw value when not a date."""
+    text = as_text(value)
+    match = _ISO_DATE.match(text)
+    if not match:
+        return text
+    year, month, day = (int(part) for part in match.groups())
+    if not 1 <= month <= 12:
+        return text
+    name = _MONTHS[language][month - 1]
+    if language == "de":
+        return f"{day}. {name} {year}"
+    return f"{day} {name} {year}"
+
+
+def canton_name(code: str, language: str) -> str:
+    """The canton's name in the memo language (``GE`` → ``Genève``)."""
+    names = label_table()["cantons"].get(code.upper())
+    return names.get(language, code) if isinstance(names, dict) else code
+
+
+# ---------------------------------------------------------------------------
+# Reading the memo: every field optional, nothing trusted
+# ---------------------------------------------------------------------------
+
+
+def _record(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _records(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         return []
     return [item for item in value if isinstance(item, dict)]
@@ -337,738 +292,2201 @@ def _strings(value: Any) -> list[str]:
     return [text for text in (as_text(item) for item in value) if text]
 
 
-def _swiss_date(value: Any) -> str:
+def _finite(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+        return (
+            number
+            if number == number and abs(number) != float("inf")
+            else None
+        )
+    if isinstance(value, str) and re.fullmatch(r"\s*-?\d+(\.\d+)?\s*", value):
+        return float(value)
+    return None
+
+
+def _count(value: Any) -> float | None:
+    number = _finite(value)
+    return number if number is not None and number >= 0 else None
+
+
+def _one_of(value: Any, allowed: Sequence[str], fallback: str | None) -> Any:
+    return value if value in allowed else fallback
+
+
+def _url(value: Any) -> str:
     text = as_text(value)
-    match = _ISO_DATE.match(text)
-    if not match:
-        return text
-    year, month, day = match.groups()
-    return f"{day}.{month}.{year}"
+    return text if re.match(r"^https?://", text, re.IGNORECASE) else ""
 
 
-def citation_labels(memo: dict[str, Any]) -> dict[str, str]:
-    """Map memo ids (``L1``, ``S1``) to how a lawyer cites them."""
-    labels: dict[str, str] = {}
-    for base in _dicts(memo.get("legal_bases")):
-        key = as_text(base.get("id"))
-        if key:
-            label = as_text(base.get("label")) or " ".join(
-                part
-                for part in (
-                    f"art. {as_text(base.get('article'))}"
-                    if as_text(base.get("article"))
-                    else "",
-                    as_text(base.get("act")),
-                )
-                if part
-            )
-            labels[key] = label or key
-    for decision in _dicts(memo.get("case_law")):
-        key = as_text(decision.get("id"))
-        if key:
-            labels[key] = (
-                as_text(decision.get("citation"))
-                or as_text(decision.get("record_key"))
-                or key
-            )
-    return labels
+def _decision(raw: dict[str, Any]) -> dict[str, Any]:
+    former_law = raw.get("former_law") is True
+    cited_in_body = raw.get("cited_in_body")
+    return {
+        "id": as_text(raw.get("id")),
+        "source": as_text(raw.get("source")),
+        "record_key": as_text(raw.get("record_key")),
+        "court": as_text(raw.get("court")),
+        "level": _one_of(raw.get("level"), LEVELS, "cantonal"),
+        "canton": as_text(raw.get("canton")),
+        "citation": as_text(raw.get("citation")),
+        "decision_date": as_text(raw.get("decision_date")),
+        "url": _url(raw.get("url")),
+        "holding": as_text(raw.get("holding")),
+        "outcome": as_text(raw.get("outcome")),
+        "facts": as_text(raw.get("facts")),
+        "relevance": as_text(raw.get("relevance")),
+        "pinpoint": as_text(raw.get("pinpoint")),
+        "quote": as_text(raw.get("quote")),
+        "quote_verified": raw.get("quote_verified") is True,
+        "points": [
+            {
+                "rule": as_text(point.get("rule")),
+                "quote": as_text(point.get("quote")),
+                "pinpoint": as_text(point.get("pinpoint")),
+                "quote_verified": point.get("quote_verified") is True,
+            }
+            for point in _records(raw.get("points"))
+        ],
+        "cited": _strings(raw.get("cited")),
+        "amounts": [
+            {
+                "amount": _finite(amount.get("amount")),
+                "currency": as_text(amount.get("currency")),
+                "unit": _one_of(amount.get("unit"), _UNITS, "total"),
+                "kind": _one_of(amount.get("kind"), _KINDS, None),
+                "context": as_text(amount.get("context")),
+                "days": _count(amount.get("days")),
+                "months": _count(amount.get("months")),
+                "basis": as_text(amount.get("basis")),
+            }
+            for amount in _records(raw.get("amounts"))
+            if _finite(amount.get("amount")) is not None
+        ],
+        "stance": _one_of(raw.get("stance"), _STANCES, None),
+        "relevance_level": _one_of(
+            raw.get("relevance_level"), _CONFIDENCES, None
+        ),
+        "issues": _strings(raw.get("issues")),
+        "leading": raw.get("leading") is True,
+        "former_law": former_law,
+        "former_law_note": as_text(raw.get("former_law_note"))
+        if former_law
+        else "",
+        "cited_in_body": cited_in_body
+        if isinstance(cited_in_body, bool)
+        else None,
+    }
 
 
-def _citation_resolver(memo: dict[str, Any]) -> Cite:
-    labels = citation_labels(memo)
-
-    def resolve(text: str) -> str:
-        def replace(match: re.Match[str]) -> str:
-            ids = _MARKER_ID.findall(match.group(1))
-            return "[" + "; ".join(labels.get(i, i) for i in ids) + "]"
-
-        return _MARKER.sub(replace, text)
-
-    return resolve
-
-
-def _cited(ids: Any, labels: dict[str, str]) -> str:
-    return "; ".join(labels.get(i, i) for i in _strings(ids))
+def _rate(raw: Any) -> dict[str, Any] | None:
+    rate = _record(raw)
+    amount = _finite(rate.get("amount"))
+    if amount is None:
+        return None
+    return {
+        "amount": amount,
+        "currency": as_text(rate.get("currency")),
+        "unit": _one_of(rate.get("unit"), _RATE_UNITS, "per_day"),
+        "citations": _strings(rate.get("citations")),
+    }
 
 
-def _add_inline(paragraph: Any, text: str) -> None:
-    """Add ``text`` to ``paragraph`` keeping **bold** and *italic*."""
-    text = _CODE.sub(r"\1", _LINK.sub(r"\1 (\2)", text))
-    for part in _EMPHASIS.split(text):
-        if not part:
-            continue
-        if part.startswith("**") and part.endswith("**") and len(part) > 4:
-            paragraph.add_run(part[2:-2]).bold = True
-        elif part.startswith("*") and part.endswith("*") and len(part) > 2:
-            paragraph.add_run(part[1:-1]).italic = True
-        else:
-            paragraph.add_run(part)
+def _calculation(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    # Only an explicit true counts: an undetermined figure is never shown.
+    determined = raw.get("determined") is True
 
+    def figure(value: Any) -> float | None:
+        return _finite(value) if determined else None
 
-def _add_numbered(document: Any, number: int, text: str) -> Any:
-    """Add a numbered list item with an explicit ``1.`` prefix.
-
-    Word's ``List Number`` style shares one counter across the whole
-    document, so separate lists would continue each other's numbering.
-    """
-    paragraph = document.add_paragraph(style="List")
-    paragraph.add_run(f"{number}. ")
-    _add_inline(paragraph, text)
-    return paragraph
-
-
-def _add_markdown(document: Any, text: Any, cite: Cite) -> None:
-    """Render a Markdown text field: paragraphs, lists and emphasis."""
-    lines: list[str] = []
-
-    def flush() -> None:
-        if lines:
-            _add_inline(document.add_paragraph(), " ".join(lines))
-            lines.clear()
-
-    for raw in cite(as_text(text)).splitlines():
-        if not raw.strip():
-            flush()
-            continue
-        bullet = _BULLET.match(raw)
-        numbered = _NUMBERED.match(raw)
-        heading = _HEADING.match(raw)
-        if bullet:
-            flush()
-            _add_inline(
-                document.add_paragraph(style="List Bullet"),
-                bullet.group(1).strip(),
-            )
-        elif numbered:
-            flush()
-            _add_numbered(
-                document, int(numbered.group(1)), numbered.group(2).strip()
-            )
-        elif heading:
-            flush()
-            document.add_paragraph().add_run(
-                heading.group(1).strip()
-            ).bold = True
-        else:
-            lines.append(raw.strip())
-    flush()
-
-
-def _add_labelled(
-    document: Any, label: str, text: str, labels: dict[str, str], cite: Cite
-) -> None:
-    if not text:
-        return
-    paragraph = document.add_paragraph()
-    paragraph.add_run(f"{label}{labels['sep']}").bold = True
-    _add_inline(paragraph, cite(text))
-
-
-def _add_bullets(document: Any, items: Iterable[str], cite: Cite) -> None:
-    for item in items:
-        _add_inline(document.add_paragraph(style="List Bullet"), cite(item))
-
-
-def _add_heading(document: Any, text: str, level: int, color: Any) -> None:
-    heading = document.add_heading(text, level=level)
-    for run in heading.runs:
-        run.font.color.rgb = color
-
-
-def _format_number(value: Any) -> str:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return as_text(value)
-    if float(value).is_integer():
-        return f"{int(value):,}".replace(",", "'")
-    return f"{value:,.2f}".replace(",", "'")
-
-
-def _amount_value(item: dict[str, Any], labels: dict[str, str]) -> str:
-    """``CHF 200 par jour`` / ``CHF 10'000`` / ``20 %`` for one amount."""
-    number = _format_number(item.get("amount"))
-    unit = as_text(item.get("unit"))
-    if unit == "percent":
-        return f"{number} %" if number else ""
-    value = " ".join(
-        part for part in (as_text(item.get("currency")), number) if part
+    components = [
+        {
+            "label": as_text(item.get("label")),
+            "basis": as_text(item.get("basis")),
+            "quantity": _count(item.get("quantity")),
+            "quantity_high": _count(item.get("quantity_high")),
+            "unit": _one_of(item.get("unit"), _QUANTITY_UNITS, "day"),
+            "rate": _rate(item.get("rate")),
+            "low_rate": _rate(item.get("low_rate")),
+            "low": figure(item.get("low")),
+            "high": figure(item.get("high")),
+            "citations": _strings(item.get("citations")),
+        }
+        for item in _records(raw.get("components"))
+    ]
+    calculation = {
+        "text": as_text(raw.get("text")),
+        "basis": as_text(raw.get("basis")),
+        "components": [c for c in components if c["label"] or c["rate"]],
+        "days": _count(raw.get("days")),
+        "rate": _rate(raw.get("rate")),
+        "low_rate": _rate(raw.get("low_rate")),
+        "low": figure(raw.get("low")),
+        "high": figure(raw.get("high")),
+        "currency": as_text(raw.get("currency")),
+        "interest": as_text(raw.get("interest")),
+        "citations": _strings(raw.get("citations")),
+        "determined": determined,
+        "reason": as_text(raw.get("reason")),
+    }
+    has_figure = (
+        calculation["low"] is not None or calculation["high"] is not None
     )
-    if value and unit == "per_day":
-        value = f"{value} {labels['per_day']}"
-    return value
+    shown = (
+        calculation["text"]
+        or calculation["reason"]
+        or calculation["components"]
+        or has_figure
+    )
+    return calculation if shown else None
 
 
-def _daily_rate(row: dict[str, Any]) -> str:
-    """``CHF 200`` for a comparable's implied daily rate, or ``""``."""
-    rate = _format_number(row.get("daily_rate"))
-    if not rate:
+def _int_or_none(value: Any) -> int | None:
+    number = _count(value)
+    return None if number is None else int(number)
+
+
+def _verification(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    counts = [
+        _count(raw.get(key))
+        for key in (
+            "citations_total",
+            "citations_verified",
+            "quotes_total",
+            "quotes_verified",
+        )
+    ]
+    if any(value is None for value in counts):
+        return None
+    citations_total, citations_verified, quotes_total, quotes_verified = (
+        int(value or 0) for value in counts
+    )
+    return {
+        "citations_total": citations_total,
+        "citations_verified": min(citations_verified, citations_total),
+        "quotes_total": quotes_total,
+        "quotes_verified": min(quotes_verified, quotes_total),
+        # Older memos have no counts: unknown, not zero.
+        "removed": _int_or_none(raw.get("removed")),
+        "unverified": _int_or_none(raw.get("unverified")),
+        "unsupported_statements": _strings(raw.get("unsupported_statements")),
+        "warnings": _strings(raw.get("warnings")),
+    }
+
+
+def _assessment(raw: Any) -> dict[str, Any]:
+    assessment = _record(raw)
+    chances = _record(assessment.get("chances"))
+    confidence = _record(assessment.get("confidence"))
+    next_action = _record(assessment.get("next_action"))
+    return {
+        "scenarios": [
+            scenario
+            for scenario in (
+                {
+                    "id": as_text(item.get("id")),
+                    "condition": as_text(item.get("condition")),
+                    "outcome": as_text(item.get("outcome")),
+                    "amount_range": as_text(item.get("amount_range")),
+                    "citations": _strings(item.get("citations")),
+                }
+                for item in _records(assessment.get("scenarios"))
+            )
+            if scenario["condition"] or scenario["outcome"]
+        ],
+        "chances": {
+            "rating": chances["rating"],
+            "reason": as_text(chances.get("reason")),
+        }
+        if chances.get("rating") in _RATINGS
+        else None,
+        "confidence": {
+            "level": confidence["level"],
+            "reason": as_text(confidence.get("reason")),
+        }
+        if confidence.get("level") in _CONFIDENCES
+        else None,
+        "next_action": {
+            "action": as_text(next_action.get("action")),
+            "deadline": as_text(next_action.get("deadline")),
+            "trigger": "",
+            "authority": "",
+            "citations": _strings(next_action.get("citations")),
+        }
+        if as_text(next_action.get("action"))
+        else None,
+    }
+
+
+def _texted(value: Any, key: str = "text") -> list[dict[str, Any]]:
+    return [
+        {
+            "text": as_text(item.get(key)),
+            "citations": _strings(item.get("citations")),
+        }
+        for item in _records(value)
+    ]
+
+
+def normalize_memo(raw: Any) -> Memo:
+    """Every memo field with an empty default of the right shape.
+
+    The same reading as ``normalizeMemo`` in ``src/frontend/src/api/research.ts``:
+    an amount that is not a number is dropped, flags count only when
+    explicitly true, unknown kinds and levels fall back.
+    """
+    memo = _record(raw)
+    facts = _record(memo.get("facts"))
+    amounts = _record(memo.get("amounts"))
+    arguments = _record(memo.get("arguments"))
+    prep = _record(memo.get("court_preparation"))
+    trace = _record(memo.get("search_trace"))
+    draft = _record(memo.get("draft"))
+    comparables = []
+    for row in _records(amounts.get("comparables")):
+        amount = _finite(row.get("amount"))
+        if amount is None:
+            continue
+        comparables.append(
+            {
+                "source_id": as_text(row.get("source_id")),
+                "court": as_text(row.get("court")),
+                "year": _count(row.get("year")),
+                "amount": amount,
+                "currency": as_text(row.get("currency")),
+                "unit": _one_of(row.get("unit"), _UNITS, "total"),
+                "canton": as_text(row.get("canton")),
+                "kind": _one_of(row.get("kind"), _KINDS, None),
+                "days": _count(row.get("days")),
+                "months": _count(row.get("months")),
+                "daily_rate": _finite(row.get("daily_rate")),
+                "basis": as_text(row.get("basis")),
+                "context": as_text(row.get("context")),
+            }
+        )
+    levels = _record(trace.get("levels"))
+    return {
+        "language": as_text(memo.get("language")) or "fr",
+        "title": as_text(memo.get("title")),
+        "short_answer": as_text(memo.get("short_answer")),
+        "assessment": _assessment(memo.get("assessment")),
+        "facts": {
+            "summary": as_text(facts.get("summary")),
+            "assumptions": _strings(facts.get("assumptions")),
+            "missing_facts": _strings(facts.get("missing_facts")),
+        },
+        "issues": [
+            {
+                "id": as_text(issue.get("id")),
+                "question": as_text(issue.get("question")),
+                "analysis": as_text(issue.get("analysis")),
+                "conclusion": as_text(issue.get("conclusion")),
+                "confidence": _one_of(
+                    issue.get("confidence"), _CONFIDENCES, "medium"
+                ),
+                "citations": _strings(issue.get("citations")),
+            }
+            for issue in _records(memo.get("issues"))
+        ],
+        "legal_bases": [
+            {
+                "id": as_text(basis.get("id")),
+                "label": as_text(basis.get("label")),
+                "act": as_text(basis.get("act")),
+                "article": as_text(basis.get("article")),
+                "paragraph": as_text(basis.get("paragraph")),
+                "letter": as_text(basis.get("letter")),
+                "heading": as_text(basis.get("heading")),
+                # Line breaks separate the paragraphs: keep them.
+                "text": clean_text(str(basis.get("text") or "")).strip(),
+                "url": _url(basis.get("url")),
+                "sr": as_text(basis.get("sr")),
+                "relevance": as_text(basis.get("relevance")),
+            }
+            for basis in _records(memo.get("legal_bases"))
+        ],
+        "case_law": [
+            _decision(item) for item in _records(memo.get("case_law"))
+        ],
+        "amounts": {
+            "summary": as_text(amounts.get("summary")),
+            "calculation": _calculation(amounts.get("calculation")),
+            "items": [
+                {
+                    "label": as_text(item.get("label")),
+                    "value": as_text(item.get("value")),
+                    "citations": _strings(item.get("citations")),
+                    "days": _count(item.get("days")),
+                    "basis": as_text(item.get("basis")),
+                }
+                for item in _records(amounts.get("items"))
+            ],
+            "comparables": comparables,
+        },
+        "arguments": {
+            "for": _texted(arguments.get("for")),
+            "against": _texted(arguments.get("against")),
+        },
+        "procedure": [
+            {
+                "step": as_text(step.get("step")),
+                "details": as_text(step.get("details")),
+                "deadline": as_text(step.get("deadline")),
+                "trigger": as_text(step.get("trigger")),
+                "authority": as_text(step.get("authority")),
+                "citations": _strings(step.get("citations")),
+            }
+            for step in _records(memo.get("procedure"))
+        ],
+        "court_preparation": {
+            key: _strings(prep.get(key))
+            for key in (
+                "checklist",
+                "evidence",
+                "client_questions",
+                "pleading_outline",
+            )
+        },
+        "next_steps": [
+            {
+                "action": as_text(step.get("action")),
+                "deadline": as_text(step.get("deadline")),
+                "trigger": as_text(step.get("trigger")),
+                "authority": as_text(step.get("authority")),
+                "forfeiture": step.get("forfeiture") is True,
+                "citations": _strings(step.get("citations")),
+            }
+            for step in _records(memo.get("next_steps"))
+            if as_text(step.get("action"))
+        ],
+        "risks": _strings(memo.get("risks")),
+        "conclusions": _strings(memo.get("conclusions")),
+        "draft": {
+            "title": as_text(draft.get("title")),
+            "outline": _strings(draft.get("outline")),
+        }
+        if _strings(draft.get("outline"))
+        else None,
+        "gaps": _strings(memo.get("gaps")),
+        "follow_up_questions": _strings(memo.get("follow_up_questions")),
+        "verification": _verification(memo.get("verification")),
+        "search_trace": {
+            "forum_canton": as_text(trace.get("forum_canton")),
+            "regime_changes": [
+                {
+                    "act": as_text(change.get("act")),
+                    "since": as_text(change.get("since")),
+                }
+                for change in _records(trace.get("regime_changes"))
+                if as_text(change.get("since"))
+            ],
+            "sources_searched": _strings(trace.get("sources_searched")),
+            "sources_without_results": _strings(
+                trace.get("sources_without_results")
+            ),
+            "levels": {
+                level: {
+                    key: _count(_record(levels[level]).get(key))
+                    for key in ("found", "read", "retained")
+                }
+                for level in LEVELS
+                if isinstance(levels.get(level), dict)
+            },
+            "decisions_considered": _count(trace.get("decisions_considered")),
+            "statutes_considered": _count(trace.get("statutes_considered")),
+        },
+        "disclaimer": as_text(memo.get("disclaimer")),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Citations and text cleaning
+# ---------------------------------------------------------------------------
+
+
+def statute_label(basis: dict[str, Any]) -> str:
+    """``Art. 429 al. 1 CPP``: the basis's label, else article and act."""
+    if basis["label"]:
+        return str(basis["label"])
+    parts = [
+        f"Art. {basis['article']}" if basis["article"] else "",
+        basis["act"],
+    ]
+    return " ".join(part for part in parts if part)
+
+
+def decision_label(decision: dict[str, Any]) -> str:
+    """The decision's citation, else its key or court."""
+    return str(
+        decision["citation"] or decision["record_key"] or decision["court"]
+    )
+
+
+def citation_index(memo: Memo) -> dict[str, dict[str, str]]:
+    """Each statute and decision by its memo id: kind, label, article, act."""
+    index: dict[str, dict[str, str]] = {}
+    for basis in memo["legal_bases"]:
+        if basis["id"]:
+            index[basis["id"]] = {
+                "kind": "statute",
+                "label": statute_label(basis),
+                "article": basis["article"],
+                "act": basis["act"],
+            }
+    for decision in memo["case_law"]:
+        if decision["id"]:
+            index[decision["id"]] = {
+                "kind": "decision",
+                "label": decision_label(decision),
+                "article": "",
+                "act": "",
+            }
+    return index
+
+
+def _normalize_reference(text: str) -> str:
+    text = re.sub("[\u00a0\u202f]", " ", text)
+    text = re.sub(r"\b(?:BGE|DTF)\b", "ATF", text)
+    return re.sub(r"\s+", " ", text).lower().strip()
+
+
+def citation_is_redundant(target: dict[str, str], before: str) -> bool:
+    """Whether the sentence names the cited reference just before the marker."""
+    window = _normalize_reference(before[-REDUNDANT_WINDOW:])
+    if not window:
+        return False
+    if target["kind"] == "statute" and target["article"]:
+        act = (
+            rf"[^;]{{0,40}}?\b{re.escape(target['act'].lower())}(?!\w)"
+            if target["act"]
+            else ""
+        )
+        pattern = (
+            rf"\bart\.?\s*{re.escape(target['article'].lower())}(?!\w){act}"
+        )
+        return re.search(pattern, window) is not None
+    label = _normalize_reference(target["label"])
+    return bool(label) and label in window
+
+
+def citation_text(
+    ids: Iterable[str], before: str, index: dict[str, dict[str, str]]
+) -> str:
+    """`` (Art. 429 CPP; 6B_1/2020)``: the references a marker cites.
+
+    Unknown ids and references the sentence already names are left out.
+    """
+    labels: list[str] = []
+    for key in ids:
+        target = index.get(key)
+        if target is None or citation_is_redundant(target, before):
+            continue
+        if target["label"] not in labels:
+            labels.append(target["label"])
+    if not labels:
+        return ""
+    space = "" if before == "" or before[-1].isspace() else " "
+    return f"{space}({'; '.join(labels)})"
+
+
+def marker_ids(text: str) -> list[str]:
+    """Ids cited by ``[L1]`` / ``[S1]`` markers in a text."""
+    return [
+        key
+        for match in _MARKER.finditer(text)
+        for key in _MARKER_ID.findall(match.group(1))
+    ]
+
+
+def extra_citations(ids: Iterable[str], *texts: str) -> list[str]:
+    """Citations of an item that its text does not already mark."""
+    marked = {key for text in texts for key in marker_ids(text)}
+    return [key for key in ids if key not in marked]
+
+
+def strip_numbering(text: str) -> str:
+    """Leading numbering the engine wrote itself (no « 1. 1. »)."""
+    return _LEADING_NUMBER.sub("", text, count=1)
+
+
+def _dedupe_key(text: str) -> str:
+    text = re.sub(r"\[[^\]]*\]", "", text).lower()
+    return re.sub(r"[\W_]+", " ", text).strip()
+
+
+def dedupe(items: Iterable[Any], text: Any = None) -> list[Any]:
+    """Items in order, those already listed (same words) left out."""
+    seen: set[str] = set()
+    kept: list[Any] = []
+    for item in items:
+        key = _dedupe_key(text(item) if text else item)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        kept.append(item)
+    return kept
+
+
+def source_list_note(text: str) -> tuple[str, list[str]] | None:
+    """A note listing source keys (« … dans : a, b, c »): its prefix and keys."""
+    match = re.match(r"^([\s\S]*?)\s*:\s*([\s\S]+?)\.?\s*$", text)
+    if not match:
+        return None
+    tokens = [token for token in re.split(r"\s*,\s*", match.group(2)) if token]
+    keys = [
+        token for token in tokens if re.fullmatch(r"[a-z][a-z0-9_]*", token)
+    ]
+    if len(tokens) < 3 or len(keys) < len(tokens) * 0.8:
+        return None
+    return match.group(1), keys
+
+
+def source_name(key: str) -> str:
+    """A source key's court name (``chambre_penale`` → its label)."""
+    info = SOURCES_BY_KEY.get(key)
+    return info.label if info else key
+
+
+def issue_number_map(memo: Memo) -> dict[str, int]:
+    """Issue id (``I2``) → its number in the memo, as the analysis heads it."""
+    numbers: dict[str, int] = {}
+    for position, issue in enumerate(memo["issues"], start=1):
+        if issue["id"] and issue["id"] not in numbers:
+            numbers[issue["id"]] = position
+    return numbers
+
+
+def clean_memo_text(
+    text: str, issue_numbers: dict[str, int], labels: dict[str, Any]
+) -> str:
+    """Text written for the engine, in a lawyer's words.
+
+    Adjacent markers merge (``[S1] [S2]`` → ``[S1, S2]``), source keys become
+    court names, issue ids « question N », doubled guillemets merge.
+    """
+    if not text:
+        return text
+    out = re.sub(r"«\s*«", "«", text)
+    out = re.sub(r"»\s*»", "»", out)
+    previous = None
+    while previous != out:
+        previous = out
+        out = _ADJACENT_MARKERS.sub(r"\1, ", out)
+
+    def source(match: re.Match[str]) -> str:
+        if match.group(1) or not match.group(2):
+            return match.group(0)
+        info = SOURCES_BY_KEY.get(match.group(2))
+        return info.label if info else match.group(0)
+
+    out = _SOURCE_KEY.sub(source, out)
+    if not issue_numbers:
+        return out
+
+    def numbered(match: re.Match[str], template: str) -> str:
+        number = issue_numbers.get(match.group(match.lastindex or 0))
+        if number is None:
+            return match.group(0)
+        return template.format(word=match.group(1), n=number)
+
+    if str(labels["locale"]).startswith("fr"):
+        out = re.sub(
+            r"\bl['\u2019]issue\s+(I\d+)\b",
+            lambda m: (
+                f"la question {issue_numbers[m.group(1)]}"
+                if m.group(1) in issue_numbers
+                else m.group(0)
+            ),
+            out,
+        )
+    out = re.sub(
+        r"\b(questions?|issues?|Fragen?|Rechtsfragen?|questioni|questione)\s+(I\d+)\b",
+        lambda m: numbered(m, "{word} {n}"),
+        out,
+        flags=re.IGNORECASE,
+    )
+    return re.sub(
+        r"\b(I\d+)\b",
+        lambda m: (
+            fill(labels["issueInText"], n=issue_numbers[m.group(1)])
+            if m.group(1) in issue_numbers
+            else m.group(0)
+        ),
+        out,
+    )
+
+
+# ---------------------------------------------------------------------------
+# What each section shows (mirrors src/frontend/src/lib/research-memo.ts)
+# ---------------------------------------------------------------------------
+
+
+def body_texts(memo: Memo) -> list[str]:
+    """Every text of the memo's body: page 1 and sections 8 to 15."""
+    a = memo["assessment"]
+    calc = memo["amounts"]["calculation"] or {}
+    prep = memo["court_preparation"]
+    draft = memo["draft"] or {"title": "", "outline": []}
+    texts: list[str] = [memo["short_answer"]]
+    for scenario in a["scenarios"]:
+        texts += [
+            scenario["condition"],
+            scenario["outcome"],
+            scenario["amount_range"],
+        ]
+    texts += [
+        (a["chances"] or {}).get("reason", ""),
+        (a["confidence"] or {}).get("reason", ""),
+        (a["next_action"] or {}).get("action", ""),
+        (a["next_action"] or {}).get("deadline", ""),
+    ]
+    for step in memo["next_steps"]:
+        texts += [
+            step["action"],
+            step["deadline"],
+            step["trigger"],
+            step["authority"],
+        ]
+    texts += [calc.get("text", ""), calc.get("reason", "")]
+    for component in calc.get("components", []):
+        texts += [component["label"], component["basis"]]
+    texts += [calc.get("interest", ""), memo["amounts"]["summary"]]
+    for item in memo["amounts"]["items"]:
+        texts += [item["label"], item["value"], item["basis"]]
+    texts += [memo["facts"]["summary"], *memo["facts"]["assumptions"]]
+    texts += memo["facts"]["missing_facts"]
+    for issue in memo["issues"]:
+        texts += [issue["question"], issue["analysis"], issue["conclusion"]]
+    texts += [arg["text"] for arg in memo["arguments"]["for"]]
+    texts += [arg["text"] for arg in memo["arguments"]["against"]]
+    texts += memo["risks"]
+    for step in memo["procedure"]:
+        texts += [
+            step["step"],
+            step["details"],
+            step["deadline"],
+            step["trigger"],
+            step["authority"],
+        ]
+    texts += prep["evidence"] + prep["checklist"] + prep["client_questions"]
+    texts += prep["pleading_outline"] + memo["conclusions"]
+    texts += [draft["title"], *draft["outline"], *memo["gaps"]]
+    return [text for text in texts if text]
+
+
+def calculation_citations(calc: dict[str, Any] | None) -> list[str]:
+    """Every source the calculation cites: its own, its parts', its rates'."""
+    if not calc:
+        return []
+    rates = [calc["rate"], calc["low_rate"]]
+    ids = list(calc["citations"])
+    for component in calc["components"]:
+        ids += component["citations"]
+        rates += [component["rate"], component["low_rate"]]
+    return ids + [key for rate in rates if rate for key in rate["citations"]]
+
+
+def body_citation_ids(memo: Memo) -> set[str]:
+    """Ids the memo's body cites, by marker or in a ``citations`` list."""
+    a = memo["assessment"]
+    ids = {key for text in body_texts(memo) for key in marker_ids(text)}
+    lists: list[list[str]] = [s["citations"] for s in a["scenarios"]]
+    lists.append((a["next_action"] or {}).get("citations", []))
+    lists += [s["citations"] for s in memo["next_steps"]]
+    lists.append(calculation_citations(memo["amounts"]["calculation"]))
+    lists += [i["citations"] for i in memo["amounts"]["items"]]
+    lists += [i["citations"] for i in memo["issues"]]
+    lists += [arg["citations"] for arg in memo["arguments"]["for"]]
+    lists += [arg["citations"] for arg in memo["arguments"]["against"]]
+    lists += [s["citations"] for s in memo["procedure"]]
+    for citations in lists:
+        ids.update(citations)
+    return ids
+
+
+def law_as_of(memo: Memo) -> str:
+    """The newest statute version read (``?version=`` of Fedlex links)."""
+    versions = sorted(
+        match.group(1)
+        for basis in memo["legal_bases"]
+        if (match := _VERSION.search(basis["url"]))
+    )
+    if not versions:
+        return ""
+    latest = versions[-1]
+    return f"{latest[:4]}-{latest[4:6]}-{latest[6:]}"
+
+
+def header_facts(memo: Memo, created_at: datetime | None) -> list[str]:
+    """Forum canton, date of the research, law in force at."""
+    language = memo_language(memo["language"])
+    labels = memo_labels(language)
+    canton = memo["search_trace"]["forum_canton"]
+    as_of = law_as_of(memo)
+    facts = [
+        f"{labels['forumCanton']}{labels['colon']}{canton_name(canton, language)}"
+        if canton
+        else "",
+        fill(
+            labels["researchDate"],
+            date=format_date(created_at.date().isoformat(), language),
+        )
+        if created_at is not None
+        else "",
+        fill(labels["lawAsOf"], date=format_date(as_of, language))
+        if as_of
+        else "",
+    ]
+    return [fact for fact in facts if fact]
+
+
+def todo_rows(memo: Memo) -> list[dict[str, Any]]:
+    """« À faire »: the next steps (forfeiture first), else the next action.
+
+    Older memos have a single next action: it comes first, followed by the
+    procedure steps that carry a deadline, so a deadline that forfeits a
+    right still shows on page 1.
+    """
+    if memo["next_steps"]:
+        # Stable: the engine's order within each group.
+        return sorted(memo["next_steps"], key=lambda s: not s["forfeiture"])
+    next_action = memo["assessment"]["next_action"]
+    rows: list[dict[str, Any]] = (
+        [{**next_action, "forfeiture": False}] if next_action else []
+    )
+    for step in memo["procedure"]:
+        if len(rows) >= ESSENTIAL_TODO:
+            break
+        if not step["deadline"] or not step["step"]:
+            continue
+        key = _dedupe_key(strip_numbering(step["step"]))
+        if any(
+            _dedupe_key(strip_numbering(row["action"])) == key for row in rows
+        ):
+            continue
+        rows.append(
+            {
+                "action": strip_numbering(step["step"]),
+                "deadline": step["deadline"],
+                "trigger": step["trigger"],
+                "authority": step["authority"],
+                "forfeiture": False,
+                "citations": step["citations"],
+            }
+        )
+    return rows
+
+
+def essential_amount(memo: Memo) -> tuple[str, Any] | None:
+    """« Montant » on page 1: the checked calculation, else the first items."""
+    calculation = memo["amounts"]["calculation"]
+    if calculation:
+        return "calculation", calculation
+    items = [item for item in memo["amounts"]["items"] if item["value"]]
+    return ("items", items[:ESSENTIAL_AMOUNT_ITEMS]) if items else None
+
+
+def _message_patterns(
+    group: str, language: str
+) -> list[tuple[str, re.Pattern[str]]]:
+    patterns: list[tuple[str, re.Pattern[str]]] = []
+    for kind, messages in label_table()[group].items():
+        for templates in messages.values():
+            parts = re.split(r"\{\w+\}", templates[language])
+            body = r"[\s\S]+?".join(re.escape(part) for part in parts)
+            patterns.append((kind, re.compile(rf"^{body}$")))
+    return patterns
+
+
+def _count_warnings(memo: Memo, group: str) -> dict[str, int]:
+    patterns = _message_patterns(group, memo_language(memo["language"]))
+    counts: dict[str, int] = {}
+    for warning in (memo["verification"] or {}).get("warnings", []):
+        for kind, pattern in patterns:
+            if pattern.match(warning.strip()):
+                counts[kind] = counts.get(kind, 0) + 1
+                break
+    return counts
+
+
+def removal_counts(memo: Memo) -> dict[str, int]:
+    """How many amounts, pinpoints, quotes… the verifier removed."""
+    return _count_warnings(memo, "verifierRemovals")
+
+
+def verification_line(memo: Memo) -> tuple[str, list[str]]:
+    """Page 1's verification line: its state and its parts, in plain words.
+
+    The state is ``verified`` only when nothing was removed and nothing is
+    left to check; ``attention`` when something was; ``unavailable`` when
+    the memo has no verification report.
+    """
+    language = memo_language(memo["language"])
+    labels = memo_labels(language)
+    v = memo["verification"]
+    if v is None:
+        return "unavailable", [labels["verificationUnavailable"]]
+    if v["quotes_total"] == 0:
+        quotes = labels["noQuotes"]
+    elif v["quotes_verified"] >= v["quotes_total"]:
+        quotes = plural(labels["quotesFound"], v["quotes_verified"], language)
+    else:
+        quotes = fill(
+            labels["quotesPartial"],
+            verified=v["quotes_verified"],
+            total=v["quotes_total"],
+        )
+    counts = removal_counts(memo)
+    removed = [
+        plural(forms, counts[kind], language)
+        for kind, forms in labels["removedKinds"].items()
+        if counts.get(kind)
+    ]
+    # The engine's count (v2 memos) covers what its messages do not name.
+    removed_rest = (v["removed"] or 0) - sum(counts.values())
+    if removed_rest > 0:
+        forms = labels["removedOther" if removed else "removedItems"]
+        removed.append(plural(forms, removed_rest, language))
+    to_verify_counts: dict[str, int] = {}
+    if v["unverified"] is None:
+        # Older memos marked unverified figures in the text itself.
+        texts = body_texts(memo)
+        markers = labels["unverifiedMarkers"]
+        for kind in ("amount", "duration", "deadline"):
+            to_verify_counts[kind] = sum(
+                text.count(markers[kind]) for text in texts
+            )
+    else:
+        found = _count_warnings(memo, "verifierUnverified")
+        to_verify_counts["figure"] = found.get("figure", 0)
+        to_verify_counts["deadline"] = found.get("deadline", 0)
+        # An undetermined calculation is said on the « Montant » line.
+        rest = v["unverified"] - sum(found.values())
+        if rest > 0:
+            to_verify_counts["other" if found else "point"] = rest
+    to_verify_counts["citation"] = max(
+        0, v["citations_total"] - v["citations_verified"]
+    )
+    to_verify_counts["unsupported"] = len(v["unsupported_statements"])
+    to_verify = [
+        plural(labels["toVerifyKinds"][kind], count, language)
+        for kind, count in to_verify_counts.items()
+        if count > 0
+    ]
+    colon = labels["colon"]
+    parts = [quotes]
+    if removed:
+        parts.append(f"{labels['removedLead']}{colon}{', '.join(removed)}")
+    if to_verify:
+        parts.append(f"{labels['toVerifyLead']}{colon}{', '.join(to_verify)}")
+    if removed or to_verify or (v["unverified"] or 0) > 0:
+        return "attention", parts
+    complete = (
+        v["citations_total"] > 0
+        and v["citations_verified"] >= v["citations_total"]
+        and v["quotes_verified"] >= v["quotes_total"]
+    )
+    return ("verified" if complete else "incomplete"), parts
+
+
+def client_section(memo: Memo, question: str) -> dict[str, Any]:
+    """« À demander au client »: questions once each, assumptions, new facts."""
+    summary_words = [
+        w.lower() for w in _WORD.findall(memo["facts"]["summary"])
+    ]
+    question_words = {w.lower() for w in _WORD.findall(question)}
+    known = sum(1 for word in summary_words if word in question_words)
+    adds_facts = bool(summary_words) and (
+        not question or known / len(summary_words) < SUMMARY_OVERLAP
+    )
+    return {
+        "questions": dedupe(
+            memo["facts"]["missing_facts"]
+            + memo["court_preparation"]["client_questions"]
+        ),
+        "assumptions": memo["facts"]["assumptions"],
+        "facts_summary": memo["facts"]["summary"] if adds_facts else "",
+    }
+
+
+def court_with_canton(court: str, canton: str, language: str) -> str:
+    """A court with its canton when its name does not say it."""
+    if not canton or canton.upper() == "CH":
+        return court
+    name = canton_name(canton, language)
+    if not court:
+        return name
+    if name in court or f"({canton.upper()})" in court:
+        return court
+    return f"{court}, {name}"
+
+
+def annex_amounts(memo: Memo) -> list[dict[str, Any]]:
+    """Every amount: the comparables, then the decisions' other amounts."""
+
+    def key(source: str, row: dict[str, Any]) -> str:
+        return f"{source}|{row['amount']}|{row['unit']}|{row['days']}"
+
+    rows = [
+        {**row, "source_id": row["source_id"]}
+        for row in memo["amounts"]["comparables"]
+    ]
+    listed = {key(row["source_id"], row) for row in rows}
+    for decision in memo["case_law"]:
+        for amount in decision["amounts"]:
+            identity = key(decision["id"], amount)
+            if identity in listed:
+                continue
+            listed.add(identity)
+            year = decision["decision_date"][:4]
+            rows.append(
+                {
+                    "source_id": decision["id"],
+                    "court": decision["court"],
+                    "year": float(year) if year.isdigit() else None,
+                    "amount": amount["amount"],
+                    "currency": amount["currency"],
+                    "unit": amount["unit"],
+                    "kind": amount["kind"],
+                    "days": amount["days"],
+                    "months": amount["months"],
+                    "daily_rate": amount["amount"]
+                    if amount["unit"] == "per_day"
+                    else None,
+                    "basis": amount["basis"],
+                    "context": amount["context"],
+                }
+            )
+    return rows
+
+
+def body_comparables(memo: Memo) -> tuple[list[dict[str, Any]], int, int]:
+    """The comparables of « Chiffrage »: ``(rows, unclassified, more)``.
+
+    Awarded amounts only — claims, costs, fees, VAT and percentages never
+    are comparables; the forum canton first, then those with a daily rate or
+    a duration; at most five. Older memos do not say which amounts were
+    awarded: their amounts stay in the appendix (``unclassified``).
+    """
+    comparables = memo["amounts"]["comparables"]
+    total = len(annex_amounts(memo))
+    if not any(row["kind"] is not None for row in comparables):
+        return [], total, 0
+    forum = memo["search_trace"]["forum_canton"].upper()
+    cantons = {d["id"]: d["canton"].upper() for d in memo["case_law"]}
+
+    def rank(item: tuple[int, dict[str, Any]]) -> tuple[int, int]:
+        position, row = item
+        canton = (row["canton"] or cantons.get(row["source_id"], "")).upper()
+        has_months = row["months"] is not None
+        score = (
+            (0 if forum and canton == forum else 4)
+            + (0 if row["daily_rate"] is not None or has_months else 2)
+            + (0 if row["days"] is not None or has_months else 1)
+        )
+        return score, position
+
+    awarded = [
+        (position, row)
+        for position, row in enumerate(comparables)
+        if row["unit"] != "percent" and row["kind"] == "awarded"
+    ]
+    rows = [row for _, row in sorted(awarded, key=rank)[:BODY_COMPARABLES]]
+    return rows, 0, total - len(rows)
+
+
+def issue_statutes(memo: Memo) -> list[list[dict[str, Any]]]:
+    """Per issue, the statutes it cites that no earlier issue quoted."""
+    bases = {basis["id"]: basis for basis in memo["legal_bases"]}
+    shown: set[str] = set()
+    result: list[list[dict[str, Any]]] = []
+    for issue in memo["issues"]:
+        ids = issue["citations"] + marker_ids(
+            f"{issue['analysis']}\n{issue['conclusion']}"
+        )
+        quoted: list[dict[str, Any]] = []
+        for key in ids:
+            basis = bases.get(key)
+            if not basis or key in shown or not basis["text"]:
+                continue
+            shown.add(key)
+            quoted.append(basis)
+        result.append(quoted)
+    return result
+
+
+def risks_section(memo: Memo) -> list[dict[str, Any]]:
+    """The other risks, then the adverse arguments, without repeats."""
+    items = [{"text": text, "citations": []} for text in memo["risks"][1:]]
+    return dedupe(
+        items + memo["arguments"]["against"], lambda item: item["text"]
+    )
+
+
+def evidence_section(memo: Memo) -> list[str]:
+    """Evidence, then the checklist, without repeats."""
+    prep = memo["court_preparation"]
+    return dedupe(prep["evidence"] + prep["checklist"])
+
+
+def limits_section(memo: Memo) -> list[str]:
+    """The gaps a lawyer acts on; lists of sources go to the method appendix."""
+    return [gap for gap in memo["gaps"] if source_list_note(gap) is None]
+
+
+def conclusions_section(memo: Memo) -> tuple[str, Any] | None:
+    """Drafted conclusions, else the older draft and pleading outlines."""
+    if memo["conclusions"]:
+        return "conclusions", [
+            strip_numbering(item) for item in memo["conclusions"]
+        ]
+    draft = memo["draft"]
+    pleading = memo["court_preparation"]["pleading_outline"]
+    if not draft and not pleading:
+        return None
+    return "draft", (draft, pleading)
+
+
+def present_sections(memo: Memo, question: str) -> list[str]:
+    """Body sections that have something to show, in order."""
+    client = client_section(memo, question)
+    has = {
+        "essentials": True,
+        "client": bool(
+            client["questions"]
+            or client["assumptions"]
+            or client["facts_summary"]
+        ),
+        "amounts": bool(
+            memo["amounts"]["summary"]
+            or memo["amounts"]["items"]
+            or body_comparables(memo)[0]
+        ),
+        "analysis": bool(memo["issues"] or memo["arguments"]["for"]),
+        "risks": bool(risks_section(memo)),
+        "procedure": bool(memo["procedure"]),
+        "evidence": bool(evidence_section(memo)),
+        "limits": bool(limits_section(memo)),
+        "conclusions": conclusions_section(memo) is not None,
+    }
+    return [key for key in memo_sections() if has[key]]
+
+
+def case_law_annex(
+    memo: Memo,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Decisions the body cites (cards) and the other decisions consulted."""
+    flagged = any(d["cited_in_body"] is not None for d in memo["case_law"])
+    ids = None if flagged else body_citation_ids(memo)
+
+    def cited(decision: dict[str, Any]) -> bool:
+        if ids is not None:
+            return decision["id"] in ids
+        return decision["cited_in_body"] is True
+
+    return (
+        [d for d in memo["case_law"] if cited(d)],
+        [d for d in memo["case_law"] if not cited(d)],
+    )
+
+
+def statutes_annex(memo: Memo) -> list[dict[str, Any]]:
+    """The articles the body cites, in memo order."""
+    ids = body_citation_ids(memo)
+    return [basis for basis in memo["legal_bases"] if basis["id"] in ids]
+
+
+def _letter_excerpt(paragraph: str, letter: str) -> str:
+    markers = [
+        (match.group(2), match.start() + len(match.group(1)))
+        for match in re.finditer(r"(^|[\s:;])([a-z])\.\s", paragraph)
+    ]
+    first = next((m for m in markers if m[0] == "a"), None)
+    own = next((m for m in markers if m[0] == letter), None)
+    if not first or not own:
+        return paragraph
+    following = chr(ord(letter) + 1)
+    nxt = next(
+        (m for m in markers if m[1] > own[1] and m[0] == following), None
+    )
+    intro = paragraph[: first[1]].strip()
+    body = paragraph[own[1] : nxt[1] if nxt else None].strip()
+    return f"{intro} {body}" if own == first else f"{intro} […] {body}"
+
+
+def statute_excerpt(basis: dict[str, Any]) -> tuple[str, bool]:
+    """The cited paragraph (and letter) of an article, and whether it is partial."""
+    text = basis["text"].strip()
+    if not text or not basis["paragraph"]:
+        return text, False
+    paragraphs: list[list[str]] = []
+    for line in re.split(r"\n+", text):
+        line = line.strip()
+        match = re.match(r"^(\d+[a-z]{0,8})\s+", line)
+        if match or not paragraphs:
+            paragraphs.append([match.group(1) if match else "", line])
+        else:
+            paragraphs[-1][1] += f"\n{line}"
+    paragraph = next(
+        (p for p in paragraphs if p[0] == basis["paragraph"]), None
+    )
+    if paragraph is None:
+        return text, False
+    cited = paragraph[1]
+    if basis["letter"]:
+        cited = _letter_excerpt(cited, basis["letter"])
+    return cited, cited != text
+
+
+def method_sources(memo: Memo) -> tuple[list[str], list[str]]:
+    """Sources searched and those without results, as court names."""
+    trace = memo["search_trace"]
+    from_gaps = [
+        key
+        for gap in memo["gaps"]
+        if (note := source_list_note(gap))
+        for key in note[1]
+    ]
+    without = list(dict.fromkeys(trace["sources_without_results"] + from_gaps))
+    return (
+        [source_name(key) for key in trace["sources_searched"]],
+        [source_name(key) for key in without],
+    )
+
+
+def present_annexes(memo: Memo) -> list[tuple[str, str]]:
+    """Appendix sections that have something to show, with their letter."""
+    trace = memo["search_trace"]
+    has = {
+        "caseLaw": bool(memo["case_law"]),
+        "statutes": bool(statutes_annex(memo)),
+        "amounts": bool(annex_amounts(memo)),
+        "method": memo["verification"] is not None
+        or bool(trace["sources_searched"])
+        or any(source_list_note(gap) for gap in memo["gaps"]),
+    }
+    keys = [key for key in annex_sections() if has[key]]
+    return [(key, chr(65 + position)) for position, key in enumerate(keys)]
+
+
+def case_law_title(memo: Memo, labels: dict[str, Any]) -> str:
+    """« Jurisprudence », or « … et pratique » when practice is cited."""
+    if any(d["level"] in PRACTICE_LEVELS for d in memo["case_law"]):
+        return str(labels["annexSections"]["caseLawAndPractice"])
+    return str(labels["annexSections"]["caseLaw"])
+
+
+def annex_title(
+    key: str, letter: str, memo: Memo, labels: dict[str, Any]
+) -> str:
+    """``A. Jurisprudence``: an appendix heading with its letter."""
+    title = (
+        case_law_title(memo, labels)
+        if key == "caseLaw"
+        else labels["annexSections"][key]
+    )
+    return f"{letter}. {title}"
+
+
+def former_law_label(decision: dict[str, Any], labels: dict[str, Any]) -> str:
+    """« ancien droit : art. 429 CPP, modifié le 1.1.2024 ».
+
+    The bare flag only for older memos, which do not name the provision.
+    """
+    if not decision["former_law"]:
+        return ""
+    if decision["former_law_note"]:
+        return fill(
+            labels["formerLawBecause"], note=decision["former_law_note"]
+        )
+    return str(labels["formerLaw"])
+
+
+def issue_numbers_label(
+    ids: Iterable[str], numbers: dict[str, int], labels: dict[str, Any]
+) -> str:
+    """``questions 1, 3``: the memo issues a decision addresses."""
+    found = sorted({numbers[key] for key in ids if key in numbers})
+    if not found:
+        return ""
+    word = labels["issueRef"]["one" if len(found) == 1 else "other"]
+    return f"{word} {', '.join(str(n) for n in found)}"
+
+
+def assessment_labels(
+    decision: dict[str, Any], labels: dict[str, Any], numbers: dict[str, int]
+) -> list[str]:
+    """The reader's assessment of a decision as short labels."""
+    parts = [
+        labels["stances"][decision["stance"]] if decision["stance"] else "",
+        labels["relevanceLevels"][decision["relevance_level"]]
+        if decision["relevance_level"]
+        else "",
+        issue_numbers_label(decision["issues"], numbers, labels),
+        labels["leading"] if decision["leading"] else "",
+        former_law_label(decision, labels),
+    ]
+    return [part for part in parts if part]
+
+
+def group_case_law(
+    decisions: list[dict[str, Any]],
+) -> list[tuple[str, list[dict[str, Any]]]]:
+    """Decisions by level: the courts, then practice; memo order kept."""
+    groups = [
+        (level, [d for d in decisions if d["level"] == level])
+        for level in LEVELS
+    ]
+    return [(level, group) for level, group in groups if group]
+
+
+def decision_reference(
+    decision: dict[str, Any], language: str, pinpoint: str = ""
+) -> str:
+    """``Tribunal fédéral, 6B_1234/2020, 1 mars 2021, consid. 2.3``."""
+    # ECHR citations carry their date already (« …, 12.1.2021 »).
+    match = _ISO_DATE.match(decision["decision_date"])
+    dated = match is not None and (
+        f"{int(match.group(3))}.{int(match.group(2))}.{match.group(1)}"
+        in decision["citation"]
+    )
+    parts = [
+        decision["court"],
+        decision["citation"],
+        "" if dated else format_date(decision["decision_date"], language),
+        pinpoint,
+    ]
+    return ", ".join(part for part in parts if part)
+
+
+def verified_passage(decision: dict[str, Any]) -> tuple[str, str] | None:
+    """The passage that supports a decision, verified only."""
+    if decision["quote"] and decision["quote_verified"]:
+        return decision["quote"], decision["pinpoint"]
+    for point in decision["points"]:
+        if point["quote"] and point["quote_verified"]:
+            return point["quote"], point["pinpoint"] or decision["pinpoint"]
+    return None
+
+
+def shorten(text: str, limit: int) -> str:
+    """``text`` cut at a word boundary near ``limit`` characters."""
+    clean = re.sub(r"\s+", " ", text).strip()
+    if len(clean) <= limit:
+        return clean
+    cut = clean[:limit]
+    space = cut.rfind(" ")
+    return f"{(cut[:space] if space > limit * 0.6 else cut).rstrip()}…"
+
+
+def format_amount(
+    row: dict[str, Any], labels: dict[str, Any], language: str
+) -> str:
+    """``CHF 200 par jour``, ``CHF 25'000 au total``, ``15 %``."""
+    value = format_number(row["amount"], language)
+    if row["unit"] == "percent":
+        return f"{value} %"
+    money = f"{row['currency']} {value}" if row["currency"] else value
+    return f"{money} {labels['amountUnits'][row['unit']]}"
+
+
+def format_range(
+    low: float | None, high: float | None, currency: str, language: str
+) -> str:
+    """``CHF 13'700 - 27'400`` (en dash), or one figure when only one bound is known."""
+    bounds = [format_number(v, language) for v in (low, high) if v is not None]
+    unique = list(dict.fromkeys(bounds))
+    if not unique:
         return ""
     return " ".join(
-        part for part in (as_text(row.get("currency")), rate) if part
+        part for part in (currency, " \u2013 ".join(unique)) if part
     )
 
 
-def _days(item: dict[str, Any], labels: dict[str, str]) -> str:
-    days = _format_number(item.get("days"))
-    return f"{days} {labels.get('days', 'days')}" if days else ""
-
-
-def format_amount(item: dict[str, Any], labels: dict[str, str]) -> str:
-    """``CHF 200 par jour — tort moral (22 jours; art. 429 CPP)``."""
-    value = _amount_value(item, labels)
-    context = as_text(item.get("context"))
-    text = f"{value} — {context}" if context and value else value or context
-    details = "; ".join(
-        part
-        for part in (_days(item, labels), as_text(item.get("basis")))
-        if part
+def component_formula(
+    component: dict[str, Any], labels: dict[str, Any], language: str
+) -> str:
+    """``137 jours x CHF 100 - 200 par jour``: quantity times rate."""
+    unit = labels["monthsUnit" if component["unit"] == "month" else "daysUnit"]
+    quantities = list(
+        dict.fromkeys(
+            format_number(value, language)
+            for value in (component["quantity"], component["quantity_high"])
+            if value is not None
+        )
     )
-    if details:
-        text = f"{text} ({details})" if text else details
+    quantity = f"{_EN_DASH.join(quantities)} {unit}" if quantities else ""
+    rate, low_rate = component["rate"], component["low_rate"]
+    if rate is None:
+        rate_text = ""
+    elif low_rate is not None and low_rate["amount"] != rate["amount"]:
+        bounds = format_range(
+            low_rate["amount"], rate["amount"], rate["currency"], language
+        )
+        rate_text = f"{bounds} {labels['amountUnits'][rate['unit']]}"
+    else:
+        rate_text = format_amount(rate, labels, language)
+    return _TIMES.join(part for part in (quantity, rate_text) if part)
+
+
+def quantum_rows(
+    memo: Memo, labels: dict[str, Any], language: str
+) -> list[dict[str, Any]]:
+    """« Chiffrage »: one row per head of claim, then the other items."""
+    calc = memo["amounts"]["calculation"] or {}
+    components = calc.get("components", [])
+    rows = [
+        {
+            "label": component["label"],
+            "basis": component["basis"],
+            "calculation": component_formula(component, labels, language),
+            "days": None,
+            "low": component["low"],
+            "high": component["high"],
+            "currency": (component["rate"] or {}).get("currency")
+            or calc.get("currency", ""),
+            "citations": list(
+                dict.fromkeys(
+                    component["citations"]
+                    + (component["rate"] or {}).get("citations", [])
+                    + (component["low_rate"] or {}).get("citations", [])
+                )
+            ),
+        }
+        for component in components
+    ]
+    covered = {_dedupe_key(component["label"]) for component in components}
+    for item in memo["amounts"]["items"]:
+        if _dedupe_key(item["label"]) in covered:
+            continue
+        rows.append(
+            {
+                "label": item["label"],
+                "basis": item["basis"],
+                "calculation": item["value"],
+                "days": item["days"],
+                "low": None,
+                "high": None,
+                "currency": "",
+                "citations": item["citations"],
+            }
+        )
+    return rows
+
+
+def undetermined_reason(calc: dict[str, Any]) -> str:
+    """Why there is no figure: ``reason``, else the text without its lead."""
+    if calc["reason"]:
+        return str(calc["reason"])
+    text = str(calc["text"])
+    for language in ("fr", "de", "it", "en"):
+        lead = str(memo_labels(language)["amountUndetermined"])
+        if text.lower().startswith(lead.lower()):
+            return re.sub(r"^\s*:\s*", "", text[len(lead) :])
     return text
 
 
-def _assessment(memo: dict[str, Any]) -> dict[str, Any]:
-    assessment = memo.get("assessment")
-    return assessment if isinstance(assessment, dict) else {}
+def _show_count(value: float | None, language: str) -> str:
+    return "—" if value is None else format_number(value, language)
 
 
-def _render_bottom_line(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    short_answer = as_text(memo.get("short_answer"))
-    assessment = _assessment(memo)
-    chances = assessment.get("chances")
-    chances = chances if isinstance(chances, dict) else {}
-    rating = as_text(chances.get("rating")).lower()
-    rating_text = labels.get(f"chances_{rating}", rating)
-    reason = as_text(chances.get("reason"))
-    next_action = assessment.get("next_action")
-    next_action = next_action if isinstance(next_action, dict) else {}
-    action = as_text(next_action.get("action"))
-    if not (short_answer or rating_text or reason or action):
-        return
-    _add_heading(document, labels["bottom_line"], 1, ctx.color)
-    if short_answer:
-        _add_markdown(document, short_answer, ctx.cite)
-    if rating_text or reason:
-        paragraph = document.add_paragraph()
-        paragraph.add_run(f"{labels['chances']}{labels['sep']}").bold = True
-        if rating_text:
-            paragraph.add_run(rating_text).bold = True
-        if reason:
-            paragraph.add_run(" — " if rating_text else "")
-            _add_inline(paragraph, ctx.cite(reason))
-        paragraph.add_run(f" ({labels['estimate']})").italic = True
-    if action:
-        _add_labelled(
-            document, labels["next_action"], action, labels, ctx.cite
-        )
-        _add_labelled(
-            document,
-            labels["deadline"],
-            as_text(next_action.get("deadline")),
-            labels,
-            ctx.cite,
-        )
-        _add_labelled(
-            document,
-            labels["sources"],
-            _cited(next_action.get("citations"), ctx.ids),
-            labels,
-            ctx.cite,
-        )
+def _months(value: float | None, language: str) -> str:
+    return "" if value is None else format_number(value, language)
 
 
-def _render_scenarios(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    scenarios = _dicts(_assessment(memo).get("scenarios"))
-    if not scenarios:
-        return
-    _add_heading(document, labels["scenarios"], 1, ctx.color)
-    for index, scenario in enumerate(scenarios, start=1):
-        key = as_text(scenario.get("id")) or str(index)
-        condition = as_text(scenario.get("condition"))
-        title = f"{key} — {ctx.cite(condition)}" if condition else key
-        _add_heading(document, title, 2, ctx.color)
-        _add_markdown(document, scenario.get("outcome"), ctx.cite)
-        _add_labelled(
-            document,
-            labels["amount_range"],
-            as_text(scenario.get("amount_range")),
-            labels,
-            ctx.cite,
-        )
-        _add_labelled(
-            document,
-            labels["sources"],
-            _cited(scenario.get("citations"), ctx.ids),
-            labels,
-            ctx.cite,
-        )
+def _year(value: float | None) -> str:
+    return "" if value is None else str(int(value))
 
 
-def _add_table(
-    document: Any, header: list[str], rows: list[list[str]]
-) -> None:
-    table = document.add_table(rows=1, cols=len(header))
-    table.style = "Light Grid Accent 1"
-    for cell, text in zip(table.rows[0].cells, header):
-        cell.text = text
-    for row in rows:
-        for cell, text in zip(table.add_row().cells, row):
-            cell.text = text
+# ---------------------------------------------------------------------------
+# Writing the document
+# ---------------------------------------------------------------------------
 
 
-def _render_draft(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    draft = memo.get("draft")
-    if not isinstance(draft, dict):
-        return
-    title = as_text(draft.get("title"))
-    outline = _strings(draft.get("outline"))
-    if not (title or outline):
-        return
-    _add_heading(document, labels["draft"], 1, ctx.color)
-    if title:
-        document.add_paragraph().add_run(ctx.cite(title)).bold = True
-    for number, part in enumerate(outline, start=1):
-        _add_numbered(document, number, ctx.cite(part))
+class _Writer:
+    """Writes the memo into a python-docx document, section by section."""
 
-
-def _render_facts(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    facts = memo.get("facts")
-    if not isinstance(facts, dict):
-        return
-    summary = as_text(facts.get("summary"))
-    assumptions = _strings(facts.get("assumptions"))
-    missing = _strings(facts.get("missing_facts"))
-    if not (summary or assumptions or missing):
-        return
-    _add_heading(document, labels["facts"], 1, ctx.color)
-    if summary:
-        _add_markdown(document, summary, ctx.cite)
-    for key, items in (
-        ("assumptions", assumptions),
-        ("missing_facts", missing),
-    ):
-        if items:
-            document.add_paragraph().add_run(labels[key]).bold = True
-            _add_bullets(document, items, ctx.cite)
-
-
-def _render_issues(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    issues = _dicts(memo.get("issues"))
-    if not issues:
-        return
-    _add_heading(document, labels["issues"], 1, ctx.color)
-    for index, issue in enumerate(issues, start=1):
-        # Numbered like on screen: decisions refer to the issues by number.
-        question = as_text(issue.get("question"))
-        _add_heading(document, f"{index}. {question}".strip(), 2, ctx.color)
-        _add_markdown(document, issue.get("analysis"), ctx.cite)
-        _add_labelled(
-            document,
-            labels["conclusion"],
-            as_text(issue.get("conclusion")),
-            labels,
-            ctx.cite,
-        )
-        confidence = as_text(issue.get("confidence")).lower()
-        _add_labelled(
-            document,
-            labels["confidence"],
-            labels.get(confidence, confidence),
-            labels,
-            ctx.cite,
-        )
-        _add_labelled(
-            document,
-            labels["sources"],
-            _cited(issue.get("citations"), ctx.ids),
-            labels,
-            ctx.cite,
-        )
-
-
-def _render_legal_bases(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    bases = _dicts(memo.get("legal_bases"))
-    if not bases:
-        return
-    _add_heading(document, labels["legal_bases"], 1, ctx.color)
-    for base in bases:
-        label = ctx.ids.get(as_text(base.get("id"))) or as_text(
-            base.get("label")
-        )
-        heading = as_text(base.get("heading"))
-        title = " — ".join(part for part in (label, heading) if part)
-        _add_heading(document, title or labels["legal_bases"], 2, ctx.color)
-        for line in as_text(base.get("text")).splitlines():
-            if line.strip():
-                document.add_paragraph(line.strip(), style="Quote")
-        _add_labelled(
-            document,
-            labels["relevance"],
-            as_text(base.get("relevance")),
-            labels,
-            ctx.cite,
-        )
-        url = as_text(base.get("url"))
-        if url:
-            document.add_paragraph(url)
-
-
-def assessment_line(
-    decision: dict[str, Any],
-    labels: dict[str, str],
-    issue_numbers: dict[str, int],
-) -> str:
-    """The reader's assessment of a decision in one line, or ``""``.
-
-    ``défavorable · pertinence élevée · questions 1, 3 · arrêt de principe ·
-    ancien droit``: only the parts the memo records (older memos have none).
-    """
-    parts: list[str] = []
-    for field, prefix in (
-        ("stance", "stance"),
-        ("relevance_level", "relevance"),
-    ):
-        label = labels.get(f"{prefix}_{as_text(decision.get(field)).lower()}")
-        if label:
-            parts.append(label)
-    numbers = sorted(
-        {
-            issue_numbers[issue]
-            for issue in _strings(decision.get("issues"))
-            if issue in issue_numbers
-        }
-    )
-    if numbers:
-        parts.append(
-            f"{labels['issue_numbers']} {', '.join(map(str, numbers))}"
-        )
-    for flag in ("leading", "former_law"):
-        if decision.get(flag) is True:
-            parts.append(labels[flag])
-    return " · ".join(parts)
-
-
-def _render_decision(
-    document: Any,
-    decision: dict[str, Any],
-    labels: dict[str, str],
-    ctx: _Context,
-) -> None:
-    citation = as_text(decision.get("citation")) or as_text(
-        decision.get("record_key")
-    )
-    where = ", ".join(
-        part
-        for part in (
-            as_text(decision.get("court")),
-            _swiss_date(decision.get("decision_date")),
-        )
-        if part
-    )
-    _add_heading(
-        document,
-        " — ".join(part for part in (citation, where) if part) or "—",
-        3,
-        ctx.color,
-    )
-    _add_labelled(
-        document,
-        labels["assessment"],
-        assessment_line(decision, labels, ctx.issue_numbers),
-        labels,
-        ctx.cite,
-    )
-    _add_labelled(
-        document,
-        labels["holding"],
-        as_text(decision.get("holding")),
-        labels,
-        ctx.cite,
-    )
-    _add_labelled(
-        document,
-        labels["relevance"],
-        as_text(decision.get("relevance")),
-        labels,
-        ctx.cite,
-    )
-    quote = as_text(decision.get("quote"))
-    pinpoint = as_text(decision.get("pinpoint"))
-    if quote:
-        paragraph = document.add_paragraph(style="Intense Quote")
-        paragraph.add_run(f"« {quote} »")
-        if pinpoint:
-            paragraph.add_run(f" ({pinpoint})")
-        if decision.get("quote_verified") is False:
-            paragraph.add_run(f" [{labels['quote_unverified']}]").italic = True
-    elif pinpoint:
-        _add_labelled(document, labels["pinpoint"], pinpoint, labels, ctx.cite)
-    for point in _dicts(decision.get("points")):
-        rule = as_text(point.get("rule"))
-        if rule:
-            _add_inline(
-                document.add_paragraph(style="List Bullet"), ctx.cite(rule)
-            )
-        point_quote = as_text(point.get("quote"))
-        if point_quote:
-            paragraph = document.add_paragraph(style="Quote")
-            paragraph.add_run(f"« {point_quote} »")
-            point_pinpoint = as_text(point.get("pinpoint"))
-            if point_pinpoint:
-                paragraph.add_run(f" ({point_pinpoint})")
-            if point.get("quote_verified") is False:
-                paragraph.add_run(
-                    f" [{labels['quote_unverified']}]"
-                ).italic = True
-    _add_labelled(
-        document,
-        labels["cited"],
-        "; ".join(_strings(decision.get("cited"))),
-        labels,
-        ctx.cite,
-    )
-    amounts = [
-        format_amount(item, labels) for item in _dicts(decision.get("amounts"))
-    ]
-    _add_bullets(document, [text for text in amounts if text], ctx.cite)
-    url = as_text(decision.get("url"))
-    if url:
-        document.add_paragraph(url)
-    # The European Court's terms require its credit wherever its text is
-    # reproduced (quotes, holdings).
-    if as_text(decision.get("source")) == ECHR_SOURCE:
-        document.add_paragraph(ECHR_CREDIT)
-
-
-def _render_case_law(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    decisions = _dicts(memo.get("case_law"))
-    if not decisions:
-        return
-    practice = any(
-        as_text(d.get("level")) in PRACTICE_LEVELS for d in decisions
-    )
-    heading = labels["case_law_and_practice" if practice else "case_law"]
-    _add_heading(document, heading, 1, ctx.color)
-    groups: list[tuple[str, list[dict[str, Any]]]] = [
-        (
-            labels[level],
-            [d for d in decisions if as_text(d.get("level")) == level],
-        )
-        for level in LEVELS
-    ]
-    groups.append(
-        (
-            labels["other"],
-            [d for d in decisions if as_text(d.get("level")) not in LEVELS],
-        )
-    )
-    for title, members in groups:
-        if not members:
-            continue
-        _add_heading(document, title, 2, ctx.color)
-        for decision in members:
-            _render_decision(document, decision, labels, ctx)
-
-
-def _render_amounts(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    amounts = memo.get("amounts")
-    if not isinstance(amounts, dict):
-        return
-    summary = as_text(amounts.get("summary"))
-    items = [
-        item
-        for item in _dicts(amounts.get("items"))
-        if as_text(item.get("label")) or as_text(item.get("value"))
-    ]
-    comparables = _dicts(amounts.get("comparables"))
-    if not (summary or items or comparables):
-        return
-    _add_heading(document, labels["amounts"], 1, ctx.color)
-    if summary:
-        _add_markdown(document, summary, ctx.cite)
-    if items:
-        with_days = any(_days(item, labels) for item in items)
-        with_basis = any(as_text(item.get("basis")) for item in items)
-        header = [labels["item"], labels["value"]]
-        header += [labels["days"].capitalize()] if with_days else []
-        header += [labels["basis"]] if with_basis else []
-        header.append(labels["sources"])
-        rows = []
-        for item in items:
-            row = [as_text(item.get("label")), as_text(item.get("value"))]
-            row += [_format_number(item.get("days"))] if with_days else []
-            row += [as_text(item.get("basis"))] if with_basis else []
-            row.append(_cited(item.get("citations"), ctx.ids))
-            rows.append(row)
-        _add_table(document, header, rows)
-    if comparables:
-        _add_heading(document, labels["comparables"], 2, ctx.color)
-        _add_table(
-            document,
-            [
-                labels["judgment"],
-                labels["court"],
-                labels["year"],
-                labels["value"],
-                labels["days"].capitalize(),
-                labels["daily_rate"],
-                labels["basis"],
-                labels["context"],
-            ],
-            [
-                [
-                    ctx.ids.get(as_text(row.get("source_id")))
-                    or as_text(row.get("source_id")),
-                    as_text(row.get("court")),
-                    as_text(row.get("year")),
-                    _amount_value(row, labels),
-                    _format_number(row.get("days")),
-                    _daily_rate(row),
-                    as_text(row.get("basis")),
-                    as_text(row.get("context")),
-                ]
-                for row in comparables
-            ],
-        )
-
-
-def _render_arguments(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    arguments = memo.get("arguments")
-    if not isinstance(arguments, dict):
-        return
-    sides = [
-        (labels[side], _dicts(arguments.get(side)))
-        for side in ("for", "against")
-    ]
-    if not any(items for _, items in sides):
-        return
-    _add_heading(document, labels["arguments"], 1, ctx.color)
-    for title, items in sides:
-        if not items:
-            continue
-        _add_heading(document, title, 2, ctx.color)
-        for item in items:
-            text = as_text(item.get("text"))
-            paragraph = document.add_paragraph(style="List Bullet")
-            _add_inline(paragraph, ctx.cite(text))
-            cited = _cited(item.get("citations"), ctx.ids)
-            if cited and not _MARKER.search(text):
-                paragraph.add_run(f" [{cited}]")
-
-
-def _render_procedure(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    steps = _dicts(memo.get("procedure"))
-    if not steps:
-        return
-    _add_heading(document, labels["procedure"], 1, ctx.color)
-    for number, step in enumerate(steps, start=1):
-        paragraph = _add_numbered(document, number, "")
-        paragraph.add_run(as_text(step.get("step"))).bold = True
-        _add_markdown(document, step.get("details"), ctx.cite)
-        _add_labelled(
-            document,
-            labels["deadline"],
-            as_text(step.get("deadline")),
-            labels,
-            ctx.cite,
-        )
-        _add_labelled(
-            document,
-            labels["sources"],
-            _cited(step.get("citations"), ctx.ids),
-            labels,
-            ctx.cite,
-        )
-
-
-def _render_preparation(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    preparation = memo.get("court_preparation")
-    if not isinstance(preparation, dict):
-        return
-    keys = ("pleading_outline", "evidence", "client_questions", "checklist")
-    lists = [(key, _strings(preparation.get(key))) for key in keys]
-    if not any(items for _, items in lists):
-        return
-    _add_heading(document, labels["court_preparation"], 1, ctx.color)
-    for key, items in lists:
-        if items:
-            _add_heading(document, labels[key], 2, ctx.color)
-            _add_bullets(document, items, ctx.cite)
-
-
-def _render_list_section(
-    document: Any, title: str, items: list[str], ctx: _Context
-) -> None:
-    if items:
-        _add_heading(document, title, 1, ctx.color)
-        _add_bullets(document, items, ctx.cite)
-
-
-def _ratio(verification: dict[str, Any], verified: str, total: str) -> str:
-    done, count = verification.get(verified), verification.get(total)
-    if isinstance(done, int) and isinstance(count, int) and count:
-        return f"{done}/{count}"
-    return ""
-
-
-def _render_verification(
-    document: Any, memo: dict[str, Any], labels: dict[str, str], ctx: _Context
-) -> None:
-    verification = memo.get("verification")
-    if not isinstance(verification, dict):
-        return
-    citations = _ratio(verification, "citations_verified", "citations_total")
-    quotes = _ratio(verification, "quotes_verified", "quotes_total")
-    unsupported = _strings(verification.get("unsupported_statements"))
-    warnings = _strings(verification.get("warnings"))
-    if not (citations or quotes or unsupported or warnings):
-        return
-    _add_heading(document, labels["verification"], 1, ctx.color)
-    _add_labelled(
-        document, labels["citations_verified"], citations, labels, ctx.cite
-    )
-    _add_labelled(
-        document, labels["quotes_verified"], quotes, labels, ctx.cite
-    )
-    for key, items in (("unsupported", unsupported), ("warnings", warnings)):
-        if items:
-            document.add_paragraph().add_run(labels[key]).bold = True
-            _add_bullets(document, items, ctx.cite)
-
-
-class _Context:
-    def __init__(self, memo: dict[str, Any], color: Any) -> None:
-        self.ids = citation_labels(memo)
-        self.cite = _citation_resolver(memo)
+    def __init__(self, memo: Memo, document: Any, color: Any) -> None:
+        self.memo = memo
+        self.document = document
         self.color = color
-        # Issue id (``I2``) → its number in the memo, as headed above.
-        self.issue_numbers = {
-            as_text(issue.get("id")): index
-            for index, issue in enumerate(_dicts(memo.get("issues")), start=1)
-            if as_text(issue.get("id"))
-        }
+        self.language = memo_language(memo["language"])
+        self.labels = memo_labels(self.language)
+        self.index = citation_index(memo)
+        self.issue_numbers = issue_number_map(memo)
+
+    # -- text ---------------------------------------------------------------
+
+    def clean(self, text: str) -> str:
+        return clean_memo_text(text, self.issue_numbers, self.labels)
+
+    def resolve(self, text: str) -> str:
+        """Markers become the references they cite, line by line."""
+        lines = []
+        for line in self.clean(text).split("\n"):
+            out = ""
+            position = 0
+            for match in _MARKER.finditer(line):
+                out += line[position : match.start()]
+                out += citation_text(
+                    _MARKER_ID.findall(match.group(1)), out, self.index
+                )
+                position = match.end()
+            out += line[position:]
+            # A marker left out leaves its space before the punctuation;
+            # French keeps a space before « : » and « ; ».
+            punctuation = (
+                r"[ \t]+([.,])" if self.language == "fr" else r"[ \t]+([.,;:])"
+            )
+            out = re.sub(punctuation, r"\1", out)
+            lines.append(re.sub(r"(?<=\S) {2,}(?=\S)", " ", out))
+        return "\n".join(lines)
+
+    def refs(self, ids: Iterable[str], *texts: str) -> str:
+        """`` (…)`` for an item's citations its texts do not already mark."""
+        found = citation_text(extra_citations(ids, *texts), " ", self.index)
+        return f" {found}" if found else ""
+
+    def plain(self, text: str) -> str:
+        """Markdown flattened to one line (for table cells and lines)."""
+        resolved = self.resolve(text)
+        resolved = _CODE.sub(r"\1", _LINK.sub(r"\1 (\2)", resolved))
+        resolved = re.sub(
+            r"\*\*([^*]+?)\*\*|\*([^*\s][^*]*?)\*", r"\1\2", resolved
+        )
+        return re.sub(r"\s*\n\s*", " ", resolved).strip()
+
+    # -- paragraphs ---------------------------------------------------------
+
+    def inline(self, paragraph: Any, text: str) -> None:
+        """Add ``text`` (already resolved) keeping **bold** and *italic*."""
+        text = _CODE.sub(r"\1", _LINK.sub(r"\1 (\2)", text))
+        for part in _EMPHASIS.split(text):
+            if not part:
+                continue
+            if part.startswith("**") and part.endswith("**") and len(part) > 4:
+                paragraph.add_run(part[2:-2]).bold = True
+            elif part.startswith("*") and part.endswith("*") and len(part) > 2:
+                paragraph.add_run(part[1:-1]).italic = True
+            else:
+                paragraph.add_run(part)
+
+    def paragraph(self, text: str = "", style: str | None = None) -> Any:
+        paragraph = self.document.add_paragraph(style=style)
+        if text:
+            self.inline(paragraph, text)
+        return paragraph
+
+    def numbered(self, number: int, text: str) -> Any:
+        """A numbered item with an explicit ``1.`` (Word's counter is global)."""
+        paragraph = self.document.add_paragraph(style="List")
+        paragraph.add_run(f"{number}. ")
+        self.inline(paragraph, text)
+        return paragraph
+
+    def markdown(self, text: str, extra: Iterable[str] = ()) -> None:
+        """A Markdown field: paragraphs, lists, emphasis, then extra citations."""
+        lines: list[str] = []
+        written: list[Any] = []
+
+        def flush() -> None:
+            if lines:
+                written.append(self.paragraph(" ".join(lines)))
+                lines.clear()
+
+        for raw in self.resolve(text).splitlines():
+            if not raw.strip():
+                flush()
+                continue
+            bullet = _BULLET.match(raw)
+            number = _NUMBERED.match(raw)
+            heading = _HEADING.match(raw)
+            if bullet:
+                flush()
+                written.append(
+                    self.paragraph(bullet.group(1).strip(), "List Bullet")
+                )
+            elif number:
+                flush()
+                written.append(
+                    self.numbered(
+                        int(number.group(1)), number.group(2).strip()
+                    )
+                )
+            elif heading:
+                flush()
+                para = self.document.add_paragraph()
+                para.add_run(heading.group(1).strip()).bold = True
+                written.append(para)
+            else:
+                lines.append(raw.strip())
+        flush()
+        refs = self.refs(extra, text)
+        if refs and written:
+            written[-1].add_run(refs)
+
+    def labelled(
+        self, label: str, text: str, extra: Iterable[str] = ()
+    ) -> Any:
+        """``Label : text`` with the label in bold."""
+        paragraph = self.document.add_paragraph()
+        paragraph.add_run(f"{label}{self.labels['colon']}").bold = True
+        self.inline(paragraph, self.resolve(text) + self.refs(extra, text))
+        return paragraph
+
+    def field_label(self, label: str) -> None:
+        self.document.add_paragraph().add_run(label).bold = True
+
+    def bullets(self, items: Iterable[str]) -> None:
+        for item in items:
+            self.paragraph(self.resolve(item), "List Bullet")
+
+    def heading(self, text: str, level: int) -> None:
+        heading = self.document.add_heading(text, level=level)
+        for run in heading.runs:
+            run.font.color.rgb = self.color
+
+    def note(self, text: str) -> Any:
+        paragraph = self.document.add_paragraph()
+        paragraph.add_run(text).italic = True
+        return paragraph
+
+    def table(
+        self, columns: Sequence[tuple[str, Any]], rows: Sequence[Any]
+    ) -> None:
+        """A table of ``rows``; columns that no row fills are left out.
+
+        Each column is ``(header, cell)`` where ``cell(row)`` returns the
+        cell's text (already resolved).
+        """
+        cells = [[cell(row) for _, cell in columns] for row in rows]
+        shown = [i for i in range(len(columns)) if any(r[i] for r in cells)]
+        if not rows or not shown:
+            return
+        table = self.document.add_table(rows=1, cols=len(shown))
+        table.style = _TABLE_STYLE
+        for position, column in enumerate(shown):
+            table.rows[0].cells[position].text = columns[column][0]
+        for row in cells:
+            out = table.add_row().cells
+            for position, column in enumerate(shown):
+                self.inline(out[position].paragraphs[0], row[column])
+        self.document.add_paragraph()
+
+    def page_break(self) -> None:
+        from docx.enum.text import WD_BREAK
+
+        self.document.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+
+    # -- page 1 -------------------------------------------------------------
+
+    def essentials(self) -> None:
+        memo, labels = self.memo, self.labels
+        a = memo["assessment"]
+        self.heading(labels["sections"]["essentials"], 1)
+        self.field_label(labels["answer"])
+        self.markdown(memo["short_answer"] or "—")
+        if a["scenarios"]:
+            self.field_label(labels["scenarios"])
+            self.table(
+                [
+                    (
+                        labels["columnScenario"],
+                        lambda s: " ".join(
+                            part
+                            for part in (
+                                f"**{s['id']}.**" if s["id"] else "",
+                                self.resolve(s["condition"]),
+                            )
+                            if part
+                        ),
+                    ),
+                    (
+                        labels["columnResult"],
+                        lambda s: (
+                            self.resolve(s["outcome"])
+                            + self.refs(s["citations"], s["outcome"])
+                        ),
+                    ),
+                    (labels["columnRange"], lambda s: s["amount_range"]),
+                ],
+                a["scenarios"],
+            )
+        amount = essential_amount(memo)
+        if amount and amount[0] == "calculation":
+            self.amount_line(amount[1])
+        elif amount:
+            self.field_label(labels["amount"])
+            for item in amount[1]:
+                paragraph = self.document.add_paragraph(style="List Bullet")
+                paragraph.add_run(
+                    f"{self.plain(item['label'])}{labels['colon']}"
+                ).bold = True
+                sources = self.refs(
+                    item["citations"], item["label"], item["value"]
+                ).strip()[1:-1]
+                support = "; ".join(
+                    part
+                    for part in (self.plain(item["basis"]), sources)
+                    if part
+                )
+                self.inline(
+                    paragraph,
+                    self.resolve(item["value"])
+                    + (f" ({support})" if support else ""),
+                )
+        todo = todo_rows(memo)
+        if todo:
+            self.field_label(labels["todo"])
+            self.todo_table(todo)
+        if memo["risks"]:
+            self.labelled(labels["mainRisk"], memo["risks"][0])
+        if a["chances"]:
+            paragraph = self.labelled(
+                labels["chances"],
+                f"**{labels['chancesRatings'][a['chances']['rating']]}** — "
+                f"{a['chances']['reason']}",
+            )
+            paragraph.add_run(f" ({labels['chancesNote']})").italic = True
+        if a["confidence"]:
+            self.labelled(
+                labels["reliability"],
+                f"**{labels['reliabilityLevels'][a['confidence']['level']]}** — "
+                f"{a['confidence']['reason']}",
+            )
+        state, parts = verification_line(memo)
+        if state != "unavailable":
+            parts = [*parts, labels["verificationDetails"]]
+        self.note(" · ".join(parts))
+
+    def amount_line(self, calc: dict[str, Any]) -> None:
+        labels = self.labels
+        figure = format_range(
+            calc["low"], calc["high"], calc["currency"], self.language
+        )
+        sources = calc["citations"] + (calc["rate"] or {}).get("citations", [])
+        if calc["determined"] and figure:
+            text = " — ".join(
+                part for part in (f"**{figure}**", calc["text"]) if part
+            )
+        else:
+            # Never a figure the engine could not determine: the reason.
+            reason = undetermined_reason(calc)
+            undetermined = f"**{labels['amountUndetermined']}**"
+            text = (
+                f"{undetermined}{labels['colon']}{reason}"
+                if reason
+                else undetermined
+            )
+        self.labelled(labels["amount"], text, sources)
+        if calc["interest"]:
+            self.labelled(labels["interest"], calc["interest"])
+
+    def todo_table(self, rows: list[dict[str, Any]]) -> None:
+        labels = self.labels
+        self.table(
+            [
+                (
+                    labels["columnAction"],
+                    lambda r: (
+                        f"**{self.plain(strip_numbering(r['action']))}**"
+                    ),
+                ),
+                (
+                    labels["columnDeadline"],
+                    lambda r: " — ".join(
+                        part
+                        for part in (
+                            self.resolve(r["deadline"]),
+                            f"**{labels['forfeiture']}**"
+                            if r["forfeiture"]
+                            else "",
+                        )
+                        if part
+                    ),
+                ),
+                (
+                    labels["columnTrigger"],
+                    lambda r: self.resolve(r["trigger"]),
+                ),
+                (
+                    labels["columnAuthority"],
+                    lambda r: self.resolve(r["authority"]),
+                ),
+                (
+                    labels["columnBasis"],
+                    lambda r: self.refs(
+                        r["citations"],
+                        r["action"],
+                        r["deadline"],
+                        r["trigger"],
+                        r["authority"],
+                    ).strip()[1:-1],
+                ),
+            ],
+            rows,
+        )
+
+    # -- body ---------------------------------------------------------------
+
+    def client(self, question: str) -> None:
+        section = client_section(self.memo, question)
+        self.heading(self.labels["sections"]["client"], 1)
+        self.bullets(section["questions"])
+        if section["assumptions"]:
+            self.labelled(
+                self.labels["assumptions"],
+                _join_sentences(section["assumptions"]),
+            )
+        if section["facts_summary"]:
+            self.labelled(
+                self.labels["factsSummary"], section["facts_summary"]
+            )
+
+    def amounts(self) -> None:
+        memo, labels, language = self.memo, self.labels, self.language
+        self.heading(labels["sections"]["amounts"], 1)
+        if memo["amounts"]["summary"]:
+            self.markdown(memo["amounts"]["summary"])
+        self.table(
+            [
+                (
+                    labels["columnItem"],
+                    lambda i: f"**{self.plain(i['label'])}**",
+                ),
+                (labels["columnBasis"], lambda i: self.plain(i["basis"])),
+                (
+                    labels["columnCalculation"],
+                    lambda i: (
+                        self.resolve(i["calculation"])
+                        + (
+                            f" ({_year(i['days'])} {labels['daysUnit']})"
+                            if i["days"] is not None
+                            else ""
+                        )
+                    ),
+                ),
+                (
+                    labels["columnLow"],
+                    lambda i: format_range(
+                        i["low"], None, i["currency"], language
+                    ),
+                ),
+                (
+                    labels["columnHigh"],
+                    lambda i: format_range(
+                        None, i["high"], i["currency"], language
+                    ),
+                ),
+                (
+                    labels["sources"],
+                    lambda i: self.refs(
+                        i["citations"], i["label"], i["calculation"]
+                    ).strip()[1:-1],
+                ),
+            ],
+            quantum_rows(memo, labels, language),
+        )
+        rows, unclassified, more = body_comparables(memo)
+        cantons = {d["id"]: d["canton"] for d in memo["case_law"]}
+        if rows:
+            self.field_label(labels["comparables"])
+            self.table(
+                [
+                    (
+                        labels["columnDecision"],
+                        lambda r: (
+                            self.index.get(r["source_id"], {}).get("label", "")
+                            or r["court"]
+                        ),
+                    ),
+                    (
+                        labels["columnCourt"],
+                        lambda r: court_with_canton(
+                            r["court"],
+                            r["canton"] or cantons.get(r["source_id"], ""),
+                            language,
+                        ),
+                    ),
+                    (labels["columnYear"], lambda r: _year(r["year"])),
+                    (
+                        labels["columnAwarded"],
+                        lambda r: format_amount(r, labels, language),
+                    ),
+                    (labels["columnDays"], lambda r: _year(r["days"])),
+                    (
+                        labels["columnMonths"],
+                        lambda r: _months(r["months"], language),
+                    ),
+                    (
+                        labels["columnDailyRate"],
+                        lambda r: (
+                            format_amount(
+                                {
+                                    "amount": r["daily_rate"],
+                                    "currency": r["currency"],
+                                    "unit": "per_day",
+                                },
+                                labels,
+                                language,
+                            )
+                            if r["daily_rate"] is not None
+                            else ""
+                        ),
+                    ),
+                    (labels["columnBasis"], lambda r: r["basis"]),
+                ],
+                rows,
+            )
+        if more:
+            self.note(plural(labels["moreAmountsInAnnex"], more, language))
+        if unclassified:
+            self.note(
+                plural(labels["comparablesInAnnex"], unclassified, language)
+            )
+
+    def analysis(self) -> None:
+        memo, labels = self.memo, self.labels
+        self.heading(labels["sections"]["analysis"], 1)
+        statutes = issue_statutes(memo)
+        for position, issue in enumerate(memo["issues"], start=1):
+            question = self.plain(strip_numbering(issue["question"]))
+            self.heading(f"{position}. {question}", 2)
+            self.labelled(
+                labels["confidence"],
+                labels["confidenceLevels"][issue["confidence"]],
+            )
+            if issue["analysis"]:
+                self.markdown(issue["analysis"])
+            for basis in statutes[position - 1]:
+                cited = re.sub(r"\s*\n\s*", " ", statute_excerpt(basis)[0])
+                paragraph = self.document.add_paragraph()
+                label = f"{statute_label(basis)}{labels['colon']}"
+                paragraph.add_run(label).bold = True
+                paragraph.add_run(f"« {cited} »").italic = True
+            if issue["conclusion"]:
+                self.labelled(labels["conclusion"], issue["conclusion"])
+            extra = extra_citations(
+                issue["citations"], issue["analysis"], issue["conclusion"]
+            )
+            if extra:
+                self.labelled(
+                    labels["sources"], self.refs(extra, " ").strip()[1:-1]
+                )
+        if memo["arguments"]["for"]:
+            self.field_label(labels["argumentsFor"])
+            for argument in memo["arguments"]["for"]:
+                self.paragraph(
+                    self.resolve(argument["text"])
+                    + self.refs(argument["citations"], argument["text"]),
+                    "List Bullet",
+                )
+
+    def risks(self) -> None:
+        self.heading(self.labels["sections"]["risks"], 1)
+        for risk in risks_section(self.memo):
+            self.paragraph(
+                self.resolve(risk["text"])
+                + self.refs(risk["citations"], risk["text"]),
+                "List Bullet",
+            )
+
+    def procedure(self) -> None:
+        labels = self.labels
+        self.heading(labels["sections"]["procedure"], 1)
+
+        def step(row: dict[str, Any]) -> str:
+            text = f"**{self.plain(strip_numbering(row['step']))}**"
+            return (
+                f"{text} — {self.plain(row['details'])}"
+                if row["details"]
+                else text
+            )
+
+        self.table(
+            [
+                (labels["columnStep"], step),
+                (
+                    labels["columnDeadline"],
+                    lambda r: self.resolve(r["deadline"]),
+                ),
+                (
+                    labels["columnTrigger"],
+                    lambda r: self.resolve(r["trigger"]),
+                ),
+                (
+                    labels["columnAuthority"],
+                    lambda r: self.resolve(r["authority"]),
+                ),
+                (
+                    labels["columnBasis"],
+                    lambda r: self.refs(
+                        r["citations"],
+                        r["step"],
+                        r["details"],
+                        r["deadline"],
+                        r["trigger"],
+                        r["authority"],
+                    ).strip()[1:-1],
+                ),
+            ],
+            self.memo["procedure"],
+        )
+
+    def evidence(self) -> None:
+        self.heading(self.labels["sections"]["evidence"], 1)
+        for item in evidence_section(self.memo):
+            self.paragraph(f"☐ {self.resolve(item)}")
+
+    def limits(self) -> None:
+        self.heading(self.labels["sections"]["limits"], 1)
+        self.bullets(limits_section(self.memo))
+
+    def conclusions(self) -> None:
+        labels = self.labels
+        section = conclusions_section(self.memo)
+        if section is None:
+            return
+        kind, content = section
+        if kind == "conclusions":
+            self.heading(labels["sections"]["conclusions"], 1)
+            for number, item in enumerate(content, start=1):
+                self.numbered(number, self.resolve(item))
+            return
+        self.heading(labels["sections"]["draft"], 1)
+        draft, pleading = content
+        if draft:
+            if draft["title"]:
+                self.field_label(self.plain(draft["title"]))
+            for number, part in enumerate(draft["outline"], start=1):
+                self.numbered(number, self.resolve(strip_numbering(part)))
+        if pleading:
+            self.field_label(labels["pleadingOutline"])
+            self.bullets(pleading)
+
+    # -- appendix -----------------------------------------------------------
+
+    def case_law(self, title: str) -> None:
+        labels, language = self.labels, self.language
+        cited, others = case_law_annex(self.memo)
+        self.heading(title, 1)
+        if cited:
+            self.field_label(labels["citedDecisions"])
+            for level, decisions in group_case_law(cited):
+                self.heading(labels["levels"][level], 3)
+                for decision in decisions:
+                    self.decision_card(decision)
+        if others:
+            self.field_label(labels["otherDecisions"])
+            ordered = [d for _, group in group_case_law(others) for d in group]
+            self.table(
+                [
+                    (
+                        labels["columnDecision"],
+                        lambda d: f"**{decision_label(d)}**",
+                    ),
+                    (
+                        labels["columnCourt"],
+                        lambda d: court_with_canton(
+                            d["court"], d["canton"], language
+                        ),
+                    ),
+                    (
+                        labels["columnDate"],
+                        lambda d: format_date(d["decision_date"], language),
+                    ),
+                    (
+                        labels["columnHolding"],
+                        lambda d: shorten(
+                            self.plain(d["holding"]), HOLDING_LINE_CHARS
+                        ),
+                    ),
+                ],
+                ordered,
+            )
+            if any(d["source"] == ECHR_SOURCE for d in others):
+                self.note(ECHR_CREDIT)
+
+    def decision_card(self, decision: dict[str, Any]) -> None:
+        labels = self.labels
+        passage = verified_passage(decision)
+        paragraph = self.document.add_paragraph()
+        paragraph.add_run(
+            decision_reference(decision, self.language, decision["pinpoint"])
+        ).bold = True
+        if decision["outcome"]:
+            self.labelled(labels["outcome"], decision["outcome"])
+        if decision["facts"]:
+            self.labelled(labels["decisionFacts"], decision["facts"])
+        if decision["holding"]:
+            self.labelled(labels["holding"], decision["holding"])
+        if passage:
+            quote, pinpoint = passage
+            para = self.document.add_paragraph()
+            para.add_run(f"« {quote} »").italic = True
+            if pinpoint:
+                para.add_run(f" ({pinpoint})")
+        flags = assessment_labels(decision, labels, self.issue_numbers)
+        if flags:
+            self.labelled(labels["assessment"], " · ".join(flags))
+        if decision["relevance"]:
+            self.labelled(labels["relevance"], decision["relevance"])
+        if decision["cited"]:
+            self.labelled(labels["cited"], " ; ".join(decision["cited"]))
+        if decision["url"]:
+            self.document.add_paragraph(decision["url"])
+        if decision["source"] == ECHR_SOURCE:
+            self.note(ECHR_CREDIT)
+
+    def statutes(self, title: str) -> None:
+        labels = self.labels
+        self.heading(title, 1)
+        for basis in statutes_annex(self.memo):
+            paragraph = self.document.add_paragraph()
+            heading = statute_label(basis)
+            if basis["sr"]:
+                number = fill(labels["classifiedNumber"], sr=basis["sr"])
+                heading = f"{heading} · {number}"
+            if basis["heading"]:
+                heading = f"{heading} — {basis['heading']}"
+            paragraph.add_run(heading).bold = True
+            cited, _ = statute_excerpt(basis)
+            for line in cited.split("\n"):
+                if line.strip():
+                    self.document.add_paragraph(line.strip())
+            if basis["relevance"]:
+                self.labelled(labels["relevance"], basis["relevance"])
+            if basis["url"]:
+                self.document.add_paragraph(basis["url"])
+
+    def amounts_annex(self, title: str) -> None:
+        labels, language = self.labels, self.language
+        self.heading(title, 1)
+        self.table(
+            [
+                (
+                    labels["columnDecision"],
+                    lambda r: (
+                        self.index.get(r["source_id"], {}).get("label", "")
+                        or r["court"]
+                    ),
+                ),
+                (labels["columnYear"], lambda r: _year(r["year"])),
+                (
+                    labels["amount"],
+                    lambda r: format_amount(r, labels, language),
+                ),
+                (
+                    labels["columnKind"],
+                    lambda r: labels["amountKinds"][r["kind"] or "unknown"],
+                ),
+                (labels["columnDays"], lambda r: _year(r["days"])),
+                (
+                    labels["columnMonths"],
+                    lambda r: _months(r["months"], language),
+                ),
+                (labels["columnBasis"], lambda r: r["basis"]),
+                (labels["columnContext"], lambda r: self.plain(r["context"])),
+            ],
+            annex_amounts(self.memo),
+        )
+
+    def method(self, title: str) -> None:
+        memo, labels, language = self.memo, self.labels, self.language
+        trace = memo["search_trace"]
+        colon = labels["colon"]
+        self.heading(title, 1)
+        facts = [
+            f"{labels['decisionsConsidered']}{colon}{_show_count(trace['decisions_considered'], language)}"
+            if trace["decisions_considered"] is not None
+            else "",
+            f"{labels['statutesConsidered']}{colon}{_show_count(trace['statutes_considered'], language)}"
+            if trace["statutes_considered"] is not None
+            else "",
+            f"{labels['forumCanton']}{colon}{canton_name(trace['forum_canton'], language)}"
+            if trace["forum_canton"]
+            else "",
+            *(
+                f"{labels['regimeChanges']} {format_date(change['since'], language)}{colon}{change['act']}"
+                for change in trace["regime_changes"]
+            ),
+        ]
+        facts = [fact for fact in facts if fact]
+        if facts:
+            self.document.add_paragraph(" · ".join(facts))
+        levels = [level for level in LEVELS if level in trace["levels"]]
+        if levels:
+            self.table(
+                [
+                    (
+                        labels["coverage"],
+                        lambda level: labels["levels"][level],
+                    ),
+                    (
+                        labels["coverageFound"],
+                        lambda level: _show_count(
+                            trace["levels"][level]["found"], language
+                        ),
+                    ),
+                    (
+                        labels["coverageRead"],
+                        lambda level: _show_count(
+                            trace["levels"][level]["read"], language
+                        ),
+                    ),
+                    (
+                        labels["coverageRetained"],
+                        lambda level: _show_count(
+                            trace["levels"][level]["retained"], language
+                        ),
+                    ),
+                ],
+                levels,
+            )
+        searched, without = method_sources(memo)
+        if searched:
+            self.labelled(labels["sourcesSearched"], ", ".join(searched))
+        if without:
+            self.labelled(labels["noResultsFrom"], ", ".join(without))
+        v = memo["verification"]
+        if v is None:
+            self.note(labels["verificationUnavailable"])
+            return
+        self.document.add_paragraph(
+            fill(
+                labels["citationsChecked"],
+                verified=v["citations_verified"],
+                total=v["citations_total"],
+            )
+        )
+        self.document.add_paragraph(
+            fill(
+                labels["quotesChecked"],
+                verified=v["quotes_verified"],
+                total=v["quotes_total"],
+            )
+        )
+        self.note(labels["verificationExplain"])
+        if v["unsupported_statements"]:
+            self.field_label(labels["unsupportedStatements"])
+            self.bullets(v["unsupported_statements"])
+        if v["warnings"]:
+            self.field_label(labels["warnings"])
+            for warning in v["warnings"]:
+                self.paragraph(self.clean(warning), "List Bullet")
+
+
+def _join_sentences(items: list[str]) -> str:
+    """Sentences on one line: « A. B. », or « a; b » when they are fragments."""
+    if all(re.search(r"[.!?…»]$", item.strip()) for item in items):
+        return " ".join(items)
+    return "; ".join(re.sub(r"[;.]\s*$", "", item) for item in items)
 
 
 def build_research_docx(
@@ -1084,55 +2502,76 @@ def build_research_docx(
     memo
         The memo JSON (``LegalResearch.result``).
     question
-        The lawyer's question, shown at the top.
+        The lawyer's question, shown under the title.
     created_at
         When the research was run, shown under the title.
+
+    Returns
+    -------
+    bytes
+        The ``.docx`` file.
     """
     # Every string written below derives from these two values: clean them
     # once so no control character can reach python-docx.
-    memo = clean_json(memo) if isinstance(memo, dict) else {}
-    question = clean_text(question or "")
-    labels = _labels(memo.get("language"))
-    title = as_text(memo.get("title")) or as_text(question) or labels["app"]
+    raw = clean_json(memo) if isinstance(memo, dict) else {}
+    question = clean_text(question or "").strip()
+    normalized = normalize_memo(raw)
+    labels = memo_labels(normalized["language"])
+    title = normalized["title"] or question or str(labels["app"])
     document, color = new_memo_document(title)
-    ctx = _Context(memo, color)
+    writer = _Writer(normalized, document, color)
 
-    byline = labels["app"]
-    if created_at is not None:
-        byline = f"{byline} · {labels['date']} {created_at:%d.%m.%Y}"
-    document.add_paragraph().add_run(byline).italic = True
+    document.add_paragraph().add_run(str(labels["app"])).italic = True
+    facts = header_facts(normalized, created_at)
+    if facts:
+        document.add_paragraph(" · ".join(facts))
+    if question and question != title:
+        writer.labelled(str(labels["question"]), question)
 
-    if as_text(question):
-        _add_heading(document, labels["question"], 1, color)
-        document.add_paragraph(as_text(question))
+    sections = present_sections(normalized, question)
+    for name in sections:
+        if name == "essentials":
+            writer.essentials()
+            if len(sections) > 1:
+                writer.page_break()
+        elif name == "client":
+            writer.client(question)
+        elif name == "amounts":
+            writer.amounts()
+        elif name == "analysis":
+            writer.analysis()
+        elif name == "risks":
+            writer.risks()
+        elif name == "procedure":
+            writer.procedure()
+        elif name == "evidence":
+            writer.evidence()
+        elif name == "limits":
+            writer.limits()
+        elif name == "conclusions":
+            writer.conclusions()
 
-    _render_bottom_line(document, memo, labels, ctx)
-    _render_scenarios(document, memo, labels, ctx)
-    _render_facts(document, memo, labels, ctx)
-    _render_amounts(document, memo, labels, ctx)
-    _render_issues(document, memo, labels, ctx)
-    _render_arguments(document, memo, labels, ctx)
-    _render_procedure(document, memo, labels, ctx)
-    _render_preparation(document, memo, labels, ctx)
-    _render_draft(document, memo, labels, ctx)
-    _render_legal_bases(document, memo, labels, ctx)
-    _render_case_law(document, memo, labels, ctx)
-    _render_list_section(
-        document, labels["risks"], _strings(memo.get("risks")), ctx
-    )
-    _render_list_section(
-        document, labels["gaps"], _strings(memo.get("gaps")), ctx
-    )
-    _render_list_section(
-        document,
-        labels["follow_up"],
-        _strings(memo.get("follow_up_questions")),
-        ctx,
-    )
-    _render_verification(document, memo, labels, ctx)
+    annexes = present_annexes(normalized)
+    if annexes:
+        writer.page_break()
+        writer.heading(str(labels["sections"]["annex"]), 1)
+    for key, letter in annexes:
+        title_text = annex_title(key, letter, normalized, labels)
+        if key == "caseLaw":
+            writer.case_law(title_text)
+        elif key == "statutes":
+            writer.statutes(title_text)
+        elif key == "amounts":
+            writer.amounts_annex(title_text)
+        else:
+            writer.method(title_text)
 
-    disclaimer = as_text(memo.get("disclaimer")) or labels["disclaimer"]
-    document.add_paragraph().add_run(disclaimer).italic = True
+    if normalized["follow_up_questions"]:
+        writer.heading(str(labels["sections"]["followUp"]), 1)
+        writer.bullets(normalized["follow_up_questions"])
+
+    disclaimer = normalized["disclaimer"] or str(labels["disclaimer"])
+    writer.note(writer.plain(disclaimer))
     return document_bytes(document)
 
 

@@ -1,19 +1,27 @@
-import {
-  BadgeCheck,
-  CalendarClock,
-  Gauge,
-  ShieldAlert,
-  SquareArrowRight,
-} from "lucide-react";
+import { Gauge, ShieldQuestion, TriangleAlert } from "lucide-react";
 
-import type { ChancesRating, ResearchMemo } from "@/api/research";
+import type {
+  AmountCalculation,
+  ChancesRating,
+  IssueConfidence,
+  ResearchMemo,
+} from "@/api/research";
 import { CitationList } from "@/components/research/citation-chip";
 import { Markdown } from "@/components/research/markdown";
-import { FieldLabel } from "@/components/research/memo-section";
-import { Card, CardContent } from "@/components/ui/card";
+import { FieldLabel, MemoSection } from "@/components/research/memo-section";
+import { MemoTable, type MemoColumn } from "@/components/research/memo-table";
+import { VerificationSummary } from "@/components/research/verification-panel";
 import type { MemoLabels } from "@/lib/research-labels";
-import { verificationState } from "@/lib/research-memo";
-import { scrollToElement } from "@/lib/scroll";
+import {
+  calculationRange,
+  essentialAmount,
+  ESSENTIAL_SCENARIOS,
+  ESSENTIAL_TODO,
+  extraCitations,
+  todoRows,
+  undeterminedReason,
+  type TodoRow,
+} from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
 
 const CHANCES_LEVEL: Record<ChancesRating, number> = {
@@ -22,10 +30,26 @@ const CHANCES_LEVEL: Record<ChancesRating, number> = {
   poor: 1,
 };
 
+/** Markdown in a table cell, with the item's other citations after it. */
+export function CellText({
+  text,
+  citations = [],
+}: {
+  text: string;
+  citations?: string[];
+}) {
+  return (
+    <span className="leading-relaxed">
+      <Markdown source={text} inline />
+      <CitationList ids={extraCitations(citations, text)} className="ml-1" />
+    </span>
+  );
+}
+
 /**
  * The chances as an estimate, never a verdict: a neutral three-step gauge
- * (no green/red), the rating in words, its reason, and a note that it is an
- * estimate based on the cited sources.
+ * (no green/red), the rating in words, its reason and a note that it is an
+ * estimate.
  */
 function Chances({
   rating,
@@ -38,7 +62,7 @@ function Chances({
 }) {
   const level = CHANCES_LEVEL[rating];
   return (
-    <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+    <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3">
       <FieldLabel className="flex items-center gap-1.5">
         <Gauge className="size-3.5" aria-hidden />
         {labels.chances}
@@ -67,108 +91,300 @@ function Chances({
   );
 }
 
+/** How far the research can be relied on, and why. */
+function Reliability({
+  level,
+  reason,
+  labels,
+}: {
+  level: IssueConfidence;
+  reason: string;
+  labels: MemoLabels;
+}) {
+  return (
+    <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3">
+      <FieldLabel className="flex items-center gap-1.5">
+        <ShieldQuestion className="size-3.5" aria-hidden />
+        {labels.reliability}
+      </FieldLabel>
+      <p className="text-sm font-semibold text-foreground">
+        {labels.reliabilityLevels[level]}
+      </p>
+      {reason && (
+        <Markdown source={reason} className="text-sm text-foreground/90" />
+      )}
+    </div>
+  );
+}
+
+/** « Montant »: the checked calculation, or why there is no figure. */
+function AmountLine({
+  calculation,
+  labels,
+}: {
+  calculation: AmountCalculation;
+  labels: MemoLabels;
+}) {
+  const range = calculationRange(calculation, labels);
+  const determined = calculation.determined && range !== "";
+  // Never a figure when the engine could not determine it: the reason.
+  const text = determined ? calculation.text : undeterminedReason(calculation);
+  return (
+    <div className="space-y-1">
+      <FieldLabel>{labels.amount}</FieldLabel>
+      <p className="text-sm leading-relaxed text-foreground">
+        {determined ? (
+          <strong className="mr-1.5 font-semibold tabular-nums">{range}</strong>
+        ) : (
+          <strong className="mr-1.5 font-semibold">
+            {labels.amountUndetermined}
+            {text ? labels.colon : ""}
+          </strong>
+        )}
+        {text && <Markdown source={text} inline />}
+        <CitationList
+          ids={extraCitations(
+            [...calculation.citations, ...(calculation.rate?.citations ?? [])],
+            text,
+          )}
+          className="ml-1"
+        />
+      </p>
+      {calculation.interest && (
+        <p className="text-sm text-foreground/90">
+          <span className="font-medium">
+            {labels.interest}
+            {labels.colon}
+          </span>
+          <Markdown source={calculation.interest} inline />
+        </p>
+      )}
+    </div>
+  );
+}
+
+function todoColumns(labels: MemoLabels): MemoColumn<TodoRow>[] {
+  return [
+    {
+      key: "action",
+      header: labels.columnAction,
+      cell: (row) => <Markdown source={row.action} inline />,
+      className: "font-medium text-foreground",
+    },
+    {
+      key: "deadline",
+      header: labels.columnDeadline,
+      cell: (row) => (
+        <span className="space-y-1">
+          <Markdown source={row.deadline} inline />
+          {row.forfeiture && (
+            <span className="flex items-start gap-1 text-xs font-semibold text-foreground">
+              <TriangleAlert
+                className="mt-px size-3.5 shrink-0 text-warning"
+                aria-hidden
+              />
+              {labels.forfeiture}
+            </span>
+          )}
+        </span>
+      ),
+      has: (row) => Boolean(row.deadline) || row.forfeiture,
+    },
+    {
+      key: "trigger",
+      header: labels.columnTrigger,
+      cell: (row) => <Markdown source={row.trigger} inline />,
+      has: (row) => Boolean(row.trigger),
+    },
+    {
+      key: "authority",
+      header: labels.columnAuthority,
+      cell: (row) => <Markdown source={row.authority} inline />,
+      has: (row) => Boolean(row.authority),
+    },
+    {
+      key: "basis",
+      header: labels.columnBasis,
+      cell: (row) => (
+        <CitationList
+          ids={extraCitations(
+            row.citations,
+            row.action,
+            row.deadline,
+            row.trigger,
+            row.authority,
+          )}
+        />
+      ),
+      has: (row) =>
+        extraCitations(
+          row.citations,
+          row.action,
+          row.deadline,
+          row.trigger,
+          row.authority,
+        ).length > 0,
+    },
+  ];
+}
+
 /**
- * The bottom line, first: the short answer, the chances and the next step
- * with its deadline, with a one-line trust signal (citations and quotes
- * verified) that links to the verification panel at the bottom.
+ * Page 1, « L'essentiel »: what a lawyer needs to call the client back —
+ * the answer (with the scenarios when a decisive fact is open), the amount
+ * when it was checked, what to do and by when, the main risk, the chances
+ * and how reliable the research is, and one line on what was verified.
  */
-export function MemoHero({
+export function EssentialsSection({
   memo,
   labels,
 }: {
   memo: ResearchMemo;
   labels: MemoLabels;
 }) {
-  const v = memo.verification;
-  const state = verificationState(v);
-  const chances = memo.assessment?.chances ?? null;
-  const next = memo.assessment?.next_action ?? null;
+  const assessment = memo.assessment;
+  const scenarios = assessment?.scenarios ?? [];
+  const amount = essentialAmount(memo);
+  const todo = todoRows(memo);
+  const chances = assessment?.chances ?? null;
+  const confidence = assessment?.confidence ?? null;
 
   return (
-    <section
-      id="memo-answer"
-      aria-labelledby="memo-answer-heading"
-      tabIndex={-1}
-      className="scroll-mt-20 rounded-lg outline-hidden"
+    <MemoSection
+      id="memo-essentials"
+      title={labels.sections.essentials}
+      accent
+      className="print:break-after-page"
     >
-      <Card className="overflow-hidden print:border-0 print:shadow-none">
-        <div className="h-1 w-full bg-linear-to-r from-primary/70 to-primary print:hidden" />
-        <CardContent className="space-y-4 px-5 pb-6 pt-5 sm:px-6 print:px-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <FieldLabel>
-              <span id="memo-answer-heading">{labels.shortAnswer}</span>
-            </FieldLabel>
-            <a
-              href="#memo-verification"
-              onClick={(event) => {
-                event.preventDefault();
-                scrollToElement(document.getElementById("memo-verification"));
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors hover:bg-accent",
-                state === "verified"
-                  ? "border-success/40 text-success"
-                  : "border-warning/50 text-warning",
-              )}
-            >
-              {state === "verified" ? (
-                <BadgeCheck className="size-3.5" aria-hidden />
-              ) : (
-                <ShieldAlert className="size-3.5" aria-hidden />
-              )}
-              {v === null
-                ? labels.verificationUnavailable
-                : `${labels.citationsVerified} ${v.citations_verified}/${v.citations_total} · ${labels.quotesVerified} ${v.quotes_verified}/${v.quotes_total}`}
-            </a>
-          </div>
+      <div className="space-y-5">
+        <div className="space-y-1">
+          <FieldLabel>{labels.answer}</FieldLabel>
           {memo.short_answer ? (
             <Markdown
               source={memo.short_answer}
-              className="font-serif text-[1.075rem] leading-8 text-foreground"
+              className="font-serif text-[1.05rem] leading-7 text-foreground"
             />
           ) : (
             <p className="text-sm text-muted-foreground">—</p>
           )}
-          {(chances || next) && (
-            <div className="grid gap-3 md:grid-cols-2">
-              {chances && (
-                <Chances
-                  rating={chances.rating}
-                  reason={chances.reason}
-                  labels={labels}
-                />
-              )}
-              {next && (
-                <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3">
-                  <FieldLabel className="flex items-center gap-1.5">
-                    <SquareArrowRight className="size-3.5" aria-hidden />
-                    {labels.nextAction}
-                  </FieldLabel>
-                  <p className="text-sm font-semibold text-foreground">
-                    {next.action}
-                  </p>
-                  {next.deadline && (
-                    <div className="flex items-start gap-1.5 text-sm text-foreground/90">
-                      <CalendarClock
-                        className="mt-0.5 size-4 shrink-0 text-warning"
-                        aria-hidden
-                      />
-                      <span>
-                        <span className="font-medium">
-                          {labels.deadline}
-                          {labels.colon}
-                        </span>
-                        <Markdown source={next.deadline} inline />
-                      </span>
-                    </div>
+        </div>
+
+        {scenarios.length > 0 && (
+          <div className="space-y-1.5">
+            <FieldLabel>{labels.scenarios}</FieldLabel>
+            <MemoTable
+              caption={labels.scenarios}
+              labels={labels}
+              rows={scenarios}
+              limit={ESSENTIAL_SCENARIOS}
+              rowKey={(row, index) => row.id || String(index)}
+              columns={[
+                {
+                  key: "condition",
+                  header: labels.columnScenario,
+                  cell: (row) => (
+                    <span>
+                      {row.id && (
+                        <span className="mr-1 font-semibold">{row.id}.</span>
+                      )}
+                      <Markdown source={row.condition} inline />
+                    </span>
+                  ),
+                  className: "sm:w-[30%]",
+                },
+                {
+                  key: "outcome",
+                  header: labels.columnResult,
+                  cell: (row) => (
+                    <CellText text={row.outcome} citations={row.citations} />
+                  ),
+                },
+                {
+                  key: "range",
+                  header: labels.columnRange,
+                  cell: (row) => row.amount_range,
+                  has: (row) => Boolean(row.amount_range),
+                  className: "sm:w-[18%]",
+                },
+              ]}
+            />
+          </div>
+        )}
+
+        {amount?.kind === "calculation" && (
+          <AmountLine calculation={amount.calculation} labels={labels} />
+        )}
+        {amount?.kind === "items" && (
+          <div className="space-y-1">
+            <FieldLabel>{labels.amount}</FieldLabel>
+            <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed marker:text-muted-foreground">
+              {amount.items.map((item, index) => (
+                <li key={index} className="pl-1">
+                  <span className="font-medium text-foreground">
+                    <Markdown source={item.label} inline />
+                    {labels.colon}
+                  </span>
+                  <Markdown source={item.value} inline />
+                  {item.basis && (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      (<Markdown source={item.basis} inline />)
+                    </span>
                   )}
-                  <CitationList ids={next.citations} />
-                </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </section>
+                  <CitationList
+                    ids={extraCitations(item.citations, item.label, item.value)}
+                    className="ml-1"
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {todo.length > 0 && (
+          <div className="space-y-1.5">
+            <FieldLabel>{labels.todo}</FieldLabel>
+            <MemoTable
+              caption={labels.todo}
+              labels={labels}
+              rows={todo}
+              limit={ESSENTIAL_TODO}
+              rowKey={(_row, index) => String(index)}
+              columns={todoColumns(labels)}
+            />
+          </div>
+        )}
+
+        {memo.risks[0] && (
+          <div className="space-y-1">
+            <FieldLabel>{labels.mainRisk}</FieldLabel>
+            <Markdown
+              source={memo.risks[0]}
+              className="text-sm text-foreground/90"
+            />
+          </div>
+        )}
+
+        {(chances || confidence) && (
+          <div className="grid gap-3 md:grid-cols-2">
+            {chances && (
+              <Chances
+                rating={chances.rating}
+                reason={chances.reason}
+                labels={labels}
+              />
+            )}
+            {confidence && (
+              <Reliability
+                level={confidence.level}
+                reason={confidence.reason}
+                labels={labels}
+              />
+            )}
+          </div>
+        )}
+
+        <VerificationSummary memo={memo} labels={labels} />
+      </div>
+    </MemoSection>
   );
 }

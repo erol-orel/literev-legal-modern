@@ -12,18 +12,24 @@
  * their docket numbers and their quotes are FICTITIOUS (record keys start with
  * FIXTURE_) and must never be cited.
  */
-import type {
-  Decision,
-  Research,
-  ResearchMemo,
-  ResearchPreview,
-  ResearchSummary,
+import {
+  normalizeMemo,
+  type Decision,
+  type Research,
+  type ResearchMemo,
+  type ResearchPreview,
+  type ResearchSummary,
 } from "@/api/research";
 
 export const FIXTURE_QUESTION =
   "Éventuelle indemnisation d'une prostituée qui a fait 4,5 mois de détention préventive";
 
-export const researchMemoFixture: ResearchMemo = {
+/**
+ * A memo as stored before the v2 layout (no next steps, calculation,
+ * conclusions, confidence or amount kinds), read the way the page reads
+ * every stored memo: through `normalizeMemo`.
+ */
+export const researchMemoFixture: ResearchMemo = normalizeMemo({
   language: "fr",
   title: "Indemnisation pour 4,5 mois de détention provisoire",
   short_answer:
@@ -563,7 +569,7 @@ export const researchMemoFixture: ResearchMemo = {
   },
   disclaimer:
     "Données de démonstration pour les tests : ce mémo n'est pas un avis juridique.",
-};
+});
 
 export function researchFixture(overrides: Partial<Research> = {}): Research {
   return {

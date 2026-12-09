@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 import { useId, useState } from "react";
 
 import {
@@ -8,13 +8,25 @@ import {
   type StatuteArticle,
 } from "@/api/research";
 import { Markdown } from "@/components/research/markdown";
-import { FieldLabel, MemoSection } from "@/components/research/memo-section";
-import { Badge } from "@/components/ui/badge";
+import {
+  Disclosure,
+  FieldLabel,
+  MemoSection,
+} from "@/components/research/memo-section";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCitationTarget } from "@/hooks/use-memo-citations";
 import { ApiError } from "@/lib/api-client";
-import type { MemoLabels } from "@/lib/research-labels";
+import { fill, type MemoLabels } from "@/lib/research-labels";
+import {
+  shorten,
+  statuteExcerpt,
+  statuteLabel,
+  statutesAnnex,
+} from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
+
+/** Fedlex is a name: the same in every language. */
+const FEDLEX = "Fedlex";
 
 /** Structured article text from the statute API (paragraphs and letters). */
 function StatuteParagraphs({ article }: { article: StatuteArticle }) {
@@ -52,70 +64,54 @@ function StatuteParagraphs({ article }: { article: StatuteArticle }) {
 }
 
 /**
- * The article text, collapsed by default. The memo normally carries the
- * text; when it does not, the article is fetched from the statute index the
- * first time it is opened.
+ * The text of an article the memo carries without it, fetched from the
+ * statute index the first time it is opened. Not printed.
  */
-function ArticleText({
+function FetchedArticle({
   basis,
   language,
+  labels,
 }: {
   basis: MemoLegalBasis;
   language: string;
+  labels: MemoLabels;
 }) {
   const [open, setOpen] = useState(false);
   const regionId = useId();
-  const needsFetch = !basis.text.trim();
-  const statute = useStatute(
-    basis.act,
-    basis.article,
-    language,
-    open && needsFetch,
-  );
-  const canFetch = Boolean(basis.act && basis.article);
-
-  if (needsFetch && !canFetch) return null;
-
+  const statute = useStatute(basis.act, basis.article, language, open);
+  if (!basis.act || !basis.article) return null;
   return (
-    <div>
+    <div className="print:hidden">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={regionId}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex items-center gap-1 rounded text-xs font-medium text-primary-text hover:underline print:hidden"
+        className="inline-flex items-center gap-1 rounded text-xs font-medium text-primary-text hover:underline"
       >
         <ChevronDown
           className={cn("size-3.5 transition-transform", open && "rotate-180")}
           aria-hidden
         />
-        {open ? "Hide article text" : "Show article text"}
+        {labels.fullArticle}
       </button>
       <div
         id={regionId}
         hidden={!open}
-        className={cn(
-          "mt-2 rounded-md border-l-2 border-primary/40 bg-muted/30 p-3 font-serif text-sm leading-relaxed text-foreground/90",
-          // Printed in full even when collapsed, once there is text to print.
-          (!needsFetch || statute.data) && "print:block",
-        )}
+        className="mt-2 rounded-md border-l-2 border-primary/40 bg-muted/30 p-3 font-serif text-sm leading-relaxed text-foreground/90"
       >
-        {!needsFetch ? (
-          <p className="whitespace-pre-line">{basis.text}</p>
-        ) : statute.isLoading ? (
+        {statute.isLoading ? (
           <div className="space-y-2" aria-busy="true">
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-5/6" />
-            <Skeleton className="h-4 w-2/3" />
           </div>
         ) : statute.data ? (
           <StatuteParagraphs article={statute.data} />
         ) : statute.isError ? (
           <p className="font-sans text-xs text-muted-foreground" role="alert">
             {statute.error instanceof ApiError && statute.error.status === 404
-              ? "The article text is not in the statute index yet."
-              : "The article text could not be loaded."}{" "}
-            {basis.url && "Open it on Fedlex instead."}
+              ? labels.articleNotIndexed
+              : labels.articleUnavailable}
           </p>
         ) : null}
       </div>
@@ -123,7 +119,53 @@ function ArticleText({
   );
 }
 
-function LegalBasisCard({
+/** The cited paragraph of an article, quoted. */
+function ExcerptQuote({ text }: { text: string }) {
+  return (
+    <blockquote className="whitespace-pre-line rounded-md border-l-2 border-primary/40 bg-muted/30 p-3 font-serif text-sm leading-relaxed text-foreground/90">
+      {text}
+    </blockquote>
+  );
+}
+
+/**
+ * The statute paragraph an issue relies on, quoted under it — collapsed to
+ * one line on screen, in full on paper.
+ */
+export function InlineStatute({
+  basis,
+  labels,
+}: {
+  basis: MemoLegalBasis;
+  labels: MemoLabels;
+}) {
+  const { cited } = statuteExcerpt(basis);
+  if (!cited) return null;
+  return (
+    <Disclosure
+      label={
+        <span>
+          <span className="sr-only">
+            {labels.statuteText}
+            {labels.colon}
+          </span>
+          <span className="font-semibold">{statuteLabel(basis)}</span>
+          <span className="font-normal text-muted-foreground">
+            {" "}
+            — {shorten(cited, 90)}
+          </span>
+        </span>
+      }
+      buttonClassName="max-w-full"
+    >
+      <div className="mt-2">
+        <ExcerptQuote text={cited} />
+      </div>
+    </Disclosure>
+  );
+}
+
+function StatuteCard({
   basis,
   language,
   labels,
@@ -133,6 +175,8 @@ function LegalBasisCard({
   labels: MemoLabels;
 }) {
   const target = useCitationTarget(basis.id);
+  const { cited, partial } = statuteExcerpt(basis);
+  const label = statuteLabel(basis);
   return (
     <article
       {...target}
@@ -140,11 +184,14 @@ function LegalBasisCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
-          <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
-            <Badge variant="outline" className="font-mono text-[0.7rem]">
-              {basis.id}
-            </Badge>
-            <span>{basis.label}</span>
+          <h3 className="text-sm font-semibold text-foreground">
+            {label}
+            {basis.sr && (
+              <span className="font-normal text-muted-foreground">
+                {" · "}
+                {fill(labels.classifiedNumber, { sr: basis.sr })}
+              </span>
+            )}
           </h3>
           {basis.heading && (
             <p className="text-sm italic text-muted-foreground">
@@ -152,26 +199,31 @@ function LegalBasisCard({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          {basis.sr && (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              RS/SR {basis.sr}
-            </span>
-          )}
-          {basis.url && (
-            <a
-              href={basis.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent print:hidden"
-              aria-label={`Open ${basis.label} on Fedlex (opens in a new tab)`}
-            >
-              Fedlex
-              <ExternalLink className="size-3" aria-hidden />
-            </a>
-          )}
-        </div>
+        {basis.url && (
+          <a
+            href={basis.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent print:hidden"
+            aria-label={`${FEDLEX}: ${label}${labels.newTab}`}
+          >
+            {FEDLEX}
+            <ExternalLink className="size-3" aria-hidden />
+          </a>
+        )}
       </div>
+      {cited ? (
+        <ExcerptQuote text={cited} />
+      ) : (
+        <FetchedArticle basis={basis} language={language} labels={labels} />
+      )}
+      {partial && (
+        <Disclosure label={labels.fullArticle} printHidden>
+          <p className="mt-2 whitespace-pre-line rounded-md bg-muted/20 p-3 font-serif text-sm leading-relaxed text-foreground/80">
+            {basis.text}
+          </p>
+        </Disclosure>
+      )}
       {basis.relevance && (
         <div className="space-y-0.5">
           <FieldLabel>{labels.relevance}</FieldLabel>
@@ -181,7 +233,6 @@ function LegalBasisCard({
           />
         </div>
       )}
-      <ArticleText basis={basis} language={language} />
       {basis.url && (
         <p className="hidden break-all text-xs text-muted-foreground print:block">
           {basis.url}
@@ -191,34 +242,33 @@ function LegalBasisCard({
   );
 }
 
-export function LegalBasesSection({
+/**
+ * Appendix B, « Textes légaux »: each article the memo cites, its cited
+ * paragraph (or letter) in full and the rest of the article collapsed.
+ * Articles the memo does not cite are left out.
+ */
+export function StatutesAnnex({
   memo,
   labels,
+  title,
 }: {
   memo: ResearchMemo;
   labels: MemoLabels;
+  title: string;
 }) {
+  const bases = statutesAnnex(memo);
   return (
-    <MemoSection
-      id="memo-legal-bases"
-      title={labels.legalBases}
-      icon={BookOpen}
-      count={memo.legal_bases.length}
-    >
-      {memo.legal_bases.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{labels.noLegalBases}</p>
-      ) : (
-        <div className="space-y-3">
-          {memo.legal_bases.map((basis, index) => (
-            <LegalBasisCard
-              key={basis.id || index}
-              basis={basis}
-              language={memo.language}
-              labels={labels}
-            />
-          ))}
-        </div>
-      )}
+    <MemoSection id="memo-annex-statutes" title={title} count={bases.length}>
+      <div className="space-y-3">
+        {bases.map((basis, index) => (
+          <StatuteCard
+            key={basis.id || index}
+            basis={basis}
+            language={memo.language}
+            labels={labels}
+          />
+        ))}
+      </div>
     </MemoSection>
   );
 }

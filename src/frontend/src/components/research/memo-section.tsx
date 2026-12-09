@@ -8,12 +8,14 @@ import { cn } from "@/lib/utils";
 /**
  * One memo section: a card with an `h2` heading (in the memo's language),
  * an optional count and an anchor id the table of contents scrolls to.
+ * `accent` marks page 1 (« L'essentiel »).
  */
 export function MemoSection({
   id,
   title,
   icon: Icon,
   count,
+  accent = false,
   children,
   className,
 }: {
@@ -21,6 +23,7 @@ export function MemoSection({
   title: string;
   icon?: LucideIcon;
   count?: number;
+  accent?: boolean;
   children: ReactNode;
   className?: string;
 }) {
@@ -32,7 +35,15 @@ export function MemoSection({
       tabIndex={-1}
       className={cn("scroll-mt-20 rounded-lg outline-hidden", className)}
     >
-      <Card className="print:border-0 print:shadow-none">
+      <Card
+        className={cn(
+          "print:border-0 print:shadow-none",
+          accent && "overflow-hidden",
+        )}
+      >
+        {accent && (
+          <div className="h-1 w-full bg-linear-to-r from-primary/70 to-primary print:hidden" />
+        )}
         <div className="flex items-center gap-2 px-5 pb-3 pt-5 sm:px-6 print:break-after-avoid print:px-0">
           {Icon && (
             <Icon className="size-[1.1rem] shrink-0 text-primary-text" aria-hidden />
@@ -79,42 +90,55 @@ export function FieldLabel({
 
 /**
  * A disclosure (button + region). The content stays in the DOM while
- * collapsed so printing the memo shows it in full.
+ * collapsed so printing the memo shows it in full, unless `printHidden`
+ * keeps it off paper (the search queries).
  */
 export function Disclosure({
   label,
   children,
   defaultOpen = false,
+  printHidden = false,
   className,
   buttonClassName,
 }: {
   label: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
+  printHidden?: boolean;
   className?: string;
   buttonClassName?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const regionId = useId();
   return (
-    <div className={className}>
+    <div className={cn(printHidden && "print:hidden", className)}>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={regionId}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "inline-flex items-center gap-1 rounded text-xs font-medium text-primary-text hover:underline print:hidden",
+          "inline-flex items-center gap-1 rounded text-left text-xs font-medium text-primary-text hover:underline print:hidden",
           buttonClassName,
         )}
       >
         <ChevronDown
-          className={cn("size-3.5 transition-transform", open && "rotate-180")}
+          className={cn(
+            "size-3.5 shrink-0 transition-transform",
+            open && "rotate-180",
+          )}
           aria-hidden
         />
         {label}
       </button>
-      <div id={regionId} hidden={!open} className="print:block">
+      {/* An inline style, not the `hidden` attribute (`!important` in
+          Tailwind): paper shows the content in full. */}
+      <div
+        id={regionId}
+        data-state={open ? "open" : "closed"}
+        style={open ? undefined : { display: "none" }}
+        className={cn(!open && !printHidden && "print:block!")}
+      >
         {children}
       </div>
     </div>

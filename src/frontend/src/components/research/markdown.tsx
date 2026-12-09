@@ -1,34 +1,47 @@
 import { Fragment, useMemo, type ReactNode } from "react";
 
 import { CitationChip } from "@/components/research/citation-chip";
+import { useMemoCitations } from "@/hooks/use-memo-citations";
 import { parseMarkdown, type BlockNode, type InlineNode } from "@/lib/markdown";
+import { citationIsRedundant, type CitationTarget } from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
 
 /*
  * Renders the memo's Markdown fields as React elements. Nothing is injected
  * as HTML: the parser (lib/markdown) only yields a fixed set of node types,
  * links are restricted to safe protocols, and `[L1]` / `[S1]` markers become
- * interactive citation chips.
+ * interactive citation chips. Inside a memo the text is first put in a
+ * lawyer's words (court names for source keys, « question 3 » for `I3`).
  */
 
-function renderInline(nodes: InlineNode[]): ReactNode[] {
+/** What the inline renderer needs: the citations, and the text so far. */
+interface InlineState {
+  index: ReadonlyMap<string, CitationTarget>;
+  /** Plain text of the paragraph before the current node. */
+  before: string;
+}
+
+function renderInline(nodes: InlineNode[], state: InlineState): ReactNode[] {
   return nodes.map((node, index) => {
     switch (node.type) {
       case "text":
+        state.before += node.value;
         return <Fragment key={index}>{node.value}</Fragment>;
       case "break":
+        state.before += "\n";
         return <br key={index} />;
       case "strong":
         return (
           <strong key={index} className="font-semibold text-foreground">
-            {renderInline(node.children)}
+            {renderInline(node.children, state)}
           </strong>
         );
       case "em":
-        return <em key={index}>{renderInline(node.children)}</em>;
+        return <em key={index}>{renderInline(node.children, state)}</em>;
       case "del":
-        return <del key={index}>{renderInline(node.children)}</del>;
+        return <del key={index}>{renderInline(node.children, state)}</del>;
       case "code":
+        state.before += node.value;
         return (
           <code
             key={index}
@@ -49,16 +62,28 @@ function renderInline(nodes: InlineNode[]): ReactNode[] {
               : {})}
             className="text-primary-text underline underline-offset-2 hover:no-underline"
           >
-            {renderInline(node.children)}
+            {renderInline(node.children, state)}
           </a>
         );
       }
       case "citation":
         return (
           <Fragment key={index}>
-            {node.ids.map((id, idIndex) => (
-              <CitationChip key={`${id}-${idIndex}`} id={id} />
-            ))}
+            {node.ids.map((id, idIndex) => {
+              const target = state.index.get(id);
+              // The sentence already names it (« ATF 142 IV 245 [S3] »):
+              // a small icon, not the reference a second time.
+              const compact = target
+                ? citationIsRedundant(target, state.before)
+                : false;
+              return (
+                <CitationChip
+                  key={`${id}-${idIndex}`}
+                  id={id}
+                  compact={compact}
+                />
+              );
+            })}
           </Fragment>
         );
     }
@@ -71,27 +96,33 @@ const HEADING_CLASSES: Record<number, string> = {
   3: "text-sm font-semibold",
 };
 
-function renderBlocks(blocks: BlockNode[], tight = false): ReactNode[] {
-  return blocks.map((block, index) => {
+function renderBlocks(
+  blocks: BlockNode[],
+  index: ReadonlyMap<string, CitationTarget>,
+  tight = false,
+): ReactNode[] {
+  const inline = (nodes: InlineNode[]) =>
+    renderInline(nodes, { index, before: "" });
+  return blocks.map((block, position) => {
     switch (block.type) {
       case "paragraph":
         // A tight list item's single paragraph renders without a wrapper so
         // the bullet and text sit on one line.
         return tight ? (
-          <Fragment key={index}>{renderInline(block.children)}</Fragment>
+          <Fragment key={position}>{inline(block.children)}</Fragment>
         ) : (
-          <p key={index}>{renderInline(block.children)}</p>
+          <p key={position}>{inline(block.children)}</p>
         );
       case "heading":
         return (
           <p
-            key={index}
+            key={position}
             className={cn(
               "text-foreground",
               HEADING_CLASSES[block.level] ?? "text-sm font-semibold",
             )}
           >
-            {renderInline(block.children)}
+            {inline(block.children)}
           </p>
         );
       case "list": {
@@ -100,16 +131,16 @@ function renderBlocks(blocks: BlockNode[], tight = false): ReactNode[] {
           return (
             <li key={itemIndex} className="pl-1">
               {single ? (
-                renderBlocks(item, true)
+                renderBlocks(item, index, true)
               ) : (
-                <div className="space-y-2">{renderBlocks(item)}</div>
+                <div className="space-y-2">{renderBlocks(item, index)}</div>
               )}
             </li>
           );
         });
         return block.ordered ? (
           <ol
-            key={index}
+            key={position}
             start={block.start}
             className="list-decimal space-y-1 pl-5 marker:text-muted-foreground"
           >
@@ -117,7 +148,7 @@ function renderBlocks(blocks: BlockNode[], tight = false): ReactNode[] {
           </ol>
         ) : (
           <ul
-            key={index}
+            key={position}
             className="list-disc space-y-1 pl-5 marker:text-muted-foreground"
           >
             {items}
@@ -127,26 +158,26 @@ function renderBlocks(blocks: BlockNode[], tight = false): ReactNode[] {
       case "blockquote":
         return (
           <blockquote
-            key={index}
+            key={position}
             className="space-y-2 border-l-2 border-primary/40 pl-3 italic text-muted-foreground"
           >
-            {renderBlocks(block.children)}
+            {renderBlocks(block.children, index)}
           </blockquote>
         );
       case "code":
         return (
           <pre
-            key={index}
+            key={position}
             className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs"
           >
             {block.value}
           </pre>
         );
       case "rule":
-        return <hr key={index} className="border-border" />;
+        return <hr key={position} className="border-border" />;
       case "table":
         return (
-          <div key={index} className="overflow-x-auto rounded-md border">
+          <div key={position} className="overflow-x-auto rounded-md border">
             <table className="w-full border-collapse text-sm">
               <thead className="bg-muted/50">
                 <tr>
@@ -157,7 +188,7 @@ function renderBlocks(blocks: BlockNode[], tight = false): ReactNode[] {
                       style={{ textAlign: block.align[cellIndex] ?? undefined }}
                       className="border-b px-3 py-2 text-left font-semibold"
                     >
-                      {renderInline(cell)}
+                      {inline(cell)}
                     </th>
                   ))}
                 </tr>
@@ -173,7 +204,7 @@ function renderBlocks(blocks: BlockNode[], tight = false): ReactNode[] {
                         }}
                         className="px-3 py-2 align-top"
                       >
-                        {renderInline(cell)}
+                        {inline(cell)}
                       </td>
                     ))}
                   </tr>
@@ -199,18 +230,21 @@ export function Markdown({
   inline?: boolean;
   className?: string;
 }) {
-  const blocks = useMemo(() => parseMarkdown(source), [source]);
+  const { index, clean } = useMemoCitations();
+  const blocks = useMemo(() => parseMarkdown(clean(source)), [source, clean]);
   if (blocks.length === 0) return null;
 
   if (inline && blocks.length === 1 && blocks[0].type === "paragraph") {
     return (
-      <span className={className}>{renderInline(blocks[0].children)}</span>
+      <span className={className}>
+        {renderInline(blocks[0].children, { index, before: "" })}
+      </span>
     );
   }
 
   return (
     <div className={cn("space-y-3 leading-relaxed", className)}>
-      {renderBlocks(blocks)}
+      {renderBlocks(blocks, index)}
     </div>
   );
 }

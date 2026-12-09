@@ -113,6 +113,7 @@ describe("research API types", () => {
         },
       ],
       chances: null,
+      confidence: null,
       next_action: null,
     });
     expect(partial.draft).toBeNull();
@@ -334,6 +335,9 @@ describe("research API types", () => {
       citations_verified: 3,
       quotes_total: 0,
       quotes_verified: 0,
+      // Older memos have no counts: unknown, not zero.
+      removed: null,
+      unverified: null,
       unsupported_statements: [],
       warnings: [],
     });

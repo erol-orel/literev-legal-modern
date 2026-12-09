@@ -28,15 +28,8 @@ import type { MemoLabels } from "@/lib/research-labels";
 import type { CitationTarget } from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
 
-/** App chrome of the preview card (memo content keeps the memo language). */
-const TEXT = {
-  inert: "This reference is not part of the memo's sources",
-  openAtPassage: "Open at passage",
-  openDecision: "Open decision",
-  showInMemo: "Show in memo",
-  fedlex: "Fedlex",
-  newTab: " (opens in a new tab)",
-};
+/** Fedlex is a name: the same in every language. */
+const FEDLEX = "Fedlex";
 
 /** Hover delays: open deliberately, close late enough to reach the card. */
 const OPEN_DELAY_MS = 250;
@@ -136,7 +129,7 @@ function PreviewCard({
             className="inline-flex items-center gap-1 text-primary-text hover:underline"
           >
             <FileText className="size-3" aria-hidden />
-            {target.quote ? TEXT.openAtPassage : TEXT.openDecision}
+            {target.quote ? labels.openAtPassage : labels.openDecision}
           </Link>
         )}
         {target.kind === "statute" && target.url && (
@@ -147,8 +140,8 @@ function PreviewCard({
             className="inline-flex items-center gap-1 text-primary-text hover:underline"
           >
             <ExternalLink className="size-3" aria-hidden />
-            {TEXT.fedlex}
-            <span className="sr-only">{TEXT.newTab}</span>
+            {FEDLEX}
+            <span className="sr-only">{labels.newTab}</span>
           </a>
         )}
         <button
@@ -157,7 +150,7 @@ function PreviewCard({
           className="inline-flex items-center gap-1 text-primary-text hover:underline"
         >
           <LocateFixed className="size-3" aria-hidden />
-          {TEXT.showInMemo}
+          {labels.showInMemo}
         </button>
       </div>
     </div>
@@ -173,12 +166,17 @@ function PreviewCard({
  * it. Touch screens skip the card: a tap jumps to the item, which has the
  * same links. Unknown ids — a citation the verifier dropped — render as an
  * inert, struck-through marker instead of a dead link.
+ *
+ * The chip reads as the reference (« ATF 143 IV 339 », « Art. 429 CPP »);
+ * `compact` shows only its icon, where the sentence already names it.
  */
 export function CitationChip({
   id,
+  compact = false,
   className,
 }: {
   id: string;
+  compact?: boolean;
   className?: string;
 }) {
   const { index, labels, focusCitation } = useMemoCitations();
@@ -200,7 +198,7 @@ export function CitationChip({
           "mx-0.5 inline-flex items-center rounded border border-dashed px-1 align-baseline font-mono text-[0.7rem] text-muted-foreground line-through",
           className,
         )}
-        title={TEXT.inert}
+        title={labels.inertCitation}
       >
         {id}
       </span>
@@ -287,20 +285,24 @@ export function CitationChip({
             }
           }}
           onKeyDown={onChipKeyDown}
-          aria-label={`${target.detail} (${id})`}
+          aria-label={target.detail}
           aria-describedby={open ? contentId : undefined}
           data-citation={id}
           className={cn(
-            "mx-0.5 inline-flex items-center gap-0.5 rounded border border-primary/30 bg-primary/5 px-1 align-baseline font-mono text-[0.7rem] font-medium leading-4 text-primary-text transition-colors hover:border-primary hover:bg-primary/10 print:border-0 print:bg-transparent print:px-0",
+            "mx-0.5 inline-flex max-w-full items-center gap-1 rounded border border-primary/30 bg-primary/5 px-1 align-baseline text-[0.75rem] font-medium leading-4 text-primary-text transition-colors hover:border-primary hover:bg-primary/10 print:border-0 print:bg-transparent print:px-0",
+            compact && "px-0.5 print:hidden",
             className,
           )}
         >
           <Icon className="size-2.5 shrink-0 print:hidden" aria-hidden />
-          <span className="print:hidden">{id}</span>
-          {/* On paper the reader cannot hover: print the citation itself. */}
-          <span className="hidden font-sans print:inline">
-            [{target.label}]
-          </span>
+          {!compact && (
+            // On paper the reader cannot hover: the reference in brackets.
+            <span className="truncate">
+              <span className="hidden print:inline">(</span>
+              {target.label}
+              <span className="hidden print:inline">)</span>
+            </span>
+          )}
         </button>
       </PopoverPrimitive.Anchor>
       <PopoverPrimitive.Portal>

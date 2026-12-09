@@ -19,12 +19,14 @@ import {
   useRerunResearch,
   useResearch,
   type Research,
+  type ResearchMemo,
 } from "@/api/research";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageTransition } from "@/components/layout/page-transition";
 import { FollowUpBox } from "@/components/research/follow-up-box";
 import { MemoActions } from "@/components/research/memo-actions";
 import { MemoFeedbackPanel } from "@/components/research/memo-feedback";
+import { Disclosure } from "@/components/research/memo-section";
 import { MemoLayout, MemoView } from "@/components/research/memo-view";
 import {
   MemoSkeleton,
@@ -43,6 +45,7 @@ import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { ApiError } from "@/lib/api-client";
 import { errorMessage, isSessionError } from "@/lib/errors";
 import { memoLabels } from "@/lib/research-labels";
+import { headerFacts } from "@/lib/research-memo";
 import { routes } from "@/lib/routes";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { clampPercent, formatDate } from "@/lib/utils";
@@ -121,6 +124,41 @@ function RerunButton({ research }: { research: Research }) {
   );
 }
 
+/**
+ * Under the memo's title, in its language: forum canton, date of the
+ * research and the law in force, then the question (collapsed on screen,
+ * printed in full).
+ */
+function MemoHeaderFacts({
+  research,
+  memo,
+}: {
+  research: Research;
+  memo: ResearchMemo;
+}) {
+  const labels = memoLabels(memo.language);
+  const facts = headerFacts(memo, research.created_at);
+  return (
+    <div lang={memo.language} className="max-w-3xl space-y-2">
+      {facts.length > 0 && (
+        <p className="text-sm text-muted-foreground">{facts.join(" · ")}</p>
+      )}
+      {(memo.title || research.title) !== research.question && (
+        <Disclosure label={labels.showQuestion}>
+          <div className="mt-1.5 border-l-2 border-primary/60 pl-3.5">
+            <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+              {labels.question}
+            </p>
+            <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
+              {research.question}
+            </p>
+          </div>
+        </Disclosure>
+      )}
+    </div>
+  );
+}
+
 /** The question, its status and context, plus the actions for the memo. */
 function QuestionHeader({ research }: { research: Research }) {
   const queryClient = useQueryClient();
@@ -166,16 +204,20 @@ function QuestionHeader({ research }: { research: Research }) {
         <h1 className="max-w-4xl font-serif text-[1.65rem] font-semibold leading-tight tracking-tight text-balance text-foreground sm:text-[2rem]">
           {title}
         </h1>
-        {/* Until the engine has written a title, the question is the h1. */}
-        {title !== research.question && (
-          <div className="max-w-3xl border-l-2 border-primary/60 pl-3.5">
-            <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
-              {memo ? memoLabels(memo.language).question : "Question"}
-            </p>
-            <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
-              {research.question}
-            </p>
-          </div>
+        {memo ? (
+          <MemoHeaderFacts research={research} memo={memo} />
+        ) : (
+          // Until the engine has written a title, the question is the h1.
+          title !== research.question && (
+            <div className="max-w-3xl border-l-2 border-primary/60 pl-3.5">
+              <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                Question
+              </p>
+              <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
+                {research.question}
+              </p>
+            </div>
+          )
         )}
       </div>
       {memo && (
@@ -261,11 +303,11 @@ function CompletedState({ research }: { research: Research }) {
 
   return (
     <MemoFeedbackProvider researchId={research.id}>
-      <MemoView memo={memo}>
+      <MemoView memo={memo} question={research.question}>
         <MemoFeedbackPanel />
         <FollowUpBox
           suggestions={memo.follow_up_questions}
-          suggestionsTitle={memoLabels(memo.language).followUpQuestions}
+          suggestionsTitle={memoLabels(memo.language).sections.followUp}
           language={memo.language}
           submitting={followUp.isPending}
           error={followUp.error}

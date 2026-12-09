@@ -62,7 +62,7 @@ export type PracticeLevel = Extract<
   "administrative" | "arbitration"
 >;
 export type IssueConfidence = "high" | "medium" | "low";
-export type AmountUnit = "per_day" | "total" | "percent";
+export type AmountUnit = "per_day" | "per_month" | "total" | "percent";
 
 export interface ResearchOptions {
   sources: string[];
@@ -139,13 +139,23 @@ export interface MemoLegalBasis {
   relevance: string;
 }
 
+/**
+ * What an extracted amount is: awarded by the court, claimed by a party,
+ * costs (fees, VAT), or other (penalties and restitutions). Null in memos
+ * stored before the reading stage classified amounts.
+ */
+export type AmountKind = "awarded" | "claimed" | "costs" | "other";
+
 export interface DecisionAmount {
   amount: number;
   currency: string;
   unit: AmountUnit;
+  kind: AmountKind | null;
   context: string;
   /** Days of detention the amount covers, when the decision says. */
   days: number | null;
+  /** Months of salary the amount amounts to, when the decision says. */
+  months: number | null;
   /** Legal basis of the award, e.g. "art. 429 al. 1 let. c CPP". */
   basis: string;
 }
@@ -173,7 +183,65 @@ export interface AssessmentScenario {
 export interface MemoAssessment {
   scenarios: AssessmentScenario[];
   chances: { rating: ChancesRating; reason: string } | null;
+  /** How far the research can be relied on, and why; null in older memos. */
+  confidence: { level: IssueConfidence; reason: string } | null;
   next_action: { action: string; deadline: string; citations: string[] } | null;
+}
+
+/** One thing to do, with its deadline, what starts it and before whom. */
+export interface MemoNextStep {
+  action: string;
+  deadline: string;
+  trigger: string;
+  authority: string;
+  /** Missing the deadline loses a right (art. 429 al. 2 CPP): shown first. */
+  forfeiture: boolean;
+  citations: string[];
+}
+
+/** A rate of the calculation, with the sources it comes from. */
+export interface CalculationRate {
+  amount: number;
+  currency: string;
+  unit: AmountUnit;
+  citations: string[];
+}
+
+/** One head of claim of the calculation: quantity × rate. */
+export interface CalculationComponent {
+  label: string;
+  basis: string;
+  quantity: number | null;
+  quantity_high: number | null;
+  unit: "day" | "month";
+  rate: CalculationRate | null;
+  /** The lower rate of a range, when the sources give one. */
+  low_rate: CalculationRate | null;
+  low: number | null;
+  high: number | null;
+  citations: string[];
+}
+
+/**
+ * The amount the client can claim, as the engine checked it: one component
+ * per head of claim, the range and interest; `determined` false says why
+ * there is no figure (`reason`).
+ */
+export interface AmountCalculation {
+  text: string;
+  basis: string;
+  components: CalculationComponent[];
+  /** First component in days, repeated for single-line calculations. */
+  days: number | null;
+  rate: CalculationRate | null;
+  low_rate: CalculationRate | null;
+  low: number | null;
+  high: number | null;
+  currency: string;
+  interest: string;
+  citations: string[];
+  determined: boolean;
+  reason: string;
 }
 
 /** One row of the engine-built table of comparable awards. */
@@ -184,7 +252,12 @@ export interface AmountComparable {
   amount: number;
   currency: string;
   unit: AmountUnit;
+  /** The decision's canton ("" in older memos). */
+  canton: string;
+  /** Awarded, claimed, costs or other; null in older memos (kind unknown). */
+  kind: AmountKind | null;
   days: number | null;
+  months: number | null;
   daily_rate: number | null;
   basis: string;
   context: string;
@@ -212,6 +285,10 @@ export interface MemoCaseLaw {
   language: string;
   url: string;
   holding: string;
+  /** The decision's outcome in the memo language ("" when unknown). */
+  outcome: string;
+  /** The facts that make it comparable or not ("" when unknown). */
+  facts: string;
   relevance: string;
   pinpoint: string;
   quote: string;
@@ -228,6 +305,16 @@ export interface MemoCaseLaw {
   issues: string[];
   leading: boolean;
   former_law: boolean;
+  /**
+   * The provision that changed and when (« art. 429 CPP, modifié le
+   * 1.1.2024 »); "" in older memos, which flag former law without a note.
+   */
+  former_law_note: string;
+  /**
+   * Whether the memo's body cites it (computed by the engine); null in older
+   * memos, where the page works it out from the text.
+   */
+  cited_in_body: boolean | null;
 }
 
 export interface MemoAmountItem {
@@ -240,6 +327,8 @@ export interface MemoAmountItem {
 
 export interface MemoAmounts {
   summary: string;
+  /** Null in older memos and when the question is not about money. */
+  calculation: AmountCalculation | null;
   items: MemoAmountItem[];
   comparables: AmountComparable[];
 }
@@ -258,6 +347,10 @@ export interface MemoProcedureStep {
   step: string;
   details: string;
   deadline: string;
+  /** The event that starts the deadline ("" in older memos). */
+  trigger: string;
+  /** The authority to address ("" in older memos). */
+  authority: string;
   citations: string[];
 }
 
@@ -273,6 +366,10 @@ export interface MemoVerification {
   citations_verified: number;
   quotes_total: number;
   quotes_verified: number;
+  /** What the checks deleted; null in older memos. */
+  removed: number | null;
+  /** Figures, deadlines and a calculation left unverified; null in older memos. */
+  unverified: number | null;
   unsupported_statements: string[];
   warnings: string[];
 }
@@ -334,7 +431,11 @@ export interface ResearchMemo {
   arguments: MemoArguments;
   procedure: MemoProcedureStep[];
   court_preparation: MemoCourtPreparation;
+  /** What to do, in order; [] in older memos (see `assessment.next_action`). */
+  next_steps: MemoNextStep[];
   risks: string[];
+  /** Drafted, quantified prayers for relief; [] in older memos. */
+  conclusions: string[];
   /** Optional: null when there is no outline. */
   draft: MemoDraft | null;
   /** What could not be found or checked. */
@@ -613,6 +714,8 @@ function normalizeVerification(raw: unknown): MemoVerification | null {
     citations_verified: Math.min(citationsVerified, citationsTotal),
     quotes_total: quotesTotal,
     quotes_verified: Math.min(quotesVerified, quotesTotal),
+    removed: count(v.removed),
+    unverified: count(v.unverified),
     unsupported_statements: strList(v.unsupported_statements),
     warnings: strList(v.warnings),
   };
@@ -624,6 +727,7 @@ function normalizeAssessment(raw: unknown): MemoAssessment | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const assessment = raw as Loose;
   const chances = asRecord(assessment.chances);
+  const confidence = asRecord(assessment.confidence);
   const next = asRecord(assessment.next_action);
   const result: MemoAssessment = {
     scenarios: list(assessment.scenarios, (scenario) => ({
@@ -636,6 +740,12 @@ function normalizeAssessment(raw: unknown): MemoAssessment | null {
     chances: RATINGS.includes(chances.rating as ChancesRating)
       ? { rating: chances.rating as ChancesRating, reason: str(chances.reason) }
       : null,
+    confidence: CONFIDENCES.includes(confidence.level as IssueConfidence)
+      ? {
+          level: confidence.level as IssueConfidence,
+          reason: str(confidence.reason),
+        }
+      : null,
     next_action: str(next.action)
       ? {
           action: str(next.action),
@@ -644,7 +754,10 @@ function normalizeAssessment(raw: unknown): MemoAssessment | null {
         }
       : null,
   };
-  return result.scenarios.length || result.chances || result.next_action
+  return result.scenarios.length ||
+    result.chances ||
+    result.confidence ||
+    result.next_action
     ? result
     : null;
 }
@@ -665,7 +778,10 @@ function normalizeComparable(item: Loose): AmountComparable | null {
     amount,
     currency: str(item.currency),
     unit: oneOf(item.unit, UNITS, "total"),
+    canton: str(item.canton),
+    kind: oneOfOrNull(item.kind, KINDS),
     days: count(item.days),
+    months: count(item.months),
     daily_rate: finite(item.daily_rate),
     basis: str(item.basis),
     context: str(item.context),
@@ -714,9 +830,12 @@ const LEVELS = [
   "arbitration",
 ] as const;
 const CONFIDENCES = ["high", "medium", "low"] as const;
-const UNITS = ["per_day", "total", "percent"] as const;
+const UNITS = ["per_day", "per_month", "total", "percent"] as const;
+const RATE_UNITS = ["per_day", "per_month"] as const;
+const QUANTITY_UNITS = ["day", "month"] as const;
 const STANCES = ["favourable", "adverse", "mixed", "neutral"] as const;
 const RELEVANCE_LEVELS = ["high", "medium", "low"] as const;
+const KINDS = ["awarded", "claimed", "costs", "other"] as const;
 const PREVIEW_STATUSES = ["pending", "read", "failed"] as const;
 
 /** One decision of the memo (or of the preview, where `id` is empty). */
@@ -733,6 +852,8 @@ function normalizeCaseLaw(decision: Loose): MemoCaseLaw {
     language: str(decision.language),
     url: httpUrl(decision.url),
     holding: str(decision.holding),
+    outcome: str(decision.outcome),
+    facts: str(decision.facts),
     relevance: str(decision.relevance),
     pinpoint: str(decision.pinpoint),
     quote: str(decision.quote),
@@ -749,8 +870,10 @@ function normalizeCaseLaw(decision: Loose): MemoCaseLaw {
       amount: finite(amount.amount),
       currency: str(amount.currency),
       unit: oneOf(amount.unit, UNITS, "total"),
+      kind: oneOfOrNull(amount.kind, KINDS),
       context: str(amount.context),
       days: count(amount.days),
+      months: count(amount.months),
       basis: str(amount.basis),
     })).filter((amount): amount is DecisionAmount => amount.amount !== null),
     stance: oneOfOrNull(decision.stance, STANCES),
@@ -759,7 +882,69 @@ function normalizeCaseLaw(decision: Loose): MemoCaseLaw {
     // Only an explicit true counts: these are claims about the decision.
     leading: decision.leading === true,
     former_law: decision.former_law === true,
+    former_law_note:
+      decision.former_law === true ? str(decision.former_law_note) : "",
+    cited_in_body:
+      typeof decision.cited_in_body === "boolean"
+        ? decision.cited_in_body
+        : null,
   };
+}
+
+/** A rate of the calculation; null when it has no amount. */
+function normalizeRate(raw: unknown): CalculationRate | null {
+  const rate = asRecord(raw);
+  const amount = finite(rate.amount);
+  return amount === null
+    ? null
+    : {
+        amount,
+        currency: str(rate.currency),
+        unit: oneOf(rate.unit, RATE_UNITS, "per_day"),
+        citations: strList(rate.citations),
+      };
+}
+
+/** The checked amount calculation; null when absent or empty. */
+function normalizeCalculation(raw: unknown): AmountCalculation | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const calculation = raw as Loose;
+  // Only an explicit true counts: a figure is shown only once checked.
+  const determined = calculation.determined === true;
+  const result: AmountCalculation = {
+    text: str(calculation.text),
+    basis: str(calculation.basis),
+    components: list(calculation.components, (component) => ({
+      label: str(component.label),
+      basis: str(component.basis),
+      quantity: count(component.quantity),
+      quantity_high: count(component.quantity_high),
+      unit: oneOf(component.unit, QUANTITY_UNITS, "day"),
+      rate: normalizeRate(component.rate),
+      low_rate: normalizeRate(component.low_rate),
+      low: determined ? finite(component.low) : null,
+      high: determined ? finite(component.high) : null,
+      citations: strList(component.citations),
+    })).filter((component) => component.label || component.rate),
+    days: count(calculation.days),
+    rate: normalizeRate(calculation.rate),
+    low_rate: normalizeRate(calculation.low_rate),
+    // An undetermined calculation never shows a figure.
+    low: determined ? finite(calculation.low) : null,
+    high: determined ? finite(calculation.high) : null,
+    currency: str(calculation.currency),
+    interest: str(calculation.interest),
+    citations: strList(calculation.citations),
+    determined,
+    reason: str(calculation.reason),
+  };
+  return result.text ||
+    result.reason ||
+    result.components.length ||
+    result.low !== null ||
+    result.high !== null
+    ? result
+    : null;
 }
 
 function searchQueries(value: unknown): SearchTraceQuery[] {
@@ -816,6 +1001,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
     case_law: list(memo.case_law, normalizeCaseLaw),
     amounts: {
       summary: str(amounts.summary),
+      calculation: normalizeCalculation(amounts.calculation),
       items: list(amounts.items, (item) => ({
         label: str(item.label),
         value: str(item.value),
@@ -841,6 +1027,8 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
       step: str(step.step),
       details: str(step.details),
       deadline: str(step.deadline),
+      trigger: str(step.trigger),
+      authority: str(step.authority),
       citations: strList(step.citations),
     })),
     court_preparation: {
@@ -849,7 +1037,16 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
       client_questions: strList(prep.client_questions),
       pleading_outline: strList(prep.pleading_outline),
     },
+    next_steps: list(memo.next_steps, (step) => ({
+      action: str(step.action),
+      deadline: str(step.deadline),
+      trigger: str(step.trigger),
+      authority: str(step.authority),
+      forfeiture: step.forfeiture === true,
+      citations: strList(step.citations),
+    })).filter((step) => step.action),
     risks: strList(memo.risks),
+    conclusions: strList(memo.conclusions),
     draft: normalizeDraft(memo.draft),
     gaps: strList(memo.gaps),
     follow_up_questions: strList(memo.follow_up_questions),
