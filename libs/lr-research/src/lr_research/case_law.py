@@ -8,9 +8,10 @@ Hits are merged by ``(source, record_key)``,
 except that an ATF and the Federal Court docket it was published from (its
 ``aliases``) are one decision, kept under the ATF. Each search gives a
 decision a rank-based contribution, computed within its court level; a
-decision's retrieval score is the mean of its ``FUSION_DEPTH`` best
-contributions, so being returned by many searches cannot outweigh ranking
-high in a few. That matters because
+decision's retrieval score blends its best contribution with the mean of
+its ``FUSION_DEPTH`` best (``BEST_SHARE``), so being returned by many
+searches cannot outweigh ranking high in a few, nor first in one. That
+matters because
 the language pools differ in size: a small pool (few Italian decisions)
 returns the same decisions to every query of its language, and summing
 contributions would let them crowd out the leading decisions of a larger
@@ -25,7 +26,8 @@ case law) keep ``PRACTICE_FACTOR`` of theirs, so they rank below the court
 decisions ranked as high in their own searches.
 
 The selection keeps ``max_decisions``: the best decision of every issue,
-the minimum per court level, the leading decisions that rank among the
+the minimum per court level, the ``AUTHORITY_SEATS`` decisions the others
+cite most, the forum's (below), the leading decisions that rank among the
 first three of some search, some adverse authority, then the best remaining
 ones. Leading decisions take at most ``LEADING_SHARE`` of the budget and
 decisions in another language than the question's at most
@@ -85,7 +87,11 @@ logger = logging.getLogger(__name__)
 # Source keys searched with the English queries.
 INTERNATIONAL_SOURCES: tuple[str, ...] = ("echr",)
 
-SEARCH_SIZE = 20
+# Court decisions a search keeps, shared round-robin by court level (about
+# 13 per level). Measured on the server (9 plans, 41 gold decisions): 40
+# against 20 read one more gold decision and put three more in the
+# chooser's pool, for about 10 % more time.
+SEARCH_SIZE = 40
 # Keyword searches run at most, shared by language
 # (``search_budget.budget_searches``); the forum searches (``FORUM_QUERIES``
 # per issue at most) come on top. The keyword searches beyond the cap are
@@ -97,8 +103,14 @@ FORUM_QUERIES = 2
 # A search contributes (RANK_K + 1) / (RANK_K + 1 + rank): 1.0 for the first
 # decision of a court level, about 0.5 for the seventh.
 RANK_K = 5
-# The retrieval score is the mean of this many best contributions.
+# The retrieval score is BEST_SHARE of the best contribution plus the rest
+# of the mean of the FUSION_DEPTH best: a decision one precise search ranks
+# first is not drowned by decisions ranked mid-list by many searches. On the
+# server, 9 of 41 gold decisions were ranked high by one search and fused
+# low. On the local G1 replay, 0.25 read 5 of 11 gold decisions, 0.5 four
+# and 0 (the plain mean) five, the first five ranks holding four of them.
 FUSION_DEPTH = 3
+BEST_SHARE = 0.25
 # Ranking within the first STRONG_RANK + 1 of a level ties a decision to the
 # issue the search was for.
 STRONG_RANK = 4
@@ -130,6 +142,9 @@ FORMER_LAW_FACTOR = 0.5
 # Reading slots kept for decisions of the forum canton's courts whose best
 # hit clears the score floor (of the best raw score, without bonuses).
 FORUM_MIN = 2
+# Reading slots kept for the decisions the others cite most
+# (``lr_research.authority``: those with an ``authority`` bonus).
+AUTHORITY_SEATS = 3
 # A similar search (the dense leg) contributes what a keyword search would at
 # the same rank, times this weight. Its texts are cut (at a word) to these
 # lengths in characters before they are embedded: the facts added to each
@@ -606,10 +621,13 @@ def _strong_issues(candidate: Candidate) -> list[str]:
 
 
 def _fused(contributions: list[float]) -> float:
-    """The mean of the ``FUSION_DEPTH`` best contributions."""
-    return (
-        sum(sorted(contributions, reverse=True)[:FUSION_DEPTH]) / FUSION_DEPTH
-    )
+    """``BEST_SHARE`` of the best contribution, the rest the mean of the
+    ``FUSION_DEPTH`` best (0 without any)."""
+    if not contributions:
+        return 0.0
+    best = sorted(contributions, reverse=True)
+    mean = sum(best[:FUSION_DEPTH]) / FUSION_DEPTH
+    return BEST_SHARE * best[0] + (1 - BEST_SHARE) * mean
 
 
 def final_score(candidate: Candidate) -> float:
@@ -769,8 +787,9 @@ def merge_hits(
     Each search contributes ``(RANK_K + 1) / (RANK_K + 1 + rank)`` to a
     decision, where ``rank`` is its position within its court level in that
     search; a ``similar`` search (the dense leg) contributes that times
-    ``SIMILAR_WEIGHT``. The decision's score is the mean of its
-    ``FUSION_DEPTH`` best contributions; its ``language_factor`` is
+    ``SIMILAR_WEIGHT``. The decision's score is ``BEST_SHARE`` of its best
+    contribution plus the rest of the mean of its ``FUSION_DEPTH`` best
+    (:func:`_fused`); its ``language_factor`` is
     ``OTHER_LANGUAGE_FACTOR`` when it is tagged with another language than
     ``language`` and is not a leading decision. A similar search's text is
     not added to the decision's ``queries``, whose terms the reader looks
@@ -862,6 +881,22 @@ def merge_hits(
     )
 
 
+def cited_seats(ranked: list[Candidate]) -> list[Candidate]:
+    """The ``AUTHORITY_SEATS`` decisions the others cite most.
+
+    Court decisions with a co-citation bonus (``authority``), most
+    ``cited_by`` first, ties in ``ranked`` order.
+    """
+    cited = [
+        candidate
+        for candidate in ranked
+        if candidate.authority > 0 and not is_practice(candidate.hit)
+    ]
+    return sorted(cited, key=lambda candidate: -candidate.cited_by)[
+        : max(0, AUTHORITY_SEATS)
+    ]
+
+
 def select_decisions(
     ranked: list[Candidate],
     *,
@@ -891,17 +926,21 @@ def select_decisions(
     list[Candidate]
         The selection, in rank order: first the best decision of every
         issue that has one (so no issue is left unread while decisions
-        exist), then the level minimum, then the leading decisions ranking
-        among the first ``LEADING_TOP_RANK + 1`` of some search, then up to
+        exist), then the level minimum, then the ``AUTHORITY_SEATS``
+        decisions the others cite most (:func:`cited_seats`), then up to
         ``FORUM_MIN`` decisions of the forum's courts by ``forum_score``
         (their best hit, which must reach ``SCORE_FLOOR`` of the best
-        decision's raw score), then up to ``ADVERSE_MIN`` decisions found mainly by adverse
-        queries, then the best remaining ones. Leading decisions take at most
-        ``LEADING_SHARE`` of the budget, and decisions in another language
-        than the question's (leading ones and the forum's excepted) at most
+        decision's raw score), then the leading decisions ranking among the
+        first ``LEADING_TOP_RANK + 1`` of some search, then up to ``ADVERSE_MIN``
+        decisions found mainly by adverse queries, then the best remaining
+        ones. Leading decisions take at most ``LEADING_SHARE`` of the
+        budget, and decisions in another language than the question's
+        (leading ones, the forum's and the most cited excepted) at most
         ``OTHER_LANGUAGE_SHARE``, unless nothing else is left or an issue
         has no other decision. Every other quota only takes decisions
-        scoring at least ``SCORE_FLOOR`` of the best one. Decisions of the
+        scoring at least ``SCORE_FLOOR`` (leading ones ``LEADING_FLOOR``)
+        of the best one, the best measured without its co-citation bonus
+        so that the bonus does not raise the floors. Decisions of the
         practice levels (administrative authorities, private tribunals)
         never take more than ``practice_cap(max_decisions)`` places, and an
         issue's first decision is a court decision whenever one was found
@@ -956,7 +995,11 @@ def select_decisions(
             take(best, shares=False)
     # Quotas never bring in decisions far below the best one: a generic
     # ECtHR hit is not worth a reading slot because it is international.
-    best_score = max((final_score(c) for c in ranked), default=0.0)
+    # The best is measured without its co-citation bonus, which would raise
+    # the floors above the decisions the searches rank first.
+    best_score = max(
+        (final_score(c) - c.authority for c in ranked), default=0.0
+    )
     floor = SCORE_FLOOR * best_score
     for level in COURT_LEVELS:
         have = sum(1 for c in chosen if c.hit.level == level)
@@ -969,13 +1012,8 @@ def select_decisions(
                 and take(candidate)
             ):
                 have += 1
-    for candidate in ranked:
-        if (
-            candidate.leading
-            and candidate.best_rank <= LEADING_TOP_RANK
-            and final_score(candidate) >= LEADING_FLOOR * best_score
-        ):
-            take(candidate)
+    for candidate in cited_seats(ranked):
+        take(candidate, shares=False)
     if forum:
         local = [
             c
@@ -991,6 +1029,13 @@ def select_decisions(
                 break
             if take(candidate, shares=False):
                 have += 1
+    for candidate in ranked:
+        if (
+            candidate.leading
+            and candidate.best_rank <= LEADING_TOP_RANK
+            and final_score(candidate) >= LEADING_FLOOR * best_score
+        ):
+            take(candidate)
     missing_adverse = ADVERSE_MIN - sum(1 for c in chosen if c.adverse)
     for candidate in ranked:
         if missing_adverse <= 0:

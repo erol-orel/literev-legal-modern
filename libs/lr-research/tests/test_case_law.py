@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import dataclasses
 
+import pytest
+
 from lr_contracts.research import CaseLawHit
 from lr_research.case_law import (
     FORMER_LAW_FACTOR,
@@ -166,17 +168,18 @@ def test_merge_scores_by_query_hits_issue_count_and_leading() -> None:
     ranked = merge_hits(searches, results)
     by_key = {c.hit.record_key: c for c in ranked}
 
-    # One contribution per search; the score is the mean of the best three.
+    # One contribution per search; the score is a quarter of the best
+    # contribution and three quarters of the mean of the best three.
     assert by_key["x"].contributions == [1.0]
-    assert by_key["x"].score == 1.0 / 3
+    assert by_key["x"].score == pytest.approx(0.25 + 0.75 / 3)
     assert by_key["x"].passages == ["tort moral"]
     assert by_key["y"].issues == ["I1", "I2"]
     # y was found first by the adverse search: it counts as adverse.
     assert by_key["y"].adverse is True
     assert by_key["x"].adverse is False
     assert by_key["z"].leading is True
-    # y: (6/7 + 1.0) / 3 + issue bonus; z: (6/7) / 3 + leading bonus;
-    # x: 1.0 / 3.
+    # y: 1.0 / 2 + (6/7 + 1.0) / 6 + issue bonus; z: 6/7 / 2 + 6/7 / 6 +
+    # leading bonus; x: 1.0 / 2 + 1.0 / 6.
     assert by_key["y"].strong_issues == ["I1", "I2"]
     assert [c.hit.record_key for c in ranked] == ["y", "z", "x"]
 
@@ -266,8 +269,8 @@ def test_foreign_ecthr_cases_leave_the_swiss_quotas_alone() -> None:
     )
     keys = [c.hit.record_key for c in selected]
 
-    assert keys[0] == "CH1"
-    assert "GC" in keys
+    # The case against Switzerland ranks above the foreign Grand Chamber.
+    assert keys.index("CH1") < keys.index("GC")
     assert "IT" not in keys
     levels = [c.hit.level for c in selected]
     assert levels.count("federal") >= 2
@@ -303,6 +306,39 @@ def test_quotas_skip_decisions_far_below_the_best() -> None:
     )
     # The weak ECtHR hit is not worth a reading slot just for its level.
     assert [c.hit.record_key for c in selected] == ["f0", "f1", "f2", "c0"]
+
+
+def test_the_most_cited_decisions_have_seats() -> None:
+    ranked = [_candidate(f"f{n}", "federal", n) for n in range(6)]
+    cited = _candidate("a", "federal", 6, score=0.1)
+    cited.authority, cited.cited_by = 0.75, 5
+    ranked.append(cited)
+
+    selected = select_decisions(
+        ranked, max_decisions=3, per_level_min=0, issue_ids=["I1"]
+    )
+
+    # Ranked last, the decision the others cite most is read all the same.
+    assert [c.hit.record_key for c in selected] == ["f0", "f1", "a"]
+
+
+def test_the_co_citation_bonus_does_not_raise_the_floors() -> None:
+    most_cited = _candidate("f0", "federal", 0, score=4.0)
+    most_cited.authority, most_cited.cited_by = 4.0, 3
+    ranked = [
+        most_cited,
+        _candidate("f1", "federal", 1, score=3.9),
+        _candidate("f2", "federal", 2, score=3.8),
+        _candidate("c0", "cantonal", 3, score=1.5),
+    ]
+
+    selected = select_decisions(
+        ranked, max_decisions=3, per_level_min=1, issue_ids=["I1"]
+    )
+
+    # The cantonal decision clears a quarter of the best score without its
+    # bonus (4.0), not with it (8.0).
+    assert [c.hit.record_key for c in selected] == ["f0", "f1", "c0"]
 
 
 def test_decisions_under_the_former_law_rank_lower() -> None:
