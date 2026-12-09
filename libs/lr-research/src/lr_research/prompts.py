@@ -676,7 +676,9 @@ it; the marker after it must be that statute, and the figure must appear in \
 its text as given in the brief. Say from which event it runs and before \
 which authority. State once, in the procedure, whether court holidays \
 (féries judiciaires, Gerichtsferien, ferie giudiziarie) suspend the time \
-limits of the governing code — not at every step. A statute that does not \
+limits of the governing code — not at every step — with the marker of the \
+listed statute that says so; when a listed statute's text says it, never \
+write that the sources leave it open. A statute that does not \
 apply to the client's situation sets no time limit for the client. If no \
 listed source gives the time limit, write that it must be confirmed and \
 how; never give a figure from memory.

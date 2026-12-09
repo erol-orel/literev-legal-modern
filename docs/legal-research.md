@@ -2080,6 +2080,10 @@ own and are kept first under the cap of 28 (added after the planner's
 references of that issue, they lost every turn: research 33 gave no time
 limit for the appeal); an added article that is not in the statute index gives no
 warning, and one the memo does not cite is dropped like any other. The
+writer states once, in the procedure, whether court holidays suspend the
+time limits, with the marker of the article that says so (art. 89 CPP,
+145 CPC, 46 LTF), and never writes that the sources leave it open when
+such an article is listed (research 34 wrote it). The
 issue about procedure is the first asking about procedure, remedies or time
 limits to act (« procédure », « recours », « délais », « Rechtsmittel »,
 « Frist(en) », « Wo ist zu klagen ? », « Klagefrist », « Zuständigkeit »,
