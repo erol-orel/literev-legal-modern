@@ -140,12 +140,14 @@ Section RAG retrieval from the Elasticsearch `<source>_sections` indexes; see
 
 ### Federal Statutes
 
-Statute index built by `manage.py import_fedlex`; see
+Statute index built by `manage.py import_fedlex`, over the catalogue of acts
+`manage.py build_fedlex_catalogue` lists from Fedlex; see
 [statutes.md](../statutes.md).
 
-| Variable       | Default           | Description                                                                                                                               |
-| -------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `FEDLEX_INDEX` | `fedlex_articles` | Elasticsearch alias of the index with one document per federal statute article and language (the documents live in `<alias>-<timestamp>`) |
+| Variable                | Default                                         | Description                                                                                                                                                                                                                                                                              |
+| ----------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FEDLEX_INDEX`          | `fedlex_articles`                               | Elasticsearch alias of the index with one document per federal statute article and language (the documents live in `<alias>-<timestamp>`)                                                                                                                                                |
+| `FEDLEX_CATALOGUE_PATH` | `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json` | Catalogue of the federal acts in force: written by `build_fedlex_catalogue`, read by every process (again within 30 s of a change); the packaged placeholder (curated acts) is used while it does not exist. The cache volume is shared by web and Celery, so no `.env` change is needed |
 
 ### Response Cache
 

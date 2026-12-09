@@ -10,6 +10,7 @@ from lr_search import (
     AliasState,
     AliasSwapRefused,
     alias_state,
+    detached_versions,
     is_version_of,
     swap_alias,
     swap_refusal,
@@ -35,6 +36,11 @@ class FakeIndices:
 
     def get_alias(self, *, name: str) -> dict[str, Any]:
         return {index: {"aliases": {name: {}}} for index in self.aliases[name]}
+
+    def get(self, *, index: str) -> dict[str, Any]:
+        assert index.endswith("*")
+        prefix = index[:-1]
+        return {name: {} for name in self.indexes if name.startswith(prefix)}
 
     def update_aliases(self, *, actions: list[dict[str, Any]]) -> None:
         self.requests.append(actions)
@@ -154,3 +160,12 @@ def test_swap_refusal_is_empty_when_safe() -> None:
     assert swap_refusal(AliasState("atf", (), False)) == ""
     assert swap_refusal(AliasState("atf", ("atf-1",), False), "atf-2") == ""
     assert swap_refusal(AliasState("atf", ("atf",), True)) != ""
+
+
+def test_detached_versions_are_unfinished_rebuilds() -> None:
+    indices = FakeIndices(
+        {"atf-1", "atf-3", "atf-2", "atf-old", "atf_avant_1954-1"},
+        aliases={"atf": {"atf-2"}},
+    )
+    assert detached_versions(FakeClient(indices), "atf") == ["atf-1", "atf-3"]
+    assert detached_versions(FakeClient(FakeIndices(set())), "atf") == []

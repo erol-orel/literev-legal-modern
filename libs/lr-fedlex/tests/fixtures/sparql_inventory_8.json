@@ -1,0 +1,360 @@
+{
+  "head": {
+    "link": [],
+    "vars": ["act", "sr", "current", "lang", "title", "titleShort"]
+  },
+  "results": {
+    "distinct": false,
+    "ordered": true,
+    "bindings": [
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2000/243"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "822.111"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-04-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Verordnung 1 vom 10. Mai 2000 zum Arbeitsgesetz (ArGV 1)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "ArGV 1"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2000/243"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "822.111"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-04-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Ordonnance 1 du 10 mai 2000 relative à la loi sur le travail (OLT 1)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "OLT 1"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/2000/243"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "822.111"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2024-04-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Ordinanza 1 del 10 maggio 2000 concernente la legge sul lavoro (OLL 1)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "OLL 1"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1995/1328_1328_1328"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "832.10"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Bundesgesetz vom 18. März 1994 über die Krankenversicherung (KVG)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "KVG"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1995/1328_1328_1328"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "832.10"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Loi fédérale du 18 mars 1994 sur l'assurance-maladie (LAMal)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "LAMal"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1995/1328_1328_1328"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "832.10"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Legge federale del 18 marzo 1994 sull'assicurazione malattie (LAMal)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "LAMal"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1995/3867_3867_3867"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "832.102"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Verordnung vom 27. Juni 1995 über die Krankenversicherung (KVV)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "KVV"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1995/3867_3867_3867"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "832.102"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Ordonnance du 27 juin 1995 sur l'assurance-maladie (OAMal)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "OAMal"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1995/3867_3867_3867"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "832.102"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Ordinanza del 27 giugno 1995 sull'assicurazione malattie (OAMal)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "OAMal"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1995/4964_4964_4964"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "832.112.31"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "DEU"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "Verordnung des EDI vom 29. September 1995 über Leistungen in der obligatorischen Krankenpflegeversicherung (Krankenpflege-Leistungsverordnung, KLV)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "de",
+          "value": "KLV"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1995/4964_4964_4964"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "832.112.31"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "FRA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "Ordonnance du DFI du 29 septembre 1995 sur les prestations dans l'assurance obligatoire des soins en cas de maladie (Ordonnance sur les prestations de l'assurance des soins, OPAS)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "fr",
+          "value": "OPAS"
+        }
+      },
+      {
+        "act": {
+          "type": "uri",
+          "value": "https://fedlex.data.admin.ch/eli/cc/1995/4964_4964_4964"
+        },
+        "sr": {
+          "type": "literal",
+          "value": "832.112.31"
+        },
+        "current": {
+          "type": "literal",
+          "value": "2026-01-01",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date"
+        },
+        "lang": {
+          "type": "literal",
+          "value": "ITA"
+        },
+        "title": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "Ordinanza del DFI del 29 settembre 1995 sulle prestazioni dell'assicurazione obbligatoria delle cure medico-sanitarie (Ordinanza sulle prestazioni, OPre)"
+        },
+        "titleShort": {
+          "type": "literal",
+          "xml:lang": "it",
+          "value": "OPre"
+        }
+      }
+    ]
+  }
+}

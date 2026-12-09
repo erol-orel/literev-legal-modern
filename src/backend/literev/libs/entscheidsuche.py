@@ -1557,7 +1557,7 @@ def _trim_appendix(text: str, canton: str, collector_name: str) -> str:
     return text
 
 
-def _standards(provisions: list[str], text: str) -> str:
+def _standards(provisions: list[str], text: str, *, federal: bool) -> str:
     """The provisions a decision applies, as ``;``-separated tokens.
 
     The provisions its abstract lists come first, then the federal articles
@@ -1565,11 +1565,13 @@ def _standards(provisions: list[str], text: str) -> str:
     abbreviation, as Geneva's records spell them), the most cited first,
     without the appeal and costs boilerplate of the Federal Court; at most
     :data:`_MAX_STANDARDS` tokens and :data:`_MAX_STANDARDS_CHARS`
-    characters.
+    characters. In a decision that is not ``federal``, an act generated
+    from Fedlex counts only when the text gives its SR number or title: its
+    abbreviation may be the canton's own act's (``LPers``).
     """
     counts: collections.Counter[str] = collections.Counter()
     first_seen: dict[str, int] = {}
-    for found in find_references(text):
+    for found in find_references(text, federal=federal):
         for reference in found.references:
             if not reference.sr or reference.implied:
                 continue
@@ -1733,6 +1735,8 @@ def map_hit(
         if style == "geneva"
         else None
     )
+    # The registry's canton: the sports tribunals have none ("TA").
+    canton = SOURCES_BY_KEY[court.source].canton if court else _canton(source)
     return {
         "record_key": signature,
         "document_text": text,
@@ -1746,15 +1750,12 @@ def map_hit(
         "procedure_type": _procedure_type(source, lang, court),
         "descriptors": "; ".join(subjects)
         or _localized(source.get("title"), lang),
-        "standards": _standards(provisions, text),
+        "standards": _standards(provisions, text, federal=canton == "CH"),
         "result": "",
         "summary": " | ".join(summary),
         "language": lang,
         "court": court.name_for(source) if court else "",
-        # The registry's canton: the sports tribunals have none ("TA").
-        "canton": (
-            SOURCES_BY_KEY[court.source].canton if court else _canton(source)
-        ),
+        "canton": canton,
         "citation": number
         or citation(
             case_numbers,

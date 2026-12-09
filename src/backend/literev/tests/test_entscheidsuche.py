@@ -33,6 +33,8 @@ from literev.libs.entscheidsuche import (
     needs_full_text,
 )
 from literev.management.commands.import_entscheidsuche import bulk_actions
+from lr_fedlex import CATALOGUE, ActCatalogue, FedlexAct
+from lr_fedlex import catalogue as catalogue_module
 
 DATA = Path(__file__).parent / "data" / "entscheidsuche"
 BGER = "CH_BGer_006_6B-1374-2021_2023-01-18"
@@ -724,6 +726,44 @@ def test_standards_are_the_articles_the_text_cites() -> None:
     doc = map_hit(source, collector_name="bundesgericht")
     assert doc is not None
     assert doc["standards"] == "CPP.429;LTF.80"
+
+
+def _citing(name: str, words: str) -> dict[str, Any]:
+    source = record(name)
+    source["attachment"] = {
+        **source["attachment"],
+        "content": source["attachment"]["content"] + words,
+    }
+    court = court_for_record(source)
+    assert court is not None
+    doc = map_hit(source, collector_name=court.source)
+    assert doc is not None
+    return doc
+
+
+def test_generated_acts_count_in_federal_decisions_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ``BPG`` in a Zurich decision is the canton's staff act.
+    bpg = FedlexAct(
+        sr="172.220.1",
+        eli="eli/cc/2001/123",
+        abbreviations=(("fr", "LPers"), ("de", "BPG")),
+        titles=(("de", "Bundespersonalgesetz"),),
+        kind="act",
+    )
+    monkeypatch.setattr(catalogue_module, "_path", "")
+    monkeypatch.setattr(
+        catalogue_module,
+        "_current",
+        catalogue_module.CatalogueSource(ActCatalogue(CATALOGUE, [bpg])),
+    )
+    words = " Art. 12 BPG. Art. 12 BPG. Art. 12 BPG."
+    assert "LPers.12" in _citing(BGER, words)["standards"].split(";")
+    assert "LPers.12" not in _citing(ZH_OG, words)["standards"].split(";")
+    # Unless the decision names the federal act.
+    named = _citing(ZH_OG, words + " (SR 172.220.1)")
+    assert "LPers.12" in named["standards"].split(";")
 
 
 def test_standards_fit_the_document_field() -> None:

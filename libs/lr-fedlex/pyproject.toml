@@ -28,6 +28,7 @@ include = ["lr_fedlex*"]
 
 [tool.setuptools.package-data]
 lr_fedlex = [
+  "catalogue_acts.json",
   "py.typed",
 ]
 
