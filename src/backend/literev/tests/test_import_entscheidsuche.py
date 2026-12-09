@@ -934,6 +934,31 @@ def test_a_rebuild_under_max_failures_keeps_the_rejected_to_read() -> None:
     )
 
 
+def test_rejected_records_are_named_when_they_cannot_be_kept() -> None:
+    # Review of #125: an Elasticsearch error while keeping them lost the
+    # ids of the records a plain import had rejected.
+    from elasticsearch import ConnectionError as ESConnectionError
+
+    indices = aliased("zh_og")
+    rejected = {**record(ZH_OG), "id": "ZH_OG_rejected"}
+    session = FakeSession([page([record(ZH_OG), rejected], 2)])
+    patches = index_with([], indices, failing=("ZH_OG_rejected",))
+    with (
+        patches[0],
+        patches[1],
+        _today(),
+        mock.patch.object(
+            command, "record_failed", side_effect=ESConnectionError("down")
+        ),
+    ):
+        _, errors = run(
+            "--source", "zh_og", "--max-failures", "1", session=session
+        )
+    assert "zh_og: the 1 rejected record(s) are not kept" in errors
+    assert "update_entscheidsuche --source zh_og --since 2026-07-05" in errors
+    assert errors.rstrip().endswith("Ids: ZH_OG_rejected")
+
+
 def test_rejected_records_beyond_those_kept_hold_the_listing_back() -> None:
     indices = aliased("zh_og")
     older = {**record(ZH_OG), "id": "ZH_OG_rejected_1"}
