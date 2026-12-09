@@ -188,9 +188,19 @@ def update_lock() -> Iterator[Path]:
     Raises
     ------
     CommandError
-        When another run holds the lock, or the lock file cannot be opened.
+        When another run holds the lock, the lock file cannot be opened, or
+        ``LITEREV_CACHE_DIR`` is not an absolute path (empty in ``.env``, it
+        reads as the working directory, which the containers do not share).
     """
-    path = Path(settings.LITEREV_CACHE_DIR) / LOCK_FILE
+    cache = Path(settings.LITEREV_CACHE_DIR)
+    if not cache.is_absolute():
+        raise CommandError(
+            f"LITEREV_CACHE_DIR is {str(settings.LITEREV_CACHE_DIR)!r}, not an "
+            "absolute path: the update's lock must be on the cache volume "
+            "the app containers share. Set it in .env, or remove the empty "
+            "line to keep the image's default."
+        )
+    path = cache / LOCK_FILE
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         handle = path.open("a+", encoding="utf-8")
