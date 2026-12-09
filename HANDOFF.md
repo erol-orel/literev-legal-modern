@@ -703,6 +703,35 @@ add a daily cron line running `manage.py purge_research` (or
     `USE_HACTAR_LLM` the leg stays off unless `HYBRID_EMBED_ENGINE` is
     `hactar`). Premises the keyword queries miss (item 43) are what it should
     catch.
+46. **Memo v2 is tested on fake ports only; score it with the real model on the
+    server.** The engine now writes `next_steps`, `assessment.confidence`, a
+    checked `amounts.calculation` (one line per head of claim), `conclusions`
+    instead of `draft`, deadlines with `trigger` and `authority`, and per
+    decision `outcome`, `facts`, `former_law_note` and `cited_in_body`; it adds
+    the forum's procedural articles to the plan (`procedure.py`, which also
+    answers item 42 for compensation and employment claims), keeps unverified
+    figures without inline labels and counts them in `verification.unverified` /
+    `removed` (docs/legal-research.md, « Memo v2 fields »). What the code checks
+    is tested; what depends on the model is not: whether the short answer states
+    the computed figure and the decisive levers and agrees with the issues,
+    whether the planner stops branching on facts the question gives, whether
+    issues stay within 250 words, whether a statute that does not apply (art.
+    337d OR for a dismissed employee) still produces a deadline, and whether the
+    reader fills `facts`, `outcome`, the amount kinds and `former_law` with the
+    provision. Run on the server, with a ports factory that calls
+    `django.setup()` and builds the Django adapters:
+    `python scripts/eval_research.py --ports my_ports:build --memos memos/ --only G1-crim-detention-compensation --only G2-employment-summary-dismissal`,
+    then the whole gold set
+    (`python scripts/eval_research.py --ports my_ports:build --memos memos/`)
+    and `python scripts/eval_research.py --memos memos/ --json scores.json`.
+    Compare the « practice » shares and the key points with the stored G1 and G2
+    memos (page 1 should give about 137 days × CHF 200 = CHF 27'400 with 5 %
+    interest for G1, and March remainder + April + May wages with the indemnity
+    in months of salary for G2), on several runs per case (item 44). Not covered
+    by this work: the retrieval misses of the lawyers' critique (4A_353/2024 on
+    time recording, Geneva CPAR practice, ATF 140 I 125) and court labels from
+    the importer metadata (AN240008-L shown as Obergericht, an Arbeitsgericht
+    Zürich judgment).
 
 ## Frontend contract (still applies)
 

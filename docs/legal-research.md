@@ -278,7 +278,7 @@ off) the stage adds semantic searches of kind `similar`
    issues with the same text share one search;
 2. the whole question, which serves no issue.
 
-At most nine texts (eight issues and the question) go to
+At most five texts (four issues and the question) go to
 `SimilarCaseLawPort.similar(texts, languages=..., sources=..., size=20)` in
 one call, started first and run alongside the keyword searches; it is one
 progress step. The `languages` are the query languages, and English with the
@@ -543,10 +543,9 @@ verifier's own checks before it is published
 (`verifying.check_reader_fields`): citation markers and links removed;
 sentences citing a decision or an article that is neither in the decision's
 own text nor among the provisions found removed; sentences with a quotation
-not found in the decision removed; sums of money and day counts grounded
-neither in the question, the provisions nor the decision marked "(montant non
-vérifié)" like in the memo. These checks see only that decision and the
-provisions, so the preview can remove or mark more than the memo, never less.
+not found in the decision removed; issue ids replaced by the issue's
+question. These checks see only that decision and the provisions, so the
+preview can remove more than the memo, never less.
 A judgment read under two citations (its ATF reference and its docket) is
 shown once, as in the memo, and a decision the reader judged irrelevant
 disappears. Of the planner's analysis, which no source checks, only the
@@ -594,9 +593,10 @@ are only assigned when the memo is written.
 `decisions_found` (decisions the searches found) once the case-law search has.
 `from_plan` is false for a provision found by keyword search (provisional). A
 decision with `status` `read` also carries the memo's case-law fields (below,
-without `id`): `holding`, `relevance`, `relevance_level`, `stance`, `issues`,
-`former_law`, `pinpoint`, `quote`, `quote_verified`, `points`, `cited`,
-`amounts`; `failed` means the reading failed (the memo will list the decision
+without `id`): `holding`, `relevance`, `facts`, `relevance_level`, `stance`,
+`issues`, `former_law`, `former_law_note`, `pinpoint`, `quote`,
+`quote_verified`, `points`, `cited`, `outcome`, `amounts` (with their
+`kind`); `failed` means the reading failed (the memo will list the decision
 from its database summary).
 
 ## REST API
@@ -930,24 +930,38 @@ for decisions; the frontend turns them into links to the corresponding item.
 {
   "language": "fr",
   "title": "Indemnisation pour 4,5 mois de détention provisoire",
-  "short_answer": "Markdown, 3–8 sentences, with [L1]/[S1] citations.",
+  "short_answer": "Markdown, 3–6 sentences, with [L1]/[S1] citations.",
   "assessment": {
     "scenarios": [
       {
         "id": "A",
-        "condition": "Acquittement ou classement",
+        "condition": "Condamnation à une peine plus courte que la détention",
         "outcome": "Markdown with citations",
         "amount_range": "CHF 13'700 – 20'550",
         "citations": ["L1", "S1"]
       }
     ],
     "chances": { "rating": "good | uncertain | poor", "reason": "Markdown" },
+    "confidence": {
+      "level": "high | medium | low",
+      "reason": "Markdown: how far the sources answer the question"
+    },
     "next_action": {
       "action": "Chiffrer et justifier les prétentions",
       "deadline": "Markdown, tied to the statute that sets it",
       "citations": ["L3"]
     }
   },
+  "next_steps": [
+    {
+      "action": "Chiffrer et documenter les prétentions",
+      "deadline": "dans le délai fixé par le Ministère public",
+      "trigger": "invitation du Ministère public (art. 429 al. 2 CPP)",
+      "authority": "Ministère public du canton de Genève",
+      "forfeiture": true,
+      "citations": ["L2", "S4"]
+    }
+  ],
   "facts": {
     "summary": "Facts as understood from the question.",
     "assumptions": ["Assumption the analysis relies on"],
@@ -994,11 +1008,13 @@ for decisions; the frontend turns them into links to the corresponding item.
       "url": "https://...",
       "holding": "What the court decided, in one or two sentences",
       "relevance": "Why it matters for this question",
+      "facts": "The facts that make it comparable: 22 jours de détention, acquittement",
       "relevance_level": "high | medium | low",
       "stance": "favourable | adverse | mixed | neutral",
       "issues": ["I1"],
       "leading": true,
       "former_law": false,
+      "former_law_note": "",
       "pinpoint": "consid. 2.3",
       "quote": "Verbatim excerpt",
       "quote_verified": true,
@@ -1011,13 +1027,17 @@ for decisions; the frontend turns them into links to the corresponding item.
         }
       ],
       "cited": ["ATF 149 IV 289"],
+      "outcome": "recours partiellement admis",
+      "cited_in_body": true,
       "amounts": [
         {
           "amount": 200,
           "currency": "CHF",
-          "unit": "per_day | total | percent",
+          "unit": "per_day | per_month | total | percent",
+          "kind": "awarded | claimed | costs | other",
           "context": "tort moral pour détention injustifiée",
           "days": 22,
+          "months": null,
           "basis": "art. 429 al. 1 let. c CPP"
         }
       ]
@@ -1025,6 +1045,49 @@ for decisions; the frontend turns them into links to the corresponding item.
   ],
   "amounts": {
     "summary": "Markdown: the ranges courts award and how they are computed",
+    "calculation": {
+      "text": "137 jours × CHF 200 (ATF 143 IV 339 consid. 3.1) [S3] …",
+      "basis": "art. 429 al. 1 let. c CPP",
+      "components": [
+        {
+          "label": "Tort moral",
+          "basis": "art. 429 al. 1 let. c CPP",
+          "quantity": 137,
+          "quantity_high": null,
+          "unit": "day | month",
+          "rate": {
+            "amount": 200,
+            "currency": "CHF",
+            "unit": "per_day | per_month",
+            "citations": ["S3"]
+          },
+          "low_rate": {
+            "amount": 100,
+            "currency": "CHF",
+            "unit": "per_day",
+            "citations": ["S5"]
+          },
+          "low": 13700,
+          "high": 27400,
+          "citations": ["L1", "S3"]
+        }
+      ],
+      "days": 137,
+      "rate": {
+        "amount": 200,
+        "currency": "CHF",
+        "unit": "per_day",
+        "citations": ["S3"]
+      },
+      "low_rate": { "amount": 100, "currency": "CHF", "citations": ["S5"] },
+      "low": 13700,
+      "high": 27400,
+      "currency": "CHF",
+      "interest": "5 % dès la date moyenne de la détention",
+      "citations": ["L1", "S3", "S5"],
+      "determined": true,
+      "reason": ""
+    },
     "items": [
       {
         "label": "Tort moral",
@@ -1038,11 +1101,14 @@ for decisions; the frontend turns them into links to the corresponding item.
       {
         "source_id": "S1",
         "court": "Tribunal fédéral",
+        "canton": "CH",
+        "kind": "awarded | claimed | costs | other",
         "year": 2017,
         "amount": 200,
         "currency": "CHF",
         "unit": "per_day",
         "days": 22,
+        "months": null,
         "daily_rate": 200,
         "basis": "art. 429 al. 1 let. c CPP",
         "context": "tort moral pour détention injustifiée"
@@ -1058,22 +1124,21 @@ for decisions; the frontend turns them into links to the corresponding item.
       "step": "Requête d'indemnisation",
       "details": "Markdown",
       "deadline": "…",
+      "trigger": "notification de l'ordonnance de classement",
+      "authority": "Chambre pénale de recours",
       "citations": ["L1"]
     }
   ],
   "court_preparation": {
-    "checklist": ["…"],
-    "evidence": ["Documents to gather"],
-    "client_questions": ["Questions to ask the client"],
+    "evidence": ["Documents to gather, and what to do before the hearing"],
     "pleading_outline": ["Outline of the oral argument"]
   },
   "risks": ["Markdown"],
-  "draft": {
-    "title": "Requête en indemnisation (art. 429 CPP)",
-    "outline": ["Markdown: one part of the filing per item, in order; any leading list number is removed (the page and the Word export number the items)"]
-  },
+  "conclusions": [
+    "Allouer à la requérante CHF 27'400 à titre de tort moral, avec intérêts à 5 % dès le … [L1]"
+  ],
   "gaps": [
-    "What could not be found or checked, e.g. no cantonal decision on …"
+    "What could not be found or checked, in plain words: court names, never source keys or issue ids"
   ],
   "follow_up_questions": ["Suggested next questions"],
   "verification": {
@@ -1081,6 +1146,8 @@ for decisions; the frontend turns them into links to the corresponding item.
     "citations_verified": 14,
     "quotes_total": 6,
     "quotes_verified": 5,
+    "removed": 3,
+    "unverified": 1,
     "unsupported_statements": ["Sentence that cites no source"],
     "warnings": ["Dropped citation S9: not among the retrieved decisions"]
   },
@@ -1118,12 +1185,163 @@ for decisions; the frontend turns them into links to the corresponding item.
 }
 ```
 
-Ids are stable but may have gaps (`L1`, `L2`, `L5`): statute articles that a
-keyword search added and the memo never cites are dropped after verification,
-and markers are not renumbered. Amounts and day counts in memo text that no
-retrieved source supports are kept but marked in place — « CHF 7'777 (montant
-non vérifié) », « (durée non vérifiée) », and deadlines « (à vérifier) » — in
-the memo's language.
+Ids are stable but may have gaps (`L1`, `L2`, `L5`): statute articles the
+memo never cites are dropped after verification, whether the planner or a
+keyword search found them, and markers are not renumbered. A cited article
+that only a keyword search found gets as `relevance` the issue that cites it
+instead of « pertinence à confirmer ». Amounts and day counts in memo text
+that no retrieved source supports are kept without any label in the text:
+each is a warning, and `verification.unverified` counts them (with the
+deadlines no statute supports and an undetermined calculation). A deadline
+no cited statute supports still ends with « (à vérifier) » in the memo's
+language. `verification.removed` counts what the checks deleted: citations,
+pinpoints, unsupported sentences, unfound quotations, and the quotes, points
+and amounts the reading stage could not find in the decision. Renderers show
+both counts in the verification banner.
+
+Before an amount counts as unsupported, the Swiss ways of writing it are all
+read as the same number: `69'795`, `69 795`, `69’795.–`, `CHF 69'795.00`,
+`Fr. 5'000.–`, `CHF 5'000.-`, `5000 francs`, `5 000 fr.`, and the centimes of
+older decisions (`12'021 fr. 40` and `12'021 fr.40` are 12'021.40); a
+product of a supported amount and a factor written in the same sentence
+(« zwei Monatslöhne » of CHF 5'600 = CHF 11'200, « 5'600 × 2 ») is supported
+too, and so is the zero end of a range. A pinpoint is kept when the decision
+has that heading: old-style letter subdivisions (« E. 2b », « consid. 3c »,
+also when the letter only heads a paragraph « b) » under considérant 2),
+« Erw. 4.2 », « cons. 2.3 », and ranges in any language (« consid. 3.1 et
+3.2 », « E. 6.3.1-6.3.2 »); a number that is no heading of the decision (a
+paragraph count, « consid. 70 ») is dropped. A quote found only in the full
+judgment an ATF was published from keeps the ATF reference; its pinpoint is
+the ATF's considérant when the ATF has it, else « consid. 4 (6B_1234/2020,
+non publié) ».
+
+### Memo v2 fields
+
+Memos written since the v2 engine carry the fields below; all are optional,
+and a memo stored before has none of them (see "Older memos" below).
+
+- `assessment.confidence`: how far the research answers the question
+  (`high`, `medium`, `low`) and why, as opposed to `chances`, which rates the
+  client's case. The writer proposes it; the engine lowers `high` to `medium`
+  and says why in `reason` when the question names a forum canton and no
+  decision of that canton's courts was read, and sets `low` when no
+  decision was retained at all.
+- `next_steps`: what to do now, at most five, written by the model and
+  ordered by the engine: the steps whose `forfeiture` is true (missing the
+  deadline loses a right, e.g. art. 429 al. 2 CPP, ATF 146 IV 332) first,
+  then those with a deadline, then the rest. Each step has `action`,
+  `deadline`, `trigger` (the event the deadline runs from), `authority`
+  (court or authority, named in full), `forfeiture` and `citations`. A
+  deadline is checked like a procedure step's (its duration must be in the
+  text of the statute it cites, else « (à vérifier) »); a deadline without a
+  trigger gets « point de départ à confirmer ». `assessment.next_action` is
+  filled from the first step when the writer left it empty, so renderers
+  that only know `next_action` still show it.
+- `amounts.calculation`: the client's figure, proposed by the model and
+  checked by the engine (`content_rules.check_calculation`). It has one
+  `components` entry per head of claim (at most four): a `quantity` in
+  `unit` `day` or `month` (137 days of detention; 2.9 months of wages until
+  the end of the notice period), an optional `quantity_high`, a `rate` (per
+  day or per month) with the sources it comes from, an optional lower rate
+  `low_rate`, and the component's `low` and `high`. The checks: a rate must
+  be written in a verified quote or point of a decision it cites, among the
+  sums the reading verified as awarded by it, in the text of a statute it
+  cites, or in the question (a salary); a quantity must be a duration of the
+  question or of the facts, a span between two of the question's dates, the
+  remaining part of a month the question's dates leave (« 28/31 » of March),
+  a duration in a cited source, or the sum of two of these (2 months +
+  28/31); `low` and `high` are recomputed for every component and summed.
+  When the model's totals differ, the recomputed ones replace them and a
+  warning says so. When a check fails, `determined` is false, `reason`
+  says why, `low`/`high` are `null`, `text` becomes « Montant non déterminé
+  : » with the reason, and the short answer's sentences stating a figure the
+  model proposed are replaced by that statement: page 1 never states an
+  undetermined figure. A determined calculation's figures count as grounded
+  wherever the memo repeats them. For a calculation whose first component
+  is in days, `days`, `rate` and `low_rate` repeat it at the top level for
+  renderers that only know a single line. `interest` states the rate, its
+  start date and that it must be requested. When the question is not about
+  money there is no `calculation`.
+- `amounts.comparables[].kind` and `case_law[].amounts[].kind`: what the sum
+  is, as the reading stage classified it — `awarded` (allowed, fixed or
+  confirmed by the court), `claimed` (asked by a party and not awarded),
+  `costs` (court costs, party costs, fees, VAT) or `other` (penalties and
+  restitutions: day-fines and their daily rate, fines, restitution or
+  confiscation, sums in another head of claim). A sum whose context names
+  costs (« frais », « dépens », « Gerichtskosten », « Parteientschädigung »,
+  « spese », « TVA », « MWST »…) is `costs`, and one whose context names a
+  penalty or a restitution (« jours-amende », « peine pécuniaire »,
+  « Tagessatz », « Geldstrafe », « Busse », « Rückerstattung »,
+  « Einziehung », « multa »…) is `other`, whatever the reader said. Only
+  `awarded` rows feed the daily-rate statistics of the writing brief and the
+  calculation's rates; the others stay in the table with their kind.
+  Comparables also carry the decision's `canton` and are ordered awarded
+  first, the forum canton's first among them. An amount may be `per_month`
+  (a monthly salary), and `months` gives the months of wages a sum amounts
+  to when the decision writes it (« indemnité de deux mois de salaire »;
+  the number must be in the decision's text), so an indemnity under art. 337c
+  al. 3 CO is compared in months of salary, not in francs.
+- `case_law[].facts`: the facts of the decision that make it comparable or
+  not (the length of the detention, the outcome of the proceedings, the
+  salary and seniority, the misconduct alleged), written by the reader in the
+  memo's language; `""` when it could not tell.
+- `case_law[].former_law_note`: when `former_law` is true, the provision
+  that changed and when (« art. 429 CPP, modifié le 1.1.2024 »). The reader
+  must name the provision; when the planner listed the provisions a regime
+  change concerns, the reader's must be one of them, and a decision given on
+  or after the change's date applied the current law. Otherwise the flag is
+  cleared (`former_law` false, note `""`): the decision is not marked
+  former law because it is old.
+- `procedure[].trigger`, `procedure[].authority`: as for `next_steps`.
+- `conclusions`: the prayers for relief to file, drafted and quantified, at
+  most five, without list numbers. They replace `draft` (title and outline),
+  which v2 memos no longer have; a stored `draft` stays readable.
+- `case_law[].outcome`: the decision's outcome in the memo's language, from
+  its operative part (« recours partiellement admis », « Beschwerde
+  abgewiesen »), `""` when the reader could not tell.
+- `case_law[].cited_in_body`: computed by the engine — the decision is cited
+  in the memo's text (short answer, assessment, next steps, issues, amounts,
+  arguments, procedure, risks, conclusions), so a renderer can show the
+  cited decisions first and the others in a compact table.
+
+The engine also enforces these content rules deterministically:
+
+- at most three `assessment.scenarios` (open facts that decide the answer
+  only: a fact the question states is not branched on) and at most four
+  `issues`: the planner's extra issues are folded into the fourth (their
+  provisions and searches are kept);
+- one stance per decision: a decision cited both in `arguments.for` and in
+  `arguments.against` stays on the side of its reading `stance` (`against`
+  for `adverse`, `for` for `favourable`, the first side it appears on
+  otherwise), and the sentences citing it on the other side are removed;
+- `facts.missing_facts` absorbs the writer's
+  `court_preparation.client_questions` (deduplicated), and
+  `court_preparation.evidence` its `checklist`;
+- `gaps` are in lawyer language, never a source key or an issue id: an
+  issue without decisions is named by its question; the courts whose search
+  found nothing are not listed (`search_trace.sources_without_results` keeps
+  them); the engine's gap on cantonal law is left out when the writer
+  already stated one; when the question names a forum canton and no
+  decision of its courts was read, a gap says so;
+- an issue id (« I3 ») in the writer's texts or in the reader's texts about
+  a decision is replaced by the issue's question;
+- a deadline without its `trigger` gets « point de départ à confirmer »
+  (in the memo language); a procedural sentence that cites the statute
+  setting it is kept even when no decision supports it;
+- `assessment.confidence` is lowered as described above;
+- every statute article the memo does not cite is dropped, whoever found it.
+
+The planning stage also requests the forum's procedural provisions,
+whatever the planner listed (`lr_research.procedure.add_procedural_bases`):
+when the plan cites the compensation articles of the CPP (art. 429-436),
+art. 318, 396, 399 and 429-431 CPP and art. 100 LTF are added; when it
+cites the employment contract (art. 319-362 CO), art. 113, 114, 209 and 243
+CPC, art. 128, 336b, 339 and 341 CO and art. 74 LTF are added; each article
+the plan does not list already, named in the memo's language (« Art. 243
+ZPO ») with a reason in that language as its relevance. They go to the
+issue about procedure (or the last one) and are retrieved like the
+planner's own; an added article that is not in the statute index gives no
+warning, and one the memo does not cite is dropped like any other.
 
 In `case_law`, `decision_date` is an empty string when the decision is undated,
 and `canton` follows `CaseLawHit.canton`; `level` is a court level, or
@@ -1143,9 +1361,25 @@ searches only. The planner's queries are recorded there only, not a second
 time as a plan. Memos stored before these fields existed lack them.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
-of amounts, `amounts.comparables`, `draft`, `gaps` and the per-decision
-assessment (`relevance_level`, `stance`, `issues`, `leading`, `former_law`) are
-optional: consumers must render a memo without them.
+of amounts, `amounts.comparables`, `draft`, `gaps`, the per-decision
+assessment (`relevance_level`, `stance`, `issues`, `leading`, `former_law`)
+and every v2 field above are optional: consumers must render a memo without
+them.
+
+### Older memos
+
+Memos stored before v2 keep their shape and must still render: `draft`
+(title and outline) where v2 has `conclusions`;
+`court_preparation.checklist` and `client_questions` where v2 merges them
+into `evidence` and `facts.missing_facts`; up to six scenarios and eight
+issues; gaps that may name source keys and issue ids; statutes found by
+search with « pertinence à confirmer »; comparables without `kind` (read as
+`awarded`), `canton` or `months`; amounts and durations marked in the text
+« (montant non vérifié) », « (durée non vérifiée) »; a calculation with a
+single line (`days`, `rate`, `low_rate`) and no `components`; no
+`next_steps`, `confidence`, `outcome`, `facts` or `former_law_note` of a
+decision, `cited_in_body` (a renderer computes it from the markers when it
+needs it), or `verification.removed` / `unverified`.
 
 The per-decision assessment is what the reading stage recorded, never written
 for the memo: `stance` is the reader's view of whether the decision helps the
@@ -1153,9 +1387,10 @@ client (`favourable`), will be invoked by the other side (`adverse`), both
 (`mixed`) or neither (`neutral`) — the assistant's appreciation, to be shown as
 such; `relevance_level` how closely it fits the question; `issues` the ids of
 the memo's issues it addresses; `leading` that it is a leading decision (ATF /
-BGE / DTF series, ECtHR Grand Chamber); `former_law` that the court applied law
-that no longer governs the question. `stance`, `relevance_level` and
-`former_law` are absent for a decision the model could not read (its record
+BGE / DTF series, ECtHR Grand Chamber); `former_law` that the court applied a
+version of a provision that has changed since, named with the date of the
+change in `former_law_note`. `stance`, `relevance_level`, `former_law` and
+`former_law_note` are absent for a decision the model could not read (its record
 then comes from the database summary); its `issues` are those whose searches
 found it. `assessment.scenarios` branches the answer on
 facts the question leaves open (for example how the proceedings ended) instead
