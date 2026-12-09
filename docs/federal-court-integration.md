@@ -334,7 +334,10 @@ CommandError: another update_entscheidsuche run holds the lock /opt/data/literev
 The kernel releases the lock when the run ends, however it ends (the file stays,
 emptied). A dry run writes nothing and reads without the lock, beside a running
 update. The lock covers runs that share `LITEREV_CACHE_DIR` (the app and Celery
-containers of one deployment mount the same volume); as a second guard, every
+containers of one deployment mount the same volume), so a `LITEREV_CACHE_DIR`
+that is not an absolute path (an empty `LITEREV_CACHE_DIR=` line in `.env`
+reads as the working directory) stops the run before anything is read; as a
+second guard, every
 save reads `_meta` again first and keeps the records to read again and the
 given-up records the run did not touch, the later mark and the earlier floor.
 The cron line's own `flock -n` only skips a cron run while the previous one is

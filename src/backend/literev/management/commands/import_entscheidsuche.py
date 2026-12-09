@@ -1214,14 +1214,25 @@ class Command(BaseCommand):
         for records the new index lacks."""
         if not rejected or target != court.source:
             return
+        from elasticsearch import ApiError, TransportError
+
         try:
             floor = record_failed(
                 client, index, rejected, timezone.localdate()
             )
-        except UpdateIndexError as error:
+        except (UpdateIndexError, ApiError, TransportError) as error:
+            scraped = sorted(s for s, _ in rejected.values() if s)
             self.stderr.write(
                 f"{target}: the {len(rejected)} rejected record(s) are not "
-                f"kept for update_entscheidsuche: {error}"
+                f"kept for update_entscheidsuche: {error}. "
+                + (
+                    f"update_entscheidsuche --source {target} --since "
+                    f"{scraped[0][:10]} lists them again. "
+                    if scraped
+                    else ""
+                )
+                + "Ids: "
+                + ", ".join(sorted(rejected))
             )
             return
         self.stdout.write(

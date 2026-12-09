@@ -1580,6 +1580,21 @@ def test_forget_retries_clears_them_by_hand() -> None:
     assert session.bodies == []
 
 
+@pytest.mark.parametrize("cache", ["", "relative/cache"])
+def test_a_relative_cache_directory_refuses_to_run(
+    settings: Any, cache: str
+) -> None:
+    # Review of #125: « LITEREV_CACHE_DIR= » in .env put the lock in the
+    # working directory, which the containers do not share.
+    settings.LITEREV_CACHE_DIR = Path(cache)
+    session = FakeEntscheidsuche(
+        [bger(101, "2026-11-20", "2026-11-28T04:00:00")]
+    )
+    with pytest.raises(CommandError, match="not an absolute path"):
+        run(federal_cluster(), session, "--source", "bundesgericht")
+    assert session.bodies == []
+
+
 def test_a_second_run_is_refused_while_the_lock_is_held(
     lock_directory: Path,
 ) -> None:
