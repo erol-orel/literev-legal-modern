@@ -1,0 +1,126 @@
+"""The coverage page's statute index figures (``libs.coverage``) and API."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+from unittest import mock
+
+import pytest
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import override_settings
+from django.urls import reverse
+from elasticsearch import ConnectionError as ESConnectionError
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from literev.libs import coverage
+from literev.libs.coverage import statute_coverage
+from lr_fedlex import IndexedVersion
+from lr_search import AliasState
+
+ALIAS = AliasState(
+    alias="fedlex_articles",
+    indices=("fedlex_articles-20261201161102337567",),
+    concrete=False,
+)
+VERSIONS = [
+    IndexedVersion("312.0", "fr", "2025-04-01", "2026-12-31", 460, 460),
+    IndexedVersion("312.0", "de", "2025-04-01", "2026-12-31", 460, 460),
+    IndexedVersion("312.0", "fr", "2027-01-01", "", 461, 461),
+    IndexedVersion("101", "fr", "2024-03-03", "", 197, 197),
+]
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache() -> Iterator[None]:
+    cache.delete(coverage.STATUTE_COVERAGE_CACHE_KEY)
+    yield
+    cache.delete(coverage.STATUTE_COVERAGE_CACHE_KEY)
+
+
+def _client() -> mock.MagicMock:
+    client = mock.MagicMock()
+    # 2026-12-01T16:11:02Z, when the index was built.
+    client.indices.get_settings.return_value = {
+        ALIAS.indices[0]: {
+            "settings": {"index": {"creation_date": "1796141462000"}}
+        }
+    }
+    return client
+
+
+def test_acts_articles_and_build_date() -> None:
+    client = _client()
+    with (
+        mock.patch.object(coverage, "alias_state", return_value=ALIAS),
+        mock.patch.object(
+            coverage, "indexed_versions", return_value=iter(VERSIONS)
+        ) as versions,
+    ):
+        found = statute_coverage(client)
+        # Cached: the index is read once an hour.
+        assert statute_coverage(client) == found
+
+    versions.assert_called_once_with(client, "fedlex_articles")
+    assert found == {
+        "acts": 2,
+        "articles": 461 + 197,
+        "built_on": "2026-12-01",
+        "latest_version_date": "2027-01-01",
+        # The packaged catalogue (no catalogue file in the tests).
+        "catalogue_in_force_on": None,
+    }
+    client.indices.get_settings.assert_called_once_with(
+        index=ALIAS.indices[0], name="index.creation_date"
+    )
+
+
+@override_settings(FEDLEX_INDEX="statutes_test")
+def test_reads_the_configured_index() -> None:
+    missing = AliasState(alias="statutes_test", indices=(), concrete=False)
+    with mock.patch.object(
+        coverage, "alias_state", return_value=missing
+    ) as state:
+        assert statute_coverage(_client()) is None
+    assert state.call_args.args[1] == "statutes_test"
+
+
+def test_unavailable_index_is_none_for_a_minute() -> None:
+    with mock.patch.object(
+        coverage, "alias_state", side_effect=ESConnectionError("down")
+    ) as state:
+        assert statute_coverage(_client()) is None
+        assert statute_coverage(_client()) is None
+    state.assert_called_once()
+
+
+class StatuteCoverageApiTests(APITestCase):
+    def test_sign_in_is_required(self) -> None:
+        response = self.client.get(reverse("api-statute-coverage"))
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_statute_index_figures(self) -> None:
+        user = get_user_model().objects.create_user(
+            username="coverage-user", password="secure-password"
+        )
+        self.client.force_authenticate(user=user)
+        figures: dict[str, Any] = {
+            "acts": 2,
+            "articles": 658,
+            "built_on": "2026-12-01",
+            "latest_version_date": "2027-01-01",
+            "catalogue_in_force_on": None,
+        }
+        self.assertEqual(
+            reverse("api-statute-coverage"), "/api/project/statutes/coverage/"
+        )
+        for found in (figures, None):
+            with mock.patch(
+                "literev.api.statutes.statute_coverage", return_value=found
+            ):
+                response = self.client.get(reverse("api-statute-coverage"))
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.json(), {"statutes": found})

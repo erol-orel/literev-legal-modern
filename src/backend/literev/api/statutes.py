@@ -1,5 +1,5 @@
-"""Federal statute API: one article of a federal act, from Fedlex, and the
-decisions that apply it."""
+"""Federal statute API: one article of a federal act, from Fedlex, the
+decisions that apply it, and the statute index's coverage."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from literev.libs.coverage import statute_coverage
 from literev.libs.research.case_law import CaseLawUnavailable
 from literev.libs.research.statute_cited_by import MAX_PAGE, statute_cited_by
 from literev.libs.statutes import get_statute_store, statute_payload
@@ -113,3 +114,19 @@ class StatuteCitedByAPIView(APIView):
                 {"detail": NOT_FOUND}, status=status.HTTP_404_NOT_FOUND
             )
         return Response(result, status=status.HTTP_200_OK)
+
+
+class StatuteCoverageAPIView(APIView):
+    """``GET /api/project/statutes/coverage/``: the statute index's size.
+
+    ``{"statutes": {acts, articles, built_on, latest_version_date,
+    catalogue_in_force_on}}`` for the coverage page, ``{"statutes": null}``
+    when the index is missing or unavailable. Cached for an hour.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        return Response(
+            {"statutes": statute_coverage()}, status=status.HTTP_200_OK
+        )

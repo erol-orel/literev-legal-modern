@@ -78,13 +78,16 @@ class SourceOption(TypedDict):
 
 class SourceFreshness(TypedDict):
     documents: int
+    earliest_decision_date: str | None
     latest_decision_date: str | None
 
 
 class SourceStatus(SourceOption):
-    """A source option with its size and freshness, ``None`` when unknown."""
+    """A source option with its size and the dates of its oldest and newest
+    decisions, ``None`` when unknown."""
 
     documents: int | None
+    earliest_decision_date: str | None
     latest_decision_date: str | None
 
 
@@ -97,25 +100,38 @@ AVAILABILITY_FAILURE_TTL = 30
 # down (the failure is then cached for AVAILABILITY_FAILURE_TTL).
 AVAILABILITY_TIMEOUT_S = 0.5
 
-FRESHNESS_CACHE_KEY = "literev:search:source-freshness"
+FRESHNESS_CACHE_KEY = "literev:search:source-freshness:v2"
 # The counts change when an import runs: an hour old is fresh enough.
 FRESHNESS_TTL = 3600
 FRESHNESS_FAILURE_TTL = 60
 # It runs while the search page loads; a slow cluster leaves the counts out
 # (for FRESHNESS_FAILURE_TTL) rather than holding the page.
 FRESHNESS_TIMEOUT_S = 1.0
-# Size and latest decision of one index: no hit is fetched, the maximum
-# comes from doc values. Dates in the future (typos upstream) are ignored.
+# Dates before the federal state (1848) or in the future are typos
+# upstream, left out of the oldest and newest decision dates.
+FIRST_DECISION_DATE = "1848-01-01"
+# Size, oldest and latest decision of one index: no hit is fetched, the
+# minimum and maximum come from doc values.
 FRESHNESS_BODY: dict[str, Any] = {
     "size": 0,
     "track_total_hits": True,
     "aggs": {
         "decided": {
-            "filter": {"range": {"decision_date": {"lte": "now/d"}}},
+            "filter": {
+                "range": {
+                    "decision_date": {
+                        "gte": FIRST_DECISION_DATE,
+                        "lte": "now/d",
+                    }
+                }
+            },
             "aggs": {
+                "earliest": {
+                    "min": {"field": "decision_date", "format": "yyyy-MM-dd"}
+                },
                 "latest": {
                     "max": {"field": "decision_date", "format": "yyyy-MM-dd"}
-                }
+                },
             },
         }
     },
@@ -195,7 +211,8 @@ def get_search_source_options(
 
 
 def source_freshness() -> dict[str, SourceFreshness] | None:
-    """Number of decisions and latest decision date of each source.
+    """Number of decisions and oldest and latest decision dates of each
+    source.
 
     One ``msearch`` of size-0 searches, one per registered source, cached
     for :data:`FRESHNESS_TTL` seconds. Sources without an index or without
@@ -234,14 +251,12 @@ def source_freshness() -> dict[str, SourceFreshness] | None:
         documents = int(total.get("value") or 0)
         if item.get("error") or not documents:
             continue
-        latest = (
-            ((item.get("aggregations") or {}).get("decided") or {}).get(
-                "latest"
-            )
-            or {}
-        ).get("value_as_string")
+        decided = (item.get("aggregations") or {}).get("decided") or {}
+        earliest = (decided.get("earliest") or {}).get("value_as_string")
+        latest = (decided.get("latest") or {}).get("value_as_string")
         freshness[source.key] = {
             "documents": documents,
+            "earliest_decision_date": str(earliest)[:10] if earliest else None,
             "latest_decision_date": str(latest)[:10] if latest else None,
         }
     cache.set(FRESHNESS_CACHE_KEY, {"sources": freshness}, FRESHNESS_TTL)
@@ -251,8 +266,9 @@ def source_freshness() -> dict[str, SourceFreshness] | None:
 def get_source_status() -> list[SourceStatus]:
     """The source options with each source's size and freshness.
 
-    ``documents`` and ``latest_decision_date`` are ``None`` when unknown
-    (Elasticsearch down, or no decision in the source).
+    ``documents``, ``earliest_decision_date`` and ``latest_decision_date``
+    are ``None`` when unknown (Elasticsearch down, or no decision in the
+    source).
     """
     freshness = source_freshness() or {}
     statuses: list[SourceStatus] = []
@@ -262,6 +278,9 @@ def get_source_status() -> list[SourceStatus]:
             {
                 **option,
                 "documents": known["documents"] if known else None,
+                "earliest_decision_date": (
+                    known["earliest_decision_date"] if known else None
+                ),
                 "latest_decision_date": (
                     known["latest_decision_date"] if known else None
                 ),

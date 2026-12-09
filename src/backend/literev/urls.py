@@ -225,6 +225,11 @@ api_urlpatterns: list[URL] = [
         research_api.DecisionAPIView.as_view(),
         name="api-decision",
     ),
+    path(
+        "statutes/coverage/",
+        statutes_api.StatuteCoverageAPIView.as_view(),
+        name="api-statute-coverage",
+    ),
     # The act may contain a slash ("LPA/GE"): it then gets a JSON 404.
     # Before api-statute-article, whose act would take "<act>/<article>".
     re_path(
@@ -284,6 +289,8 @@ urlpatterns: list[URL] = [
         authenticated_frontend_app,
         name="decision-page",
     ),
+    # The courts, authorities and statutes searched, and how far back.
+    path("coverage/", authenticated_frontend_app, name="coverage-page"),
     path("search/", authenticated_frontend_app, name="new-project-page"),
     path("running/", authenticated_frontend_app, name="running-page"),
     path("projects/", authenticated_frontend_app, name="projects-page"),
