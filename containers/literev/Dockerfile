@@ -1,5 +1,16 @@
 # ref: https://github.com/mamba-org/micromamba-docker/blob/main/Dockerfile
 
+# The frontend is built in the image, never taken from the host: an image
+# always serves the frontend of the commit it is built from (a host without
+# Node, or a stale `src/frontend/build`, once shipped an old frontend).
+FROM node:22-bookworm-slim AS frontend
+
+WORKDIR /frontend
+COPY src/frontend/package.json src/frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY src/frontend/ ./
+RUN npm run build
+
 FROM condaforge/mambaforge:23.11.0-0
 
 LABEL maintainer="Ivan Ogasawara <ivan.ogasawara@gmail.com>"
@@ -67,8 +78,8 @@ RUN mamba env create -n $ENV_NAME --file /tmp/conda/base.yaml \
   && find /opt/conda/ -type f,l -name '*.js.map' -delete \
   && rm -rf /opt/conda/pkgs /tmp/*
 
-ENV CONDA_PREFIX /opt/conda/envs/$ENV_NAME
-ENV PATH ${CONDA_PREFIX}/bin:$PATH
+ENV CONDA_PREFIX=/opt/conda/envs/$ENV_NAME
+ENV PATH=${CONDA_PREFIX}/bin:$PATH
 
 # install dependencies
 RUN mkdir /tmp/scripts
@@ -88,6 +99,7 @@ RUN /tmp/scripts/install-deps.sh
 
 COPY --chown=literev:literev containers/literev/scripts/entrypoint.sh /opt/entrypoint.sh
 COPY --chown=literev:literev src/ /opt/services/literev/src
+COPY --from=frontend --chown=literev:literev /frontend/build /opt/services/literev/src/frontend/build
 
 # copy start script
 COPY --chown=literev:literev containers/literev/scripts/start.sh /opt/start.sh
@@ -101,10 +113,10 @@ ARG MEDIA_ROOT
 ARG CONTAINER_VOLUME_DATA_DIR
 ARG LITEREV_CACHE_DIR
 
-ENV STATIC_ROOT ${STATIC_ROOT}
-ENV MEDIA_ROOT ${MEDIA_ROOT}
-ENV LITEREV_CACHE_DIR ${LITEREV_CACHE_DIR}
-ENV CONTAINER_VOLUME_DATA_DIR ${CONTAINER_VOLUME_DATA_DIR}
+ENV STATIC_ROOT=${STATIC_ROOT}
+ENV MEDIA_ROOT=${MEDIA_ROOT}
+ENV LITEREV_CACHE_DIR=${LITEREV_CACHE_DIR}
+ENV CONTAINER_VOLUME_DATA_DIR=${CONTAINER_VOLUME_DATA_DIR}
 
 USER root
 

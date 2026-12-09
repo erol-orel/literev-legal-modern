@@ -6,6 +6,8 @@
 # nodejs
 **/node_modules/
 **/dist
+# built in the image (containers/literev/Dockerfile), never copied from the host
+src/frontend/build
 .git
 npm-debug.log
 .coverage
