@@ -7,16 +7,18 @@ data, so the model never writes a source record.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
-from lr_contracts.research import COURT_LEVELS
+from lr_contracts.research import COURT_LEVELS, MEMO_MAX_ISSUES
 
 from .case_law import CaseLawResult, canton_of, search_record
-from .i18n import t
+from .i18n import canton_name, t
 from .markers import MARKER_RE
 from .model import LEVELS, Candidate, Plan, ReadDecision, StatuteEntry
 from .quantum import build_comparables
 from .references import format_label
+from .text import fold
 
 
 def _number(value: float) -> int | float:
@@ -60,8 +62,8 @@ def decision_identity(candidate: Candidate) -> dict[str, Any]:
 def decision_assessment(decision: ReadDecision) -> dict[str, Any]:
     """The reading stage's assessment of a decision, as recorded.
 
-    ``stance``, ``relevance_level`` and ``former_law`` come from the model's
-    reading and are left out when the decision could not be read (their
+    ``stance``, ``relevance_level``, ``former_law`` and ``former_law_note``
+    come from the model's reading and are left out when the decision could not be read (their
     values would be defaults, not an assessment); ``issues`` and ``leading``
     are always known.
     """
@@ -74,6 +76,7 @@ def decision_assessment(decision: ReadDecision) -> dict[str, Any]:
             relevance_level=decision.relevance_level,
             stance=decision.stance,
             former_law=decision.former_law,
+            former_law_note=decision.former_law_note,
         )
     return assessment
 
@@ -85,6 +88,7 @@ def case_law_record(decision: ReadDecision) -> dict[str, Any]:
         **decision_identity(decision.candidate),
         "holding": decision.holding,
         "relevance": decision.relevance,
+        "facts": decision.facts,
         **decision_assessment(decision),
         "pinpoint": decision.pinpoint,
         "quote": decision.quote,
@@ -99,13 +103,16 @@ def case_law_record(decision: ReadDecision) -> dict[str, Any]:
             for point in decision.points
         ],
         "cited": list(decision.cited),
+        "outcome": decision.outcome,
         "amounts": [
             {
                 "amount": _number(amount.amount),
                 "currency": amount.currency,
                 "unit": amount.unit,
+                "kind": amount.kind,
                 "context": amount.context,
                 "days": _number(amount.days) if amount.days else None,
+                "months": _number(amount.months) if amount.months else None,
                 "basis": amount.basis,
             }
             for amount in decision.amounts
@@ -120,8 +127,9 @@ def reconcile_issues(
 
     Written issues are matched by id; issues with an unknown or duplicate id
     fill the planned issues the writer skipped, in order, and any left over
-    are appended with new ids. A planned issue nobody wrote is kept with an
-    explicit "not analysed" statement and a warning.
+    are appended with new ids, up to ``MEMO_MAX_ISSUES``; beyond it, their
+    analysis is appended to the last issue. A planned issue nobody wrote is
+    kept with an explicit "not analysed" statement and a warning.
     """
     language = plan.language
     planned_ids = [issue.id for issue in plan.issues]
@@ -150,8 +158,21 @@ def reconcile_issues(
         issue["question"] = issue["question"] or planned.question
         result.append(issue)
     for extra in spare:
-        if extra["analysis"] or extra["conclusion"]:
+        if not (extra["analysis"] or extra["conclusion"]):
+            continue
+        if len(result) < MEMO_MAX_ISSUES:
             result.append({**extra, "id": f"I{len(result) + 1}"})
+            continue
+        last = result[-1]
+        text = " ".join(
+            part for part in (extra["analysis"], extra["conclusion"]) if part
+        )
+        heading = f"**{extra['question']}** " if extra["question"] else ""
+        last["analysis"] = f"{last['analysis']}\n\n{heading}{text}".strip()
+        last["citations"] = [
+            *last["citations"],
+            *(i for i in extra["citations"] if i not in last["citations"]),
+        ]
     return result
 
 
@@ -224,68 +245,147 @@ def _strings(value: Any) -> list[str]:
     return []
 
 
-def drop_uncited_search_statutes(
-    memo: dict[str, Any], statutes: list[StatuteEntry]
-) -> None:
-    """Remove the articles found by keyword search that the memo never cites.
-
-    The planner's references always stay. Run after verification, when every
-    citation is a canonical ``[L1]`` marker or a ``citations`` entry.
-    """
-    searched = {entry.id for entry in statutes if not entry.from_plan}
-    if not searched:
-        return
+def cited_ids(memo: dict[str, Any], skip: frozenset[str]) -> set[str]:
+    """The source ids the memo cites outside the keys in ``skip``: its
+    markers and its ``citations`` entries."""
     cited: set[str] = set()
     for key, value in memo.items():
-        if key in {"legal_bases", "verification", "search_trace"}:
+        if key in skip:
             continue
         for text in _strings(value):
             cited.update(MARKER_RE.findall(text))
-            if text in searched:
+            if MARKER_RE.fullmatch(f"[{text}]"):
                 cited.add(text)
-    memo["legal_bases"] = [
-        basis
-        for basis in memo["legal_bases"]
-        if basis["id"] not in searched or basis["id"] in cited
-    ]
+    return cited
+
+
+_NOT_TEXT = frozenset({"legal_bases", "verification", "search_trace"})
+# What a lawyer reads as the memo's text: not the source records, the
+# engine's reports, the gaps or the follow-up questions.
+_NOT_BODY = frozenset(
+    {
+        "legal_bases",
+        "case_law",
+        "verification",
+        "search_trace",
+        "gaps",
+        "follow_up_questions",
+        "facts",
+        "language",
+        "disclaimer",
+    }
+)
+
+
+def drop_uncited_statutes(
+    memo: dict[str, Any], statutes: list[StatuteEntry], plan: Plan
+) -> None:
+    """Remove the articles the memo never cites, and say why the others
+    found by keyword search are there.
+
+    Whether the planner or a search found it, an article no text of the
+    memo cites is not listed. A cited article that only a search found gets
+    the question of the first issue citing it as its relevance, in place of
+    « pertinence à confirmer ». Run after verification, when every citation
+    is a canonical ``[L1]`` marker or a ``citations`` entry.
+    """
+    cited = cited_ids(memo, _NOT_TEXT)
+    searched = {entry.id for entry in statutes if not entry.from_plan}
+    questions = {issue.id: issue.question for issue in plan.issues}
+    kept = []
+    for basis in memo["legal_bases"]:
+        if basis["id"] not in cited:
+            continue
+        if basis["id"] in searched:
+            citing = [
+                issue
+                for issue in memo["issues"]
+                if basis["id"] in issue.get("citations", [])
+                or f"[{basis['id']}]" in issue.get("analysis", "")
+            ]
+            question = (
+                citing[0]["question"]
+                if citing
+                else next(
+                    (
+                        questions[i]
+                        for entry in statutes
+                        if entry.id == basis["id"]
+                        for i in entry.issues
+                        if i in questions
+                    ),
+                    "",
+                )
+            )
+            basis["relevance"] = (
+                t("statute.cited_for", plan.language, question=question)
+                if question
+                else ""
+            )
+        kept.append(basis)
+    memo["legal_bases"] = kept
+
+
+def mark_cited_in_body(memo: dict[str, Any]) -> None:
+    """Set each decision's ``cited_in_body``: whether the memo's text (short
+    answer, assessment, next steps, issues, amounts, arguments, procedure,
+    risks, conclusions) cites it. The comparables table does not count."""
+    amounts = memo.get("amounts", {})
+    body = {key: value for key, value in memo.items() if key not in _NOT_BODY}
+    body["amounts"] = {
+        key: value for key, value in amounts.items() if key != "comparables"
+    }
+    cited = cited_ids(body, frozenset())
+    for decision in memo["case_law"]:
+        decision["cited_in_body"] = decision["id"] in cited
+
+
+_CANTONAL_LAW_WORDS = ("cantonal", "kantonal")
 
 
 def engine_gaps(
     plan: Plan,
     issue_status: dict[str, str],
     case_law: CaseLawResult,
+    *,
+    decisions: Sequence[ReadDecision] = (),
+    written: Sequence[str] = (),
 ) -> list[str]:
-    """What the research could not cover, stated by the engine itself."""
+    """What the research could not cover, stated by the engine itself.
+
+    In lawyer language: issues by their question, the forum by its canton's
+    name, never an issue id or a source key. The courts whose search found
+    nothing are not listed (most sources answer nothing on most questions;
+    ``search_trace.sources_without_results`` keeps them). The gap on
+    cantonal law is left out when the writer already stated one
+    (``written``); a forum canton none of whose courts' decisions was read
+    gets its own gap.
+    """
     language = plan.language
-    gaps = [t("gap.cantonal_law", language)]
-    for issue in plan.issues:
-        status = issue_status.get(issue.id, "none")
-        if status == "none":
-            gaps.append(
-                t(
-                    "gap.no_decision",
-                    language,
-                    id=issue.id,
-                    question=issue.question,
-                )
-            )
-        elif status == "not_read":
-            gaps.append(
-                t(
-                    "gap.not_read",
-                    language,
-                    id=issue.id,
-                    question=issue.question,
-                )
-            )
-    if case_law.sources_without_results:
+    gaps: list[str] = []
+    if not any(
+        word in fold(gap) for gap in written for word in _CANTONAL_LAW_WORDS
+    ):
+        gaps.append(t("gap.cantonal_law", language))
+    forum = plan.forum_canton
+    if forum and not any(
+        d.candidate.hit.level == "cantonal"
+        and canton_of(d.candidate.hit) == forum
+        for d in decisions
+    ):
         gaps.append(
             t(
-                "gap.sources_without_results",
+                "gap.no_forum_practice",
                 language,
-                sources=", ".join(case_law.sources_without_results),
+                canton=canton_name(forum, language),
             )
         )
+    for issue in plan.issues:
+        status = issue_status.get(issue.id, "none")
+        if status in {"none", "not_read"}:
+            key = "gap.no_decision" if status == "none" else "gap.not_read"
+            question = issue.question.rstrip(" ?.")
+            gaps.append(t(key, language, question=question))
     return gaps
 
 
@@ -325,36 +425,70 @@ def assemble_memo(
     Returns
     -------
     dict[str, Any]
-        The memo, with every key of the schema.
+        The memo, with every key of the schema (``amounts.calculation`` and
+        ``draft`` only when the writer gave them).
     """
     language = plan.language
     facts = written["facts"]
+    preparation = written["court_preparation"]
     gaps = list(written["gaps"])
-    for gap in engine_gaps(plan, issue_status or {}, case_law):
+    for gap in engine_gaps(
+        plan,
+        issue_status or {},
+        case_law,
+        decisions=decisions,
+        written=gaps,
+    ):
         if gap not in gaps:
             gaps.append(gap)
-    return {
+    amounts = {
+        key: value
+        for key, value in written["amounts"].items()
+        if key != "calculation" or value is not None
+    }
+    assessment = written["assessment"]
+    steps = written.get("next_steps", [])
+    if steps and not assessment["next_action"]["action"]:
+        first = steps[0]
+        deadline = first["deadline"]
+        if deadline and first["trigger"]:
+            deadline = f"{deadline} ({first['trigger']})"
+        assessment["next_action"] = {
+            "action": first["action"],
+            "deadline": deadline,
+            "citations": list(first["citations"]),
+        }
+    memo = {
         "language": language,
         "title": written["title"] or plan.title or question.strip()[:120],
         "short_answer": written["short_answer"],
-        "assessment": written["assessment"],
+        "assessment": assessment,
+        "next_steps": steps,
         "facts": {
             "summary": facts["summary"] or plan.facts,
             "assumptions": facts["assumptions"] or list(plan.assumptions),
-            "missing_facts": facts["missing_facts"]
-            or list(plan.missing_facts),
+            "missing_facts": merged(
+                facts["missing_facts"] or list(plan.missing_facts),
+                preparation.get("client_questions", []),
+            ),
         },
         "issues": reconcile_issues(plan, written["issues"], warnings),
         "legal_bases": [legal_basis_record(entry) for entry in statutes],
         "case_law": [case_law_record(decision) for decision in decisions],
         "amounts": {
-            **written["amounts"],
-            "comparables": build_comparables(decisions),
+            **amounts,
+            "comparables": build_comparables(decisions, plan.forum_canton),
         },
         "arguments": written["arguments"],
         "procedure": written["procedure"],
-        "court_preparation": written["court_preparation"],
-        "draft": written["draft"],
+        "court_preparation": {
+            "evidence": merged(
+                preparation.get("evidence", []),
+                preparation.get("checklist", []),
+            ),
+            "pleading_outline": preparation.get("pleading_outline", []),
+        },
+        "conclusions": written.get("conclusions", []),
         "risks": written["risks"],
         "gaps": gaps,
         "follow_up_questions": written["follow_up_questions"],
@@ -371,3 +505,23 @@ def assemble_memo(
         ),
         "disclaimer": t("disclaimer", language),
     }
+    draft = written.get("draft") or {}
+    if draft.get("title") or draft.get("outline"):
+        memo["draft"] = draft
+    return memo
+
+
+def merged(first: list[str], second: list[str]) -> list[str]:
+    """``first`` then the items of ``second`` it does not already hold
+    (compared without case, accents and punctuation)."""
+
+    def key(text: str) -> str:
+        return " ".join(fold(text).replace("?", " ").replace(".", " ").split())
+
+    seen = {key(item) for item in first}
+    result = list(first)
+    for item in second:
+        if key(item) not in seen:
+            seen.add(key(item))
+            result.append(item)
+    return result

@@ -32,7 +32,12 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from typing import Any
 
-from lr_contracts.research import CaseLawHit, CaseLawSearchPort, LLMPort
+from lr_contracts.research import (
+    AMOUNT_KINDS,
+    CaseLawHit,
+    CaseLawSearchPort,
+    LLMPort,
+)
 from lr_legal.structure import DecisionParts, split_decision
 
 from .citations import find_decision_citations
@@ -46,9 +51,11 @@ from .model import (
     Plan,
     Point,
     ReadDecision,
+    RegimeChange,
 )
 from .prompts import reading_messages
 from .references import (
+    ArticleReference,
     find_references,
     parse_reference,
     same_act,
@@ -58,8 +65,11 @@ from .text import (
     QUOTE_MIN_SCORE,
     best_quote_match,
     day_values,
+    durations_by_unit,
+    fold,
     format_number,
     heading_before,
+    heading_found,
     money_values,
     number_values,
     percent_values,
@@ -102,6 +112,10 @@ _UNITS = {
     "per day": "per_day",
     "daily": "per_day",
     "day": "per_day",
+    "per_month": "per_month",
+    "per month": "per_month",
+    "monthly": "per_month",
+    "month": "per_month",
     "total": "total",
     "lump_sum": "total",
     "lump sum": "total",
@@ -109,9 +123,88 @@ _UNITS = {
     "percentage": "percent",
     "%": "percent",
 }
+# What a sum stated in a decision is, when its context says so whatever the
+# reader answered: the costs of a proceeding (court and party costs, fees,
+# VAT) are never an award for the client's head of claim. Only the costs of
+# a proceeding count: « frais médicaux », « Medikamentenkosten », « Kosten
+# der Heilbehandlung » are damage heads, so neither « frais » nor
+# « Kosten » followed by what they are for counts. Folded text (lower case,
+# no accents).
+_PROCEDURE_COSTS = (
+    r"gerichts|verfahrens|prozess|partei|anwalts|vertretungs|verteidigungs"
+    r"|beschwerde|berufungs|rekurs|revisions|rechtsmittel|einsprache"
+    r"|schlichtungs|entscheid"
+)
+_COSTS_RE = re.compile(
+    r"\b(?:frais (?:de (?:la )?)?(?:procedure|justice|defense|recours"
+    r"|d'avocat|judiciaires?|de premiere instance)|frais et depens|depens"
+    r"|emoluments?|honoraires?|debours|tva"
+    rf"|\w*(?:{_PROCEDURE_COSTS})kosten\w*"
+    r"|kosten (?:des|der) (?:\w+ )?(?:\w*verfahrens|prozesses|instanz"
+    r"|untersuchung)|kosten(?!\s+(?:der|des|fur|von|im|in|einer?|eines|zur"
+    r"|zum|bei|wegen)\b)"
+    r"|kostenvorschuss|parteientschadigung\w*|prozessentschadigung\w*"
+    r"|\w*gebuhr\w*|mwst|mehrwertsteuer"
+    r"|anwaltshonorar\w*|honorar(?:e|note)?|spese (?:giudiziarie"
+    r"|processuali|di procedura|legali)|ripetibili|tassa di giustizia|iva"
+    r"|onorari\w*|court costs|legal (?:costs|fees)|costs of the proceedings"
+    r"|vat)\b"
+)
+# An indemnity under art. 429 CPP (the acquitted person's defence costs,
+# economic loss and moral harm) is an award, whatever costs it names.
+_CRIMINAL_INDEMNITY_RE = re.compile(
+    r"\bart\.?\s*429\b[^;)]{0,40}?\b(?:cpp|stpo)\b"
+)
+# A clause that only says who bears the costs (« die Kosten des
+# Verfahrens trägt der Staat; Genugtuung CHF 5'000 »), before the clause of
+# the sum.
+_COSTS_BORNE_RE = re.compile(
+    r"\b(?:tragt|tragen|ubernimmt|auferlegt|zu lasten|a la charge|laisses?"
+    r"|a carico|borne by|charged to)\b"
+)
+# A sum that is neither an award nor costs, whatever the reader answered:
+# a day-fine rate, a fine, a restitution, a confiscation, a compensatory
+# claim of the State.
+_OTHER_RE = re.compile(
+    r"\b(?:jours?[- ]amendes?|peine pecuniaire|amendes?|restitu\w*"
+    r"|confiscation|creance compensatrice|tagess[a]tz\w*|tagessatze\w*"
+    r"|geldstrafe|bussen?|ruckerstatt\w*|einziehung|ersatzforderung"
+    r"|aliquot\w* giornalier\w*|pena pecuniaria|multa|confisca"
+    r"|day[- ]fines?|fines|fined|criminal fine|a fine of|confiscat\w*)\b"
+)
+# The head of an award: an indemnity for defence costs (art. 429 al. 1
+# let. a CPP) is an award to the client, not the costs of the decision.
+_AWARD_HEAD_RE = re.compile(
+    r"\b(?:indemnite|entschadigung|indennita|compensation|tort moral"
+    r"|genugtuung|riparazione|dommages?|schaden\w*|danni|damages|salaire"
+    r"|lohn\w*|salario|wages?)\b"
+)
+# An award head that names the costs of a proceeding: « indemnité de
+# procédure », « indemnité à titre de dépens », « Entschädigung für das
+# bundesgerichtliche Verfahren », « indennità per ripetibili ».
+_COSTS_QUALIFIER_RE = re.compile(
+    r"\s*(?:de procedure|(?:a titre |au titre )?(?:de |des |pour (?:les )?)"
+    r"depens|fur (?:das|den|die) (?:\w+ )?(?!\w*strafverfahren)\w*verfahren\b"
+    r"|(?:per|di) (?:le )?ripetibili|for the proceedings)"
+)
+# A term negated next to it: « Busse nicht ausgesprochen », « aucune
+# amende », « keine Kosten ».
+_NEGATED_BEFORE_RE = re.compile(
+    r"\b(?:keine?[mnrs]?|aucune?|sans|pas d'|nessun[oa]?|senza|no|not)\s+"
+    r"(?:\w+\s+)?$"
+)
+_NEGATED_AFTER_RE = re.compile(
+    r"^\w*\s+(?:\w+\s+){0,2}?(?:nicht|kein\w*|pas|non|not)\b"
+)
+# A sum a party asked for, when the reader gave no kind.
+_CLAIMED_RE = re.compile(
+    r"\b(?:reclam\w*|concl\w*|demand\w*|pretend\w*|requis\w*|verlangt\w*"
+    r"|fordert\w*|forderung|beantragt\w*|geltend\w*|chiest\w*|pretes\w*"
+    r"|domand\w*|claim\w*|sought|requested)\b"
+)
 _AMOUNT_RE = re.compile(
     r"\d[\d'\N{RIGHT SINGLE QUOTATION MARK}\N{NO-BREAK SPACE}"
-    r"\N{NARROW NO-BREAK SPACE} ]*(?:[.,]\d+)?"
+    r"\N{NARROW NO-BREAK SPACE}\N{THIN SPACE} ]*(?:[.,]\d+)?"
 )
 _PINPOINT_PREFIX = {"de": "E.", "en": "§", "fr": "consid.", "it": "consid."}
 
@@ -391,17 +484,90 @@ def _amounts(value: object) -> list[dict[str, Any]]:
             currency = "CHF"
         if unit == "percent":
             currency = ""
+        context = as_text(entry.get("context"), 400)
         amounts.append(
             {
                 "amount": amount,
                 "currency": currency,
                 "unit": unit,
                 "days": _parse_amount(entry.get("days")),
+                "months": _parse_amount(entry.get("months")),
                 "basis": as_text(entry.get("basis"), 120),
-                "context": as_text(entry.get("context"), 400),
+                "context": context,
+                "kind": amount_kind(entry.get("kind"), context),
             }
         )
     return amounts[:12]
+
+
+def amount_kind(value: object, context: str) -> str:
+    """What a sum is: the reader's ``kind``, corrected by its context.
+
+    The first term of the context decides. The costs of a proceeding
+    (« Gerichtskosten », « Kosten des Verfahrens », « Gebühr », « à titre
+    de dépens ») make the sum ``costs`` whatever the reader said, unless
+    the context cites art. 429 CPP (the defence costs of an acquitted
+    person are an award to the client); a damage head is no such cost
+    (« Medikamentenkosten », « Kosten der Heilbehandlung »). A day-fine
+    rate, a fine, a restitution or a confiscation make the sum ``other``.
+    An award head first (« indemnité pour frais de défense »,
+    « Entschädigung für das eingestellte Strafverfahren »; « Genugtuung …,
+    reduziert wegen Lebenshaltungskosten ») keeps the reader's kind, unless
+    it names the costs of a proceeding (« indemnité de procédure »,
+    « Entschädigung für das bundesgerichtliche Verfahren »). A negated term
+    (« Busse nicht ausgesprochen »), or a clause saying who bears the
+    costs before the sum's own clause (« die Kosten trägt der Staat;
+    Genugtuung … »), does not count. Without a valid kind, a context naming
+    a claim makes the sum ``claimed``, and anything else ``awarded`` (the
+    reader is asked for the sums the court awarded).
+    """
+    kind = as_text(value, 20).lower()
+    folded = fold(context).strip()
+    first = _first_term(folded)
+    if first is not None:
+        name, match = first
+        if name == "head":
+            if _COSTS_QUALIFIER_RE.match(folded, match.end()):
+                return "costs"
+        elif name == "costs" and _CRIMINAL_INDEMNITY_RE.search(folded):
+            return kind if kind in AMOUNT_KINDS else "awarded"
+        else:
+            return name
+    if kind in AMOUNT_KINDS:
+        return kind
+    if _CLAIMED_RE.search(folded):
+        return "claimed"
+    return "awarded"
+
+
+def _first_term(folded: str) -> tuple[str, re.Match[str]] | None:
+    """The first award head, costs or other term of ``folded`` that is not
+    negated, with what it is (``head``, ``costs`` or ``other``)."""
+    found: list[tuple[int, str, re.Match[str]]] = []
+    for name, pattern in (
+        ("head", _AWARD_HEAD_RE),
+        ("costs", _COSTS_RE),
+        ("other", _OTHER_RE),
+    ):
+        for match in pattern.finditer(folded):
+            negated = _NEGATED_BEFORE_RE.search(
+                folded, 0, match.start()
+            ) or _NEGATED_AFTER_RE.match(folded[match.end() :])
+            if name != "head" and negated:
+                continue
+            clause_end = folded.find(";", match.end())
+            if (
+                name == "costs"
+                and clause_end >= 0
+                and _COSTS_BORNE_RE.search(folded, match.end(), clause_end)
+            ):
+                continue
+            found.append((match.start(), name, match))
+            break
+    if not found:
+        return None
+    _, name, match = min(found, key=lambda entry: entry[0])
+    return name, match
 
 
 def _points(value: object) -> list[dict[str, str]]:
@@ -450,8 +616,125 @@ def validate_reading(
             if as_text(entry, 120)
         ][:MAX_CITED],
         "amounts": _amounts(raw.get("amounts")),
-        "former_law": raw.get("former_law") is True,
+        "former_law": _former_law(raw.get("former_law")),
+        "outcome": as_text(raw.get("outcome"), 160),
+        "facts": as_text(raw.get("facts"), 600),
     }
+
+
+_ISO_DATE_RE = re.compile(r"(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?")
+
+
+def _former_law(value: object) -> dict[str, str] | None:
+    """The reader's ``former_law``: the provision that changed and the
+    date of the change, or ``None`` (``true`` alone names no provision and
+    is not enough)."""
+    if not isinstance(value, dict):
+        return None
+    provision = as_text(value.get("provision"), 120)
+    match = _ISO_DATE_RE.match(as_text(value.get("since"), 20))
+    if not provision:
+        return None
+    since = ""
+    if match:
+        year, month, day = match.groups()
+        since = f"{year}-{month or '01'}-{day or '01'}"
+    return {"provision": provision, "since": since}
+
+
+def _same_provision(
+    reference: ArticleReference, provision: str, act: str
+) -> bool:
+    """Whether ``provision`` (from the plan, its act possibly left out)
+    is the article of ``reference``: same act, same article."""
+    other = parse_reference(provision) or parse_reference(f"{provision} {act}")
+    return (
+        other is not None
+        and same_act(reference.act, other.act)
+        and same_article(reference.article, other.article)
+    )
+
+
+# The former version of an article, the way Swiss courts write it:
+# « aArt. 429 StPO », « Art. 429 aStPO », « art. 429 aCPP », « vCPP ».
+_FORMER_ARTICLE_RE = re.compile(r"\b[av](?=[Aa]rt\b)")
+_FORMER_ACT_RE = re.compile(r"(?<![\w.])[av](?=[A-Z][A-Za-z]{1,9}\b)")
+
+
+def _current_form(provision: str) -> str:
+    """``provision`` without the « a » / « v » marking a former version
+    (``aArt. 429 StPO`` -> ``Art. 429 StPO``), so its act and article can
+    be read."""
+    return _FORMER_ACT_RE.sub("", _FORMER_ARTICLE_RE.sub("", provision))
+
+
+def former_law_note(
+    former: dict[str, str] | None,
+    changes: list[RegimeChange],
+    language: str,
+) -> str:
+    """The note on a decision that applied a former version of the law
+    (« art. 429 CPP, modifié le 1.1.2024 »), or ``""`` to clear the flag.
+
+    The reader must name the provision, in any of the usual notations of a
+    former version (« aArt. 429 StPO », « art. 429 aCPP »). When the
+    planner found changes of the law, the reader's provision must be one of
+    them: one of the provisions a change lists (same act and same article,
+    ``art. 431 CPP`` is not ``art. 429 CPP``; the change's date is the
+    planner's), or an article of the act of a change that lists none; a
+    provision that did not change gets no flag. Without any change found,
+    the reader's flag stands with its own date. The decision's date never
+    clears the flag on its own: under transitional law (art. 453 CPP)
+    courts apply the former version after the change.
+    """
+    if former is None:
+        return ""
+    reference = parse_reference(_current_form(former["provision"]))
+    since = former["since"]
+    if changes:
+        listed = [
+            change
+            for change in changes
+            if change.provisions
+            and reference is not None
+            and any(
+                _same_provision(reference, provision, change.act)
+                for provision in change.provisions
+            )
+        ]
+        whole_act = [
+            change
+            for change in changes
+            if not change.provisions
+            and reference is not None
+            and same_act(reference.act, change.act)
+        ]
+        if listed:
+            since = listed[0].since
+        elif whole_act:
+            since = since or whole_act[0].since
+        else:
+            return ""
+    when = swiss_date(since) if since else ""
+    return t(
+        "decision.former_law_note"
+        if when
+        else "decision.former_law_note_undated",
+        language,
+        provision=former["provision"],
+        since=when,
+    )
+
+
+def swiss_date(iso: str) -> str:
+    """``2024-01-01`` as the Swiss write it: ``1.1.2024``."""
+    match = _ISO_DATE_RE.fullmatch(iso)
+    if not match:
+        return iso
+    year, month, day = match.groups()
+    if not (month and day):
+        return year
+    return f"{int(day)}.{int(month)}.{year}"
 
 
 def _unread(
@@ -520,12 +803,17 @@ class _Evidence:
     """
 
     def __init__(
-        self, text: str, candidate: Candidate, twin_text: str = ""
+        self,
+        text: str,
+        candidate: Candidate,
+        twin_text: str = "",
+        language: str = "fr",
     ) -> None:
         self.own = unicodedata.normalize("NFC", text)
         self.twin = unicodedata.normalize("NFC", twin_text)
         self.text = f"{self.own}\n\n{self.twin}" if self.twin else self.own
         self.candidate = candidate
+        self.language = language
         self.money = money_values(self.text)
         self.percents = percent_values(self.text)
         self.days = day_values(self.text)
@@ -533,32 +821,45 @@ class _Evidence:
     def quote(self, quote: str) -> tuple[str, str]:
         """The verified source wording of ``quote`` and its pinpoint.
 
-        A quote found in the ATF is pinpointed in it; one found only in the
-        judgment it was published from, in that judgment, under its docket.
+        A quote found in the ATF is pinpointed in it. One found only in the
+        judgment it was published from keeps the ATF as the reference: its
+        considérant when the ATF has one with that number (the published
+        extract keeps the judgment's numbering), else the judgment's
+        considérant marked unpublished, with the docket in brackets
+        (« consid. 2.6 (6B_1160/2022, non publié) »). The docket never
+        stands where the ATF reference is expected.
         """
         if not quote:
             return "", ""
-        hit, text, docket = self.candidate.hit, self.own, ""
+        hit, text, twin_used = self.candidate.hit, self.own, False
         match = best_quote_match(quote, [text])
         twin = self.candidate.twin
         missed = match.score < QUOTE_MIN_SCORE or not match.text
         if missed and twin is not None and self.twin:
-            hit, text = twin, self.twin
-            docket = twin.citation or twin.record_key
+            hit, text, twin_used = twin, self.twin, True
             match = best_quote_match(quote, [text])
         if match.score < QUOTE_MIN_SCORE or not match.text:
             return "", ""
         paragraphs = hit.level == "international"
         number = heading_before(text, match.start, paragraphs=paragraphs)
+        own = self.candidate.hit
         prefix = (
             "§"
             if paragraphs
-            else _PINPOINT_PREFIX.get(hit.language, "consid.")
+            else _PINPOINT_PREFIX.get(own.language or hit.language, "consid.")
         )
-        pinpoint = f"{prefix} {number}" if number else ""
-        return match.text, " ".join(
-            part for part in (docket, pinpoint) if part
-        )
+        if not number:
+            return match.text, ""
+        pinpoint = f"{prefix} {number}"
+        if (
+            twin_used
+            and twin is not None
+            and not heading_found(number, self.own)
+        ):
+            docket = twin.citation or twin.record_key
+            unpublished = t("pinpoint.unpublished", self.language)
+            pinpoint = f"{pinpoint} ({docket}, {unpublished})"
+        return match.text, pinpoint
 
     def basis(self, basis: str) -> str:
         """``basis`` when it names an article the decision itself cites."""
@@ -648,10 +949,12 @@ def _read(
         logger.exception("Reading %s failed", candidate.display)
         return _unread(candidate, language, source_text)
 
-    evidence = _Evidence(own_text, candidate, twin_text)
+    evidence = _Evidence(own_text, candidate, twin_text, language)
     warnings: list[str] = []
+    dropped = 0
     quote, pinpoint = evidence.quote(data["quote"])
     if data["quote"] and not quote:
+        dropped += 1
         warnings.append(
             t("warn.quote_dropped", language, decision=candidate.display)
         )
@@ -659,6 +962,7 @@ def _read(
     for entry in data["points"]:
         point_quote, point_pinpoint = evidence.quote(entry["quote"])
         if not point_quote:
+            dropped += 1
             warnings.append(
                 t("warn.point_dropped", language, decision=candidate.display)
             )
@@ -666,17 +970,25 @@ def _read(
         points.append(Point(entry["rule"], point_quote, point_pinpoint))
     amounts: list[Amount] = []
     for entry in data["amounts"]:
-        value = round(entry["amount"], 2)
-        found = value in (
-            evidence.percents if entry["unit"] == "percent" else evidence.money
-        )
-        if not found:
+        if entry["unit"] == "percent":
+            value: float | None = round(entry["amount"], 2)
+            found = value in evidence.percents
+        else:
+            value = written_amount(
+                entry["amount"],
+                evidence.money,
+                evidence.text,
+                unit=entry["unit"],
+            )
+            found = value is not None
+        if not found or value is None:
             shown = format_number(entry["amount"])
             label = (
                 f"{shown} %"
                 if entry["unit"] == "percent"
                 else f"{entry['currency']} {shown}"
             )
+            dropped += 1
             warnings.append(
                 t(
                     "warn.amount_dropped",
@@ -689,7 +1001,7 @@ def _read(
         days = entry["days"]
         amounts.append(
             Amount(
-                amount=entry["amount"],
+                amount=value,
                 currency=entry["currency"],
                 unit=entry["unit"],
                 context=entry["context"],
@@ -697,8 +1009,14 @@ def _read(
                 if days is not None and days in evidence.days
                 else None,
                 basis=evidence.basis(entry["basis"]),
+                kind=entry["kind"],
+                months=entry["months"]
+                if entry["months"] is not None
+                and entry["months"] in _month_values(evidence.text)
+                else None,
             )
         )
+    note = former_law_note(data["former_law"], plan.regime_changes, language)
     return ReadDecision(
         candidate=candidate,
         ok=True,
@@ -715,8 +1033,45 @@ def _read(
         warnings=warnings,
         points=points,
         cited=evidence.cited(data["cited"]),
-        former_law=data["former_law"],
+        former_law=bool(note),
+        former_law_note=note,
+        outcome=data["outcome"],
+        facts=data["facts"],
+        dropped=dropped,
     )
+
+
+def _month_values(text: str) -> set[float]:
+    """The numbers of months (of wages) the decision writes."""
+    return durations_by_unit(text).get("month", set())
+
+
+def written_amount(
+    amount: float, money: set[float], text: str = "", *, unit: str = "total"
+) -> float | None:
+    """The sum the decision writes for the reader's ``amount``, or ``None``.
+
+    ``money`` holds every sum the decision writes, read the Swiss ways
+    (``69'795``, ``69 795``, ``69'795.-``, ``12'021 fr. 40``). A reader that
+    split a number grouped with a space (``795`` out of ``69 795 fr.``) gets
+    the whole number back, but only when ``text`` writes the reader's
+    number as the last group of that sum, and never for a daily rate.
+    """
+    value = round(float(amount), 2)
+    if value in money:
+        return value
+    if unit == "per_day" or not (value.is_integer() and 0 < value < 1000):
+        return None
+    group = re.compile(
+        r"(?<![\d'\N{RIGHT SINGLE QUOTATION MARK}.,])(\d{1,3})"
+        r"[ \N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}\N{THIN SPACE}]"
+        rf"({int(value):03d})(?![\d'\N{{RIGHT SINGLE QUOTATION MARK}}]|[.,]\d)"
+    )
+    wholes = {
+        float(match.group(1) + match.group(2))
+        for match in group.finditer(text or "")
+    } & money
+    return wholes.pop() if len(wholes) == 1 else None
 
 
 def read_decisions(

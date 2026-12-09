@@ -12,7 +12,7 @@ from .chaining import cited_targets, dedupe_reads, find_cited, read_keys
 from .choosing import choose_decisions
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR
-from .memo import assemble_memo, drop_uncited_search_statutes
+from .memo import assemble_memo, drop_uncited_statutes, mark_cited_in_body
 from .model import ReadDecision
 from .options import ResearchError, ResearchOptions, ResearchPorts
 from .planning import plan_research
@@ -227,7 +227,7 @@ def run_research(
             ports,
             options,
             _Progress(on_progress),
-            Preview(_guarded(on_snapshot), (question or "").strip()),
+            Preview(_guarded(on_snapshot)),
         )
     except _ProgressError as exc:
         raise exc.original from None
@@ -403,7 +403,7 @@ def _run(
 
     reads += _stage("reading", lang, follow_citations)
     decisions = _number_and_order(dedupe_reads(reads))
-    comparables = build_comparables(decisions)
+    comparables = build_comparables(decisions, plan.forum_canton)
 
     issue_status = {
         issue.id: (
@@ -485,9 +485,16 @@ def _run(
                 grounds=figure_grounds(text, articles, decisions, comparables),
                 warnings=warnings,
                 statements=[t("statement.issue_not_analysed", lang)],
+                question=text,
+                forum_canton=plan.forum_canton,
+                issue_titles={
+                    issue.id: issue.question for issue in plan.issues
+                },
+                reader_dropped=sum(d.dropped for d in decisions),
             ),
         )
-        drop_uncited_search_statutes(memo, statutes.entries)
+        drop_uncited_statutes(memo, statutes.entries, plan)
+        mark_cited_in_body(memo)
         return memo
 
     memo = _stage("verifying", lang, verify)
