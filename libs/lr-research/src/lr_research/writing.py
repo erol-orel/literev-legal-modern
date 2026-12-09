@@ -11,9 +11,14 @@ import re
 
 from typing import Any
 
-from lr_contracts.research import LLMPort
+from lr_contracts.research import (
+    MEMO_MAX_NEXT_STEPS,
+    MEMO_MAX_SCENARIOS,
+    LLMPort,
+)
 
 from .llm import SchemaError, as_text, as_text_list, call_json
+from .text import number_values
 
 WRITE_MAX_TOKENS = 10000
 CONFIDENCE_LEVELS = ("high", "medium", "low")
@@ -79,6 +84,129 @@ def _days(value: object) -> int | float | None:
     return int(value) if float(value).is_integer() else value
 
 
+def _figure(value: object) -> int | float | None:
+    """A figure the model gave as a number or a string (« 27'400 »)."""
+    if isinstance(value, str):
+        values = number_values(value.strip().removeprefix("CHF").strip())
+        value = max(values) if values else None
+    return _days(value)
+
+
+MAX_COMPONENTS = 4
+
+
+def _rate(value: object, unit: str) -> dict[str, Any] | None:
+    if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+        value = {"amount": value}
+    if not isinstance(value, dict):
+        return None
+    amount = _figure(value.get("amount"))
+    if amount is None:
+        return None
+    return {
+        "amount": amount,
+        "currency": as_text(value.get("currency"), 10).upper() or "CHF",
+        "unit": "per_month" if unit == "month" else "per_day",
+        "citations": citation_ids(value.get("citations")),
+    }
+
+
+def _component(entry: dict[str, Any]) -> dict[str, Any] | None:
+    unit = as_text(entry.get("unit"), 20).lower()
+    unit = (
+        "month"
+        if unit.startswith(("month", "mois", "monat", "mes"))
+        else "day"
+    )
+    quantity = _figure(entry.get("quantity", entry.get("days")))
+    rate = _rate(entry.get("rate"), unit)
+    if quantity is None and rate is None:
+        return None
+    return {
+        "label": as_text(entry.get("label"), 200),
+        "basis": as_text(entry.get("basis"), 120),
+        "quantity": quantity,
+        "quantity_high": _figure(entry.get("quantity_high")),
+        "unit": unit,
+        "rate": rate,
+        "low_rate": _rate(entry.get("low_rate"), unit),
+        "low": _figure(entry.get("low")),
+        "high": _figure(entry.get("high")),
+        "citations": citation_ids(entry.get("citations")),
+    }
+
+
+def _calculation(value: object) -> dict[str, Any] | None:
+    """The client's figure as the model proposes it, one component per head
+    (days times daily rate, months times monthly salary…); the verifying stage
+    checks and recomputes it and sets ``determined`` and ``reason``. A
+    single component given at the top level (``days``, ``rate``) is read
+    as one component."""
+    if not isinstance(value, dict):
+        return None
+    entries = value.get("components")
+    if not isinstance(entries, list) or not entries:
+        entries = [value] if value.get("rate") else []
+    components = [
+        component
+        for entry in entries
+        if isinstance(entry, dict)
+        for component in [_component(entry)]
+        if component is not None
+    ][:MAX_COMPONENTS]
+    calculation = {
+        "text": as_text(value.get("text"), 1500),
+        "basis": as_text(value.get("basis"), 120),
+        "components": components,
+        "low": _figure(value.get("low")),
+        "high": _figure(value.get("high")),
+        "currency": as_text(value.get("currency"), 10).upper() or "CHF",
+        "interest": as_text(value.get("interest"), 300),
+        "citations": citation_ids(value.get("citations")),
+    }
+    if not (calculation["text"] or components):
+        return None
+    return calculation
+
+
+STEP_FIELDS = ("action", "deadline", "trigger", "authority")
+
+
+def step_order(step: dict[str, Any]) -> int:
+    """Urgency rank of a next step: a deadline that forfeits a right
+    first, then any other deadline, then the rest."""
+    if step.get("forfeiture"):
+        return 0
+    return 1 if step.get("deadline") else 2
+
+
+def _next_steps(value: object) -> list[dict[str, Any]]:
+    """The next steps, most urgent first (stable within a rank), at most
+    ``MEMO_MAX_NEXT_STEPS``.
+
+    An optional v2 field read tolerantly: one step given as an object or a
+    sentence instead of a list is kept, anything else is dropped.
+    """
+    if isinstance(value, (dict, str)):
+        value = [value]
+    steps: list[dict[str, Any]] = []
+    for entry in value if isinstance(value, list) else []:
+        if isinstance(entry, str):
+            entry = {"action": entry}
+        if not isinstance(entry, dict):
+            continue
+        step: dict[str, Any] = {
+            name: as_text(entry.get(name), 1000) for name in STEP_FIELDS
+        }
+        if not step["action"]:
+            continue
+        step["forfeiture"] = entry.get("forfeiture") is True
+        step["citations"] = citation_ids(entry.get("citations"))
+        steps.append(step)
+    steps.sort(key=step_order)
+    return steps[:MEMO_MAX_NEXT_STEPS]
+
+
 def _amount_items(value: object) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for entry in value if isinstance(value, list) else []:
@@ -93,9 +221,19 @@ def _amount_items(value: object) -> list[dict[str, Any]]:
 RATINGS = ("good", "uncertain", "poor")
 
 
+def _scenarios(value: object) -> list[object]:
+    """The scenarios as a list, read tolerantly like the next steps: one
+    scenario given as an object is kept; anything else that is not a list
+    (« "A" ») gives none, and the entries that are no object are dropped
+    by the caller."""
+    if isinstance(value, dict):
+        return [value]
+    return value if isinstance(value, list) else []
+
+
 def _assessment(value: dict[str, Any]) -> dict[str, Any]:
     scenarios = []
-    for entry in _list(value, "scenarios"):
+    for entry in _scenarios(value.get("scenarios")):
         if not isinstance(entry, dict):
             continue
         scenario = {
@@ -114,11 +252,20 @@ def _assessment(value: dict[str, Any]) -> dict[str, Any]:
     if isinstance(action, str):
         action = {"action": action}
     action = action if isinstance(action, dict) else {}
+    confidence = value.get("confidence")
+    if isinstance(confidence, str):
+        confidence = {"level": confidence}
+    confidence = confidence if isinstance(confidence, dict) else {}
+    level = as_text(confidence.get("level"), 20).lower()
     return {
-        "scenarios": scenarios[:6],
+        "scenarios": scenarios[:MEMO_MAX_SCENARIOS],
         "chances": {
             "rating": rating if rating in RATINGS else "uncertain",
             "reason": as_text(chances.get("reason"), 1500),
+        },
+        "confidence": {
+            "level": level if level in CONFIDENCE_LEVELS else "medium",
+            "reason": as_text(confidence.get("reason"), 1500),
         },
         "next_action": {
             "action": as_text(action.get("action"), 1000),
@@ -204,6 +351,9 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
     _list(raw, "procedure")
     for key in ("risks", "follow_up_questions", "gaps"):
         _list(raw, key, strings=True)
+    conclusions = raw.get("conclusions")
+    if isinstance(conclusions, dict):  # {"1": "…", "2": "…"}: optional, v2
+        conclusions = list(conclusions.values())
     _list(draft, "outline", strings=True)
     return {
         "title": as_text(raw.get("title"), 200),
@@ -215,8 +365,10 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
             "missing_facts": as_text_list(facts.get("missing_facts")),
         },
         "issues": issues,
+        "next_steps": _next_steps(raw.get("next_steps")),
         "amounts": {
             "summary": as_text(amounts.get("summary"), 6000),
+            "calculation": _calculation(amounts.get("calculation")),
             "items": _amount_items(amounts.get("items")),
         },
         "arguments": {
@@ -226,7 +378,8 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
         "procedure": [
             {**step, "step": _LIST_NUMBER.sub("", step["step"], count=1)}
             for step in _cited_items(
-                raw.get("procedure"), ("step", "details", "deadline")
+                raw.get("procedure"),
+                ("step", "details", "deadline", "trigger", "authority"),
             )
         ],
         "court_preparation": {
@@ -245,6 +398,9 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
                 as_text_list(draft.get("outline"), limit=30, size=3000)
             ),
         },
+        "conclusions": _unnumbered(
+            as_text_list(conclusions, limit=5, size=3000)
+        ),
         "risks": as_text_list(raw.get("risks")),
         "gaps": as_text_list(raw.get("gaps")),
         "follow_up_questions": as_text_list(raw.get("follow_up_questions")),

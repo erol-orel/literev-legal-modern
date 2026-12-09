@@ -564,27 +564,21 @@ def test_unverified_figures_are_marked_in_the_sentence() -> None:
             ],
         },
     )
+    text = memo["short_answer"]
     verification = _verify(memo)
-    assert memo["short_answer"] == (
-        "Le Tribunal fédéral alloue en règle générale CHF 7'777 (montant "
-        "non vérifié) pour une telle détention [S1]. Le taux usuel est de "
-        "200 fr. par jour [S1]. La détention a duré 45 jours (durée non "
-        "vérifiée) [S1]."
-    )
-    assert memo["amounts"]["items"][0]["value"] == (
-        "CHF 750 (montant non vérifié) par jour"
-    )
+    # Reported and counted, never marked inside the prose: a lawyer reads
+    # « (montant non vérifié) » next to a plain figure as noise.
+    assert memo["short_answer"] == text
+    assert memo["amounts"]["items"][0]["value"] == "CHF 750 par jour"
     assert any("CHF 7'777" in w for w in verification["warnings"])
-
-    # Marking twice changes nothing.
-    again = memo["short_answer"]
-    _verify(memo)
-    assert memo["short_answer"] == again
+    assert any("CHF 750" in w for w in verification["warnings"])
+    assert any("45 jours" in w for w in verification["warnings"])
+    assert verification["unverified"] == 3
 
 
-def test_uncited_search_statutes_are_dropped_after_writing() -> None:
-    from lr_research.memo import drop_uncited_search_statutes
-    from lr_research.model import StatuteEntry
+def test_uncited_statutes_are_dropped_after_writing() -> None:
+    from lr_research.memo import drop_uncited_statutes
+    from lr_research.model import Plan, PlannedIssue, StatuteEntry
 
     def entry(source_id: str, from_plan: bool) -> StatuteEntry:
         return StatuteEntry(
@@ -609,7 +603,25 @@ def test_uncited_search_statutes_are_dropped_after_writing() -> None:
         entry("L4", False),
         entry("L5", False),
     ]
-    drop_uncited_search_statutes(memo, entries)
-    # Planned references stay; search finds stay only when cited (in the
-    # text or in a citations list).
-    assert [b["id"] for b in memo["legal_bases"]] == ["L1", "L2", "L3", "L4"]
+    plan = Plan(
+        language="fr",
+        title="",
+        facts="",
+        assumptions=[],
+        missing_facts=[],
+        issues=[PlannedIssue("I1", "Droit à réparation")],
+        procedure=[],
+        evidence=[],
+    )
+    drop_uncited_statutes(memo, entries, plan)
+    # Planned or found by search, an article stays only when the memo
+    # cites it (in the text or in a citations list).
+    assert [b["id"] for b in memo["legal_bases"]] == ["L1", "L3", "L4"]
+    # A search find says which question it serves, not « to be confirmed »:
+    # the issue citing it, else the issue it was found for.
+    assert memo["legal_bases"][1]["relevance"] == (
+        "Citée pour la question « Droit à réparation »."
+    )
+    assert memo["legal_bases"][2]["relevance"] == (
+        "Citée pour la question « Q »."
+    )

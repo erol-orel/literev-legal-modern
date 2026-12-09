@@ -1,27 +1,31 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { ResearchMemo } from "@/api/research";
+import { ConclusionsSection } from "@/components/research/assessment";
 import {
-  DraftSection,
-  ScenariosSection,
-} from "@/components/research/assessment";
-import { CalculationSection } from "@/components/research/calculation";
-import { CaseLawSection } from "@/components/research/case-law";
-import { LegalBasesSection } from "@/components/research/legal-bases";
-import { MemoHero } from "@/components/research/memo-hero";
-import {
-  ArgumentsSection,
-  CourtPreparationSection,
-  FactsSection,
-  IssuesSection,
-  ProcedureSection,
-  RisksAndGapsSection,
-} from "@/components/research/memo-sections";
+  AmountsAnnex,
+  AmountsSection,
+} from "@/components/research/calculation";
+import { CaseLawAnnex } from "@/components/research/case-law";
+import { StatutesAnnex } from "@/components/research/legal-bases";
 import { Markdown } from "@/components/research/markdown";
-import { SearchTraceSection } from "@/components/research/search-trace";
-import { VerificationPanel } from "@/components/research/verification-panel";
+import { EssentialsSection } from "@/components/research/memo-hero";
+import {
+  AnalysisSection,
+  ClientSection,
+  EvidenceSection,
+  LimitsSection,
+  ProcedureSection,
+  RisksSection,
+} from "@/components/research/memo-sections";
+import { MethodAnnex } from "@/components/research/verification-panel";
 import { MemoCitationsProvider } from "@/hooks/use-memo-citations";
-import { memoLabels } from "@/lib/research-labels";
+import { memoLabels, type MemoLabels } from "@/lib/research-labels";
+import {
+  annexTitle,
+  presentAnnexes,
+  presentSections,
+} from "@/lib/research-memo";
 import { scrollToElement } from "@/lib/scroll";
 
 interface TocEntry {
@@ -33,11 +37,11 @@ interface TocEntry {
  * Table of contents built from the sections actually rendered (each one is a
  * `section[id]` labelled by its heading), so it can never list an empty one.
  */
-function MemoToc({ entries }: { entries: TocEntry[] }) {
+function MemoToc({ entries, label }: { entries: TocEntry[]; label: string }) {
   if (entries.length === 0) return null;
   return (
     <nav
-      aria-label="Memo sections"
+      aria-label={label}
       className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto print:hidden"
     >
       <ul className="space-y-0.5 border-l">
@@ -83,32 +87,94 @@ export function MemoLayout({
   );
 }
 
+type SectionKey = ReturnType<typeof presentSections>[number];
+type AnnexKey = ReturnType<typeof presentAnnexes>[number]["key"];
+
+function BodySection({
+  name,
+  memo,
+  labels,
+  question,
+}: {
+  name: SectionKey;
+  memo: ResearchMemo;
+  labels: MemoLabels;
+  question: string;
+}) {
+  switch (name) {
+    case "essentials":
+      return <EssentialsSection memo={memo} labels={labels} />;
+    case "client":
+      return <ClientSection memo={memo} labels={labels} question={question} />;
+    case "amounts":
+      return <AmountsSection memo={memo} labels={labels} />;
+    case "analysis":
+      return <AnalysisSection memo={memo} labels={labels} />;
+    case "risks":
+      return <RisksSection memo={memo} labels={labels} />;
+    case "procedure":
+      return <ProcedureSection memo={memo} labels={labels} />;
+    case "evidence":
+      return <EvidenceSection memo={memo} labels={labels} />;
+    case "limits":
+      return <LimitsSection memo={memo} labels={labels} />;
+    case "conclusions":
+      return <ConclusionsSection memo={memo} labels={labels} />;
+  }
+}
+
+function AnnexSection({
+  name,
+  title,
+  memo,
+  labels,
+}: {
+  name: AnnexKey;
+  title: string;
+  memo: ResearchMemo;
+  labels: MemoLabels;
+}) {
+  switch (name) {
+    case "caseLaw":
+      return <CaseLawAnnex memo={memo} labels={labels} title={title} />;
+    case "statutes":
+      return <StatutesAnnex memo={memo} labels={labels} title={title} />;
+    case "amounts":
+      return <AmountsAnnex memo={memo} labels={labels} title={title} />;
+    case "method":
+      return <MethodAnnex memo={memo} labels={labels} title={title} />;
+  }
+}
+
 /**
- * The research memo in the order a lawyer reads it: the bottom line (short
- * answer, chances, next step), scenarios, facts to establish, the
- * calculation, the analysis by issue, arguments, procedure, court
- * preparation, the draft outline, legal bases and case law by level, risks
- * and gaps, verification and — collapsed — the search trace. Every section
- * after the hero is optional. Headings follow the memo language.
+ * The research memo in the order of docs/legal-research.md (« Memo
+ * layout »), the same as the Word export: page 1 « L'essentiel », the body
+ * sections that have content, then the appendices A–D, the follow-up
+ * questions and the disclaimer. Every heading is in the memo's language.
  */
 export function MemoView({
   memo,
+  question,
   children,
 }: {
   memo: ResearchMemo;
-  /** Rendered at the end of the reading column (e.g. the follow-up box). */
+  /** The lawyer's question: the client section omits facts it states. */
+  question: string;
+  /** Rendered after the appendices (e.g. feedback and the follow-up box). */
   children?: ReactNode;
 }) {
   const labels = memoLabels(memo.language);
   const memoRef = useRef<HTMLDivElement>(null);
   const [toc, setToc] = useState<TocEntry[]>([]);
+  const sections = presentSections(memo, question);
+  const annexes = presentAnnexes(memo);
 
   useLayoutEffect(() => {
-    const sections = memoRef.current?.querySelectorAll<HTMLElement>(
+    const elements = memoRef.current?.querySelectorAll<HTMLElement>(
       ":scope > section[id][aria-labelledby]",
     );
     setToc(
-      Array.from(sections ?? []).map((section) => ({
+      Array.from(elements ?? []).map((section) => ({
         id: section.id,
         label:
           document
@@ -116,35 +182,56 @@ export function MemoView({
             ?.textContent?.trim() ?? section.id,
       })),
     );
-  }, [memo]);
+  }, [memo, question]);
 
   return (
     <MemoCitationsProvider memo={memo}>
-      <MemoLayout aside={<MemoToc entries={toc} />}>
+      <MemoLayout aside={<MemoToc entries={toc} label={labels.contents} />}>
         <div ref={memoRef} lang={memo.language} className="space-y-6">
-          {/* The order a lawyer reads on a Monday morning (legal-research.md). */}
-          <MemoHero memo={memo} labels={labels} />
-          <ScenariosSection memo={memo} labels={labels} />
-          <FactsSection memo={memo} labels={labels} />
-          <CalculationSection memo={memo} labels={labels} />
-          <IssuesSection memo={memo} labels={labels} />
-          <ArgumentsSection memo={memo} labels={labels} />
-          <ProcedureSection memo={memo} labels={labels} />
-          <CourtPreparationSection memo={memo} labels={labels} />
-          <DraftSection memo={memo} labels={labels} />
-          <LegalBasesSection memo={memo} labels={labels} />
-          <CaseLawSection memo={memo} labels={labels} />
-          <RisksAndGapsSection memo={memo} labels={labels} />
-          <VerificationPanel memo={memo} labels={labels} />
-          <SearchTraceSection trace={memo.search_trace} labels={labels} />
-          {memo.disclaimer && (
-            <Markdown
-              source={memo.disclaimer}
-              className="border-t pt-4 text-xs leading-relaxed text-muted-foreground"
+          {sections.map((name) => (
+            <BodySection
+              key={name}
+              name={name}
+              memo={memo}
+              labels={labels}
+              question={question}
             />
+          ))}
+          {annexes.length > 0 && (
+            <h2 className="border-t pt-6 font-serif text-xl font-semibold tracking-tight text-foreground print:break-before-page print:border-0 print:pt-0">
+              {labels.sections.annex}
+            </h2>
+          )}
+          {annexes.map(({ key, letter }) => (
+            <AnnexSection
+              key={key}
+              name={key}
+              title={annexTitle(key, letter, memo, labels)}
+              memo={memo}
+              labels={labels}
+            />
+          ))}
+          {memo.follow_up_questions.length > 0 && (
+            // On screen the follow-up box offers them; on paper, a list.
+            <div style={{ display: "none" }} className="space-y-2 print:block!">
+              <h2 className="text-base font-semibold">
+                {labels.sections.followUp}
+              </h2>
+              <ul className="list-disc space-y-1 pl-5 text-sm">
+                {memo.follow_up_questions.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
         {children}
+        <div lang={memo.language}>
+          <Markdown
+            source={memo.disclaimer || labels.disclaimer}
+            className="border-t pt-4 text-xs leading-relaxed text-muted-foreground"
+          />
+        </div>
       </MemoLayout>
     </MemoCitationsProvider>
   );

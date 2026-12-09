@@ -39,12 +39,13 @@ A research tool for **Swiss law**:
 Two ways to work:
 
 1. **Research assistant** (`/research/`, the landing page for signed-in users):
-   a question in plain language → a verified memo (bottom line, chances, next
-   step and deadline, scenarios, calculation with comparable awards, analysis,
-   arguments, procedure, court preparation, draft outline, statutes with their
-   text, case law with pinpoint quotes, gaps, verification). Word export and
-   follow-up questions. Contract:
-   [docs/legal-research.md](docs/legal-research.md).
+   a question in plain language → a verified memo: page 1 (answer, scenarios,
+   amount, what to do with its deadline, main risk, chances, what the checks
+   found), the body (client questions, quantum, analysis by issue, risks,
+   procedure, documents, limits, draft prayers for relief) and the appendix
+   (case law with pinpoint quotes, statutes with their text, all amounts, method
+   and verification). Word export in the same order and follow-up questions.
+   Contract: [docs/legal-research.md](docs/legal-research.md).
 2. **Projects** (`/search/` …): boolean query → Elasticsearch BM25 → optional
    rerank → clustering → refinement → section-based RAG over a selected set.
 
@@ -516,10 +517,11 @@ add a daily cron line running `manage.py purge_research` (or
   citation parser; `total` an upper bound, `unconfirmed` the hits a page left
   out; counts cached ten minutes, a 10 s search without retries, a search cut
   short flagged `timed_out`, never cached and shown as « — »), shown in the
-  statute popover of the viewer and under the memo's legal bases. Local ES (one
-  node, ~55k decisions): art. 429 CPP, 12,878 decisions, count 63–161 ms warm
-  (about 1.1 s cold), page with outcomes 445–465 ms end to end warm (1.2 s
-  cold); Cst. 29, 6,885 decisions, count ~30 ms, page ~350 ms.
+  statute popover of the viewer and under each article of the memo's appendix B
+  (counted there once opened). Local ES (one node, ~55k decisions): art. 429
+  CPP, 12,878 decisions, count 63–161 ms warm (about 1.1 s cold), page with
+  outcomes 445–465 ms end to end warm (1.2 s cold); Cst. 29, 6,885 decisions,
+  count ~30 ms, page ~350 ms.
 - **Coverage page** `/coverage/`: each source's decisions and oldest and newest
   decision dates (`search/sources/` now gives the oldest too) and the statute
   index's acts, articles and build date (`statutes/coverage/`).
@@ -903,7 +905,84 @@ those migrated from Chroma wherever the two cuttings differ.
     the unresolved acts of those decisions and extend
     `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
     without their canton.
-48. **Article cited-by on the production indexes**: measured on the local
+48. **Memo v2 is tested on fake ports only; score it with the real model on the
+    server.** The engine now writes `next_steps`, `assessment.confidence`, a
+    checked `amounts.calculation` (one line per head of claim), `conclusions`
+    instead of `draft`, deadlines with `trigger` and `authority`, and per
+    decision `outcome`, `facts`, `former_law_note` and `cited_in_body`; it adds
+    the forum's procedural articles to the plan (`procedure.py`, which also
+    answers item 42 for compensation and employment claims), keeps unverified
+    figures without inline labels and counts them in `verification.unverified` /
+    `removed` (docs/legal-research.md, « Memo v2 fields »). Each line of the
+    calculation is checked on its own; a figure is rewritten or blanked only
+    where it is exactly the model's (a range as a whole), never when it is
+    quoted, a sum the question states (in words too, « trente mille francs », «
+    30 000.- », « 30k »), a past award whose subject is not the client (« la
+    Chambre a alloué CHF 14'000 »), an amount a decision the sentence speaks of
+    awarded or claimed (a sentence naming a decision, with or without its
+    marker, or pointing at one, « cet arrêt »; a sum for another duration than
+    the client's, « pour 70 jours »), a sum of a statute the sentence cites, a
+    figure cited only to decisions the calculation does not use (but not a range
+    with one end the calculation gives: the client's estimate), a claim the
+    sentence makes (« X demande », « verlangt », « chiede »; not the noun «
+    demande » nor « geltend zu machen »; a passive claim only when it names the
+    client), or in another currency: such a figure stays and is counted in
+    `verification.unverified` (`warn.calculation_figure_kept`); a wrong figure
+    equal to a decision's award also gives `warn.calculation_figure_is_award`.
+    The question's halves count (« 4,5 mois », « quatre mois et demi », « 4½
+    Monate », « viereinhalb Monate », « quattro mesi e mezzo »: 4.5 months, read
+    as 126 to 140 days at 28 to 31 days a month, so G1's 137 days hold). Only
+    the question and the verified sources ground a figure: facts the writer adds
+    do not, a range with equal ends is one quantity, a decision's duration is
+    never an end of the client's range, a statute's maximum ends it only when
+    the line says it is a ceiling, and a statute duration counts only when the
+    provision sets one or the question's years of service pick its tier (art.
+    335c OR, art. 336c OR). A range recomputed to one sum is rewritten to read
+    as one (« se situe à », « liegt bei », « è di »). An undetermined total or
+    line becomes « [montant à chiffrer] » wherever the memo states it (page 1,
+    risks, conclusions, issues, arguments, court preparation, the draft's
+    outline and `amounts`), a determined line keeps its figure, a wrong figure
+    is rewritten with the recomputed one (in an undetermined calculation too),
+    and a decision argued on both sides gives a warning (nothing is deleted). In
+    an issue without decisions, a sentence stating what a statute provides or
+    about the client's own case stays and does not lower its confidence, while a
+    court's holding or practice (« Die Gerichte gewähren in der Regel … ») goes.
+    Still to watch on real runs: how often a figure is kept and reported rather
+    than rewritten (the warning count), and whether the model cites a statute
+    for a duration it took from the client's facts. The web page and the Word
+    memo must show these fields (« What the renderers must show »). What the
+    code checks is tested; what depends on the model is not: whether the short
+    answer states the computed figure and the decisive levers and agrees with
+    the issues, whether the planner stops branching on facts the question gives,
+    whether issues stay within 250 words, whether a statute that does not apply
+    (art. 337d OR for a dismissed employee) still produces a deadline, and
+    whether the reader fills `facts`, `outcome`, the amount kinds and
+    `former_law` with the provision. Run on the server, with a ports factory
+    that calls `django.setup()` and builds the Django adapters:
+    `python scripts/eval_research.py --ports my_ports:build --memos memos/ --only G1-crim-detention-compensation --only G2-employment-summary-dismissal`,
+    then the whole gold set
+    (`python scripts/eval_research.py --ports my_ports:build --memos memos/`)
+    and `python scripts/eval_research.py --memos memos/ --json scores.json`.
+    Compare the « practice » shares and the key points with the stored G1 and G2
+    memos (page 1 should give about 137 days × CHF 200 = CHF 27'400 with 5 %
+    interest for G1, and March remainder + April + May wages with the indemnity
+    as at most six months of salary, art. 337c al. 3 OR, for G2), on several
+    runs per case (item 44). Not covered by this work: the retrieval misses of
+    the lawyers' critique (4A_353/2024 on time recording, Geneva CPAR practice,
+    ATF 140 I 125) and court labels from the importer metadata (AN240008-L shown
+    as Obergericht, an Arbeitsgericht Zürich judgment).
+49. **The memo layout needs a lawyer's read.** The page and the Word export
+    render the v2 memo fields (calculation components, `next_steps` with
+    `forfeiture`, `conclusions`, amount kinds, `facts` and `former_law_note` of
+    a decision, `verification.removed`/`unverified`) and still render older
+    memos; the order and labels are shared through
+    `src/frontend/src/lib/memo-labels.json`. An older memo's comparables carry
+    no `kind`, so they are shown only in the appendix, not as awarded amounts.
+    On the two real eval memos (older engine) page 1 is still 937 and 1,275
+    words in Word: their short answers run to 10–11 sentences and they have six
+    scenarios, where the v2 engine asks for 3–6 sentences and at most three
+    scenarios. Check page 1 on new memos.
+50. **Article cited-by on the production indexes**: measured on the local
     single-node index only (about 55k decisions, the 30 curated acts). On the
     server, time one count and one page of a busy article and check a generated
     act (only the curated acts are indexed locally):
@@ -926,7 +1005,7 @@ those migrated from Chroma wherever the two cuttings differ.
     duplicate `chambre_administrative` until October 2025): it can show it
     twice, and `total` counts both; research and projects merge them, these
     lists do not.
-49. **Outcome badge coverage**: the operative-part rules were tuned on Geneva,
+51. **Outcome badge coverage**: the operative-part rules were tuned on Geneva,
     federal, Vaud and Ticino texts and fail closed; check a sample of other
     cantons (Zurich, Bern, Basel German operative parts) on the server and widen
     the rules only where a probe finds them right, adding the probe to
@@ -937,7 +1016,7 @@ those migrated from Chroma wherever the two cuttings differ.
     and so does a partial award « im Mehrbetrag » (the claim's other part is
     admitted). ECtHR judgments (violation / no violation) have no outcome by
     design.
-50. **Coverage page on production**: the oldest dates come from the same
+52. **Coverage page on production**: the oldest dates come from the same
     `msearch` as the source picker's (cached an hour); a source with misdated
     decisions before 1848 or in the future no longer sets them. Check
     `curl …/api/project/search/sources/` and `…/api/project/statutes/coverage/`

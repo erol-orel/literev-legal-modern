@@ -259,7 +259,7 @@ describe("research routes", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(2100));
     expect(
-      await screen.findByRole("region", { name: "Réponse courte" }),
+      await screen.findByRole("region", { name: "L'essentiel" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("list", { name: "Research stages" }),
@@ -359,7 +359,7 @@ describe("research routes", () => {
     expect(decisions).toHaveTextContent("Waiting to be read");
     expect(decisions).toHaveTextContent("Could not be read");
     expect(decisions).toHaveTextContent("Extrait vérifié");
-    expect(decisions).toHaveTextContent("Pertinence élevée");
+    expect(decisions).toHaveTextContent(/pertinence élevée/i);
     expect(decisions).toHaveTextContent(/checked against the decision/);
     expect(
       within(decisions).getByRole("link", {
@@ -414,6 +414,22 @@ describe("research routes", () => {
     expect(location()).toBe("/research/12/");
   });
 
+  it("heads the memo with its forum, date and the question collapsed", async () => {
+    const user = userEvent.setup();
+    mockFetch(researchBackend({ details: [researchFixture()] }));
+    renderApp("/research/12/");
+    expect(
+      await screen.findByText(
+        "Canton du for : Genève · Recherche du 30 novembre 2026",
+      ),
+    ).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Afficher la question" });
+    const question = screen.getByText(FIXTURE_QUESTION, { selector: "p" });
+    expect(question).not.toBeVisible();
+    await user.click(toggle);
+    expect(question).toBeVisible();
+  });
+
   it("records the lawyer's feedback and decisions marked not relevant", async () => {
     const user = userEvent.setup();
     const fetch = mockFetch(researchBackend({ details: [researchFixture()] }));
@@ -427,11 +443,11 @@ describe("research routes", () => {
     );
     const s2 = document.getElementById("memo-ref-S2") as HTMLElement;
     await user.click(
-      within(s2).getByRole("button", { name: "Not relevant: AARP/567/2021" }),
+      within(s2).getByRole("button", { name: "Non pertinent : AARP/567/2021" }),
     );
     await waitFor(() =>
       expect(
-        within(s2).getByRole("button", { name: /Not relevant/ }),
+        within(s2).getByRole("button", { name: /Non pertinent/ }),
       ).toHaveAttribute("aria-pressed", "true"),
     );
     await waitFor(() =>

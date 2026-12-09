@@ -234,26 +234,39 @@ function CitingArticleList({
  * case law cite a statute article, and, once opened, the decisions
  * themselves, the most recent first, each with its outcome and the passage
  * citing the article. `act` is an abbreviation or an SR number; `language`
- * names the heading and picks the article's language.
+ * names the heading and picks the article's language. With `countOnOpen`
+ * (a memo lists many articles), nothing is asked before the list is opened,
+ * and its first page gives the count.
  */
 export function StatuteCitedBy({
   act,
   article,
   language,
   className,
+  countOnOpen = false,
 }: {
   act: string;
   article: string;
   language: string;
   className?: string;
+  countOnOpen?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const regionId = useId();
   const lang = statuteLanguage(language);
   const headingLanguage = memoLanguage(language);
-  const counted = useStatuteCitedByCount(act, article, lang);
-  const total = counted.data?.total;
-  const cutShort = counted.data?.timed_out === true;
+  const counted = useStatuteCitedByCount(act, article, lang, !countOnOpen);
+  // The list's first page (the same query, asked once).
+  const firstPage = useStatuteCitedBy(
+    act,
+    article,
+    lang,
+    1,
+    countOnOpen && open,
+  );
+  const data = countOnOpen ? firstPage.data : counted.data;
+  const total = data?.total;
+  const cutShort = data?.timed_out === true;
   return (
     <section className={cn("space-y-2 print:hidden", className)}>
       <button

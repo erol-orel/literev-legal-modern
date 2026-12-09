@@ -50,7 +50,7 @@ describe("parseInline", () => {
     ]);
   });
 
-  it("keeps safe links and drops unsafe ones to their text", () => {
+  it("keeps safe links and writes any other as plain text", () => {
     expect(
       parseInline("[Fedlex](https://www.fedlex.admin.ch/x#art_429)"),
     ).toEqual([
@@ -61,7 +61,18 @@ describe("parseInline", () => {
       },
     ]);
     expect(parseInline("[clic](javascript:alert(1))")).toEqual([
-      { type: "text", value: "clic" },
+      { type: "text", value: "[clic](javascript:alert(1))" },
+    ]);
+  });
+
+  it("keeps a placeholder followed by a parenthesis as written", () => {
+    expect(
+      parseInline("Réclamer [montant à chiffrer](art. 429 CPP) en sus."),
+    ).toEqual([
+      {
+        type: "text",
+        value: "Réclamer [montant à chiffrer](art. 429 CPP) en sus.",
+      },
     ]);
   });
 
@@ -168,7 +179,7 @@ describe("markdownToText", () => {
 describe("hostile input", () => {
   it("renders a backslash link as text", () => {
     expect(parseInline("[this](/\\evil.example/phish)")).toEqual([
-      { type: "text", value: "this" },
+      { type: "text", value: "[this](/\\evil.example/phish)" },
     ]);
   });
 
