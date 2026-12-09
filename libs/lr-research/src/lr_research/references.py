@@ -19,6 +19,11 @@ grammar does not read, without a second grammar:
 It turns lr_fedlex's references into :class:`ArticleReference` values (one
 per article, paragraph and letter; the articles inside a range are marked
 ``implied``) and formats citation labels for the memo.
+:func:`find_references` with ``federal=False`` reads a text that is not
+federal (a cantonal decision): an act generated from Fedlex then keeps
+``sr=""`` unless the text gives its SR number or title, since its
+abbreviation may be a cantonal act's (see :mod:`lr_fedlex.references`). The
+planner's legal bases are Fedlex references, read as federal.
 """
 
 from __future__ import annotations
@@ -307,11 +312,13 @@ def _with_act_name(text: str, reference: StatuteReference) -> StatuteReference:
     return reference
 
 
-def _statute_references(text: str) -> list[StatuteReference]:
+def _statute_references(
+    text: str, federal: bool = True
+) -> list[StatuteReference]:
     """lr_fedlex's references in ``text`` (prepared), acts completed."""
     return [
         _with_act_name(text, reference)
-        for reference in extract_references(text)
+        for reference in extract_references(text, federal=federal)
     ]
 
 
@@ -364,7 +371,9 @@ def _article_references(reference: StatuteReference) -> list[ArticleReference]:
     if reference.act is None:
         return []
     written = reference.act.strip()
-    act = find_act(reference.sr or written)
+    # lr_fedlex resolved the act, or withheld it on purpose (a cantonal act
+    # of the same name): the abbreviation is not looked up again.
+    act = find_act(reference.sr) if reference.sr else None
     canonical = act.abbreviation("fr") if act else written
     sr = act.sr if act else ""
     if reference.article_end:
@@ -455,7 +464,9 @@ def parse_reference(text: str) -> ArticleReference | None:
 _KEYWORD_RE = re.compile(r"art", re.IGNORECASE)
 
 
-def find_references(text: str) -> list[FoundReference]:
+def find_references(
+    text: str, *, federal: bool = True
+) -> list[FoundReference]:
     """Find the article references made in running text.
 
     Only citations introduced by ``art.`` / ``Art.`` / ``article`` /
@@ -467,6 +478,8 @@ def find_references(text: str) -> list[FoundReference]:
     ----------
     text
         Markdown prose.
+    federal
+        Whether ``text`` is federal; see the module documentation.
 
     Returns
     -------
@@ -475,7 +488,7 @@ def find_references(text: str) -> list[FoundReference]:
     """
     prepared = _prepare(text or "")
     groups: list[tuple[list[ArticleReference], int, int]] = []
-    for reference in _statute_references(prepared.text):
+    for reference in _statute_references(prepared.text, federal):
         articles = _article_references(reference)
         if not articles:
             continue

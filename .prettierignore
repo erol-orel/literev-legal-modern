@@ -1,2 +1,4 @@
 docs/changelog.md
 src/*
+# One act per line (scripts/build_fedlex_catalogue.py), for reviewable diffs.
+libs/lr-fedlex/src/lr_fedlex/catalogue_acts.json
