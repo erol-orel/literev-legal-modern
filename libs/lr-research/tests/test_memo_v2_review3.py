@@ -82,6 +82,7 @@ ART_243_CPC = (
     "valeur litigieuse ne dépasse pas 30 000 francs."
 )
 RATE = "200 fr. par jour de détention"
+CEILING_DE = "Entschädigung, höchstens sechs Monatslöhne"
 
 
 def _no(key: str, **values: object) -> None:
@@ -576,6 +577,89 @@ def test_a_range_with_equal_ends_is_one_quantity() -> None:
     assert "54'800" not in memo["short_answer"]
 
 
+def test_a_decisions_duration_never_ends_the_clients_range() -> None:
+    # Follow-up of review 3: 137 to 274 days citing S4 (another person's
+    # 274 days) was determined at CHF 27'400 to 54'800.
+    memo = _calc_memo(
+        [_component(137, 200, high=274, rate_ids=["S3"], ids=["S3", "S4"])],
+        short_answer="Elle peut obtenir de CHF 27'400 à 54'800 [S4].",
+        total=(27400, 54800),
+    )
+    check_calculation(
+        memo,
+        CalculationSources(
+            {
+                "S3": [RATE],
+                "S4": ["CHF 54800 — tort moral pour 274 jours de détention"],
+            },
+            G1_QUESTION,
+        ),
+        _no,
+        "fr",
+    )
+    assert memo["amounts"]["calculation"]["determined"] is False
+    assert "54'800" not in memo["short_answer"]
+
+
+def test_a_range_of_the_questions_duration_is_one_figure() -> None:
+    # 137 to 137 days, from the question's 4,5 months: CHF 27'400.
+    memo = _calc_memo(
+        [_component(137, 200, high=137, rate_ids=["S3"], ids=["S3"])],
+        short_answer="Le tort moral se situe entre CHF 20'000 et 30'000 [S3].",
+        total=(20000, 30000),
+    )
+    check_calculation(
+        memo, CalculationSources({"S3": [RATE]}, G1_QUESTION), _no, "fr"
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is True
+    assert (calculation["low"], calculation["high"]) == (27400, 27400)
+    assert memo["short_answer"] == "Le tort moral se situe à CHF 27'400 [S3]."
+
+
+@pytest.mark.parametrize(
+    ("label", "basis", "ids", "determined"),
+    [
+        # The statute's maximum, the line saying it is one.
+        (CEILING_DE, "", ["L2"], True),
+        (
+            "Entschädigung",
+            "Art. 337c Abs. 3 OR, höchstens sechs Monate",
+            ["L2"],
+            True,
+        ),
+        ("Indemnité, au plus six mois de salaire", "", ["L2"], True),
+        ("Indennità, al massimo sei mesi", "", ["L2"], True),
+        ("Entschädigung (max. 6 Monatslöhne)", "", ["L2"], True),
+        # The same range as an estimate, or a decision's six months.
+        ("Entschädigung", "Art. 337c Abs. 3 OR", ["L2"], False),
+        (CEILING_DE, "", ["S1"], False),
+    ],
+)
+def test_a_statutes_maximum_ends_a_range_said_to_be_a_ceiling(
+    label: str, basis: str, ids: list[str], determined: bool
+) -> None:
+    component = _component(0, 5600, unit="month", high=6, ids=ids)
+    component.update(label=label, basis=basis)
+    memo = _calc_memo([component])
+    check_calculation(
+        memo,
+        CalculationSources(
+            {
+                "L2": [ART_337C_DE],
+                "S1": ["Die Entschädigung beträgt sechs Monatslöhne"],
+            },
+            G2_QUESTION,
+        ),
+        _no,
+        "de",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is determined
+    if determined:
+        assert (calculation["low"], calculation["high"]) == (0, 33600)
+
+
 def test_six_to_six_months_is_a_single_quantity() -> None:
     memo = _calc_memo([_component(6, 5600, unit="month", high=6, ids=["L2"])])
     check_calculation(
@@ -707,37 +791,128 @@ def test_the_costs_of_a_proceeding_stay_costs(context: str) -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
+        # French.
         (
             "Le tort moral se situe entre CHF 20'000 et 30'000 [S3].",
-            "Le tort moral se situe CHF 27'400 [S3].",
+            "Le tort moral se situe à CHF 27'400 [S3].",
         ),
         (
-            "Die Genugtuung liegt zwischen CHF 20'000 und 30'000 [S3].",
-            "Die Genugtuung liegt CHF 27'400 [S3].",
+            "Le tort moral peut être estimé entre CHF 20'000 et 30'000 [S3].",
+            "Le tort moral peut être estimé à CHF 27'400 [S3].",
         ),
         (
-            "Die Genugtuung liegt zwischen 20'000 und CHF 30'000 [S3].",
-            "Die Genugtuung liegt CHF 27'400 [S3].",
+            "Le tort moral est compris entre CHF 20'000 et 30'000 [S3].",
+            "Le tort moral est de CHF 27'400 [S3].",
         ),
         (
-            "L'indennità è tra fr. 20'000 e 30'000 [S3].",
-            "L'indennità è fr. 27'400 [S3].",
+            "Elle peut obtenir entre CHF 20'000 et 30'000 [S3].",
+            "Elle peut obtenir CHF 27'400 [S3].",
+        ),
+        (
+            "Une indemnité entre CHF 20'000 et 30'000 est réaliste [S3].",
+            "Une indemnité de CHF 27'400 est réaliste [S3].",
         ),
         (
             "Le tort moral va de CHF 20'000 à 30'000 [S3].",
-            "Le tort moral va CHF 27'400 [S3].",
+            "Le tort moral s'élève à CHF 27'400 [S3].",
+        ),
+        (
+            "Les indemnités comparables vont de CHF 20'000 à CHF 30'000 [S3].",
+            "Les indemnités comparables s'élèvent à CHF 27'400 [S3].",
+        ),
+        (
+            "Une indemnité de CHF 20'000 à 30'000 est réaliste [S3].",
+            "Une indemnité de CHF 27'400 est réaliste [S3].",
+        ),
+        (
+            "Montant estimé : entre CHF 20'000 et 30'000 [S3].",
+            "Montant estimé : CHF 27'400 [S3].",
         ),
         (
             "Le tort moral: CHF 20'000 - 30'000 [S3].",
             "Le tort moral: CHF 27'400 [S3].",
         ),
+        # German.
+        (
+            "Die Genugtuung liegt zwischen CHF 20'000 und 30'000 [S3].",
+            "Die Genugtuung liegt bei CHF 27'400 [S3].",
+        ),
+        (
+            "Die Genugtuung liegt zwischen 20'000 und CHF 30'000 [S3].",
+            "Die Genugtuung liegt bei CHF 27'400 [S3].",
+        ),
+        (
+            "Die Genugtuung dürfte zwischen CHF 20'000 und 30'000 liegen "
+            "[S3].",
+            "Die Genugtuung dürfte bei CHF 27'400 liegen [S3].",
+        ),
+        (
+            "Die Genugtuung beträgt zwischen CHF 20'000 und 30'000 [S3].",
+            "Die Genugtuung beträgt CHF 27'400 [S3].",
+        ),
+        (
+            "Die Genugtuung ist zwischen CHF 20'000 und 30'000 geschätzt "
+            "[S3].",
+            "Die Genugtuung ist auf CHF 27'400 geschätzt [S3].",
+        ),
+        (
+            "Die Genugtuung wird auf zwischen CHF 20'000 und 30'000 "
+            "geschätzt [S3].",
+            "Die Genugtuung wird auf CHF 27'400 geschätzt [S3].",
+        ),
+        (
+            "Sie kann zwischen CHF 20'000 und 30'000 fordern [S3].",
+            "Sie kann CHF 27'400 fordern [S3].",
+        ),
+        (
+            "Eine Genugtuung von CHF 20'000 bis 30'000 ist realistisch [S3].",
+            "Eine Genugtuung von CHF 27'400 ist realistisch [S3].",
+        ),
+        (
+            "Die Genugtuung reicht von CHF 20'000 bis 30'000 [S3].",
+            "Die Genugtuung beträgt CHF 27'400 [S3].",
+        ),
+        # Italian.
+        (
+            "L'indennità è tra fr. 20'000 e 30'000 [S3].",
+            "L'indennità è di fr. 27'400 [S3].",
+        ),
+        (
+            "L'indennità è stimata tra fr. 20'000 e 30'000 [S3].",
+            "L'indennità è stimata in fr. 27'400 [S3].",
+        ),
+        (
+            "L'indennità si situa tra fr. 20'000 e 30'000 [S3].",
+            "L'indennità ammonta a fr. 27'400 [S3].",
+        ),
+        (
+            "Può ottenere tra fr. 20'000 e 30'000 [S3].",
+            "Può ottenere fr. 27'400 [S3].",
+        ),
+        (
+            "Un'indennità da fr. 20'000 a 30'000 è realistica [S3].",
+            "Un'indennità di fr. 27'400 è realistica [S3].",
+        ),
+        (
+            "Le indennità vanno da fr. 20'000 a fr. 30'000 [S3].",
+            "Le indennità ammontano a fr. 27'400 [S3].",
+        ),
+        # English.
+        (
+            "The award lies between CHF 20'000 and 30'000 [S3].",
+            "The award amounts to CHF 27'400 [S3].",
+        ),
+        (
+            "An award of between CHF 20'000 and 30'000 [S3].",
+            "An award of CHF 27'400 [S3].",
+        ),
     ],
 )
-def test_a_range_recomputed_to_one_sum_loses_its_opening_word(
+def test_a_range_recomputed_to_one_sum_reads_as_one_sum(
     text: str, expected: str
 ) -> None:
     # Review 3 (L1): « entre CHF 20'000 et 30'000 » became « entre CHF
-    # 27'400 ».
+    # 27'400 »; then « se situe CHF 27'400 », « va CHF 27'400 ».
     memo = _calc_memo(
         [
             _component(
@@ -849,60 +1024,45 @@ def test_a_quantity_rests_on_the_lines_citations_only() -> None:
     assert memo["amounts"]["calculation"]["determined"] is False
 
 
-def test_a_range_with_one_wrong_end_is_not_rewritten() -> None:
-    # Mutant M9: only a range whose two ends are the wrong pair is
-    # rewritten; « 11'200 - 18'000 » is not the model's 11'200 - 20'000.
+def _g2_ranges(
+    stated: tuple[float, float], short_answer: str
+) -> dict[str, Any]:
+    """G2's wages (two months, 11'200 [L1]) and an indemnity of at most six
+    monthly wages (0 to 33'600 [L2]) whose model wrote ``stated``."""
+    indemnity = _component(
+        0, 5600, unit="month", high=6, ids=["L2"], stated=stated
+    )
+    indemnity["label"] = CEILING_DE
     memo = _calc_memo(
-        [
-            _component(
-                2,
-                5600,
-                unit="month",
-                high=3,
-                ids=["S1"],
-                stated=(11200, 20000),
-            )
-        ],
-        short_answer="Entschädigung CHF 11'200 - 18'000 [S1].",
+        [_component(2, 5600, unit="month", ids=["L1"]), indemnity],
+        short_answer=short_answer,
     )
     check_calculation(
         memo,
         CalculationSources(
-            {"S1": ["Die Entschädigung beträgt zwei bis drei Monatslöhne"]},
-            G2_QUESTION,
+            {"L1": [ART_335C_DE], "L2": [ART_337C_DE]}, G2_QUESTION
         ),
         _no,
         "de",
     )
-    assert memo["short_answer"] == "Entschädigung CHF 11'200 - 18'000 [S1]."
+    assert memo["amounts"]["calculation"]["determined"] is True
+    return memo
+
+
+def test_a_range_with_one_wrong_end_is_not_rewritten() -> None:
+    # Mutant M9: only a range whose two ends are the wrong pair is
+    # rewritten; « 11'200 - 38'000 » is not the model's 11'200 - 40'000.
+    memo = _g2_ranges(
+        (11200, 40000), "Entschädigung CHF 11'200 - 38'000 [L2]."
+    )
+    assert memo["short_answer"] == "Entschädigung CHF 11'200 - 38'000 [L2]."
 
 
 def test_a_wrong_figure_equal_to_a_right_one_is_no_wrong() -> None:
-    # Mutant M26: the indemnity's high end was written 11'200 (16'800);
-    # 11'200 is right as the low end and stays.
-    memo = _calc_memo(
-        [
-            _component(
-                2,
-                5600,
-                unit="month",
-                high=3,
-                ids=["S1"],
-                stated=(11200, 11200),
-            )
-        ],
-        short_answer="Mindestens CHF 11'200 [S1].",
-    )
-    check_calculation(
-        memo,
-        CalculationSources(
-            {"S1": ["Die Entschädigung beträgt zwei bis drei Monatslöhne"]},
-            G2_QUESTION,
-        ),
-        _no,
-        "de",
-    )
-    assert memo["short_answer"] == "Mindestens CHF 11'200 [S1]."
+    # Mutant M26: the indemnity's high end was written 11'200 (33'600);
+    # 11'200 is right as the wages and stays.
+    memo = _g2_ranges((0, 11200), "Lohnersatz CHF 11'200 [L1].")
+    assert memo["short_answer"] == "Lohnersatz CHF 11'200 [L1]."
 
 
 def test_a_sum_before_a_day_of_the_month_is_no_range() -> None:

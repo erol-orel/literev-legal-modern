@@ -307,6 +307,15 @@ _BOUND_RE = re.compile(
 )
 
 
+# A line that says its upper end is a ceiling (« Indemnité, au plus six
+# mois de salaire », « höchstens sechs Monatslöhne », « max. 6 mesi »), on
+# folded text.
+_CEILING_RE = re.compile(
+    _BOUND_RE.pattern + r"|\bmax\b|\bplafon\w*|\bobergrenze\b|\bhochst\w*"
+    r"|\bmassim\w*|\btetto\b|\bceiling\b|\bcap(?:ped)?\b"
+)
+
+
 def _bound(folded: str, duration: Duration) -> bool:
     """Whether ``duration`` is written as a bound in ``folded``."""
     before = re.split(
@@ -508,23 +517,21 @@ def _statute_durations(
 def _source_durations(
     unit: str, ids: list[str], sources: CalculationSources
 ) -> tuple[set[float], set[float]]:
-    """The durations in ``unit`` the sources ``ids`` write: those a statute
-    sets for the client (:func:`_statute_durations`), and those that may
-    only end a range (a statute's bound, any duration a decision
-    writes)."""
+    """The durations in ``unit`` the statutes among ``ids`` write: those
+    they set for the client (:func:`_statute_durations`), and their
+    maximums (« darf den Lohn für sechs Monate nicht übersteigen »). A
+    decision's durations are another person's: none counts."""
     fixed: set[float] = set()
-    ends: set[float] = set()
+    ceilings: set[float] = set()
     years = service_years(sources.question)
     for source_id in ids:
+        if not source_id.startswith("L"):
+            continue
         for text in sources.rate_texts.get(source_id, []):
-            if source_id.startswith("L"):
-                found, bounds = _statute_durations(text, unit, years)
-                fixed |= found
-                ends |= bounds
-            else:
-                for duration in find_durations(text):
-                    ends |= _in_unit(duration, unit)
-    return fixed, ends
+            found, bounds = _statute_durations(text, unit, years)
+            fixed |= found
+            ceilings |= bounds
+    return fixed, ceilings
 
 
 def _quantities(
@@ -532,24 +539,26 @@ def _quantities(
     ids: list[str],
     sources: CalculationSources,
     *,
-    end: bool = False,
+    end: str = "",
 ) -> set[float]:
     """The days or months a quantity of a line citing ``ids`` may be.
 
     Only durations count, never a bare number (a year, a salary, the day
-    of a date). A single quantity is a duration of the question (for days,
-    also a span between two of its dates; for months, also plus the rest
-    of the month a date leaves: 2 months + 28/31 of March), or a duration
-    a statute the line cites sets for the client (« Kündigungsfrist von
-    zwei Monaten », the tier of art. 335c OR the question's years of
-    service fall in). The end of a range (``end``) may also be 0, a
-    bound a statute the line cites sets (« darf den Lohn für sechs Monate
-    nicht übersteigen ») or a duration a decision the line cites writes
-    (« zwei bis drei Monatslöhne »). A decision's own duration (the 274
-    days its appellant spent in detention) is never alone the client's.
+    of a date). A quantity is a duration of the question (for days, also a
+    span between two of its dates; for months, also plus the rest of the
+    month a date leaves: 2 months + 28/31 of March), or a duration a
+    statute the line cites sets for the client (« Kündigungsfrist von zwei
+    Monaten », the tier of art. 335c OR the question's years of service
+    fall in). Each end of a range is grounded the same way; the lower end
+    (``end="low"``) may also be 0, and the upper end of a line that says it
+    is a ceiling (``end="ceiling"``) a maximum a statute the line cites
+    writes (« darf den Lohn für sechs Monate nicht übersteigen »). A
+    decision's durations (the 274 days its appellant spent in detention)
+    are another person's: never the client's, nor an end of the client's
+    range.
     """
     told = sources.question
-    fixed, ends = _source_durations(unit, ids, sources)
+    fixed, ceilings = _source_durations(unit, ids, sources)
     if unit == "month":
         months = durations_by_unit(told).get("month", set()) | fixed
         fractions = month_fractions(told)
@@ -560,7 +569,11 @@ def _quantities(
         )
     else:
         singles = durations_in_days(told) | date_day_spans(told) | fixed
-    return singles | ends | {0.0} if end else singles
+    if end == "low":
+        return singles | {0.0}
+    if end == "ceiling":
+        return singles | ceilings
+    return singles
 
 
 def _quantity_ok(
@@ -569,7 +582,7 @@ def _quantity_ok(
     ids: list[str],
     sources: CalculationSources,
     *,
-    end: bool = False,
+    end: str = "",
 ) -> bool:
     if value is None:
         return True
@@ -590,7 +603,10 @@ def check_component(
     """Check and recompute one line of the calculation, in place.
 
     The rate may rest on the rate's own citations, else the line's and the
-    calculation's; the quantity only on what the line itself cites. A range
+    calculation's; the quantity only on what the line itself cites. Each
+    end of a range is grounded like a single quantity, its lower end may be
+    0, and its upper end a statute's maximum when the line's label or basis
+    says it is a ceiling (« au plus », « höchstens », « max. »). A range
     whose two ends are the same is a single quantity. Returns the reason it
     is not determined, or ``""``.
     """
@@ -614,10 +630,20 @@ def check_component(
     ranged = high_quantity is not None and abs(
         float(high_quantity) - float(quantity)
     ) > QUANTITY_TOLERANCE.get(unit, QUANTITY_TOLERANCE["day"])
-    if not (
-        _quantity_ok(quantity, unit, ids, sources, end=ranged)
-        and _quantity_ok(high_quantity, unit, ids, sources, end=ranged)
-    ):
+    if ranged and high_quantity is not None:
+        low_end, high_end = sorted((float(quantity), float(high_quantity)))
+        said = " ".join(
+            str(component.get(key) or "") for key in ("label", "basis")
+        )
+        top = "ceiling" if _CEILING_RE.search(fold(said)) else "high"
+        grounded = _quantity_ok(
+            low_end, unit, ids, sources, end="low"
+        ) and _quantity_ok(high_end, unit, ids, sources, end=top)
+    else:
+        grounded = _quantity_ok(quantity, unit, ids, sources) and (
+            _quantity_ok(high_quantity, unit, ids, sources)
+        )
+    if not grounded:
         component.update(low=None, high=None)
         return t("calculation.no_days", language)
     low_value = float(quantity) * float((low_rate or rate)["amount"])
@@ -1038,6 +1064,162 @@ def _scrub_undetermined(
             field_.put(new)
 
 
+# How a range's opening reads once the range is one sum (« se situe entre
+# CHF 20'000 et 30'000 » → « se situe à CHF 27'400 »), on folded text: the
+# end of the text before the figure, its opening word last, matched in
+# order; the group ``cut`` (else the whole match) is replaced. A transitive
+# verb (« obtenir entre … ») and the start of a clause drop the opening.
+_FR_TAKES_A = (
+    r"situ\w*|estim\w*|evalu\w*|fix\w*|chiffr\w*|arret\w*|porte\w*"
+    r"|quantifi\w*|elev\w*|se\s+mont\w*|calcul\w*"
+)
+_FR_TRANSITIVE = (
+    r"allou\w*|accord\w*|octroy\w*|obten\w*|obtien\w*|reclam\w*|demand\w*"
+    r"|recev\w*|recoi\w*|percev\w*|percoi\w*|touch\w*|pay\w*|vers\w*"
+    r"|attribu\w*|reten\w*|retien\w*|reconn\w*|prevoi\w*|prevo\w*|envisag\w*"
+)
+_IT_TRANSITIVE = (
+    r"otten\w*|ottien\w*|chied\w*|chiede\w*|riconosc\w*|accord\w*"
+    r"|percepi\w*|ricev\w*|pretend\w*|rivendic\w*|vers\w*|pagar\w*"
+    r"|attribui\w*|assegn\w*"
+)
+_CLAUSE_START = r"(?:^|[.,:;(«\"\N{EN DASH}\N{EM DASH}-])\s*"
+# The opening stays as written (« une indemnité de X à Y » → « une
+# indemnité de X »).
+_KEEP = None
+_COLLAPSE_RULES: tuple[tuple[re.Pattern[str], str | None], ...] = tuple(
+    (re.compile(pattern + r"$"), replacement)
+    for pattern, replacement in (
+        # French: « entre X et Y ».
+        (_CLAUSE_START + r"(?P<cut>entre)", ""),
+        (r"\b(?:varie|oscille|fluctue)\s+entre", "s'élève à"),
+        (r"\b(?:varient|oscillent|fluctuent)\s+entre", "s'élèvent à"),
+        (r"\b(?:variant|oscillant|compris\w*)\s+entre", "de"),
+        (rf"\b(?:{_FR_TAKES_A})\s+(?P<cut>entre)", "à"),
+        (rf"\b(?:{_FR_TRANSITIVE})\s+(?P<cut>entre)", ""),
+        (r"\b(?P<cut>entre)", "de"),
+        # French: « de X à Y ».
+        (
+            r"\b(?:va|varie|oscille|s['\N{RIGHT SINGLE QUOTATION MARK}]?\s*echelonne|s['\N{RIGHT SINGLE QUOTATION MARK}]?\s*etend)\s+d[eu]",
+            "s'élève à",
+        ),
+        (
+            r"\b(?:vont|varient|oscillent|s['\N{RIGHT SINGLE QUOTATION MARK}]?\s*echelonnent|s['\N{RIGHT SINGLE QUOTATION MARK}]?\s*etendent)\s+d[eu]",
+            "s'élèvent à",
+        ),
+        (
+            r"\b(?:allant|variant|oscillant|s['\N{RIGHT SINGLE QUOTATION MARK}]?\s*echelonnant)\s+d[eu]",
+            "de",
+        ),
+        (r"\bd[eu]", _KEEP),
+        # German: « zwischen X und Y ».
+        (_CLAUSE_START + r"(?P<cut>zwischen)", ""),
+        (
+            r"\b(?:liegt|liegen|lag|lagen|lage|lagen)\s+(?P<cut>zwischen)",
+            "bei",
+        ),
+        (r"\b(?:bewegt\s+sich|schwankt|variiert)\s+zwischen", "liegt bei"),
+        (r"\b(?:bewegen\s+sich|schwanken|variieren)\s+zwischen", "liegen bei"),
+        (
+            r"\b(?:betragt|betragen|betrug|ergibt|ergeben|auf)\s+"
+            r"(?P<cut>zwischen)",
+            "",
+        ),
+        (
+            r"\b(?:geschatzt|veranschlagt|beziffert|festgesetzt|bemessen"
+            r"|festgelegt|angesetzt)\s+(?P<cut>zwischen)",
+            "auf",
+        ),
+        (r"\b(?P<cut>zwischen)", "von"),
+        # German: « von X bis Y ».
+        (r"\b(?:reicht|erstreckt\s+sich|bewegt\s+sich)\s+von", "beträgt"),
+        (r"\b(?:reichen|erstrecken\s+sich|bewegen\s+sich)\s+von", "betragen"),
+        (r"\bvon", _KEEP),
+        # Italian: « tra X e Y ».
+        (_CLAUSE_START + r"(?P<cut>tra|fra)", ""),
+        (
+            r"\b(?:oscilla|varia|si\s+situa|si\s+colloca)\s+(?:tra|fra)",
+            "ammonta a",
+        ),
+        (
+            r"\b(?:oscillano|variano|si\s+situano|si\s+collocano)\s+(?:tra|fra)",
+            "ammontano a",
+        ),
+        (r"\b(?:compres[aoie])\s+(?:tra|fra)", "di"),
+        (
+            r"\b(?:stimat|valutat|quantificat|fissat|calcolat)[aoie]\s+"
+            r"(?P<cut>tra|fra)",
+            "in",
+        ),
+        (r"\b(?:ammonta|ammontano)\s+(?P<cut>tra|fra)", "a"),
+        (rf"\b(?:{_IT_TRANSITIVE})\s+(?P<cut>tra|fra)", ""),
+        (r"\b(?P<cut>tra|fra)", "di"),
+        # Italian: « da X a Y ».
+        (r"\b(?:va|varia|oscilla)\s+dal?", "ammonta a"),
+        (r"\b(?:vanno|variano|oscillano)\s+dal?", "ammontano a"),
+        (r"\b(?P<cut>dal?)", "di"),
+        # English: « between X and Y », « from X to Y ».
+        (_CLAUSE_START + r"(?P<cut>between)", ""),
+        (r"\b(?:ranges|varies|lies|falls)\s+(?:between|from)", "amounts to"),
+        (r"\b(?:range|vary|lie|fall)\s+(?:between|from)", "amount to"),
+        (r"\b(?:ranging|varying)\s+(?:between|from)", "of"),
+        (
+            r"\b(?:is|are|be|of|obtain\w*|claim\w*|receive\w*|get|recover\w*"
+            r"|seek\w*|awarded|(?:may|can|could|will|would|to)\s+award)\s+"
+            r"(?P<cut>between)",
+            "",
+        ),
+        (r"\b(?P<cut>between|from)", "of"),
+    )
+)
+# After a German range: « … zwischen X und Y liegen » reads « bei X
+# liegen », « … geschätzt » « auf X geschätzt »; « … zwischen X und Y
+# fordern » drops the opening.
+_DE_LIEGEN_AFTER_RE = re.compile(r"\s*(?:zu\s+)?lieg\w*\b")
+_DE_ESTIMATED_AFTER_RE = re.compile(
+    r"\s*(?:geschatzt|veranschlagt|beziffert|festgesetzt|bemessen"
+    r"|festgelegt|angesetzt|zu\s+schatzen|zu\s+beziffern)\b"
+)
+_DE_VERB_AFTER_RE = re.compile(
+    r"\s*(?:zu\s+)?(?:fordern|verlangen|erhalten|beanspruchen|einklagen"
+    r"|geltend|zusprechen|zuzusprechen|zugesprochen|bezahlen|zahlen"
+    r"|ersetzen|beantragen|einfordern|ausrichten)\b"
+)
+
+
+def _collapsed_opening(
+    text: str, opening: int, figure: Figure
+) -> tuple[int, str]:
+    """Where the words before an equal range begin and what replaces them
+    once it is one sum (:data:`_COLLAPSE_RULES`); the opening word and the
+    verb that governs it, read on folded text."""
+    word = fold(text[opening : figure.start]).strip()
+    head = fold(text[: figure.start]).rstrip()
+    if word == "zwischen":
+        after = fold(text[figure.end :])
+        if _DE_LIEGEN_AFTER_RE.match(after):
+            return opening, "bei "
+        if _DE_VERB_AFTER_RE.match(after):
+            return opening, ""
+        if _DE_ESTIMATED_AFTER_RE.match(after) and not re.search(
+            r"\bauf\s+zwischen$", head
+        ):
+            return opening, "auf "
+    for pattern, replacement in _COLLAPSE_RULES:
+        found = pattern.search(head)
+        if found is None:
+            continue
+        if replacement is _KEEP:
+            return figure.start, ""
+        start = (
+            found.start("cut")
+            if "cut" in pattern.groupindex
+            else found.start()
+        )
+        return start, f"{replacement} " if replacement else ""
+    return opening, ""
+
+
 # The word joining the two ends of a range (« et », « und », « à », « - »).
 _RANGE_JOIN_RE = re.compile(
     r"\s*(?:[-\N{EN DASH}\N{EM DASH}]|\b(?:à|a|bis|to|und|et|e|and)\b)\s*",
@@ -1053,9 +1235,10 @@ def _corrected(
 ) -> list[tuple[int, int, str]] | None:
     """The edits writing ``figure`` of ``text`` as recomputed: a range
     whose two ends are a wrong pair (both ends rewritten, the words around
-    them kept; a range recomputed to one sum loses its opening and joining
-    words: « entre CHF 20'000 et 30'000 » becomes « CHF 27'400 »), a single
-    sum equal to a wrong figure; ``None`` for anything else."""
+    them kept; a range recomputed to one sum loses its second end and its
+    opening reads as one sum's: « se situe entre CHF 20'000 et 30'000 »
+    becomes « se situe à CHF 27'400 », :func:`_collapsed_opening`), a
+    single sum equal to a wrong figure; ``None`` for anything else."""
     if len(figure.spans) == 2:
         right = next(
             (
@@ -1081,7 +1264,8 @@ def _corrected(
             edits = [(low_start, high_end, number)]
             opening = range_opening(text, figure)
             if opening < figure.start:
-                edits.append((opening, figure.start, ""))
+                start, words = _collapsed_opening(text, opening, figure)
+                edits.append((start, figure.start, words))
             return edits
         return [
             (low_start, low_end, format_number(right[0])),

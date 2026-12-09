@@ -697,7 +697,10 @@ basis and how they compute it, "calculation": the client's figure, or null \
 when the question is not about money: {"text" (one or two sentences with \
 the arithmetic and markers), "components": [one per head of claim: \
 {"label", "basis" (the provision), "quantity" (days or months, from the \
-question, its dates or a cited statute), "quantity_high" (or null), "unit": \
+question, its dates or a cited statute; never a decision's, which is \
+another person's), "quantity_high" (or null; grounded the same way, or \
+a cited statute's maximum when "label" says it is one: "au plus six mois \
+de salaire", "höchstens sechs Monatslöhne"), "unit": \
 "day" | "month", "rate": {"amount", "currency", "citations" (the decisions \
 whose verified quote or point states the rate, or the statute; for a salary, \
 the question)}, "low_rate" (a reduced rate, same shape, or null), "low", \

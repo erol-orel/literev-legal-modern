@@ -1342,15 +1342,20 @@ and a memo stored before has none of them (see "Older memos" below).
     ans »: the year completed or the one begun, 8 or 9); « depuis » and
     « seit » count only next to a word of employment. Years on a tier's
     boundary (9: the ninth or the tenth), or none, pin no tier, and the
-    line is not determined. The ends of a range (`quantity` with
-    `quantity_high`) may also be 0 and the durations the component's own
-    sources write as bounds: a statute's maximum (« höchstens sechs
-    Monatslöhne », « jusqu'à », « fino a »…) and a duration a cited
-    decision writes (« zwei bis drei Monatslöhne »). A range whose two ends
-    are within the tolerance (274 to 274 days) is a single quantity. A
-    decision's own duration (its 274 days of detention) is never the
-    client's single quantity, and only the line's own citations count: a
-    source the calculation or another line cites grounds nothing in it. No
+    line is not determined. Each end of a range (`quantity` with
+    `quantity_high`) is grounded like a single quantity; the lower end may
+    also be 0, and the upper end a maximum a statute the component cites
+    writes (« höchstens sechs Monatslöhne », « jusqu'à », « fino a »…)
+    only when the component's `label` or `basis` says it is a ceiling
+    (« au plus », « höchstens », « al massimo », « max. »): 0 to 6 months
+    under art. 337c al. 3 OR labelled « höchstens sechs Monatslöhne » is
+    determined, the same range as an estimate is not. A range whose two
+    ends are within the tolerance (274 to 274 days) is a single quantity.
+    A decision's durations (its 274 days of detention, « zwei bis drei
+    Monatslöhne ») are another person's: never the client's quantity nor
+    an end of the client's range (137 to 274 days citing it is not
+    determined), and only the line's own citations count: a source the
+    calculation or another line cites grounds nothing in it. No
     duration is added to itself (274 days is not twice 137). The tolerance
     is absolute: one day, or 0.02 month. The facts the writer states
     (`facts.summary`) never ground a quantity, a rate or a protected
@@ -1365,9 +1370,21 @@ and a memo stored before has none of them (see "Older memos" below).
   range whose two ends are the wrong pair (« entre CHF 20'000 et 30'000 »,
   « CHF 20'000 – 30'000 », « de … à », « zwischen … und », « X bis Y »,
   « tra … e », « da … a »), both ends then rewritten and the words around
-  them kept; a range recomputed to a single sum loses its opening and
-  joining words (« se situe entre CHF 20'000 et 30'000 » becomes « se
-  situe CHF 27'400 », a currency written between the ends staying). A
+  them kept; a range recomputed to a single sum loses its second end,
+  a currency written between the ends staying, and its opening reads as
+  one sum's, by the verb before it: « se situe / estimé / s'élève entre »
+  → « à », « est compris entre », a noun or « est » before « entre » →
+  « de », « va de » / « vont de » → « s'élève à » / « s'élèvent à », a
+  transitive verb (« obtenir entre ») or the start of a clause drops it,
+  « une indemnité de X à Y » keeps « de »; « liegt zwischen » and
+  « zwischen … liegen » → « bei », « zwischen … geschätzt » → « auf »,
+  « beträgt zwischen » and « zwischen … fordern » drop it, a noun before
+  « zwischen » → « von », « von X bis Y » keeps « von », « reicht von »
+  → « beträgt »; « è tra » and a noun before « tra » → « di », « stimata
+  tra » → « in », « si situa tra » and « va(nno) da » → « ammonta(no)
+  a », « da X a Y » after a noun → « di »; « lies between », « ranges
+  from » → « amounts to », « is between » → « is », a noun before
+  « between » → « of ». A
   range with one wrong end, a figure that would map to two values, or a
   wrong figure equal to a right one elsewhere or to a rate is left as
   written and reported.

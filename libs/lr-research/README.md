@@ -172,14 +172,17 @@ through silently.
   duration of the question (in words too, « einem Monat »), a span of its dates
   (years included), the rest of a month, or a duration a statute the line cites
   sets for the client: its only duration, or the one of the tier the question's
-  years of service fall in (art. 335c and 336c CO); the ends of a range may also
-  be 0 and the bounds the line's own sources write (« höchstens sechs
-  Monatslöhne »); a range with equal ends is a single quantity; a decision's own
-  duration is never the client's; within one day or 0.02 month. The facts the
-  writer states ground nothing. When every line is determined the totals are
-  recomputed, and a wrong figure the model wrote is replaced by the recomputed
-  one where it is exactly the model's (a range only when both ends are; a range
-  recomputed to one sum loses its opening word). Otherwise the calculation is
+  years of service fall in (art. 335c and 336c CO); each end of a range is
+  grounded the same way, the lower end may be 0 and the upper end a statute's
+  maximum the line cites when its label says it is a ceiling (« höchstens sechs
+  Monatslöhne »); a range with equal ends is a single quantity; a decision's
+  durations are another person's, never the client's quantity nor an end of its
+  range; within one day or 0.02 month. The facts the writer states ground
+  nothing. When every line is determined the totals are recomputed, and a wrong
+  figure the model wrote is replaced by the recomputed one where it is exactly
+  the model's (a range only when both ends are; a range recomputed to one sum
+  reads as one: « se situe entre … et … » becomes « se situe à … », « liegt
+  zwischen » « liegt bei », « è tra » « è di »). Otherwise the calculation is
   not determined: a determined line's wrong figure is still recomputed, and the
   model's totals and the failing lines' figures, written exactly or rounded
   after « environ » (a threshold, « über », « plus de », is no approximation),

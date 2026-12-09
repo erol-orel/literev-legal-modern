@@ -578,16 +578,19 @@ G2_SOURCES = {
     "L1": [
         "Kündigungsfrist von zwei Monaten im zweiten bis neunten Dienstjahr"
     ],
-    "S1": ["Die Entschädigung beträgt zwei bis drei Monatslöhne"],
+    "L2": [
+        "diese Entschädigung darf jedoch den Lohn des Arbeitnehmers für "
+        "sechs Monate nicht übersteigen"
+    ],
 }
+CEILING_DE = "Entschädigung, höchstens sechs Monatslöhne (Art. 337c Abs. 3 OR)"
 
 
 def _g2(wage_months: float, sources: dict[str, list[str]]) -> dict[str, Any]:
+    indemnity = _component(0, 5600, unit="month", high=6, ids=["L2"])
+    indemnity["label"] = CEILING_DE
     memo = _calc_memo(
-        [
-            _component(wage_months, 5600, unit="month", ids=["L1"]),
-            _component(2, 5600, unit="month", high=3, ids=["S1"]),
-        ]
+        [_component(wage_months, 5600, unit="month", ids=["L1"]), indemnity]
     )
     check_calculation(
         memo,
@@ -601,13 +604,30 @@ def _g2(wage_months: float, sources: dict[str, list[str]]) -> dict[str, Any]:
 
 def test_g2_wages_and_indemnity_in_months() -> None:
     # G2: the rest of March and two months of notice (art. 335c OR), and
-    # an indemnity of two to three monthly wages (art. 337c al. 3 OR).
+    # an indemnity of at most six monthly wages (art. 337c al. 3 OR).
     calculation = _g2(2 + 28 / 31, G2_SOURCES)
     assert calculation["determined"] is True
     wages, indemnity = calculation["components"]
     assert wages["low"] == pytest.approx(16258, abs=1)
-    assert (indemnity["low"], indemnity["high"]) == (11200, 16800)
-    assert calculation["low"] == pytest.approx(27458, abs=1)
+    assert (indemnity["low"], indemnity["high"]) == (0, 33600)
+    assert calculation["low"] == pytest.approx(16258, abs=1)
+    assert calculation["high"] == pytest.approx(49858, abs=1)
+
+
+def test_g2_a_decisions_range_of_months_is_not_the_clients() -> None:
+    # Follow-up of review 3: « zwei bis drei Monatslöhne » another
+    # employee received bounded the client's indemnity.
+    memo = _calc_memo([_component(2, 5600, unit="month", high=3, ids=["S1"])])
+    check_calculation(
+        memo,
+        CalculationSources(
+            {"S1": ["Die Entschädigung beträgt zwei bis drei Monatslöhne"]},
+            G2_QUESTION,
+        ),
+        _no,
+        "de",
+    )
+    assert memo["amounts"]["calculation"]["determined"] is False
 
 
 @pytest.mark.parametrize("months", [3.4, 6.0, 2.5])
@@ -621,7 +641,7 @@ def test_g2_a_duration_nothing_states_is_undetermined(months: float) -> None:
 
 def test_g2_without_sources_the_months_are_undetermined() -> None:
     # Review: nothing but the sources states two months of notice.
-    calculation = _g2(2 + 28 / 31, {"L1": [""], "S1": [""]})
+    calculation = _g2(2 + 28 / 31, {"L1": [""], "L2": G2_SOURCES["L2"]})
     assert calculation["determined"] is False
 
 
@@ -1131,15 +1151,17 @@ def test_a_determined_line_keeps_its_figure_when_another_fails() -> None:
 
 def test_a_statutory_bound_and_zero_end_a_range() -> None:
     # Review 2: « 0 bis 6 Monatslöhne » (art. 337c al. 3 OR) was
-    # undetermined; six months alone passed.
-    for low, high, determined in (
-        (0, 6, True),
-        (6, None, False),
-        (1, 6, False),
+    # undetermined; six months alone passed. The statute's maximum ends the
+    # range only when the line says it is a ceiling.
+    for low, high, label, determined in (
+        (0, 6, CEILING_DE, True),
+        (0, 6, "Entschädigung (Art. 337c Abs. 3 OR)", False),
+        (6, None, CEILING_DE, False),
+        (1, 6, CEILING_DE, False),
     ):
-        memo = _calc_memo(
-            [_component(low, 5600, unit="month", high=high, ids=["L2"])]
-        )
+        component = _component(low, 5600, unit="month", high=high, ids=["L2"])
+        component["label"] = label
+        memo = _calc_memo([component])
         check_calculation(
             memo,
             CalculationSources({"L2": [ART_337C]}, G2_QUESTION),

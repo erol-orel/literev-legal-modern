@@ -876,10 +876,13 @@ those migrated from Chroma wherever the two cuttings differ.
     « geltend zu machen »), or in another currency: such a figure stays and is
     counted in `verification.unverified` (`warn.calculation_figure_kept`). Only
     the question and the verified sources ground a figure: facts the writer adds
-    do not, a range with equal ends is one quantity, and a statute duration
-    counts only when the provision sets one or the question's years of service
-    pick its tier (art. 335c OR, art. 336c OR). An undetermined total or line
-    becomes « [montant à chiffrer] » on page 1 (short answer, scenarios,
+    do not, a range with equal ends is one quantity, a decision's duration is
+    never an end of the client's range, a statute's maximum ends it only when
+    the line says it is a ceiling, and a statute duration counts only when the
+    provision sets one or the question's years of service pick its tier (art.
+    335c OR, art. 336c OR). A range recomputed to one sum is rewritten to read
+    as one (« se situe à », « liegt bei », « è di »). An undetermined total or
+    line becomes « [montant à chiffrer] » on page 1 (short answer, scenarios,
     reasons, next action and steps, main risk), in the conclusions and in
     `amounts`, a determined line keeps its figure, a wrong figure is rewritten
     with the recomputed one (in an undetermined calculation too), and a decision
@@ -906,11 +909,11 @@ those migrated from Chroma wherever the two cuttings differ.
     Compare the « practice » shares and the key points with the stored G1 and G2
     memos (page 1 should give about 137 days × CHF 200 = CHF 27'400 with 5 %
     interest for G1, and March remainder + April + May wages with the indemnity
-    in months of salary for G2), on several runs per case (item 44). Not covered
-    by this work: the retrieval misses of the lawyers' critique (4A_353/2024 on
-    time recording, Geneva CPAR practice, ATF 140 I 125) and court labels from
-    the importer metadata (AN240008-L shown as Obergericht, an Arbeitsgericht
-    Zürich judgment).
+    as at most six months of salary, art. 337c al. 3 OR, for G2), on several
+    runs per case (item 44). Not covered by this work: the retrieval misses of
+    the lawyers' critique (4A_353/2024 on time recording, Geneva CPAR practice,
+    ATF 140 I 125) and court labels from the importer metadata (AN240008-L shown
+    as Obergericht, an Arbeitsgericht Zürich judgment).
 
 ## Frontend contract (still applies)
 
