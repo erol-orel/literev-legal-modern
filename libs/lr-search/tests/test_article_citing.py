@@ -115,19 +115,27 @@ class TestArticleCitingQuery:
             "bool"
         ]["filter"]
 
-    def test_a_canton_after_the_act_is_filtered_on_the_act(self) -> None:
+    def test_a_canton_after_the_act_is_filtered_on_each_form(self) -> None:
         query = article_citing_query(
-            ["art. 36"], ["Cst."], cantonal_suffixes=["vd"]
+            ["art. 36"], ["Cst.", "Cst. féd."], cantonal_suffixes=["vd", "ge"]
         )
         [form] = _rules(query)["any_of"]["intervals"]
-        act = form["all_of"]["intervals"][1]["any_of"]
-        cantonal = act["filter"]["not_contained_by"]["all_of"]
-        assert cantonal["max_gaps"] == 0
-        assert cantonal["ordered"] is True
-        assert [
-            rule["any_of"]["intervals"][0]["match"]["query"]
-            for rule in cantonal["intervals"]
-        ] == ["Cst.", "vd"]
+        forms = form["all_of"]["intervals"][1]["any_of"]
+        assert "filter" not in forms
+        for rule, name in zip(forms["intervals"], ["Cst.", "Cst. féd."]):
+            assert rule["match"]["query"] == name
+            cantonal = rule["match"]["filter"]["not_contained_by"]["all_of"]
+            assert cantonal["max_gaps"] == 0
+            assert cantonal["ordered"] is True
+            # The form itself, then a canton: not another form.
+            own, canton = cantonal["intervals"]
+            assert own == {
+                "match": {"query": name, "ordered": True, "max_gaps": 0}
+            }
+            assert [
+                rule["match"]["query"]
+                for rule in canton["any_of"]["intervals"]
+            ] == ["vd", "ge"]
 
     def test_excluded_indices(self) -> None:
         query = article_citing_query(
@@ -192,6 +200,29 @@ DECISIONS: list[tuple[str, str, str, bool]] = [
     ("before_the_code", "2009-05-04", "Selon l'art. 429 CPP genevois", False),
     ("gap", "2020-01-01", "art. 429 du CPP", False),
 ]
+# The forms of art. 36 of the federal Constitution, some of several words
+# (lr_fedlex.article_citation_forms), and some cantonal suffixes.
+ART_36_CST: dict[str, Any] = {
+    "articles": ["art. 36", "Artikel 36"],
+    "acts": ["Cst.", "BV", "Cost.", "Cst. féd.", "Cost. fed."],
+    "cantonal_suffixes": ["ge", "vd", "ti", "zh", "vaudoise", "genevoise"],
+}
+# (record key, text, cites the federal article)
+CONSTITUTION: list[tuple[str, str, bool]] = [
+    (
+        "cst",
+        "La restriction respecte l'art. 36 Cst., dont les conditions",
+        True,
+    ),
+    ("cst_fed", "au sens de l'art. 36 Cst. féd. et de la loi", True),
+    ("bv", "Die Voraussetzungen von Art. 36 BV sind erfüllt.", True),
+    ("cst_slash_ge", "Selon l'art. 36 Cst./GE, le Grand Conseil", False),
+    ("cst_dash_ge", "Selon l'art. 36 Cst-GE, le Grand Conseil", False),
+    ("cst_slash_vd", "Selon l'art. 36 Cst./VD, le Grand Conseil", False),
+    ("cst_vaudoise", "Selon l'art. 36 Cst. vaudoise, le Grand Conseil", False),
+    ("cst_ti", "selon l'art. 36 Cst. TI, le Grand Conseil", False),
+    ("bv_zh", "nach Art. 36 BV-ZH ist der Kantonsrat", False),
+]
 
 
 @pytest.fixture
@@ -220,6 +251,16 @@ def es_indices() -> Any:
                 document={
                     "record_key": key,
                     "decision_date": date,
+                    "document_text": text,
+                },
+            )
+        for key, text, _ in CONSTITUTION:
+            es.index(
+                index=cantonal,
+                id=key,
+                document={
+                    "record_key": key,
+                    "decision_date": "2020-01-01",
                     "document_text": text,
                 },
             )
@@ -272,6 +313,20 @@ def test_the_decisions_citing_the_article(es_indices: Any) -> None:
     text, spans = split_highlight(fragment)
     # Its words are highlighted (not the dots between them).
     assert text[spans[0][0] : spans[-1][1]] == "Art. 429 Abs. 1 lit. a StPO"
+
+
+def test_a_cantonal_constitution_is_not_the_federal_one(
+    es_indices: Any,
+) -> None:
+    """« Cst./GE », « Cst. vaudoise », « BV-ZH »: not art. 36 Cst.
+
+    The act has forms of several words (« Cst. féd. »): each is filtered
+    on itself followed by a canton.
+    """
+    es, _, cantonal = es_indices
+    response = _search(es, cantonal, article_citing_query(**ART_36_CST))
+    found = {hit["_id"] for hit in response["hits"]["hits"]}
+    assert found == {key for key, _, cited in CONSTITUTION if cited}
 
 
 def test_a_generated_act_in_a_cantonal_decision_needs_its_designation(

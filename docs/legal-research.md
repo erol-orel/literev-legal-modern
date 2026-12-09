@@ -1090,7 +1090,9 @@ the SR number); `lang` picks the language of `citation`:
 - A cantonal homonym never counts: a form followed by a canton code that is
   no common word or a cantonal adjective (« art. 27 Cst./VD », « art. 36
   Cst-GE », « Cst. genevoise »: `lr_fedlex.CANTONAL_SUFFIXES`) is excluded
-  in the query; an act generated from Fedlex (not one of the curated acts)
+  in the query, each form of the act on itself followed by a canton (one
+  filter over every form excluded nothing once a form had several words,
+  « Cst. féd. »); an act generated from Fedlex (not one of the curated acts)
   only counts in a decision of a source that is not federal (a cantonal court
   or authority, a sports tribunal) when its text also gives the act's SR
   number or title, as for `links`; for an act that is no treaty, the ECtHR's

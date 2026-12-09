@@ -751,9 +751,11 @@ gave the number to this provision, from the `RENUMBERED` table of
 `lr_search.article_citing_query` turns them into one `intervals` query of
 phrases with no gap (`art. 42 CPP` never matches art. 429), excluding a form
 followed by a canton (`CANTONAL_SUFFIXES`: `Cst./VD`, `Cst-GE`, `Cst.
-genevoise`), the ECtHR's decisions for an act that is no treaty, and, for a
-generated act outside the federal sources, a decision whose text does not give
-the act's SR number or title. Every highlighted passage is then confirmed by
+genevoise`; each form of the act is filtered on itself, so a form of several
+words such as `Cst. féd.` does not lift the filter of the others), the ECtHR's
+decisions for an act that is no treaty, and, for a generated act outside the
+federal sources, a decision whose text does not give the act's SR number or
+title. Every highlighted passage is then confirmed by
 `extract_references` (`lr_fedlex.article_references`); a decision without a
 confirmed passage is not shown and counted in `unconfirmed`. The canton codes
 that are common words (`NE`, `SO`, `AI`, `LU`, `FR` for francs, `BE` and `UR`

@@ -402,14 +402,18 @@ def article_citing_query(
     article = _any_of(articles)
     act = _any_of(acts)
     if cantonal_suffixes:
-        # An act followed by a canton is a canton's act. Filtering the
-        # act's own intervals keeps the query fast: filtering the whole
-        # citation would match it twice.
-        act["any_of"]["filter"] = {
-            "not_contained_by": _sequence(
-                _any_of(acts), _any_of(cantonal_suffixes)
-            )
-        }
+        # An act followed by a canton is a canton's act. Each form of the
+        # act is filtered on itself followed by a canton: one filter over
+        # all forms excludes nothing once a form has several words
+        # (« Cst. féd. »). Filtering the act's own intervals keeps the
+        # query fast: filtering the whole citation would match it twice.
+        canton = _any_of(cantonal_suffixes)
+        for form in act["any_of"]["intervals"]:
+            form["match"]["filter"] = {
+                "not_contained_by": _sequence(
+                    {"match": dict(form["match"])}, canton
+                )
+            }
     forms = [_sequence(article, act)]
     if paragraphs and paragraph_markers:
         numbered = (_any_of(paragraph_markers), _any_of(paragraphs))
