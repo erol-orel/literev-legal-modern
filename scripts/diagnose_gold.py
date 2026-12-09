@@ -483,9 +483,12 @@ def django_prober(
 ) -> tuple[Any, Prober]:
     """The Django case-law adapter on ``ES_HOST_URL`` and its probe."""
     port, _similar = replay_retrieval.django_ports(rerank, dense=False)
+    from literev.libs.research.case_law import ElasticsearchCaseLawSearch
     from literev.libs.research.es_client import elasticsearch_client
     from literev.libs.research.gold_probe import GoldProbe
 
+    if not isinstance(port, ElasticsearchCaseLawSearch):
+        raise SystemExit("the gold probe needs the Elasticsearch adapter")
     return port, GoldProbe(elasticsearch_client(), port)
 
 
