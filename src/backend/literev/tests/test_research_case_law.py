@@ -138,14 +138,14 @@ class TestBuildSearchBody:
         assert text_match["minimum_should_match"] == "75%"
         assert reference_match["minimum_should_match"] == "-1"
 
-    def test_long_queries_are_matched_as_others_by_default(self) -> None:
+    @patch.object(case_law, "LONG_QUERY_TERMS", None)
+    def test_long_queries_are_matched_as_others_when_off(self) -> None:
         query = "429 CPP perte de revenu prostitution indemnité"
         body = case_law.build_search_body(query, require_most_terms=True)
         text = body["query"]["bool"]["must"][0]["bool"]["should"][0]
         assert text["multi_match"]["minimum_should_match"] == "75%"
         assert case_law.query_anchor(query) == ""
 
-    @patch.object(case_law, "LONG_QUERY_TERMS", 5)
     def test_a_long_query_matches_fewer_terms_but_its_article(self) -> None:
         body = case_law.build_search_body(
             "429 CPP perte de revenu prostitution indemnité",
@@ -177,7 +177,6 @@ class TestBuildSearchBody:
             ("tort moral détention injustifiée montant jour", "60%", ""),
         ],
     )
-    @patch.object(case_law, "LONG_QUERY_TERMS", 5)
     def test_long_queries_and_their_anchor(
         self, query: str, share: str, anchor: str
     ) -> None:
@@ -990,7 +989,6 @@ class TestAuthorityRanking:
         assert plain["chamber_strong"] > 2 * plain["swiss_weak"]
         assert order.index("chamber_strong") < order.index("swiss_weak")
 
-    @patch.object(case_law, "LONG_QUERY_TERMS", 5)
     def test_a_long_query_needs_its_article_on_elasticsearch(self) -> None:
         """The looser match of a long query on ``TEST_ES_URL``."""
         from lr_search import case_law_index_body

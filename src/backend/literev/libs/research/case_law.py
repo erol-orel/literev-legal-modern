@@ -95,15 +95,16 @@ CITATION_MINIMUM_SHOULD_MATCH = "-1"
 # four, though not every one ranks higher; 60 % did no better. The ECHR
 # queries were not measured and match on any term.
 KEYWORD_MINIMUM_SHOULD_MATCH = "75%"
-# Off (None): with a number, a query of more than LONG_QUERY_TERMS words
-# lets in decisions matching LONG_QUERY_MINIMUM_SHOULD_MATCH of its words
-# and both the article and act it starts with, ranked after those matching
-# KEYWORD_MINIMUM_SHOULD_MATCH. On the server, 4 of 41 gold decisions held
-# only 4 of 7 or 5 of 8 words of every query that should have found them;
-# on the local G1 replay (docs/rag-evaluation.md) 5 found one more gold
-# decision at rank 347 and pushed the others down (MRR 0.22 to 0.12). To
-# measure on the server; remove if it does not help there.
-LONG_QUERY_TERMS: int | None = None
+# A query of more than LONG_QUERY_TERMS words lets in decisions matching
+# LONG_QUERY_MINIMUM_SHOULD_MATCH of its words and both the article and act
+# it starts with, ranked after those matching KEYWORD_MINIMUM_SHOULD_MATCH.
+# On the server, 4 of 41 gold decisions held only 4 of 7 or 5 of 8 words of
+# every query meant for them; replayed there (9 plans, quota selection, 1 or
+# 2 decisions of noise), it read 17 gold decisions against 16 and put 28 in
+# the chooser's pool, at no measurable cost; the only lever beyond noise. On
+# the local G1 plan alone it lowered the MRR (0.21 to 0.12). None turns it
+# off.
+LONG_QUERY_TERMS: int | None = 5
 LONG_QUERY_MINIMUM_SHOULD_MATCH = "60%"
 # An article number and an act abbreviation opening a query: "429 CPP",
 # "8a LTr", "337 OR".

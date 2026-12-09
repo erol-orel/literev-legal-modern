@@ -227,7 +227,8 @@ def test_the_failing_clause_is_named(es: Elasticsearch) -> None:
     probe = _probe(es)
     atf = _decision(ATF, "ATF_143_IV_339")
     german = _decision(ATF, "ATF_142_IV_237")
-    wordy = _rule(f"{DETENTION} prostitution perte gain")
+    # 4 of 9 words: a long query needs 60 % of them, 5.
+    wordy = _rule(f"{DETENTION} prostitution perte gain nuit contrat")
 
     (too_many,) = probe.probe(atf, [wordy])
     (filtered,) = probe.probe(german, [_rule("Genugtuung Untersuchungshaft")])
@@ -241,15 +242,22 @@ def test_the_failing_clause_is_named(es: Elasticsearch) -> None:
         "prostitution",
         "perte",
         "gain",
+        "nuit",
+        "contrat",
     ]
-    assert too_many.missing == ["prostitution", "perte", "gain"]
+    assert too_many.missing == [
+        "prostitution",
+        "perte",
+        "gain",
+        "nuit",
+        "contrat",
+    ]
     assert too_many.needed == 5
     # Tagged German: only the French language filter excludes it.
     assert filtered.rank is None and filtered.unfiltered
     assert not filtered.lenient
 
 
-@patch.object(case_law, "LONG_QUERY_TERMS", 5)
 def test_a_long_query_needs_the_looser_share(es: Elasticsearch) -> None:
     probe = _probe(es)
     atf = _decision(ATF, "ATF_143_IV_339")
