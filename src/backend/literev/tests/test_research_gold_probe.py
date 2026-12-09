@@ -233,7 +233,8 @@ def test_the_failing_clause_is_named(es: Elasticsearch) -> None:
     probe = _probe(es)
     atf = _decision(ATF, "ATF_143_IV_339")
     german = _decision(ATF, "ATF_142_IV_237")
-    # 4 of 9 words: a long query needs 60 % of them, 5.
+    # 4 of 9 words: a long query without an article and act needs 75 %
+    # of them, 6.
     wordy = _rule(f"{DETENTION} prostitution perte gain nuit contrat")
 
     (too_many,) = probe.probe(atf, [wordy])
@@ -258,22 +259,24 @@ def test_the_failing_clause_is_named(es: Elasticsearch) -> None:
         "nuit",
         "contrat",
     ]
-    assert too_many.needed == 5
+    assert too_many.needed == 6
     # Tagged German: only the French language filter excludes it.
     assert filtered.rank is None and filtered.unfiltered
     assert not filtered.lenient
 
 
-def test_a_long_query_needs_the_looser_share(es: Elasticsearch) -> None:
+def test_a_long_query_needs_the_looser_share_with_its_article(
+    es: Elasticsearch,
+) -> None:
     probe = _probe(es)
-    atf = _decision(ATF, "ATF_143_IV_339")
+    query = _rule(f"429 CPP {DETENTION} prostitution")
 
-    (found,) = probe.probe(
-        atf, [_rule(f"{DETENTION} prostitution perte gain")]
-    )
+    (found,) = probe.probe(_decision(BGER, "CH_BGer_6B_9_2019"), [query])
+    (without,) = probe.probe(_decision(ATF, "ATF_143_IV_339"), [query])
 
-    # 4 of 7 words: enough at 60 %.
+    # 4 of 7 words: enough at 60 % with the article and act, not without.
     assert found.rank is not None
+    assert without.rank is None and without.needed == 5
 
 
 def test_a_long_query_needs_fewer_words_with_its_article(
@@ -291,6 +294,21 @@ def test_a_long_query_needs_fewer_words_with_its_article(
     assert len(anchored.present) == 4
     assert without.rank is None and without.needed == 7
     assert len(without.present) == 4
+
+
+def test_the_needed_words_follow_an_override_of_the_share(
+    es: Elasticsearch,
+) -> None:
+    query = _rule(f"429 CPP {DETENTION} prostitution perte gain nuit")
+
+    # As scripts/diagnose_gold.py --set does: a search asking for 60 % of
+    # the words has no looser match left, with or without the article.
+    with patch.object(case_law, "KEYWORD_MINIMUM_SHOULD_MATCH", "60%"):
+        (without,) = _probe(es).probe(
+            _decision(ATF, "ATF_143_IV_339"), [query]
+        )
+
+    assert without.rank is None and without.needed == 6
 
 
 def test_searches_out_of_the_decision_scope_are_marked(

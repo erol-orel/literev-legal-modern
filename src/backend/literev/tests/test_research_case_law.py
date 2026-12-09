@@ -157,7 +157,7 @@ class TestBuildSearchBody:
         strict, looser = text["should"]
         assert text["minimum_should_match"] == 1
         # Three quarters of the words are enough, as for a short query, and
-        # rank first.
+        # weigh STRICT_BOOST times more; the scores of the two matches add.
         assert strict["multi_match"]["minimum_should_match"] == "75%"
         assert strict["multi_match"]["boost"] == case_law.STRICT_BOOST > 1
         # Fewer words only with the article and act the query starts with.
@@ -170,16 +170,17 @@ class TestBuildSearchBody:
         assert anchor["operator"] == "and"
         assert anchor["type"] == "cross_fields"
 
-    def test_a_long_query_without_an_article_matches_fewer_terms(
+    def test_a_long_query_without_an_article_matches_as_a_short_one(
         self,
     ) -> None:
         body = case_law.build_search_body(
             "tort moral détention injustifiée montant jour",
             require_most_terms=True,
         )
-        text = body["query"]["bool"]["must"][0]["bool"]["should"][0]["bool"]
-        _, looser = text["should"]
-        assert looser["multi_match"]["minimum_should_match"] == "60%"
+        text = body["query"]["bool"]["must"][0]["bool"]["should"][0]
+        # Without the article and act, 60 % of six words would be three,
+        # stop words included: three quarters, as for a short query.
+        assert text["multi_match"]["minimum_should_match"] == "75%"
 
     @pytest.mark.parametrize(
         ("query", "share", "anchor"),
@@ -192,8 +193,8 @@ class TestBuildSearchBody:
                 "60%",
                 "337 OR",
             ),
-            ("396 Beschwerde verspätet Frist Einstellung Busse", "60%", ""),
-            ("tort moral détention injustifiée montant jour", "60%", ""),
+            ("396 Beschwerde verspätet Frist Einstellung Busse", "75%", ""),
+            ("tort moral détention injustifiée montant jour", "75%", ""),
         ],
     )
     def test_long_queries_and_their_anchor(
@@ -1110,6 +1111,10 @@ class TestAuthorityRanking:
             "other_article": "Art. 431 CPP : perte de revenu, indemnité.",
             # 3 of 7 words.
             "far": "Art. 429 CPP : indemnité.",
+            # 4 of 7 words, without the article.
+            "no_article": "Art. 431 CPP : perte de revenu.",
+            # 4 of 7 words, the article of another act.
+            "other_act": "Art. 429 LTr : perte de revenu.",
         }
         try:
             es.indices.create(index=index, **case_law_index_body())
@@ -1136,10 +1141,11 @@ class TestAuthorityRanking:
         finally:
             es.indices.delete(index=index, ignore_unavailable=True)
 
-        # Three quarters of the words need no article, and rank first,
+        # Three quarters of the words need no article, and weigh more,
         # however often the decision holding fewer repeats its own; that
-        # one needs the article and act.
+        # one needs both the article and the act.
         assert found == ["most_words", "other_article", "on_point"]
+        assert "no_article" not in found and "other_act" not in found
 
 
 class TestDocumentLookup:

@@ -100,16 +100,24 @@ CITATION_MINIMUM_SHOULD_MATCH = "-1"
 # four, though not every one ranks higher; 60 % did no better. The ECHR
 # queries were not measured and match on any term.
 KEYWORD_MINIMUM_SHOULD_MATCH = "75%"
-# A query of more than LONG_QUERY_TERMS words also lets in decisions
-# matching LONG_QUERY_MINIMUM_SHOULD_MATCH of its words and both the article
-# and act it starts with; those matching KEYWORD_MINIMUM_SHOULD_MATCH are
-# still found without them, and rank first (STRICT_BOOST). On the server, 4
-# of 41 gold decisions held only 4 of 7 or 5 of 8 words of every query
-# meant for them. A first form, which also required the article and act of
-# the decisions matching 75 %, read 17 gold decisions against 16 there
-# (within the 1 or 2 of noise between runs) and lowered the MRR on the
-# local G1 plan (0.21 to 0.12): this form needs repeated measurement. None
-# turns it off.
+# A query of more than LONG_QUERY_TERMS words that opens with an article
+# and act ("429 CPP", query_anchor) also lets in decisions matching
+# LONG_QUERY_MINIMUM_SHOULD_MATCH of its words and holding both the article
+# and the act; those matching KEYWORD_MINIMUM_SHOULD_MATCH are still found
+# without them. The two matches are summed: the strict one weighs
+# STRICT_BOOST (2) times its score S, the looser one S, so a decision
+# matching 75 % scores 3S with the article and act and 2S without them
+# (about 1.5 times more), one matching 60 % with them S. It is a weighting,
+# not an order: a short decision matching 60 % can outscore a long one
+# matching 75 %. A long query without an article and act is matched as a
+# shorter one (75 %): the article is what makes 60 % precise, stop words
+# counting among the words (3 of 6 words could be « de », « la » and one
+# term). On the server, 4 of 41 gold decisions held only 4 of 7 or 5 of 8
+# words of every query meant for them. A first form, which also required
+# the article and act of the decisions matching 75 %, read 17 gold
+# decisions against 16 there (within the 1 or 2 of noise between runs) and
+# lowered the MRR on the local G1 plan (0.21 to 0.12): this form needs
+# repeated measurement. None turns it off.
 LONG_QUERY_TERMS: int | None = 5
 LONG_QUERY_MINIMUM_SHOULD_MATCH = "60%"
 STRICT_BOOST = 2.0
@@ -410,10 +418,13 @@ def _is_long(query: str) -> bool:
 
 
 def most_terms(query: str) -> str:
-    """The share of its words a search asking for most terms must match:
-    ``LONG_QUERY_MINIMUM_SHOULD_MATCH`` beyond ``LONG_QUERY_TERMS`` words,
-    else ``KEYWORD_MINIMUM_SHOULD_MATCH``."""
-    if _is_long(query):
+    """The share of its words a decision holding the query's article and
+    act must match when the search asks for most terms:
+    ``LONG_QUERY_MINIMUM_SHOULD_MATCH`` for a query of more than
+    ``LONG_QUERY_TERMS`` words opening with them (:func:`query_anchor`),
+    else ``KEYWORD_MINIMUM_SHOULD_MATCH``, the share any decision must
+    match."""
+    if query_anchor(query):
         return LONG_QUERY_MINIMUM_SHOULD_MATCH
     return KEYWORD_MINIMUM_SHOULD_MATCH
 
@@ -464,9 +475,10 @@ def build_search_body(
 
     A ``multi_match`` over title / descriptors / summary / full text (that
     must match ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms when
-    ``require_most_terms``; for a long query, either those or
-    :func:`most_terms` of them with the article and act it starts with,
-    :func:`query_anchor`, the first ranked higher), or a match of the whole
+    ``require_most_terms``; for a long query opening with an article and
+    act, :func:`query_anchor`, either those or :func:`most_terms` of them
+    with the article and act, the two scores summed and the first weighted
+    ``STRICT_BOOST``), or a match of the whole
     query on the citation or docket number (a lookup by reference), the
     language preference from :func:`language_clauses`, and plain-text
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
@@ -487,32 +499,34 @@ def build_search_body(
         share = most_terms(query)
         if share != KEYWORD_MINIMUM_SHOULD_MATCH:
             # Either the strict match, or the looser one with the article
-            # and act; a decision matching both scores both, and the strict
-            # match counts double, so the decisions holding most words
-            # rank first.
+            # and act. The scores add up: a decision matching 75 % scores
+            # STRICT_BOOST times S, plus S when it holds the article and
+            # act too; one matching 60 % with them S.
             looser: dict[str, Any] = {
-                "multi_match": {**text_match, "minimum_should_match": share}
-            }
-            anchor = query_anchor(query)
-            if anchor:
-                looser = {
-                    "bool": {
-                        "must": [looser],
-                        "filter": [
-                            {
-                                "multi_match": {
-                                    "query": anchor,
-                                    "fields": [
-                                        name.split("^")[0]
-                                        for name in SEARCH_FIELDS
-                                    ],
-                                    "type": "cross_fields",
-                                    "operator": "and",
-                                }
+                "bool": {
+                    "must": [
+                        {
+                            "multi_match": {
+                                **text_match,
+                                "minimum_should_match": share,
                             }
-                        ],
-                    }
+                        }
+                    ],
+                    "filter": [
+                        {
+                            "multi_match": {
+                                "query": query_anchor(query),
+                                "fields": [
+                                    name.split("^")[0]
+                                    for name in SEARCH_FIELDS
+                                ],
+                                "type": "cross_fields",
+                                "operator": "and",
+                            }
+                        }
+                    ],
                 }
+            }
             text_clause = {
                 "bool": {
                     "should": [

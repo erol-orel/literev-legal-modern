@@ -34,9 +34,11 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Hashable, Sequence, TypeVar
 
+# Its constants are read through the module: scripts/diagnose_gold.py --set
+# patches them there (KEYWORD_MINIMUM_SHOULD_MATCH).
+from literev.libs.research import case_law
 from literev.libs.research.case_law import (
     HIT_SOURCE_FIELDS,
-    KEYWORD_MINIMUM_SHOULD_MATCH,
     SEARCH_FIELDS,
     ElasticsearchCaseLawSearch,
     describe_error,
@@ -411,9 +413,10 @@ class GoldProbe:
         """Fill ``words``, ``present`` and ``needed`` of the probes in
         ``pending`` (searches not matching the decision as sent).
 
-        A long query with an article and act (``case_law.query_anchor``)
-        needs ``KEYWORD_MINIMUM_SHOULD_MATCH`` of its words, and only
-        ``case_law.most_terms`` of them from a decision holding both.
+        A search asking for most terms needs
+        ``case_law.KEYWORD_MINIMUM_SHOULD_MATCH`` of its words; a long
+        query opening with an article and act (``case_law.query_anchor``)
+        only ``case_law.most_terms`` of them from a decision holding both.
         """
         words_of: dict[int, list[str]] = {}
         looser: dict[int, tuple[str, list[str]]] = {}
@@ -424,9 +427,10 @@ class GoldProbe:
             if search_arguments(search)["require_most_terms"]:
                 share = most_terms(search.query)
                 anchor = query_anchor(search.query).split()
-                if anchor and share != KEYWORD_MINIMUM_SHOULD_MATCH:
+                strict = case_law.KEYWORD_MINIMUM_SHOULD_MATCH
+                if anchor and share != strict:
                     looser[number] = (share, anchor)
-                    share = KEYWORD_MINIMUM_SHOULD_MATCH
+                    share = strict
             probe.needed = needed_words(len(probe.words), share)
         distinct = list(
             dict.fromkeys(w for ws in words_of.values() for w in ws)
