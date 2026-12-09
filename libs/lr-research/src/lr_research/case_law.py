@@ -1115,7 +1115,9 @@ def run_searches(
         issue_ids=[issue.id for issue in plan.issues],
         forum=plan.forum_canton,
     )
-    with_hits = {c.hit.source for c in ranked}
+    # Before the copies of one decision are merged into one source's
+    # record: the other source returned it too.
+    with_hits = {hit.source for hits in results for hit in hits}
     if sources:
         searched = list(sources)
     else:

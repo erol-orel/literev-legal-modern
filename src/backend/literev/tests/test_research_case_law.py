@@ -659,6 +659,14 @@ class TestHitMapping:
         assert older is not None
         assert older.aliases == ()
 
+    def test_a_text_cut_upstream_is_flagged(self) -> None:
+        cut = case_law.hit_to_case_law(_hit("ge_cj_014", "K1", truncated=True))
+        assert cut is not None
+        assert cut.truncated is True
+        whole = case_law.hit_to_case_law(_hit("ge_cj_014", "K2"))
+        assert whole is not None
+        assert whole.truncated is False
+
     def test_hit_without_identifier_is_dropped(self) -> None:
         assert (
             case_law.hit_to_case_law({"_index": "atf", "_source": {}}) is None

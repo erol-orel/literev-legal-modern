@@ -6,9 +6,13 @@ The Geneva rulings of the Chambre des assurances sociales are both in
 ``chambre_administrative`` and ``ge_cj_015``. The two records have
 different keys, so each search could return the decision twice. They are
 matched here by their decision number (``ATAS/1030/2014``, the ``citation``
-of both), else by their case number on their date
-(:func:`lr_legal.identity_keys`), and every copy is replaced by the richer
-record, filled with what only the other holds.
+of both; :func:`lr_legal.identity_keys`, the rule projects use too), and
+every copy is replaced by the richer record, filled with what only the other
+holds. A hit carries no case number apart from its citation, so a copy whose
+header gave no number (cited by its case number) is not merged: shown twice
+rather than merged with another instance's decision of the same case. A
+copy with the whole text is preferred to one whose text is cut
+(``truncated``), whatever else it holds.
 """
 
 from __future__ import annotations
@@ -27,7 +31,9 @@ _FILLED_FIELDS = ("summary", "title", "url", "language", "decision_date")
 
 
 def _richness(hit: CaseLawHit) -> int:
-    return sum(bool(getattr(hit, name)) for name in _FILLED_FIELDS)
+    """The whole text first, then how many of :data:`_FILLED_FIELDS`."""
+    filled = sum(bool(getattr(hit, name)) for name in _FILLED_FIELDS)
+    return (0 if hit.truncated else len(_FILLED_FIELDS) + 1) + filled
 
 
 def _filled(kept: CaseLawHit, others: list[CaseLawHit]) -> CaseLawHit:
@@ -67,7 +73,8 @@ def merge_duplicates(
     list[list[CaseLawHit]]
         The same lists in which every copy of a decision held by several
         sources (same court level; see :func:`lr_legal.duplicate_groups`)
-        is its kept record: the copy with most of summary, title, URL,
+        is its kept record: a copy with its whole text before a
+        ``truncated`` one, then the copy with most of summary, title, URL,
         language and date (ties: the first found), those it lacks taken
         from the other copies. A copy keeps its own score and passages; a
         decision found twice in one search appears once, at its first
