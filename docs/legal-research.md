@@ -1678,6 +1678,16 @@ and a memo stored before has none of them (see "Older memos" below).
     sentenza », « that judgment »); a sum given for another duration than
     the client's (« CHF 14'000 pour 70 jours », « für 70 Tage », « per 70
     giorni », not a year) speaks of those and of any decision holding it;
+    a clause, or the label a colon puts before it, telling what a case held
+    without naming it, its clause not naming the client, speaks of the
+    decisions it cites: a comparable (« Comparable : », « Cas de référence
+    : », « dans un cas proche », « Vergleichsfall: », « Caso analogo: »,
+    « in a similar case »; « comparable » and « précédent » as nouns only),
+    case law as the subject (« la jurisprudence genevoise retient »), or an
+    award in the passive or inverted (« a été jugée adéquate », « a été
+    retenu », « Zugesprochen wurden », « wurde als angemessen erachtet »,
+    « è stata ritenuta »); a bare place (« Genève : CHF 14'000 [S1] ») is
+    not one, since the client's estimate for the forum reads the same;
     any other sentence speaks of its statutes only: « l'indemnité se situe
     entre CHF 15'000 et CHF 27'400 [S4] » is the client's estimate even
     when S4 awarded CHF 15'000;
