@@ -249,6 +249,36 @@ def test_at_most_forum_min_picks_make_room_for_the_forum() -> None:
     assert kept == [*chosen[:4], locals_[0], locals_[1]]
 
 
+def test_the_forum_takes_the_place_of_a_pick_whose_issue_is_covered() -> None:
+    first, second, third = _candidate(1), _candidate(2), _candidate(3)
+    first.strong_issues = second.strong_issues = ["I1"]
+    third.strong_issues = ["I2"]
+    local = _local(1, 0.5)
+    local.issues = ["I1"]
+
+    kept = keep_forum([first, second, third], [first, third, local], "GE")
+
+    # The model's last pick is its only one for I2: the second pick for I1
+    # makes room for the forum's decision instead.
+    assert kept == [first, third, local]
+    # A pick whose issue the forum's decision answers goes first.
+    fourth = _candidate(4)
+    fourth.strong_issues = ["I3"]
+    assert keep_forum([first, third, fourth], [local], "GE") == [
+        third,
+        fourth,
+        local,
+    ]
+    # When every pick is the only one for its issue, the last one goes.
+    other = _local(2, 0.4)
+    other.issues = ["I4"]
+    assert keep_forum([first, third, fourth], [other], "GE") == [
+        first,
+        third,
+        other,
+    ]
+
+
 def test_the_prompt_shows_what_the_searches_say() -> None:
     first = _candidate(1)
     first.leading, first.cited_by, first.authority = True, 4, 0.5

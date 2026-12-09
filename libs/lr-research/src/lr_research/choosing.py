@@ -13,7 +13,8 @@ The decisions of the forum canton's courts found by its own searches alone
 have no keyword score and rank last, so the best ``CHOOSING_FORUM`` of them
 (by ``forum_score``) are shown on top of the pool; and when the model picks
 fewer of the forum's decisions than the case-law stage reserved for it
-(``case_law.FORUM_MIN``), the reserved ones replace its last picks.
+(``case_law.FORUM_MIN``), the reserved ones replace its last picks whose
+issues the other decisions read still cover (else its last picks).
 
 Each candidate carries the signals keyword scores hide from the model: a
 published leading decision, how many of the decisions found cite it, its
@@ -130,6 +131,24 @@ def is_forum(candidate: Candidate, forum: str) -> bool:
     )
 
 
+def _shown_issues(candidate: Candidate) -> list[str]:
+    """The issues a candidate stands for: those it ranks high for, else
+    every issue whose searches found it (as the model is shown)."""
+    return candidate.strong_issues or candidate.issues
+
+
+def _covered(
+    picks: list[Candidate], index: int, added: list[Candidate]
+) -> bool:
+    """Whether the other ``picks`` and ``added`` stand for every issue of
+    ``picks[index]``."""
+    rest = [*picks[:index], *picks[index + 1 :], *added]
+    return all(
+        any(issue in _shown_issues(other) for other in rest)
+        for issue in _shown_issues(picks[index])
+    )
+
+
 def keep_forum(
     chosen: list[Candidate],
     selected: list[Candidate],
@@ -152,9 +171,11 @@ def keep_forum(
     list[Candidate]
         ``chosen`` when it holds as many of the forum's decisions as
         ``selected`` does (up to ``FORUM_MIN``); otherwise the missing ones
-        of ``selected`` (best ``forum_score`` first) replace the last picks
-        that are not the forum's, and come last. At most ``FORUM_MIN`` of
-        the model's picks are replaced.
+        of ``selected`` (best ``forum_score`` first) come last, each in
+        place of a pick that is not the forum's: the last one whose issues
+        (those the model is shown: ``strong_issues``, else ``issues``) the
+        other decisions read still cover, else the last one. At most
+        ``FORUM_MIN`` of the model's picks are replaced.
     """
     if not forum:
         return chosen
@@ -168,16 +189,15 @@ def keep_forum(
     )[: max(0, wanted - sum(1 for c in chosen if is_forum(c, forum)))]
     kept = list(chosen)
     for _ in missing:
-        drop = next(
-            (
-                i
-                for i in range(len(kept) - 1, -1, -1)
-                if not is_forum(kept[i], forum)
-            ),
-            None,
-        )
-        if drop is None:
+        others = [i for i in range(len(kept)) if not is_forum(kept[i], forum)]
+        if not others:
             break
+        # The forum decisions read once this pick is dropped.
+        added = missing[: len(chosen) - len(kept) + 1]
+        drop = next(
+            (i for i in reversed(others) if _covered(kept, i, added)),
+            others[-1],
+        )
         del kept[drop]
     return kept + missing[: len(chosen) - len(kept)]
 

@@ -64,11 +64,13 @@ def _candidate(
     issue: str = "I1",
     forum_score: float = 0.0,
 ) -> Candidate:
+    """A candidate ranking high for ``issue`` in a search."""
     return Candidate(
         hit=hit,
         order=order,
         score=score,
         issues=[issue],
+        strong_issues=[issue],
         queries=[f"query {order}"],
         passages=list(passages),
         forum_score=forum_score,
@@ -121,6 +123,23 @@ def test_each_candidate_counts_once_and_never_for_itself() -> None:
     assert cited["atf:142:IV:237"].citing == {second.key}
     assert cited["atf:142:IV:237"].label == "ATF 142 IV 237"
     assert cited["atf:143:IV:339"].issues == ["I1"]
+
+
+def test_a_decision_found_far_down_lends_no_issue() -> None:
+    weak = _candidate(
+        _hit("CH_BGer_6B_0_2020", "6B_0/2020"),
+        0,
+        passages=["ATF 143 IV 339"],
+        issue="I2",
+    )
+    weak.strong_issues = []
+
+    cited = count_citations([weak])
+
+    # Found for I2 below the first ranks of its searches: the decision it
+    # cites is not cited for I2.
+    assert cited["atf:143:IV:339"].citing == {weak.key}
+    assert cited["atf:143:IV:339"].issues == []
 
 
 def test_the_docket_of_an_atf_is_its_own() -> None:
@@ -273,6 +292,61 @@ def test_an_added_authority_stands_in_for_no_issue() -> None:
     assert sorted(added.issues) == issue_ids and added.strong_issues == []
     assert sorted(c.hit.record_key for c in selected) == [
         f"CH_BGer_6B_{n}00_2022" for n in range(len(issue_ids))
+    ]
+
+
+def test_an_authority_cited_by_the_forum_alone_answers_no_issue() -> None:
+    """An issue found only by the forum's searches (its keyword searches
+    cut by the budget) has no decision ranking high for it. Three of its
+    Geneva decisions cite an ATF no search found: the ATF added by the
+    lookup must not take that issue's place in the reading set."""
+    keyword = Search("fr", "q1", None, ("I1",), False)
+    forum = Search(
+        "fr", "q3", None, ("I3",), False, kind="forum", cantons=("GE",)
+    )
+    results = [
+        [_hit("CH_BGer_6B_1_2022", "6B_1/2022")],
+        [
+            dataclasses.replace(
+                _hit(
+                    f"GE_ACPR_{n}",
+                    f"ACPR/{n}/2021",
+                    source="chambre_penale",
+                    level="cantonal",
+                    canton="GE",
+                ),
+                passages=("Selon la jurisprudence (ATF 113 IV 93), ...",),
+            )
+            for n in range(3)
+        ],
+    ]
+    old = _hit("ATF_113_IV_93", "ATF 113 IV 93", source="atf")
+    port = FakeCaseLaw(
+        [StoredDecision(old, "")], citation_only=["ATF_113_IV_93"]
+    )
+
+    ranked = add_authorities(
+        merge_hits([keyword, forum], results, language="fr"),
+        port,
+        sources=None,
+        max_workers=1,
+        forum="GE",
+        language="fr",
+    )
+    added = next(c for c in ranked if c.hit.record_key == "ATF_113_IV_93")
+    selected = select_decisions(
+        ranked,
+        max_decisions=2,
+        per_level_min=0,
+        issue_ids=["I1", "I3"],
+        forum="GE",
+    )
+
+    assert added.cited_by == 3 and added.issues == []
+    # I3 is answered by a decision its searches found.
+    assert [c.hit.record_key for c in selected] == [
+        "CH_BGer_6B_1_2022",
+        "GE_ACPR_0",
     ]
 
 

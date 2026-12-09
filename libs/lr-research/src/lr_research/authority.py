@@ -29,8 +29,11 @@ a candidate never counts for itself. A decision cited by at least
   parallel, accepted only when the hit is that decision, as citation
   chaining does) and join the candidates. Their search passages are
   dropped (a lookup's highlights only repeat the citation); they take the
-  issues and the queries of the candidates citing them, which the reader's
-  excerpts centre on.
+  issues the candidates citing them rank high for (their ``strong_issues``;
+  none when no citing candidate ranks high for one, and the reader then
+  reads it against every issue) and their queries, which the reader's
+  excerpts centre on. They have no strong issue of their own, so they
+  answer no issue in the quota selection.
 
 The step costs no search for the decisions already found and at most
 ``AUTHORITY_LOOKUPS`` searches; a failed lookup is skipped. Setting
@@ -80,7 +83,8 @@ class Cited:
 
     ``key`` is its citation key (``atf:143:IV:339``), ``label`` the citation
     to look it up by, ``first`` the order it was first seen in, ``citing``
-    the candidates citing it, and ``issues`` / ``queries`` theirs.
+    the candidates citing it, ``issues`` the issues they rank high for
+    (their ``strong_issues``) and ``queries`` theirs.
     """
 
     key: str
@@ -164,11 +168,11 @@ def count_citations(pool: list[Candidate]) -> dict[str, Cited]:
                 if candidate.key in entry.citing:
                     continue
                 entry.citing.add(candidate.key)
-                # The issues the citing decision ranks high for: one found
-                # far down an issue's searches does not answer it.
-                _extend(
-                    entry.issues, candidate.strong_issues or candidate.issues
-                )
+                # Only the issues the citing decision ranks high for: one
+                # found far down an issue's searches (or by the forum's
+                # alone) does not answer it, and the issue's place in the
+                # reading set would go to a decision no search found.
+                _extend(entry.issues, candidate.strong_issues)
                 _extend(entry.queries, candidate.queries)
     return cited
 
