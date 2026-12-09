@@ -186,7 +186,11 @@ def scrape_window(body: dict[str, Any]) -> str | None:
 
 def test_feed_query_reads_oldest_scraped_first_from_since() -> None:
     body = feed_query(feeds_of("chambre_penale"), datetime.date(2025, 8, 1))
-    assert body["sort"] == [{"scrapedate": "asc"}, {"id": "asc"}]
+    # An index without the field sorts it last rather than failing.
+    assert body["sort"] == [
+        {"scrapedate": {"order": "asc", "unmapped_type": "date"}},
+        {"id": "asc"},
+    ]
     filters = body["query"]["bool"]["filter"]
     assert {"terms": {"hierarchy": ["GE_CJ_009", "GE_CJ_011"]}} in filters
     assert scrape_window(body) == "2025-08-01"

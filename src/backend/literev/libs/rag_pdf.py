@@ -1652,6 +1652,11 @@ def get_answer_document_worker(
             block_section = question_section_chunks(
                 str(payload["text"]), question, top_k=N_TOP_CHUNKS
             )
+            # Before the facts, a cantonal decision has its caption (bench,
+            # parties, counsel), not a headnote: the project summary would
+            # read it as the legal rule (« Contexte supplémentaire
+            # (Majeure) »).
+            block_section["Majeure"] = []
         logging.info(f"DONE Getting best chunks, record key:{record_key}")
         logging.info(f"Getting answers from document record key:{record_key}")
         answer = llm_answer(question, block_section)

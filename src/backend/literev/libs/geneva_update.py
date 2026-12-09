@@ -243,7 +243,10 @@ def feed_query(
         )
     return {
         "query": {"bool": {"filter": filters}},
-        "sort": [{"scrapedate": "asc"}, {"id": "asc"}],
+        "sort": [
+            {"scrapedate": {"order": "asc", "unmapped_type": "date"}},
+            {"id": "asc"},
+        ],
     }
 
 

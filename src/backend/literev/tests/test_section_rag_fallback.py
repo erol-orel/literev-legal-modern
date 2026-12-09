@@ -141,6 +141,50 @@ def test_an_added_decision_is_answered_from_its_own_text(project) -> None:
     assert project_rag.status == "completed"
 
 
+CAPTIONED_TEXT = """Siégeant : Madame Alessandra CAMBI FAVRE-BULLE, présidente ; Madame
+Corinne CHAPPUIS BUGNON et Monsieur Pierre BUNGENER, juges ; A______,
+recourant, représenté par Me B______, avocat.
+
+Sachverhalt:
+
+A. Le Ministère public a suspendu l'instruction le 3 mars 2025, dans
+l'attente d'une expertise psychiatrique du prévenu.
+
+Erwägungen:
+
+1. La suspension de l'instruction ne viole pas le principe de célérité,
+la cause attendant une expertise que le prévenu a lui-même demandée. Le
+principe de célérité n'est violé que lorsque l'autorité reste inactive
+sans justification pendant une période déraisonnable.
+
+2. En l'espèce, l'expertise a été ordonnée sans délai et l'expert a été
+relancé à deux reprises ; la durée de la suspension, de quelques mois,
+reste dans les limites admises par la jurisprudence pour une expertise
+psychiatrique, de sorte que le grief doit être rejeté.
+
+Demnach erkennt die Kammer:
+
+1. Der Rekurs wird abgewiesen.
+"""
+
+
+def test_the_caption_is_never_given_as_the_legal_rule() -> None:
+    """Before the facts, a cantonal decision has its caption (bench,
+    parties, counsel), which the project summary would read as the rule."""
+    assert question_section_chunks(CAPTIONED_TEXT, QUESTION, top_k=8)[
+        "Majeure"
+    ]
+    payload = {"id": 1, "record_key": NEW_KEY, "text": CAPTIONED_TEXT}
+    with mock.patch.object(rag_pdf, "llm_answer", side_effect=fake_answer):
+        _, blocks, answer = rag_pdf.get_answer_document_worker(
+            payload, QUESTION, [[0.0]], ExportOnlyCollection()
+        )
+
+    assert blocks["Majeure"] == []
+    assert "célérité" in blocks["Mineure-Subsommation"][0]
+    assert json.loads(answer)["Analyse juridique (subsomption)"]
+
+
 def test_a_decision_without_text_keeps_the_empty_answer() -> None:
     _, blocks, answer = rag_pdf.get_answer_document_worker(
         {"id": 1, "record_key": NEW_KEY, "text": ""},
