@@ -899,10 +899,12 @@ those migrated from Chroma wherever the two cuttings differ.
     a source that is not federal (cantonal courts and authorities, sports
     tribunals, the ECtHR) a generated abbreviation resolves only with its SR
     number or title in the same text (`art. 12 LPers` in a Vaud decision stays
-    unresolved); federal decisions and the research memo still read them as
-    federal, and the planner is asked to write the canton after a cantonal act.
-    After the first build, compare the abbreviations of the catalogue file with
-    the unresolved acts of those decisions and extend
+    unresolved), and the research engine reads a decision it checks the same way
+    (the reader's basis, a memo citation backed by the reader's decision).
+    Federal decisions and the memo's own prose still read them as federal, and
+    the planner is asked to write the canton after a cantonal act. After the
+    first build, compare the abbreviations of the catalogue file with the
+    unresolved acts of those decisions and extend
     `lr_fedlex.WITHHELD_ABBREVIATIONS` where federal texts cite cantonal acts
     without their canton.
 48. **Memo v2 is tested on fake ports only; score it with the real model on the
@@ -921,12 +923,14 @@ those migrated from Chroma wherever the two cuttings differ.
     Chambre a alloué CHF 14'000 »), an amount a decision the sentence speaks of
     awarded or claimed (a sentence naming a decision, with or without its
     marker, or pointing at one, « cet arrêt »; a sum for another duration than
-    the client's, « pour 70 jours »), a sum of a statute the sentence cites, a
-    figure cited only to decisions the calculation does not use (but not a range
-    with one end the calculation gives: the client's estimate), a claim the
-    sentence makes (« X demande », « verlangt », « chiede »; not the noun «
-    demande » nor « geltend zu machen »; a passive claim only when it names the
-    client), or in another currency: such a figure stays and is counted in
+    the client's, « pour 70 jours »; a clause telling what a comparable held, «
+    Comparable : », « a été jugée adéquate », « Zugesprochen wurden », the
+    client not named), a sum of a statute the sentence cites, a figure cited
+    only to decisions the calculation does not use (but not a range with one end
+    the calculation gives: the client's estimate), a claim the sentence makes («
+    X demande », « verlangt », « chiede »; not the noun « demande » nor «
+    geltend zu machen »; a passive claim only when it names the client), or in
+    another currency: such a figure stays and is counted in
     `verification.unverified` (`warn.calculation_figure_kept`); a wrong figure
     equal to a decision's award also gives `warn.calculation_figure_is_award`.
     The question's halves count (« 4,5 mois », « quatre mois et demi », « 4½
@@ -1049,6 +1053,25 @@ those migrated from Chroma wherever the two cuttings differ.
     once deployed (`built_on` is the creation date of the index the
     `FEDLEX_INDEX` alias points to; `manage.py fedlex_status` lists the
     versions).
+54. **Compact the large section indexes into 10 segments, merge into one
+    later.** On the 15 GB VM the merge of `chambre_penale_sections` (542,594
+    chunks) into one segment ran for over 7 hours, reading the disk and writing
+    nothing; Elasticsearch cannot cancel a force merge (only a restart of the
+    node stops it). `reindex_sections` now takes `--max-segments N` (default 1)
+    and `--no-merge`. For indexes above about 500,000 chunks on a 15 GB host
+    (`chambre_civile`, `chambre_administrative`, and `chambre_penale` once its
+    merge ends or a restart stops it) run it with `--max-segments 10`: the
+    copy's own merges drop most of the recovery source, and a merge into 10
+    rewrites the recent, smallest segments that hold most of the rest. The
+    segments it leaves keep theirs: the command prints what a merge into one
+    segment would leave. That merge, which also speeds up kNN, can run later,
+    off-hours, one source at a time:
+    `python manage.py reindex_sections --source <source>` (`--dry-run` first
+    shows what it rewrites). Measured only on a scaled local model: right after
+    a 6-minute copy, recovery source still took a fifth of the old index's size,
+    and an eighth after a merge into 10. How much a production copy keeps, and
+    the kNN latency with 10 segments, are to be read on the VM. See
+    `docs/hybrid-retrieval.md` (Choosing the merge).
 
 ## Frontend contract (still applies)
 
