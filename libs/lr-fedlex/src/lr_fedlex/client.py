@@ -17,6 +17,12 @@ SPARQL endpoint, and the files themselves in a public filestore:
   Akoma Ntoso XML manifestations whose file is ``jolux:isExemplifiedBy``.
   File names carry a revision suffix (``-xml-4.xml``), so they are always
   resolved through SPARQL, never built.
+
+Not every act has an Akoma Ntoso file in every language: some versions have
+no public file at all, others PDF files only.
+:meth:`FedlexClient.published_formats` lists the file
+formats of an act in force per language, so the import can tell an act Fedlex
+does not publish in Akoma Ntoso from one it failed to read.
 """
 
 from __future__ import annotations
@@ -27,7 +33,7 @@ import logging
 import re
 import time
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import urlparse
 
@@ -41,7 +47,10 @@ __all__ = [
     "FedlexClient",
     "FedlexError",
     "FedlexManifestation",
+    "PublishedFormats",
+    "build_formats_query",
     "build_versions_query",
+    "published_formats",
     "select_current",
 ]
 
@@ -129,6 +138,99 @@ GROUP BY ?act ?lang ?validFrom ?format
 ORDER BY DESC(?validFrom) ?lang ?format
 LIMIT 300
 """
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedFormats:
+    """The file formats Fedlex publishes of an act in force, per language.
+
+    ``version_date`` is the applicability date of the act's latest version
+    applicable on the reference date: ``""`` when Fedlex lists no version of
+    an act in force under the SR number (repealed since the catalogue was
+    built, or not applicable yet). ``formats`` maps each language that has a
+    public file in some applicable version to the formats of those files
+    (``xml`` is Akoma Ntoso; ``html``, ``pdf-a``, ...).
+    """
+
+    sr: str
+    version_date: str = ""
+    formats: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+    @property
+    def found(self) -> bool:
+        """Whether Fedlex lists a version of the act in force."""
+        return bool(self.version_date)
+
+
+def build_formats_query(sr: str, on: dt.date) -> str:
+    """SPARQL listing the file formats of the versions applicable on ``on``.
+
+    For the in-force act classified under ``sr`` (the act of
+    :func:`build_versions_query`): one row per language (fr, de, it) and
+    format of a public file (``jolux:isExemplifiedBy``) in any version
+    applicable on ``on``, whatever the format, with ``?newest``, the latest
+    applicability date. A version without such a file still gives a row (no
+    language, no format), so an act in force always has a row: no row at all
+    means Fedlex lists no version of an act in force under ``sr``.
+    """
+    if not _SR_RE.fullmatch(sr):
+        raise ValueError(f"invalid SR number: {sr!r}")
+    languages = ", ".join(
+        f"<{_EU_LANGUAGE}{code}>" for code in _LANGUAGE_CODES.values()
+    )
+    return f"""PREFIX jolux: <http://data.legilux.public.lu/resource/ontology/jolux#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT ?lang ?format (MAX(?validFrom) AS ?newest) WHERE {{
+  ?act a jolux:ConsolidationAbstract ;
+       jolux:classifiedByTaxonomyEntry/skos:notation ?notation .
+  FILTER(STR(?notation) = "{sr}")
+  FILTER NOT EXISTS {{
+    ?act jolux:dateNoLongerInForce ?repealed .
+    FILTER(?repealed <= "{on.isoformat()}"^^xsd:date)
+  }}
+  ?consolidation jolux:isMemberOf ?act ;
+                 jolux:dateApplicability ?validFrom .
+  FILTER(?validFrom <= "{on.isoformat()}"^^xsd:date)
+  OPTIONAL {{
+    ?consolidation jolux:isRealizedBy ?expression .
+    ?expression jolux:language ?language ;
+                jolux:isEmbodiedBy ?manifestation .
+    FILTER(?language IN ({languages}))
+    ?manifestation jolux:userFormat ?userFormat ;
+                   jolux:isExemplifiedBy ?file .
+  }}
+  BIND(STRAFTER(STR(?language), "/language/") AS ?lang)
+  BIND(STRAFTER(STR(?userFormat), "/user-format/") AS ?format)
+}}
+GROUP BY ?lang ?format
+ORDER BY ?lang ?format
+"""
+
+
+def published_formats(sr: str, rows: list[dict[str, str]]) -> PublishedFormats:
+    """:class:`PublishedFormats` from the rows of :func:`build_formats_query`.
+
+    Every row's ``newest`` counts towards ``version_date``; rows without a
+    format or in another language add no format.
+    """
+    newest = ""
+    found: dict[str, set[str]] = {}
+    for row in rows:
+        newest = max(newest, row.get("newest", "")[:10])
+        lang = _LANGUAGE_BY_CODE.get(row.get("lang", ""))
+        file_format = row.get("format", "")
+        if lang is not None and file_format:
+            found.setdefault(lang, set()).add(file_format)
+    return PublishedFormats(
+        sr=sr,
+        version_date=newest,
+        formats={
+            lang: tuple(sorted(found[lang]))
+            for lang in LANGUAGES
+            if lang in found
+        },
+    )
 
 
 def _rows(payload: dict[str, Any]) -> list[dict[str, str]]:
@@ -298,6 +400,17 @@ class FedlexClient:
             ).items():
                 files.setdefault(lang, {})[file_format] = found
         return {lang: files[lang] for lang in LANGUAGES if lang in files}
+
+    def published_formats(
+        self, sr: str, *, on: dt.date | None = None
+    ) -> PublishedFormats:
+        """File formats of act ``sr`` per language (:func:`build_formats_query`).
+
+        Raises :class:`FedlexError` when the query fails: only an answer
+        says what Fedlex does not publish.
+        """
+        rows = self.sparql(build_formats_query(sr, on or dt.date.today()))
+        return published_formats(sr, rows)
 
     def download(self, url: str) -> bytes:
         """Download a file from the Fedlex filestore."""

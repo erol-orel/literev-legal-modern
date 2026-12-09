@@ -1,0 +1,19 @@
+{
+  "head": {
+    "link": [],
+    "vars": ["lang", "format", "newest"]
+  },
+  "results": {
+    "distinct": false,
+    "ordered": true,
+    "bindings": [
+      {
+        "newest": {
+          "type": "literal",
+          "datatype": "http://www.w3.org/2001/XMLSchema#date",
+          "value": "2008-01-01"
+        }
+      }
+    ]
+  }
+}

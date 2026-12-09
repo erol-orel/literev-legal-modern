@@ -18,8 +18,10 @@ import dataclasses
 import datetime as dt
 import fnmatch
 import json
+import os
 import re
 import socket
+import uuid
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -120,6 +122,24 @@ def _sparql_answer(
     return json.dumps({"results": {"bindings": bindings}}).encode()
 
 
+def _formats_answer(
+    formats: dict[str, tuple[str, ...]], version: str = "2025-04-01"
+) -> bytes:
+    """Answer of the formats query: the act in force (a row without
+    language or format) and the formats of its files per language."""
+    codes = {"fr": "FRA", "de": "DEU", "it": "ITA"}
+    bindings = [{"newest": {"value": version}}] + [
+        {
+            "lang": {"value": codes[lang]},
+            "format": {"value": file_format},
+            "newest": {"value": version},
+        }
+        for lang, found in formats.items()
+        for file_format in found
+    ]
+    return json.dumps({"results": {"bindings": bindings}}).encode()
+
+
 @dataclass
 class FakeResponse:
     status_code: int
@@ -127,21 +147,27 @@ class FakeResponse:
 
 
 class FakeSession:
-    """Fedlex: the versions query answers ``sparql``, the latest-versions
-    query (``--stale``) the dates of ``latest`` under its SR prefix."""
+    """Fedlex: the versions query answers ``sparql``, the formats query
+    ``formats``, the latest-versions query (``--stale``) the dates of
+    ``latest`` under its SR prefix."""
 
     def __init__(
         self,
         sparql: FakeResponse,
         files: dict[str, bytes],
         latest: dict[str, str] | None = None,
+        formats: FakeResponse | None = None,
     ) -> None:
         self.sparql = sparql
         self.files = files
         self.latest = latest or {}
+        self.formats = formats or FakeResponse(200, _formats_answer({}))
+        #: Other answers (versions query, formats query) per SR number.
+        self.by_sr: dict[str, tuple[FakeResponse, FakeResponse]] = {}
         self.latest_status = 200
         self.queries = 0
         self.latest_queries = 0
+        self.format_queries = 0
         self.downloads: list[str] = []
 
     def _latest(self, query: str) -> FakeResponse:
@@ -163,8 +189,15 @@ class FakeSession:
             query = kwargs["data"]["query"]
             if "AS ?latest" in query:
                 return self._latest(query)
+            sr = re.search(r'STR\(\?notation\) = "([^"]+)"', query)
+            versions, formats = self.by_sr.get(
+                sr.group(1) if sr else "", (self.sparql, self.formats)
+            )
+            if "AS ?newest" in query:
+                self.format_queries += 1
+                return formats
             self.queries += 1
-            return self.sparql
+            return versions
         self.downloads.append(url)
         if url in self.files:
             return FakeResponse(200, self.files[url])
@@ -183,8 +216,12 @@ def _session(
     *langs: str,
     html: bool = False,
     latest: dict[str, str] | None = None,
+    formats: FakeResponse | None = None,
     **sparql: Any,
 ) -> FakeSession:
+    """Fedlex serving CPP's file in ``langs``; the formats query lists those
+    files (and nothing in the other languages) unless ``formats`` says
+    otherwise."""
     files = {
         FILE_URL.replace("/fr/", f"/{lang}/"): _akn(lang) for lang in langs
     }
@@ -192,11 +229,33 @@ def _session(
         files.update(
             {HTML_URL.replace("/fr/", f"/{lang}/"): HTML for lang in langs}
         )
+    listed = {lang: ("html", "xml") if html else ("xml",) for lang in langs}
     return FakeSession(
         FakeResponse(200, _sparql_answer(*langs, html=html, **sparql)),
         files,
         latest,
+        formats or FakeResponse(200, _formats_answer(listed)),
     )
+
+
+def _without_akn(
+    session: FakeSession,
+    *srs: str,
+    formats: FakeResponse | None = None,
+    version: str = "2006-01-01",
+) -> FakeSession:
+    """Fedlex lists no Akoma Ntoso (nor HTML) file of the acts ``srs``; the
+    formats query answers ``formats``, by default the acts in force with
+    PDF files only, latest version ``version``."""
+    pdf_only = _formats_answer(
+        {lang: ("pdf-a",) for lang in ("fr", "de", "it")}, version
+    )
+    for sr in srs:
+        session.by_sr[sr] = (
+            FakeResponse(200, _sparql_answer()),
+            formats or FakeResponse(200, pdf_only),
+        )
+    return session
 
 
 @dataclass
@@ -707,7 +766,10 @@ def test_failed_recreate_keeps_the_previous_index_and_resumes() -> None:
         "312.0:fr:429",
         "312.0:fr:430",
     ]
-    assert "1 act versions imported, 1 up to date, 0 failed." in out
+    assert (
+        "1 act versions imported, 1 up to date, 0 not published, 0 failed."
+        in out
+    )
 
 
 def test_recreate_with_a_write_error_keeps_the_new_index() -> None:
@@ -843,7 +905,10 @@ def test_one_act_that_never_imports_does_not_fail_the_daily_stale_run() -> (
         session = _session("fr")
         out, err, _ = _run(session, es, "--languages", "fr", "--stale")
         assert session.queries == 1
-        assert "0 act versions imported, 201 up to date, 1 failed." in out
+        assert (
+            "0 act versions imported, 201 up to date, 0 not published, 1 failed."
+            in out
+        )
         # 1 failure of the 202 acts considered: within 5%, the run succeeds.
         assert "SR 999.1 fr: file is SR 312.0, expected 999.1" in err
         assert "the run succeeds" in err
@@ -885,7 +950,10 @@ def test_settled_versions_are_not_downloaded_again() -> None:
     assert session.queries == 1
     assert session.downloads == []
     assert "CPP (SR 312.0) fr: version 2025-04-01 is up to date" in out
-    assert "0 act versions imported, 1 up to date, 0 failed." in out
+    assert (
+        "0 act versions imported, 1 up to date, 0 not published, 0 failed."
+        in out
+    )
     assert es.documents()["312.0:fr:429"]["text"] == "old 429"
 
     # --force downloads it again.
@@ -916,7 +984,10 @@ def test_unsettled_versions_are_imported_again(
     out, _, _ = _run(session, es, "--acts", "CPP", "--languages", "fr")
     assert session.downloads == [FILE_URL]
     assert {doc["version_articles"] for doc in es.documents().values()} == {2}
-    assert "1 act versions imported, 0 up to date, 0 failed." in out
+    assert (
+        "1 act versions imported, 0 up to date, 0 not published, 0 failed."
+        in out
+    )
 
 
 def test_stale_imports_only_what_is_due() -> None:
@@ -934,7 +1005,11 @@ def test_stale_imports_only_what_is_due() -> None:
     assert sorted(session.downloads) == sorted(
         FILE_URL.replace("/fr/", f"/{lang}/") for lang in ("de", "it")
     )
-    assert "2 act versions imported, 0 up to date, 0 failed." in out
+    # French, not due, is up to date.
+    assert (
+        "2 act versions imported, 1 up to date, 0 not published, 0 failed."
+        in out
+    )
 
     # Nothing due: Fedlex is not asked.
     session = _session("fr")
@@ -942,7 +1017,10 @@ def test_stale_imports_only_what_is_due() -> None:
         session, es, "--acts", "CPP", "--languages", "fr", "--stale"
     )
     assert session.queries == 0
-    assert "0 act versions imported, 1 up to date, 0 failed." in out
+    assert (
+        "0 act versions imported, 1 up to date, 0 not published, 0 failed."
+        in out
+    )
 
 
 def test_stale_imports_a_version_newer_than_the_indexed_one() -> None:
@@ -962,7 +1040,10 @@ def test_stale_imports_a_version_newer_than_the_indexed_one() -> None:
     assert {doc["version_date"] for doc in es.documents().values()} == {
         "2026-06-01"
     }
-    assert "1 act versions imported, 0 up to date, 0 failed." in out
+    assert (
+        "1 act versions imported, 0 up to date, 0 not published, 0 failed."
+        in out
+    )
 
     # Fedlex does not list the latest versions: the end dates decide.
     session = _session("fr")
@@ -987,7 +1068,10 @@ def test_an_act_with_another_eli_on_fedlex_is_not_downloaded_again() -> None:
         session = _session("fr")
         out, _, _ = _run(session, es, "--languages", "fr")
     assert session.downloads == []
-    assert "0 act versions imported, 1 up to date, 0 failed." in out
+    assert (
+        "0 act versions imported, 1 up to date, 0 not published, 0 failed."
+        in out
+    )
 
 
 def test_a_failed_act_does_not_stop_the_run() -> None:
@@ -1420,6 +1504,297 @@ def test_bulk_errors_keep_the_previous_documents() -> None:
         )
     assert es.deleted_by_query == []
     assert "312.0:fr:428" in es.documents()
+
+
+def _recorded(es: FakeElasticsearch, name: str = ALIAS) -> dict[str, Any]:
+    """The record of pairs not published on Fedlex in the index's mapping."""
+    (index,) = es.resolve(name)
+    meta = es.index_store[index].mappings["_meta"]
+    return dict(meta.get("lr_fedlex_unpublished") or {})
+
+
+def test_acts_fedlex_does_not_publish_are_not_failures() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [_old_doc("1")])
+    unpublished = [_ordinance(f"900.{n}") for n in range(1, 8)]
+    acts = [*_cpp_only(None), *unpublished]
+    session = _without_akn(_session("fr"), *(act.sr for act in unpublished))
+    with mock.patch(f"{COMMAND}.resolve_acts", return_value=acts):
+        out, err, _ = _run(session, es, "--languages", "fr", "--recreate")
+    # 7 of 8 pairs have no Akoma Ntoso version: the rebuild still replaces
+    # the served index, nothing failed.
+    (created,) = es.indices.created
+    assert es.aliases == {ALIAS: {created}}
+    assert "failed:" not in err
+    assert (
+        "[2/8] SR 900.1 fr: not published: no Akoma Ntoso version in fr on "
+        "Fedlex (only pdf-a)"
+    ) in out
+    assert (
+        "1 act versions imported, 0 up to date, 7 not published, 0 failed."
+    ) in out
+    assert (
+        "7 act/language pair(s) of 7 act(s) not published on Fedlex (no "
+        "Akoma Ntoso version; not counted as failures): SR 900.1 (fr), "
+        "SR 900.2 (fr), SR 900.3 (fr), SR 900.4 (fr), SR 900.5 (fr) and 2 "
+        "more act(s)."
+    ) in out
+    # One versions query and one formats query per such act.
+    assert (session.queries, session.format_queries) == (8, 7)
+    # The new index records them, with the act's latest version.
+    assert _recorded(es) == {
+        act.sr: {"fr": "2006-01-01"} for act in unpublished
+    }
+    assert statutes_lib.unpublished_versions(es, ALIAS) == {
+        (act.sr, "fr"): "2006-01-01" for act in unpublished
+    }
+
+
+def test_an_act_in_force_without_any_file_is_not_published() -> None:
+    # What Fedlex answered for most acts the first rebuild could not
+    # import: a version in force, no file in any format or language.
+    no_file = FakeResponse(200, _formats_answer({}, "2008-01-01"))
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [])
+    acts = [*_cpp_only(None), _ordinance("900.1")]
+    session = _without_akn(_session("fr", "de"), "900.1", formats=no_file)
+    with mock.patch(f"{COMMAND}.resolve_acts", return_value=acts):
+        out, err, _ = _run(session, es, "--languages", "fr,de")
+    assert (
+        "[2/2] SR 900.1 fr: not published: no Akoma Ntoso version in fr on "
+        "Fedlex (no file in fr)"
+    ) in out
+    assert (
+        "[2/2] SR 900.1 de: not published: no Akoma Ntoso version in de on "
+        "Fedlex (no file in de)"
+    ) in out
+    assert (
+        "2 act versions imported, 0 up to date, 2 not published, 0 failed."
+    ) in out
+    assert err == ""
+    assert _recorded(es) == {"900.1": {"fr": "2008-01-01", "de": "2008-01-01"}}
+
+    # A curated act in that state fails the run.
+    session = _session()
+    session.by_sr["312.0"] = (FakeResponse(200, _sparql_answer()), no_file)
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", return_value=acts),
+        pytest.raises(CommandError) as raised,
+    ):
+        _run(session, es, "--languages", "fr")
+    message = str(raised.value)
+    assert message.startswith("curated act(s) failed: CPP (SR 312.0) fr")
+    assert (
+        "CPP (SR 312.0) fr: no Akoma Ntoso version in fr on Fedlex (no file "
+        "in fr); a curated act must be published"
+    ) in message
+
+
+def test_the_threshold_counts_the_imports_only() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [])
+    unpublished = [_ordinance(f"900.{n}") for n in range(1, 31)]
+    # The broken act gets CPP's file: one real failure, of two imports.
+    acts = [*_cpp_only(None), _ordinance("999.1"), *unpublished]
+    session = _without_akn(_session("fr"), *(act.sr for act in unpublished))
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", return_value=acts),
+        pytest.raises(CommandError) as raised,
+    ):
+        _run(session, es, "--languages", "fr")
+    # Pairs not published neither count as failures nor dilute them.
+    assert str(raised.value).startswith(
+        "1 of 2 imports failed, more than 5%; 1 import(s) failed:\n"
+        "SR 999.1 fr: file is SR 312.0, expected 999.1"
+    )
+
+
+@pytest.mark.parametrize(
+    ("formats", "error"),
+    [
+        # Fedlex fails while the import checks what it publishes.
+        (
+            FakeResponse(503),
+            "no Akoma Ntoso file listed in fr; checking what Fedlex "
+            "publishes failed: POST https://fedlex.data.admin.ch/"
+            "sparqlendpoint failed: HTTP 503",
+        ),
+        (
+            FakeResponse(200, b"<html>busy</html>"),
+            "no Akoma Ntoso file listed in fr; checking what Fedlex "
+            "publishes failed: SPARQL answer is not JSON",
+        ),
+        # No version of the act in force (repealed since the catalogue).
+        (
+            FakeResponse(200, _sparql_answer()),
+            "Fedlex lists no version of SR 999.2 in force",
+        ),
+    ],
+)
+def test_a_missing_version_fedlex_does_not_confirm_is_a_failure(
+    formats: FakeResponse, error: str
+) -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [])
+    acts = [*_cpp_only(None), _ordinance("999.2")]
+    session = _without_akn(_session("fr"), "999.2", formats=formats)
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", return_value=acts),
+        pytest.raises(CommandError) as raised,
+    ):
+        _run(session, es, "--languages", "fr")
+    message = str(raised.value)
+    assert message.startswith("1 of 2 imports failed, more than 5%")
+    assert f"SR 999.2 fr: {error}" in message
+    assert "not published" not in message
+    assert _recorded(es) == {}
+
+
+def test_a_failed_versions_query_is_a_failure() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [])
+    acts = [*_cpp_only(None), _ordinance("999.3")]
+    session = _session("fr")
+    session.by_sr["999.3"] = (FakeResponse(502), session.formats)
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", return_value=acts),
+        pytest.raises(CommandError, match=r"SR 999\.3 fr: POST .* HTTP 502"),
+    ):
+        _run(session, es, "--languages", "fr")
+    # The formats query is not even asked: nothing says what is published.
+    assert session.format_queries == 0
+    assert _recorded(es) == {}
+
+
+def test_stale_asks_again_once_fedlex_has_a_newer_version() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", _settled())
+    ordinance = _ordinance("900.1")
+    acts = [*_cpp_only(None), ordinance]
+    with mock.patch(f"{COMMAND}.resolve_acts", return_value=acts):
+        _run(_without_akn(_session("fr"), "900.1"), es, "--languages", "fr")
+        assert _recorded(es) == {"900.1": {"fr": "2006-01-01"}}
+
+        # Daily run: recorded, no newer version on Fedlex, not asked again.
+        session = _without_akn(
+            _session(
+                "fr", latest={"312.0": "2025-04-01", "900.1": "2006-01-01"}
+            ),
+            "900.1",
+        )
+        out, err, _ = _run(session, es, "--languages", "fr", "--stale")
+        assert (session.queries, session.format_queries) == (0, 0)
+        assert (
+            "0 act versions imported, 1 up to date, 1 not published, 0 failed."
+        ) in out
+        assert "1 recorded by an earlier run, not asked again" in out
+        assert err == ""
+
+        # A newer version applies: asked again, still without Akoma Ntoso.
+        session = _without_akn(
+            _session(
+                "fr", latest={"312.0": "2025-04-01", "900.1": "2027-01-01"}
+            ),
+            "900.1",
+            version="2027-01-01",
+        )
+        _run(session, es, "--languages", "fr", "--stale")
+        assert (session.queries, session.format_queries) == (1, 1)
+        assert _recorded(es) == {"900.1": {"fr": "2027-01-01"}}
+
+        # Now published: imported, and no longer recorded.
+        session = _session(
+            "fr", latest={"312.0": "2025-04-01", "900.1": "2027-06-01"}
+        )
+        session.files[FILE_URL] = _akn("fr").replace(
+            b'value="312.0"', b'value="900.1"'
+        )
+        out, _, _ = _run(session, es, "--languages", "fr", "--stale")
+    assert "1 act versions imported, 1 up to date, 0 not published" in out
+    assert "900.1:fr:429" in es.documents()
+    assert _recorded(es) == {}
+
+
+def test_the_record_follows_the_catalogue() -> None:
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", _settled())
+    (index,) = es.resolve(ALIAS)
+    es.index_store[index].mappings["_meta"]["lr_fedlex_unpublished"] = {
+        "900.1": {"fr": "2006-01-01", "de": "2006-01-01"},
+        "900.2": {"fr": "2006-01-01"},
+    }
+    with mock.patch(
+        f"{COMMAND}.resolve_acts",
+        return_value=[*_cpp_only(None), _ordinance("900.1")],
+    ):
+        # An --acts run of French only leaves the other entries alone.
+        _run(
+            _without_akn(_session("fr"), "900.1", version="2026-01-01"),
+            es,
+            "--acts",
+            "900.1",
+            "--languages",
+            "fr",
+        )
+        assert _recorded(es) == {
+            "900.1": {"fr": "2026-01-01", "de": "2006-01-01"},
+            "900.2": {"fr": "2006-01-01"},
+        }
+        # A whole run drops the acts that left the catalogue (900.2).
+        _run(_without_akn(_session("fr"), "900.1"), es, "--languages", "fr")
+    assert _recorded(es) == {"900.1": {"fr": "2006-01-01", "de": "2006-01-01"}}
+    # The mapping version is kept beside the record.
+    assert (
+        es.index_store[index].mappings["_meta"]["lr_fedlex_mapping"]
+        == MAPPING_VERSION
+    )
+
+
+def test_the_record_replaces_the_previous_one_on_a_real_cluster() -> None:
+    """Elasticsearch replaces ``_meta`` as a whole (an entry removed from
+    the record is gone) and keeps it beside the lock and mapping version."""
+    url = os.environ.get("TEST_ES_URL", "")
+    if not url:
+        pytest.skip("TEST_ES_URL is not set")
+    from elasticsearch import Elasticsearch
+
+    client = Elasticsearch(url, request_timeout=30)
+    if not client.ping():
+        pytest.skip(f"No Elasticsearch at {url}")
+    alias = f"test-fedlex-unpublished-{uuid.uuid4().hex[:8]}"
+    try:
+        index = statutes_lib.create_versioned_index(client, alias)
+        client.indices.put_alias(index=index, name=alias)
+        statutes_lib.write_rebuild_lock(client, index, "host:1:abc")
+        statutes_lib.write_unpublished_versions(
+            client,
+            index,
+            {
+                ("900.1", "fr"): "2006-01-01",
+                ("900.1", "de"): "2006-01-01",
+                ("900.2", "it"): "",
+            },
+        )
+        assert statutes_lib.unpublished_versions(client, alias) == {
+            ("900.1", "fr"): "2006-01-01",
+            ("900.1", "de"): "2006-01-01",
+            ("900.2", "it"): "",
+        }
+        statutes_lib.write_unpublished_versions(
+            client, index, {("900.1", "fr"): "2027-01-01"}
+        )
+        assert statutes_lib.unpublished_versions(client, alias) == {
+            ("900.1", "fr"): "2027-01-01"
+        }
+        lock = statutes_lib.rebuild_lock(client, index)
+        assert lock is not None and lock.owner == "host:1:abc"
+        assert statutes_lib.check_mapping(client, index) == ""
+        statutes_lib.write_unpublished_versions(client, index, {})
+        assert statutes_lib.unpublished_versions(client, alias) == {}
+        assert statutes_lib.rebuild_lock(client, index) is not None
+    finally:
+        for name in client.indices.get(index=f"{alias}*"):
+            client.indices.delete(index=name, ignore_unavailable=True)
 
 
 @pytest.mark.parametrize(

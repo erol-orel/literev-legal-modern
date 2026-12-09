@@ -27,6 +27,12 @@ the run that fills it and when it last said so, :class:`RebuildLock`), so
 a second ``--recreate`` neither deletes nor resumes an index another run
 is filling; a lock without a heartbeat for :data:`REBUILD_LOCK_TTL` is left
 by a run that was killed and no longer counts.
+
+The mapping also records the act/language pairs the imports found not
+published on Fedlex (no Akoma Ntoso version), as
+``_meta.lr_fedlex_unpublished`` (``{sr: {lang: latest version date}}``), so
+``fedlex_status`` tells them from missing ones and ``import_fedlex --stale``
+asks again only once Fedlex has a newer version of the act.
 """
 
 from __future__ import annotations
@@ -35,7 +41,7 @@ import dataclasses
 import datetime as dt
 import functools
 
-from typing import Any
+from typing import Any, Mapping
 
 from django.conf import settings
 from elasticsearch.helpers import bulk
@@ -69,13 +75,16 @@ __all__ = [
     "rebuild_lock",
     "release_rebuild_lock",
     "statute_payload",
+    "unpublished_versions",
     "use_catalogue_setting",
     "write_rebuild_lock",
+    "write_unpublished_versions",
 ]
 
 #: Time without a heartbeat after which a rebuild lock no longer counts.
 REBUILD_LOCK_TTL = dt.timedelta(minutes=15)
 _LOCK_KEY = "lr_fedlex_rebuild"
+_UNPUBLISHED_KEY = "lr_fedlex_unpublished"
 
 
 def use_catalogue_setting() -> None:
@@ -236,6 +245,47 @@ def release_rebuild_lock(client: Any, index: str, owner: str) -> None:
     if isinstance(lock, dict) and lock.get("owner") == owner:
         del meta[_LOCK_KEY]
         client.indices.put_mapping(index=index, meta=meta)
+
+
+def unpublished_versions(
+    client: Any, index: str
+) -> dict[tuple[str, str], str]:
+    """The act/language pairs recorded as not published on Fedlex.
+
+    ``index`` is an index or an alias (the records of every index behind
+    it). Returns ``{(sr, lang): version_date}``, the act's latest version on
+    Fedlex when the pair was found without an Akoma Ntoso version.
+    """
+    pairs: dict[tuple[str, str], str] = {}
+    for entry in _body(client.indices.get_mapping(index=index)).values():
+        mappings = entry.get("mappings") if isinstance(entry, dict) else None
+        meta = mappings.get("_meta") if isinstance(mappings, dict) else None
+        record = meta.get(_UNPUBLISHED_KEY) if isinstance(meta, dict) else None
+        if not isinstance(record, dict):
+            continue
+        for sr, languages in record.items():
+            if not isinstance(languages, dict):
+                continue
+            for lang, version_date in languages.items():
+                pairs[(str(sr), str(lang))] = str(version_date or "")
+    return pairs
+
+
+def write_unpublished_versions(
+    client: Any, index: str, pairs: Mapping[tuple[str, str], str]
+) -> None:
+    """Record ``pairs`` (see :func:`unpublished_versions`) in the mapping of
+    the concrete ``index``, replacing the previous record; the other
+    ``_meta`` entries (mapping version, rebuild lock) are kept."""
+    meta = _meta(client, index)
+    record: dict[str, dict[str, str]] = {}
+    for (sr, lang), version_date in sorted(pairs.items()):
+        record.setdefault(sr, {})[lang] = version_date
+    if record:
+        meta[_UNPUBLISHED_KEY] = record
+    else:
+        meta.pop(_UNPUBLISHED_KEY, None)
+    client.indices.put_mapping(index=index, meta=meta)
 
 
 def create_versioned_index(client: Any, alias: str) -> str:
