@@ -161,7 +161,9 @@ def resolve_statutes(
     claim) is noise. Articles are deduplicated by ``(sr, article)``, ordered
     planner references first, and numbered ``L1``…. Above ``MAX_STATUTES``
     the forum's procedural articles are kept first, then the issues take
-    turns (:func:`_within_cap`), so each keeps its first references.
+    turns (:func:`_within_cap`), so each keeps its first references. The
+    articles the engine adds (:mod:`lr_research.procedure`) take no place
+    of the planner's: the cap grows by their number.
 
     Parameters
     ----------
@@ -188,6 +190,9 @@ def resolve_statutes(
     # The forum's procedural articles (``procedure``), added by the engine
     # or listed by the planner.
     procedural: list[tuple[str, str]] = []
+    # The articles only the engine added, not the planner.
+    engine_added: set[tuple[str, str]] = set()
+    planner_listed: set[tuple[str, str]] = set()
     warnings: list[str] = []
     total = sum(len(issue.bases) for issue in plan.issues) + len(plan.issues)
     done = 0
@@ -241,6 +246,9 @@ def resolve_statutes(
                         )
                     )
                 _add(entries, article, paragraph, letter, basis.why, issue.id)
+                (engine_added if basis.added else planner_listed).add(
+                    _key(article)
+                )
                 keys = planned.setdefault(issue.id, [])
                 if _key(article) not in keys:
                     keys.append(_key(article))
@@ -286,6 +294,7 @@ def resolve_statutes(
         ordered,
         [_act_turns(planned.get(i.id, [])) for i in plan.issues],
         procedural,
+        MAX_STATUTES + len(engine_added - planner_listed),
     )
     if len(ordered) > len(kept):
         warn(
@@ -330,8 +339,9 @@ def _within_cap(
     ordered: list[StatuteEntry],
     planned: list[list[tuple[str, str]]],
     procedural: list[tuple[str, str]],
+    cap: int,
 ) -> list[StatuteEntry]:
-    """Return the ``MAX_STATUTES`` entries to keep, in their order.
+    """Return the ``cap`` entries to keep, in their order.
 
     The forum's procedural articles come first, whoever listed them: added
     after the procedure issue's own references, they lost every turn (G1:
@@ -343,6 +353,11 @@ def _within_cap(
     the first issues (the last issue, often the remedies and their
     deadlines, lost them all). Search hits fill the places left.
 
+    ``cap`` is ``MAX_STATUTES`` plus the articles only the engine added:
+    kept first, they took the planner's places (a G1 run: the costs
+    articles 393, 426 and 442 CPP, added with the compensation, cut
+    art. 430 and 431 CPP, the excessive detention).
+
     Parameters
     ----------
     ordered
@@ -352,25 +367,25 @@ def _within_cap(
     procedural
         The keys of the forum's procedural articles
         (:mod:`lr_research.procedure`), in their order.
+    cap
+        How many entries to keep.
 
     Returns
     -------
     list[StatuteEntry]
-        At most ``MAX_STATUTES`` entries, in the order of ``ordered``.
+        At most ``cap`` entries, in the order of ``ordered``.
     """
-    chosen: set[tuple[str, str]] = set(procedural[:MAX_STATUTES])
+    chosen: set[tuple[str, str]] = set(procedural[:cap])
     rank = 0
-    while len(chosen) < MAX_STATUTES and any(
-        rank < len(keys) for keys in planned
-    ):
+    while len(chosen) < cap and any(rank < len(keys) for keys in planned):
         for keys in planned:
-            if len(chosen) >= MAX_STATUTES:
+            if len(chosen) >= cap:
                 break
             if rank < len(keys):
                 chosen.add(keys[rank])
         rank += 1
     for entry in ordered:
-        if len(chosen) >= MAX_STATUTES:
+        if len(chosen) >= cap:
             break
         chosen.add(_key(entry.article))
     return [entry for entry in ordered if _key(entry.article) in chosen]

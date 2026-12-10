@@ -750,7 +750,9 @@ def assemble_memo(
         },
         "to_complete": written.get("to_complete", []),
         "conclusions": written.get("conclusions", []),
-        "risks": written["risks"],
+        "risks": [
+            localized_labels(risk, plan.language) for risk in written["risks"]
+        ],
         "gaps": gaps,
         "follow_up_questions": written["follow_up_questions"],
         "verification": {
@@ -782,6 +784,25 @@ def to_complete_lists(written: dict[str, Any], key: str) -> list[str]:
             for theme in written.get("to_complete", [])
             for text in theme[key]
         ],
+    )
+
+
+# The writer, asked for each risk « and how to mitigate it », sometimes
+# labels the remedy in English inside a memo in another language (G1
+# research 63: « … [S6]. Mitigation: déposer un décompte … », in every
+# risk).
+_MITIGATION_RE = re.compile(
+    r"\bMitigations?(?: strategy| measures?)?\s*:\s*", re.IGNORECASE
+)
+
+
+def localized_labels(text: str, language: str) -> str:
+    """``text`` with the English label of a risk's remedy in ``language``
+    (« Mitigation: » → « Pour y parer : »)."""
+    if language == "en":
+        return text
+    return _MITIGATION_RE.sub(
+        lambda _: t("risk.mitigation", language) + " ", text
     )
 
 

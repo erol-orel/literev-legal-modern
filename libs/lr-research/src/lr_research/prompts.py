@@ -320,6 +320,9 @@ Choose the {count} candidates most worth reading, best first:
 (look closely at those a search put #1), and the leading decisions (ATF / \
 BGE / DTF, Grand Chamber, the decisions most cited by the others) on that \
 issue;
+- when the question asks for an amount, decisions that award one for facts \
+like the client's (a similar duration, salary or harm): the memo brackets \
+the client's figure with them;
 - for every issue listed, at least one decision on it, when there is one;
 - decisions that refused or reduced such claims, so the memo can face the \
 other side's authority;
@@ -785,7 +788,8 @@ argument, in order]}.
 - "conclusions": [the prayers for relief to file, drafted and quantified, \
 three to five, without numbers, with markers].
 - "risks": [the main risk first, one or two sentences each with its source, \
-and how to mitigate it; do not repeat the arguments against].
+and how to mitigate it, in the memo's language and without a label; do not \
+repeat the arguments against].
 - "gaps": [what the sources did not cover, in plain words and with courts \
 named in full — not cantonal law or issues without decisions, which the \
 app adds itself; never a list of courts that returned nothing].
