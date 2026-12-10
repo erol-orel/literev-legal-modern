@@ -12,11 +12,10 @@ import { Markdown } from "@/components/research/markdown";
 import { EssentialsSection } from "@/components/research/memo-hero";
 import {
   AnalysisSection,
-  ClientSection,
-  EvidenceSection,
   LimitsSection,
   ProcedureSection,
   RisksSection,
+  ToCompleteSection,
 } from "@/components/research/memo-sections";
 import { MethodAnnex } from "@/components/research/verification-panel";
 import { MemoCitationsProvider } from "@/hooks/use-memo-citations";
@@ -26,7 +25,7 @@ import {
   presentAnnexes,
   presentSections,
 } from "@/lib/research-memo";
-import { scrollToElement } from "@/lib/scroll";
+import { focusSection } from "@/lib/scroll";
 
 interface TocEntry {
   id: string;
@@ -51,10 +50,7 @@ function MemoToc({ entries, label }: { entries: TocEntry[]; label: string }) {
               href={`#${entry.id}`}
               onClick={(event) => {
                 event.preventDefault();
-                const element = document.getElementById(entry.id);
-                scrollToElement(element);
-                // Move keyboard focus along with the scroll position.
-                element?.focus({ preventScroll: true });
+                focusSection(entry.id);
               }}
               className="-ml-px block border-l border-transparent py-1 pl-3 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
             >
@@ -104,18 +100,20 @@ function BodySection({
   switch (name) {
     case "essentials":
       return <EssentialsSection memo={memo} labels={labels} />;
-    case "client":
-      return <ClientSection memo={memo} labels={labels} question={question} />;
+    case "analysis":
+      return (
+        <AnalysisSection memo={memo} labels={labels} question={question} />
+      );
     case "amounts":
       return <AmountsSection memo={memo} labels={labels} />;
-    case "analysis":
-      return <AnalysisSection memo={memo} labels={labels} />;
     case "risks":
       return <RisksSection memo={memo} labels={labels} />;
     case "procedure":
       return <ProcedureSection memo={memo} labels={labels} />;
-    case "evidence":
-      return <EvidenceSection memo={memo} labels={labels} />;
+    case "toComplete":
+      return (
+        <ToCompleteSection memo={memo} labels={labels} question={question} />
+      );
     case "limits":
       return <LimitsSection memo={memo} labels={labels} />;
     case "conclusions":
@@ -147,10 +145,11 @@ function AnnexSection({
 }
 
 /**
- * The research memo in the order of docs/legal-research.md (« Memo
- * layout »), the same as the Word export: page 1 « L'essentiel », the body
- * sections that have content, then the appendices A–D, the follow-up
- * questions and the disclaimer. Every heading is in the memo's language.
+ * The research memo in the order of the note (docs/legal-research.md, « The
+ * note and the full dossier »): page 1 « L'essentiel », the body sections
+ * that have content, then the appendices A–D, the follow-up questions and
+ * the disclaimer. It shows everything: what the note leaves out is
+ * collapsed, and printed. Every heading is in the memo's language.
  */
 export function MemoView({
   memo,

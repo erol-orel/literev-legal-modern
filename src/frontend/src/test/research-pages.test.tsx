@@ -264,10 +264,29 @@ describe("research routes", () => {
     expect(
       screen.queryByRole("list", { name: "Étapes de la recherche" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Word/ })).toHaveAttribute(
-      "href",
-      "/api/project/research/12/report.docx/",
-    );
+    // One « Exporter » menu: the note and the full dossier, Word or PDF.
+    await user.click(screen.getByRole("button", { name: "Exporter" }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => [item.textContent, item.getAttribute("href")]),
+    ).toEqual([
+      ["Note (Word)", "/api/project/research/12/report.docx/?mode=note"],
+      ["Note (PDF)", "/api/project/research/12/report.pdf/?mode=note"],
+      [
+        "Dossier complet (Word)",
+        "/api/project/research/12/report.docx/?mode=full",
+      ],
+      [
+        "Dossier complet (PDF)",
+        "/api/project/research/12/report.pdf/?mode=full",
+      ],
+    ]);
+    for (const item of within(menu).getAllByRole("menuitem")) {
+      expect(item).toHaveAttribute("download");
+    }
+    await user.keyboard("{Escape}");
     expect(
       screen.getByRole("link", { name: /Ouvrir comme projet/ }),
     ).toHaveAttribute(
