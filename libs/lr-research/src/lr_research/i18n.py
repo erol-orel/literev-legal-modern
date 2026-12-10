@@ -276,6 +276,27 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Amount {amount} attributed to {decision} not found in the "
         "decision's text: removed.",
     },
+    "warn.amounts_capped": {
+        "fr": "{decision} : {found} montants relevés, seuls {kept} sont "
+        "repris (les montants alloués d'abord).",
+        "de": "{decision}: {found} Beträge erfasst, nur {kept} werden "
+        "übernommen (zugesprochene Beträge zuerst).",
+        "it": "{decision}: {found} importi rilevati, ne sono ripresi solo "
+        "{kept} (prima quelli accordati).",
+        "en": "{decision}: {found} amounts found, only {kept} kept (awarded "
+        "amounts first).",
+    },
+    "warn.days_dropped": {
+        "fr": "Nombre de jours ({days}) indiqué pour le montant {amount} de "
+        "{decision} introuvable dans le texte de la décision : non repris.",
+        "de": "Die für den Betrag {amount} von {decision} angegebene Anzahl "
+        "Tage ({days}) findet sich nicht im Text des Entscheids: nicht "
+        "übernommen.",
+        "it": "Numero di giorni ({days}) indicato per l'importo {amount} di "
+        "{decision} non reperito nel testo della decisione: non ripreso.",
+        "en": "Number of days ({days}) given for the amount {amount} of "
+        "{decision} not found in the decision's text: not kept.",
+    },
     "warn.pinpoint_dropped": {
         "fr": "Renvoi « {pinpoint} » de {decision} introuvable dans le texte "
         "de la décision : supprimé.",

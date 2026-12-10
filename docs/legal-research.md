@@ -212,7 +212,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
-| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded. Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). |
+| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
 
@@ -778,10 +778,12 @@ answer and fits the brief in the rest, dropping detail
 level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
 128,000 tokens a brief of 28 statutes, the articles the engine requests
 on top of them (16 for G1) and 18 decisions (12 read, 4 chained and 2
-authority reads) keeps every detail (level 0). A reading call needs at most about 14,000 tokens (24,000
+authority reads) keeps every detail (level 0). A reading call needs at most about 15,500 tokens (24,000
 characters of excerpts and up to about 9,000 of instructions, question,
-issues and database summary, at three characters a token, plus 2,500 tokens
-of answer), so its budget is fixed and fits any supported model.
+issues and database summary, at three characters a token, plus 4,000 tokens
+of answer, room for the 24 amounts it keeps at about 100 tokens each beside
+the holding, quote, points and facts), so its budget is fixed and fits any
+supported model.
 
 Each request's timeout is sized to its prompt and its output: 30 s plus the
 requested output tokens (with a reasoning model's headroom) at 40 tokens a
@@ -2246,7 +2248,12 @@ and a memo stored before has none of them (see "Older memos" below).
   the costs of a proceeding (« indemnité de procédure », « indemnité à
   titre de dépens », « Entschädigung für das bundesgerichtliche
   Verfahren », « indennità per ripetibili »: `costs`; « Entschädigung für
-  das eingestellte Strafverfahren » is an award). A negated term does not
+  das eingestellte Strafverfahren » is an award; « dépens » counts as a
+  whole word only, so « Indemnité pour les dépenses de défense » stays an
+  award). A context citing art. 429 CPP keeps the reader's kind (`awarded`
+  when it gave none) before any qualifier is weighed (« indemnité à titre
+  de dépens (art. 429 al. 1 let. a CPP) » is the acquitted person's
+  award, not costs). A negated term does not
   count, nor does a clause saying who bears the costs before the sum's own
   clause (« die Kosten des Verfahrens trägt der Staat; Genugtuung … »). So
   « Genugtuung …, reduziert wegen tieferer Lebenshaltungskosten »,
@@ -2261,9 +2268,18 @@ and a memo stored before has none of them (see "Older memos" below).
   Comparables also carry the decision's `canton` and are ordered awarded
   first, the forum canton's first among them. An amount may be `per_month`
   (a monthly salary), and `months` gives the months of wages a sum amounts
-  to when the decision writes it (« indemnité de deux mois de salaire »;
-  the number must be in the decision's text), so an indemnity under art. 337c
-  al. 3 CO is compared in months of salary, not in francs.
+  to when the decision writes it (« indemnité de deux mois de salaire »,
+  « vier Monatslöhne »; the reader is asked for it, and the number must be
+  in the decision's text), so an indemnity under art. 337c al. 3 CO is
+  compared in months of salary, not in francs. `days` (the days a sum
+  compensates) is kept when the decision writes that number of days,
+  « one » included (« pour un jour », « für einen Tag », « un giorno »;
+  not « eines Tages »), or a period as two dates giving it, both ends
+  counted or not (« du 10 au 20 août 2012 »: 10 or 11, « vom 3. März bis
+  2. April 2021 », « dal 1° al 5 giugno 2020 », « du 10.08.2012 au
+  20.08.2012 »; a date without a year is read in a common and a leap
+  year); other days are dropped with a warning (« Nombre de jours (5)
+  indiqué pour le montant CHF 200 … introuvable »).
 - `case_law[].facts`: the facts of the decision that make it comparable or
   not (the length of the detention, the outcome of the proceedings, the
   salary and seniority, the misconduct alleged), written by the reader in the

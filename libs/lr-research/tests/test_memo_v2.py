@@ -367,6 +367,27 @@ def test_costs_are_costs_whatever_the_phrase(context: str) -> None:
     assert amount_kind("awarded", context) == "costs"
 
 
+@pytest.mark.parametrize(
+    "context",
+    [
+        # The audit (C7): « dépens » matched inside « dépenses »; ATF 142 IV
+        # 163 CHF 165'996.10, ATF 143 IV 293, ATA/1096/2017.
+        "Indemnité pour les dépenses de défense allouée après renvoi",
+        "Indemnité pour dépenses de défense obligatoire",
+        "Indemnité allouée pour les dépenses de défense",
+        # Art. 429 CPP cited: an award to the acquitted, whatever costs the
+        # head names.
+        "Indemnité de procédure au sens de l'art. 429 al. 1 let. a CPP",
+        "Entschädigung für das Berufungsverfahren (Art. 429 Abs. 1 lit. a "
+        "StPO)",
+    ],
+)
+def test_the_defence_expenses_of_the_acquitted_are_awarded(
+    context: str,
+) -> None:
+    assert amount_kind("awarded", context) == "awarded"
+
+
 def test_a_split_grouped_number_is_made_whole() -> None:
     text = "Une indemnité de 69 795 fr. est allouée, et 200 fr. de frais."
     money = money_values(text)
