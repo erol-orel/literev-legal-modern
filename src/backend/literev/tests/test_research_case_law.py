@@ -487,6 +487,19 @@ class TestSearch:
         assert len(searches) == 2
         assert searches[0]["index"] == "vd_tc"
 
+    def test_levels_restrict_the_sub_searches(self) -> None:
+        # S2: the engine's Swiss keyword searches leave the ECtHR out.
+        client = MagicMock()
+        client.msearch.return_value = _responses([], [])
+
+        case_law.ElasticsearchCaseLawSearch(client).search(
+            "tort moral", levels=("federal", "cantonal", "administrative")
+        )
+
+        searches = client.msearch.call_args.kwargs["searches"]
+        indexes = [part["index"] for part in searches[::2]]
+        assert indexes == ["bundesgericht,atf", "chambre_penale,vd_tc"]
+
     def test_default_sources_apply_when_none_requested(self) -> None:
         client = MagicMock()
         client.msearch.return_value = _responses([])

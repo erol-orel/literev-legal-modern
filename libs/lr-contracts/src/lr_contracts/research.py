@@ -187,7 +187,10 @@ class CaseLawSearchPort(Protocol):
     (two-letter codes, within ``sources``): the forum's own practice.
     ``require_most_terms`` asks for decisions containing most of the query's
     terms rather than any of them; the engine sets it for the planner's Swiss
-    keyword queries (an article and a few terms of art). ``search`` may
+    keyword queries (an article and a few terms of art). ``levels``, when
+    given, restricts the search to the sources of these levels (the engine
+    leaves the ECtHR out of its Swiss keyword searches, which it searches on
+    its own); the engine passes it only when it restricts. ``search`` may
     return :class:`CaseLawHits` to report partial results and retries.
     """
 
@@ -200,6 +203,7 @@ class CaseLawSearchPort(Protocol):
         size: int = 20,
         cantons: Sequence[str] | None = None,
         require_most_terms: bool = False,
+        levels: Sequence[CourtLevel] | None = None,
     ) -> list[CaseLawHit]: ...
 
     def fetch_text(self, source: str, record_key: str) -> str: ...

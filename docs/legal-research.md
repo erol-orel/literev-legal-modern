@@ -300,7 +300,13 @@ between runs, and lowered the MRR of the local G1 plan (0.21 to 0.12): the
 present form is to be measured again, over repeated runs, before it is kept.
 
 Each search asks for `SEARCH_SIZE` (40) hits, shared round-robin by court
-level (about 13 per level; a forum search, cantonal only, keeps 40). On the
+level (20 per level for the federal and cantonal courts; a forum search,
+cantonal only, keeps 40). The Swiss keyword searches (rule and adverse) leave
+the ECtHR out (`CaseLawSearchPort.search(..., levels=SWISS_SEARCH_LEVELS)`),
+which the ECHR searches cover: searched with them, it took a third of a French
+search's places, leaving the federal and cantonal courts about 13 each against
+20 in German or Italian (`SWISS_SEARCHES_WITHOUT_ECHR`;
+`--set lr_research.case_law:SWISS_SEARCHES_WITHOUT_ECHR=false` restores it). On the
 server's nine plans, 40 against 20 read one more gold decision, put three more
 in the chooser's pool and found three more, for about 10 % more time. Every
 sub-search of a query carries the same `preference` (a hash of the query), so it

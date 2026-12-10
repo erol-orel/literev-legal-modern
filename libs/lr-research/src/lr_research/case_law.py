@@ -64,6 +64,7 @@ from typing import Any, Literal
 
 from lr_contracts.research import (
     COURT_LEVELS,
+    PRACTICE_LEVELS,
     CaseLawHit,
     CaseLawHits,
     CaseLawSearchPort,
@@ -156,6 +157,17 @@ SCORE_WEIGHTED_LEVELS: tuple[str, ...] = (
     "arbitration",
 )
 _SWISS_COURT_LEVELS = ("federal", "cantonal")
+# The Swiss keyword searches (rule and adverse) search every level but the
+# ECtHR's, which the ECHR searches cover: in a French search it took a third
+# of the SEARCH_SIZE hits, leaving about 13 to the federal and to the
+# cantonal courts against 20 in German or Italian (audit S2). False lets
+# them search the ECtHR too.
+SWISS_SEARCHES_WITHOUT_ECHR = True
+SWISS_SEARCH_LEVELS = tuple(
+    level
+    for level in (*COURT_LEVELS, *PRACTICE_LEVELS)
+    if level != "international"
+)
 # A Grand Chamber case is a leading decision only against Switzerland or
 # when the Court lists it as a key case; False makes every one leading
 # (audit S1).
@@ -601,16 +613,22 @@ def search_arguments(search: Search) -> dict[str, Any]:
 
     Swiss keyword searches must match most terms: requiring them was
     measured on the Swiss searches only (``docs/rag-evaluation.md``); the
-    ECHR queries match on any term. ``scripts/diagnose_gold.py`` probes a
-    search with the same arguments.
+    ECHR queries match on any term. With ``SWISS_SEARCHES_WITHOUT_ECHR``,
+    the rule and adverse searches leave the ECtHR out
+    (``levels``: ``SWISS_SEARCH_LEVELS``). ``scripts/diagnose_gold.py``
+    probes a search with the same arguments.
     """
-    return {
+    kind = search_kind(search)
+    arguments: dict[str, Any] = {
         "languages": (search.language,),
         "sources": search.sources,
         "size": SEARCH_SIZE,
         "cantons": search.cantons or None,
-        "require_most_terms": search_kind(search) != "echr",
+        "require_most_terms": kind != "echr",
     }
+    if SWISS_SEARCHES_WITHOUT_ECHR and kind in ("rule", "adverse"):
+        arguments["levels"] = SWISS_SEARCH_LEVELS
+    return arguments
 
 
 def _run(port: CaseLawSearchPort, search: Search) -> CaseLawHits:

@@ -6,12 +6,15 @@ import dataclasses
 
 import pytest
 
+from research_fixtures import FakeCaseLaw, french_corpus
+
 from lr_contracts.research import CaseLawHit
 from lr_research import case_law
 from lr_research.case_law import (
     FORMER_LAW_FACTOR,
     OTHER_LANGUAGE_FACTOR,
     PRACTICE_FACTOR,
+    SWISS_SEARCH_LEVELS,
     Search,
     apply_regime_changes,
     build_searches,
@@ -19,6 +22,7 @@ from lr_research.case_law import (
     is_leading,
     level_weights,
     merge_hits,
+    search_arguments,
     search_kind,
     select_decisions,
 )
@@ -756,3 +760,51 @@ def test_an_echr_search_keeps_its_own_ranks() -> None:
     assert level_weights(hits) == {}
     # Nor with a reranker's logits.
     assert level_weights([_hit("F1", score=-1.0), *hits]) == {}
+
+
+# S2: the Swiss searches leave their places to the Swiss courts ------------
+
+
+def test_the_swiss_searches_leave_the_ecthr_to_its_own_searches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # In a French search the ECtHR shared the 40 hits with the federal and
+    # cantonal courts: about 13 each, against 20 in German or Italian.
+    rule = Search("fr", "tort moral détention", None, ("I1",), False)
+    adverse = Search("fr", "réduction faute", None, ("I1",), True)
+    echr = Search("fr", "Suisse article 5 § 5", ("echr",), ("I1",), False)
+    forum = Search(
+        "fr", "tort moral", None, ("I1",), False, "forum", cantons=("GE",)
+    )
+
+    assert search_arguments(rule)["levels"] == SWISS_SEARCH_LEVELS
+    assert search_arguments(adverse)["levels"] == SWISS_SEARCH_LEVELS
+    assert "international" not in SWISS_SEARCH_LEVELS
+    assert {"federal", "cantonal", "administrative"} <= set(
+        SWISS_SEARCH_LEVELS
+    )
+    assert "levels" not in search_arguments(echr)
+    assert "levels" not in search_arguments(forum)
+
+    # The ECtHR's judgment in French, which a French search can find.
+    corpus = [
+        dataclasses.replace(
+            stored, hit=dataclasses.replace(stored.hit, language="fr")
+        )
+        if stored.hit.level == "international"
+        else stored
+        for stored in french_corpus()
+    ]
+    port = FakeCaseLaw(corpus)
+    swiss = Search("fr", "compensation détention", None, ("I1",), False)
+
+    def levels_found(search: Search) -> set[str]:
+        return {hit.level for hit in case_law._run(port, search)}
+
+    assert levels_found(swiss) == {"federal", "cantonal"}
+    assert levels_found(dataclasses.replace(swiss, sources=("echr",))) == {
+        "international"
+    }
+    monkeypatch.setattr(case_law, "SWISS_SEARCHES_WITHOUT_ECHR", False)
+    assert "levels" not in search_arguments(rule)
+    assert "international" in levels_found(swiss)

@@ -349,6 +349,7 @@ class FakeCaseLaw:
         ] = []
         self.scoped: list[tuple[str, tuple[str, ...]]] = []
         self.most_terms: dict[str, bool] = {}
+        self.levels: dict[str, tuple[str, ...] | None] = {}
         self.fetched: list[str] = []
         self._lock = threading.Lock()
 
@@ -361,8 +362,10 @@ class FakeCaseLaw:
         size: int = 20,
         cantons: Sequence[str] | None = None,
         require_most_terms: bool = False,
+        levels: Sequence[str] | None = None,
     ) -> list[CaseLawHit]:
         with self._lock:
+            self.levels[query] = tuple(levels) if levels is not None else None
             self.calls.append(
                 (
                     query,
@@ -386,6 +389,8 @@ class FakeCaseLaw:
             if cantons is not None and (
                 hit.level != "cantonal" or hit.canton not in cantons
             ):
+                continue
+            if levels is not None and hit.level not in levels:
                 continue
             score = 0
             if hit.record_key not in self.citation_only:

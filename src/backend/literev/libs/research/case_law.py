@@ -1116,12 +1116,14 @@ class ElasticsearchCaseLawSearch:
         size: int = 20,
         cantons: Sequence[str] | None = None,
         require_most_terms: bool = False,
+        levels: Sequence[str] | None = None,
     ) -> CaseLawHits:
         """Return up to ``size`` court decisions matching ``query``, then
         the practice decisions (see :func:`interleave_levels`).
 
         Runs one sub-search per level over the requested sources (only
-        the cantonal courts of ``cantons`` when given; with
+        those of ``levels`` when given, only the cantonal courts of
+        ``cantons`` when given; with
         ``require_most_terms``, a decision must contain
         ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), optionally
         reranks each level with the cross-encoder (``RERANK_ENABLED``) and
@@ -1155,6 +1157,7 @@ class ElasticsearchCaseLawSearch:
             size=pool,
             cantons=cantons,
             require_most_terms=require_most_terms,
+            levels=levels,
         )
         if not plan:
             return CaseLawHits()
@@ -1236,6 +1239,7 @@ class ElasticsearchCaseLawSearch:
         size: int = 20,
         cantons: Sequence[str] | None = None,
         require_most_terms: bool = False,
+        levels: Sequence[str] | None = None,
     ) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
         """The ``msearch`` sub-searches :meth:`search` runs for ``query``.
 
@@ -1246,7 +1250,7 @@ class ElasticsearchCaseLawSearch:
         ----------
         query
             The query text (stripped).
-        languages, sources, cantons, require_most_terms
+        languages, sources, cantons, require_most_terms, levels
             As for :meth:`search`.
         size
             Hits each sub-search returns (the reranker's pool when it is
@@ -1268,6 +1272,10 @@ class ElasticsearchCaseLawSearch:
         selected = resolve_sources(
             sources if sources is not None else self._default_sources
         )
+        if levels is not None:
+            selected = [
+                source for source in selected if source.level in levels
+            ]
         if cantons is not None:
             wanted = {str(code).strip().upper() for code in cantons}
             selected = [
