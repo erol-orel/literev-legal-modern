@@ -1624,6 +1624,21 @@ pinpoints, unsupported sentences, unfound quotations, and the quotes, points
 and amounts the reading stage could not find in the decision. Renderers show
 both counts in the verification banner.
 
+`verification.unsupported_statements` lists the memo's legal assertions that
+cite no source, for the lawyer to check: the sentences of the short answer,
+the issue analyses, the amounts summary and the risks, an issue's conclusion
+when the issue cites nothing, and arguments, amount items, procedure steps and
+scenario outcomes without citations. Short sentences, questions, the engine's
+own statements (an undetermined amount's « Montant non déterminé : … »
+included) and advice to the lawyer are left out. Advice is a sentence opening
+as advice (« Il faut obtenir le détail des frais », « Il est prudent de… »,
+« Relever immédiatement… », « Es empfiehlt sich… », « Occorre… », « It is
+advisable… ») that holds no figure, time limit or duration, reference, court,
+authority or case-law word: « Il faut agir dans le délai de recours » and
+« Déposer la demande auprès du Ministère public » stay listed, and so does a
+condition (« il faut que la détention soit illicite »). In the G1 runs 47 and
+48, about half the listed sentences were such advice.
+
 Before an amount counts as unsupported, the Swiss ways of writing it are all
 read as the same number: `69'795`, `69 795`, `69’795.–`, `CHF 69'795.00`,
 `Fr. 5'000.–`, `CHF 5'000.-`, `5000 francs`, `5 000 fr.`, « 27 mille
