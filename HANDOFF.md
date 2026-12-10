@@ -1260,6 +1260,23 @@ those migrated from Chroma wherever the two cuttings differ.
     only while it is in the scrape window, and a record held cut is tried again
     each time it is listed (never written over a whole text).
 
+58. **The note, the full dossier and the PDF export: check on the server before
+    merging #138.** The memo exports as a note (default, about 28 pages for G1
+    against 73 for the full dossier) or as the full dossier, in Word or PDF
+    (`report.docx/?mode=`, `report.pdf/?mode=`;
+    [docs/legal-research.md](docs/legal-research.md#the-note-and-the-full-dossier)).
+    The PDF is the Word file converted by LibreOffice Writer
+    (`libs/research/report_pdf.py`), which the Dockerfile now installs
+    (`libreoffice-writer-nogui` and the Carlito, Caladea and DejaVu fonts) on
+    the `condaforge/mambaforge` base: build the image once on the server to
+    confirm the packages exist there and to see what they add to its size. A
+    conversion takes a few seconds and gunicorn runs one sync worker (120 s
+    timeout): a PDF export blocks other requests meanwhile; raise the workers if
+    lawyers export often. The engine's part (`to_complete`, `deadline_short`)
+    changes the writing prompt, so it is measured like any engine change: 3 G1
+    runs against production, every quality measure at least equal, before it is
+    deployed.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through
