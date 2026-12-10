@@ -481,8 +481,10 @@ def format_header(
 def django_prober(
     rerank: bool | None,
 ) -> tuple[Any, Prober]:
-    """The Django case-law adapter on ``ES_HOST_URL`` and its probe."""
-    port, _similar = replay_retrieval.django_ports(rerank, dense=False)
+    """The Django case-law adapter on ``ES_HOST_URL`` and its probe: one
+    port from the replay's factory, for every plan."""
+    factory, _similar = replay_retrieval.django_ports(rerank, dense=False)
+    port = factory()
     from literev.libs.research.case_law import ElasticsearchCaseLawSearch
     from literev.libs.research.es_client import elasticsearch_client
     from literev.libs.research.gold_probe import GoldProbe
