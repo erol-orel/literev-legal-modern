@@ -210,7 +210,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
-| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28: the forum's procedural articles first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
+| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28 plus the articles the engine adds: the forum's procedural articles first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
@@ -2186,8 +2186,10 @@ ZPO ») with a reason in that language as its relevance. They go to the
 issue about procedure (or the last one), are retrieved like the planner's
 own and are kept first under the cap of 28 (added after the planner's
 references of that issue, they lost every turn: research 33 gave no time
-limit for the appeal); an added article that is not in the statute index gives no
-warning. These articles are procedural (`PlannedBasis.procedural`,
+limit for the appeal), which grows by their number: kept first, they took
+the planner's places (a G1 run lost art. 430 and 431 CPP to the costs
+articles); an added article that is not in the statute index gives no
+warning and takes no place. These articles are procedural (`PlannedBasis.procedural`,
 `StatuteEntry.procedural`) whether the engine added them or the planner
 listed them itself (research 47 lost the planner's own art. 399 and 89
 CPP), but for the rules of substance among them (art. 429-431 CPP, 339 and
