@@ -806,6 +806,15 @@ def test_the_reference_rate_breaks_ties_by_rates_stated_per_day() -> None:
         200,
         ["S3"],
     )
+    # An award under the same article, its basis less precise.
+    article = _r47_sources(
+        DailyRate("S7", 200, "CHF", basis_key("art. 429 CPP"), True),
+        DailyRate("S9", 50, "CHF", basis_key("art. 431 al. 1 CPP"), True),
+    )
+    assert reference_rate("art. 429 al. 1 let. c CPP", article, "CHF") == (
+        200,
+        ["S7"],
+    )
     # Without an award on its basis, one rate the decisions write per day.
     written = _r47_sources(
         DailyRate("S1", 200, "CHF", "", True),
