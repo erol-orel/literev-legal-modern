@@ -597,8 +597,11 @@ What the scheduled runs leave as it is:
   its text matches more than twice as well. It is a ranking signal, not a
   filter; the federal and cantonal sub-searches are not changed, and the
   cross-encoder (when `RERANK_ENABLED`) gets the same factors. The research
-  engine already treats Grand Chamber judgments of any State as leading
-  decisions.
+  engine treats a Grand Chamber case as a leading decision when it is against
+  Switzerland or a key case (`respondents` and `importance` are passed on with
+  each hit), and weights the international level's ranks by its best text
+  score against the Swiss courts' (see
+  [legal-research.md](legal-research.md#case-law-searches)).
 - A project over `echr` now also finds the leading cases against other States;
   their citation names the State (`Salduz c. Turquie [GC]`).
 - Boolean queries and date filters work unchanged (`document_text`,

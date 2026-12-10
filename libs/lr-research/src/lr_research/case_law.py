@@ -57,21 +57,26 @@ import logging
 import math
 import re
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from lr_contracts.research import (
     COURT_LEVELS,
+    PRACTICE_LEVELS,
     CaseLawHit,
+    CaseLawHits,
     CaseLawSearchPort,
+    SearchReport,
     SimilarCaseLawPort,
 )
+from lr_fedlex.catalogue import find_act
 
 from .citations import alias_keys, decision_keys
 from .duplicates import merge_duplicates
 from .i18n import t
+from .mentions import act_key, issue_queries, named_articles
 from .model import (
     CANTON_LANGUAGES,
     Candidate,
@@ -80,6 +85,7 @@ from .model import (
     is_practice,
     practice_cap,
 )
+from .search_budget import query_stems
 from .text import fold
 
 logger = logging.getLogger(__name__)
@@ -142,6 +148,42 @@ ADVERSE_MIN = 2
 # decision's score.
 SCORE_FLOOR = 0.25
 FORMER_LAW_FACTOR = 0.5
+# The levels whose contributions in a search are weighted by their best
+# score against the best of the Swiss courts' (at most 1): the first hit of
+# the small ECtHR level scored as much as the first ATF, however poorly it
+# matched (audit S1); () turns it off.
+SCORE_WEIGHTED_LEVELS: tuple[str, ...] = (
+    "international",
+    "administrative",
+    "arbitration",
+)
+_SWISS_COURT_LEVELS = ("federal", "cantonal")
+# The Swiss keyword searches (rule and adverse) search every level but the
+# ECtHR's, which the ECHR searches cover: in a French search it took a third
+# of the SEARCH_SIZE hits, leaving about 13 to the federal and to the
+# cantonal courts against 20 in German or Italian (audit S2). False lets
+# them search the ECtHR too.
+SWISS_SEARCHES_WITHOUT_ECHR = True
+SWISS_SEARCH_LEVELS = tuple(
+    level
+    for level in (*COURT_LEVELS, *PRACTICE_LEVELS)
+    if level != "international"
+)
+# A Grand Chamber case is a leading decision only against Switzerland or
+# when the Court lists it as a key case; False makes every one leading
+# (audit S1).
+GRAND_CHAMBER_SWISS_OR_KEY = True
+# Each regime change demotes only the decisions dated before its own date
+# whose issues are all on its act (an act the catalogue knows); False
+# demotes every decision dated before the latest change (audit C2; the
+# replay compares both with --set).
+REGIME_CHANGES_BY_ACT = True
+# A plan's queries are one search when their stems, numbers kept, are the
+# same (search_budget.query_stems): numbers of one or two digits were
+# dropped, so « art. 29 Cst » and « art. 9 Cst » merged and the second
+# search was lost (audit 2-F8). False keeps the words longer than two
+# letters only.
+QUERY_KEY_STEMS = True
 # Reading slots kept for decisions of the forum canton's courts whose best
 # hit clears the score floor (of the best raw score, without bonuses).
 FORUM_MIN = 2
@@ -158,6 +200,13 @@ _LEADING_RE = re.compile(
 )
 _GRAND_CHAMBER_RE = re.compile(
     r"\[GC\]|grand(?:e)?\s+cham|gro(?:ß|ss)e\s+kammer|grande\s+camera",
+    re.IGNORECASE,
+)
+# A case against Switzerland, by its title: « X v. Switzerland », « X c.
+# Suisse », « X gegen die Schweiz », « X c. Svizzera ».
+_SWISS_RESPONDENT_RE = re.compile(
+    r"\b(?:v\.|c\.|gegen)\s+(?:the\s+|la\s+|die\s+)?"
+    r"(?:Switzerland|Suisse|Schweiz|Svizzera)\b",
     re.IGNORECASE,
 )
 _TAG_RE = re.compile(r"</?(?:em|mark|b|strong|i|span)(?:\s[^>]*)?>", re.I)
@@ -193,7 +242,10 @@ class CaseLawResult:
     ``searches`` lists the searches run, the ``similar`` ones (the dense
     leg) last; ``dropped`` the keyword searches of the plan that
     ``MAX_SEARCHES`` left out; ``results`` each search's hits, in the order
-    of ``searches`` (empty for a failed one).
+    of ``searches`` (empty for a failed one), and ``outcomes`` how each
+    went (:func:`search_outcome`). ``chooser`` says who chose the decisions
+    to read (:func:`lr_research.choosing.choose_decisions`): ``model``,
+    ``fallback:<error type>`` or ``ranking`` (nothing to choose from).
     """
 
     selected: list[Candidate]
@@ -204,6 +256,8 @@ class CaseLawResult:
     warnings: list[str] = field(default_factory=list)
     dropped: list[Search] = field(default_factory=list)
     results: list[list[CaseLawHit]] = field(default_factory=list)
+    outcomes: list[dict[str, Any]] = field(default_factory=list)
+    chooser: str = ""
 
 
 class SearchUnavailable(Exception):
@@ -211,13 +265,35 @@ class SearchUnavailable(Exception):
 
 
 def is_leading(hit: CaseLawHit) -> bool:
-    """Whether ``hit`` is a leading decision (ATF series, ECtHR GC)."""
+    """Whether ``hit`` is a leading decision (ATF series, ECtHR GC).
+
+    With ``GRAND_CHAMBER_SWISS_OR_KEY``, a Grand Chamber case counts only
+    against Switzerland (:func:`against_switzerland`) or when the Court
+    lists it as a key case: long Grand Chamber judgments against other
+    States, which hold every query word, topped the pool of Swiss questions
+    (G1: *Demirtaş c. Turquie [GC]* second, ATF 143 IV 339 sixth).
+    """
     if hit.source == "atf" or _LEADING_RE.search(hit.citation or ""):
         return True
     if hit.level == "international":
         text = " ".join((hit.citation or "", hit.title or "", hit.court or ""))
-        return bool(_GRAND_CHAMBER_RE.search(text))
+        if not _GRAND_CHAMBER_RE.search(text):
+            return False
+        return (
+            not GRAND_CHAMBER_SWISS_OR_KEY
+            or hit.key_case
+            or against_switzerland(hit)
+        )
     return False
+
+
+def against_switzerland(hit: CaseLawHit) -> bool:
+    """Whether ``hit`` is an ECtHR case against Switzerland: by its
+    ``respondents`` when the backend gives them, else by its title."""
+    if hit.respondents:
+        return "CHE" in hit.respondents
+    text = " ".join((hit.citation or "", hit.title or ""))
+    return bool(_SWISS_RESPONDENT_RE.search(text))
 
 
 def clean_passage(text: str) -> str:
@@ -343,8 +419,16 @@ def search_from_record(
 
 
 def _query_key(language: str, query: str) -> tuple[str, frozenset[str]]:
-    """Queries with the same words (in any order) are the same search."""
-    words = {w for w in re.findall(r"\w+", fold(query)) if len(w) > 2}
+    """Queries with the same words (in any order) are the same search.
+
+    With ``QUERY_KEY_STEMS`` the words are the query's stems, its numbers
+    kept (:func:`~lr_research.search_budget.query_stems`); without it,
+    its words longer than two letters.
+    """
+    if QUERY_KEY_STEMS:
+        words = set(query_stems(query))
+    else:
+        words = {w for w in re.findall(r"\w+", fold(query)) if len(w) > 2}
     return language, frozenset(words or {fold(query).strip()})
 
 
@@ -544,21 +628,65 @@ def search_arguments(search: Search) -> dict[str, Any]:
 
     Swiss keyword searches must match most terms: requiring them was
     measured on the Swiss searches only (``docs/rag-evaluation.md``); the
-    ECHR queries match on any term. ``scripts/diagnose_gold.py`` probes a
-    search with the same arguments.
+    ECHR queries match on any term. With ``SWISS_SEARCHES_WITHOUT_ECHR``,
+    the rule and adverse searches leave the ECtHR out
+    (``levels``: ``SWISS_SEARCH_LEVELS``). ``scripts/diagnose_gold.py``
+    probes a search with the same arguments.
     """
-    return {
+    kind = search_kind(search)
+    arguments: dict[str, Any] = {
         "languages": (search.language,),
         "sources": search.sources,
         "size": SEARCH_SIZE,
         "cantons": search.cantons or None,
-        "require_most_terms": search_kind(search) != "echr",
+        "require_most_terms": kind != "echr",
     }
+    if SWISS_SEARCHES_WITHOUT_ECHR and kind in ("rule", "adverse"):
+        arguments["levels"] = SWISS_SEARCH_LEVELS
+    return arguments
 
 
-def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
-    """Run one keyword search (:func:`search_arguments`)."""
-    return list(port.search(search.query, **search_arguments(search)))
+def _run(port: CaseLawSearchPort, search: Search) -> CaseLawHits:
+    """Run one keyword search (:func:`search_arguments`), with the port's
+    report on it (an empty one when the port gives none)."""
+    found = port.search(search.query, **search_arguments(search))
+    if isinstance(found, CaseLawHits):
+        return found
+    return CaseLawHits(found)
+
+
+def search_outcome(
+    hits: int, *, failed: bool, report: SearchReport | None = None
+) -> dict[str, Any]:
+    """How one search went, as the memo's ``search_trace.outcomes`` holds it.
+
+    Parameters
+    ----------
+    hits
+        The hits it returned.
+    failed
+        Whether it failed (no hits kept).
+    report
+        The port's report (:class:`~lr_contracts.research.SearchReport`):
+        the shards that failed of those searched, the retries of
+        unanswered sub-searches and the court levels whose sub-search
+        failed outright.
+
+    Returns
+    -------
+    dict[str, Any]
+        ``hits``, ``failed``, ``failed_shards``, ``total_shards``,
+        ``retried`` and ``failed_levels``.
+    """
+    report = report if report is not None else SearchReport()
+    return {
+        "hits": hits,
+        "failed": failed,
+        "failed_shards": report.failed_shards,
+        "total_shards": report.total_shards,
+        "retried": report.retried,
+        "failed_levels": list(report.failed_levels),
+    }
 
 
 def _run_similar(
@@ -588,12 +716,12 @@ def _store_similar(
     future: Future[list[list[CaseLawHit]]],
     results: list[list[CaseLawHit]],
     start: int,
-) -> None:
+) -> bool:
     """Put the dense leg's hits in ``results`` from ``start``, failing open.
 
     A failure is logged and leaves the keyword searches' results as they
     are. Only counts and the error's type are logged: the texts restate the
-    client's facts.
+    client's facts. Returns whether the dense leg answered.
     """
     try:
         answers = future.result()
@@ -603,7 +731,7 @@ def _store_similar(
             "with the keyword searches.",
             type(exc).__name__,
         )
-        return
+        return False
     for offset, hits in enumerate(answers):
         results[start + offset] = hits
     logger.info(
@@ -611,6 +739,7 @@ def _store_similar(
         len(answers),
         sum(len(hits) for hits in answers),
     )
+    return True
 
 
 def _strong_issues(candidate: Candidate) -> list[str]:
@@ -659,8 +788,36 @@ def final_score(candidate: Candidate, *, authority: bool = True) -> float:
     )
 
 
+def issue_acts(
+    plan: Plan, searches: Sequence[Search] = ()
+) -> dict[str, frozenset[str]]:
+    """The acts each issue is on: those its legal bases and its queries
+    name with an article (:func:`lr_research.mentions.named_articles`).
+
+    ``searches`` adds the queries of the keyword searches serving each
+    issue, so a replayed plan, rebuilt from its searches alone, gets the
+    same acts.
+    """
+    texts: dict[str, list[str]] = {}
+    for issue in plan.issues:
+        texts.setdefault(issue.id, []).extend(
+            [basis.reference for basis in issue.bases] + issue_queries(issue)
+        )
+    for search in searches:
+        if search.kind == "similar":
+            continue
+        for issue_id in search.issues:
+            texts.setdefault(issue_id, []).append(search.query)
+    return {
+        issue_id: frozenset(act for act, _ in named_articles(written))
+        for issue_id, written in texts.items()
+    }
+
+
 def apply_regime_changes(
-    candidates: list[Candidate], plan: Plan
+    candidates: list[Candidate],
+    plan: Plan,
+    searches: Sequence[Search] = (),
 ) -> list[Candidate]:
     """Down-weight decisions taken before the governing law applied.
 
@@ -670,14 +827,45 @@ def apply_regime_changes(
     and its co-citation bonus (run after ``lr_research.authority``, so the
     authorities no search found are demoted too). Candidates are returned
     re-ranked.
+
+    With ``REGIME_CHANGES_BY_ACT``, a change whose act the catalogue does
+    not know (« AIG: Einführung der migra… ») is ignored, and a change
+    demotes a decision only when every issue it was found for (every issue
+    of the plan for one found for none) is on the change's act
+    (:func:`issue_acts`, with ``searches``): a revision of the CPC (ZPO
+    2025) no longer halves the leading cases on art. 337 CO (G2). A decision
+    is demoted once, whatever the number of changes. Without it, every
+    decision dated before the latest change is demoted.
     """
-    dates = [change.since for change in plan.regime_changes]
-    if not dates:
+    changes = plan.regime_changes
+    if not changes:
         return candidates
-    cutoff = max(dates)
+    if REGIME_CHANGES_BY_ACT:
+        acts = issue_acts(plan, searches)
+        everything = list(acts) or [issue.id for issue in plan.issues]
+        known = [
+            (act_key(change.act), change.since)
+            for change in changes
+            if find_act(change.act) is not None
+        ]
+
+        def former(candidate: Candidate, decided: str) -> bool:
+            served = candidate.issues or everything
+            return any(
+                decided < since
+                and all(act in acts.get(issue, ()) for issue in served)
+                for act, since in known
+            )
+
+    else:
+        cutoff = max(change.since for change in changes)
+
+        def former(candidate: Candidate, decided: str) -> bool:
+            return decided < cutoff
+
     for candidate in candidates:
-        decided = candidate.hit.decision_date or ""
-        if decided and decided[:10] < cutoff:
+        decided = (candidate.hit.decision_date or "")[:10]
+        if decided and former(candidate, decided):
             candidate.score *= FORMER_LAW_FACTOR
             candidate.forum_score *= FORMER_LAW_FACTOR
             candidate.authority *= FORMER_LAW_FACTOR
@@ -730,6 +918,31 @@ def _twin_identity(
         )
 
     return identity
+
+
+def level_weights(hits: list[CaseLawHit]) -> dict[str, float]:
+    """The weight of each level of ``SCORE_WEIGHTED_LEVELS`` in one search.
+
+    A level's best score over the best of the Swiss courts' (federal and
+    cantonal), at most 1. A level is left out (weight 1) when the search
+    found no Swiss court decision (an ECHR search) or a best score is not
+    positive (a reranker's logits).
+    """
+    best: dict[str, float] = {}
+    for hit in hits:
+        if math.isfinite(hit.score):
+            best[hit.level] = max(best.get(hit.level, hit.score), hit.score)
+    swiss = max(
+        (best[level] for level in _SWISS_COURT_LEVELS if level in best),
+        default=0.0,
+    )
+    if swiss <= 0:
+        return {}
+    return {
+        level: min(1.0, best[level] / swiss)
+        for level in SCORE_WEIGHTED_LEVELS
+        if best.get(level, 0.0) > 0
+    }
 
 
 def _per_decision(
@@ -799,8 +1012,9 @@ def merge_hits(
 
     Each search contributes ``(RANK_K + 1) / (RANK_K + 1 + rank)`` to a
     decision, where ``rank`` is its position within its court level in that
-    search; a ``similar`` search (the dense leg) contributes that times
-    ``SIMILAR_WEIGHT``. The decision's score is ``BEST_SHARE`` of its best
+    search, times its level's weight in a keyword search
+    (:func:`level_weights`); a ``similar`` search (the dense leg)
+    contributes that times ``SIMILAR_WEIGHT``. The decision's score is ``BEST_SHARE`` of its best
     contribution plus the rest of the mean of its ``FUSION_DEPTH`` best
     (:func:`_fused`); its ``language_factor`` is
     ``OTHER_LANGUAGE_FACTOR`` when it is tagged with another language than
@@ -835,8 +1049,10 @@ def merge_hits(
     rule_score: dict[tuple[str, str], float] = {}
     forum_found: dict[tuple[str, str], list[float]] = {}
     for search, hits in zip(searches, results, strict=True):
+        weights = level_weights(hits) if search.kind != "similar" else {}
         for key, rank, same in _per_decision(hits, identity):
             norm = (RANK_K + 1) / (RANK_K + 1 + rank)
+            norm *= weights.get(same[0].level, 1.0)
             candidate = candidates.get(key)
             if candidate is None:
                 candidate = Candidate(
@@ -1132,7 +1348,9 @@ def run_searches(
     tagged with one of ``languages`` or with none (no ``languages``: any).
     They come last, in the merge and in ``CaseLawResult.searches``. When
     the call fails, the failure is logged and the keyword searches' results
-    are kept: the dense leg never fails a research.
+    are kept: the dense leg never fails a research. Each search's hits,
+    failure and the port's report on it (failed shards, retries) are in
+    ``CaseLawResult.outcomes``.
 
     Raises
     ------
@@ -1156,7 +1374,9 @@ def run_searches(
             len(dropped),
         )
     results: list[list[CaseLawHit]] = [[] for _ in searches]
+    reports: dict[int, SearchReport] = {}
     failed: dict[int, Exception] = {}
+    similar_failed = False
     steps = len(keyword) + (1 if similar else 0)
     if steps:
         pool = ThreadPoolExecutor(max_workers=max(1, min(max_workers, steps)))
@@ -1169,7 +1389,7 @@ def run_searches(
                 _run_similar, similar_port, similar, languages
             )
             pending.append(similar_future)
-        futures: dict[Future[list[CaseLawHit]], int] = {
+        futures: dict[Future[CaseLawHits], int] = {
             pool.submit(_run, port, search): index
             for index, search in enumerate(keyword)
         }
@@ -1177,11 +1397,15 @@ def run_searches(
         try:
             for done, future in enumerate(as_completed(pending), start=1):
                 if similar_future is not None and future is similar_future:
-                    _store_similar(similar_future, results, len(keyword))
+                    similar_failed = not _store_similar(
+                        similar_future, results, len(keyword)
+                    )
                 else:
                     index = futures[future]
                     try:
-                        results[index] = future.result()
+                        found = future.result()
+                        results[index] = list(found)
+                        reports[index] = found.report
                     except Exception as exc:
                         logger.exception("Case-law search failed")
                         failed[index] = exc
@@ -1226,7 +1450,7 @@ def run_searches(
         forum=plan.forum_canton,
         language=plan.language,
     )
-    ranked = apply_regime_changes(ranked, plan)
+    ranked = apply_regime_changes(ranked, plan, searches)
     selected = select_decisions(
         ranked,
         max_decisions=max_decisions,
@@ -1253,4 +1477,13 @@ def run_searches(
         warnings=warnings,
         dropped=dropped,
         results=results,
+        outcomes=[
+            search_outcome(
+                len(hits),
+                failed=index in failed
+                or (index >= len(keyword) and similar_failed),
+                report=reports.get(index),
+            )
+            for index, hits in enumerate(results)
+        ],
     )

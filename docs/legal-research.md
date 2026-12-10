@@ -254,6 +254,13 @@ The case-law stage builds its searches in this order:
 2. the keyword queries: each issue's first query in every language before any
    second query, rule queries before adverse ones, then the ECHR queries.
 
+Queries with the same significant words in any order (the stems the budget
+compares, below, numbers kept) are one search, whose issues are those of
+each. Numbers of one or two digits used to be left out of that comparison,
+so « art. 29 Cst arbitraire » merged into « art. 9 Cst arbitraire » and was
+never run (`case_law.QUERY_KEY_STEMS`; `False` restores that key, for the
+replay).
+
 The forum searches are never cut. The keyword searches go through a budget
 (`lr_research.search_budget.budget_searches`):
 
@@ -310,8 +317,21 @@ of 41 there against 16 without it, within the 1 or 2 decisions of noise
 between runs, and lowered the MRR of the local G1 plan (0.21 to 0.12): the
 present form is to be measured again, over repeated runs, before it is kept.
 
+The Elasticsearch adapter finds only decisions with a text to read: a filter
+(no score) requires `document_text` or the `document` markup the reading falls
+back to (`case_law.TEXT_FILTER`, `REQUIRE_TEXT`). 5,502 Geneva decisions
+(5,199 of the `chambre_administrative`, 303 of the `chambre_civile`) have
+neither, and one chosen took a reading slot for nothing;
+`--set literev.libs.research.case_law:REQUIRE_TEXT=false` finds them again.
+
 Each search asks for `SEARCH_SIZE` (40) hits, shared round-robin by court
-level (about 13 per level; a forum search, cantonal only, keeps 40). On the
+level (20 per level for the federal and cantonal courts; a forum search,
+cantonal only, keeps 40). The Swiss keyword searches (rule and adverse) leave
+the ECtHR out (`CaseLawSearchPort.search(..., levels=SWISS_SEARCH_LEVELS)`),
+which the ECHR searches cover: searched with them, it took a third of a French
+search's places, leaving the federal and cantonal courts about 13 each against
+20 in German or Italian (`SWISS_SEARCHES_WITHOUT_ECHR`;
+`--set lr_research.case_law:SWISS_SEARCHES_WITHOUT_ECHR=false` restores it). On the
 server's nine plans, 40 against 20 read one more gold decision, put three more
 in the chooser's pool and found three more, for about 10 % more time. Every
 sub-search of a query carries the same `preference` (a hash of the query), so it
@@ -330,13 +350,30 @@ Chamber and key cases, then level 1 cases, then an ordinary judgment against
 another State, which needs a text score more than twice a Swiss case's to
 outrank it; the order of the Swiss cases among themselves is unchanged. It is a
 signal, not a filter. Reranked scores (`RERANK_ENABLED`) are multiplied by the
-same factors. The federal and cantonal sub-searches, the forum searches (which
+same factors. The adapter passes the case's `respondents` and whether it is a
+key case (`CaseLawHit.key_case`, `importance` 1) to the engine, which treats a
+Grand Chamber case as a leading decision (its `LEADING_BONUS` and the leading
+quota) only against Switzerland (by its respondents, else « c. Suisse » / « v.
+Switzerland » in its title) or as a key case (`GRAND_CHAMBER_SWISS_OR_KEY`;
+`--set lr_research.case_law:GRAND_CHAMBER_SWISS_OR_KEY=false` restores every
+Grand Chamber case): in the G1 plan, *Demirtaş c. Turquie [GC]* was the
+pool's second, ahead of ATF 143 IV 339. The federal and cantonal sub-searches, the forum searches (which
 only touch cantonal courts) and the per-level interleaving are unchanged.
 
 Results are fused by rank within each court level: a search contributes
 `(RANK_K + 1) / (RANK_K + 1 + rank)` (`RANK_K` 5) to each decision it returns,
 and a decision's score is `BEST_SHARE` (0.25) of its best contribution plus the
-rest of the mean of its `FUSION_DEPTH` (3) best. Being returned by many searches
+rest of the mean of its `FUSION_DEPTH` (3) best. In a keyword search, the
+contributions of the ECtHR and of the practice levels
+(`SCORE_WEIGHTED_LEVELS`) are weighted by their level's best score over the
+best score of the Swiss courts (federal or cantonal) in that search, at most 1
+(`case_law.level_weights`; none in a search that found no Swiss court
+decision, such as an ECHR search, or whose scores are not positive): ranks
+alone gave the first hit of the small ECtHR level the score of the first ATF
+however poorly it matched, and the ECtHR took 27 % of the chooser's pools
+(177 of 660 places, 39 of the 110 top ten) for 0.7 % of the decisions read.
+The replay compares without it with
+`--set lr_research.case_law:SCORE_WEIGHTED_LEVELS=[]`. Being returned by many searches
 cannot outweigh ranking high in a few, and a decision one precise search puts
 first is not drowned by those many searches put mid-list (on the server, 9 of
 41 gold decisions were ranked high by one search and fused low). An ATF and the
@@ -378,6 +415,24 @@ keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
 `forum_score` first, are added to the reading set after the leading decisions,
 as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
 score (without the leading and issue bonuses).
+
+When the planner reports that the law governing an issue changed
+(`regime_changes`: an act and the date from which it applies), a decision
+dated before that date keeps `FORMER_LAW_FACTOR` (0.5) of its score, its
+`forum_score` and its co-citation bonus (`case_law.apply_regime_changes`). A
+change applies only to the decisions on its act, at its own date
+(`REGIME_CHANGES_BY_ACT`): a decision is demoted when every issue it was found
+for (every issue for an authority found for none) names the change's act in
+its legal bases or its queries, with an article (« 243 ZPO », « art. 429 al. 1
+let. c CPP »; for a replayed plan, the queries of its searches), and a change
+whose act the catalogue does not know (« AIG: Einführung der migra… », a
+description cut at 40 characters) is ignored. A decision is demoted once,
+whatever the number of changes. Before, the latest date of all changes
+demoted every older decision: the ZPO revision of 2025 halved the four leading
+cases on art. 337 CO of G2 (1 of 4 read, against 2 of 4 without the change),
+and the unknown « acts » of G5 its three gold decisions (0 of 3 read, against
+2 of 3). The replay restores that with
+`--set lr_research.case_law:REGIME_CHANGES_BY_ACT=false`.
 
 #### Semantic searches (the dense leg)
 
@@ -450,7 +505,9 @@ decisions of that level may be missing. These warnings go to
 `warn.level_search_failed` and `warn.level_search_partial` of
 `lr_research.i18n`: « Certaines recherches portant sur les tribunaux
 cantonaux n'ont donné que des résultats partiels : des décisions peuvent
-manquer. »); a French memo carried them in English before. In owner research 53 a force merge
+manquer. »); a French memo carried them in English before. The retries and
+the failed shards of each keyword search are recorded in
+`search_trace.search_outcomes`. In owner research 53 a force merge
 and parallel replays made the cluster reject 902 searches within two
 minutes, and one cantonal search lost 90 of its 93 shards; partial shard
 answers were not retried then.
@@ -556,9 +613,14 @@ research 32 the model left out ATF 143 IV 339, cited by five decisions found.
 Each missing one fills a free slot, else takes the place of the last pick that
 is neither the forum's nor an authority and whose issues the other decisions
 still cover; with no such pick it stays out. An unusable reply is retried
-once; if the model still fails, or there
-are no more candidates than slots, the quota selection is kept unchanged.
-Setting `CHOOSING_POOL` to 0 turns the step off.
+once; if the model still fails, the quota selection is kept, with the pool's
+most cited authorities put back as above, `search_trace.chooser` records
+`fallback:<error type>` and a warning says so. When there are no more
+candidates than slots, the quota selection is kept unchanged (`chooser`
+`ranking`). Setting `CHOOSING_POOL` to 0 turns the step off.
+`CHOOSING_TOP_EXTRA` and `CHOOSING_TOP_RANK` are module constants that the
+replay sets without a code change
+(`scripts/replay_retrieval.py --set lr_research.choosing:CHOOSING_TOP_EXTRA=6`).
 
 Replayed on the eight gold questions (their recorded searches, 12 slots), the
 quota selection read 6 of the 30 gold decisions; the model's choice read 13
@@ -746,7 +808,11 @@ models. A reasoning model's reasoning tokens count against
 visible output a stage asks for (16,384 tokens at its default effort, see
 [configuration.md](services/configuration.md#openai-chat-models)); the
 stages' own output budgets and `RESEARCH_LLM_MAX_OUTPUT_TOKENS` cap the
-visible part only.
+visible part only. The memo's `WRITE_MAX_TOKENS` (14,000) is below that cap
+(16,384 by default), so the port sends it whole; its repair retry asks for
+half as much again, which the cap brings back to 16,384. A reply that stops
+at the limit raises `ReplyTruncated` (a `ValueError`): the stage retries once
+and `search_trace.llm_calls` records it.
 
 The default comes from the whole gold set (8 cases), run on the production
 corpus in December 2026 after the model started choosing the decisions it
@@ -796,7 +862,8 @@ lever if the cost matters.
 The writing brief (`ResearchOptions.context_tokens`) is sized from the model
 that writes the memo: `RESEARCH_HACTAR_MAX_CONTEXT` (default 131,072) when
 `USE_HACTAR_LLM` is on, else `RESEARCH_LLM_MAX_CONTEXT` (default 128,000).
-The writing stage keeps a third of the context (at most 10,000 tokens) for the
+The writing stage keeps a third of the context (at most `WRITE_MAX_TOKENS`,
+14,000 tokens; at 10,000 the gold set's memos filled 94 to 99 % of it) for the
 answer and fits the brief in the rest, dropping detail
 level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
 128,000 tokens a brief of 28 statutes, the articles the engine requests
@@ -1708,7 +1775,68 @@ for decisions; the frontend turns them into links to the corresponding item.
       "international": { "found": 2, "read": 2, "retained": 1 }
     },
     "decisions_considered": 87,
-    "statutes_considered": 12
+    "statutes_considered": 12,
+    "plan": {
+      "issues": [
+        {
+          "id": "I1",
+          "question": "Tort moral pour la détention subie ?",
+          "bases": [
+            {
+              "reference": "art. 429 al. 1 let. c CPP",
+              "queried": true,
+              "added": false,
+              "procedural": false,
+              "requested": true
+            }
+          ],
+          "queries": { "fr": ["429 CPP tort moral détention"] },
+          "adverse_queries": { "fr": [] },
+          "echr_queries": {}
+        }
+      ],
+      "dropped": [
+        {
+          "kind": "basis",
+          "value": "art. 321 al. 2 CPC",
+          "reason": "cap",
+          "issue": "I3"
+        }
+      ]
+    },
+    "statutes_cut": ["Art. 431 al. 2 CPP"],
+    "search_outcomes": [
+      {
+        "hits": 40,
+        "failed": false,
+        "failed_shards": 0,
+        "total_shards": 12,
+        "retried": 0,
+        "failed_levels": []
+      }
+    ],
+    "chooser": "model",
+    "llm_calls": {
+      "planning": {
+        "max_tokens": 12000,
+        "retry_max_tokens": 0,
+        "retries": 0,
+        "truncated": 0,
+        "error": "",
+        "reply_chars": 6100
+      },
+      "writing": {
+        "max_tokens": 14000,
+        "retry_max_tokens": 21000,
+        "retries": 1,
+        "truncated": 1,
+        "error": "ReplyTruncated",
+        "reply_chars": 38500
+      }
+    },
+    "reader_amounts": [
+      { "decision": "S1", "citation": "ATF 143 IV 339", "found": 3, "kept": 3 }
+    ]
   },
   "disclaimer": "Short professional-use disclaimer in the memo language"
 }
@@ -2522,6 +2650,20 @@ brief keeps its first detail level with 128,000 tokens (162,000 of 352,500
 characters, `test_writing_budget`); the memo lists only the articles it
 cites and the procedural ones.
 
+The bases an issue's own queries name come first under both caps
+(`planning.KEEP_QUERIED_BASES`, `lr_research.mentions`): the plan keeps at
+most `MAX_BASES_PER_ISSUE` (12) bases per issue, the queried ones first and
+the others in the model's order, each kept in its place; at the statutes
+stage each issue's queried references take the turns before its others
+(each group's acts taking turns). The G4 plans listed art. 321 al. 2 CPC,
+the appeal's deadline, thirteenth and searched « 321 CPC délai recours »:
+the cap cut it, and it was missing from all four memos. Both warnings name
+what they left out, at most eight (`MAX_NAMED_CUTS`) then the count of the
+rest: « Dispositions proposées limitées à 12 par question ; non retenues :
+art. 13 CO, art. 14 CO. », « Dispositions légales limitées aux 28 plus
+pertinentes sur 31 trouvées ; non retenues : … ». `KEEP_QUERIED_BASES =
+False` keeps the model's order and the acts' turns, for comparison.
+
 When a question asks about sums (« montant », « indemnité », « frais »,
 « pertes de gain », « postes », « Betrag », « Erwerbsausfall »,
 « Kosten », « importo », « spese », « amount », « costs »…) and their
@@ -2622,8 +2764,46 @@ lists the searches run and `dropped` those the cap left out, each with its
 again without the model. `similar` lists the semantic searches of the dense
 leg (kind `similar`, the question's one with no issue), empty when it was off;
 they are not in `queries`, so a client reading `queries` sees the keyword
-searches only. The planner's queries are recorded there only, not a second
-time as a plan. Memos stored before these fields existed lack them.
+searches only. Memos stored before these fields existed lack them.
+
+The rest of `search_trace` records what failed open, so a memo's weak spots
+can be told from its sources alone:
+
+- `plan`: the validated plan. Per issue (`id`, `question`), its `bases`, each
+  with whether one of the issue's own queries names the provision (`queried`,
+  `lr_research.mentions`: « 429 CPP tort moral », « Art. 321 Abs. 2 ZPO
+  Frist »), whether the engine `added` it, and whether it is `procedural` or
+  `requested`; and its `queries`, `adverse_queries` and `echr_queries` per
+  language. `plan.dropped` lists every part of the model's plan that the
+  validation left out, each with its `kind`, `value`, `reason` and `issue`:
+  a `basis` (the queried ones kept first), `query`, `adverse_query` or
+  `echr_query` beyond its cap (`cap`, with the query's `language`) or written under a key that is no
+  language (`unknown_language`: « german »), an `issue` folded into the last
+  one kept (`folded`, with `into`), a `scenario` beyond the cap, a
+  `regime_change` without an act or an ISO date (`invalid`: « 01.01.2011 »)
+  or beyond the four kept, and a `forum_canton` that is no canton code
+  (`not_a_canton`: « Genève »).
+- `statutes_cut`: the labels of the articles found that `MAX_STATUTES` left
+  out.
+- `search_outcomes`: one per entry of `queries`, then of `similar`: its
+  `hits`, whether it `failed`, and the port's report on it
+  (`CaseLawHits.report`, a `SearchReport`): `failed_shards` of the
+  `total_shards` searched (the hits are partial when it is not 0), the
+  `retried` rounds after the cluster rejected it for load, and the
+  `failed_levels` that could not be searched at all. A port that returns a
+  plain list reports zeros.
+- `chooser`: who chose the decisions read, `model`, `ranking` (no more
+  candidates than slots) or `fallback:<error type>` (the model failed; a
+  warning says so in `verification.warnings`).
+- `llm_calls`: for `planning` and `writing`, the output caps asked
+  (`max_tokens`, `retry_max_tokens`), the repair `retries` (0 or 1), the
+  replies cut off at the output limit (`truncated`: the LLM port raises
+  `ReplyTruncated` when the model stopped at the limit), the first reply's
+  `error` type and the length of the JSON kept (`reply_chars`).
+- `reader_amounts`: per decision read with amounts, how many the reader gave
+  (`found`, before the reading stage's cap; read from
+  `ReadDecision.amounts_found` when the reading stage records it) and how many
+  the memo `kept`.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
 of amounts, `amounts.comparables`, `draft`, `gaps`, the per-decision
@@ -2769,7 +2949,8 @@ client (`favourable`), will be invoked by the other side (`adverse`), both
 (`mixed`) or neither (`neutral`) — the assistant's appreciation, to be shown as
 such; `relevance_level` how closely it fits the question; `issues` the ids of
 the memo's issues it addresses; `leading` that it is a leading decision (ATF /
-BGE / DTF series, ECtHR Grand Chamber); `former_law` that the court applied a
+BGE / DTF series, an ECtHR Grand Chamber case against Switzerland or listed by
+the Court as a key case); `former_law` that the court applied a
 version of a provision that has changed since, named with the date of the
 change in `former_law_note`. `stance`, `relevance_level`, `former_law` and
 `former_law_note` are absent for a decision the model could not read (its record

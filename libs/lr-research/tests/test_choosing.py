@@ -394,3 +394,62 @@ def test_authority_reads_can_be_turned_off(monkeypatch: Any) -> None:
     monkeypatch.setattr(choosing, "AUTHORITY_READS", 0)
     picks = [_candidate(1), _candidate(2)]
     assert keep_authorities(picks, [_authority(7, 5)], "", 2) == picks
+
+
+def test_the_chooser_reports_who_chose() -> None:
+    outcomes: list[str] = []
+
+    choose_decisions(
+        _LLM({"pick": ["c6"]}),
+        "Q",
+        _plan(),
+        RANKED,
+        SELECTED,
+        max_decisions=3,
+        on_outcome=outcomes.append,
+    )
+    choose_decisions(
+        _LLM(),
+        "Q",
+        _plan(),
+        RANKED[:3],
+        SELECTED,
+        max_decisions=3,
+        on_outcome=outcomes.append,
+    )
+    choose_decisions(
+        _LLM(RuntimeError("quota")),
+        "Q",
+        _plan(),
+        RANKED,
+        SELECTED,
+        max_decisions=3,
+        on_outcome=outcomes.append,
+    )
+
+    assert outcomes == ["model", "ranking", "fallback:RuntimeError"]
+
+
+def test_the_fallback_still_reads_the_most_cited_authorities() -> None:
+    # 3-R6: a failed choice kept the stage's selection without the pool's
+    # most cited authorities, which the model's picks always get.
+    picks = [_candidate(i) for i in range(1, 4)]
+    for pick in picks:
+        pick.strong_issues = ["I1"]
+    most = _authority(7, 5)
+    most.strong_issues = ["I1"]
+    ranked = [*picks, *(_candidate(i) for i in range(4, 7)), most]
+    outcomes: list[str] = []
+
+    chosen = choose_decisions(
+        _LLM(RuntimeError("quota")),
+        "Q",
+        _plan(),
+        ranked,
+        picks,
+        max_decisions=3,
+        on_outcome=outcomes.append,
+    )
+
+    assert chosen == [picks[0], picks[1], most]
+    assert outcomes == ["fallback:RuntimeError"]

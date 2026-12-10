@@ -20,7 +20,7 @@ from .chaining import (
 )
 from .choosing import choose_decisions
 from .i18n import SWISS_LANGUAGES, guess_language, t
-from .llm import RETRY_TOKEN_FACTOR
+from .llm import RETRY_TOKEN_FACTOR, CallTrace
 from .memo import (
     assemble_memo,
     drop_uncited_statutes,
@@ -271,6 +271,7 @@ def _run(
         sources is None or "echr" in sources
     )
 
+    planning_call = CallTrace()
     progress("planning", 0, t("progress.planning.start", guessed))
     plan = _stage(
         "planning",
@@ -282,6 +283,7 @@ def _run(
             include_international=echr_searched,
             parent_context=parent_context,
             fallback_language=guessed,
+            trace=planning_call,
         ),
     )
     lang = plan.language
@@ -352,6 +354,10 @@ def _run(
             similar_port=ports.similar_case_law,
         ),
     )
+
+    def chosen_by(outcome: str) -> None:
+        case_law.chooser = outcome
+
     case_law.selected = choose_decisions(
         ports.llm,
         question,
@@ -359,6 +365,7 @@ def _run(
         case_law.ranked,
         case_law.selected,
         max_decisions=max(1, options.max_decisions),
+        on_outcome=chosen_by,
     )
     preview.decisions(case_law.selected, found=len(case_law.ranked))
     progress(
@@ -476,6 +483,7 @@ def _run(
             options.context_tokens - prompt_tokens - _TOKEN_MARGIN,
         ),
     )
+    writing_call = CallTrace()
     written = _stage(
         "writing",
         lang,
@@ -485,6 +493,7 @@ def _run(
             user=user,
             max_tokens=output_tokens,
             retry_max_tokens=retry_tokens,
+            trace=writing_call,
         ),
     )
     progress("writing", 94, t("progress.writing.done", lang))
@@ -493,6 +502,8 @@ def _run(
     warnings = (
         list(plan.warnings) + list(statutes.warnings) + list(case_law.warnings)
     )
+    if case_law.chooser.startswith("fallback:"):
+        warnings.append(t("warn.chooser_fallback", lang))
     for decision in decisions:
         warnings += decision.warnings
 
@@ -507,6 +518,11 @@ def _run(
             statutes_considered=statutes.considered,
             warnings=warnings,
             issue_status=issue_status,
+            statutes_cut=statutes.cut,
+            llm_calls={
+                "planning": planning_call.record(),
+                "writing": writing_call.record(),
+            },
         )
         articles = [entry.article for entry in statutes.entries]
         index = SourceIndex(

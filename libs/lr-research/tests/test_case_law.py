@@ -6,21 +6,33 @@ import dataclasses
 
 import pytest
 
+from research_fixtures import FakeCaseLaw, french_corpus
+
 from lr_contracts.research import CaseLawHit
+from lr_research import case_law
 from lr_research.case_law import (
     FORMER_LAW_FACTOR,
     OTHER_LANGUAGE_FACTOR,
     PRACTICE_FACTOR,
+    SWISS_SEARCH_LEVELS,
     Search,
     apply_regime_changes,
     build_searches,
     final_score,
     is_leading,
+    level_weights,
     merge_hits,
+    search_arguments,
     search_kind,
     select_decisions,
 )
-from lr_research.model import Candidate, Plan, PlannedIssue, RegimeChange
+from lr_research.model import (
+    Candidate,
+    Plan,
+    PlannedBasis,
+    PlannedIssue,
+    RegimeChange,
+)
 
 
 def _hit(
@@ -133,6 +145,46 @@ def test_build_searches_deduplicates_and_scopes_languages() -> None:
     ]
 
 
+def _article_plan() -> Plan:
+    return Plan(
+        language="fr",
+        title="",
+        facts="",
+        assumptions=[],
+        missing_facts=[],
+        issues=[
+            PlannedIssue(
+                "I1",
+                "Arbitraire et droit d'être entendu",
+                queries={
+                    "fr": ["art. 9 Cst arbitraire", "arbitraire art. 29 Cst"]
+                },
+            )
+        ],
+        procedure=[],
+        evidence=[],
+    )
+
+
+def test_queries_on_different_articles_are_two_searches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 2-F8: numbers of one or two digits were left out of the key, so the
+    # query on art. 29 Cst was merged into the one on art. 9 Cst.
+    def queries() -> list[str]:
+        searches, _ = build_searches(
+            _article_plan(),
+            languages=["fr"],
+            sources=None,
+            include_international=False,
+        )
+        return [search.query for search in searches]
+
+    assert queries() == ["art. 9 Cst arbitraire", "arbitraire art. 29 Cst"]
+    monkeypatch.setattr(case_law, "QUERY_KEY_STEMS", False)
+    assert queries() == ["art. 9 Cst arbitraire"]
+
+
 def test_build_searches_without_echr() -> None:
     searches, _ = build_searches(
         _plan(),
@@ -199,14 +251,15 @@ def test_leading_decisions() -> None:
     assert is_leading(_hit("k", citation="BGE 146 IV 231"))
     assert is_leading(_hit("k", source="atf", citation="143 IV 339"))
     assert not is_leading(_hit("k", citation="6B_9001/2099"))
-    assert is_leading(
-        _hit(
-            "k",
-            "international",
-            source="echr",
-            citation="Buzadji v. the Republic of Moldova [GC], no. 23755/07",
-        )
+    buzadji = _hit(
+        "k",
+        "international",
+        source="echr",
+        citation="Buzadji v. the Republic of Moldova [GC], no. 23755/07",
     )
+    # A Grand Chamber case against another State leads only as a key case.
+    assert not is_leading(buzadji)
+    assert is_leading(dataclasses.replace(buzadji, key_case=True))
     assert not is_leading(
         _hit("k", "international", source="echr", citation="X v. Y, no. 1/19")
     )
@@ -357,6 +410,8 @@ def test_decisions_under_the_former_law_rank_lower() -> None:
         new,
         undated,
     ]
+    # The issue is on the CPP (a change applies to the issues on its act).
+    plan.issues[0].bases.append(PlannedBasis("art. 429 al. 1 let. c CPP", ""))
     plan.regime_changes = [RegimeChange("CPP", "2011-01-01")]
     ranked = apply_regime_changes([old, new, undated], plan)
     assert [c.hit.record_key for c in ranked] == ["new", "undated", "old"]
@@ -586,3 +641,210 @@ def test_co_cited_decisions_leave_the_forum_and_leading_quotas_alone() -> None:
         "ge0",
         "ge1",
     ]
+
+
+# C2: a regime change applies to the decisions on its act, at its date ------
+
+
+def _regime_plan() -> Plan:
+    """G2: a dismissal with immediate effect (art. 337 CO) and the
+    simplified procedure (CPC), with the ZPO revision of 2025."""
+    plan = _plan()
+    plan.issues = [
+        PlannedIssue(
+            "I1",
+            "Licenciement immédiat",
+            bases=[PlannedBasis("art. 337 CO", "Justes motifs.")],
+            queries={"de": ["337 OR fristlose Kündigung wichtiger Grund"]},
+        ),
+        PlannedIssue(
+            "I2",
+            "Procédure simplifiée",
+            bases=[PlannedBasis("art. 243 CPC", "Valeur litigieuse.")],
+            queries={"de": ["243 ZPO vereinfachtes Verfahren"]},
+        ),
+    ]
+    plan.regime_changes = [
+        RegimeChange("ZPO", "2025-01-01"),
+        RegimeChange("AIG: Einführung der migra", "2019-01-01"),
+    ]
+    return plan
+
+
+def _dated(
+    key: str, date: str, order: int, issues: tuple[str, ...]
+) -> Candidate:
+    candidate = _candidate(key, "federal", order, issues=issues, score=5.0)
+    candidate.hit = dataclasses.replace(candidate.hit, decision_date=date)
+    return candidate
+
+
+def test_a_regime_change_demotes_only_the_decisions_on_its_act() -> None:
+    # G2: the ZPO revision of 2025 halved the four leading cases on art. 337
+    # CO; 1 of 4 gold decisions was read, 2 of 4 without the change.
+    leading = _dated("337_co", "2016-03-01", 0, ("I1",))
+    procedure = _dated("243_zpo", "2016-03-01", 1, ("I2",))
+    both = _dated("both", "2016-03-01", 2, ("I1", "I2"))
+    unfound = _dated("authority", "2016-03-01", 3, ())
+    recent = _dated("recent", "2025-06-01", 4, ("I2",))
+
+    ranked = apply_regime_changes(
+        [leading, procedure, both, unfound, recent], _regime_plan()
+    )
+
+    assert procedure.score == 5.0 * FORMER_LAW_FACTOR
+    assert [c.score for c in (leading, both, unfound, recent)] == [5.0] * 4
+    assert ranked[-1] is procedure
+
+
+def test_a_regime_change_on_an_unknown_act_is_ignored() -> None:
+    # G5: the « acts » were the planner's descriptions cut at 40 characters.
+    old = _dated("old", "2015-01-01", 0, ("I1",))
+    plan = _regime_plan()
+    plan.regime_changes = plan.regime_changes[1:]
+
+    apply_regime_changes([old], plan)
+
+    assert old.score == 5.0
+
+
+def test_the_searches_give_a_replayed_plan_its_acts() -> None:
+    # A replayed plan holds its issues' ids only, not their queries.
+    plan = _regime_plan()
+    plan.issues = [PlannedIssue(issue.id, "") for issue in plan.issues]
+    searches = [
+        Search("de", "243 ZPO vereinfachtes Verfahren", None, ("I2",), False)
+    ]
+    procedure = _dated("243_zpo", "2016-03-01", 0, ("I2",))
+
+    apply_regime_changes([procedure], plan)
+    assert procedure.score == 5.0
+    apply_regime_changes([procedure], plan, searches)
+    assert procedure.score == 5.0 * FORMER_LAW_FACTOR
+
+
+def test_the_latest_change_for_every_decision_can_be_restored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(case_law, "REGIME_CHANGES_BY_ACT", False)
+    leading = _dated("337_co", "2016-03-01", 0, ("I1",))
+
+    apply_regime_changes([leading], _regime_plan())
+
+    assert leading.score == 5.0 * FORMER_LAW_FACTOR
+
+
+# S1: the ECtHR's first hit no longer scores as much as the first ATF -------
+
+
+def _ecthr(key: str, score: float, citation: str) -> CaseLawHit:
+    return _hit(
+        key, "international", source="echr", score=score, citation=citation
+    )
+
+
+def test_a_grand_chamber_case_leads_against_switzerland() -> None:
+    assert is_leading(_ecthr("CH", 1, "Ilnseher c. Suisse [GC], n° 10211/12"))
+    assert is_leading(
+        dataclasses.replace(
+            _ecthr("CH", 1, "Ilnseher [GC], no. 10211/12"),
+            respondents=("CHE",),
+        )
+    )
+    assert not is_leading(
+        dataclasses.replace(
+            _ecthr("TR", 1, "Demirtaş c. Suisse [GC]"), respondents=("TUR",)
+        )
+    )
+
+
+def test_a_weak_ecthr_match_does_not_outrank_the_leading_atf(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # G1 hand plan: Demirtaş c. Turquie [GC] was the pool's second, ahead of
+    # ATF 143 IV 339 (sixth), on a match a third as good as the ATF's.
+    searches = [
+        Search("fr", "429 CPP tort moral détention", None, ("I1",), False),
+        Search("fr", "indemnité détention injustifiée", None, ("I1",), False),
+    ]
+    demirtas = _ecthr("GC_TR", 9.0, "Demirtaş c. Turquie (n° 2) [GC]")
+    results = [
+        [
+            _hit("F1", score=30.0),
+            _hit("ATF", source="atf", score=27.0, citation="ATF 143 IV 339"),
+            _hit("C1", "cantonal", source="chambre_penale", score=20.0),
+            demirtas,
+        ],
+        [
+            _hit("F2", score=24.0),
+            _hit("F1", score=22.0),
+            _hit("ATF", source="atf", score=21.0, citation="ATF 143 IV 339"),
+            demirtas,
+        ],
+    ]
+
+    assert level_weights(results[0]) == {"international": 9.0 / 30.0}
+    ranked = [c.hit.record_key for c in merge_hits(searches, results)]
+    assert ranked.index("ATF") < ranked.index("GC_TR")
+    assert ranked[-1] == "GC_TR"
+
+    monkeypatch.setattr(case_law, "SCORE_WEIGHTED_LEVELS", ())
+    monkeypatch.setattr(case_law, "GRAND_CHAMBER_SWISS_OR_KEY", False)
+    before = [c.hit.record_key for c in merge_hits(searches, results)]
+    assert before.index("GC_TR") < before.index("ATF")
+
+
+def test_an_echr_search_keeps_its_own_ranks() -> None:
+    # No Swiss court in the search: nothing to compare with.
+    hits = [_ecthr("E1", 3.0, "A c. Suisse"), _ecthr("E2", 2.0, "B c. Suisse")]
+    assert level_weights(hits) == {}
+    # Nor with a reranker's logits.
+    assert level_weights([_hit("F1", score=-1.0), *hits]) == {}
+
+
+# S2: the Swiss searches leave their places to the Swiss courts ------------
+
+
+def test_the_swiss_searches_leave_the_ecthr_to_its_own_searches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # In a French search the ECtHR shared the 40 hits with the federal and
+    # cantonal courts: about 13 each, against 20 in German or Italian.
+    rule = Search("fr", "tort moral détention", None, ("I1",), False)
+    adverse = Search("fr", "réduction faute", None, ("I1",), True)
+    echr = Search("fr", "Suisse article 5 § 5", ("echr",), ("I1",), False)
+    forum = Search(
+        "fr", "tort moral", None, ("I1",), False, "forum", cantons=("GE",)
+    )
+
+    assert search_arguments(rule)["levels"] == SWISS_SEARCH_LEVELS
+    assert search_arguments(adverse)["levels"] == SWISS_SEARCH_LEVELS
+    assert "international" not in SWISS_SEARCH_LEVELS
+    assert {"federal", "cantonal", "administrative"} <= set(
+        SWISS_SEARCH_LEVELS
+    )
+    assert "levels" not in search_arguments(echr)
+    assert "levels" not in search_arguments(forum)
+
+    # The ECtHR's judgment in French, which a French search can find.
+    corpus = [
+        dataclasses.replace(
+            stored, hit=dataclasses.replace(stored.hit, language="fr")
+        )
+        if stored.hit.level == "international"
+        else stored
+        for stored in french_corpus()
+    ]
+    port = FakeCaseLaw(corpus)
+    swiss = Search("fr", "compensation détention", None, ("I1",), False)
+
+    def levels_found(search: Search) -> set[str]:
+        return {hit.level for hit in case_law._run(port, search)}
+
+    assert levels_found(swiss) == {"federal", "cantonal"}
+    assert levels_found(dataclasses.replace(swiss, sources=("echr",))) == {
+        "international"
+    }
+    monkeypatch.setattr(case_law, "SWISS_SEARCHES_WITHOUT_ECHR", False)
+    assert "levels" not in search_arguments(rule)
+    assert "international" in levels_found(swiss)

@@ -378,6 +378,18 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "riuscite e sono ignorate.",
         "en": "{failed} of {total} case-law searches failed and were skipped.",
     },
+    "warn.chooser_fallback": {
+        "fr": "Le choix des décisions à lire par le modèle a échoué : les "
+        "décisions lues sont celles du classement de la recherche.",
+        "de": "Die Auswahl der zu lesenden Entscheide durch das Modell ist "
+        "fehlgeschlagen: Gelesen wurden die Entscheide nach der Rangfolge "
+        "der Suche.",
+        "it": "La scelta delle decisioni da leggere da parte del modello non "
+        "è riuscita: sono state lette le decisioni secondo la graduatoria "
+        "della ricerca.",
+        "en": "The model failed to choose the decisions to read: the "
+        "decisions read are those the search ranked first.",
+    },
     "warn.statutes_unavailable": {
         "fr": "La base légale n'a pas pu être entièrement consultée : "
         "certaines dispositions n'ont pas pu être vérifiées.",
@@ -463,10 +475,14 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "last ones are dealt with in the fourth.",
     },
     "warn.plan_bases_truncated": {
-        "fr": "Dispositions proposées limitées à {kept} par question.",
-        "de": "Vorgeschlagene Bestimmungen auf {kept} pro Frage beschränkt.",
-        "it": "Disposizioni proposte limitate a {kept} per questione.",
-        "en": "Proposed provisions limited to {kept} per issue.",
+        "fr": "Dispositions proposées limitées à {kept} par question ; non "
+        "retenues : {cut}.",
+        "de": "Vorgeschlagene Bestimmungen auf {kept} pro Frage beschränkt; "
+        "nicht berücksichtigt: {cut}.",
+        "it": "Disposizioni proposte limitate a {kept} per questione; non "
+        "considerate: {cut}.",
+        "en": "Proposed provisions limited to {kept} per issue; left out: "
+        "{cut}.",
     },
     "warn.plan_queries_truncated": {
         "fr": "Une partie des requêtes de recherche proposées n'a pas été "
@@ -582,13 +598,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
     },
     "warn.statutes_truncated": {
         "fr": "Dispositions légales limitées aux {kept} plus pertinentes sur "
-        "{total} trouvées.",
+        "{total} trouvées ; non retenues : {cut}.",
         "de": "Gesetzesbestimmungen auf die {kept} einschlägigsten von "
-        "{total} gefundenen beschränkt.",
+        "{total} gefundenen beschränkt; nicht berücksichtigt: {cut}.",
         "it": "Disposizioni legali limitate alle {kept} più pertinenti su "
-        "{total} trovate.",
+        "{total} trovate; non considerate: {cut}.",
         "en": "Statutory provisions limited to the {kept} most relevant of "
-        "{total} found.",
+        "{total} found; left out: {cut}.",
     },
     "warn.searches_truncated": {
         "fr": "Recherches de jurisprudence limitées à {kept} sur {total} "

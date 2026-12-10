@@ -12,7 +12,9 @@ from rapidfuzz import fuzz
 
 from lr_contracts.research import StatuteArticle, StatutePort
 
+from . import planning
 from .i18n import SWISS_LANGUAGES, t
+from .mentions import is_queried, issue_queries, named_articles
 from .model import Plan, PlannedIssue, StatuteEntry
 from .references import (
     ArticleReference,
@@ -32,11 +34,16 @@ STATUTE_SEARCH_SIZE = 5
 
 @dataclass(slots=True)
 class StatuteResult:
-    """Outcome of the statutes stage."""
+    """Outcome of the statutes stage.
+
+    ``cut`` labels the articles found that ``MAX_STATUTES`` left out, the
+    planner's first (for the memo's ``search_trace.statutes_cut``).
+    """
 
     entries: list[StatuteEntry]
     considered: int
     warnings: list[str] = field(default_factory=list)
+    cut: list[str] = field(default_factory=list)
 
 
 def statute_languages(memo_language: str, languages: list[str]) -> list[str]:
@@ -223,8 +230,10 @@ def resolve_statutes(
     language = plan.language
     lookup = _Lookup(port, statute_languages(language, languages))
     entries: dict[tuple[str, str], StatuteEntry] = {}
-    # Each issue's provisions in the order the planner gave them.
+    # Each issue's provisions in the order the planner gave them, and those
+    # its own queries name.
     planned: dict[str, list[tuple[str, str]]] = {}
+    queried: dict[str, set[tuple[str, str]]] = {}
     # The articles the engine requests (:mod:`lr_research.procedure`),
     # added by it or listed by the planner: the forum's procedural articles,
     # the claim's own, the interest rate, the Convention article searched.
@@ -238,6 +247,7 @@ def resolve_statutes(
             warnings.append(message)
 
     for issue in plan.issues:
+        searched = named_articles(issue_queries(issue))
         for basis in issue.bases:
             references = parse_references(basis.reference)
             if not references:
@@ -289,6 +299,8 @@ def resolve_statutes(
                 keys = planned.setdefault(issue.id, [])
                 if key not in keys:
                     keys.append(key)
+                if is_queried(basis.reference, searched):
+                    queried.setdefault(issue.id, set()).add(key)
                 if (basis.requested or basis.procedural) and (
                     key not in requested
                 ):
@@ -332,23 +344,46 @@ def resolve_statutes(
     ordered = sorted(entries.values(), key=lambda e: not e.from_plan)
     kept = _within_cap(
         ordered,
-        [_act_turns(planned.get(i.id, [])) for i in plan.issues],
+        [
+            _issue_turns(planned.get(i.id, []), queried.get(i.id, set()))
+            for i in plan.issues
+        ],
         requested,
         MAX_STATUTES + len(requested),
     )
-    if len(ordered) > len(kept):
+    chosen = {_key(entry.article) for entry in kept}
+    cut = [
+        format_label(entry.article, entry.paragraph, entry.letter)
+        for entry in ordered
+        if _key(entry.article) not in chosen
+    ]
+    if cut:
         warn(
             t(
                 "warn.statutes_truncated",
                 language,
                 kept=len(kept),
                 total=len(ordered),
+                cut=planning.named_cuts(cut),
             )
         )
     for number, entry in enumerate(kept, start=1):
         entry.id = f"L{number}"
     return StatuteResult(
-        entries=kept, considered=len(entries), warnings=warnings
+        entries=kept, considered=len(entries), warnings=warnings, cut=cut
+    )
+
+
+def _issue_turns(
+    keys: list[tuple[str, str]], queried: set[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """An issue's references in the order they take the cap's places:
+    with ``planning.KEEP_QUERIED_BASES``, those its queries name first,
+    each group's acts taking turns (:func:`_act_turns`)."""
+    if not planning.KEEP_QUERIED_BASES:
+        return _act_turns(keys)
+    return _act_turns([key for key in keys if key in queried]) + _act_turns(
+        [key for key in keys if key not in queried]
     )
 
 

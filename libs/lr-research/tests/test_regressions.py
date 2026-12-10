@@ -162,7 +162,15 @@ def test_fabricated_prose_citations_and_marker_forms_do_not_survive() -> None:
         "20 jours",
     ):
         assert fragment in warnings
-    memo_text = str({k: v for k, v in memo.items() if k != "verification"})
+    # The search trace records the plan, whose « art. 999 CPP » the
+    # statute index lacks: not the writer's text.
+    memo_text = str(
+        {
+            k: v
+            for k, v in memo.items()
+            if k not in {"verification", "search_trace"}
+        }
+    )
     for invented in ("ATF 999", "art. 999", "ATF 140 IV 74", "S77", "S1234"):
         assert invented not in memo_text
 

@@ -25,6 +25,7 @@ from elasticsearch import ConnectionError as ESConnectionError
 
 from literev.libs.research import case_law
 from literev.libs.sources import SourceInfo
+from lr_contracts.research import CaseLawHits, SearchReport
 
 REGISTRY = (
     SourceInfo("bundesgericht", "Tribunal fédéral", "federal", "CH"),
@@ -307,8 +308,27 @@ class TestBuildSearchBody:
 
     def test_no_language_means_no_language_clause(self) -> None:
         query = case_law.build_search_body("bail", languages=())["query"]
-        assert "filter" not in query["bool"]
+        # The only filter left asks for a text to read.
+        assert query["bool"]["filter"] == [case_law.TEXT_FILTER]
         assert "should" not in query["bool"]
+
+    def test_only_decisions_with_a_text_are_found(self) -> None:
+        # S5: 5,502 Geneva decisions have neither document_text nor
+        # document; a chosen one wasted a reading slot.
+        body = case_law.build_search_body("bail", languages=["fr"])
+        text_filter = body["query"]["bool"]["filter"][-1]
+        assert text_filter == {
+            "bool": {
+                "should": [
+                    {"exists": {"field": "document_text"}},
+                    {"exists": {"field": "document"}},
+                ],
+                "minimum_should_match": 1,
+            }
+        }
+        with patch.object(case_law, "REQUIRE_TEXT", False):
+            query = case_law.build_search_body("bail", languages=())["query"]
+        assert "filter" not in query["bool"]
 
     def test_language_is_a_preference_not_a_hard_filter(self) -> None:
         """Untagged and mis-tagged decisions (``lt``, ``sl``) stay eligible.
@@ -486,6 +506,19 @@ class TestSearch:
         assert len(searches) == 2
         assert searches[0]["index"] == "vd_tc"
 
+    def test_levels_restrict_the_sub_searches(self) -> None:
+        # S2: the engine's Swiss keyword searches leave the ECtHR out.
+        client = MagicMock()
+        client.msearch.return_value = _responses([], [])
+
+        case_law.ElasticsearchCaseLawSearch(client).search(
+            "tort moral", levels=("federal", "cantonal", "administrative")
+        )
+
+        searches = client.msearch.call_args.kwargs["searches"]
+        indexes = [part["index"] for part in searches[::2]]
+        assert indexes == ["bundesgericht,atf", "chambre_penale,vd_tc"]
+
     def test_default_sources_apply_when_none_requested(self) -> None:
         client = MagicMock()
         client.msearch.return_value = _responses([])
@@ -646,6 +679,76 @@ class TestSearch:
         assert client.msearch.call_count == case_law.MSEARCH_RETRIES + 1
         assert [hit.record_key for hit in hits] == ["C1"]
         assert "partial results" in port.warnings[0]
+
+    def test_a_search_reports_its_partial_shards_and_retries(self) -> None:
+        # 2-F5 / 2-F9: a partial or retried search left no trace in the
+        # memo; the hits now carry the port's report.
+        client = MagicMock()
+        rejected = {
+            "_shards": {
+                "total": 5,
+                "successful": 3,
+                "failed": 2,
+                "failures": [
+                    {"reason": {"type": "es_rejected_execution_exception"}}
+                ],
+            },
+            "hits": {"hits": [_hit("vd_tc", "C1")]},
+        }
+        client.msearch.side_effect = [
+            _responses(
+                {"error": {"type": "index_closed_exception"}}, rejected
+            ),
+            *[_responses(rejected)] * case_law.MSEARCH_RETRIES,
+        ]
+        port = case_law.ElasticsearchCaseLawSearch(client, sleep=MagicMock())
+
+        hits = port.search("bail", sources=["atf", "vd_tc"])
+
+        assert isinstance(hits, CaseLawHits)
+        assert [hit.record_key for hit in hits] == ["C1"]
+        assert hits.report == SearchReport(
+            failed_shards=2,
+            total_shards=5,
+            retried=case_law.MSEARCH_RETRIES,
+            failed_levels=("federal",),
+        )
+
+    def test_a_whole_search_reports_its_shards(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            {
+                "_shards": {"total": 4, "successful": 4, "failed": 0},
+                "hits": {"hits": [_hit("vd_tc", "C1")]},
+            }
+        )
+
+        hits = case_law.ElasticsearchCaseLawSearch(client).search(
+            "bail", sources=["vd_tc"]
+        )
+
+        assert hits.report == SearchReport(total_shards=4)
+
+    def test_retries_are_counted_per_sub_search(self) -> None:
+        client = MagicMock()
+        rejected = {
+            "error": {"type": "es_rejected_execution_exception"},
+            "status": 429,
+        }
+        client.msearch.side_effect = [
+            _responses(rejected, [_hit("vd_tc", "C1")]),
+            _responses([_hit("atf", "F1")]),
+        ]
+        retried: dict[str, int] = {}
+
+        case_law.msearch_with_retries(
+            client,
+            [("a", {"index": "atf"}, {}), ("b", {"index": "vd_tc"}, {})],
+            sleep=MagicMock(),
+            retried=retried,
+        )
+
+        assert retried == {"a": 1}
 
     def test_a_timed_out_search_is_retried(self) -> None:
         client = MagicMock()
@@ -906,6 +1009,26 @@ class TestHitMapping:
         whole = case_law.hit_to_case_law(_hit("ge_cj_014", "K2"))
         assert whole is not None
         assert whole.truncated is False
+
+    def test_an_ecthr_case_carries_its_respondents_and_key_case(
+        self,
+    ) -> None:
+        # S1: the engine gives the Grand Chamber's leading bonus only to a
+        # case against Switzerland or a key case.
+        hit = case_law.hit_to_case_law(
+            _hit("echr", "001-1", respondents=["che", "TUR"], importance=1)
+        )
+        assert hit is not None
+        assert hit.respondents == ("CHE", "TUR")
+        assert hit.key_case is True
+        other = case_law.hit_to_case_law(
+            _hit("echr", "001-2", respondents="TUR", importance="2")
+        )
+        assert other is not None
+        assert (other.respondents, other.key_case) == (("TUR",), False)
+        swiss = case_law.hit_to_case_law(_hit("atf", "K1"))
+        assert swiss is not None
+        assert (swiss.respondents, swiss.key_case) == ((), False)
 
     def test_hit_without_identifier_is_dropped(self) -> None:
         assert (

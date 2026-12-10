@@ -17,10 +17,13 @@ from lr_contracts.research import (
     LLMPort,
 )
 
-from .llm import SchemaError, as_text, as_text_list, call_json
+from .llm import CallTrace, SchemaError, as_text, as_text_list, call_json
 from .text import number_values
 
-WRITE_MAX_TOKENS = 10000
+# The memo's output cap: at 10,000 the memos of the gold set filled 94 to
+# 99 % of it. The Django port caps it at RESEARCH_LLM_MAX_OUTPUT_TOKENS
+# (16,384 by default), reasoning headroom on top.
+WRITE_MAX_TOKENS = 14000
 CONFIDENCE_LEVELS = ("high", "medium", "low")
 
 
@@ -445,8 +448,12 @@ def write_memo(
     user: str,
     max_tokens: int,
     retry_max_tokens: int,
+    trace: CallTrace | None = None,
 ) -> dict[str, Any]:
     """Run the writing stage with prompts built by the pipeline.
+
+    ``trace``, when given, is filled with the repair retry and the replies
+    cut off at the output limit (:class:`~lr_research.llm.CallTrace`).
 
     Returns
     -------
@@ -465,4 +472,5 @@ def write_memo(
         validate=validate_written,
         max_tokens=max_tokens,
         retry_max_tokens=retry_max_tokens,
+        trace=trace,
     )

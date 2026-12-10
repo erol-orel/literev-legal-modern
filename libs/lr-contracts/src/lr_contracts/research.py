@@ -9,7 +9,14 @@ fakes in tests. See ``docs/legal-research.md``.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol, Sequence, runtime_checkable
+from typing import (
+    Any,
+    Iterable,
+    Literal,
+    Protocol,
+    Sequence,
+    runtime_checkable,
+)
 
 CourtLevel = Literal[
     "federal", "cantonal", "international", "administrative", "arbitration"
@@ -57,6 +64,9 @@ class CaseLawHit:
     ``truncated`` tells that the source holds the text cut short (a decision
     entscheidsuche.ch publishes truncated whose original could not be read):
     a copy of the same decision with the whole text is preferred.
+    ``respondents`` lists the respondent States of an ECtHR case (ISO
+    codes, ``CHE``) and ``key_case`` tells that the Court lists it as a key
+    case (HUDOC importance 1), when the backend gives them.
     """
 
     source: str
@@ -74,6 +84,54 @@ class CaseLawHit:
     canton: str = ""
     aliases: tuple[str, ...] = ()
     truncated: bool = False
+    respondents: tuple[str, ...] = ()
+    key_case: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SearchReport:
+    """How the backend answered one case-law search.
+
+    ``failed_shards`` of the ``total_shards`` searched returned nothing (the
+    hits are partial when it is not 0), ``retried`` counts the rounds the
+    search was sent again after the backend rejected it for load, and
+    ``failed_levels`` names the court levels (:data:`COURT_LEVELS` or
+    :data:`PRACTICE_LEVELS`) that could not be searched at all.
+    """
+
+    failed_shards: int = 0
+    total_shards: int = 0
+    retried: int = 0
+    failed_levels: tuple[str, ...] = ()
+
+
+class CaseLawHits(list[CaseLawHit]):
+    """The hits of one search, with the backend's :class:`SearchReport`.
+
+    ``CaseLawSearchPort.search`` may return one instead of a plain list, so
+    the engine can record how each search went (partial results, retries)
+    in the memo's ``search_trace``; a plain list reports nothing.
+    """
+
+    __slots__ = ("report",)
+
+    def __init__(
+        self,
+        hits: Iterable[CaseLawHit] = (),
+        report: SearchReport | None = None,
+    ) -> None:
+        super().__init__(hits)
+        self.report = report if report is not None else SearchReport()
+
+
+class ReplyTruncated(ValueError):
+    """The model's reply was cut off at the output limit.
+
+    ``LLMPort.complete_json`` raises it, rather than a plain ``ValueError``,
+    when it knows the reply is not a JSON object because the model ran out
+    of output tokens (finish reason ``length``), so the engine can record
+    the truncation.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,7 +187,11 @@ class CaseLawSearchPort(Protocol):
     (two-letter codes, within ``sources``): the forum's own practice.
     ``require_most_terms`` asks for decisions containing most of the query's
     terms rather than any of them; the engine sets it for the planner's Swiss
-    keyword queries (an article and a few terms of art).
+    keyword queries (an article and a few terms of art). ``levels``, when
+    given, restricts the search to the sources of these levels (the engine
+    leaves the ECtHR out of its Swiss keyword searches, which it searches on
+    its own); the engine passes it only when it restricts. ``search`` may
+    return :class:`CaseLawHits` to report partial results and retries.
     """
 
     def search(
@@ -141,6 +203,7 @@ class CaseLawSearchPort(Protocol):
         size: int = 20,
         cantons: Sequence[str] | None = None,
         require_most_terms: bool = False,
+        levels: Sequence[CourtLevel] | None = None,
     ) -> list[CaseLawHit]: ...
 
     def fetch_text(self, source: str, record_key: str) -> str: ...
@@ -192,7 +255,8 @@ class LLMPort(Protocol):
     """Chat model used by the research engine.
 
     ``complete_json`` must return the parsed JSON object the model produced
-    and raise ``ValueError`` when the reply is not a JSON object.
+    and raise ``ValueError`` when the reply is not a JSON object
+    (:class:`ReplyTruncated` when it was cut off at the output limit).
     """
 
     def complete_json(
