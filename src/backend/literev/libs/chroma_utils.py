@@ -44,6 +44,11 @@ class _LazyOpenAIClient:
         self._client: OpenAI | None = None
 
     def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            # Only the client's public names are delegated. Probes such as
+            # mock.patch's « __func__ » and « _is_coroutine » must not build
+            # the client: without a key, the SDK raises.
+            raise AttributeError(name)
         if self._client is None:
             self._client = OpenAI(api_key=OPENAI_API_KEY)
         return getattr(self._client, name)

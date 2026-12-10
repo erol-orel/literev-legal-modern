@@ -144,3 +144,13 @@ def test_embed_texts_passes_the_timeout_to_hactar() -> None:
         ]
 
     hactar.assert_called_once_with(["a"], timeout=4.0)
+
+
+def test_a_dunder_probe_does_not_build_the_openai_client() -> None:
+    """mock.patch probes « __func__ » and « _is_coroutine »: without a key,
+    building the client would raise."""
+    client = chroma_utils._LazyOpenAIClient()
+
+    assert not hasattr(client, "__func__")
+    assert not hasattr(client, "_is_coroutine")
+    assert client._client is None
