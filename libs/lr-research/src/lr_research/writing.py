@@ -200,11 +200,34 @@ def _next_steps(value: object) -> list[dict[str, Any]]:
         }
         if not step["action"]:
             continue
+        step["deadline_short"] = as_text(entry.get("deadline_short"), 120)
         step["forfeiture"] = entry.get("forfeiture") is True
         step["citations"] = citation_ids(entry.get("citations"))
         steps.append(step)
     steps.sort(key=step_order)
     return steps[:MEMO_MAX_NEXT_STEPS]
+
+
+# Themes of « À compléter » the writer may give.
+MAX_THEMES = 6
+
+
+def _to_complete(value: object) -> list[dict[str, Any]]:
+    """What the lawyer must still obtain, by theme, at most
+    :data:`MAX_THEMES`: an optional field read tolerantly, a theme with
+    neither question nor document dropped."""
+    themes: list[dict[str, Any]] = []
+    for entry in value if isinstance(value, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        theme = {
+            "theme": as_text(entry.get("theme"), 120),
+            "questions": as_text_list(entry.get("questions")),
+            "documents": as_text_list(entry.get("documents")),
+        }
+        if theme["questions"] or theme["documents"]:
+            themes.append(theme)
+    return themes[:MAX_THEMES]
 
 
 def _amount_items(value: object) -> list[dict[str, Any]]:
@@ -379,7 +402,14 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
             {**step, "step": _LIST_NUMBER.sub("", step["step"], count=1)}
             for step in _cited_items(
                 raw.get("procedure"),
-                ("step", "details", "deadline", "trigger", "authority"),
+                (
+                    "step",
+                    "details",
+                    "deadline",
+                    "deadline_short",
+                    "trigger",
+                    "authority",
+                ),
             )
         ],
         "court_preparation": {
@@ -398,6 +428,7 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
                 as_text_list(draft.get("outline"), limit=30, size=3000)
             ),
         },
+        "to_complete": _to_complete(raw.get("to_complete")),
         "conclusions": _unnumbered(
             as_text_list(conclusions, limit=5, size=3000)
         ),

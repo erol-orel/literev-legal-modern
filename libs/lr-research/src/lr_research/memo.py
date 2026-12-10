@@ -572,6 +572,7 @@ def state_required_steps(
             "step": t(step.step, language),
             "details": f"{quote} [{entry.id}]",
             "deadline": "",
+            "deadline_short": "",
             "trigger": "",
             "authority": "",
             "citations": [entry.id],
@@ -724,7 +725,9 @@ def assemble_memo(
             "summary": facts["summary"] or plan.facts,
             "assumptions": facts["assumptions"] or list(plan.assumptions),
             "missing_facts": merged(
-                facts["missing_facts"] or list(plan.missing_facts),
+                to_complete_lists(written, "questions")
+                or facts["missing_facts"]
+                or list(plan.missing_facts),
                 preparation.get("client_questions", []),
             ),
         },
@@ -739,11 +742,13 @@ def assemble_memo(
         "procedure": written["procedure"],
         "court_preparation": {
             "evidence": merged(
-                preparation.get("evidence", []),
+                to_complete_lists(written, "documents")
+                or preparation.get("evidence", []),
                 preparation.get("checklist", []),
             ),
             "pleading_outline": preparation.get("pleading_outline", []),
         },
+        "to_complete": written.get("to_complete", []),
         "conclusions": written.get("conclusions", []),
         "risks": written["risks"],
         "gaps": gaps,
@@ -765,6 +770,19 @@ def assemble_memo(
     if draft.get("title") or draft.get("outline"):
         memo["draft"] = draft
     return memo
+
+
+def to_complete_lists(written: dict[str, Any], key: str) -> list[str]:
+    """Every question (``key`` ``questions``) or document (``documents``)
+    of the writer's ``to_complete``, in its order, each once."""
+    return merged(
+        [],
+        [
+            text
+            for theme in written.get("to_complete", [])
+            for text in theme[key]
+        ],
+    )
 
 
 def merged(first: list[str], second: list[str]) -> list[str]:

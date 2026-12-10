@@ -1120,8 +1120,8 @@ def _memo_fields(memo: dict[str, Any]) -> Iterable[_Text]:
     scenarios, the reasons of the chances and the confidence, the next
     action and its deadline, each next step's action, deadline, trigger
     and authority, the risks, the conclusions, each issue's analysis and
-    conclusion, the arguments, the court preparation and the draft's
-    outline."""
+    conclusion, the arguments, the court preparation, what remains to
+    complete and the draft's outline."""
     assessment = memo.get("assessment") or {}
     for scenario in assessment.get("scenarios") or []:
         ids = scenario.get("citations") or ()
@@ -1150,6 +1150,10 @@ def _memo_fields(memo: dict[str, Any]) -> Iterable[_Text]:
     preparation = memo.get("court_preparation") or {}
     for items in preparation.values() if isinstance(preparation, dict) else ():
         yield from _listed_all(items)
+    for theme in memo.get("to_complete") or []:
+        if isinstance(theme, dict):
+            yield from _listed_all(theme.get("questions"))
+            yield from _listed_all(theme.get("documents"))
     draft = memo.get("draft")
     if isinstance(draft, dict):
         yield from _listed_all(draft.get("outline"))

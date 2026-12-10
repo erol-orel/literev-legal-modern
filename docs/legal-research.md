@@ -1395,6 +1395,7 @@ for decisions; the frontend turns them into links to the corresponding item.
     {
       "action": "Chiffrer et documenter les prétentions",
       "deadline": "dans le délai fixé par le Ministère public",
+      "deadline_short": "délai fixé par le Ministère public",
       "trigger": "invitation du Ministère public (art. 429 al. 2 CPP)",
       "authority": "Ministère public du canton de Genève",
       "forfeiture": true,
@@ -1563,6 +1564,7 @@ for decisions; the frontend turns them into links to the corresponding item.
       "step": "Requête d'indemnisation",
       "details": "Markdown",
       "deadline": "…",
+      "deadline_short": "10 jours",
       "trigger": "notification de l'ordonnance de classement",
       "authority": "Chambre pénale de recours",
       "citations": ["L1"]
@@ -1572,6 +1574,13 @@ for decisions; the frontend turns them into links to the corresponding item.
     "evidence": ["Documents to gather, and what to do before the hearing"],
     "pleading_outline": ["Outline of the oral argument"]
   },
+  "to_complete": [
+    {
+      "theme": "Détention",
+      "questions": ["Dates exactes de l'arrestation et de la libération ?"],
+      "documents": ["Ordres de détention, prolongations, décision de libération"]
+    }
+  ],
   "risks": ["Markdown"],
   "conclusions": [
     "Allouer à la requérante CHF 27'400 à titre de tort moral, avec intérêts à 5 % dès le … [L1]"
@@ -1922,7 +1931,8 @@ and a memo stored before has none of them (see "Older memos" below).
   `deadline`; each of `next_steps`' `action`, `deadline`, `trigger` and
   `authority`; each of `risks` and of `conclusions`; each issue's
   `analysis` and `conclusion`; the `text` of each of `arguments`; each
-  entry of every `court_preparation` list; `draft.outline`;
+  entry of every `court_preparation` list and of each `to_complete`
+  theme's `questions` and `documents`; `draft.outline`;
   `amounts.summary`; the `value` of each of `amounts.items`
   whose label is not a claim, costs or another kind (read like a
   comparable's `kind`, below); and, for a recomputed figure, the
