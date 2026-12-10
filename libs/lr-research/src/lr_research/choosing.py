@@ -30,6 +30,12 @@ cite (research 32: ATF 143 IV 339, the daily rate of moral damages, cited by
 five decisions found), so the ``AUTHORITY_READS`` most cited authorities of
 the pool are read whatever it picks (:func:`keep_authorities`).
 
+The model's picks vary from run to run on the same pool (research 46 and 47:
+2 and 4 of 11 gold decisions read), and with the order the candidates are
+shown in. It is asked ``CHOOSING_PASSES`` times, in parallel, each time with
+the pool in another order (as ranked, reversed, interleaved by court level),
+and the decisions most passes pick are read first (:func:`vote`).
+
 A failed or unusable reply keeps the case-law stage's own selection. The
 model's picks keep the case-law stage's cap on practice decisions
 (administrative authorities, private tribunals: ``model.practice_cap``).
@@ -40,6 +46,7 @@ from __future__ import annotations
 import logging
 import re
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from lr_contracts.research import LLMPort
@@ -66,6 +73,9 @@ CHOOSING_TOP_EXTRA = 12
 # authority.COCITED_MIN of the decisions found) read whatever the model
 # picks; 0 turns it off.
 AUTHORITY_READS = 2
+# How many times the model chooses, each pass seeing the pool in another
+# order; 1 is a single pass in ranked order.
+CHOOSING_PASSES = 3
 CHOOSING_MAX_TOKENS = 1000
 _ID_RE = re.compile(r"^\s*c?(\d+)\s*$", re.IGNORECASE)
 
@@ -154,6 +164,52 @@ def chooser_pool(
         key=lambda candidate: candidate.best_rank,
     )
     return candidates + local + top[: max(0, CHOOSING_TOP_EXTRA)]
+
+
+def pass_orders(candidates: list[Candidate], passes: int) -> list[list[int]]:
+    """The order each pass shows the pool in, as indices of ``candidates``.
+
+    The first pass shows them as ranked, the second reversed, the third
+    interleaved by court level (one of each level in turn, each level in
+    ranked order); further passes rotate the ranked order.
+    """
+    size = len(candidates)
+    ranked = list(range(size))
+    orders = [ranked, ranked[::-1]]
+    by_level: dict[str, list[int]] = {}
+    for index, candidate in enumerate(candidates):
+        by_level.setdefault(candidate.hit.level, []).append(index)
+    queues = list(by_level.values())
+    interleaved: list[int] = []
+    while any(queues):
+        for queue in queues:
+            if queue:
+                interleaved.append(queue.pop(0))
+    orders.append(interleaved)
+    for turn in range(3, max(passes, 1)):
+        shift = turn * size // max(passes, 1)
+        orders.append(ranked[shift:] + ranked[:shift])
+    return orders[: max(passes, 1)]
+
+
+def vote(picks: list[list[int]]) -> list[int]:
+    """The candidates the passes picked, as one order.
+
+    The candidates more passes picked come first; among them, the better
+    their mean place in the picks, then the better their rank.
+    """
+    tally: dict[int, list[int]] = {}
+    for pick in picks:
+        for place, index in enumerate(pick):
+            tally.setdefault(index, []).append(place)
+    return sorted(
+        tally,
+        key=lambda index: (
+            -len(tally[index]),
+            sum(tally[index]) / len(tally[index]),
+            index,
+        ),
+    )
 
 
 def is_forum(candidate: Candidate, forum: str) -> bool:
@@ -308,6 +364,7 @@ def choose_decisions(
     *,
     max_decisions: int,
     pool: int = CHOOSING_POOL,
+    trace: dict[str, Any] | None = None,
 ) -> list[Candidate]:
     """The decisions to read, chosen by the model among the best ranked.
 
@@ -327,15 +384,21 @@ def choose_decisions(
         How many decisions to read.
     pool
         How many of ``ranked`` the model chooses from (``CHOOSING_POOL``).
+    trace
+        Filled, when given, with each pass's picks (``passes``, citations
+        best first; ``null`` for a pass that failed) and the reading set
+        (``chosen``), for the memo's ``search_trace``.
 
     Returns
     -------
     list[Candidate]
-        The model's picks among :func:`chooser_pool`, best first, completed
+        The passes' picks among :func:`chooser_pool` (``CHOOSING_PASSES``
+        passes, each seeing the pool in another order: :func:`pass_orders`,
+        merged by :func:`vote`), best first, completed
         from ``selected`` and then ``ranked`` when it picked fewer than
         ``max_decisions``, with the forum decisions of ``selected`` it left
         out put back (:func:`keep_forum`); ``selected`` unchanged when there
-        is nothing to choose or the model fails. At most
+        is nothing to choose or every pass fails. At most
         ``practice_cap(max_decisions)`` of them are practice decisions: the
         picks beyond it are left out. The pool's most cited authorities
         the model left out are then put back (:func:`keep_authorities`).
@@ -344,31 +407,56 @@ def choose_decisions(
     if max_decisions <= 0 or len(candidates) <= max_decisions:
         return selected
     room = practice_cap(max_decisions)
-    system, user = choosing_messages(
-        question,
-        plan,
-        candidates,
-        max_decisions,
-        practice=room,
-        forum_keys=frozenset(
-            c.key for c in candidates if is_forum(c, plan.forum_canton)
-        ),
+    forum_keys = frozenset(
+        c.key for c in candidates if is_forum(c, plan.forum_canton)
     )
-    try:
-        indices = call_json(
-            llm,
-            system=system,
-            user=user,
-            validate=lambda value: parse_pick(value, len(candidates)),
-            max_tokens=CHOOSING_MAX_TOKENS,
+
+    def one_pass(order: list[int]) -> list[int] | None:
+        shown = [candidates[index] for index in order]
+        system, user = choosing_messages(
+            question,
+            plan,
+            shown,
+            max_decisions,
+            practice=room,
+            forum_keys=forum_keys,
         )
-    except Exception:  # the reading set must not depend on this step
+        try:
+            picked = call_json(
+                llm,
+                system=system,
+                user=user,
+                validate=lambda value: parse_pick(value, len(shown)),
+                max_tokens=CHOOSING_MAX_TOKENS,
+            )
+        except Exception:  # the reading set must not depend on this step
+            logger.warning(
+                "A pass choosing the decisions to read failed.", exc_info=True
+            )
+            return None
+        return [order[index] for index in picked]
+
+    orders = pass_orders(candidates, CHOOSING_PASSES)
+    if len(orders) == 1:
+        picks = [one_pass(orders[0])]
+    else:
+        with ThreadPoolExecutor(max_workers=len(orders)) as executor:
+            picks = list(executor.map(one_pass, orders))
+    if trace is not None:
+        trace["passes"] = [
+            None
+            if pick is None
+            else [candidates[index].hit.citation for index in pick]
+            for pick in picks
+        ]
+    done = [pick for pick in picks if pick is not None]
+    if not done:
         logger.warning(
             "Choosing the decisions to read failed; keeping the ranked "
-            "selection.",
-            exc_info=True,
+            "selection."
         )
         return selected
+    indices = vote(done)
     chosen: list[Candidate] = []
     keys: set[tuple[str, str]] = set()
     practice = 0
@@ -383,9 +471,12 @@ def choose_decisions(
             practice += 1
         chosen.append(candidate)
         keys.add(candidate.key)
-    return keep_authorities(
+    kept = keep_authorities(
         keep_forum(chosen, selected, plan.forum_canton),
         candidates,
         plan.forum_canton,
         max_decisions,
     )
+    if trace is not None:
+        trace["chosen"] = [candidate.hit.citation for candidate in kept]
+    return kept

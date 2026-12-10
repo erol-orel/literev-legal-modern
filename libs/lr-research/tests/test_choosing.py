@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+import threading
+
 from typing import Any
 
 import pytest
@@ -90,6 +93,107 @@ class _LLM:
 
 RANKED = [_candidate(i) for i in range(8)]
 SELECTED = RANKED[:3]
+
+
+@pytest.fixture(autouse=True)
+def _one_pass(monkeypatch: Any) -> None:
+    # One pass unless a test says otherwise: each reply is one pass's.
+    monkeypatch.setattr(choosing, "CHOOSING_PASSES", 1)
+
+
+class _OrderedLLM:
+    """Picks the decisions it is told to, whatever the order shown: reads
+    the ``[cN]`` id of each record key in the prompt."""
+
+    def __init__(self, *picks: list[str] | Exception) -> None:
+        self.picks = list(picks)
+        self.users: list[str] = []
+        self.lock = threading.Lock()
+
+    def complete_json(self, *, system: str, user: str, **_: Any) -> Any:
+        with self.lock:
+            self.users.append(user)
+            pick = self.picks.pop(0)
+        if isinstance(pick, Exception):
+            raise pick
+        ids = {}
+        for match in re.finditer(r"\[(c\d+)\][^\n]*?ATF 1(\d\d) IV", user):
+            ids[f"k{int(match.group(2))}"] = match.group(1)
+        return {"pick": [ids[key] for key in pick]}
+
+    def complete_text(self, **_: Any) -> str:
+        raise AssertionError
+
+
+def test_the_passes_see_the_pool_in_other_orders() -> None:
+    candidates = RANKED[:4]
+    orders = choosing.pass_orders(candidates, 3)
+    assert orders[0] == [0, 1, 2, 3]
+    assert orders[1] == [3, 2, 1, 0]
+    assert sorted(orders[2]) == [0, 1, 2, 3]
+    assert choosing.pass_orders(candidates, 1) == [[0, 1, 2, 3]]
+    assert len(choosing.pass_orders(candidates, 5)) == 5
+
+
+def test_the_decisions_most_passes_pick_come_first() -> None:
+    # 1 and 5: three passes; then 3 (place 1), 2 and 7 (place 2).
+    assert choosing.vote([[5, 1, 2], [1, 5, 7], [1, 3, 5]]) == [1, 5, 3, 2, 7]
+
+
+def test_three_passes_vote_on_the_reading_set(monkeypatch: Any) -> None:
+    # Research 46 and 47: the same pool, 2 and 4 gold decisions read. The
+    # decisions every pass picks come first, then the one picked highest.
+    monkeypatch.setattr(choosing, "CHOOSING_PASSES", 3)
+    llm = _OrderedLLM(
+        ["k6", "k1", "k7"], ["k1", "k6", "k2"], ["k1", "k5", "k6"]
+    )
+    trace: dict[str, Any] = {}
+
+    chosen = choose_decisions(
+        llm,
+        "Question ?",
+        _plan(),
+        RANKED,
+        SELECTED,
+        max_decisions=3,
+        trace=trace,
+    )
+
+    assert [c.hit.record_key for c in chosen] == ["k1", "k6", "k5"]
+    # One court level: the third pass shows the ranked order again.
+    assert len(llm.users) == 3 and llm.users[0] != llm.users[1]
+    assert trace["passes"][0] == [
+        "ATF 106 IV 6",
+        "ATF 101 IV 1",
+        "ATF 107 IV 7",
+    ]
+    assert trace["chosen"] == ["ATF 101 IV 1", "ATF 106 IV 6", "ATF 105 IV 5"]
+
+
+def test_a_failed_pass_leaves_the_others(monkeypatch: Any) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_PASSES", 3)
+    llm = _OrderedLLM(["k6", "k1"], RuntimeError("quota"), ["k1", "k7"])
+    trace: dict[str, Any] = {}
+
+    chosen = choose_decisions(
+        llm, "Q", _plan(), RANKED, SELECTED, max_decisions=3, trace=trace
+    )
+
+    assert [c.hit.record_key for c in chosen] == ["k1", "k6", "k7"]
+    assert trace["passes"][1] is None
+
+
+def test_every_pass_failing_keeps_the_stage_selection(
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_PASSES", 3)
+    llm = _OrderedLLM(*(RuntimeError("quota") for _ in range(3)))
+
+    chosen = choose_decisions(
+        llm, "Q", _plan(), RANKED, SELECTED, max_decisions=3
+    )
+
+    assert chosen == SELECTED
 
 
 def test_parse_pick_keeps_valid_ids_once_in_order() -> None:

@@ -906,7 +906,11 @@ those migrated from Chroma wherever the two cuttings differ.
     leading decisions the other missed (ATF 146 IV 332 and 142 IV 237 against
     ATF 143 IV 339 and 149 IV 289). Score models and prompt changes on several
     runs per case, not one, and consider keeping the decisions both of two query
-    sets find.
+    sets find. Research 46 and 47 (10 December, same branch) read 2 and 4 of 11
+    G1 gold decisions. The model now chooses the reading set in
+    `choosing.CHOOSING_PASSES` (3) passes over the pool in different orders,
+    merged by vote, each pass's picks in `search_trace.choice`; measure the
+    spread of gold read over several G1 runs against `CHOOSING_PASSES` 1.
 45. **The research dense leg is built but off and not measured.**
     `RESEARCH_DENSE_ENABLED` adds one semantic (kNN) search per issue and one
     for the question over the selected sources' `<source>_sections` indexes,

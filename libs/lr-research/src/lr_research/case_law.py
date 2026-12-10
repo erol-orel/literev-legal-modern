@@ -193,7 +193,8 @@ class CaseLawResult:
     ``searches`` lists the searches run, the ``similar`` ones (the dense
     leg) last; ``dropped`` the keyword searches of the plan that
     ``MAX_SEARCHES`` left out; ``results`` each search's hits, in the order
-    of ``searches`` (empty for a failed one).
+    of ``searches`` (empty for a failed one); ``choice`` the model's choice
+    of the decisions to read (:func:`lr_research.choosing.choose_decisions`).
     """
 
     selected: list[Candidate]
@@ -204,6 +205,9 @@ class CaseLawResult:
     warnings: list[str] = field(default_factory=list)
     dropped: list[Search] = field(default_factory=list)
     results: list[list[CaseLawHit]] = field(default_factory=list)
+    # The model's choice of the decisions to read (``choosing``): each
+    # pass's picks and the reading set.
+    choice: dict[str, Any] = field(default_factory=dict)
 
 
 class SearchUnavailable(Exception):

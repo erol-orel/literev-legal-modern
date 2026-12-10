@@ -196,7 +196,8 @@ def search_trace(
     issues), ``dropped`` (those the cap left out), ``similar`` (the semantic
     searches of the dense leg, empty without it), ``forum_canton`` and
     ``regime_changes`` let the retrieval be replayed without the model
-    (``scripts/replay_retrieval.py``).
+    (``scripts/replay_retrieval.py``); ``choice`` keeps each chooser pass's
+    picks and the reading set, to measure the choice's variance.
     """
     levels = {
         level: {
@@ -235,6 +236,7 @@ def search_trace(
         "statutes_considered": statutes_considered,
         "levels": levels,
         "sources_without_results": list(case_law.sources_without_results),
+        "choice": dict(case_law.choice),
     }
 
 

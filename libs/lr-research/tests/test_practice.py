@@ -13,6 +13,7 @@ from typing import Any
 from research_fixtures import ATF_TEXT
 
 from lr_contracts.research import CaseLawHit
+from lr_research import choosing
 from lr_research.case_law import (
     PRACTICE_FACTOR,
     CaseLawResult,
@@ -133,7 +134,8 @@ class _LLM:
         raise AssertionError
 
 
-def test_the_model_picks_keep_the_practice_cap() -> None:
+def test_the_model_picks_keep_the_practice_cap(monkeypatch: Any) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_PASSES", 1)
     ranked = [_candidate(f"a{n}", "administrative", n) for n in range(4)]
     ranked += [_candidate(f"f{n}", "federal", 4 + n) for n in range(6)]
     llm = _LLM({"pick": ["c0", "c1", "c2", "c4"]})

@@ -346,6 +346,7 @@ def _run(
         case_law.ranked,
         case_law.selected,
         max_decisions=max(1, options.max_decisions),
+        trace=case_law.choice,
     )
     preview.decisions(case_law.selected, found=len(case_law.ranked))
     progress(

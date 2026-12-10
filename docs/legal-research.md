@@ -504,8 +504,18 @@ constants are to be swept on the server's replay), with the question, the
 issues and the forum canton, and returns the ids of the
 `max_decisions` worth reading, best first (`{"pick": ["c3", "c0", …]}`),
 favouring decisions on the same issue, the leading and most cited decisions
-on it, at least one per issue, the adverse ones and the forum's. A short pick
-is completed from the quota selection above. When the model picks fewer of the
+on it, at least one per issue, the adverse ones and the forum's. The model's
+picks vary from run to run on the same pool, and with the order it is shown
+(research 46 and 47, the same question: 2 and 4 of 11 gold decisions read),
+so it is asked `CHOOSING_PASSES` (3) times in parallel, each pass seeing the
+pool in another order (`choosing.pass_orders`: as ranked, reversed,
+interleaved by court level; further passes rotate it), and the passes' picks
+are merged (`choosing.vote`): the decisions more passes picked first, then
+the better their mean place in the picks, then the better their rank. A pass
+that fails is left out; `CHOOSING_PASSES` 1 is a single pass in ranked
+order. `search_trace.choice` records each pass's picks (`passes`, citations
+best first, `null` for a failed pass) and the reading set (`chosen`). A short
+pick is completed from the quota selection above. When the model picks fewer of the
 forum's decisions than the quota selection reserved (up to `FORUM_MIN`, 2),
 the reserved ones replace its last picks from other courts
 (`choosing.keep_forum`): the forum's practice (the daily rate a chamber
@@ -521,7 +531,7 @@ research 32 the model left out ATF 143 IV 339, cited by five decisions found.
 Each missing one fills a free slot, else takes the place of the last pick that
 is neither the forum's nor an authority and whose issues the other decisions
 still cover; with no such pick it stays out. An unusable reply is retried
-once; if the model still fails, or there
+once; if every pass still fails, or there
 are no more candidates than slots, the quota selection is kept unchanged.
 Setting `CHOOSING_POOL` to 0 turns the step off.
 
@@ -1604,7 +1614,11 @@ for decisions; the frontend turns them into links to the corresponding item.
       "international": { "found": 2, "read": 2, "retained": 1 }
     },
     "decisions_considered": 87,
-    "statutes_considered": 12
+    "statutes_considered": 12,
+    "choice": {
+      "passes": [["ATF 143 IV 339", "AARP/328/2015", "..."], null, ["..."]],
+      "chosen": ["ATF 143 IV 339", "AARP/328/2015", "..."]
+    }
   },
   "disclaimer": "Short professional-use disclaimer in the memo language"
 }
