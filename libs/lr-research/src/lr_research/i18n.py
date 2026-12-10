@@ -995,6 +995,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Interest rate when no other is set: the interest to claim on "
         "the sums.",
     },
+    "procedure.why.default_interest": {
+        "fr": "Intérêt moratoire : quand il court et à quel taux sur une "
+        "somme d'argent dont le débiteur est en demeure.",
+        "de": "Verzugszins: ab wann und zu welchem Satz er auf einer "
+        "Geldschuld läuft, mit deren Zahlung der Schuldner im Verzug ist.",
+        "it": "Interessi moratori: da quando decorrono e a quale tasso su un "
+        "debito pecuniario di cui il debitore è in mora.",
+        "en": "Default interest: from when and at what rate it runs on a sum "
+        "of money the debtor is in default of paying.",
+    },
     "procedure.why.convention": {
         "fr": "Garantie de la Convention dont la jurisprudence de la Cour "
         "européenne des droits de l'homme est recherchée pour la question.",
