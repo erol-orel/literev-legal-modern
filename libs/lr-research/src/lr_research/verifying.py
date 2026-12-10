@@ -1137,8 +1137,9 @@ def _plain(sentence: str) -> str:
 
 # Advice to the lawyer states no rule: « Il faut obtenir le détail des
 # frais », « Il est prudent de déposer un mémoire ventilé », « Pour le tort
-# moral, documenter les conditions », « Relever immédiatement l'échéance ».
-# A condition (« il faut que la détention soit illicite ») is a rule.
+# moral, documenter les conditions », « Relever immédiatement l'échéance »,
+# « Les examiner avec la cliente ». A condition (« il faut que la détention
+# soit illicite ») is a rule.
 _ADVICE_VERBS = (
     # fr: the infinitive a memo's advice opens with.
     "examiner documenter v[ée]rifier r[ée]unir rassembler recueillir "
@@ -1148,14 +1149,17 @@ _ADVICE_VERBS = (
     "contr[ôo]ler consulter contacter informer discuter [ée]valuer "
     "anticiper pr[ée]server clarifier identifier lister pr[ée]voir "
     "planifier envisager privil[ée]gier [ée]viter veiller faire prendre "
-    "transmettre soumettre "
-    # it
-    "esaminare documentare verificare raccogliere ottenere chiedere "
-    "produrre conservare preparare controllare valutare formulare "
-    "annotare calcolare "
+    "transmettre soumettre [ée]tablir fournir d[ée]poser compl[ée]ter "
+    "d[ée]tailler ventiler rechercher interroger recenser "
     # en
     "examine document verify gather collect obtain request keep note "
-    "prepare check consider record"
+    "prepare check consider record establish"
+).split()
+# Italian infinitives, with the pronoun they may carry (« esaminarli »).
+_ADVICE_VERBS_IT = (
+    "esaminar documentar verificar raccoglier ottener chieder produrr "
+    "conservar preparar controllar valutar formular annotar calcolar "
+    "stabilir fornir depositar"
 ).split()
 _ADVICE_RE = re.compile(
     r"^(?:[^,;:]{0,60},\s*)?(?:"
@@ -1169,19 +1173,31 @@ _ADVICE_RE = re.compile(
     r"|utile)\b"
     r"|it\s+is\s+(?:\w+\s+)?(?:advisable|prudent|recommended|useful)\b"
     r"|we\s+recommend\b"
-    rf"|(?:{'|'.join(_ADVICE_VERBS)})\b)",
+    r"|(?:(?:les|le|la|l['\N{RIGHT SINGLE QUOTATION MARK}]|leur|lui|en|y"
+    r"|s['\N{RIGHT SINGLE QUOTATION MARK}]|se)\s*)?"
+    rf"(?:{'|'.join(_ADVICE_VERBS)})\b"
+    rf"|(?:{'|'.join(_ADVICE_VERBS_IT)})(?:e|l[aeio]|ne|gli)\b)",
     re.IGNORECASE,
 )
-# What makes a sentence a legal claim even when it gives advice: a time
-# limit (« Il faut agir dans le délai de recours », « dans les dix jours »),
-# a figure, a reference, the courts or an authority (« Déposer la demande
+# What makes a sentence a legal claim even when it gives advice or speaks
+# of the sources: a time limit (« Il faut agir dans le délai de recours »,
+# « dans les dix jours »; not « chiffrer les jours indemnisables »), a
+# figure, a reference, the courts or an authority (« Déposer la demande
 # auprès du Ministère public »: the forum).
-_DEADLINE_WORD_RE = re.compile(
+_TIME_LIMIT_RE = re.compile(
     r"\b(?:d[ée]lais?|prescri\w*|p[ée]rim\w*|frist\w*|verj[äa]hr\w*"
     r"|verwirk\w*|termin[ei]|perent\w*|deadlines?|time[- ]limits?"
-    r"|limitation|jours?|semaines?|mois|ans|ann[ée]es?|tage?n?|wochen"
-    r"|monate?n?|jahre?n?|giorni|settimane|mesi|anni|days?|weeks?"
-    r"|months?|years?)\b",
+    r"|limitation)\b",
+    re.IGNORECASE,
+)
+_DURATION_WORDS = (
+    r"(?:jours?|semaines?|mois|ans|ann[ée]es?|tage?n?|wochen|monate?n?"
+    r"|jahre?n?|giorni|settimane|mesi|anni|days?|weeks?|months?|years?)"
+)
+_DURATION_WORD_RE = re.compile(rf"\b{_DURATION_WORDS}\b", re.IGNORECASE)
+_WITHIN_RE = re.compile(
+    r"\b(?:dans|d[èe]s|sous|within|innert|binnen|innerhalb|entro)\s+"
+    rf"(?:\S+\s+){{0,2}}?{_DURATION_WORDS}\b",
     re.IGNORECASE,
 )
 _AUTHORITY_RE = re.compile(
@@ -1190,38 +1206,73 @@ _AUTHORITY_RE = re.compile(
     r"|procurator\w*|polizia|authorit\w*|prosecut\w*)\b",
     re.IGNORECASE,
 )
+# A sentence about the sources (« Les sources ne tranchent pas le cumul
+# des réparations »): what the memo could not find, not a rule.
+_ABOUT_SOURCES_RE = re.compile(
+    r"^(?:(?:les|the|die|le)\s+(?:\w+\s+)?(?:sources|quellen|fonti)\b"
+    r"|(?:aucune|nessuna|keine|none)\s+(?:(?:des|delle|der|of\s+the)\s+)?"
+    r"(?:sources?|fonti|quellen)\b)",
+    re.IGNORECASE,
+)
+# A sentence about the decisions the one before cites (« Ces affaires
+# concernaient des dépenses de défense »): that citation backs it.
+_ABOUT_CITED_RE = re.compile(
+    r"^(?:ces|cette|ce|ces\s+deux|diese[rsnm]?|queste?|questi|these|this"
+    r"|those)\s+(?:\w+\s+)?(?:affaires?|d[ée]cisions?|arr[êe]ts?"
+    r"|jugements?|esp[èe]ces?|pr[ée]c[ée]dents?|cas|entscheide?|urteile?"
+    r"|f[äa]lle|fall|decisioni|sentenze|cause|casi|precedenti|cases?"
+    r"|judgments?|rulings?)\b",
+    re.IGNORECASE,
+)
 
 
-def _advice(sentence: str) -> bool:
-    """Whether ``sentence`` is advice to the lawyer that needs no source:
-    an advice opening, and no figure, time limit, reference, court or
-    authority."""
+def _legal_content(sentence: str) -> bool:
+    """Whether ``sentence`` holds a figure, a time limit, a reference, a
+    court, an authority or a word of case law."""
     return bool(
-        _ADVICE_RE.match(sentence)
-        and not re.search(r"\d", sentence)
-        and not _DEADLINE_WORD_RE.search(sentence)
-        and not _AUTHORITY_RE.search(sentence)
-        and not _CASE_LAW_RE.search(sentence)
-        and not _CASE_LAW_CLAIM_RE.search(sentence)
-        and not find_references(sentence)
+        re.search(r"\d", sentence)
+        or _TIME_LIMIT_RE.search(sentence)
+        or _WITHIN_RE.search(sentence)
+        or (
+            number_word_values(sentence) and _DURATION_WORD_RE.search(sentence)
+        )
+        or _AUTHORITY_RE.search(sentence)
+        or _CASE_LAW_RE.search(sentence)
+        or _CASE_LAW_CLAIM_RE.search(sentence)
+        or find_references(sentence)
+    )
+
+
+def _needs_no_source(sentence: str, after_citation: bool) -> bool:
+    """Whether ``sentence`` is no legal assertion: advice to the lawyer or
+    a sentence about the sources holding no legal content, or a sentence
+    about the decisions the sentence before it cites."""
+    if after_citation and _ABOUT_CITED_RE.match(sentence):
+        return True
+    return bool(
+        (_ADVICE_RE.match(sentence) or _ABOUT_SOURCES_RE.match(sentence))
+        and not _legal_content(sentence)
     )
 
 
 def _assertions(text: str, ignored: set[str]) -> list[str]:
     found: list[str] = []
+    after_citation = False
     for start, end in sentence_spans(text):
         sentence = text[start:end]
-        if MARKER_RE.search(sentence):
+        cited = bool(MARKER_RE.search(sentence))
+        if cited:
+            after_citation = True
             continue
         plain = _plain(sentence)
-        if (
+        if not (
             plain.endswith((":", "?"))
             or len(plain.split()) < MIN_STATEMENT_WORDS
             or normalize(plain) in ignored
-            or _advice(plain)
+            or _needs_no_source(plain, after_citation)
         ):
-            continue
-        found.append(plain)
+            found.append(plain)
+        after_citation = False
     return found
 
 
@@ -1237,8 +1288,11 @@ def unsupported_statements(
     lists, the outline of the draft filing and follow-up questions are not
     legal assertions and are not listed. Short sentences, questions, sentences
     ending with a colon, advice to the lawyer (« Il faut obtenir le détail
-    des frais ») holding no figure, time limit, reference or court, and the
-    engine's own statements (an undetermined amount's included) are ignored.
+    des frais ») and sentences about the sources (« Les sources ne tranchent
+    pas… ») holding no figure, time limit, reference, court or authority, a
+    sentence about the decisions the one before it cites (« Ces affaires
+    concernaient… »), and the engine's own statements (an undetermined
+    amount's included) are ignored.
     """
     ignored = {normalize(statement) for statement in statements}
     calculation = memo["amounts"].get("calculation")
@@ -1794,7 +1848,8 @@ _EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
 
 
 def _award_rate(source_id: str, amount: dict[str, Any]) -> list[DailyRate]:
-    """The daily rate of a sum awarded: per day, or a total over its days."""
+    """The daily rate of a sum awarded: per day, or a total over its days,
+    with the days it was for when the reading found them."""
     unit = amount.get("unit")
     if unit == "per_day":
         rate, stated = float(amount["amount"]), True
@@ -1812,6 +1867,7 @@ def _award_rate(source_id: str, amount: dict[str, Any]) -> list[DailyRate]:
             amount.get("currency") or "CHF",
             basis_key(amount.get("basis") or ""),
             stated,
+            float(amount["days"]) if amount.get("days") else None,
         )
     ]
 

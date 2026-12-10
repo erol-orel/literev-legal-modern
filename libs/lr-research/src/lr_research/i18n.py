@@ -751,6 +751,17 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "The rate of {rate} is not written in the source cited for "
         "it; it is cited to the cited sources that write it: {sources}.",
     },
+    "warn.calculation_range_comparable": {
+        "fr": "Le taux de {rate} par jour devient le haut d'une fourchette : "
+        "pour des durées comparables, {sources} allouent {low} par jour.",
+        "de": "Der Tagesansatz von {rate} wird zum oberen Ende einer Spanne: "
+        "Für eine vergleichbare Dauer sprechen {sources} {low} pro Tag zu.",
+        "it": "La tariffa di {rate} al giorno diventa il limite superiore di "
+        "una forchetta: per durate comparabili, {sources} riconoscono {low} "
+        "al giorno.",
+        "en": "The rate of {rate} per day becomes the top of a range: for "
+        "comparable durations, {sources} award {low} per day.",
+    },
     "warn.calculation_rate_replaced": {
         "fr": "Le taux de {rate} ne figure dans aucune source vérifiée : le "
         "chiffrage retient le taux de {reference} par jour que retiennent "
@@ -763,6 +774,19 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "applicata da {sources}.",
         "en": "The rate of {rate} is in no verified source: the amount rests "
         "on the daily rate of {reference} that {sources} apply.",
+    },
+    "calculation.range_note": {
+        "fr": "Pour des durées comparables, des décisions lues n'allouent que "
+        "{rate} par jour {markers} : le montant se situe ainsi dans une "
+        "fourchette de {result}.",
+        "de": "Für eine vergleichbare Dauer sprechen gelesene Entscheide nur "
+        "{rate} pro Tag zu {markers}: Der Betrag liegt damit in einer "
+        "Spanne von {result}.",
+        "it": "Per durate comparabili, alcune decisioni lette riconoscono "
+        "solo {rate} al giorno {markers}: l'importo si colloca quindi in "
+        "una forchetta di {result}.",
+        "en": "For comparable durations, decisions read award only {rate} "
+        "per day {markers}: the amount thus lies in a range of {result}.",
     },
     "calculation.line": {
         "fr": "{label} : {quantity} {unit} "

@@ -232,13 +232,15 @@ class DailyRate:
     a sum it awarded per day or over its days (``basis``: its legal basis,
     :func:`~lr_research.quantum.basis_key`), or a sum its verified quote or
     points write per day (no basis). ``stated`` when written per day, not a
-    total divided by its days."""
+    total divided by its days; ``days`` the days an award was for, when the
+    reading found them."""
 
     source_id: str
     rate: float
     currency: str
     basis: str
     stated: bool
+    days: float | None = None
 
 
 # What follows a sum written per day (« 200 fr. par jour », « Fr. 200.--
@@ -397,6 +399,64 @@ def reference_rate(
         key=lambda item: (-len(item[1][0]), -len(item[1][1]), item[1][2]),
     )
     return rate, ids
+
+
+# The awards whose days are within this factor of the client's are for a
+# comparable duration: 68 to 274 days for 137.
+COMPARABLE_DAYS_FACTOR = 2.0
+
+
+def comparable_low_rate(
+    basis: str, days: float, sources: CalculationSources, currency: str
+) -> tuple[float, list[str]] | None:
+    """The lowest daily rate the decisions read award for a comparable
+    duration on ``basis``, and the decisions awarding it; ``None`` when no
+    award tells its days or none is comparable.
+
+    The awards on the same legal basis count, else those under the same
+    article, else those of no stated basis, never one on another basis (50
+    fr. a day for the conditions of detention is no rate for the
+    detention); an award is comparable when its days are within
+    :data:`COMPARABLE_DAYS_FACTOR` of ``days``. In G1 research 48, 49 and
+    53 the writer took CHF 160, 150 and 200 a day from three different
+    decisions, while the decisions read awarded CHF 100 a day for 76 and
+    for 180 days.
+    """
+    awards = [
+        daily
+        for daily in sources.daily_rates
+        if daily.currency == currency and daily.days and days > 0
+    ]
+    key = basis_key(basis)
+    article = " ".join(key.split()[:2])
+    pool = (
+        [daily for daily in awards if key and daily.basis == key]
+        or [
+            daily
+            for daily in awards
+            if article
+            and (
+                daily.basis == article or daily.basis.startswith(f"{article} ")
+            )
+        ]
+        or [daily for daily in awards if not daily.basis]
+    )
+    comparable = [
+        daily
+        for daily in pool
+        if days / COMPARABLE_DAYS_FACTOR
+        <= float(daily.days or 0)
+        <= days * COMPARABLE_DAYS_FACTOR
+    ]
+    if not comparable:
+        return None
+    low = min(daily.rate for daily in comparable)
+    ids = list(
+        dict.fromkeys(
+            daily.source_id for daily in comparable if _equal(daily.rate, low)
+        )
+    )
+    return low, ids
 
 
 # How far a quantity may be from a duration the sources give: one day (a
@@ -813,11 +873,52 @@ def check_component(
     if not grounded:
         component.update(low=None, high=None)
         return t("calculation.no_days", language)
+    if unit == "day" and low_rate is None and high_quantity is None:
+        low_rate = _comparable_range(component, sources, currency, warn)
     low_value = float(quantity) * float((low_rate or rate)["amount"])
     high_value = float(high_quantity or quantity) * float(rate["amount"])
     component["low"] = _number(min(low_value, high_value))
     component["high"] = _number(max(low_value, high_value))
     return ""
+
+
+def _comparable_range(
+    component: dict[str, Any],
+    sources: CalculationSources,
+    currency: str,
+    warn: Callable[..., None] | None,
+) -> dict[str, Any] | None:
+    """The lower rate of a daily line written with one rate: the lowest
+    rate the decisions read award for a comparable duration
+    (:func:`comparable_low_rate`), when it is below the line's; set as the
+    line's ``low_rate``, with its decisions, and ``warn`` is told."""
+    rate = component["rate"]
+    found = comparable_low_rate(
+        str(component.get("basis") or ""),
+        float(component["quantity"]),
+        sources,
+        currency,
+    )
+    if found is None or not found[0] < float(rate["amount"]) - 0.5:
+        return None
+    value, ids = found
+    low_rate = {
+        "amount": _number(value),
+        "currency": currency,
+        "citations": ids,
+    }
+    component["low_rate"] = low_rate
+    component["citations"] = list(
+        dict.fromkeys([*component.get("citations", []), *ids])
+    )
+    if warn:
+        warn(
+            "warn.calculation_range_comparable",
+            rate=f"{currency} {format_number(float(rate['amount']))}",
+            low=f"{currency} {format_number(value)}",
+            sources=", ".join(f"[{i}]" for i in ids),
+        )
+    return low_rate
 
 
 Pair = tuple[float, float]
@@ -1908,6 +2009,7 @@ def check_calculation(
     stated = _stated(calculation)
     components = calculation.get("components", [])
     rates_before = [_rate_amount(component) for component in components]
+    lows_before = [component.get("low_rate") for component in components]
     reasons = [
         check_component(
             component,
@@ -2009,8 +2111,16 @@ def check_calculation(
     calculation.update(
         determined=True, reason="", low=_number(low), high=_number(high)
     )
-    if replaced:
+    ranged = [
+        component
+        for component, before in zip(components, lows_before)
+        if component.get("low_rate") is not None
+        and component.get("low_rate") is not before
+    ]
+    if replaced or ranged:
         calculation["text"] = _calculation_text(calculation, language)
+    if ranged:
+        _note_range(memo, calculation, ranged[0]["low_rate"], language)
     first = components[0]
     if first.get("unit", "day") == "day":
         calculation.update(
@@ -2022,6 +2132,39 @@ def check_calculation(
     for pair in good:
         determined |= set(pair)
     return {round(value, 2) for value in determined}
+
+
+def _note_range(
+    memo: dict[str, Any],
+    calculation: dict[str, Any],
+    low_rate: dict[str, Any],
+    language: str,
+) -> None:
+    """Say on page 1 that the amount is a range, after the sentence giving
+    its upper end (else at the end of the short answer): the writer wrote
+    one figure, the engine found a lower rate for comparable durations
+    (:func:`_comparable_range`)."""
+    value = float(low_rate["amount"])
+    note = t(
+        "calculation.range_note",
+        language,
+        rate=_money(calculation, value, value),
+        markers=" ".join(f"[{i}]" for i in low_rate.get("citations") or []),
+        result=_money(
+            calculation, float(calculation["low"]), float(calculation["high"])
+        ),
+    )
+    text = memo.get("short_answer") or ""
+    top = format_number(float(calculation["high"]))
+    at = text.find(top)
+    if at < 0:
+        memo["short_answer"] = f"{text.rstrip()}\n\n{note}".strip()
+        return
+    end = next(
+        (stop for start, stop in sentence_spans(text) if start <= at < stop),
+        len(text),
+    )
+    memo["short_answer"] = f"{text[:end].rstrip()} {note}{text[end:]}"
 
 
 def _rate_amount(component: dict[str, Any]) -> float | None:

@@ -427,6 +427,17 @@ when every keyword search failed. With `USE_HACTAR_LLM` on and
 the question does not reach OpenAI's embeddings when the research runs on
 Hactar. Its searches are traced apart, in `search_trace.similar`.
 
+A sub-search Elasticsearch rejects for load (HTTP 429,
+`es_rejected_execution_exception` or `circuit_breaking_exception`), whether
+whole or on some of its shards, or that times out, is retried up to
+`MSEARCH_RETRIES` (3) times after 1, 2 and 4 seconds
+(`case_law.msearch_with_retries`, for the keyword, dense and gold-probe
+searches); the last answer is kept, and a partial one adds the warning that
+decisions of that level may be missing. In owner research 53 a force merge
+and parallel replays made the cluster reject 902 searches within two
+minutes, and one cantonal search lost 90 of its 93 shards; partial shard
+answers were not retried then.
+
 Each research then costs one embedding request and three more Elasticsearch
 requests (`count`, `msearch`, `mget`), run in parallel with the keyword
 searches.
@@ -1630,14 +1641,21 @@ the issue analyses, the amounts summary and the risks, an issue's conclusion
 when the issue cites nothing, and arguments, amount items, procedure steps and
 scenario outcomes without citations. Short sentences, questions, the engine's
 own statements (an undetermined amount's « Montant non déterminé : … »
-included) and advice to the lawyer are left out. Advice is a sentence opening
-as advice (« Il faut obtenir le détail des frais », « Il est prudent de… »,
-« Relever immédiatement… », « Es empfiehlt sich… », « Occorre… », « It is
-advisable… ») that holds no figure, time limit or duration, reference, court,
-authority or case-law word: « Il faut agir dans le délai de recours » and
-« Déposer la demande auprès du Ministère public » stay listed, and so does a
-condition (« il faut que la détention soit illicite »). In the G1 runs 47 and
-48, about half the listed sentences were such advice.
+included), advice to the lawyer and sentences about the sources are left out.
+Advice is a sentence opening as advice (« Il faut obtenir le détail des
+frais », « Il est prudent de… », « Relever immédiatement… », « Les examiner
+avec la cliente », « Es empfiehlt sich… », « Occorre… », « Esaminarli… »,
+« It is advisable… »), a sentence about the sources one whose subject they
+are (« Les sources ne tranchent pas le cumul des réparations »); either is
+left out only when it holds no figure, time limit, duration given with its
+number (« dans les dix jours », not « les jours indemnisables »), reference,
+court, authority or case-law word: « Il faut agir dans le délai de recours »,
+« Déposer la demande auprès du Ministère public » and « Les sources ne fixent
+pas de délai pour déposer la demande » stay listed, and so does a condition
+(« il faut que la détention soit illicite »). A sentence about the decisions
+the one before it cites (« Ces affaires concernaient des dépenses de
+défense ») is backed by that citation. In the G1 runs 47, 48 and 53, about
+half the listed sentences were advice or remarks on the sources.
 
 Before an amount counts as unsupported, the Swiss ways of writing it are all
 read as the same number: `69'795`, `69 795`, `69’795.–`, `CHF 69'795.00`,
@@ -1745,9 +1763,27 @@ and a memo stored before has none of them (see "Older memos" below).
     and `warn.calculation_rate_replaced` says so. Only a `rate` with no
     such reference (another basis only, or rates written per day that
     disagree), or a monthly rate no cited source writes, leaves the
-    calculation undetermined. Where the model wrote no total or line
-    figure, what its own quantities and rates make is the figure its prose
-    is checked against;
+    calculation undetermined. A daily line written with one rate and one
+    quantity becomes a range when the decisions read award less for a
+    comparable duration (`content_rules.comparable_low_rate`): the awards
+    whose days the reading found, within a factor
+    `COMPARABLE_DAYS_FACTOR` (2) of the client's (68 to 274 days for 137),
+    on the line's basis, else under the same article, else of no stated
+    basis (never on another basis: CHF 50 a day for the conditions of
+    detention). The lowest of them becomes the line's `low_rate`, cited to
+    the decisions awarding it, the model's rate the top of the range; the
+    calculation's `text` is written by the engine (« Tort moral : 137 jours
+    × CHF 100 – 200 [S3] [S5] [S9] = CHF 13'700 – 27'400. »), a sentence
+    after the short answer's sentence giving the top says so (« Pour des
+    durées comparables, des décisions lues n'allouent que CHF 100 par jour
+    [S5] [S9] : le montant se situe ainsi dans une fourchette de CHF 13'700
+    – 27'400. ») and `warn.calculation_range_comparable` too. A lower rate
+    the model wrote itself is kept, and an award above the model's rate
+    adds nothing. In G1 research 48, 49 and 53 the model took CHF 160, 150
+    and 200 a day from three different decisions while the decisions read
+    awarded CHF 100 a day for 76 and for 180 days. Where the model wrote no
+    total or line figure, what its own quantities and rates make is the
+    figure its prose is checked against;
   - a quantity must be a duration, never a bare number (a year, a salary, a
     sum of money, the day of a date). A single quantity (no
     `quantity_high`) comes from the client's case: a duration of the

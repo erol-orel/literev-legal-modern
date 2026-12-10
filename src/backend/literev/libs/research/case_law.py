@@ -26,7 +26,8 @@ Five properties matter for the engine:
   (:func:`search_preference`): a query is served by the same shard copies
   on every run, so it ranks its decisions the same way each time.
 - **An outage is never "no case law".** Sub-searches rejected for load
-  (HTTP 429) are retried; when every sub-search fails, ``search`` raises
+  (HTTP 429, or on some shards only) are retried; when every sub-search
+  fails, ``search`` raises
   :class:`CaseLawUnavailable`. A partial failure (one level failing, or
   failed shards) keeps the healthy results and is recorded in
   ``ElasticsearchCaseLawSearch.warnings``, which the runner adds to the
@@ -143,9 +144,12 @@ PASSAGES_PER_HIT = 3
 # erroring on very long texts (index.highlight.max_analyzed_offset).
 MAX_HIGHLIGHT_OFFSET = 500_000
 MAX_SIZE = 100
-# Sub-searches rejected for load are retried this many times.
-MSEARCH_RETRIES = 2
-MSEARCH_BACKOFF_S = 0.5
+# Sub-searches rejected for load, whole or on some shards, are retried this
+# many times, after 1, 2 and 4 seconds: in research 53 a force merge and
+# parallel replays made the cluster reject 902 searches within two minutes,
+# and one cantonal search lost 90 of its 93 shards.
+MSEARCH_RETRIES = 3
+MSEARCH_BACKOFF_S = 1.0
 REJECTION_ERRORS = frozenset(
     {"es_rejected_execution_exception", "circuit_breaking_exception"}
 )
@@ -262,12 +266,23 @@ def describe_error(error: Any) -> str:
 
 
 def _is_rejection(item: dict[str, Any]) -> bool:
-    """Whether an msearch item failed because the cluster was overloaded."""
+    """Whether an msearch item failed, whole or on some shards, because the
+    cluster was overloaded."""
     error = item.get("error")
-    if not error:
+    if error:
+        error_type = error.get("type") if isinstance(error, dict) else ""
+        return item.get("status") == 429 or error_type in REJECTION_ERRORS
+    if item.get("timed_out"):
+        return True
+    shards = item.get("_shards") or {}
+    if not int(shards.get("failed") or 0):
         return False
-    error_type = error.get("type") if isinstance(error, dict) else ""
-    return item.get("status") == 429 or error_type in REJECTION_ERRORS
+    return any(
+        isinstance(failure, dict)
+        and isinstance(failure.get("reason"), dict)
+        and failure["reason"].get("type") in REJECTION_ERRORS
+        for failure in shards.get("failures") or []
+    )
 
 
 def msearch_with_retries(
@@ -279,8 +294,10 @@ def msearch_with_retries(
     """Run one ``msearch`` sub-search per ``(key, header, body)``.
 
     Sub-searches the cluster rejected for load (HTTP 429, for example
-    ``es_rejected_execution_exception``) are retried with backoff; a
-    sub-search with no response is reported as an error.
+    ``es_rejected_execution_exception``), on every shard or only some, or
+    that timed out, are retried with backoff; the last attempt's answer is
+    kept, partial or not. A sub-search with no response is reported as an
+    error.
 
     Parameters
     ----------

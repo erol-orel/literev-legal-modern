@@ -486,6 +486,13 @@ ADVICE = [
     "Relever immédiatement l'échéance indiquée sur chaque notification reçue.",
     "Il ne faut toutefois pas attendre la fin de la procédure pour réunir "
     "les pièces.",
+    # Research 53.
+    "Établir les circonstances propres à la cliente.",
+    "Les examiner avec la cliente avant dépôt.",
+    "Obtenir les décomptes avant de chiffrer les jours indemnisables.",
+    "Les sources ne tranchent pas le cumul des réparations pour la même "
+    "détention.",
+    "Esaminarli con la cliente prima del deposito della domanda.",
     "Es empfiehlt sich, die Belege über die Haftbedingungen vollständig zu "
     "sammeln.",
     "Occorre raccogliere tutti i documenti sulle condizioni della detenzione.",
@@ -506,6 +513,11 @@ CLAIMS = [
     "l'instruction.",
     "Statuer sur l'indemnité relève de l'autorité pénale qui clôt la "
     "procédure.",
+    "Obtenir immédiatement l'invitation et répondre dans le délai fixé.",
+    "Les sources ne fixent pas de délai chiffré autonome pour déposer la "
+    "demande.",
+    "Réunir les pièces dans un mois au plus tard après la notification.",
+    "Ces affaires ne garantissent pas une extrapolation linéaire du taux.",
 ]
 
 
@@ -513,6 +525,27 @@ def test_advice_to_the_lawyer_is_not_unsupported() -> None:
     memo = _memo(risks=[*ADVICE, *CLAIMS])
     unsupported = unsupported_statements(memo, [])
     assert unsupported == CLAIMS
+
+
+def test_a_sentence_about_the_decisions_just_cited_is_backed_by_them() -> None:
+    about = (
+        "Ces affaires concernaient des dépenses de défense et non une "
+        "détention."
+    )
+    memo = _memo(
+        issues=[
+            _issue(
+                f"Le Tribunal fédéral réduit le taux pour une longue "
+                f"détention [S1]. {about} Ces affaires ne garantissent pas "
+                f"une extrapolation linéaire du taux.",
+                ["S1"],
+            )
+        ]
+    )
+    # The first follows a cited sentence; the second follows the first.
+    assert unsupported_statements(memo, []) == [
+        "Ces affaires ne garantissent pas une extrapolation linéaire du taux."
+    ]
 
 
 def test_the_undetermined_amount_statement_is_not_unsupported() -> None:

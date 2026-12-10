@@ -559,6 +559,75 @@ class TestSearch:
             "decisions from them may be missing."
         ]
 
+    def test_shards_rejected_for_load_are_retried(self) -> None:
+        # Research 53: one cantonal search lost 90 of its 93 shards to
+        # es_rejected_execution_exception while a force merge ran.
+        client = MagicMock()
+        rejected = {
+            "_shards": {
+                "total": 93,
+                "successful": 3,
+                "failed": 90,
+                "failures": [
+                    {
+                        "shard": 0,
+                        "index": "ge_cj",
+                        "reason": {"type": "es_rejected_execution_exception"},
+                    }
+                ],
+            },
+            "hits": {"hits": [_hit("vd_tc", "C1")]},
+        }
+        whole = {
+            "_shards": {"total": 93, "successful": 93, "failed": 0},
+            "hits": {"hits": [_hit("ge_cj", "G1"), _hit("vd_tc", "C1")]},
+        }
+        client.msearch.side_effect = [
+            _responses(rejected),
+            _responses(whole),
+        ]
+        sleep = MagicMock()
+        port = case_law.ElasticsearchCaseLawSearch(client, sleep=sleep)
+
+        hits = port.search("bail", sources=["ge_cj", "vd_tc"])
+
+        assert [hit.record_key for hit in hits] == ["G1", "C1"]
+        sleep.assert_called_once_with(case_law.MSEARCH_BACKOFF_S)
+        assert port.warnings == []
+
+    def test_shards_still_rejected_keep_the_last_partial_answer(self) -> None:
+        client = MagicMock()
+        rejected = {
+            "_shards": {
+                "total": 5,
+                "successful": 3,
+                "failed": 2,
+                "failures": [
+                    {"reason": {"type": "es_rejected_execution_exception"}}
+                ],
+            },
+            "hits": {"hits": [_hit("vd_tc", "C1")]},
+        }
+        client.msearch.return_value = _responses(rejected)
+        port = case_law.ElasticsearchCaseLawSearch(client, sleep=MagicMock())
+
+        hits = port.search("bail", sources=["vd_tc"])
+
+        assert client.msearch.call_count == case_law.MSEARCH_RETRIES + 1
+        assert [hit.record_key for hit in hits] == ["C1"]
+        assert "partial results" in port.warnings[0]
+
+    def test_a_timed_out_search_is_retried(self) -> None:
+        client = MagicMock()
+        client.msearch.side_effect = [
+            _responses({"timed_out": True, "hits": {"hits": []}}),
+            _responses([_hit("vd_tc", "C1")]),
+        ]
+        hits = case_law.ElasticsearchCaseLawSearch(
+            client, sleep=MagicMock()
+        ).search("bail", sources=["vd_tc"])
+        assert [hit.record_key for hit in hits] == ["C1"]
+
     def test_every_level_failing_is_an_outage_not_an_empty_result(
         self,
     ) -> None:
@@ -596,8 +665,7 @@ class TestSearch:
         rejected = {"error": {"type": "circuit_breaking_exception"}}
         client.msearch.side_effect = [
             _responses(rejected, [_hit("vd_tc", "C1")]),
-            _responses(rejected),
-            _responses(rejected),
+            *[_responses(rejected)] * case_law.MSEARCH_RETRIES,
         ]
         port = case_law.ElasticsearchCaseLawSearch(client, sleep=MagicMock())
 

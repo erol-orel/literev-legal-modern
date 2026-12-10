@@ -21,6 +21,7 @@ from lr_research.content_rules import (
     DailyRate,
     _rate_ok,
     check_calculation,
+    comparable_low_rate,
     complete_triggers,
     date_day_spans,
     month_fractions,
@@ -741,6 +742,140 @@ def test_a_rate_no_source_gives_is_replaced_by_the_reference_rate() -> None:
     ) in warnings
     for key, _ in warnings:
         assert t(key, "fr") and t(key, "de") and t(key, "it") and t(key, "en")
+
+
+def _r53() -> dict[str, Any]:
+    # Research 53: the writer took CHF 200 a day, the reference rate for a
+    # short detention, cited to S3, for the client's 137 days.
+    component = _component(137, 200, rate_ids=["S3"], ids=["L4", "S3"])
+    component["label"] = "Tort moral"
+    component["basis"] = "art. 429 al. 1 let. c CPP"
+    memo = _calc_memo(
+        [component],
+        short_answer="Le tort moral peut être estimé à CHF 27'400 avant "
+        "réduction [S3]. La réduction pour plusieurs mois de détention "
+        "reste à apprécier.",
+    )
+    memo["amounts"]["calculation"].update(
+        text="137 jours x CHF 200 = CHF 27'400 [S3].",
+        low=27400,
+        high=27400,
+        citations=["S3"],
+    )
+    return memo
+
+
+R53_RATES = (
+    DailyRate("S3", 200, "CHF", C_BASIS, True, 2),
+    DailyRate("S5", 100, "CHF", C_BASIS, True, 76),
+    DailyRate("S9", 100, "CHF", C_BASIS, False, 180),
+    # Not comparable: 373 days, 27 days, or no days told.
+    DailyRate("S11", 160, "CHF", C_BASIS, True, 373),
+    DailyRate("S12", 35, "CHF", C_BASIS, True, 27),
+    DailyRate("S13", 25, "CHF", C_BASIS, True),
+    # Comparable, but on another basis (the conditions of detention).
+    DailyRate("S14", 50, "CHF", basis_key("art. 431 al. 1 CPP"), True, 140),
+)
+
+
+def test_one_rate_becomes_a_range_down_to_comparable_awards() -> None:
+    memo = _r53()
+    warnings: list[tuple[str, dict[str, Any]]] = []
+    determined = check_calculation(
+        memo,
+        _r47_sources(*R53_RATES),
+        lambda key, **values: warnings.append((key, values)),
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    component = calculation["components"][0]
+    assert calculation["determined"] is True
+    assert (calculation["low"], calculation["high"]) == (13700, 27400)
+    assert component["low_rate"] == {
+        "amount": 100,
+        "currency": "CHF",
+        "citations": ["S5", "S9"],
+    }
+    assert component["rate"]["amount"] == 200
+    assert component["citations"] == ["L4", "S3", "S5", "S9"]
+    assert calculation["text"] == (
+        "Tort moral : 137 jours \N{MULTIPLICATION SIGN} CHF 100 \N{EN DASH} "
+        "200 [S3] [S5] [S9] = CHF 13'700 \N{EN DASH} 27'400."
+    )
+    assert memo["short_answer"] == (
+        "Le tort moral peut être estimé à CHF 27'400 avant réduction [S3]. "
+        "Pour des durées comparables, des décisions lues n'allouent que CHF "
+        "100 par jour [S5] [S9] : le montant se situe ainsi dans une "
+        "fourchette de CHF 13'700 \N{EN DASH} 27'400. La réduction pour "
+        "plusieurs mois de détention reste à apprécier."
+    )
+    assert {13700, 27400} <= determined
+    assert (
+        "warn.calculation_range_comparable",
+        {"rate": "CHF 200", "low": "CHF 100", "sources": "[S5], [S9]"},
+    ) in warnings
+    for language in ("de", "it", "en"):
+        assert t("calculation.range_note", language)
+
+
+def test_no_comparable_award_keeps_the_single_rate() -> None:
+    memo = _r53()
+    check_calculation(
+        memo,
+        _r47_sources(*R53_RATES[:1], *R53_RATES[3:]),
+        _no,
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (27400, 27400)
+    assert calculation["components"][0]["low_rate"] is None
+    assert "fourchette" not in memo["short_answer"]
+
+
+def test_a_comparable_award_above_the_rate_adds_no_range() -> None:
+    memo = _r53()
+    check_calculation(
+        memo,
+        _r47_sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 2),
+            DailyRate("S5", 220, "CHF", C_BASIS, True, 120),
+        ),
+        _no,
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (27400, 27400)
+
+
+def test_the_writers_own_lower_rate_is_kept() -> None:
+    memo = _r53()
+    component = memo["amounts"]["calculation"]["components"][0]
+    component["low_rate"] = {
+        "amount": 160,
+        "currency": "CHF",
+        "citations": ["S11"],
+    }
+    check_calculation(memo, _r47_sources(*R53_RATES), _no, "fr")
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (21920, 27400)
+    assert component["low_rate"]["citations"] == ["S11"]
+
+
+def test_comparable_awards_fall_back_to_the_same_article_then_no_basis() -> (
+    None
+):
+    sources = _r47_sources(
+        DailyRate("S5", 120, "CHF", basis_key("art. 429 CPP"), True, 100),
+        DailyRate("S6", 90, "CHF", "", True, 100),
+    )
+    assert comparable_low_rate(
+        "art. 429 al. 1 let. c CPP", 137, sources, "CHF"
+    ) == (120, ["S5"])
+    assert comparable_low_rate("art. 431 al. 1 CPP", 137, sources, "CHF") == (
+        90,
+        ["S6"],
+    )
+    assert comparable_low_rate("", 137, _r47_sources(), "CHF") is None
 
 
 def test_a_cited_decisions_implied_daily_rate_is_written() -> None:

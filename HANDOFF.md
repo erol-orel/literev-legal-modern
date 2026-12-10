@@ -898,7 +898,18 @@ those migrated from Chroma wherever the two cuttings differ.
     time limit, reference, court or authority, and the engine's own « Montant
     non déterminé » (docs/legal-research.md). A claim-level check of the
     remaining legal claims (the risks' « peut absorber toute la détention », «
-    peut être refusée ») is still open.
+    peut être refusée ») is still open. Owner research 53 (10 December, main
+    00ea118): 23/26 statutes, 6/11 gold read, 9/10 key points, 150/150 citations
+    and 16/16 quotes verified, 137 × CHF 200 = CHF 27'400, the six procedural
+    articles, but a cantonal search lost 90 of 93 shards to
+    `es_rejected_execution_exception` (a force merge and replays ran), the rate
+    was the third single figure in three runs (160, 150, 200), and 8 of its 10
+    unsupported sentences were advice or remarks on the sources. Now rejected
+    shards and timeouts are retried (`case_law.MSEARCH_RETRIES` 3, 1–4 s), a
+    daily rate becomes a range down to the lowest award for a comparable
+    duration (`content_rules.comparable_low_rate`), and the advice rule covers «
+    Établir… », « Les examiner… », durations without their number, remarks on
+    the sources and on the decisions just cited.
 43. **Premises the search cannot reach: one query without the article.** A
     client's activity whose legal status matters (prostitution and the lost
     earnings it yields) is decided in judgments that never cite the provision at
