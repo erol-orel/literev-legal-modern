@@ -739,11 +739,13 @@ the question, e.g. whether the forum canton's practice was found}}. \
 "chances" rates the client's case; "confidence" rates the research.
 - "next_steps": [at most five steps, most urgent first, a step whose missed \
 deadline forfeits a right first: {"action", "deadline" (the time limit with \
-the article that sets it, or that it must be confirmed and how), \
+the article that sets it, or that it must be confirmed and how; "" for a \
+step no time limit binds, whose urgency the action states), \
 "deadline_short" (the time limit alone, in at most six words, e.g. "10 \
 jours", "30 jours dès la notification", "délai fixé par l'autorité"; "" \
-when there is none), "trigger" \
-(the event it runs from, e.g. the notification of the decision), \
+when "deadline" is ""), "trigger" \
+(the event the time limit runs from, e.g. the notification of the \
+decision; never "" beside a time limit), \
 "authority" (the court or authority, named in full), "forfeiture" (true if \
 missing it loses the right), "citations"}].
 - "facts": {"summary": only facts the question does not state, \

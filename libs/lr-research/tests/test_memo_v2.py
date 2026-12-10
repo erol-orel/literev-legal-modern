@@ -1862,6 +1862,62 @@ def test_a_deadline_without_its_trigger_says_so() -> None:
     assert "trigger" not in memo["procedure"][0]
 
 
+def test_an_urgency_is_no_deadline() -> None:
+    """A « deadline » that only says to act at once sets no time limit: it
+    joins the action, and no event to confirm is added (candidate F, G2
+    and G8)."""
+    memo = {
+        "next_steps": [
+            {
+                "action": "Beweise sichern",
+                "deadline": "Keine konkrete Frist aus den vorliegenden "
+                "Quellen; umgehend handeln.",
+                "deadline_short": "",
+                "trigger": "",
+            },
+            {
+                "action": "Recours",
+                "deadline": "Délai fixé par l'autorité",
+                "trigger": "",
+            },
+            {
+                "action": "Réclamation",
+                "deadline": "Sans attendre",
+                "trigger": "dès la notification",
+            },
+            {
+                "action": "Appel",
+                "deadline": "10 jours, sans attendre",
+                "trigger": "",
+            },
+        ],
+        "procedure": [
+            {
+                "step": "Pièces",
+                "details": "Réunir les justificatifs.",
+                "deadline": "Sans attendre",
+                "trigger": "",
+            }
+        ],
+    }
+    complete_triggers(memo, "fr")
+    first, authority, given, figure = memo["next_steps"]
+    assert first["deadline"] == first["deadline_short"] == ""
+    assert first["trigger"] == ""
+    assert first["action"] == (
+        "Beweise sichern (Keine konkrete Frist aus den vorliegenden "
+        "Quellen; umgehend handeln)"
+    )
+    # A time limit the authority sets still runs from an event.
+    assert authority["trigger"] == "point de départ à confirmer"
+    # The writer's own trigger, and a figure, keep the deadline.
+    assert given["deadline"] == "Sans attendre"
+    assert figure["trigger"] == "point de départ à confirmer"
+    step = memo["procedure"][0]
+    assert step["deadline"] == ""
+    assert step["details"] == "Réunir les justificatifs. (Sans attendre)"
+
+
 def test_confidence_follows_what_was_found() -> None:
     memo = {
         "assessment": {"confidence": {"level": "high", "reason": "Clair."}},

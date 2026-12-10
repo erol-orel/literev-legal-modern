@@ -3216,13 +3216,47 @@ def one_stance(memo: dict[str, Any], warn: Callable[..., None]) -> None:
 # Deadlines, confidence, issue ids -------------------------------------------------
 
 
+# A « deadline » that sets no time limit, only says to act at once or that
+# none applies (« sans attendre », « umgehend handeln », « keine konkrete
+# Frist »), on folded text.
+_URGENCY_RE = re.compile(
+    r"\b(?:sans attendre|sans tarder|sans delai|immediatement"
+    r"|des que possible|au plus vite|aucun delai"
+    r"|umgehend|sofort|unverzuglich|so rasch wie moglich"
+    r"|so bald wie moglich|keine (?:konkrete |gesetzliche |bestimmte )?frist"
+    r"|senza indugio|immediatamente|al piu presto|nessun termine"
+    r"|without delay|immediately|as soon as possible"
+    r"|no (?:statutory |set )?(?:time limit|deadline))\b"
+)
+
+
 def complete_triggers(memo: dict[str, Any], language: str) -> None:
     """A deadline without the event it runs from says that it must be
-    confirmed (next steps, and procedure steps of v2 memos)."""
+    confirmed (next steps, and procedure steps of v2 memos).
+
+    A « deadline » without a figure that only says to act at once, or that
+    no time limit applies, is none: it joins the step's action (its details
+    for a procedure step) and the deadline is left empty, rather than
+    marked as running from an event to confirm (« Keine konkrete Frist aus
+    den vorliegenden Quellen; umgehend handeln », four times in the G2 and
+    G8 memos of the candidate F measure)."""
     unknown = t("step.trigger_unknown", language)
     for step in [*memo.get("next_steps", []), *memo.get("procedure", [])]:
-        if "trigger" in step and step.get("deadline") and not step["trigger"]:
-            step["trigger"] = unknown
+        deadline = step.get("deadline") or ""
+        if "trigger" not in step or not deadline or step["trigger"]:
+            continue
+        if not re.search(r"\d", deadline) and _URGENCY_RE.search(
+            fold(deadline)
+        ):
+            key = "action" if "action" in step else "details"
+            urgency = deadline.strip().rstrip(".")
+            text = (step.get(key) or "").strip()
+            step[key] = f"{text} ({urgency})" if text else urgency
+            step["deadline"] = ""
+            if "deadline_short" in step:
+                step["deadline_short"] = ""
+            continue
+        step["trigger"] = unknown
 
 
 def settle_confidence(
