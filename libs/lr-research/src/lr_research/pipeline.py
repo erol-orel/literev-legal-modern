@@ -16,7 +16,7 @@ from .memo import (
     assemble_memo,
     drop_uncited_statutes,
     mark_cited_in_body,
-    state_court_holidays,
+    state_required_steps,
 )
 from .model import ReadDecision
 from .options import ResearchError, ResearchOptions, ResearchPorts
@@ -499,7 +499,7 @@ def _run(
             ),
         )
         drop_uncited_statutes(memo, statutes.entries, plan)
-        state_court_holidays(memo, statutes.entries, lang)
+        state_required_steps(memo, statutes.entries, lang)
         mark_cited_in_body(memo)
         return memo
 

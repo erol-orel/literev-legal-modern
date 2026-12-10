@@ -751,6 +751,47 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "The rate of {rate} is not written in the source cited for "
         "it; it is cited to the cited sources that write it: {sources}.",
     },
+    "warn.calculation_rate_replaced": {
+        "fr": "Le taux de {rate} ne figure dans aucune source vérifiée : le "
+        "chiffrage retient le taux de {reference} par jour que retiennent "
+        "{sources}.",
+        "de": "Der Ansatz von {rate} steht in keiner überprüften Quelle: Die "
+        "Bezifferung beruht auf dem Tagesansatz von {reference}, den "
+        "{sources} anwenden.",
+        "it": "La tariffa di {rate} non figura in alcuna fonte verificata: la "
+        "quantificazione si basa sulla tariffa giornaliera di {reference} "
+        "applicata da {sources}.",
+        "en": "The rate of {rate} is in no verified source: the amount rests "
+        "on the daily rate of {reference} that {sources} apply.",
+    },
+    "calculation.line": {
+        "fr": "{label} : {quantity} {unit} "
+        "\N{MULTIPLICATION SIGN} {rate} = {result}.",
+        "de": "{label}: {quantity} {unit} "
+        "\N{MULTIPLICATION SIGN} {rate} = {result}.",
+        "it": "{label}: {quantity} {unit} "
+        "\N{MULTIPLICATION SIGN} {rate} = {result}.",
+        "en": "{label}: {quantity} {unit} "
+        "\N{MULTIPLICATION SIGN} {rate} = {result}.",
+    },
+    "calculation.total": {
+        "fr": "Total : {result}.",
+        "de": "Total: {result}.",
+        "it": "Totale: {result}.",
+        "en": "Total: {result}.",
+    },
+    "calculation.unit.day": {
+        "fr": "jours",
+        "de": "Tage",
+        "it": "giorni",
+        "en": "days",
+    },
+    "calculation.unit.month": {
+        "fr": "mois",
+        "de": "Monate",
+        "it": "mesi",
+        "en": "months",
+    },
     "warn.calculation_low_rate_dropped": {
         "fr": "Le taux bas de {rate} ne figure dans aucune source vérifiée "
         "citée : le chiffrage retient le seul taux vérifié.",
@@ -774,6 +815,43 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Gerichtsferien",
         "it": "Ferie giudiziarie",
         "en": "Court holidays",
+    },
+    "procedure.step.claim": {
+        "fr": "Faire valoir les prétentions en indemnisation",
+        "de": "Entschädigungsansprüche geltend machen",
+        "it": "Far valere le pretese di indennizzo",
+        "en": "Raise the compensation claims",
+    },
+    "procedure.step.objection": {
+        "fr": "Recours contre une ordonnance du ministère public (classement)",
+        "de": "Beschwerde gegen eine Verfügung der Staatsanwaltschaft "
+        "(Einstellung)",
+        "it": "Reclamo contro un decreto del pubblico ministero (abbandono)",
+        "en": "Objection to a public prosecutor's order (discontinuance)",
+    },
+    "procedure.step.appeal": {
+        "fr": "Appel contre le jugement",
+        "de": "Berufung gegen das Urteil",
+        "it": "Appello contro la sentenza",
+        "en": "Appeal against the judgment",
+    },
+    "procedure.step.federal_court": {
+        "fr": "Recours au Tribunal fédéral",
+        "de": "Beschwerde an das Bundesgericht",
+        "it": "Ricorso al Tribunale federale",
+        "en": "Appeal to the Federal Supreme Court",
+    },
+    "procedure.step.dismissal_objection": {
+        "fr": "Opposition au congé et action en indemnité",
+        "de": "Einsprache gegen die Kündigung und Klage auf Entschädigung",
+        "it": "Opposizione alla disdetta e azione di indennità",
+        "en": "Objection to the dismissal and claim for compensation",
+    },
+    "procedure.step.leave_to_sue": {
+        "fr": "Dépôt de la demande après l'autorisation de procéder",
+        "de": "Einreichung der Klage nach der Klagebewilligung",
+        "it": "Inoltro della causa dopo l'autorizzazione ad agire",
+        "en": "Filing the claim after leave to sue",
     },
     "procedure.why.criminal_compensation": {
         "fr": "Procédure de la demande : quand la présenter, voies de "

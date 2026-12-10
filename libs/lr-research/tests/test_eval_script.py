@@ -87,14 +87,10 @@ def test_scores_a_memo_against_a_gold_case(
     score = script.score_memo(CASE, memo)
 
     # Art. 429 al. 1 covers its letters; al. 3 and art. 73 CO are missing;
-    # art. 46 LTF was planned but the memo never cites it, so it is not
-    # among the memo's legal bases.
-    assert (score.statutes_found, score.statutes_total) == (2, 5)
-    assert score.missing_statutes == [
-        "art. 429 al. 3 CPP",
-        "art. 46 al. 1 LTF",
-        "art. 73 CO",
-    ]
+    # art. 46 LTF was planned and the memo never cites it, but it states
+    # the court holidays: the memo lists it.
+    assert (score.statutes_found, score.statutes_total) == (3, 5)
+    assert score.missing_statutes == ["art. 429 al. 3 CPP", "art. 73 CO"]
     # Retrieved: ATF 143 IV 339 (with its pinpoint). Mentioned only:
     # ATF 113 Ib 155, cited in it.
     assert (score.decisions_found, score.decisions_total) == (1, 3)
@@ -132,10 +128,10 @@ def test_cli_prints_a_table_and_writes_json(
         == 0
     )
     table = capsys.readouterr().out
-    assert "fixture" in table and "2/5" in table and "missing" in table
+    assert "fixture" in table and "3/5" in table and "missing" in table
     data = json.loads(out.read_text(encoding="utf-8"))
     assert [case["status"] for case in data["cases"]] == ["ok", "missing"]
-    assert data["summary"]["statutes"] == pytest.approx(0.4)
+    assert data["summary"]["statutes"] == pytest.approx(0.6)
 
 
 def test_runs_the_engine_through_a_ports_factory(
@@ -156,7 +152,7 @@ def test_runs_the_engine_through_a_ports_factory(
     failures = script.run_cases([case], factory, tmp_path)
     assert failures == {}
     [score] = script.evaluate([case], tmp_path)
-    assert score.status == "ok" and score.statutes_found == 2
+    assert score.status == "ok" and score.statutes_found == 3
 
 
 def test_scores_the_practice_rules_of_the_engine_memo(

@@ -18,13 +18,16 @@ from research_fixtures import ALL_ARTICLES, FakeStatutes
 from lr_contracts.research import CaseLawHit
 from lr_research.content_rules import (
     CalculationSources,
+    DailyRate,
     _rate_ok,
     check_calculation,
     complete_triggers,
     date_day_spans,
     month_fractions,
     one_stance,
+    per_day_values,
     question_dates,
+    reference_rate,
     salary_values,
     scrub_issue_ids,
     settle_confidence,
@@ -42,7 +45,7 @@ from lr_research.model import (
 )
 from lr_research.planning import canton_in, fold_issue
 from lr_research.procedure import add_procedural_bases
-from lr_research.quantum import build_comparables, rate_groups
+from lr_research.quantum import basis_key, build_comparables, rate_groups
 from lr_research.reading import (
     amount_kind,
     former_law_note,
@@ -653,6 +656,179 @@ def test_a_rate_no_cited_source_writes_leaves_the_amount_open() -> None:
     calculation = memo["amounts"]["calculation"]
     assert calculation["determined"] is False
     assert calculation["reason"] == t("calculation.no_rate", "fr")
+
+
+def _r47(rate: float = 233.33) -> dict[str, Any]:
+    # Research 47: the writer worked out 233.33 fr. per day, cited to S15,
+    # which no source writes; the calculation was rejected and the memo
+    # read « [montant à chiffrer] » four times.
+    component = _component(137, rate, rate_ids=["S15"], ids=["L4", "S15"])
+    component["label"] = "Tort moral"
+    component["basis"] = "art. 429 al. 1 let. c CPP"
+    memo = _calc_memo(
+        [component],
+        short_answer="Le tort moral peut être estimé à CHF 31'967, soit "
+        "CHF 233.33 par jour [S15].",
+    )
+    calculation = memo["amounts"]["calculation"]
+    calculation.update(
+        text="137 jours x CHF 233.33 = CHF 31'967 [S15].",
+        low=31967,
+        high=31967,
+        citations=["S15"],
+    )
+    return memo
+
+
+def _r47_sources(*rates: DailyRate) -> CalculationSources:
+    return CalculationSources(
+        {
+            "S15": [
+                "Ce montant peut être graduellement réduit jusqu'à CHF 100."
+            ]
+        },
+        G1_QUESTION,
+        daily_rates=rates,
+    )
+
+
+C_BASIS = basis_key("art. 429 al. 1 let. c CPP")
+
+
+def test_a_rate_no_source_gives_is_replaced_by_the_reference_rate() -> None:
+    memo = _r47()
+    warnings: list[tuple[str, dict[str, Any]]] = []
+    determined = check_calculation(
+        memo,
+        _r47_sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True),
+            DailyRate("S7", 200, "CHF", C_BASIS, False),
+            DailyRate("S15", 150, "CHF", C_BASIS, False),
+            # Another basis (art. 431 CPP) is never the client's rate.
+            DailyRate("S9", 50, "CHF", basis_key("art. 431 al. 1 CPP"), True),
+            DailyRate("S9", 50, "CHF", basis_key("art. 431 al. 1 CPP"), True),
+        ),
+        lambda key, **values: warnings.append((key, values)),
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    component = calculation["components"][0]
+    assert calculation["determined"] is True
+    assert (calculation["low"], calculation["high"]) == (27400, 27400)
+    assert component["rate"] == {
+        "amount": 200,
+        "currency": "CHF",
+        "unit": "per_day",
+        "citations": ["S3", "S7"],
+    }
+    assert component["citations"] == ["L4", "S15", "S3", "S7"]
+    assert calculation["text"] == (
+        "Tort moral : 137 jours \N{MULTIPLICATION SIGN} CHF 200 [S3] [S7] = "
+        "CHF 27'400."
+    )
+    assert memo["short_answer"] == (
+        "Le tort moral peut être estimé à CHF 27'400, soit CHF 200 par jour "
+        "[S15]."
+    )
+    assert 27400 in determined
+    assert (
+        "warn.calculation_rate_replaced",
+        {
+            "rate": "CHF 233.33",
+            "reference": "CHF 200",
+            "sources": "[S3], [S7]",
+        },
+    ) in warnings
+    for key, _ in warnings:
+        assert t(key, "fr") and t(key, "de") and t(key, "it") and t(key, "en")
+
+
+def test_a_cited_decisions_implied_daily_rate_is_written() -> None:
+    # The brief's comparables give « implied CHF 233.33 per day » for a
+    # total S15 awarded over its days: the writer may use it.
+    memo = _r47()
+    check_calculation(
+        memo,
+        _r47_sources(DailyRate("S15", 233.33, "CHF", C_BASIS, False)),
+        _no,
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is True
+    assert calculation["components"][0]["rate"]["citations"] == ["S15"]
+    assert calculation["low"] == pytest.approx(31966.21)
+
+
+def test_a_rate_only_an_uncited_decision_awards_is_cited_to_it() -> None:
+    memo = _r47(rate=200)
+    warnings: list[str] = []
+    check_calculation(
+        memo,
+        _r47_sources(DailyRate("S3", 200, "CHF", C_BASIS, True)),
+        lambda key, **values: warnings.append(key),
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is True
+    assert calculation["components"][0]["rate"]["citations"] == ["S3"]
+    assert "warn.calculation_rate_recited" in warnings
+
+
+@pytest.mark.parametrize(
+    "rates",
+    [
+        # No rate on the line's basis, and the rates written per day
+        # disagree: nothing tells which applies.
+        (
+            DailyRate("S9", 50, "CHF", basis_key("art. 431 CPP"), True),
+            DailyRate("S2", 200, "CHF", "", True),
+            DailyRate("S4", 100, "CHF", "", True),
+        ),
+        (),
+    ],
+)
+def test_without_a_reference_rate_the_amount_stays_open(
+    rates: tuple[DailyRate, ...],
+) -> None:
+    memo = _r47()
+    check_calculation(memo, _r47_sources(*rates), _no, "fr")
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is False
+    assert calculation["reason"] == t("calculation.no_rate", "fr")
+
+
+def test_the_reference_rate_breaks_ties_by_rates_stated_per_day() -> None:
+    sources = _r47_sources(
+        DailyRate("S7", 150, "CHF", C_BASIS, False),
+        DailyRate("S3", 200, "CHF", C_BASIS, True),
+    )
+    assert reference_rate("art. 429 al. 1 let. c CPP", sources, "CHF") == (
+        200,
+        ["S3"],
+    )
+    # Without an award on its basis, one rate the decisions write per day.
+    written = _r47_sources(
+        DailyRate("S1", 200, "CHF", "", True),
+        DailyRate("S12", 200, "CHF", "", True),
+    )
+    assert reference_rate("art. 429 CPP", written, "CHF") == (
+        200,
+        ["S1", "S12"],
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("un montant de 200 fr. par jour", {200}),
+        ("Genugtuung von Fr. 200.-- pro Tag", {200}),
+        ("CHF 200 al giorno", {200}),
+        ("CHF 100 to 200 per day", {100, 200}),
+        ("une indemnité de CHF 27'400", set()),
+    ],
+)
+def test_sums_written_per_day(text: str, values: set[float]) -> None:
+    assert per_day_values(text) == values
 
 
 G2_SOURCES = {
@@ -1634,6 +1810,30 @@ def test_criminal_compensation_gets_its_procedure() -> None:
     ]
     assert [b.reference for b in plan.issues[1].bases] == added
     assert all(b.added for b in plan.issues[1].bases)
+
+
+def test_the_planners_own_procedural_articles_are_marked() -> None:
+    # Research 47: the planner listed art. 399 and 89 CPP itself; not
+    # « added », they were dropped uncited with the rest.
+    plan = _plan(
+        "fr",
+        "art. 429 al. 1 let. c CPP",
+        "art. 399 al. 3 CPP",
+        "art. 89 CPP",
+        "art. 41 CO",
+        procedure="Procédure et délais",
+    )
+    added = add_procedural_bases(plan)
+    assert "art. 399 CPP" not in added and "art. 89 CPP" not in added
+    own = {b.reference: b for b in plan.issues[0].bases}
+    assert own["art. 399 al. 3 CPP"].procedural
+    assert own["art. 89 CPP"].procedural
+    assert not own["art. 399 al. 3 CPP"].added
+    assert not own["art. 41 CO"].procedural
+    assert not own["art. 429 al. 1 let. c CPP"].procedural
+    procedural = {b.reference: b.procedural for b in plan.issues[1].bases}
+    assert procedural["art. 396 CPP"] and procedural["art. 46 LTF"]
+    assert not procedural["art. 430 CPP"]
 
 
 def test_employment_claims_get_their_procedure_in_german() -> None:

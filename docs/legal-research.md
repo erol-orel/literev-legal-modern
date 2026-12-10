@@ -210,7 +210,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
-| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28: the forum's procedural articles the engine added first (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
+| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28: the forum's procedural articles first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
@@ -1709,10 +1709,29 @@ and a memo stored before has none of them (see "Older memos" below).
     cited source writes (research 45's CHF 150, worked out from a cantonal
     total over 502 days) is left out and the component keeps its rate
     alone (`warn.calculation_low_rate_dropped`), so its range becomes one
-    sum and the prose's range is rewritten as that sum; only a `rate` no
-    cited source writes leaves the calculation undetermined. Where the
-    model wrote no total or line figure, what its own quantities and rates
-    make is the figure its prose is checked against;
+    sum and the prose's range is rewritten as that sum. A rate per day may
+    also be a cited decision's daily rate as the brief's comparables give
+    it: a sum it awarded per day, or a total it awarded over its days
+    divided by them, to the franc (`content_rules.DailyRate`); a daily rate
+    that only a decision read but not cited gives is cited to it. A daily
+    `rate` no decision read gives (research 47's CHF 233.33, cited to a
+    decision that does not write it) is replaced by the reference rate
+    (`content_rules.reference_rate`): the daily rate the most decisions
+    read award on the component's legal basis (`quantum.basis_key`; ties
+    go to the rate more of them award per day, then to the first
+    decision), or, without an award on that basis, the one rate their
+    verified quotes and points write per day (« 200 fr. par jour »,
+    « Fr. 200.-- pro Tag », « CHF 200 al giorno »), when they all give the
+    same. The rate takes those decisions as its citations, the component
+    cites them too, the rate the model wrote is rewritten as the reference
+    where the prose gives it, the calculation's `text` is written by the
+    engine (« Tort moral : 137 jours × CHF 200 [S3] [S7] = CHF 27'400. »)
+    and `warn.calculation_rate_replaced` says so. Only a `rate` with no
+    such reference (another basis only, or rates written per day that
+    disagree), or a monthly rate no cited source writes, leaves the
+    calculation undetermined. Where the model wrote no total or line
+    figure, what its own quantities and rates make is the figure its prose
+    is checked against;
   - a quantity must be a duration, never a bare number (a year, a salary, a
     sum of money, the day of a date). A single quantity (no
     `quantity_high`) comes from the client's case: a duration of the
@@ -2075,9 +2094,9 @@ The engine also enforces these content rules deterministically:
   Citing an article does not make a holding procedural;
 - `assessment.confidence` is lowered as described above;
 - every statute article the memo does not cite is dropped, whoever found
-  it, but for the procedural articles the engine added (below);
-- the court holidays are stated from the article listed for them
-  (`lr_research.memo.state_court_holidays`, below).
+  it, but for the forum's procedural articles (below);
+- the procedure steps the listed articles govern are stated
+  (`lr_research.memo.state_required_steps`, below).
 
 The planning stage also requests the forum's procedural provisions,
 whatever the planner listed (`lr_research.procedure.add_procedural_bases`):
@@ -2093,20 +2112,37 @@ issue about procedure (or the last one), are retrieved like the planner's
 own and are kept first under the cap of 28 (added after the planner's
 references of that issue, they lost every turn: research 33 gave no time
 limit for the appeal); an added article that is not in the statute index gives no
-warning, and one the memo does not cite stays listed
-(`StatuteEntry.procedural`), with its reason as relevance: research 45
-dropped art. 399 and 89 CPP, uncited. The writer states once, in the
+warning. These articles are procedural (`PlannedBasis.procedural`,
+`StatuteEntry.procedural`) whether the engine added them or the planner
+listed them itself (research 47 lost the planner's own art. 399 and 89
+CPP), but for the rules of substance among them (art. 429-431 CPP, 339 and
+341 CO), listed when cited like the planner's other articles: a procedural
+article the memo does not cite stays listed, with its reason as relevance
+(research 45 dropped art. 399 and 89 CPP, uncited), and keeps its place
+under the cap. The writer states once, in the
 procedure, whether court holidays suspend the time limits, with the marker
 of the article that says so (art. 89 CPP, 145 CPC, 46 LTF), and never
 writes that the sources leave it open when such an article is listed.
-Research 34 and 45 wrote it all the same, so after verification each such
-article listed (`procedure.HOLIDAY_ARTICLES`, by SR number) that no
-procedure step cites gets a step « Féries judiciaires » quoting the
-paragraph that states the rule (« Art. 89 al. 2 CPP : « … » [L23] »), and
-the memo's sentences saying the sources leave court holidays open
-(« les sources fournies ne permettent pas de déterminer si les féries… »,
-« die Quellen regeln nicht… », « i testi non precisano… ») are removed;
-without such an article listed they stay, as the honest answer. The
+Research 34, 45, 46 and 47 wrote it all the same, or gave no time limit
+for a remedy whose article was listed, so after verification each article
+of `procedure.REQUIRED_STEPS` (by SR number: the claim, art. 429 al. 2 CPP;
+the objection, art. 396 al. 1 CPP; the appeal, art. 399 al. 1 and 3 CPP;
+the Federal Supreme Court, art. 100 al. 1 LTF; the objection to a
+dismissal, art. 336b al. 1 and 2 CO; leave to sue, art. 209 al. 3 CPC; the
+court holidays, art. 89 CPP, 145 CPC, 46 LTF) that the memo lists and no
+procedure step cites is stated: the writer's step on it, found by its
+title (« Recours contre l'ordonnance de classement », « Berufung »,
+« Recours au Tribunal fédéral », « Féries judiciaires »…), gets the quoted
+paragraphs and the article's marker after its details, loses its
+sentences saying the sources leave the point open (« le délai ne figure
+pas dans les sources fournies », « die Frist steht nicht in den
+Quellen ») and a deadline left to confirm without a figure; without such a
+step, a step quoting them is added (« Art. 89 al. 2 CPP : « … » [L23] »),
+the claim before the writer's steps, the others after. The memo's
+sentences saying the sources leave court holidays open (« les sources
+fournies ne permettent pas de déterminer si les féries… », « die Quellen
+regeln nicht… », « i testi non precisano… ») are removed when such an
+article is listed; without one they stay, as the honest answer. The
 issue about procedure is the first asking about procedure, remedies or time
 limits to act (« procédure », « recours », « délais », « Rechtsmittel »,
 « Frist(en) », « Wo ist zu klagen ? », « Klagefrist », « Zuständigkeit »,

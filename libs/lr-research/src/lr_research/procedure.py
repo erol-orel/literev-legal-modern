@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .i18n import t
 from .model import Plan, PlannedBasis, PlannedIssue
@@ -129,6 +129,19 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
     ),
 )
 
+# Provisions a supplement requests for the area that are rules of
+# substance, not of procedure: listed when the memo cites them, like the
+# planner's own.
+_SUBSTANTIVE: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("CPP", "429"),
+        ("CPP", "430"),
+        ("CPP", "431"),
+        ("CO", "339"),
+        ("CO", "341"),
+    }
+)
+
 # An issue about the procedure: « Quelle procédure suivre ? », « Welche
 # Rechtsmittel und Fristen gelten? », « Wo ist zu klagen? ». Not « fristlose
 # Entlassung », not the end of a contract (« termine »), not a notice period
@@ -168,17 +181,22 @@ def _shows_area(issue: PlannedIssue, supplement: Supplement) -> bool:
     return False
 
 
-def _listed(plan: Plan, act: str, article: str) -> bool:
+def _listed(plan: Plan, act: str, article: str, mark: bool) -> bool:
+    """Whether the planner's own bases cite ``article`` of ``act``; with
+    ``mark``, they are marked procedural, in place."""
+    found = False
     for issue in plan.issues:
-        for basis in issue.bases:
+        for index, basis in enumerate(issue.bases):
             reference = parse_reference(basis.reference)
             if (
                 reference is not None
                 and same_act(reference.act, act)
                 and reference.article.lower() == article.lower()
             ):
-                return True
-    return False
+                if mark:
+                    issue.bases[index] = replace(basis, procedural=True)
+                found = True
+    return found
 
 
 def _target(plan: Plan) -> PlannedIssue:
@@ -189,11 +207,99 @@ def _target(plan: Plan) -> PlannedIssue:
     return plan.issues[-1]
 
 
-# The articles saying whether court holidays suspend the time limits of
-# their code, by SR number: art. 89 CPP (none in criminal procedure), art.
-# 145 CPC and art. 46 LTF (when time limits do not run).
-HOLIDAY_ARTICLES: frozenset[tuple[str, str]] = frozenset(
-    {("312.0", "89"), ("272", "145"), ("173.110", "46")}
+@dataclass(frozen=True, slots=True)
+class RequiredStep:
+    """A procedure step the memo states whenever it lists the article that
+    governs it (:func:`lr_research.memo.state_required_steps`).
+
+    ``sr`` and ``article`` name the article, ``step`` is the i18n key of
+    the step's title, ``paragraphs`` the paragraphs quoted (none: the one
+    stating the court holidays). ``topic`` finds the writer's own step on
+    it in a step's title (folded), unless ``unless`` finds another
+    remedy's there. ``first`` puts a new step before the writer's.
+    """
+
+    sr: str
+    article: str
+    step: str
+    paragraphs: tuple[str, ...]
+    topic: re.Pattern[str]
+    unless: re.Pattern[str] | None = None
+    first: bool = False
+
+
+_FEDERAL_COURT = re.compile(
+    r"tribunal federal|bundesgericht|tribunale federale|federal (?:supreme )?"
+    r"court|\b(?:tf|bger)\b"
+)
+_HOLIDAYS = re.compile(r"\bferies?\b|\bferie\b|gerichtsferien|court holidays?")
+
+# The steps of the procedures :data:`SUPPLEMENTS` requests: the claim,
+# each remedy and its time limit, the court holidays. Research 46 and 47
+# listed art. 396 CPP or 46 LTF and still wrote that the sources give no
+# time limit, or nothing on the court holidays.
+REQUIRED_STEPS: tuple[RequiredStep, ...] = (
+    RequiredStep(
+        "312.0",
+        "429",
+        "procedure.step.claim",
+        ("2",),
+        re.compile(
+            r"pretentions?|indemni|entschadigung|genugtuung|anspruch|pretes"
+            r"|risarciment|compensation|claim"
+        ),
+        unless=re.compile(
+            r"\brecours\b|\bappel|beschwerde|berufung|ricors"
+            r"|reclamo|appello|appeal|objection"
+        ),
+        first=True,
+    ),
+    RequiredStep(
+        "312.0",
+        "396",
+        "procedure.step.objection",
+        ("1",),
+        re.compile(r"\brecours\b|beschwerde|reclamo|objection"),
+        unless=_FEDERAL_COURT,
+    ),
+    RequiredStep(
+        "312.0",
+        "399",
+        "procedure.step.appeal",
+        ("1", "3"),
+        re.compile(r"\bappel\b|berufung|appello|\bappeal\b"),
+        unless=_FEDERAL_COURT,
+    ),
+    RequiredStep(
+        "173.110",
+        "100",
+        "procedure.step.federal_court",
+        ("1",),
+        _FEDERAL_COURT,
+    ),
+    RequiredStep(
+        "220",
+        "336b",
+        "procedure.step.dismissal_objection",
+        ("1", "2"),
+        re.compile(r"opposition|einsprache|opposizione|objection"),
+    ),
+    RequiredStep(
+        "272",
+        "209",
+        "procedure.step.leave_to_sue",
+        ("3",),
+        re.compile(
+            r"autorisation de proceder|klagebewilligung|autorizzazione ad"
+            r" agire|leave to sue"
+        ),
+    ),
+    # Whether court holidays suspend the time limits of the code: art. 89
+    # CPP (none in criminal procedure), art. 145 CPC and art. 46 LTF (when
+    # time limits do not run).
+    RequiredStep("312.0", "89", "procedure.holidays", (), _HOLIDAYS),
+    RequiredStep("272", "145", "procedure.holidays", (), _HOLIDAYS),
+    RequiredStep("173.110", "46", "procedure.holidays", (), _HOLIDAYS),
 )
 
 
@@ -230,12 +336,17 @@ def add_procedural_bases(plan: Plan) -> list[str]:
         target = _target(plan)
         why = t(supplement.why, language)
         for act, article in supplement.provisions:
-            if _listed(plan, act, article):
+            procedural = (act, article) not in _SUBSTANTIVE
+            # The planner's own art. 399 CPP is as procedural as the one
+            # added: research 47 lost it, uncited, with the rest.
+            if _listed(plan, act, article, mark=procedural):
                 continue
             name = _ACT_NAMES[act].get(language, act)
             reference = (
                 f"{_ARTICLE_WORD.get(language, 'art.')} {article} {name}"
             )
-            target.bases.append(PlannedBasis(reference, why, added=True))
+            target.bases.append(
+                PlannedBasis(reference, why, added=True, procedural=procedural)
+            )
             added.append(reference)
     return added

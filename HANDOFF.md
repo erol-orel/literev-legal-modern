@@ -874,7 +874,21 @@ those migrated from Chroma wherever the two cuttings differ.
     200 per day cited to the wrong judgment and a CHF 150 lower rate worked out
     from another case; the rate is now cited to the calculation's source that
     writes it and an ungrounded lower rate is left out
-    (`content_rules.check_component`). Check on the next G1 run.
+    (`content_rules.check_component`). Measured on 10 December (eval research 46
+    and 47): research 46 computed CHF 27'400 (137 × 200), research 47 again had
+    no amount (a rate of CHF 233.33 no source writes, four « [montant à
+    chiffrer] »), neither had a court-holidays step, and art. 89, 396 or 399 CPP
+    was missing from one or the other: the planner had listed them itself, so
+    they were not marked procedural and were dropped uncited. Now the planner's
+    own procedural articles are marked too (`procedure.py`, but the rules of
+    substance, art. 429-431 CPP); a daily rate no decision read gives is
+    replaced by the rate most read decisions award on the component's basis
+    (`content_rules.reference_rate`), and a cited decision's implied daily rate
+    (a total over its days) counts as written; every article of
+    `procedure.REQUIRED_STEPS` listed and uncited in the procedure (the claim,
+    the objection, the appeal, the Federal Court, the court holidays) gets its
+    paragraph quoted in the writer's step on it, or a step of its own
+    (`memo.state_required_steps`). Check on the next G1 runs.
 43. **Premises the search cannot reach: one query without the article.** A
     client's activity whose legal status matters (prostitution and the lost
     earnings it yields) is decided in judgments that never cite the provision at
