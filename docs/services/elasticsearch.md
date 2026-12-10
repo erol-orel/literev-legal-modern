@@ -13,6 +13,7 @@ Elasticsearch stores Swiss legal court decisions and is the primary document sou
 | Node roles | `master,data,data_hot,ingest`; `xpack.ml.enabled=false` (no ML or transform jobs: embeddings are computed by the app, kNN needs no ML node) |
 | Docker Compose | [`containers/compose.elasticsearch.yaml`](../../containers/compose.elasticsearch.yaml) |
 | Disk watermarks | 75 % / 85 % / 95 % (low, high, flood stage): `reindex_case_law` and `reindex_sections` need room for a second copy of an index; a copy's replicas are not allocated to a node above the low watermark |
+| Replicas | Every index the app creates (case law, sections, statutes) has `auto_expand_replicas: 0-1`: one replica when a second node can hold it, none on a single node, which the default of one replica would leave yellow for good (hiding a real yellow or red alert). An index created before keeps its own setting: `PUT <index>/_settings {"index": {"auto_expand_replicas": "0-1"}}` gives it the rule |
 
 Three indices are maintained, one per Geneva Cour de justice chamber (built from the court's export, see [Rebuilding the Geneva chambers](#rebuilding-the-geneva-chambers)):
 
@@ -164,7 +165,9 @@ delete the old one. It refuses, leaving every chamber unchanged, when a
 decision is rejected by Elasticsearch, when a chamber holds no decision, or when
 a new version would hold fewer than `--min-ratio` (default 0.95) of the
 decisions it replaces: a truncated export cannot silently shrink the corpus.
-A key seen twice keeps its last record. Dates in an unknown format are dropped
+A key seen twice keeps its last record. Every decision gets `language` `fr`
+(the export records none, and a decision without one loses the language boost
+of French searches). Dates in an unknown format are dropped
 from that decision (and counted) rather than dropping the decision. An export
 written as one JSON array is refused with the `jq -c '.[]'` command that
 converts it. Afterwards rerun `es-legal-setup` and take a new snapshot.
@@ -247,7 +250,7 @@ The section-RAG chunks live in `<source>_sections`, an alias over one version `<
 
 - `embed_sections_to_es` creates new section indexes that way; `reindex_sections` compacts the older ones inside Elasticsearch (copy, swap, force merge into one segment per shard, or `--max-segments N`, or `--no-merge`), smallest first, and merges compact indexes left in more segments. The disk is only freed by merges: until one rewrites a chunk, Elasticsearch keeps its whole source as `_recovery_source`, and a merge into N segments rewrites only the smallest ones (see [hybrid-retrieval.md](../hybrid-retrieval.md#choosing-the-merge)).
 - A compact index cannot be copied with `_reindex` (local or remote) or rewritten with `_update_by_query` or `_update`: those read `_source` and would drop every vector. Move it with a snapshot, rebuild it with `embed_sections_to_es --recreate`.
-- `reindex_sections` copies without replicas and then gives the copy the old index's; its replicas need a node below the low watermark.
+- `reindex_sections` copies without replicas and then gives the copy the old index's (its `auto_expand_replicas` rule, else its replica count); its replicas need a node below the low watermark.
 
 The production runbook (order, free disk, expected sizes, checks, rollback) is in [hybrid-retrieval.md](../hybrid-retrieval.md#runbook-compacting-production).
 

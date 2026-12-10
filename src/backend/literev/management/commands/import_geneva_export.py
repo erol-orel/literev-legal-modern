@@ -64,6 +64,8 @@ from lr_search.geneva_export import (
 
 _REQUEST_TIMEOUT_S = 120
 BULK_CHUNK_SIZE = 500
+# The language of every decision of the Geneva chambers.
+GENEVA_LANGUAGE = "fr"
 
 
 class ImportFailed(RuntimeError):
@@ -164,8 +166,14 @@ class Command(BaseCommand):
             yield from handle
 
     def _document(self, record: dict[str, Any]) -> dict[str, Any]:
-        """Translate and normalise one export record for indexing."""
+        """Translate and normalise one export record for indexing.
+
+        The export records no language; the Geneva chambers decide in
+        French, and a decision without ``language`` loses the language boost
+        of French searches.
+        """
         doc = DataTranslator().translate_document_fields(copy.deepcopy(record))
+        doc["language"] = doc.get("language") or GENEVA_LANGUAGE
         try:
             return DataNormalizer().normalize_document(doc)
         except (ValueError, TypeError, KeyError):

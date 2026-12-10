@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from lr_search import (
+    AUTO_EXPAND_REPLICAS,
     CASE_LAW_ANALYZER,
     CASE_LAW_MAPPING_VERSION,
     CASE_LAW_TEXT_FIELDS,
@@ -39,6 +40,14 @@ def test_analyzer_is_elision_then_lowercase_without_stemming() -> None:
     assert elision["type"] == "elision"
     assert elision["articles_case"] is True
     assert set(elision["articles"]) == set(ELISION_ARTICLES)
+
+
+def test_replicas_follow_the_cluster_nodes() -> None:
+    """One replica needs a second node: on a single node, the default of one
+    would leave the cluster yellow for good."""
+    settings = case_law_index_body()["settings"]
+    assert settings["auto_expand_replicas"] == AUTO_EXPAND_REPLICAS == "0-1"
+    assert "number_of_replicas" not in settings
 
 
 def test_articles_are_lucenes_french_and_italian_defaults() -> None:
