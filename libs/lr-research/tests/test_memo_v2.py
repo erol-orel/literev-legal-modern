@@ -878,6 +878,20 @@ def test_comparable_awards_fall_back_to_the_same_article_then_no_basis() -> (
     assert comparable_low_rate("", 137, _r47_sources(), "CHF") is None
 
 
+def test_an_award_on_the_basis_for_too_few_days_does_not_hide_others() -> None:
+    # Research 61: the only award on art. 429 al. 1 let. c CPP was for 24
+    # days; a decision of no stated basis allowed CHF 26'100 for 171 days.
+    sources = _r47_sources(
+        DailyRate("S13", 233.33, "CHF", basis_key(C_BASIS), False, 24),
+        DailyRate("S4", 200, "CHF", basis_key("art. 431 al. 2 CPP"), True, 24),
+        DailyRate("S12", 152.63, "CHF", "", False, 171),
+    )
+    assert comparable_low_rate(C_BASIS, 137, sources, "CHF") == (
+        152.63,
+        ["S12"],
+    )
+
+
 def test_a_cited_decisions_implied_daily_rate_is_written() -> None:
     # The brief's comparables give « implied CHF 233.33 per day » for a
     # total S15 awarded over its days: the writer may use it.

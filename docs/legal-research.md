@@ -1768,9 +1768,11 @@ and a memo stored before has none of them (see "Older memos" below).
     comparable duration (`content_rules.comparable_low_rate`): the awards
     whose days the reading found, within a factor
     `COMPARABLE_DAYS_FACTOR` (2) of the client's (68 to 274 days for 137),
-    on the line's basis, else under the same article, else of no stated
-    basis (never on another basis: CHF 50 a day for the conditions of
-    detention). The lowest of them becomes the line's `low_rate`, cited to
+    a total over its days counting as its daily rate; the comparable awards
+    on the line's basis count, else those under the same article, else those
+    of no stated basis (never on another basis: CHF 50 a day for the
+    conditions of detention), so an award on the basis for 24 days does not
+    hide one of no stated basis for 171 days (research 61). The lowest of them becomes the line's `low_rate`, cited to
     the decisions awarding it, the model's rate the top of the range; the
     calculation's `text` is written by the engine (« Tort moral : 137 jours
     × CHF 100 – 200 [S3] [S5] [S9] = CHF 13'700 – 27'400. »), a sentence

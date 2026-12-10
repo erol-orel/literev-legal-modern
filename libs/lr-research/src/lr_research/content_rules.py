@@ -413,41 +413,41 @@ def comparable_low_rate(
     duration on ``basis``, and the decisions awarding it; ``None`` when no
     award tells its days or none is comparable.
 
-    The awards on the same legal basis count, else those under the same
-    article, else those of no stated basis, never one on another basis (50
-    fr. a day for the conditions of detention is no rate for the
-    detention); an award is comparable when its days are within
-    :data:`COMPARABLE_DAYS_FACTOR` of ``days``. In G1 research 48, 49 and
-    53 the writer took CHF 160, 150 and 200 a day from three different
-    decisions, while the decisions read awarded CHF 100 a day for 76 and
-    for 180 days.
+    An award is comparable when its days are within
+    :data:`COMPARABLE_DAYS_FACTOR` of ``days``. The comparable awards on the
+    same legal basis count, else those under the same article, else those
+    of no stated basis, never one on another basis (50 fr. a day for the
+    conditions of detention is no rate for the detention). In G1 research
+    48, 49 and 53 the writer took CHF 160, 150 and 200 a day from three
+    different decisions, while the decisions read awarded CHF 100 a day for
+    76 and for 180 days; in research 61 the only award on the basis was for
+    24 days, and one of no stated basis gave CHF 26'100 for 171 days.
     """
-    awards = [
+    if days <= 0:
+        return None
+    comparable_awards = [
         daily
         for daily in sources.daily_rates
-        if daily.currency == currency and daily.days and days > 0
+        if daily.currency == currency
+        and daily.days
+        and days / COMPARABLE_DAYS_FACTOR
+        <= float(daily.days)
+        <= days * COMPARABLE_DAYS_FACTOR
     ]
     key = basis_key(basis)
     article = " ".join(key.split()[:2])
-    pool = (
-        [daily for daily in awards if key and daily.basis == key]
+    comparable = (
+        [daily for daily in comparable_awards if key and daily.basis == key]
         or [
             daily
-            for daily in awards
+            for daily in comparable_awards
             if article
             and (
                 daily.basis == article or daily.basis.startswith(f"{article} ")
             )
         ]
-        or [daily for daily in awards if not daily.basis]
+        or [daily for daily in comparable_awards if not daily.basis]
     )
-    comparable = [
-        daily
-        for daily in pool
-        if days / COMPARABLE_DAYS_FACTOR
-        <= float(daily.days or 0)
-        <= days * COMPARABLE_DAYS_FACTOR
-    ]
     if not comparable:
         return None
     low = min(daily.rate for daily in comparable)
