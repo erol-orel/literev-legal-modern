@@ -888,7 +888,17 @@ those migrated from Chroma wherever the two cuttings differ.
     `procedure.REQUIRED_STEPS` listed and uncited in the procedure (the claim,
     the objection, the appeal, the Federal Court, the court holidays) gets its
     paragraph quoted in the writer's step on it, or a step of its own
-    (`memo.state_required_steps`). Check on the next G1 runs.
+    (`memo.state_required_steps`). Measured on 10 December (eval research 48 and
+    49, the PR's first commit): both computed the amount (137 × CHF 160 = CHF
+    21'920 from 6B_111/2012; 137 × CHF 150 = CHF 20'550 from 6B_385/2017),
+    listed art. 89, 396, 399 and 220 CPP and art. 46 and 100 LTF, and gave every
+    procedure step its time limit; research 49 listed all 26 statutes. Research
+    48 listed 14 sentences without a source, 13 of them advice (« Il faut… », «
+    Relever immédiatement… »): the list now leaves out advice holding no figure,
+    time limit, reference, court or authority, and the engine's own « Montant
+    non déterminé » (docs/legal-research.md). A claim-level check of the
+    remaining legal claims (the risks' « peut absorber toute la détention », «
+    peut être refusée ») is still open.
 43. **Premises the search cannot reach: one query without the article.** A
     client's activity whose legal status matters (prostitution and the lost
     earnings it yields) is decided in judgments that never cite the provision at

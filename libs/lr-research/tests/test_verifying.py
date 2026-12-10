@@ -23,6 +23,7 @@ from lr_research.verifying import (
     StatuteSource,
     VerificationInput,
     find_quotations,
+    unsupported_statements,
     verify_memo,
 )
 
@@ -468,6 +469,68 @@ def test_engine_fallback_statement_is_not_unsupported() -> None:
         ),
     )
     assert memo["verification"]["unsupported_statements"] == []
+
+
+# Research 47 (G1): advice the writer gave without a source.
+ADVICE = [
+    "Pour le tort moral, documenter les conditions et conséquences "
+    "personnelles.",
+    "Il faut donc obtenir le détail des frais, prestations et comportements "
+    "reprochés, sans présumer une faute.",
+    "Il est néanmoins prudent de déposer avant la décision un mémoire "
+    "ventilé, avec pièces et réquisitions de preuves.",
+    "Examiner les pièces et les risques avec la cliente avant leur dépôt, "
+    "sans renoncer pour autant à la preuve nécessaire.",
+    "Il faut néanmoins la formuler dès que possible, sans supposer qu'une "
+    "demande ultérieure sera recevable dans ce dossier.",
+    "Relever immédiatement l'échéance indiquée sur chaque notification reçue.",
+    "Il ne faut toutefois pas attendre la fin de la procédure pour réunir "
+    "les pièces.",
+    "Es empfiehlt sich, die Belege über die Haftbedingungen vollständig zu "
+    "sammeln.",
+    "Occorre raccogliere tutti i documenti sulle condizioni della detenzione.",
+    "It is advisable to gather every document on the conditions of detention.",
+]
+# What stays a legal claim though it reads as advice.
+CLAIMS = [
+    "Il faut que la détention ait été injustifiée pour fonder une indemnité.",
+    "Il faut agir dans le délai de recours contre l'ordonnance de classement.",
+    "Il convient de retenir un montant réduit selon la jurisprudence "
+    "constante.",
+    "Il faut déposer la demande dans les dix jours suivant la notification.",
+    "Il faut invoquer l'art. 429 CPP devant l'autorité pénale compétente.",
+    "Demander une indemnité de 200 francs par jour de détention subie.",
+    "L'imputation peut absorber toute la détention, y compris après "
+    "classement partiel.",
+    "Déposer la demande auprès du Ministère public avant la clôture de "
+    "l'instruction.",
+    "Statuer sur l'indemnité relève de l'autorité pénale qui clôt la "
+    "procédure.",
+]
+
+
+def test_advice_to_the_lawyer_is_not_unsupported() -> None:
+    memo = _memo(risks=[*ADVICE, *CLAIMS])
+    unsupported = unsupported_statements(memo, [])
+    assert unsupported == CLAIMS
+
+
+def test_the_undetermined_amount_statement_is_not_unsupported() -> None:
+    statement = (
+        "Montant non déterminé : le taux retenu ne figure dans aucun extrait "
+        "vérifié des décisions ni dans les dispositions citées."
+    )
+    memo = _memo(
+        short_answer=f"La cliente peut être indemnisée [L1]. {statement}",
+        amounts={
+            "summary": statement,
+            "items": [],
+            "calculation": {"determined": False, "text": statement},
+        },
+    )
+    assert unsupported_statements(memo, []) == []
+    memo["amounts"]["calculation"]["determined"] = True
+    assert unsupported_statements(memo, []) == [statement]
 
 
 # Figures and deadlines ---------------------------------------------------------------
