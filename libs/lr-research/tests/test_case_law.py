@@ -17,6 +17,7 @@ from lr_research.case_law import (
     build_searches,
     final_score,
     is_leading,
+    level_weights,
     merge_hits,
     search_kind,
     select_decisions,
@@ -206,14 +207,15 @@ def test_leading_decisions() -> None:
     assert is_leading(_hit("k", citation="BGE 146 IV 231"))
     assert is_leading(_hit("k", source="atf", citation="143 IV 339"))
     assert not is_leading(_hit("k", citation="6B_9001/2099"))
-    assert is_leading(
-        _hit(
-            "k",
-            "international",
-            source="echr",
-            citation="Buzadji v. the Republic of Moldova [GC], no. 23755/07",
-        )
+    buzadji = _hit(
+        "k",
+        "international",
+        source="echr",
+        citation="Buzadji v. the Republic of Moldova [GC], no. 23755/07",
     )
+    # A Grand Chamber case against another State leads only as a key case.
+    assert not is_leading(buzadji)
+    assert is_leading(dataclasses.replace(buzadji, key_case=True))
     assert not is_leading(
         _hit("k", "international", source="echr", citation="X v. Y, no. 1/19")
     )
@@ -686,3 +688,71 @@ def test_the_latest_change_for_every_decision_can_be_restored(
     apply_regime_changes([leading], _regime_plan())
 
     assert leading.score == 5.0 * FORMER_LAW_FACTOR
+
+
+# S1: the ECtHR's first hit no longer scores as much as the first ATF -------
+
+
+def _ecthr(key: str, score: float, citation: str) -> CaseLawHit:
+    return _hit(
+        key, "international", source="echr", score=score, citation=citation
+    )
+
+
+def test_a_grand_chamber_case_leads_against_switzerland() -> None:
+    assert is_leading(_ecthr("CH", 1, "Ilnseher c. Suisse [GC], n° 10211/12"))
+    assert is_leading(
+        dataclasses.replace(
+            _ecthr("CH", 1, "Ilnseher [GC], no. 10211/12"),
+            respondents=("CHE",),
+        )
+    )
+    assert not is_leading(
+        dataclasses.replace(
+            _ecthr("TR", 1, "Demirtaş c. Suisse [GC]"), respondents=("TUR",)
+        )
+    )
+
+
+def test_a_weak_ecthr_match_does_not_outrank_the_leading_atf(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # G1 hand plan: Demirtaş c. Turquie [GC] was the pool's second, ahead of
+    # ATF 143 IV 339 (sixth), on a match a third as good as the ATF's.
+    searches = [
+        Search("fr", "429 CPP tort moral détention", None, ("I1",), False),
+        Search("fr", "indemnité détention injustifiée", None, ("I1",), False),
+    ]
+    demirtas = _ecthr("GC_TR", 9.0, "Demirtaş c. Turquie (n° 2) [GC]")
+    results = [
+        [
+            _hit("F1", score=30.0),
+            _hit("ATF", source="atf", score=27.0, citation="ATF 143 IV 339"),
+            _hit("C1", "cantonal", source="chambre_penale", score=20.0),
+            demirtas,
+        ],
+        [
+            _hit("F2", score=24.0),
+            _hit("F1", score=22.0),
+            _hit("ATF", source="atf", score=21.0, citation="ATF 143 IV 339"),
+            demirtas,
+        ],
+    ]
+
+    assert level_weights(results[0]) == {"international": 9.0 / 30.0}
+    ranked = [c.hit.record_key for c in merge_hits(searches, results)]
+    assert ranked.index("ATF") < ranked.index("GC_TR")
+    assert ranked[-1] == "GC_TR"
+
+    monkeypatch.setattr(case_law, "SCORE_WEIGHTED_LEVELS", ())
+    monkeypatch.setattr(case_law, "GRAND_CHAMBER_SWISS_OR_KEY", False)
+    before = [c.hit.record_key for c in merge_hits(searches, results)]
+    assert before.index("GC_TR") < before.index("ATF")
+
+
+def test_an_echr_search_keeps_its_own_ranks() -> None:
+    # No Swiss court in the search: nothing to compare with.
+    hits = [_ecthr("E1", 3.0, "A c. Suisse"), _ecthr("E2", 2.0, "B c. Suisse")]
+    assert level_weights(hits) == {}
+    # Nor with a reranker's logits.
+    assert level_weights([_hit("F1", score=-1.0), *hits]) == {}

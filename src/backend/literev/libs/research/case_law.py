@@ -766,6 +766,9 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         passage for passage in (_clean(_text(f)) for f in fragments) if passage
     )
     dockets = document.get("dockets") or []
+    # The ECtHR's respondent States and importance: returned by the
+    # international sub-search (:func:`authority_ranked`).
+    respondents = document.get("respondents") or []
     aliases = tuple(
         alias
         for alias in (
@@ -790,6 +793,14 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         canton=meta["canton"],
         aliases=aliases,
         truncated=_flag(document.get("truncated")),
+        respondents=tuple(
+            _text(code).upper()
+            for code in (
+                respondents if isinstance(respondents, list) else [respondents]
+            )
+            if _text(code)
+        ),
+        key_case=_text(document.get("importance")) == "1",
     )
 
 

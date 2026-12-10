@@ -319,13 +319,30 @@ Chamber and key cases, then level 1 cases, then an ordinary judgment against
 another State, which needs a text score more than twice a Swiss case's to
 outrank it; the order of the Swiss cases among themselves is unchanged. It is a
 signal, not a filter. Reranked scores (`RERANK_ENABLED`) are multiplied by the
-same factors. The federal and cantonal sub-searches, the forum searches (which
+same factors. The adapter passes the case's `respondents` and whether it is a
+key case (`CaseLawHit.key_case`, `importance` 1) to the engine, which treats a
+Grand Chamber case as a leading decision (its `LEADING_BONUS` and the leading
+quota) only against Switzerland (by its respondents, else « c. Suisse » / « v.
+Switzerland » in its title) or as a key case (`GRAND_CHAMBER_SWISS_OR_KEY`;
+`--set lr_research.case_law:GRAND_CHAMBER_SWISS_OR_KEY=false` restores every
+Grand Chamber case): in the G1 plan, *Demirtaş c. Turquie [GC]* was the
+pool's second, ahead of ATF 143 IV 339. The federal and cantonal sub-searches, the forum searches (which
 only touch cantonal courts) and the per-level interleaving are unchanged.
 
 Results are fused by rank within each court level: a search contributes
 `(RANK_K + 1) / (RANK_K + 1 + rank)` (`RANK_K` 5) to each decision it returns,
 and a decision's score is `BEST_SHARE` (0.25) of its best contribution plus the
-rest of the mean of its `FUSION_DEPTH` (3) best. Being returned by many searches
+rest of the mean of its `FUSION_DEPTH` (3) best. In a keyword search, the
+contributions of the ECtHR and of the practice levels
+(`SCORE_WEIGHTED_LEVELS`) are weighted by their level's best score over the
+best score of the Swiss courts (federal or cantonal) in that search, at most 1
+(`case_law.level_weights`; none in a search that found no Swiss court
+decision, such as an ECHR search, or whose scores are not positive): ranks
+alone gave the first hit of the small ECtHR level the score of the first ATF
+however poorly it matched, and the ECtHR took 27 % of the chooser's pools
+(177 of 660 places, 39 of the 110 top ten) for 0.7 % of the decisions read.
+The replay compares without it with
+`--set lr_research.case_law:SCORE_WEIGHTED_LEVELS=[]`. Being returned by many searches
 cannot outweigh ranking high in a few, and a decision one precise search puts
 first is not drowned by those many searches put mid-list (on the server, 9 of
 41 gold decisions were ranked high by one search and fused low). An ATF and the
@@ -2775,7 +2792,8 @@ client (`favourable`), will be invoked by the other side (`adverse`), both
 (`mixed`) or neither (`neutral`) — the assistant's appreciation, to be shown as
 such; `relevance_level` how closely it fits the question; `issues` the ids of
 the memo's issues it addresses; `leading` that it is a leading decision (ATF /
-BGE / DTF series, ECtHR Grand Chamber); `former_law` that the court applied a
+BGE / DTF series, an ECtHR Grand Chamber case against Switzerland or listed by
+the Court as a key case); `former_law` that the court applied a
 version of a provision that has changed since, named with the date of the
 change in `former_law_note`. `stance`, `relevance_level`, `former_law` and
 `former_law_note` are absent for a decision the model could not read (its record

@@ -146,6 +146,20 @@ ADVERSE_MIN = 2
 # decision's score.
 SCORE_FLOOR = 0.25
 FORMER_LAW_FACTOR = 0.5
+# The levels whose contributions in a search are weighted by their best
+# score against the best of the Swiss courts' (at most 1): the first hit of
+# the small ECtHR level scored as much as the first ATF, however poorly it
+# matched (audit S1); () turns it off.
+SCORE_WEIGHTED_LEVELS: tuple[str, ...] = (
+    "international",
+    "administrative",
+    "arbitration",
+)
+_SWISS_COURT_LEVELS = ("federal", "cantonal")
+# A Grand Chamber case is a leading decision only against Switzerland or
+# when the Court lists it as a key case; False makes every one leading
+# (audit S1).
+GRAND_CHAMBER_SWISS_OR_KEY = True
 # Each regime change demotes only the decisions dated before its own date
 # whose issues are all on its act (an act the catalogue knows); False
 # demotes every decision dated before the latest change (audit C2; the
@@ -167,6 +181,13 @@ _LEADING_RE = re.compile(
 )
 _GRAND_CHAMBER_RE = re.compile(
     r"\[GC\]|grand(?:e)?\s+cham|gro(?:ß|ss)e\s+kammer|grande\s+camera",
+    re.IGNORECASE,
+)
+# A case against Switzerland, by its title: « X v. Switzerland », « X c.
+# Suisse », « X gegen die Schweiz », « X c. Svizzera ».
+_SWISS_RESPONDENT_RE = re.compile(
+    r"\b(?:v\.|c\.|gegen)\s+(?:the\s+|la\s+|die\s+)?"
+    r"(?:Switzerland|Suisse|Schweiz|Svizzera)\b",
     re.IGNORECASE,
 )
 _TAG_RE = re.compile(r"</?(?:em|mark|b|strong|i|span)(?:\s[^>]*)?>", re.I)
@@ -225,13 +246,35 @@ class SearchUnavailable(Exception):
 
 
 def is_leading(hit: CaseLawHit) -> bool:
-    """Whether ``hit`` is a leading decision (ATF series, ECtHR GC)."""
+    """Whether ``hit`` is a leading decision (ATF series, ECtHR GC).
+
+    With ``GRAND_CHAMBER_SWISS_OR_KEY``, a Grand Chamber case counts only
+    against Switzerland (:func:`against_switzerland`) or when the Court
+    lists it as a key case: long Grand Chamber judgments against other
+    States, which hold every query word, topped the pool of Swiss questions
+    (G1: *Demirtaş c. Turquie [GC]* second, ATF 143 IV 339 sixth).
+    """
     if hit.source == "atf" or _LEADING_RE.search(hit.citation or ""):
         return True
     if hit.level == "international":
         text = " ".join((hit.citation or "", hit.title or "", hit.court or ""))
-        return bool(_GRAND_CHAMBER_RE.search(text))
+        if not _GRAND_CHAMBER_RE.search(text):
+            return False
+        return (
+            not GRAND_CHAMBER_SWISS_OR_KEY
+            or hit.key_case
+            or against_switzerland(hit)
+        )
     return False
+
+
+def against_switzerland(hit: CaseLawHit) -> bool:
+    """Whether ``hit`` is an ECtHR case against Switzerland: by its
+    ``respondents`` when the backend gives them, else by its title."""
+    if hit.respondents:
+        return "CHE" in hit.respondents
+    text = " ".join((hit.citation or "", hit.title or ""))
+    return bool(_SWISS_RESPONDENT_RE.search(text))
 
 
 def clean_passage(text: str) -> str:
@@ -844,6 +887,31 @@ def _twin_identity(
     return identity
 
 
+def level_weights(hits: list[CaseLawHit]) -> dict[str, float]:
+    """The weight of each level of ``SCORE_WEIGHTED_LEVELS`` in one search.
+
+    A level's best score over the best of the Swiss courts' (federal and
+    cantonal), at most 1. A level is left out (weight 1) when the search
+    found no Swiss court decision (an ECHR search) or a best score is not
+    positive (a reranker's logits).
+    """
+    best: dict[str, float] = {}
+    for hit in hits:
+        if math.isfinite(hit.score):
+            best[hit.level] = max(best.get(hit.level, hit.score), hit.score)
+    swiss = max(
+        (best[level] for level in _SWISS_COURT_LEVELS if level in best),
+        default=0.0,
+    )
+    if swiss <= 0:
+        return {}
+    return {
+        level: min(1.0, best[level] / swiss)
+        for level in SCORE_WEIGHTED_LEVELS
+        if best.get(level, 0.0) > 0
+    }
+
+
 def _per_decision(
     hits: list[CaseLawHit],
     identity: Callable[[CaseLawHit], tuple[str, str]],
@@ -911,8 +979,9 @@ def merge_hits(
 
     Each search contributes ``(RANK_K + 1) / (RANK_K + 1 + rank)`` to a
     decision, where ``rank`` is its position within its court level in that
-    search; a ``similar`` search (the dense leg) contributes that times
-    ``SIMILAR_WEIGHT``. The decision's score is ``BEST_SHARE`` of its best
+    search, times its level's weight in a keyword search
+    (:func:`level_weights`); a ``similar`` search (the dense leg)
+    contributes that times ``SIMILAR_WEIGHT``. The decision's score is ``BEST_SHARE`` of its best
     contribution plus the rest of the mean of its ``FUSION_DEPTH`` best
     (:func:`_fused`); its ``language_factor`` is
     ``OTHER_LANGUAGE_FACTOR`` when it is tagged with another language than
@@ -947,8 +1016,10 @@ def merge_hits(
     rule_score: dict[tuple[str, str], float] = {}
     forum_found: dict[tuple[str, str], list[float]] = {}
     for search, hits in zip(searches, results, strict=True):
+        weights = level_weights(hits) if search.kind != "similar" else {}
         for key, rank, same in _per_decision(hits, identity):
             norm = (RANK_K + 1) / (RANK_K + 1 + rank)
+            norm *= weights.get(same[0].level, 1.0)
             candidate = candidates.get(key)
             if candidate is None:
                 candidate = Candidate(

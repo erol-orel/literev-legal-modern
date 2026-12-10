@@ -64,6 +64,9 @@ class CaseLawHit:
     ``truncated`` tells that the source holds the text cut short (a decision
     entscheidsuche.ch publishes truncated whose original could not be read):
     a copy of the same decision with the whole text is preferred.
+    ``respondents`` lists the respondent States of an ECtHR case (ISO
+    codes, ``CHE``) and ``key_case`` tells that the Court lists it as a key
+    case (HUDOC importance 1), when the backend gives them.
     """
 
     source: str
@@ -81,6 +84,8 @@ class CaseLawHit:
     canton: str = ""
     aliases: tuple[str, ...] = ()
     truncated: bool = False
+    respondents: tuple[str, ...] = ()
+    key_case: bool = False
 
 
 @dataclass(frozen=True, slots=True)

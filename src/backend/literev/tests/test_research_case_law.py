@@ -948,6 +948,26 @@ class TestHitMapping:
         assert whole is not None
         assert whole.truncated is False
 
+    def test_an_ecthr_case_carries_its_respondents_and_key_case(
+        self,
+    ) -> None:
+        # S1: the engine gives the Grand Chamber's leading bonus only to a
+        # case against Switzerland or a key case.
+        hit = case_law.hit_to_case_law(
+            _hit("echr", "001-1", respondents=["che", "TUR"], importance=1)
+        )
+        assert hit is not None
+        assert hit.respondents == ("CHE", "TUR")
+        assert hit.key_case is True
+        other = case_law.hit_to_case_law(
+            _hit("echr", "001-2", respondents="TUR", importance="2")
+        )
+        assert other is not None
+        assert (other.respondents, other.key_case) == (("TUR",), False)
+        swiss = case_law.hit_to_case_law(_hit("atf", "K1"))
+        assert swiss is not None
+        assert (swiss.respondents, swiss.key_case) == ((), False)
+
     def test_hit_without_identifier_is_dropped(self) -> None:
         assert (
             case_law.hit_to_case_law({"_index": "atf", "_source": {}}) is None
