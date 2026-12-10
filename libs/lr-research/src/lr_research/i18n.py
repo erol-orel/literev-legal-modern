@@ -1001,6 +1001,15 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "When pre-trial detention begins and ends: the days to "
         "compensate.",
     },
+    "procedure.why.dismissal": {
+        "fr": "Opposition au congé abusif et délai de l'action en indemnité.",
+        "de": "Einsprache gegen die missbräuchliche Kündigung und Frist der "
+        "Klage auf Entschädigung.",
+        "it": "Opposizione alla disdetta abusiva e termine dell'azione di "
+        "indennità.",
+        "en": "Objection to an abusive dismissal and time limit of the claim "
+        "for compensation.",
+    },
     "procedure.why.employment": {
         "fr": "Procédure, frais, féries, prescription et renonciation aux "
         "créances du contrat de travail.",

@@ -2055,6 +2055,9 @@ def test_the_planners_own_procedural_articles_are_marked() -> None:
 
 def test_employment_claims_get_their_procedure_in_german() -> None:
     plan = _plan("de", "Art. 337c Abs. 3 OR")
+    # One article of the contract alone no longer shows an employment
+    # claim (audit C1); G2's dismissal does.
+    plan.facts = "Der Lagerist wurde am 3. März fristlos entlassen."
     added = add_procedural_bases(plan)
     assert "Art. 336b OR" in added and "Art. 243 ZPO" in added
     assert "Art. 74 BGG" in added
@@ -2234,6 +2237,142 @@ def test_a_company_named_pg_is_no_staff_law() -> None:
         ("Kündigung einer Staatsangestellten", ["§ 18 PG", "Art. 336 OR"]),
     )
     assert add_procedural_bases(public) == []
+
+
+# G8 (audit C1): a fall on an icy outdoor staircase, the building owner's
+# liability; the client's lost wages bring art. 324a OR into the plan.
+G8_FACTS = (
+    "Die Klientin stürzte im Januar auf einer unbeleuchteten, vereisten "
+    "Aussentreppe eines Mehrfamilienhauses und brach sich das Handgelenk "
+    "(drei Monate Lohnausfall)."
+)
+G8_ISSUES: list[tuple[str, list[str]]] = [
+    ("Haftet die Eigentümerin als Werkeigentümerin?", ["Art. 58 OR"]),
+    (
+        "Welcher Schaden (Lohnausfall, Heilungskosten) und welche Genugtuung?",
+        ["Art. 46 OR", "Art. 47 OR", "Art. 324a OR"],
+    ),
+    ("Welche Fristen gelten?", ["Art. 60 OR"]),
+]
+
+
+@pytest.mark.parametrize(
+    ("language", "facts", "issues"),
+    [
+        ("de", G8_FACTS, G8_ISSUES),
+        # G7: the employer refuses an access request; art. 328b CO.
+        (
+            "fr",
+            "Un ancien employé en litige prud'homal avec la cliente exige "
+            "une copie de toutes les données le concernant.",
+            [
+                (
+                    "Le droit d'accès peut-il être restreint ?",
+                    ["art. 25 LPD", "art. 328b CO"],
+                ),
+                ("Dans quel délai répondre ?", ["art. 25 al. 7 LPD"]),
+            ],
+        ),
+        # art. 324a and 328b CO together show no claim either.
+        (
+            "fr",
+            "Accident de la cliente, salaire versé par l'employeur.",
+            [("Quels dommages ?", ["art. 324a CO", "art. 328b CO"])],
+        ),
+    ],
+)
+def test_an_article_of_the_contract_alone_brings_no_employment_procedure(
+    language: str, facts: str, issues: list[tuple[str, list[str]]]
+) -> None:
+    # rep36/G8 (production): art. 324a OR added art. 336b OR, cited four
+    # times, and the step « Einsprache gegen die Kündigung ».
+    plan = _issues_plan(language, *issues)
+    plan.facts = facts
+    assert add_procedural_bases(plan) == []
+
+
+@pytest.mark.parametrize(
+    ("language", "facts", "issues", "dismissal"),
+    [
+        # Two articles of the contract the planner listed (not 324a/328b).
+        (
+            "fr",
+            "",
+            [("Quelles prétentions ?", ["art. 321c CO", "art. 322 CO"])],
+            "",
+        ),
+        # A claim under the contract, in words.
+        (
+            "fr",
+            "Le salarié réclame 200 heures supplémentaires.",
+            [("Quelles prétentions ?", ["art. 321c CO"])],
+            "",
+        ),
+        (
+            "it",
+            "",
+            [("Sono dovuti i salari arretrati?", ["art. 322 CO"])],
+            "",
+        ),
+        (
+            "de",
+            "",
+            [("Ist die Kündigung missbräuchlich?", ["Art. 336 OR"])],
+            "Art. 336b OR",
+        ),
+        (
+            "fr",
+            "",
+            [("Le congé est-il abusif ?", ["art. 336 CO"])],
+            "art. 336b CO",
+        ),
+        (
+            "en",
+            "",
+            [("Was the dismissal unfair?", ["art. 336 CO"])],
+            "art. 336b CO",
+        ),
+    ],
+)
+def test_an_employment_claim_gets_its_procedure(
+    language: str,
+    facts: str,
+    issues: list[tuple[str, list[str]]],
+    dismissal: str,
+) -> None:
+    plan = _issues_plan(language, *issues)
+    plan.facts = facts
+    added = add_procedural_bases(plan)
+    limitation = "Art. 128 OR" if language == "de" else "art. 128 CO"
+    assert limitation in added
+    # The objection to a dismissal only when the plan speaks of one.
+    objection = [reference for reference in added if "336b" in reference]
+    assert objection == ([dismissal] if dismissal else [])
+    if dismissal:
+        basis = next(
+            b for b in plan.issues[-1].bases if b.reference == dismissal
+        )
+        assert basis.procedural and basis.requested
+        assert basis.why == t("procedure.why.dismissal", language)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Jours de congé et congé maternité non pris.",
+        "Le recours a été rejeté (dismissal of the appeal).",
+        "Der Klient wurde nach der Haftentlassung angestellt.",
+        G8_FACTS,
+    ],
+)
+def test_words_that_are_no_dismissal(text: str) -> None:
+    plan = _issues_plan(
+        "fr", ("Quelles prétentions ?", ["art. 321c CO", "art. 322 CO"])
+    )
+    plan.facts = text
+    assert not any(
+        "336b" in reference for reference in add_procedural_bases(plan)
+    )
 
 
 def test_an_added_provision_the_index_lacks_is_skipped_silently() -> None:

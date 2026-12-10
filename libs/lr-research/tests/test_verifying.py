@@ -15,6 +15,7 @@ from research_fixtures import (
     GE_TEXT,
 )
 
+from lr_contracts.research import StatuteArticle, StatuteParagraph
 from lr_research.markers import MarkerReport, normalize_markers
 from lr_research.verifying import (
     DecisionSource,
@@ -1155,6 +1156,68 @@ def test_an_article_the_procedure_cites_adds_no_step() -> None:
     memo = _memo(legal_bases=[{"id": "L4"}], procedure=[dict(step)])
     state_required_steps(memo, [_procedural_entry(ART_396, "L4")], "fr")
     assert memo["procedure"] == [step]
+
+
+ART_336B_OR = StatuteArticle(
+    sr="220",
+    act_abbr="OR",
+    act_title="Obligationenrecht",
+    lang="de",
+    article="336b",
+    heading="Sanktionen",
+    text=(
+        "1 Wer gestützt auf Artikel 336 und 336a eine Entschädigung geltend "
+        "machen will, muss gegen die Kündigung längstens bis zum Ende der "
+        "Kündigungsfrist beim Kündigenden schriftlich Einsprache erheben.\n"
+        "2 Ist die Einsprache gültig erfolgt und einigen sich die Parteien "
+        "nicht über die Fortsetzung des Arbeitsverhältnisses, so kann die "
+        "Partei, der gekündigt worden ist, ihren Anspruch auf Entschädigung "
+        "geltend machen. Wird nicht innert 180 Tagen nach Beendigung des "
+        "Arbeitsverhältnisses eine Klage anhängig gemacht, ist der Anspruch "
+        "verwirkt."
+    ),
+    url="https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_336_b",
+    paragraphs=(
+        StatuteParagraph("1", "Wer gestützt auf Artikel 336 und 336a"),
+        StatuteParagraph("2", "Ist die Einsprache gültig erfolgt"),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "stated"),
+    [
+        # rep36/G8 (production): a fall on an icy staircase got the step
+        # « Einsprache gegen die Kündigung » quoting art. 336b OR.
+        (
+            "Unsere Klientin stürzte im Januar auf einer unbeleuchteten, "
+            "vereisten Aussentreppe eines Mehrfamilienhauses, als sie eine "
+            "Freundin besuchte, und brach sich das Handgelenk (drei Monate "
+            "Lohnausfall). Haftet die Eigentümerin, und was ist zu beachten?",
+            False,
+        ),
+        (
+            "Unser Mandant (Lagerist, 8 Dienstjahre, Monatslohn CHF 5'600) "
+            "wurde am 3. März fristlos entlassen. Welche Ansprüche hat er?",
+            True,
+        ),
+    ],
+)
+def test_the_objection_to_a_dismissal_needs_a_dismissal(
+    question: str, stated: bool
+) -> None:
+    from lr_research.memo import state_required_steps
+
+    memo = _memo(legal_bases=[{"id": "L26"}])
+    state_required_steps(
+        memo,
+        [_procedural_entry(ART_336B_OR, "L26")],
+        "de",
+        question=question,
+    )
+    steps = [step["step"] for step in memo["procedure"]]
+    expected = ["Einsprache gegen die Kündigung und Klage auf Entschädigung"]
+    assert steps == (expected if stated else [])
 
 
 @pytest.mark.parametrize(

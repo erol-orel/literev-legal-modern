@@ -2404,8 +2404,20 @@ and 46 LTF (court holidays) are added, art. 426 and 442 CPP (costs charged
 to the accused, which in principle exclude compensation, and their set-off
 against it: research 53 named neither), and art. 220 CPP (when detention
 begins and ends) when the plan speaks of detention; when it cites the employment contract
-(art. 319-362 CO), art. 113, 114, 209, 243 and 145 CPC, art. 128, 336b, 339
-and 341 CO and art. 74 and 46 LTF are added; each article
+(art. 319-362 CO) and the facts of the plan (as stated in the question) or
+its issues raise an employment claim
+(a dismissal, unpaid wages, overtime, a work certificate, a bonus:
+« licenciement », « congé abusif », « salaires impayés », « Kündigung »,
+« fristlos entlassen », « Lohnforderung », « Überstunden », « licenziamento »,
+« disdetta », « salari arretrati », « dismissal », « unpaid wages »…), or
+the planner itself lists two articles of it other than art. 324a and 328b
+CO (which a liability case cites for a victim's lost wages), art. 113, 114,
+209, 243 and 145 CPC, art. 128, 339 and 341 CO and art. 74 and 46 LTF are
+added, and art. 336b CO (the objection to a dismissal) only when those
+facts or issues speak of a dismissal (G8, a fall on icy stairs
+whose planner listed art. 324a CO for the victim's wages, got art. 336b
+CO and « Einsprache gegen die Kündigung »; « congé maternité », « dismissal
+of the appeal » and « Haftentlassung » are no dismissal); each article
 the plan does not list already, named in the memo's language (« Art. 243
 ZPO ») with a reason in that language as its relevance. They go to the
 issue about procedure (or the last one), are retrieved like the planner's
@@ -2477,7 +2489,8 @@ for a remedy whose article was listed, so after verification each article
 of `procedure.REQUIRED_STEPS` (by SR number: the claim, art. 429 al. 2 CPP;
 the objection, art. 396 al. 1 CPP; the appeal, art. 399 al. 1 and 3 CPP;
 the Federal Supreme Court, art. 100 al. 1 LTF; the objection to a
-dismissal, art. 336b al. 1 and 2 CO; leave to sue, art. 209 al. 3 CPC; the
+dismissal, art. 336b al. 1 and 2 CO, only when the lawyer's question speaks
+of a dismissal (`RequiredStep.only_if`); leave to sue, art. 209 al. 3 CPC; the
 court holidays, art. 89 CPP, 145 CPC, 46 LTF) that the memo lists and no
 procedure step cites is stated: the writer's step on it, found by its
 title (« Recours contre l'ordonnance de classement », « Berufung »,

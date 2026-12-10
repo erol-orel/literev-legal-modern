@@ -61,8 +61,81 @@ class Supplement:
     # and ``excluded_by_written`` in the text as written (case kept).
     excluded_by: re.Pattern[str] | None = None
     excluded_by_written: re.Pattern[str] | None = None
-    # A plan that must show this (folded text), or the area is not enough.
+    # A plan that must show this (folded text), or the area is not enough;
+    # with ``bases_enough``, that many distinct articles of the area the
+    # planner listed itself, but for ``weak_articles``, are enough too.
     only_if: re.Pattern[str] | None = None
+    bases_enough: int = 0
+    weak_articles: frozenset[str] = frozenset()
+
+
+# Public-law employment, not heard under the CPC: searched in the folded
+# text of the plan.
+_PUBLIC_STAFF_RE = re.compile(
+    r"\b(?:LPers|BPG|LPAC|personalgesetz\w*"
+    r"|personalrecht\w*|personalverordnung|loi sur le personnel"
+    r"|statut du personnel|legge sul personale|LORD|fonctionnaires?"
+    r"|beamt\w*|staatspersonal|offentlich-rechtlich\w*"
+    r"|impiegat\w* pubblic\w*|dipendent\w* pubblic\w*"
+    r"|(?:public|civil) servants?)\b",
+    re.IGNORECASE,
+)
+# « § 18 PG », « Art. 12 lit. a PG », « nach dem PG »: the staff act,
+# written in capitals, not a company (« PG AG »).
+_STAFF_ACT_RE = re.compile(
+    r"\bPG\b(?!\s*(?:AG|SA|GmbH|S[aà]rl|Ltd|Inc|KG|Holding|&))"
+)
+# A dismissal (folded text): « licenciement », « licenciée », « congé
+# abusif », « délai de congé », « résiliation immédiate », « Kündigung »,
+# « fristlos entlassen », « licenziamento », « disdetta », « dismissal ».
+# Not leave (« jours de congé », « congé maternité »), a lease alone (the
+# area is the employment contract), nor an appeal dismissed.
+_DISMISSAL_RE = re.compile(
+    r"\b(?:licenci\w*|renvoi\s+(?:avec\s+effet\s+)?immediat"
+    r"|resiliation\s+(?:immediate|avec\s+effet\s+immediat|abusive|ordinaire"
+    r"|en\s+temps\s+inopportun|du\s+contrat\s+de\s+travail"
+    r"|des\s+rapports\s+de\s+travail)"
+    r"|conges?(?:[\s-]+[\w-]+){0,2}?[\s-]+(?:abusifs?|immediats?|ordinaires?"
+    r"|donnes?|notifies?|signifies?|represailles|en\s+temps\s+inopportun)"
+    r"|(?:contester|opposition\s+au|donner|donne|recevoir|recu|notifier"
+    r"|notifie|signifier|signifie)\s+(?:le\s+|son\s+|un\s+|du\s+|au\s+"
+    r"|leur\s+)?conge\b|delais?\s+de\s+conge"
+    r"|\w*kundigung\w*|gekundigt\w*|kundig(?:t|te|ten|en)\b|entlassung\w*"
+    r"|entlassen\w*|fristlos\w*"
+    r"|licenzia\w*|disdett\w*"
+    r"|dismissal(?!\s+of\s+(?:the\s+|an?\s+|his\s+|her\s+)?(?:appeal|claim"
+    r"|action|case|complaint|application|charges?|proceedings|request))"
+    r"|unfair(?:ly)?\s+dismiss\w*|fired|laid\s+off|notice\s+of\s+termination"
+    r"|termination\s+of\s+(?:the\s+|his\s+|her\s+|their\s+)?employment)"
+)
+# A claim under an employment contract (folded text): a dismissal, wages
+# owed, overtime, holidays, a work certificate, a bonus. Not wages lost to
+# an accident (« perte de salaire », « Lohnausfall »: a head of damage), the
+# employer's continued pay (art. 324a CO) or its handling of an employee's
+# data (art. 328b CO), nor a pending labour dispute named in passing.
+_EMPLOYMENT_CLAIM_RE = re.compile(
+    _DISMISSAL_RE.pattern
+    + r"|\b(?:salaires?\s+(?:impaye|dus?\b|non\s+(?:paye|verse)|arriere"
+    r"|en\s+souffrance)\w*|arrieres?\s+de\s+salaires?"
+    r"|creances?\s+(?:de\s+salaires?|salariales?)|heures\s+supplementaires"
+    r"|travail\s+supplementaire|certificat\s+de\s+travail|gratification\w*"
+    r"|indemnite\s+(?:de\s+depart|de\s+vacances|pour\s+(?:licenciement|conge"
+    r"|resiliation))|vacances\s+(?:non\s+prises|impayees)"
+    r"|lohnforderung\w*|ausstehende[nrms]?\s+(?:lohn|gehalt|salar)\w*"
+    r"|lohnruckstand\w*|lohnersatz\w*|uberstunden\w*|uberzeit\w*"
+    r"|arbeitszeugnis\w*|ferienlohn\w*|ferienanspruch\w*|gratifikation\w*"
+    r"|arbeitsrechtlich\w*\s+(?:forderung|anspruch|anspruche|klage"
+    r"|streitigkeit)\w*"
+    r"|salari\w*\s+(?:non\s+pagat|arretrat|dovut|impagat)\w*"
+    r"|credit\w*\s+salarial\w*|ore\s+straordinarie|lavoro\s+straordinario"
+    r"|certificato\s+di\s+lavoro|gratifica\w*"
+    r"|unpaid\s+(?:wages?|salary|overtime)|wage\s+claims?|overtime|back\s+pay"
+    r"|employment\s+(?:claims?|disputes?)|certificate\s+of\s+employment)"
+)
+# The employment articles that do not show an employment claim: the
+# employer's continued pay (an accident victim's lost wages) and its
+# handling of an employee's data.
+_EMPLOYMENT_WEAK = frozenset({"324a", "328b"})
 
 
 SUPPLEMENTS: tuple[Supplement, ...] = (
@@ -115,12 +188,26 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             r"|custody|remand)\b"
         ),
     ),
-    # Employment contract (art. 319-362 CO): conciliation and simplified
-    # procedure, free of costs up to the threshold (art. 113, 114, 209, 243
-    # CPC), limitation (art. 128 CO), objection to an abusive dismissal
-    # (art. 336b CO), claims due at the end of the contract (art. 339 CO),
-    # no waiver (art. 341 CO), appeal threshold (art. 74 LTF); court
-    # holidays (art. 145 CPC, art. 46 LTF).
+    # Objection to an abusive dismissal and its time limits (art. 336b
+    # CO), when the plan speaks of a dismissal: research rep36/G8, a fall
+    # on an icy staircase whose plan cited art. 324a OR, stated the
+    # objection to a dismissal with its 180-day forfeiture.
+    Supplement(
+        act="CO",
+        articles=range(319, 363),
+        provisions=(("CO", "336b"),),
+        why="procedure.why.dismissal",
+        excluded_by=_PUBLIC_STAFF_RE,
+        excluded_by_written=_STAFF_ACT_RE,
+        only_if=_DISMISSAL_RE,
+    ),
+    # Employment contract (art. 319-362 CO), when the plan shows a claim
+    # under it (its words, or two articles of the contract the planner
+    # listed other than art. 324a and 328b CO): conciliation and
+    # simplified procedure, free of costs up to the threshold (art. 113,
+    # 114, 209, 243 CPC), limitation (art. 128 CO), claims due at the end
+    # of the contract (art. 339 CO), no waiver (art. 341 CO), appeal
+    # threshold (art. 74 LTF); court holidays (art. 145 CPC, art. 46 LTF).
     Supplement(
         act="CO",
         articles=range(319, 363),
@@ -131,27 +218,17 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("CPC", "243"),
             ("CPC", "145"),
             ("CO", "128"),
-            ("CO", "336b"),
             ("CO", "339"),
             ("CO", "341"),
             ("LTF", "74"),
             ("LTF", "46"),
         ),
         why="procedure.why.employment",
-        excluded_by=re.compile(
-            r"\b(?:LPers|BPG|LPAC|personalgesetz\w*"
-            r"|personalrecht\w*|personalverordnung|loi sur le personnel"
-            r"|statut du personnel|legge sul personale|LORD|fonctionnaires?"
-            r"|beamt\w*|staatspersonal|offentlich-rechtlich\w*"
-            r"|impiegat\w* pubblic\w*|dipendent\w* pubblic\w*"
-            r"|(?:public|civil) servants?)\b",
-            re.IGNORECASE,
-        ),
-        # « § 18 PG », « Art. 12 lit. a PG », « nach dem PG »: the staff
-        # act, written in capitals, not a company (« PG AG »).
-        excluded_by_written=re.compile(
-            r"\bPG\b(?!\s*(?:AG|SA|GmbH|S[aà]rl|Ltd|Inc|KG|Holding|&))"
-        ),
+        excluded_by=_PUBLIC_STAFF_RE,
+        excluded_by_written=_STAFF_ACT_RE,
+        only_if=_EMPLOYMENT_CLAIM_RE,
+        bases_enough=2,
+        weak_articles=_EMPLOYMENT_WEAK,
     ),
 )
 
@@ -207,6 +284,30 @@ def _shows_area(issue: PlannedIssue, supplement: Supplement) -> bool:
     return False
 
 
+def _planned_articles(plan: Plan, supplement: Supplement) -> set[str]:
+    """The distinct articles of the supplement's area the planner listed
+    itself (none the engine added), but its ``weak_articles``."""
+    found: set[str] = set()
+    for issue in plan.issues:
+        for basis in issue.bases:
+            reference = parse_reference(basis.reference)
+            if (
+                basis.added
+                or reference is None
+                or not same_act(reference.act, supplement.act)
+            ):
+                continue
+            article = reference.article.lower()
+            number = _article_number(article)
+            if (
+                number is not None
+                and number in supplement.articles
+                and article not in supplement.weak_articles
+            ):
+                found.add(article)
+    return found
+
+
 def _listed(
     plan: Plan, act: str, article: str, procedural: bool, paragraph: str = ""
 ) -> bool:
@@ -250,6 +351,8 @@ class RequiredStep:
     stating the court holidays). ``topic`` finds the writer's own step on
     it in a step's title (folded), unless ``unless`` finds another
     remedy's there. ``first`` puts a new step before the writer's.
+    ``only_if``, when set, must be found in the lawyer's question (folded),
+    or the step is not stated.
     """
 
     sr: str
@@ -259,6 +362,7 @@ class RequiredStep:
     topic: re.Pattern[str]
     unless: re.Pattern[str] | None = None
     first: bool = False
+    only_if: re.Pattern[str] | None = None
 
 
 _FEDERAL_COURT = re.compile(
@@ -310,12 +414,15 @@ REQUIRED_STEPS: tuple[RequiredStep, ...] = (
         ("1",),
         _FEDERAL_COURT,
     ),
+    # The objection to a dismissal only when the question speaks of one:
+    # rep36/G8 (a fall on an icy staircase) stated it, art. 336b CO listed.
     RequiredStep(
         "220",
         "336b",
         "procedure.step.dismissal_objection",
         ("1", "2"),
         re.compile(r"opposition|einsprache|opposizione|objection"),
+        only_if=_DISMISSAL_RE,
     ),
     RequiredStep(
         "272",
@@ -362,7 +469,15 @@ def add_procedural_bases(plan: Plan) -> list[str]:
     for supplement in SUPPLEMENTS:
         if not any(_shows_area(i, supplement) for i in plan.issues):
             continue
-        if supplement.only_if and not supplement.only_if.search(fold(told)):
+        if (
+            supplement.only_if
+            and not supplement.only_if.search(fold(told))
+            and not (
+                supplement.bases_enough
+                and len(_planned_articles(plan, supplement))
+                >= supplement.bases_enough
+            )
+        ):
             continue
         if (
             supplement.excluded_by
