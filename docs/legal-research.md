@@ -1644,6 +1644,8 @@ for decisions; the frontend turns them into links to the corresponding item.
     "citations_verified": 14,
     "quotes_total": 6,
     "quotes_verified": 5,
+    "reader_total": 31,
+    "reader_verified": 28,
     "removed": 3,
     "unverified": 1,
     "unsupported_statements": ["Sentence that cites no source"],
@@ -1694,8 +1696,21 @@ deadlines no statute supports and an undetermined calculation). A deadline
 no cited statute supports still ends with « (à vérifier) » in the memo's
 language. `verification.removed` counts what the checks deleted: citations,
 pinpoints, unsupported sentences, unfound quotations, and the quotes, points
-and amounts the reading stage could not find in the decision. Renderers show
-both counts in the verification banner.
+and amounts the reading stage could not find in the decision. It counts each
+removal, while `warnings` lists each message once: a sentence removed twice
+for the same unknown decision, or one unknown marker dropped from two texts,
+is one warning and two removals (memos verified before December 2026 counted
+the distinct warnings). Renderers show both counts in the verification
+banner.
+
+`verification.reader_total` counts the quotes, points and amounts the reading
+stage extracted from the decisions it read, and `reader_verified` those it
+found in the decision's text and kept; the difference is what it dropped (each
+dropped one is also a warning and counts in `removed`). `quotes_total` and
+`quotes_verified` count the decisions' quotes after that, so they are equal
+unless a quote lost its check later; `reader_verified / reader_total` is the
+reading stage's real hit rate. Memos verified before these two fields have
+neither.
 
 `verification.unsupported_statements` lists the memo's legal assertions that
 cite no source, for the lawyer to check: the sentences of the short answer,

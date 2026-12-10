@@ -277,6 +277,8 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
         "citations_verified",
         "quotes_total",
         "quotes_verified",
+        "reader_total",
+        "reader_verified",
         "removed",
         "unverified",
         "unsupported_statements",

@@ -699,14 +699,22 @@ def _drop_empty_entries(memo: dict[str, Any]) -> None:
 
 @dataclass(slots=True)
 class _Log:
-    """Warnings of the verifying stage, deduplicated, in order."""
+    """Warnings of the verifying stage, deduplicated, in order.
+
+    ``removals`` counts every removal logged (a key of ``REMOVED_KEYS``),
+    also when its message repeats an earlier one: two sentences removed
+    for the same unknown decision are one warning and two removals.
+    """
 
     language: str
     warnings: list[str] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=dict)
+    removals: int = 0
 
     def add(self, key: str, **values: object) -> None:
         message = t(key, self.language, **values)
+        if key in REMOVED_KEYS:
+            self.removals += 1
         if message not in self.warnings:
             self.warnings.append(message)
             self.counts[key] = self.counts.get(key, 0) + 1
@@ -1990,12 +1998,14 @@ def _normalize_all_markers(
 
     for unit in _units(memo):
         ids: list[str] = []
+        unit_dropped: list[str] = []
         for name in unit.fields:
             local = MarkerReport()
             unit.container[name] = normalize_markers(
                 unit.container.get(name, ""), known, pinpoint_ok, local
             )
             _merge(report, local)
+            unit_dropped += local.dropped
             ids += [i for i in local.cited if i not in ids]
         if unit.has_citations:
             for source_id in unit.container.get("citations", []):
@@ -2003,8 +2013,11 @@ def _normalize_all_markers(
                     continue
                 if source_id not in ids:
                     ids.append(source_id)
-                if source_id not in known and source_id not in report.dropped:
+                # One removal per unit: the marker dropped from its text and
+                # the same id dropped from its citations are one claim.
+                if source_id not in known and source_id not in unit_dropped:
                     report.dropped.append(source_id)
+                    unit_dropped.append(source_id)
         total += len(ids)
         verified += sum(1 for i in ids if i in known)
     for entries in _string_lists(memo):
@@ -2152,6 +2165,14 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
     index = data.index
     log = _Log(data.language, list(data.warnings))
     report = MarkerReport()
+    # What the reading stage found in the decisions' texts, before the
+    # checks below edit the records.
+    reader_verified = sum(
+        bool(decision["quote"] and decision.get("quote_verified"))
+        + len(decision.get("points") or [])
+        + len(decision.get("amounts") or [])
+        for decision in memo["case_law"]
+    )
     total, verified = _normalize_all_markers(memo, index, report)
 
     normalized = {
@@ -2198,7 +2219,9 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         "citations_verified": verified,
         "quotes_total": len(quotes),
         "quotes_verified": sum(1 for d in quotes if d["quote_verified"]),
-        "removed": data.reader_dropped + log.count(REMOVED_KEYS),
+        "reader_total": reader_verified + data.reader_dropped,
+        "reader_verified": reader_verified,
+        "removed": data.reader_dropped + log.removals,
         "unverified": log.count(UNVERIFIED_KEYS),
         "unsupported_statements": unsupported_statements(memo, statements),
         "warnings": log.warnings,
@@ -2345,12 +2368,14 @@ def _award_rate(source_id: str, amount: dict[str, Any]) -> list[DailyRate]:
 
 
 def _merge(report: MarkerReport, local: MarkerReport) -> None:
-    for source_id in local.dropped:
-        if source_id not in report.dropped:
-            report.dropped.append(source_id)
-    report.bad_pinpoints += [
-        pin for pin in local.bad_pinpoints if pin not in report.bad_pinpoints
-    ]
+    """Add one text's marker report to the memo's.
+
+    Each text's dropped markers and rejected pinpoints are kept, also when
+    an earlier text had the same: each is a removal (``verification.
+    removed``); their warnings are deduplicated when logged.
+    """
+    report.dropped += local.dropped
+    report.bad_pinpoints += local.bad_pinpoints
     report.links_removed += local.links_removed
 
 

@@ -1247,3 +1247,86 @@ def test_procedural_articles_stay_listed_uncited() -> None:
     )
     assert [b["id"] for b in memo["legal_bases"]] == ["L1", "L2"]
     assert memo["legal_bases"][1]["relevance"] == "Procédure de la demande"
+
+
+# What verification counts ---------------------------------------------------------
+
+
+def test_removed_counts_each_removal_not_each_distinct_warning() -> None:
+    # Audit W7: two sentences removed for the same unknown « ATF 999 IV 1 »
+    # gave one warning and ``removed`` 1.
+    memo = _memo(
+        case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
+        short_answer=(
+            "La réparation est due [L1]. Selon l'ATF 999 IV 1 [S1], le taux "
+            "est de 500 fr. par jour. L'ATF 999 IV 1 [S1] exclut toute "
+            "réduction."
+        ),
+    )
+    verification = _verify(memo)
+
+    assert memo["short_answer"] == "La réparation est due [L1]."
+    removed = [w for w in verification["warnings"] if "ATF 999 IV 1" in w]
+    assert len(removed) == 1
+    assert verification["removed"] == 2
+
+
+def test_removed_counts_an_unknown_marker_once_per_text() -> None:
+    # The same unknown [S99] in two texts is two removals; in one unit's
+    # text and its citations list, one.
+    memo = _memo(
+        case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
+        short_answer="La réparation est due [L1] [S99].",
+        risks=["L'indemnité peut être réduite [L2] [S99]."],
+        issues=[_issue("La réparation est due [L1] [S99].", ["L1", "S99"])],
+    )
+    verification = _verify(memo)
+
+    assert "S99" not in memo["short_answer"] + memo["risks"][0]
+    assert memo["issues"][0]["citations"] == ["L1"]
+    assert sum("S99" in w for w in verification["warnings"]) == 1
+    assert verification["removed"] == 3
+
+
+def test_reader_counts_what_the_reading_stage_extracted() -> None:
+    # Audit 5-F « quotes ok »: the reader blanks the quotes it cannot find,
+    # so quotes_verified / quotes_total is 100 % by construction. The
+    # reader's own drops make the denominator.
+    read = {
+        **_record(ATF),
+        "quote": "taux de 200 fr. par jour",
+        "quote_verified": True,
+        "points": [
+            {"rule": "r", "quote": "q", "pinpoint": "", "quote_verified": True}
+        ]
+        * 2,
+        "amounts": [
+            {
+                "amount": 300.0,
+                "currency": "CHF",
+                "unit": "total",
+                "kind": "costs",
+                "context": "frais de procédure",
+            }
+        ],
+    }
+    memo = _memo(case_law=[read, _record(GENEVA), _record(ECHR)])
+    verify_memo(
+        memo,
+        VerificationInput(
+            language="fr",
+            index=_index(),
+            issue_status={},
+            grounds=Grounds(
+                money=frozenset(), days=frozenset(), question=frozenset()
+            ),
+            warnings=[],
+            reader_dropped=3,
+        ),
+    )
+    verification = memo["verification"]
+
+    assert verification["quotes_total"] == verification["quotes_verified"]
+    assert verification["reader_verified"] == 4
+    assert verification["reader_total"] == 7
+    assert verification["removed"] == 3
