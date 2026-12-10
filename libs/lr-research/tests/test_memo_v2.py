@@ -1619,6 +1619,39 @@ def test_a_statutory_bound_and_zero_end_a_range() -> None:
         assert memo["amounts"]["calculation"]["determined"] is determined
 
 
+@pytest.mark.parametrize(
+    "label", [CEILING_DE, "Zusätzliche Entschädigung (Art. 337c Abs. 3 OR)"]
+)
+def test_a_line_giving_only_its_maximum_is_a_ceiling_from_zero(
+    label: str,
+) -> None:
+    # The audit (C6), rep36/G2 (production): the indemnity written as
+    # « quantity »: null, « quantity_high »: 6 was undetermined, and the
+    # short answer read « höchstens [Betrag zu beziffern] ».
+    wages = _component(2, 5600, unit="month", ids=["L1"])
+    indemnity = _component(0, 5600, unit="month", high=6, ids=["L2"])
+    indemnity.update(quantity=None, label=label)
+    memo = _calc_memo(
+        [wages, indemnity],
+        short_answer=(
+            "Lohnersatz CHF 11'200 [L1]; die zusätzliche Entschädigung "
+            "beträgt höchstens CHF 33'600 [L2]."
+        ),
+    )
+    check_calculation(
+        memo,
+        CalculationSources({"L1": [ART_335C], "L2": [ART_337C]}, G2_QUESTION),
+        _no,
+        "de",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is True
+    assert indemnity["quantity"] == 0
+    assert (indemnity["low"], indemnity["high"]) == (0, 33600)
+    assert (calculation["low"], calculation["high"]) == (11200, 44800)
+    assert "höchstens CHF 33'600 [L2]" in memo["short_answer"]
+
+
 def test_only_the_lines_own_citations_ground_its_quantity() -> None:
     # Review 2: six months of wages passed because the calculation cited
     # art. 337c OR (its « sechs Monate » is the indemnity's bound).

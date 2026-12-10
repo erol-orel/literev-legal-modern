@@ -2052,7 +2052,12 @@ and a memo stored before has none of them (see "Older memos" below).
     (« au plus », « höchstens », « al massimo », « max. »): 0 to 6 months
     under art. 337c al. 3 OR labelled « höchstens sechs Monatslöhne » is
     determined, the same range as an estimate is not. A range whose two
-    ends are the same (274 to 274 days) is thus a single quantity.
+    ends are the same (274 to 274 days) is thus a single quantity. A line
+    giving only its maximum (`quantity_high` with `quantity` null:
+    « höchstens [Betrag zu beziffern] ») is a ceiling from 0: its
+    `quantity` becomes 0 and its upper end is grounded as a ceiling, so
+    « höchstens sechs Monatslöhne » at CHF 5'600 gives 0 to CHF 33'600;
+    the writer is told to give 0, never null, for such a line.
     A decision's durations (its 274 days of detention, « zwei bis drei
     Monatslöhne ») are another person's: never the client's quantity nor
     an end of the client's range (137 to 274 days citing it is not
