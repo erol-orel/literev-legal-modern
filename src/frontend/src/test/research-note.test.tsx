@@ -8,6 +8,7 @@ import { __setAppContextForTests } from "@/lib/context";
 import {
   closestIssue,
   essentialTodo,
+  hasProcedureSection,
   isProcedureIssue,
   issueArguments,
   issueProvisions,
@@ -82,10 +83,10 @@ const RAW = {
     {
       id: "I3",
       question: "Délais",
-      analysis: "Le recours se forme dans les dix jours [L4].",
+      analysis: "Le recours se forme dans les dix jours [L4] dès la notification [S3].",
       conclusion: "Recourir dans les dix jours [L4].",
       confidence: "high",
-      citations: ["L4"],
+      citations: ["L4", "S3"],
     },
   ],
   legal_bases: [
@@ -114,6 +115,7 @@ const RAW = {
   case_law: [
     decision("S1", "6B_1/2020", "CHF 200 par jour, moins pour une longue détention."),
     decision("S2", "6B_2/2021", "CHF 100 par jour à Genève."),
+    decision("S3", "6B_3/2022", "Le délai court dès la notification."),
   ],
   arguments: {
     for: [
@@ -137,7 +139,7 @@ const RAW = {
   procedure: [
     {
       step: "1. Recourir contre l'ordonnance",
-      details: "Motiver le recours par écrit.",
+      details: "Motiver le recours par écrit [S3].",
       deadline: "dans le délai de dix jours dès la notification [L4]",
       deadline_short: "10 jours",
       trigger: "notification de l'ordonnance",
@@ -315,24 +317,54 @@ describe("arguments and risks under their issue", () => {
 });
 
 describe("the procedure issue", () => {
-  it("is an issue whose sources the procedure or the next steps all cite", () => {
+  it("is an issue three quarters of whose sources, two at least, the procedure cites", () => {
     const memo = noteMemo();
     expect(memo.issues.map((issue) => isProcedureIssue(memo, issue))).toEqual(
       [false, false, true],
     );
-    // A next step citing it is enough.
-    const fromSteps = noteMemo({ procedure: [] });
-    expect(isProcedureIssue(fromSteps, fromSteps.issues[2])).toBe(true);
-    // An issue without sources is not one.
-    const bare = noteMemo();
-    expect(
-      isProcedureIssue(bare, {
-        ...bare.issues[2],
-        analysis: "Sans source.",
+    // L4 and S3 (procedure step), L2 (next step) are cited there; S1, S2 not.
+    const citing = (...citations: string[]) =>
+      isProcedureIssue(memo, {
+        ...memo.issues[2],
+        analysis: "",
         conclusion: "",
+        citations,
+      });
+    expect(citing("L4", "S3", "L2", "S1")).toBe(true);
+    expect(citing("L4", "S3", "S1", "S2")).toBe(false);
+    expect(citing("L4")).toBe(false);
+    expect(citing()).toBe(false);
+    // The markers of its analysis and conclusion count, once each.
+    expect(
+      isProcedureIssue(memo, {
+        ...memo.issues[2],
+        analysis: "Délai [L4] dès la notification [S3].",
+        conclusion: "Recourir [L2].",
         citations: [],
       }),
+    ).toBe(true);
+    expect(
+      isProcedureIssue(memo, {
+        ...memo.issues[2],
+        analysis: "Délai [L4], [L4] dès la notification [S3].",
+        conclusion: "Recourir [S1].",
+        citations: ["L4"],
+      }),
     ).toBe(false);
+    // Next steps citing them are enough.
+    const fromSteps = noteMemo({
+      procedure: [],
+      next_steps: [
+        ...RAW.next_steps,
+        { action: "Lire l'arrêt", deadline: "", citations: ["S3"] },
+      ],
+    });
+    expect(isProcedureIssue(fromSteps, fromSteps.issues[2])).toBe(true);
+    // Without « Procédure et délais », none is.
+    const none = noteMemo({ procedure: [], next_steps: [] });
+    expect(none.issues.some((issue) => isProcedureIssue(none, issue))).toBe(
+      false,
+    );
   });
 
   it("shows its conclusion, collapses its analysis and points to the procedure", async () => {
@@ -361,7 +393,7 @@ describe("the procedure issue", () => {
 });
 
 describe("page 1 and « Procédure et délais »", () => {
-  it("lists three to-dos, forfeiture first, and leaves the rest to the procedure", () => {
+  it("lists three to-dos, forfeiture first, and every next step in the procedure", () => {
     const memo = noteMemo();
     expect(todoRows(memo).map((row) => row.action)).toEqual([
       "Chiffrer les prétentions",
@@ -376,30 +408,70 @@ describe("page 1 and « Procédure et délais »", () => {
       "Réunir les pièces",
       "Demander le dossier",
     ]);
-    // The appeal is the procedure step « 1. Recourir contre l'ordonnance ».
+    // Page 1's included; the appeal is the procedure step « 1. Recourir
+    // contre l'ordonnance », whose table has it.
     expect(todo.otherActions.map((row) => row.action)).toEqual([
+      "Chiffrer les prétentions",
+      "Réunir les pièces",
+      "Demander le dossier",
       "Informer la cliente",
     ]);
-    expect(todo.pointToProcedure).toBe(true);
+    expect(hasProcedureSection(memo)).toBe(true);
   });
 
-  it("points to the procedure only when there is more to read there", () => {
+  it("has « Procédure et délais » when the memo has steps or next steps", () => {
+    // Next steps alone, fewer than page 1 shows, still make the section.
     const short = noteMemo({
       procedure: [],
-      next_steps: RAW.next_steps.slice(0, 3),
+      next_steps: RAW.next_steps.slice(0, 2),
     });
-    expect(essentialTodo(short)).toMatchObject({
-      otherActions: [],
-      pointToProcedure: false,
-    });
-    expect(presentSections(short, QUESTION)).not.toContain("procedure");
-    // Next steps alone, more than three: the others make the section.
-    const steps = noteMemo({ procedure: [] });
-    expect(essentialTodo(steps).otherActions).toHaveLength(2);
+    expect(essentialTodo(short).otherActions).toHaveLength(2);
+    expect(hasProcedureSection(short)).toBe(true);
+    expect(presentSections(short, QUESTION)).toContain("procedure");
+    // Procedure steps alone.
+    const steps = noteMemo({ next_steps: [] });
+    expect(essentialTodo(steps).otherActions).toEqual([]);
     expect(presentSections(steps, QUESTION)).toContain("procedure");
+    // Neither: no section, page 1 points nowhere.
+    const none = noteMemo({ procedure: [], next_steps: [] });
+    expect(hasProcedureSection(none)).toBe(false);
+    expect(presentSections(none, QUESTION)).not.toContain("procedure");
+    // An older memo's next action counts as a next step.
+    const older = noteMemo({
+      procedure: [],
+      next_steps: [],
+      assessment: { next_action: { action: "Appeler la cliente", deadline: "demain" } },
+    });
+    expect(essentialTodo(older).otherActions.map((row) => row.action)).toEqual([
+      "Appeler la cliente",
+    ]);
+    expect(hasProcedureSection(older)).toBe(true);
   });
 
-  it("shows the short deadline on page 1, the rest one click away", () => {
+  it("points to the procedure from page 1 only when the section exists", () => {
+    const { unmount } = renderMemo(
+      noteMemo({ procedure: [], next_steps: RAW.next_steps.slice(0, 1) }),
+    );
+    expect(
+      screen.getByRole("region", { name: "L'essentiel" }),
+    ).toHaveTextContent(/Tous les délais, autorités et points de départ/);
+    unmount();
+    renderMemo(
+      noteMemo({
+        procedure: [],
+        next_steps: [],
+        assessment: { short_answer: "Oui." },
+      }),
+    );
+    expect(
+      screen.getByRole("region", { name: "L'essentiel" }),
+    ).not.toHaveTextContent(/Tous les délais/);
+    expect(
+      screen.queryByRole("region", { name: "Procédure et délais" }),
+    ).toBeNull();
+  });
+
+  it("shows the action, short deadline, forfeiture and basis on page 1", () => {
     renderMemo(noteMemo());
     const page = screen.getByRole("region", { name: "L'essentiel" });
     const table = within(page).getByRole("table", { name: "À faire" });
@@ -409,17 +481,18 @@ describe("page 1 and « Procédure et délais »", () => {
       "strong",
     )).not.toBeNull();
     expect(rows[0]).toHaveTextContent(/droit perdu si le délai est manqué/);
-    const details = within(rows[0]).getByRole("button", {
-      name: "Délai · Point de départ · Autorité",
-    });
-    expect(details).toHaveAttribute("aria-expanded", "false");
-    expect(within(rows[0]).getByText(/dans le délai fixé par le Ministère public/))
-      .not.toBeVisible();
+    // Its basis: L2, which neither its action nor its short deadline marks.
+    expect(
+      within(rows[0]).getByRole("button", { name: /Art\. 429 al\. 2 CPP/ }),
+    ).toBeInTheDocument();
+    // The full deadline, trigger and authority are in « Procédure et délais ».
+    expect(
+      within(page).queryByText(/dans le délai fixé par le Ministère public/),
+    ).toBeNull();
+    expect(within(page).queryByText("invitation du Ministère public")).toBeNull();
+    expect(within(table).queryByRole("button", { name: /Autorité/ })).toBeNull();
     // Without a short form, the deadline itself.
     expect(rows[2]).toHaveTextContent(/Demander le dossier.*sans délai/);
-    expect(
-      within(rows[2]).getByRole("button", { name: "Autorité" }),
-    ).toBeInTheDocument();
     expect(page).toHaveTextContent(
       "Tous les délais, autorités et points de départ : voir « Procédure et délais ».",
     );
@@ -446,8 +519,17 @@ describe("page 1 and « Procédure et délais »", () => {
       within(section).getByRole("heading", { name: "Autres actions" }),
     ).toBeInTheDocument();
     const otherRows = within(others).getAllByRole("row").slice(1);
-    expect(otherRows).toHaveLength(1);
+    expect(otherRows).toHaveLength(4);
+    // Page 1's first row, in full here.
+    expect(
+      within(otherRows[0]).getByText("délai fixé par l'autorité").closest(
+        "strong",
+      ),
+    ).not.toBeNull();
     expect(otherRows[0]).toHaveTextContent(
+      /Chiffrer les prétentions.*délai fixé par l'autorité.*dans le délai fixé par le Ministère public.*droit perdu si le délai est manqué.*invitation du Ministère public.*Ministère public/,
+    );
+    expect(otherRows[3]).toHaveTextContent(
       /Informer la cliente.*avant l'audience.*convocation.*Tribunal de police/,
     );
   });
@@ -510,13 +592,15 @@ describe("the copied text", () => {
     expect(headings.every((position) => position >= 0)).toBe(true);
     expect([...headings].sort((a, b) => a - b)).toEqual(headings);
 
-    // Page 1: the short deadline, then the full one, trigger and authority.
-    expect(text).toContain(
-      "- Chiffrer les prétentions (Art. 429 al. 2 CPP) — Délai : délai fixé par l'autorité — dans le délai fixé par le Ministère public (Art. 429 al. 2 CPP) (droit perdu si le délai est manqué) — Point de départ : invitation du Ministère public — Autorité : Ministère public",
+    // Page 1: the action and its short deadline; the procedure, all of it.
+    const essentials = text.slice(0, text.indexOf("\nANALYSE\n"));
+    expect(essentials).toContain(
+      "- Chiffrer les prétentions (Art. 429 al. 2 CPP) — Délai : délai fixé par l'autorité (droit perdu si le délai est manqué)\n",
     );
-    expect(text).toContain(
+    expect(essentials).toContain(
       "Tous les délais, autorités et points de départ : voir « Procédure et délais ».",
     );
+    expect(essentials).not.toContain("invitation du Ministère public");
     // An issue: analysis, provisions, conclusion, « Pour », « Contre ».
     expect(text).toContain(
       [
@@ -535,7 +619,7 @@ describe("the copied text", () => {
         "3. Délais",
         "Conclusion : Recourir dans les dix jours (Art. 396 al. 1 CPP).",
         "Délais et voies de droit : voir « Procédure et délais ».",
-        "Le recours se forme dans les dix jours (Art. 396 al. 1 CPP).",
+        "Le recours se forme dans les dix jours (Art. 396 al. 1 CPP) dès la notification (6B_3/2022).",
         "Textes cités : Art. 396 al. 1 CPP",
       ].join("\n\n"),
     );
@@ -543,7 +627,13 @@ describe("the copied text", () => {
       "Délai : 10 jours — dans le délai de dix jours dès la notification (Art. 396 al. 1 CPP)",
     );
     expect(text).toContain(
-      "Autres actions\n- Informer la cliente — Délai : avant l'audience — Point de départ : convocation — Autorité : Tribunal de police",
+      [
+        "Autres actions",
+        "- Chiffrer les prétentions (Art. 429 al. 2 CPP) — Délai : délai fixé par l'autorité — dans le délai fixé par le Ministère public (Art. 429 al. 2 CPP) (droit perdu si le délai est manqué) — Point de départ : invitation du Ministère public — Autorité : Ministère public",
+        "- Réunir les pièces",
+        "- Demander le dossier — Délai : sans délai — Autorité : Ministère public",
+        "- Informer la cliente — Délai : avant l'audience — Point de départ : convocation — Autorité : Tribunal de police",
+      ].join("\n"),
     );
     expect(text).toContain(
       "Détention\n- Les dates exactes ?\n\nPièces\n- Ordres de détention",

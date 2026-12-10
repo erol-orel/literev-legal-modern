@@ -35,7 +35,6 @@ import {
   issueArguments,
   issueProvisions,
   limitsSection,
-  presentSections,
   stripNumbering,
   toCompleteSection,
   type IssueArguments,
@@ -111,7 +110,6 @@ function IssueCard({
   provisions,
   args,
   procedure,
-  procedureSection,
 }: {
   issue: MemoIssue;
   number: number;
@@ -119,10 +117,11 @@ function IssueCard({
   /** The statutes it cites: markers, their text in appendix B. */
   provisions: MemoLegalBasis[];
   args: IssueArguments;
-  /** It restates the procedure: its analysis collapses under the conclusion. */
+  /**
+   * It restates « Procédure et délais » (always on the page then): its
+   * analysis collapses under the conclusion, which points to that section.
+   */
   procedure: boolean;
-  /** « Procédure et délais » is on the page, to point to. */
-  procedureSection: boolean;
 }) {
   const provisionIds = provisions.map((basis) => basis.id);
   const extra = extraCitations(
@@ -174,13 +173,11 @@ function IssueCard({
       {procedure ? (
         <>
           {conclusion}
-          {procedureSection && (
-            <SectionPointer
-              template={labels.procedureInSection}
-              section={labels.sections.procedure}
-              target="memo-procedure"
-            />
-          )}
+          <SectionPointer
+            template={labels.procedureInSection}
+            section={labels.sections.procedure}
+            target="memo-procedure"
+          />
           {(analysis || cited) && (
             <Disclosure label={labels.sections.analysis}>
               <div className="mt-2 space-y-3">
@@ -220,15 +217,8 @@ function IssueCard({
  * conclusion first, its analysis collapsed. Then the arguments for the
  * client that go under no issue.
  */
-export function AnalysisSection({
-  memo,
-  labels,
-  question,
-}: SectionProps & { question: string }) {
+export function AnalysisSection({ memo, labels }: SectionProps) {
   const args = issueArguments(memo);
-  const procedureSection = presentSections(memo, question).includes(
-    "procedure",
-  );
   return (
     <MemoSection
       id="memo-analysis"
@@ -246,7 +236,6 @@ export function AnalysisSection({
             provisions={issueProvisions(memo, issue)}
             args={args.issues[index]}
             procedure={isProcedureIssue(memo, issue)}
-            procedureSection={procedureSection}
           />
         ))}
         {args.for.length > 0 && (
@@ -290,9 +279,10 @@ export function RisksSection({ memo, labels }: SectionProps) {
 }
 
 /**
- * « Procédure et délais »: the one table of time limits — each step with
- * its short deadline in bold and the deadline in full — then « Autres
- * actions », the next steps page 1 leaves out.
+ * « Procédure et délais »: every time limit — each step with its short
+ * deadline in bold and the deadline in full — then « Autres actions », every
+ * next step that is not a procedure step, page 1's included, with what
+ * starts it and before whom.
  */
 export function ProcedureSection({ memo, labels }: SectionProps) {
   const { otherActions } = essentialTodo(memo);

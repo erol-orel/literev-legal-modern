@@ -9,7 +9,6 @@ import type {
 import { CitationList } from "@/components/research/citation-chip";
 import { Markdown } from "@/components/research/markdown";
 import {
-  Disclosure,
   FieldLabel,
   MemoSection,
   SectionPointer,
@@ -22,6 +21,7 @@ import {
   essentialAmount,
   essentialTodo,
   ESSENTIAL_SCENARIOS,
+  hasProcedureSection,
   extraCitations,
   itemSources,
   shortDeadline,
@@ -224,47 +224,6 @@ function AmountLine({
   );
 }
 
-/**
- * What page 1 leaves out of a to-do row (the note has it in « Procédure et
- * délais »): its deadline in full when the short one shows, what starts it
- * and before whom. Collapsed on screen, printed.
- */
-function TodoDetails({ row, labels }: { row: TodoRow; labels: MemoLabels }) {
-  const details = [
-    {
-      name: labels.columnDeadline,
-      // Shown in the row when there is no short form.
-      text:
-        row.deadline_short && row.deadline_short !== row.deadline
-          ? row.deadline
-          : "",
-    },
-    { name: labels.columnTrigger, text: row.trigger },
-    { name: labels.columnAuthority, text: row.authority },
-  ].filter((detail) => detail.text);
-  if (details.length === 0) return null;
-  return (
-    <Disclosure
-      label={details.map((detail) => detail.name).join(" · ")}
-      className="mt-1"
-    >
-      <dl className="mt-1 space-y-0.5 text-xs font-normal text-foreground/90">
-        {details.map((detail) => (
-          <div key={detail.name}>
-            <dt className="inline font-medium">
-              {detail.name}
-              {labels.colon}
-            </dt>
-            <dd className="inline">
-              <Markdown source={detail.text} inline />
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </Disclosure>
-  );
-}
-
 /** A page-1 row's sources that its action and deadline do not mark. */
 function todoBasis(row: TodoRow): string[] {
   return extraCitations(
@@ -279,12 +238,7 @@ function todoColumns(labels: MemoLabels): MemoColumn<TodoRow>[] {
     {
       key: "action",
       header: labels.columnAction,
-      cell: (row) => (
-        <>
-          <Markdown source={row.action} inline />
-          <TodoDetails row={row} labels={labels} />
-        </>
-      ),
+      cell: (row) => <Markdown source={row.action} inline />,
       className: "font-medium text-foreground",
     },
     {
@@ -426,7 +380,7 @@ export function EssentialsSection({
               rowKey={(_row, index) => String(index)}
               columns={todoColumns(labels)}
             />
-            {todo.pointToProcedure && (
+            {hasProcedureSection(memo) && (
               <SectionPointer
                 template={labels.allDeadlinesIn}
                 section={labels.sections.procedure}

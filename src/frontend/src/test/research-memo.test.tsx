@@ -257,23 +257,20 @@ describe("Page 1, « L'essentiel »", () => {
     const rows = within(todo).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(2);
     // The step whose deadline forfeits a right comes first, and says so;
-    // what starts it and before whom are one click away (and printed).
+    // what starts it and before whom are in « Procédure et délais ».
     expect(rows[0]).toHaveTextContent(
       /Chiffrer et documenter les prétentions.*dans le délai fixé par le Ministère public.*droit perdu si le délai est manqué/,
     );
-    const details = within(rows[0]).getByRole("button", {
-      name: "Point de départ · Autorité",
-    });
-    expect(details).toHaveAttribute("aria-expanded", "false");
-    const authority = within(rows[0]).getByText(
-      "Ministère public du canton de Genève",
-    );
-    expect(authority).not.toBeVisible();
-    expect(authority.closest(".print\\:block\\!")).not.toBeNull();
+    expect(
+      within(page).queryByText("Ministère public du canton de Genève"),
+    ).toBeNull();
     expect(rows[1]).not.toHaveTextContent(/droit perdu/);
     expect(page).toHaveTextContent(
       "Tous les délais, autorités et points de départ : voir « Procédure et délais ».",
     );
+    expect(
+      screen.getByRole("region", { name: "Procédure et délais" }),
+    ).toHaveTextContent(/Ministère public du canton de Genève/);
     expect(within(page).getByText("Risque principal")).toBeInTheDocument();
     expect(within(page).getByText("Bonnes chances")).toBeInTheDocument();
     expect(

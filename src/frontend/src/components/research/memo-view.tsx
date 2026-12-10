@@ -102,7 +102,7 @@ function BodySection({
       return <EssentialsSection memo={memo} labels={labels} />;
     case "analysis":
       return (
-        <AnalysisSection memo={memo} labels={labels} question={question} />
+        <AnalysisSection memo={memo} labels={labels} />
       );
     case "amounts":
       return <AmountsSection memo={memo} labels={labels} />;

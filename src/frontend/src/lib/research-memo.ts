@@ -618,27 +618,33 @@ export function shortDeadline(
 }
 
 /**
- * Page 1's « À faire » and what it leaves to « Procédure et délais »: the
- * first three rows of {@link todoRows}; the other next steps as « Autres
- * actions », but for those whose action is a procedure step's (that table
- * already has it); and whether page 1 points to « Procédure et délais » for
- * every deadline (the memo has procedure steps, or more next steps).
+ * Page 1's « À faire » and « Autres actions »: the first three rows of
+ * {@link todoRows}; and every row, page 1's included, but those whose action
+ * is a procedure step's (that table already has it), so « Procédure et
+ * délais » holds every time limit, starting point and authority.
  */
 export function essentialTodo(memo: ResearchMemo): {
   rows: TodoRow[];
   otherActions: TodoRow[];
-  pointToProcedure: boolean;
 } {
   const all = todoRows(memo);
   return {
     rows: all.slice(0, ESSENTIAL_TODO),
-    otherActions: all
-      .slice(ESSENTIAL_TODO)
-      .filter(
-        (row) => !memo.procedure.some((step) => sameAction(step.step, row.action)),
-      ),
-    pointToProcedure: memo.procedure.length > 0 || all.length > ESSENTIAL_TODO,
+    otherActions: all.filter(
+      (row) => !memo.procedure.some((step) => sameAction(step.step, row.action)),
+    ),
   };
+}
+
+/**
+ * Whether the memo has « Procédure et délais »: procedure steps, or next
+ * steps (older memos: a next action) that are not one of them. Page 1 and a
+ * procedure issue point to it only then.
+ */
+export function hasProcedureSection(memo: ResearchMemo): boolean {
+  return (
+    memo.procedure.length > 0 || essentialTodo(memo).otherActions.length > 0
+  );
 }
 
 /** Amount items page 1 shows when the memo has no checked calculation. */
@@ -1036,17 +1042,21 @@ export function issueArguments(memo: ResearchMemo): {
   };
 }
 
+/** Share of an issue's sources the procedure must cite to be its subject. */
+const PROCEDURE_SHARE = 3 / 4;
+
 /**
- * Whether an issue restates the procedure: it has sources, and every one is
- * cited by a procedure step or a next step. The page collapses its analysis
- * under its conclusion and points to « Procédure et délais ».
+ * Whether an issue restates the procedure: the memo has « Procédure et
+ * délais », and three quarters of the issue's sources at least, two at
+ * least, are cited by a procedure step or a next step. The page collapses
+ * its analysis under its conclusion and points to « Procédure et délais ».
  */
 export function isProcedureIssue(
   memo: ResearchMemo,
   issue: MemoIssue,
 ): boolean {
+  if (!hasProcedureSection(memo)) return false;
   const sources = issueSources(issue);
-  if (!sources.length) return false;
   const cited = new Set([
     ...memo.procedure.flatMap((step) =>
       itemSources(
@@ -1070,7 +1080,8 @@ export function isProcedureIssue(
       ),
     ),
   ]);
-  return sources.every((id) => cited.has(id));
+  const shared = sources.filter((id) => cited.has(id)).length;
+  return shared >= 2 && shared >= sources.length * PROCEDURE_SHARE;
 }
 
 /**
@@ -1137,8 +1148,7 @@ export function presentSections(
       memo.amounts.items.length > 0 ||
       bodyComparables(memo).rows.length > 0,
     risks: issueArguments(memo).risks.length > 0,
-    procedure:
-      memo.procedure.length > 0 || essentialTodo(memo).otherActions.length > 0,
+    procedure: hasProcedureSection(memo),
     toComplete:
       toComplete.entries.length > 0 ||
       toComplete.assumptions.length > 0 ||
@@ -1831,6 +1841,19 @@ export function memoToText(
       .filter((text, position, all) => text && all.indexOf(text) === position)
       .map(md)
       .join(" — ");
+  // Page 1: the action, its short deadline, whether missing it forfeits a
+  // right; « Procédure et délais » has the rest.
+  const essentialLine = (row: TodoRow) =>
+    [
+      withRefs(row.action, row.citations),
+      shortDeadline(row)
+        ? `${labels.columnDeadline}${c}${md(shortDeadline(row))}${
+            row.forfeiture ? ` (${labels.forfeiture})` : ""
+          }`
+        : row.forfeiture && labels.forfeiture,
+    ]
+      .filter(Boolean)
+      .join(" — ");
   const todoLine = (row: TodoRow) =>
     [
       withRefs(row.action, row.citations),
@@ -1873,8 +1896,8 @@ export function memoToText(
       `${labels.amount}\n${bullets(amount.items.map(itemLine))}`,
     todo.rows.length &&
       lines(
-        `${labels.todo}\n${bullets(todo.rows.map(todoLine))}`,
-        todo.pointToProcedure && procedureLink(labels.allDeadlinesIn),
+        `${labels.todo}\n${bullets(todo.rows.map(essentialLine))}`,
+        procedureLink(labels.allDeadlinesIn),
       ),
     memo.risks[0] && `${labels.mainRisk}${c}${md(memo.risks[0])}`,
     assessment?.chances &&
