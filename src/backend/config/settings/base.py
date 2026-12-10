@@ -723,11 +723,18 @@ FEDLEX_CATALOGUE_PATH = Path(
 )
 
 # LITEREV CHAMBERS
+# The Geneva chambers, then the extra sources of LITEREV_CHAMBER_NAMES
+# (comma-separated; blanks and empty entries dropped, so an unset or empty
+# variable adds no "" source).
 LITEREV_CHAMBER_NAMES = [
     "chambre_penale",
     "chambre_civile",
     "chambre_administrative",
-    *env("LITEREV_CHAMBER_NAMES", default="").split(","),
+    *(
+        name.strip()
+        for name in env("LITEREV_CHAMBER_NAMES", default="").split(",")
+        if name.strip()
+    ),
 ]
 
 # --- entscheidsuche.ch importer (manage.py import_entscheidsuche) ----------
