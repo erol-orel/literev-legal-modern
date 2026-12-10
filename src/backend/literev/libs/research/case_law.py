@@ -30,8 +30,8 @@ Five properties matter for the engine:
   fails, ``search`` raises
   :class:`CaseLawUnavailable`. A partial failure (one level failing, or
   failed shards) keeps the healthy results and is recorded in
-  ``ElasticsearchCaseLawSearch.warnings``, which the runner adds to the
-  memo's ``verification.warnings``.
+  ``ElasticsearchCaseLawSearch.warnings_in``, which the runner adds to the
+  memo's ``verification.warnings`` in the memo's language.
 - **Language is a preference, not a hard filter.** Upstream language tags are
   unreliable (thousands of French Geneva decisions are tagged ``lt`` or
   ``sl``, some courts have no tag at all). Documents in a requested language
@@ -75,6 +75,7 @@ from lr_contracts.research import (
 from lr_legal import decision_outcome, outcome_from_label
 from lr_legal.structure import DecisionParts, split_decision
 from lr_research.citations import find_decision_citations
+from lr_research.i18n import t
 
 logger = logging.getLogger(__name__)
 
@@ -153,13 +154,6 @@ MSEARCH_BACKOFF_S = 1.0
 REJECTION_ERRORS = frozenset(
     {"es_rejected_execution_exception", "circuit_breaking_exception"}
 )
-LEVEL_NAMES: dict[str, str] = {
-    "federal": "federal courts",
-    "cantonal": "cantonal courts",
-    "international": "international courts",
-    "administrative": "administrative authorities",
-    "arbitration": "arbitral tribunals",
-}
 MAX_RERANK_POOL = 100
 TITLE_FALLBACK_CHARS = 200
 # The international level holds the ECtHR's cases against Switzerland and its
@@ -1061,23 +1055,45 @@ class ElasticsearchCaseLawSearch:
         )
         self._sleep = sleep
         self._lock = threading.Lock()
-        self._warnings: list[str] = []
+        # (message key, court level) of each problem, deduplicated.
+        self._problems: list[tuple[str, str]] = []
 
     @property
     def warnings(self) -> list[str]:
-        """Problems met by the searches so far (deduplicated, in order).
+        """Problems met by the searches so far, in English (for logs and
+        scripts); :meth:`warnings_in` writes them in the memo's language."""
+        return self.warnings_in("en")
+
+    def warnings_in(self, language: str) -> list[str]:
+        """Problems met by the searches so far (deduplicated, in order),
+        written in ``language``.
 
         Partial failures keep the healthy results; these messages say which
         part of the case law may be missing, for the memo's
         ``verification.warnings``.
+
+        Parameters
+        ----------
+        language
+            ``fr``, ``de``, ``it`` or ``en`` (anything else: French, as
+            :func:`lr_research.i18n.t`).
+
+        Returns
+        -------
+        list[str]
+            One message per problem.
         """
         with self._lock:
-            return list(self._warnings)
+            problems = list(self._problems)
+        return [
+            t(key, language, courts=t(f"search.courts.{level}", language))
+            for key, level in problems
+        ]
 
-    def _warn(self, message: str) -> None:
+    def _warn(self, key: str, level: str) -> None:
         with self._lock:
-            if message not in self._warnings:
-                self._warnings.append(message)
+            if (key, level) not in self._problems:
+                self._problems.append((key, level))
 
     def search(
         self,
@@ -1149,10 +1165,7 @@ class ElasticsearchCaseLawSearch:
                     level,
                     describe_error(failed[level]),
                 )
-                self._warn(
-                    f"The {LEVEL_NAMES[level]} could not be searched for "
-                    "some queries: decisions from them may be missing."
-                )
+                self._warn("warn.level_search_failed", level)
                 continue
             shards = result.get("_shards") or {}
             if int(shards.get("failed") or 0) > 0:
@@ -1163,10 +1176,7 @@ class ElasticsearchCaseLawSearch:
                     shards.get("failed"),
                     shards.get("total"),
                 )
-                self._warn(
-                    f"Some searches of the {LEVEL_NAMES[level]} returned "
-                    "partial results: decisions from them may be missing."
-                )
+                self._warn("warn.level_search_partial", level)
             groups[level] = []
             for hit in (result.get("hits") or {}).get("hits") or []:
                 mapped = hit_to_case_law(hit)

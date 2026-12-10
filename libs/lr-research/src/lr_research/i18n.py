@@ -297,6 +297,58 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Number of days ({days}) given for the amount {amount} of "
         "{decision} not found in the decision's text: not kept.",
     },
+    # The case-law port's partial search failures ({courts}: one of the
+    # "search.courts.*" names below).
+    "warn.level_search_failed": {
+        "fr": "La recherche n'a pas pu porter sur {courts} pour certaines "
+        "requêtes : des décisions peuvent manquer.",
+        "de": "Für einige Suchanfragen konnten {courts} nicht durchsucht "
+        "werden: Entscheide daraus können fehlen.",
+        "it": "Per alcune ricerche non è stato possibile consultare "
+        "{courts}: possono mancare delle decisioni.",
+        "en": "The {courts} could not be searched for some queries: "
+        "decisions from them may be missing.",
+    },
+    "warn.level_search_partial": {
+        "fr": "Certaines recherches portant sur {courts} n'ont donné que des "
+        "résultats partiels : des décisions peuvent manquer.",
+        "de": "Einige Suchanfragen für {courts} lieferten nur "
+        "Teilergebnisse: Entscheide daraus können fehlen.",
+        "it": "Alcune ricerche presso {courts} hanno dato risultati "
+        "parziali: possono mancare delle decisioni.",
+        "en": "Some searches of the {courts} returned partial results: "
+        "decisions from them may be missing.",
+    },
+    "search.courts.federal": {
+        "fr": "les tribunaux fédéraux",
+        "de": "die eidgenössischen Gerichte",
+        "it": "i tribunali federali",
+        "en": "federal courts",
+    },
+    "search.courts.cantonal": {
+        "fr": "les tribunaux cantonaux",
+        "de": "die kantonalen Gerichte",
+        "it": "i tribunali cantonali",
+        "en": "cantonal courts",
+    },
+    "search.courts.international": {
+        "fr": "les juridictions internationales",
+        "de": "die internationalen Gerichte",
+        "it": "le giurisdizioni internazionali",
+        "en": "international courts",
+    },
+    "search.courts.administrative": {
+        "fr": "les autorités administratives",
+        "de": "die Verwaltungsbehörden",
+        "it": "le autorità amministrative",
+        "en": "administrative authorities",
+    },
+    "search.courts.arbitration": {
+        "fr": "les tribunaux arbitraux",
+        "de": "die Schiedsgerichte",
+        "it": "i tribunali arbitrali",
+        "en": "arbitral tribunals",
+    },
     "warn.pinpoint_dropped": {
         "fr": "Renvoi « {pinpoint} » de {decision} introuvable dans le texte "
         "de la décision : supprimé.",

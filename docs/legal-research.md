@@ -433,7 +433,13 @@ whole or on some of its shards, or that times out, is retried up to
 `MSEARCH_RETRIES` (3) times after 1, 2 and 4 seconds
 (`case_law.msearch_with_retries`, for the keyword, dense and gold-probe
 searches); the last answer is kept, and a partial one adds the warning that
-decisions of that level may be missing. In owner research 53 a force merge
+decisions of that level may be missing. These warnings go to
+`verification.warnings` in the memo's language
+(`ElasticsearchCaseLawSearch.warnings_in`, messages
+`warn.level_search_failed` and `warn.level_search_partial` of
+`lr_research.i18n`: « Certaines recherches portant sur les tribunaux
+cantonaux n'ont donné que des résultats partiels : des décisions peuvent
+manquer. »); a French memo carried them in English before. In owner research 53 a force merge
 and parallel replays made the cluster reject 902 searches within two
 minutes, and one cantonal search lost 90 of its 93 shards; partial shard
 answers were not retried then.
