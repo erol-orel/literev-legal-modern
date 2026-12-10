@@ -602,14 +602,14 @@ def states_length_reduction(text: str) -> bool:
 
 # A sum in euros: « EUR » or « euro(s) » as a word, « € » (not « inférieur »,
 # « plusieurs », « leur », « européenne »).
-_EURO_RE = re.compile(
+EURO_RE = re.compile(
     r"(?<![^\W\d_])(?:eur|euros?)(?![^\W\d_])|€", re.IGNORECASE
 )
 
 
 def _currency(label: str) -> str:
     """The currency a sum of money is written in: ``EUR`` or ``CHF``."""
-    return "EUR" if _EURO_RE.search(label) else "CHF"
+    return "EUR" if EURO_RE.search(label) else "CHF"
 
 
 # A salary word, on folded text (« Monatslohn », « salaire mensuel »,

@@ -53,6 +53,7 @@ from .citations import (
 )
 from .content_rules import (
     CLIENT_RE,
+    EURO_RE,
     CalculationSources,
     DailyRate,
     check_calculation,
@@ -2078,7 +2079,7 @@ def calculation_sources(
         own = [decision["quote"]] if decision.get("quote_verified") else []
         own += [point["quote"] for point in decision.get("points", [])]
         for text in own:
-            if _EURO_RE.search(text):
+            if EURO_RE.search(text):
                 continue
             written: dict[float, bool] = {}
             for value, specific in per_day_rates(text):
@@ -2118,13 +2119,6 @@ def calculation_sources(
         daily_rates=tuple(daily),
         length_reduction=tuple(reducing),
     )
-
-
-# A sum in euros: « EUR » or « euro(s) » as a word, « € » (not « inférieur »,
-# « supérieur », « plusieurs », « demandeur », « leur », « européenne »).
-_EURO_RE = re.compile(
-    r"(?<![^\W\d_])(?:eur|euros?)(?![^\W\d_])|€", re.IGNORECASE
-)
 
 
 def _award_rate(source_id: str, amount: dict[str, Any]) -> list[DailyRate]:
