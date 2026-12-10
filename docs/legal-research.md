@@ -729,7 +729,8 @@ visible part only.
 The default comes from the whole gold set (8 cases), run on the production
 corpus in December 2026 after the model started choosing the decisions it
 reads (`choosing.py`), one run per model and case, scored by
-`scripts/eval_research.py`:
+`scripts/eval_research.py` (scorer v1, which `--legacy` reproduces;
+[rag-evaluation.md](rag-evaluation.md), "Scorer v2"):
 
 | Model                       | Statutes | Decisions read | Mentioned | Pinpoints | Key points | Cost per memo |
 | --------------------------- | -------- | -------------- | --------- | --------- | ---------- | ------------- |
