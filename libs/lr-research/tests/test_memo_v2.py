@@ -34,7 +34,12 @@ from lr_research.content_rules import (
     settle_confidence,
 )
 from lr_research.i18n import t
-from lr_research.memo import engine_gaps, mark_cited_in_body, merged
+from lr_research.memo import (
+    engine_gaps,
+    localized_labels,
+    mark_cited_in_body,
+    merged,
+)
 from lr_research.model import (
     Amount,
     Candidate,
@@ -2385,3 +2390,38 @@ def test_comparables_put_forum_awards_first_and_skip_other_sums() -> None:
     ]
     [group] = rate_groups(rows)
     assert group.rates == (200.0, 100.0)
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "fr",
+            "Les frais peuvent exclure l'indemnité [S6]. Pour y parer : "
+            "déposer un décompte documenté.",
+        ),
+        (
+            "de",
+            "Les frais peuvent exclure l'indemnité [S6]. Gegenmassnahme: "
+            "déposer un décompte documenté.",
+        ),
+        (
+            "en",
+            "Les frais peuvent exclure l'indemnité [S6]. Mitigation: "
+            "déposer un décompte documenté.",
+        ),
+    ],
+)
+def test_a_risks_english_remedy_label_is_localized(
+    language: str, expected: str
+) -> None:
+    # G1 research 63: every risk of the French memo ended with
+    # « Mitigation: … ».
+    risk = (
+        "Les frais peuvent exclure l'indemnité [S6]. Mitigation: déposer un "
+        "décompte documenté."
+    )
+    assert localized_labels(risk, language) == expected
+    assert localized_labels("Aucune mitigation possible.", "fr") == (
+        "Aucune mitigation possible."
+    )
