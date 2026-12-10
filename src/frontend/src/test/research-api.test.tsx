@@ -654,8 +654,11 @@ describe("research API requests", () => {
       "GET /api/project/decisions/chambre_penale/..%2F..%2Fresearch%2F1%2F%3Fx%3D/",
       "GET /api/project/statutes/CPP/429/?lang=fr",
     ]);
-    expect(researchReportUrl(apiUrls(), 12)).toBe(
-      "/api/project/research/12/report.docx/",
+    expect(researchReportUrl(apiUrls(), 12, "docx", "note")).toBe(
+      "/api/project/research/12/report.docx/?mode=note",
+    );
+    expect(researchReportUrl(apiUrls(), 12, "pdf", "full")).toBe(
+      "/api/project/research/12/report.pdf/?mode=full",
     );
   });
 

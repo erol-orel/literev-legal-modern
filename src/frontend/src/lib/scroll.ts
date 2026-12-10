@@ -15,3 +15,13 @@ export function scrollToElement(
     block,
   });
 }
+
+/**
+ * Scroll to the element with this id (a memo section) and move the keyboard
+ * focus along with the scroll position.
+ */
+export function focusSection(id: string): void {
+  const element = document.getElementById(id);
+  scrollToElement(element);
+  element?.focus({ preventScroll: true });
+}
