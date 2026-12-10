@@ -559,6 +559,36 @@ class TestSearch:
             "decisions from them may be missing."
         ]
 
+    def test_warnings_are_written_in_the_memos_language(self) -> None:
+        # Audit C9: a French memo carried the English sentence.
+        client = MagicMock()
+        partial = {
+            "_shards": {"total": 5, "successful": 3, "failed": 2},
+            "hits": {"hits": [_hit("vd_tc", "C1")]},
+        }
+        port = case_law.ElasticsearchCaseLawSearch(client)
+        client.msearch.return_value = _responses(partial)
+        port.search("bail", sources=["vd_tc"])
+        client.msearch.return_value = _responses(
+            [], {"error": {"type": "search_phase_execution_exception"}}, []
+        )
+        port.search("bail encore")
+
+        assert port.warnings_in("fr") == [
+            "Certaines recherches portant sur les tribunaux cantonaux n'ont "
+            "donné que des résultats partiels : des décisions peuvent manquer.",
+            "La recherche n'a pas pu porter sur les tribunaux cantonaux pour "
+            "certaines requêtes : des décisions peuvent manquer.",
+        ]
+        assert port.warnings_in("de")[0] == (
+            "Einige Suchanfragen für die kantonalen Gerichte lieferten nur "
+            "Teilergebnisse: Entscheide daraus können fehlen."
+        )
+        assert port.warnings_in("it")[1] == (
+            "Per alcune ricerche non è stato possibile consultare i tribunali "
+            "cantonali: possono mancare delle decisioni."
+        )
+
     def test_shards_rejected_for_load_are_retried(self) -> None:
         # Research 53: one cantonal search lost 90 of its 93 shards to
         # es_rejected_execution_exception while a force merge ran.

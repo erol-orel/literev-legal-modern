@@ -249,7 +249,9 @@ class ReadDecision:
     ``facts`` states the facts that make it comparable (or not) with the
     client's matter; ``former_law_note`` the provision that changed since
     and the date (``art. 429 CPP, 1.1.2024``) when ``former_law`` is set;
-    ``dropped`` counts the quotes, points and amounts the checks removed.
+    ``dropped`` counts the quotes, points and amounts the checks removed;
+    ``amounts_found`` the amounts the reader gave, before the cap of
+    :data:`lr_research.reading.MAX_AMOUNTS` and the checks.
     """
 
     candidate: Candidate
@@ -273,3 +275,4 @@ class ReadDecision:
     facts: str = ""
     former_law_note: str = ""
     dropped: int = 0
+    amounts_found: int = 0

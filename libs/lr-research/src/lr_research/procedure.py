@@ -61,8 +61,81 @@ class Supplement:
     # and ``excluded_by_written`` in the text as written (case kept).
     excluded_by: re.Pattern[str] | None = None
     excluded_by_written: re.Pattern[str] | None = None
-    # A plan that must show this (folded text), or the area is not enough.
+    # A plan that must show this (folded text), or the area is not enough;
+    # with ``bases_enough``, that many distinct articles of the area the
+    # planner listed itself, but for ``weak_articles``, are enough too.
     only_if: re.Pattern[str] | None = None
+    bases_enough: int = 0
+    weak_articles: frozenset[str] = frozenset()
+
+
+# Public-law employment, not heard under the CPC: searched in the folded
+# text of the plan.
+_PUBLIC_STAFF_RE = re.compile(
+    r"\b(?:LPers|BPG|LPAC|personalgesetz\w*"
+    r"|personalrecht\w*|personalverordnung|loi sur le personnel"
+    r"|statut du personnel|legge sul personale|LORD|fonctionnaires?"
+    r"|beamt\w*|staatspersonal|offentlich-rechtlich\w*"
+    r"|impiegat\w* pubblic\w*|dipendent\w* pubblic\w*"
+    r"|(?:public|civil) servants?)\b",
+    re.IGNORECASE,
+)
+# « § 18 PG », « Art. 12 lit. a PG », « nach dem PG »: the staff act,
+# written in capitals, not a company (« PG AG »).
+_STAFF_ACT_RE = re.compile(
+    r"\bPG\b(?!\s*(?:AG|SA|GmbH|S[aà]rl|Ltd|Inc|KG|Holding|&))"
+)
+# A dismissal (folded text): « licenciement », « licenciée », « congé
+# abusif », « délai de congé », « résiliation immédiate », « Kündigung »,
+# « fristlos entlassen », « licenziamento », « disdetta », « dismissal ».
+# Not leave (« jours de congé », « congé maternité »), a lease alone (the
+# area is the employment contract), nor an appeal dismissed.
+_DISMISSAL_RE = re.compile(
+    r"\b(?:licenci\w*|renvoi\s+(?:avec\s+effet\s+)?immediat"
+    r"|resiliation\s+(?:immediate|avec\s+effet\s+immediat|abusive|ordinaire"
+    r"|en\s+temps\s+inopportun|du\s+contrat\s+de\s+travail"
+    r"|des\s+rapports\s+de\s+travail)"
+    r"|conges?(?:[\s-]+[\w-]+){0,2}?[\s-]+(?:abusifs?|immediats?|ordinaires?"
+    r"|donnes?|notifies?|signifies?|represailles|en\s+temps\s+inopportun)"
+    r"|(?:contester|opposition\s+au|donner|donne|recevoir|recu|notifier"
+    r"|notifie|signifier|signifie)\s+(?:le\s+|son\s+|un\s+|du\s+|au\s+"
+    r"|leur\s+)?conge\b|delais?\s+de\s+conge"
+    r"|\w*kundigung\w*|gekundigt\w*|kundig(?:t|te|ten|en)\b|entlassung\w*"
+    r"|entlassen\w*|fristlos\w*"
+    r"|licenzia\w*|disdett\w*"
+    r"|dismissal(?!\s+of\s+(?:the\s+|an?\s+|his\s+|her\s+)?(?:appeal|claim"
+    r"|action|case|complaint|application|charges?|proceedings|request))"
+    r"|unfair(?:ly)?\s+dismiss\w*|fired|laid\s+off|notice\s+of\s+termination"
+    r"|termination\s+of\s+(?:the\s+|his\s+|her\s+|their\s+)?employment)"
+)
+# A claim under an employment contract (folded text): a dismissal, wages
+# owed, overtime, holidays, a work certificate, a bonus. Not wages lost to
+# an accident (« perte de salaire », « Lohnausfall »: a head of damage), the
+# employer's continued pay (art. 324a CO) or its handling of an employee's
+# data (art. 328b CO), nor a pending labour dispute named in passing.
+_EMPLOYMENT_CLAIM_RE = re.compile(
+    _DISMISSAL_RE.pattern
+    + r"|\b(?:salaires?\s+(?:impaye|dus?\b|non\s+(?:paye|verse)|arriere"
+    r"|en\s+souffrance)\w*|arrieres?\s+de\s+salaires?"
+    r"|creances?\s+(?:de\s+salaires?|salariales?)|heures\s+supplementaires"
+    r"|travail\s+supplementaire|certificat\s+de\s+travail|gratification\w*"
+    r"|indemnite\s+(?:de\s+depart|de\s+vacances|pour\s+(?:licenciement|conge"
+    r"|resiliation))|vacances\s+(?:non\s+prises|impayees)"
+    r"|lohnforderung\w*|ausstehende[nrms]?\s+(?:lohn|gehalt|salar)\w*"
+    r"|lohnruckstand\w*|lohnersatz\w*|uberstunden\w*|uberzeit\w*"
+    r"|arbeitszeugnis\w*|ferienlohn\w*|ferienanspruch\w*|gratifikation\w*"
+    r"|arbeitsrechtlich\w*\s+(?:forderung|anspruch|anspruche|klage"
+    r"|streitigkeit)\w*"
+    r"|salari\w*\s+(?:non\s+pagat|arretrat|dovut|impagat)\w*"
+    r"|credit\w*\s+salarial\w*|ore\s+straordinarie|lavoro\s+straordinario"
+    r"|certificato\s+di\s+lavoro|gratifica\w*"
+    r"|unpaid\s+(?:wages?|salary|overtime)|wage\s+claims?|overtime|back\s+pay"
+    r"|employment\s+(?:claims?|disputes?)|certificate\s+of\s+employment)"
+)
+# The employment articles that do not show an employment claim: the
+# employer's continued pay (an accident victim's lost wages) and its
+# handling of an employee's data.
+_EMPLOYMENT_WEAK = frozenset({"324a", "328b"})
 
 
 SUPPLEMENTS: tuple[Supplement, ...] = (
@@ -115,12 +188,26 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             r"|custody|remand)\b"
         ),
     ),
-    # Employment contract (art. 319-362 CO): conciliation and simplified
-    # procedure, free of costs up to the threshold (art. 113, 114, 209, 243
-    # CPC), limitation (art. 128 CO), objection to an abusive dismissal
-    # (art. 336b CO), claims due at the end of the contract (art. 339 CO),
-    # no waiver (art. 341 CO), appeal threshold (art. 74 LTF); court
-    # holidays (art. 145 CPC, art. 46 LTF).
+    # Objection to an abusive dismissal and its time limits (art. 336b
+    # CO), when the plan speaks of a dismissal: research rep36/G8, a fall
+    # on an icy staircase whose plan cited art. 324a OR, stated the
+    # objection to a dismissal with its 180-day forfeiture.
+    Supplement(
+        act="CO",
+        articles=range(319, 363),
+        provisions=(("CO", "336b"),),
+        why="procedure.why.dismissal",
+        excluded_by=_PUBLIC_STAFF_RE,
+        excluded_by_written=_STAFF_ACT_RE,
+        only_if=_DISMISSAL_RE,
+    ),
+    # Employment contract (art. 319-362 CO), when the plan shows a claim
+    # under it (its words, or two articles of the contract the planner
+    # listed other than art. 324a and 328b CO): conciliation and
+    # simplified procedure, free of costs up to the threshold (art. 113,
+    # 114, 209, 243 CPC), limitation (art. 128 CO), claims due at the end
+    # of the contract (art. 339 CO), no waiver (art. 341 CO), appeal
+    # threshold (art. 74 LTF); court holidays (art. 145 CPC, art. 46 LTF).
     Supplement(
         act="CO",
         articles=range(319, 363),
@@ -131,27 +218,17 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("CPC", "243"),
             ("CPC", "145"),
             ("CO", "128"),
-            ("CO", "336b"),
             ("CO", "339"),
             ("CO", "341"),
             ("LTF", "74"),
             ("LTF", "46"),
         ),
         why="procedure.why.employment",
-        excluded_by=re.compile(
-            r"\b(?:LPers|BPG|LPAC|personalgesetz\w*"
-            r"|personalrecht\w*|personalverordnung|loi sur le personnel"
-            r"|statut du personnel|legge sul personale|LORD|fonctionnaires?"
-            r"|beamt\w*|staatspersonal|offentlich-rechtlich\w*"
-            r"|impiegat\w* pubblic\w*|dipendent\w* pubblic\w*"
-            r"|(?:public|civil) servants?)\b",
-            re.IGNORECASE,
-        ),
-        # « § 18 PG », « Art. 12 lit. a PG », « nach dem PG »: the staff
-        # act, written in capitals, not a company (« PG AG »).
-        excluded_by_written=re.compile(
-            r"\bPG\b(?!\s*(?:AG|SA|GmbH|S[aà]rl|Ltd|Inc|KG|Holding|&))"
-        ),
+        excluded_by=_PUBLIC_STAFF_RE,
+        excluded_by_written=_STAFF_ACT_RE,
+        only_if=_EMPLOYMENT_CLAIM_RE,
+        bases_enough=2,
+        weak_articles=_EMPLOYMENT_WEAK,
     ),
 )
 
@@ -207,6 +284,30 @@ def _shows_area(issue: PlannedIssue, supplement: Supplement) -> bool:
     return False
 
 
+def _planned_articles(plan: Plan, supplement: Supplement) -> set[str]:
+    """The distinct articles of the supplement's area the planner listed
+    itself (none the engine added), but its ``weak_articles``."""
+    found: set[str] = set()
+    for issue in plan.issues:
+        for basis in issue.bases:
+            reference = parse_reference(basis.reference)
+            if (
+                basis.added
+                or reference is None
+                or not same_act(reference.act, supplement.act)
+            ):
+                continue
+            article = reference.article.lower()
+            number = _article_number(article)
+            if (
+                number is not None
+                and number in supplement.articles
+                and article not in supplement.weak_articles
+            ):
+                found.add(article)
+    return found
+
+
 def _listed(
     plan: Plan, act: str, article: str, procedural: bool, paragraph: str = ""
 ) -> bool:
@@ -250,6 +351,8 @@ class RequiredStep:
     stating the court holidays). ``topic`` finds the writer's own step on
     it in a step's title (folded), unless ``unless`` finds another
     remedy's there. ``first`` puts a new step before the writer's.
+    ``only_if``, when set, must be found in the lawyer's question (folded),
+    or the step is not stated.
     """
 
     sr: str
@@ -259,6 +362,7 @@ class RequiredStep:
     topic: re.Pattern[str]
     unless: re.Pattern[str] | None = None
     first: bool = False
+    only_if: re.Pattern[str] | None = None
 
 
 _FEDERAL_COURT = re.compile(
@@ -310,12 +414,15 @@ REQUIRED_STEPS: tuple[RequiredStep, ...] = (
         ("1",),
         _FEDERAL_COURT,
     ),
+    # The objection to a dismissal only when the question speaks of one:
+    # rep36/G8 (a fall on an icy staircase) stated it, art. 336b CO listed.
     RequiredStep(
         "220",
         "336b",
         "procedure.step.dismissal_objection",
         ("1", "2"),
         re.compile(r"opposition|einsprache|opposizione|objection"),
+        only_if=_DISMISSAL_RE,
     ),
     RequiredStep(
         "272",
@@ -362,7 +469,15 @@ def add_procedural_bases(plan: Plan) -> list[str]:
     for supplement in SUPPLEMENTS:
         if not any(_shows_area(i, supplement) for i in plan.issues):
             continue
-        if supplement.only_if and not supplement.only_if.search(fold(told)):
+        if (
+            supplement.only_if
+            and not supplement.only_if.search(fold(told))
+            and not (
+                supplement.bases_enough
+                and len(_planned_articles(plan, supplement))
+                >= supplement.bases_enough
+            )
+        ):
             continue
         if (
             supplement.excluded_by
@@ -413,10 +528,12 @@ def _reference(act: str, article: str, paragraph: str, language: str) -> str:
 
 
 # An issue asking which interest to claim on a sum (« Quels postes, montants
-# et intérêts ? », « Quel tort moral réclamer, avec quels intérêts ? »,
-# « Quel intérêt réclamer sur l'indemnité ? », « Welche Entschädigung samt
-# Zinsen? »), on folded text: interest as money, a rate, interest on a sum or
-# running from a date, or interest claimed beside the sum. Not damages
+# et intérêts ? », « Quels postes, montants, intérêts et réductions ? »,
+# « Quel tort moral réclamer, avec quels intérêts ? », « Quel intérêt
+# réclamer sur l'indemnité ? », « Welche Entschädigung samt Zinsen? »), on
+# folded text: interest as money, a rate, interest on a sum or running from
+# a date, or interest claimed beside the sum (after « et », or listed after
+# a money item: « montants, intérêts »). Not damages
 # (« dommages-intérêts », « dommages et intérêts »), the interests weighed
 # in public law (« pesée des intérêts », « intérêts prépondérants »,
 # « intérêts protégés », « interessi pubblici », « public interest »), a
@@ -445,6 +562,20 @@ _MONEY_IT = (
     r"(?:indennit|import|somm|capital|credit|salari|risarciment|riparazion"
     r"|tort)\w*"
 )
+# A money item a list names just before the interest (« postes, montants,
+# intérêts et réductions », « frais, intérêts »).
+_MONEY_ITEM_FR = (
+    r"(?:postes?|montants?|sommes?|frais|indemnites?|pertes?\s+de\s+gains?"
+    r"|tort\s+moral|salaires?|creances?|capital|reparations?|prestations?)"
+)
+_MONEY_ITEM_IT = (
+    r"(?:voci|import[oi]|somm[ae]|spese|indennita|risarciment[oi]"
+    r"|riparazion[ei]|credit[oi]|salari[oi]?|perdit[ae]\s+di\s+guadagno)"
+)
+_MONEY_ITEM_EN = (
+    r"(?:heads|items|amounts?|sums?|costs|expenses|compensation|damages"
+    r"|wages?|lost\s+earnings)"
+)
 _INTEREST_RE = re.compile(
     r"\b(?:"
     # fr
@@ -459,6 +590,8 @@ _INTEREST_RE = re.compile(
     r"|faire\s+valoir|sont\s+dus|courent)"
     r"|(?:avec|plus|et|ainsi\s+que|compris)\s+(?:les\s+|des\s+|quels\s+"
     rf"|leurs\s+|ses\s+)?{_NOT_DAMAGES}interets\b{_NOT_WEIGHED_FR}"
+    rf"|{_MONEY_ITEM_FR}\s*,\s*(?:les\s+|des\s+|leurs\s+)?interets\b"
+    rf"{_NOT_WEIGHED_FR}"
     # de
     r"|zinsen|zins|verzugszins\w*|zinssatz\w*|schadenszins\w*|zinsfuss\w*"
     r"|zinslauf\w*|verzinsung\w*|zu\s+verzinsen"
@@ -473,6 +606,7 @@ _INTEREST_RE = re.compile(
     r"|quali\s+interessi\s+(?:chiedere|richiedere|pretendere|sono\s+dovuti)"
     r"|(?:e|con|piu|oltre\s+agli?|nonche)\s+(?:gli\s+|quali\s+|i\s+"
     rf"|relativi\s+)?interessi\b{_NOT_WEIGHED_IT}"
+    rf"|{_MONEY_ITEM_IT}\s*,\s*(?:gli\s+|i\s+)?interessi\b{_NOT_WEIGHED_IT}"
     # en
     r"|(?<!conflict of )(?<!conflicts of )interest\s+(?:rate|on\s+(?:the\s+"
     r"|any\s+|this\s+|that\s+|each\s+|its\s+|their\s+)?(?:sums?|amounts?"
@@ -484,6 +618,7 @@ _INTEREST_RE = re.compile(
     r"\s+interest|rates?\s+of\s+interest"
     r"|(?:with|plus|and)\s+(?:what\s+|which\s+)?interest(?!\s+(?:groups?"
     r"|of\s+justice))"
+    rf"|{_MONEY_ITEM_EN}\s*,\s*interest\b(?!\s+(?:groups?|of\s+justice))"
     r")\b"
 )
 # Default interest (« intérêts moratoires », « Verzugszins », « interessi
@@ -494,14 +629,19 @@ _DEFAULT_INTEREST_RE = re.compile(
     r"|interesse\s+moratorio|(?:default|moratory|late[- ]payment)\s+interest"
     r"|interest\s+for\s+late\s+payment)\b"
 )
-# The sum the interest is on, named in the same question.
+# The sum the interest is on, named in the same question: an amount, a head
+# of claim (« postes », « frais », « pertes de gain », « Erwerbsausfall »,
+# « spese »), a wage or a claim.
 _SUM_RE = re.compile(
     r"\b(?:montants?|sommes?|indemni\w*|reparation\w*|tort\s+moral"
-    r"|dommages?|salaires?|creances?|postes?|chf|francs?|betra\w*|summen?"
+    r"|dommages?|salaires?|creances?|postes?|frais|pertes?\s+de\s+gains?"
+    r"|chf|francs?|betra\w*|summen?"
     r"|entschadigung\w*|genugtuung\w*|schaden\w*|lohn\w*|forderung\w*"
+    r"|erwerbsausfall\w*|\w*kosten"
     r"|import[oi]|somm[ae]|indennit\w*|risarciment\w*|riparazion\w*"
-    r"|crediti?|salari[oi]?|amounts?|sums?|compensation|damages|awards?"
-    r"|wages?|claims?)\b"
+    r"|crediti?|salari[oi]?|spese|perdit[ae]\s+di\s+guadagno"
+    r"|amounts?|sums?|compensation|damages|awards?|wages?|claims?|costs"
+    r"|expenses|lost\s+earnings)\b"
 )
 
 

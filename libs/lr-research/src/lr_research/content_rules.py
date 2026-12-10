@@ -1408,12 +1408,22 @@ def check_component(
     its lower end may be 0, and its upper end a statute's maximum when the
     line's label or basis says it is a ceiling (« au plus », « höchstens »,
     « max. »); a range whose two ends are the same is thus a single
-    quantity. Returns the reason it is not determined, or ``""``; ``warn``
-    is told of each rate cited anew or left out.
+    quantity. A line giving only its upper end (``quantity`` null,
+    ``quantity_high`` set) is a ceiling: its quantity becomes 0. Returns
+    the reason it is not determined, or ``""``; ``warn`` is told of each
+    rate cited anew or left out.
     """
     component.pop("ceiling", None)
     rate = component.get("rate")
     quantity = component.get("quantity")
+    # A line giving only its maximum (« höchstens sechs Monatslöhne »:
+    # ``quantity`` null, ``quantity_high`` 6) runs from 0: rep36/G2 lost
+    # CHF 33'600 to « höchstens [Betrag zu beziffern] ».
+    ceiling_only = (
+        quantity is None and component.get("quantity_high") is not None
+    )
+    if ceiling_only:
+        quantity = component["quantity"] = 0
     if not rate or quantity is None:
         component.update(low=None, high=None)
         return t("calculation.incomplete", language)
@@ -1551,7 +1561,11 @@ def check_component(
         said = " ".join(
             str(component.get(key) or "") for key in ("label", "basis")
         )
-        top = "ceiling" if _CEILING_RE.search(fold(said)) else "high"
+        top = (
+            "ceiling"
+            if ceiling_only or _CEILING_RE.search(fold(said))
+            else "high"
+        )
         grounded = _quantity_ok(
             low_end, unit, ids, sources, end="low"
         ) and _quantity_ok(high_end, unit, ids, sources, end=top)

@@ -276,6 +276,79 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Amount {amount} attributed to {decision} not found in the "
         "decision's text: removed.",
     },
+    "warn.amounts_capped": {
+        "fr": "{decision} : {found} montants relevés, seuls {kept} sont "
+        "repris (les montants alloués d'abord).",
+        "de": "{decision}: {found} Beträge erfasst, nur {kept} werden "
+        "übernommen (zugesprochene Beträge zuerst).",
+        "it": "{decision}: {found} importi rilevati, ne sono ripresi solo "
+        "{kept} (prima quelli accordati).",
+        "en": "{decision}: {found} amounts found, only {kept} kept (awarded "
+        "amounts first).",
+    },
+    "warn.days_dropped": {
+        "fr": "Nombre de jours ({days}) indiqué pour le montant {amount} de "
+        "{decision} introuvable dans le texte de la décision : non repris.",
+        "de": "Die für den Betrag {amount} von {decision} angegebene Anzahl "
+        "Tage ({days}) findet sich nicht im Text des Entscheids: nicht "
+        "übernommen.",
+        "it": "Numero di giorni ({days}) indicato per l'importo {amount} di "
+        "{decision} non reperito nel testo della decisione: non ripreso.",
+        "en": "Number of days ({days}) given for the amount {amount} of "
+        "{decision} not found in the decision's text: not kept.",
+    },
+    # The case-law port's partial search failures ({courts}: one of the
+    # "search.courts.*" names below).
+    "warn.level_search_failed": {
+        "fr": "La recherche n'a pas pu porter sur {courts} pour certaines "
+        "requêtes : des décisions peuvent manquer.",
+        "de": "Für einige Suchanfragen konnten {courts} nicht durchsucht "
+        "werden: Entscheide daraus können fehlen.",
+        "it": "Per alcune ricerche non è stato possibile consultare "
+        "{courts}: possono mancare delle decisioni.",
+        "en": "The {courts} could not be searched for some queries: "
+        "decisions from them may be missing.",
+    },
+    "warn.level_search_partial": {
+        "fr": "Certaines recherches portant sur {courts} n'ont donné que des "
+        "résultats partiels : des décisions peuvent manquer.",
+        "de": "Einige Suchanfragen für {courts} lieferten nur "
+        "Teilergebnisse: Entscheide daraus können fehlen.",
+        "it": "Alcune ricerche presso {courts} hanno dato risultati "
+        "parziali: possono mancare delle decisioni.",
+        "en": "Some searches of the {courts} returned partial results: "
+        "decisions from them may be missing.",
+    },
+    "search.courts.federal": {
+        "fr": "les tribunaux fédéraux",
+        "de": "die eidgenössischen Gerichte",
+        "it": "i tribunali federali",
+        "en": "federal courts",
+    },
+    "search.courts.cantonal": {
+        "fr": "les tribunaux cantonaux",
+        "de": "die kantonalen Gerichte",
+        "it": "i tribunali cantonali",
+        "en": "cantonal courts",
+    },
+    "search.courts.international": {
+        "fr": "les juridictions internationales",
+        "de": "die internationalen Gerichte",
+        "it": "le giurisdizioni internazionali",
+        "en": "international courts",
+    },
+    "search.courts.administrative": {
+        "fr": "les autorités administratives",
+        "de": "die Verwaltungsbehörden",
+        "it": "le autorità amministrative",
+        "en": "administrative authorities",
+    },
+    "search.courts.arbitration": {
+        "fr": "les tribunaux arbitraux",
+        "de": "die Schiedsgerichte",
+        "it": "i tribunali arbitrali",
+        "en": "arbitral tribunals",
+    },
     "warn.pinpoint_dropped": {
         "fr": "Renvoi « {pinpoint} » de {decision} introuvable dans le texte "
         "de la décision : supprimé.",
@@ -1000,6 +1073,15 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "indennizzare.",
         "en": "When pre-trial detention begins and ends: the days to "
         "compensate.",
+    },
+    "procedure.why.dismissal": {
+        "fr": "Opposition au congé abusif et délai de l'action en indemnité.",
+        "de": "Einsprache gegen die missbräuchliche Kündigung und Frist der "
+        "Klage auf Entschädigung.",
+        "it": "Opposizione alla disdetta abusiva e termine dell'azione di "
+        "indennità.",
+        "en": "Objection to an abusive dismissal and time limit of the claim "
+        "for compensation.",
     },
     "procedure.why.employment": {
         "fr": "Procédure, frais, féries, prescription et renonciation aux "

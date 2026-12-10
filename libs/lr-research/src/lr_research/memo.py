@@ -528,7 +528,11 @@ def _settle(step: dict[str, Any], quote: str, entry_id: str) -> None:
 
 
 def state_required_steps(
-    memo: dict[str, Any], statutes: list[StatuteEntry], language: str
+    memo: dict[str, Any],
+    statutes: list[StatuteEntry],
+    language: str,
+    *,
+    question: str = "",
 ) -> None:
     """State each procedure step the memo's articles govern, in place.
 
@@ -542,8 +546,11 @@ def state_required_steps(
     added (the claim first, the others last). Research 46 and 47 listed art.
     396 CPP or 46 LTF and wrote that the sources give no time limit, or
     nothing on the court holidays. The memo's sentences saying the sources
-    leave court holidays open go too when it lists such an article. Run
-    after :func:`drop_uncited_statutes`.
+    leave court holidays open go too when it lists such an article. A step
+    with ``only_if`` is stated only when the lawyer's ``question`` shows it
+    (the objection to a dismissal, art. 336b CO, only when the question
+    speaks of a dismissal: rep36/G8, a fall on an icy staircase, got
+    one). Run after :func:`drop_uncited_statutes`.
     """
     listed = {basis["id"] for basis in memo["legal_bases"]}
     by_key = {
@@ -551,10 +558,12 @@ def state_required_steps(
         for entry in statutes
         if entry.id in listed
     }
+    asked = fold(question)
     required = [
         (step, by_key[(step.sr, step.article)])
         for step in REQUIRED_STEPS
         if (step.sr, step.article) in by_key
+        and (step.only_if is None or step.only_if.search(asked))
     ]
     if any(step.step == "procedure.holidays" for step, _ in required):
         for key in list(memo):

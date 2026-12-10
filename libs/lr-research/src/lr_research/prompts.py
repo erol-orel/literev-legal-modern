@@ -495,9 +495,12 @@ empty for a percentage), "unit" ("per_day" for a daily rate, \
 "per_month" for a monthly wage or rate, "total" for a lump sum, "percent" \
 for a rate or a reduction), "days" (the number of days \
 the sum compensates — of detention, of the period —, as written in the \
-excerpts; null if not stated), "basis" (the provision under which the court \
-awarded it, as cited in the excerpts, for example "art. 429 al. 1 let. c \
-CPP", "art. 431 al. 2 CPP", "Art. 337c Abs. 3 OR"; empty if not cited), \
+excerpts; null if not stated), "months" (the number of monthly wages the \
+sum amounts to, as written in the excerpts: 4 for « vier Monatslöhne », 3 \
+for « trois mois de salaire »; null if not stated), "basis" (the provision \
+under which the court awarded it, as cited in the excerpts, for example \
+"art. 429 al. 1 let. c CPP", "art. 431 al. 2 CPP", "Art. 337c Abs. 3 OR"; \
+empty if not cited), \
 "kind" and "context" (what the sum compensates and any reduction, e.g. "tort \
 moral pour 70 jours de détention injustifiée, réduit de moitié pour faute"). \
 "kind": "awarded" for a sum the court awarded, fixed or confirmed on the \
@@ -534,7 +537,7 @@ READING_SCHEMA = """\
   "cited": ["ATF 143 IV 339 consid. 3.1"],
   "amounts": [
     {"amount": 200, "currency": "CHF", "unit": "per_day", "days": 70,
-     "basis": "art. 429 al. 1 let. c CPP",
+     "months": null, "basis": "art. 429 al. 1 let. c CPP",
      "kind": "awarded | claimed | costs | other", "context": "..."}
   ],
   "facts": "The facts that make it comparable",
@@ -766,7 +769,8 @@ the arithmetic and markers), "components": [one per head of claim: \
 question, its dates or a cited statute; never a decision's, which is \
 another person's), "quantity_high" (or null; grounded the same way, or \
 a cited statute's maximum when "label" says it is one: "au plus six mois \
-de salaire", "höchstens sechs Monatslöhne"), "unit": \
+de salaire", "höchstens sechs Monatslöhne"; for such a ceiling "quantity" \
+is 0, never null), "unit": \
 "day" | "month", "rate": {"amount", "currency", "citations" (the decisions \
 whose verified quote or point states the rate, or the statute; for a salary, \
 the question)}, "low_rate" (a reduced rate, same shape, or null), "low", \

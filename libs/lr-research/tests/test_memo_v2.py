@@ -367,6 +367,27 @@ def test_costs_are_costs_whatever_the_phrase(context: str) -> None:
     assert amount_kind("awarded", context) == "costs"
 
 
+@pytest.mark.parametrize(
+    "context",
+    [
+        # The audit (C7): « dépens » matched inside « dépenses »; ATF 142 IV
+        # 163 CHF 165'996.10, ATF 143 IV 293, ATA/1096/2017.
+        "Indemnité pour les dépenses de défense allouée après renvoi",
+        "Indemnité pour dépenses de défense obligatoire",
+        "Indemnité allouée pour les dépenses de défense",
+        # Art. 429 CPP cited: an award to the acquitted, whatever costs the
+        # head names.
+        "Indemnité de procédure au sens de l'art. 429 al. 1 let. a CPP",
+        "Entschädigung für das Berufungsverfahren (Art. 429 Abs. 1 lit. a "
+        "StPO)",
+    ],
+)
+def test_the_defence_expenses_of_the_acquitted_are_awarded(
+    context: str,
+) -> None:
+    assert amount_kind("awarded", context) == "awarded"
+
+
 def test_a_split_grouped_number_is_made_whole() -> None:
     text = "Une indemnité de 69 795 fr. est allouée, et 200 fr. de frais."
     money = money_values(text)
@@ -1619,6 +1640,39 @@ def test_a_statutory_bound_and_zero_end_a_range() -> None:
         assert memo["amounts"]["calculation"]["determined"] is determined
 
 
+@pytest.mark.parametrize(
+    "label", [CEILING_DE, "Zusätzliche Entschädigung (Art. 337c Abs. 3 OR)"]
+)
+def test_a_line_giving_only_its_maximum_is_a_ceiling_from_zero(
+    label: str,
+) -> None:
+    # The audit (C6), rep36/G2 (production): the indemnity written as
+    # « quantity »: null, « quantity_high »: 6 was undetermined, and the
+    # short answer read « höchstens [Betrag zu beziffern] ».
+    wages = _component(2, 5600, unit="month", ids=["L1"])
+    indemnity = _component(0, 5600, unit="month", high=6, ids=["L2"])
+    indemnity.update(quantity=None, label=label)
+    memo = _calc_memo(
+        [wages, indemnity],
+        short_answer=(
+            "Lohnersatz CHF 11'200 [L1]; die zusätzliche Entschädigung "
+            "beträgt höchstens CHF 33'600 [L2]."
+        ),
+    )
+    check_calculation(
+        memo,
+        CalculationSources({"L1": [ART_335C], "L2": [ART_337C]}, G2_QUESTION),
+        _no,
+        "de",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is True
+    assert indemnity["quantity"] == 0
+    assert (indemnity["low"], indemnity["high"]) == (0, 33600)
+    assert (calculation["low"], calculation["high"]) == (11200, 44800)
+    assert "höchstens CHF 33'600 [L2]" in memo["short_answer"]
+
+
 def test_only_the_lines_own_citations_ground_its_quantity() -> None:
     # Review 2: six months of wages passed because the calculation cited
     # art. 337c OR (its « sechs Monate » is the indemnity's bound).
@@ -2055,6 +2109,9 @@ def test_the_planners_own_procedural_articles_are_marked() -> None:
 
 def test_employment_claims_get_their_procedure_in_german() -> None:
     plan = _plan("de", "Art. 337c Abs. 3 OR")
+    # One article of the contract alone no longer shows an employment
+    # claim (audit C1); G2's dismissal does.
+    plan.facts = "Der Lagerist wurde am 3. März fristlos entlassen."
     added = add_procedural_bases(plan)
     assert "Art. 336b OR" in added and "Art. 243 ZPO" in added
     assert "Art. 74 BGG" in added
@@ -2234,6 +2291,142 @@ def test_a_company_named_pg_is_no_staff_law() -> None:
         ("Kündigung einer Staatsangestellten", ["§ 18 PG", "Art. 336 OR"]),
     )
     assert add_procedural_bases(public) == []
+
+
+# G8 (audit C1): a fall on an icy outdoor staircase, the building owner's
+# liability; the client's lost wages bring art. 324a OR into the plan.
+G8_FACTS = (
+    "Die Klientin stürzte im Januar auf einer unbeleuchteten, vereisten "
+    "Aussentreppe eines Mehrfamilienhauses und brach sich das Handgelenk "
+    "(drei Monate Lohnausfall)."
+)
+G8_ISSUES: list[tuple[str, list[str]]] = [
+    ("Haftet die Eigentümerin als Werkeigentümerin?", ["Art. 58 OR"]),
+    (
+        "Welcher Schaden (Lohnausfall, Heilungskosten) und welche Genugtuung?",
+        ["Art. 46 OR", "Art. 47 OR", "Art. 324a OR"],
+    ),
+    ("Welche Fristen gelten?", ["Art. 60 OR"]),
+]
+
+
+@pytest.mark.parametrize(
+    ("language", "facts", "issues"),
+    [
+        ("de", G8_FACTS, G8_ISSUES),
+        # G7: the employer refuses an access request; art. 328b CO.
+        (
+            "fr",
+            "Un ancien employé en litige prud'homal avec la cliente exige "
+            "une copie de toutes les données le concernant.",
+            [
+                (
+                    "Le droit d'accès peut-il être restreint ?",
+                    ["art. 25 LPD", "art. 328b CO"],
+                ),
+                ("Dans quel délai répondre ?", ["art. 25 al. 7 LPD"]),
+            ],
+        ),
+        # art. 324a and 328b CO together show no claim either.
+        (
+            "fr",
+            "Accident de la cliente, salaire versé par l'employeur.",
+            [("Quels dommages ?", ["art. 324a CO", "art. 328b CO"])],
+        ),
+    ],
+)
+def test_an_article_of_the_contract_alone_brings_no_employment_procedure(
+    language: str, facts: str, issues: list[tuple[str, list[str]]]
+) -> None:
+    # rep36/G8 (production): art. 324a OR added art. 336b OR, cited four
+    # times, and the step « Einsprache gegen die Kündigung ».
+    plan = _issues_plan(language, *issues)
+    plan.facts = facts
+    assert add_procedural_bases(plan) == []
+
+
+@pytest.mark.parametrize(
+    ("language", "facts", "issues", "dismissal"),
+    [
+        # Two articles of the contract the planner listed (not 324a/328b).
+        (
+            "fr",
+            "",
+            [("Quelles prétentions ?", ["art. 321c CO", "art. 322 CO"])],
+            "",
+        ),
+        # A claim under the contract, in words.
+        (
+            "fr",
+            "Le salarié réclame 200 heures supplémentaires.",
+            [("Quelles prétentions ?", ["art. 321c CO"])],
+            "",
+        ),
+        (
+            "it",
+            "",
+            [("Sono dovuti i salari arretrati?", ["art. 322 CO"])],
+            "",
+        ),
+        (
+            "de",
+            "",
+            [("Ist die Kündigung missbräuchlich?", ["Art. 336 OR"])],
+            "Art. 336b OR",
+        ),
+        (
+            "fr",
+            "",
+            [("Le congé est-il abusif ?", ["art. 336 CO"])],
+            "art. 336b CO",
+        ),
+        (
+            "en",
+            "",
+            [("Was the dismissal unfair?", ["art. 336 CO"])],
+            "art. 336b CO",
+        ),
+    ],
+)
+def test_an_employment_claim_gets_its_procedure(
+    language: str,
+    facts: str,
+    issues: list[tuple[str, list[str]]],
+    dismissal: str,
+) -> None:
+    plan = _issues_plan(language, *issues)
+    plan.facts = facts
+    added = add_procedural_bases(plan)
+    limitation = "Art. 128 OR" if language == "de" else "art. 128 CO"
+    assert limitation in added
+    # The objection to a dismissal only when the plan speaks of one.
+    objection = [reference for reference in added if "336b" in reference]
+    assert objection == ([dismissal] if dismissal else [])
+    if dismissal:
+        basis = next(
+            b for b in plan.issues[-1].bases if b.reference == dismissal
+        )
+        assert basis.procedural and basis.requested
+        assert basis.why == t("procedure.why.dismissal", language)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Jours de congé et congé maternité non pris.",
+        "Le recours a été rejeté (dismissal of the appeal).",
+        "Der Klient wurde nach der Haftentlassung angestellt.",
+        G8_FACTS,
+    ],
+)
+def test_words_that_are_no_dismissal(text: str) -> None:
+    plan = _issues_plan(
+        "fr", ("Quelles prétentions ?", ["art. 321c CO", "art. 322 CO"])
+    )
+    plan.facts = text
+    assert not any(
+        "336b" in reference for reference in add_procedural_bases(plan)
+    )
 
 
 def test_an_added_provision_the_index_lacks_is_skipped_silently() -> None:

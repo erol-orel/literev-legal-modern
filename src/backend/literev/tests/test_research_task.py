@@ -399,17 +399,25 @@ class ResearchTaskTests(TestCase):
         self.assertEqual(self.research.title, "Titre propre")
 
     def test_search_warnings_are_added_to_the_memo(self) -> None:
+        # Written in the memo's language (audit C9: a French memo carried
+        # the port's English sentence).
         port = MagicMock()
-        port.warnings = ["The cantonal courts could not be searched."]
+        port.warnings_in.return_value = [
+            "La recherche n'a pas pu porter sur les tribunaux cantonaux."
+        ]
         memo = {**MEMO, "verification": {"warnings": ["Dropped S9"]}}
         with patch.object(
             runner, "ElasticsearchCaseLawSearch", return_value=port
         ):
             self._run(lambda _: memo)
 
+        port.warnings_in.assert_called_once_with("fr")
         self.assertEqual(
             self.research.result["verification"]["warnings"],
-            ["Dropped S9", "The cantonal courts could not be searched."],
+            [
+                "Dropped S9",
+                "La recherche n'a pas pu porter sur les tribunaux cantonaux.",
+            ],
         )
 
     def test_unknown_stages_are_never_stored(self) -> None:

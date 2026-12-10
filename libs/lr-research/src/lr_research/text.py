@@ -1274,8 +1274,10 @@ def spelled_money_values(text: str) -> set[float]:
 _DAY_UNIT = r"(?:jours?|(?:arbeits|werk)?tag(?:en?)?|giorni|giorno|days?)\b"
 # « deux ou trois jours », « zwei oder drei Tage »: a span of days too.
 _DAY_RANGE_WORDS = rf"(?:{_RANGE_WORDS}|\bou\b|\boder\b|\bo\b|\bor\b)"
+# One day too: « CHF 200 pour un jour » (ATF 143 IV 339), « d'un jour »,
+# « einen Tag », « un giorno »; not « eines Tages » (some day).
 _DAYS_RE = re.compile(
-    rf"(?<![\d.,'])(?P<lo>{_FOLDED_NUMBER})\s*"
+    rf"(?P<lo>(?<![\d.,']){_FOLDED_NUMBER}|\b(?:une?|einen|ein|uno)\b)\s*"
     rf"(?:{_DAY_RANGE_WORDS}\s*(?P<hi>{_FOLDED_NUMBER})\s*)?{_DAY_UNIT}"
 )
 # « deux à trois mois de salaire », « zwei bis drei Monatslöhne »: both

@@ -534,7 +534,7 @@ def _run(
             ),
         )
         drop_uncited_statutes(memo, statutes.entries, plan)
-        state_required_steps(memo, statutes.entries, lang)
+        state_required_steps(memo, statutes.entries, lang, question=text)
         mark_cited_in_body(memo)
         return memo
 

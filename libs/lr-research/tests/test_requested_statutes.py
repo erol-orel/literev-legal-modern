@@ -200,6 +200,38 @@ def test_a_requested_article_not_in_the_index_makes_no_place(
             ["art. 73 CO", "art. 104 CO"],
         ),
         ("en", "Which sums, and at what interest rate?", ["art. 73 CO"]),
+        # The audit (1-F6): interest listed after a money item (rep14 I2,
+        # rep15 I3, lost against E), and heads of claim as the sum (rep27
+        # I2: « frais », « pertes de gain »).
+        (
+            "fr",
+            "Quels postes, montants, intérêts et réductions de l'indemnité "
+            "faut-il examiner ?",
+            ["art. 73 CO"],
+        ),
+        (
+            "fr",
+            "Quels postes, montants, intérêts et réductions \N{HORIZONTAL ELLIPSIS} "
+            "faut-il examiner ?",
+            ["art. 73 CO"],
+        ),
+        (
+            "fr",
+            "Quels frais, pertes de gain et intérêts peuvent être demandés ?",
+            ["art. 73 CO"],
+        ),
+        (
+            "it",
+            "Quali voci, importi, interessi e riduzioni esaminare?",
+            ["art. 73 CO"],
+        ),
+        ("it", "Quali spese e interessi chiedere?", ["art. 73 CO"]),
+        (
+            "en",
+            "Which heads, amounts, interest and reductions?",
+            ["art. 73 CO"],
+        ),
+        ("de", "Welcher Erwerbsausfall samt Zinsen?", ["Art. 73 OR"]),
     ],
 )
 def test_an_issue_asking_for_interest_requests_the_interest_rate(
@@ -246,6 +278,10 @@ def test_an_issue_asking_for_interest_requests_the_interest_rate(
         "indemnité ?",
         "Is there a conflict of interest on the claim?",
         "Is the public interest at stake, and which damages?",
+        # Interests weighed, listed after a money item.
+        "Quels montants, intérêts publics et privés sont en jeu ?",
+        "Y a-t-il un conflit d'intérêts, et quel montant ?",
+        "Quali importi, interessi pubblici e privati sono in gioco?",
     ],
 )
 def test_interests_weighed_or_rent_request_no_interest_rate(
