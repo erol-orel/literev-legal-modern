@@ -145,6 +145,46 @@ def test_build_searches_deduplicates_and_scopes_languages() -> None:
     ]
 
 
+def _article_plan() -> Plan:
+    return Plan(
+        language="fr",
+        title="",
+        facts="",
+        assumptions=[],
+        missing_facts=[],
+        issues=[
+            PlannedIssue(
+                "I1",
+                "Arbitraire et droit d'être entendu",
+                queries={
+                    "fr": ["art. 9 Cst arbitraire", "arbitraire art. 29 Cst"]
+                },
+            )
+        ],
+        procedure=[],
+        evidence=[],
+    )
+
+
+def test_queries_on_different_articles_are_two_searches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 2-F8: numbers of one or two digits were left out of the key, so the
+    # query on art. 29 Cst was merged into the one on art. 9 Cst.
+    def queries() -> list[str]:
+        searches, _ = build_searches(
+            _article_plan(),
+            languages=["fr"],
+            sources=None,
+            include_international=False,
+        )
+        return [search.query for search in searches]
+
+    assert queries() == ["art. 9 Cst arbitraire", "arbitraire art. 29 Cst"]
+    monkeypatch.setattr(case_law, "QUERY_KEY_STEMS", False)
+    assert queries() == ["art. 9 Cst arbitraire"]
+
+
 def test_build_searches_without_echr() -> None:
     searches, _ = build_searches(
         _plan(),

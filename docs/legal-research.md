@@ -243,6 +243,13 @@ The case-law stage builds its searches in this order:
 2. the keyword queries: each issue's first query in every language before any
    second query, rule queries before adverse ones, then the ECHR queries.
 
+Queries with the same significant words in any order (the stems the budget
+compares, below, numbers kept) are one search, whose issues are those of
+each. Numbers of one or two digits used to be left out of that comparison,
+so « art. 29 Cst arbitraire » merged into « art. 9 Cst arbitraire » and was
+never run (`case_law.QUERY_KEY_STEMS`; `False` restores that key, for the
+replay).
+
 The forum searches are never cut. The keyword searches go through a budget
 (`lr_research.search_budget.budget_searches`):
 

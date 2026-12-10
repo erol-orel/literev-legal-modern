@@ -85,6 +85,7 @@ from .model import (
     is_practice,
     practice_cap,
 )
+from .search_budget import query_stems
 from .text import fold
 
 logger = logging.getLogger(__name__)
@@ -177,6 +178,12 @@ GRAND_CHAMBER_SWISS_OR_KEY = True
 # demotes every decision dated before the latest change (audit C2; the
 # replay compares both with --set).
 REGIME_CHANGES_BY_ACT = True
+# A plan's queries are one search when their stems, numbers kept, are the
+# same (search_budget.query_stems): numbers of one or two digits were
+# dropped, so « art. 29 Cst » and « art. 9 Cst » merged and the second
+# search was lost (audit 2-F8). False keeps the words longer than two
+# letters only.
+QUERY_KEY_STEMS = True
 # Reading slots kept for decisions of the forum canton's courts whose best
 # hit clears the score floor (of the best raw score, without bonuses).
 FORUM_MIN = 2
@@ -412,8 +419,16 @@ def search_from_record(
 
 
 def _query_key(language: str, query: str) -> tuple[str, frozenset[str]]:
-    """Queries with the same words (in any order) are the same search."""
-    words = {w for w in re.findall(r"\w+", fold(query)) if len(w) > 2}
+    """Queries with the same words (in any order) are the same search.
+
+    With ``QUERY_KEY_STEMS`` the words are the query's stems, its numbers
+    kept (:func:`~lr_research.search_budget.query_stems`); without it,
+    its words longer than two letters.
+    """
+    if QUERY_KEY_STEMS:
+        words = set(query_stems(query))
+    else:
+        words = {w for w in re.findall(r"\w+", fold(query)) if len(w) > 2}
     return language, frozenset(words or {fold(query).strip()})
 
 
