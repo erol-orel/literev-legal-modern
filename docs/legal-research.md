@@ -595,7 +595,9 @@ favouring decisions on the same issue, the leading and most cited decisions
 on it, when the question asks for an amount those awarding one for facts
 like the client's (a similar duration, salary or harm: in the A/B measure of
 December, only one G1 run of three read an award for a duration within half
-to twice the client's, and the range stayed a single figure), at least one
+to twice the client's, and the range stayed a single figure) beside the
+leading decisions on the issue, never in their place (G2, candidate F: BGE
+135 III 405, fourth of the pool, gave way to award decisions), at least one
 per issue, the adverse ones and the forum's. A short pick
 is completed from the quota selection above. When the model picks fewer of the
 forum's decisions than the quota selection reserved (up to `FORUM_MIN`, 2),
@@ -612,9 +614,22 @@ decision) are read whatever the model picked (`choosing.keep_authorities`): in
 research 32 the model left out ATF 143 IV 339, cited by five decisions found.
 Each missing one fills a free slot, else takes the place of the last pick that
 is neither the forum's nor an authority and whose issues the other decisions
-still cover; with no such pick it stays out. An unusable reply is retried
+still cover; with no such pick it stays out. Last, when at least
+`LOW_AWARD_MIN` (2) decisions of the pool state a daily rate in their
+passages (`content_rules.per_day_rates`: not a sum claimed, a day-fine or
+another head of damage such as the loss of earnings; no practice decision),
+the `LOW_AWARD_READS` (1) one stating the lowest is read beside the picks
+when it is lower than every rate the passages of the decisions read state
+(`choosing.keep_low_award`; the pool's order between equal rates). It is
+read in addition, the cap on decisions read does not count it: the range's
+low end is the lowest rate the decisions read award for a comparable
+duration (`content_rules.comparable_low_rate`), and in the measure of
+candidate F the decisions awarding CHF 100 a day (AARP/605/2013,
+6B_909/2015) were in the pool in two G1 runs of three and never picked,
+while the model read those at CHF 152 and 160. An unusable reply is retried
 once; if the model still fails, the quota selection is kept, with the pool's
-most cited authorities put back as above, `search_trace.chooser` records
+most cited authorities and its lowest daily rate put back as above,
+`search_trace.chooser` records
 `fallback:<error type>` and a warning says so. When there are no more
 candidates than slots, the quota selection is kept unchanged (`chooser`
 `ranking`). Setting `CHOOSING_POOL` to 0 turns the step off.
@@ -636,7 +651,10 @@ queries are the next lever.
 the gold set's expected decisions: per decision its fused rank and rank per
 level, its best rank in its level in any single search (`1-search`), whether
 the chooser sees it (`pool`), whether the quotas read it (`read`) and how many
-decisions found cite it (`cited`). A stored research runs again the searches
+decisions found cite it (`cited`); then the decision `keep_low_award` reads
+beside the quotas' set for the lowest daily rate its passages state (`read for
+the lowest daily rate`, `gold` when it is a gold decision; `low_awards` in the
+JSON). A stored research runs again the searches
 its `search_trace` records, exactly as they ran
 (`lr_research.case_law.run_searches`); with `--rebuild` its recorded searches,
 run and dropped, become a plan again and are built anew (budget and forum

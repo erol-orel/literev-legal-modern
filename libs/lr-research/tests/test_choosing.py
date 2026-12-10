@@ -14,7 +14,9 @@ from lr_research.choosing import (
     chooser_pool,
     keep_authorities,
     keep_forum,
+    keep_low_award,
     parse_pick,
+    stated_rate,
 )
 from lr_research.llm import SchemaError
 from lr_research.model import Candidate, Plan, PlannedIssue
@@ -453,3 +455,77 @@ def test_the_fallback_still_reads_the_most_cited_authorities() -> None:
 
     assert chosen == [picks[0], picks[1], most]
     assert outcomes == ["fallback:RuntimeError"]
+
+
+def _award(index: int, passage: str) -> Candidate:
+    candidate = _local(index, 0.5)
+    candidate.passages = [passage]
+    return candidate
+
+
+def test_a_passage_states_a_daily_rate_for_the_duration() -> None:
+    assert stated_rate(_award(1, "La Cour alloue 100 fr. par jour.")) == 100
+    # The lowest of a range; a sum claimed, a day-fine or another head of
+    # damage is no rate for the duration.
+    assert (
+        stated_rate(_award(2, "Une indemnité de 100 à 200 fr. par jour."))
+        == 100
+    )
+    claimed = _award(3, "Le recourant conclut à 300 fr. par jour.")
+    assert stated_rate(claimed) is None
+    fine = _award(4, "30 jours-amende, soit 30 fr. par jour.")
+    assert stated_rate(fine) is None
+    earnings = _award(5, "La perte de gain s'élève à 450 fr. par jour.")
+    assert stated_rate(earnings) is None
+    assert stated_rate(_award(6, "Une indemnité de 5'000 fr.")) is None
+    assert stated_rate(_candidate(1)) is None
+
+
+def test_the_lowest_daily_rate_of_the_pool_is_read_beside_the_picks() -> None:
+    # G1, candidate F: the model read the decisions at CHF 152 and 160 a
+    # day; the ones at CHF 100 a day stayed in the pool.
+    picks = [
+        _award(1, "Une indemnité de 152 fr. 63 par jour."),
+        _award(2, "La Cour alloue 160 fr. par jour."),
+        _candidate(3),
+    ]
+    low = _award(4, "La Cour lui alloue CHF 100.- par jour de détention.")
+    lower_claim = _award(5, "Il réclame 50 fr. par jour.")
+    other = _award(6, "Une indemnité de 120 fr. par jour.")
+    pool = [*picks, other, lower_claim, low]
+
+    assert keep_low_award(picks, pool) == [*picks, low]
+    # Already read, or no lower rate than the ones read: nothing changes.
+    assert keep_low_award([*picks, low], pool) == [*picks, low]
+    assert keep_low_award([low, *picks], pool) == [low, *picks]
+    # Fewer than LOW_AWARD_MIN decisions of the pool state a rate.
+    assert keep_low_award(picks[2:], [picks[2], low]) == picks[2:]
+    # Equal rates: the pool's order decides.
+    twin = _award(7, "La Cour alloue 100 fr. par jour.")
+    assert keep_low_award(picks, [*picks, twin, low]) == [*picks, twin]
+
+
+def test_the_low_award_read_can_be_turned_off(monkeypatch: Any) -> None:
+    monkeypatch.setattr(choosing, "LOW_AWARD_READS", 0)
+    picks = [_award(1, "La Cour alloue 160 fr. par jour.")]
+    pool = [*picks, _award(2, "La Cour alloue 100 fr. par jour.")]
+    assert keep_low_award(picks, pool) == picks
+
+
+def test_the_chooser_reads_the_low_award_beyond_its_cap() -> None:
+    ranked = [
+        _award(1, "La Cour alloue 160 fr. par jour."),
+        *(_candidate(i) for i in range(2, 6)),
+        _award(6, "La Cour alloue 100 fr. par jour."),
+    ]
+    llm = _LLM({"pick": ["c0", "c1"]})
+
+    chosen = choose_decisions(
+        llm, "Question ?", _plan(), ranked, ranked[:2], max_decisions=2
+    )
+
+    assert [c.hit.citation for c in chosen] == [
+        "AARP/1/2021",
+        "ATF 102 IV 2",
+        "AARP/6/2021",
+    ]

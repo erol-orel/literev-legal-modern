@@ -28,7 +28,13 @@ best place in a single search, a court of the forum canton, and the issues
 whose searches found it. The model still left out decisions the others
 cite (research 32: ATF 143 IV 339, the daily rate of moral damages, cited by
 five decisions found), so the ``AUTHORITY_READS`` most cited authorities of
-the pool are read whatever it picks (:func:`keep_authorities`).
+the pool are read whatever it picks (:func:`keep_authorities`). When the
+decisions of the pool state daily rates in their passages, the one stating
+the lowest is read beside the picks (:func:`keep_low_award`): the memo's
+range starts at the lowest rate the decisions read award
+(``content_rules.comparable_low_rate``), and the model picked the decisions
+at CHF 150 to 200 a day (G1, candidate F: the decisions awarding CHF 100 a
+day were in the pool in two runs of three, never picked).
 
 A failed or unusable reply keeps the case-law stage's own selection, with
 the pool's most cited authorities put back all the same, and the memo's
@@ -48,6 +54,7 @@ from typing import Any
 from lr_contracts.research import LLMPort
 
 from . import case_law
+from .content_rules import per_day_rates
 from .llm import SchemaError, call_json
 from .model import Candidate, Plan, is_practice, practice_cap
 from .prompts import choosing_messages
@@ -69,6 +76,11 @@ CHOOSING_TOP_EXTRA = 12
 # authority.COCITED_MIN of the decisions found) read whatever the model
 # picks; 0 turns it off.
 AUTHORITY_READS = 2
+# Decisions of the pool whose passages state the lowest daily rate read
+# beside the picks (:func:`keep_low_award`), when at least LOW_AWARD_MIN
+# decisions of the pool state one; 0 turns it off.
+LOW_AWARD_READS = 1
+LOW_AWARD_MIN = 2
 CHOOSING_MAX_TOKENS = 1000
 _ID_RE = re.compile(r"^\s*c?(\d+)\s*$", re.IGNORECASE)
 
@@ -302,6 +314,65 @@ def keep_authorities(
     return kept
 
 
+def stated_rate(candidate: Candidate) -> float | None:
+    """The lowest daily rate the passages of ``candidate`` state as one for
+    the duration (:func:`~lr_research.content_rules.per_day_rates`, not
+    specific: no day-fine, sum claimed or other head of damage), ``None``
+    when they state none or it is a practice decision."""
+    if is_practice(candidate.hit):
+        return None
+    rates = [
+        rate
+        for passage in candidate.passages or list(candidate.hit.passages)
+        for rate, specific in per_day_rates(passage)
+        if not specific and rate > 0
+    ]
+    return min(rates, default=None)
+
+
+def keep_low_award(
+    chosen: list[Candidate], candidates: list[Candidate]
+) -> list[Candidate]:
+    """Read the decision of the pool that states the lowest daily rate.
+
+    Parameters
+    ----------
+    chosen
+        The reading set, best first.
+    candidates
+        The pool the model chose from (:func:`chooser_pool`).
+
+    Returns
+    -------
+    list[Candidate]
+        ``chosen`` with, at the end, the ``LOW_AWARD_READS`` decisions of
+        ``candidates`` whose passages state the lowest daily rates
+        (:func:`stated_rate`; pool order between equal rates), each lower
+        than every rate the passages of ``chosen`` state, when at least
+        ``LOW_AWARD_MIN`` decisions of ``candidates`` state one. They are
+        read beside the picks, never in place of one: the cap on decisions
+        read does not count them.
+    """
+    if LOW_AWARD_READS <= 0:
+        return chosen
+    keys = {candidate.key for candidate in chosen}
+    rated = [
+        (rate, index, candidate)
+        for index, candidate in enumerate(candidates)
+        if (rate := stated_rate(candidate)) is not None
+    ]
+    if len(rated) < LOW_AWARD_MIN:
+        return chosen
+    read = [rate for c in chosen if (rate := stated_rate(c)) is not None]
+    floor = min(read, default=float("inf"))
+    lower = sorted(
+        (rate, index, candidate)
+        for rate, index, candidate in rated
+        if candidate.key not in keys and rate < floor - 0.5
+    )
+    return chosen + [candidate for _, _, candidate in lower[:LOW_AWARD_READS]]
+
+
 def choose_decisions(
     llm: LLMPort,
     question: str,
@@ -345,8 +416,10 @@ def choose_decisions(
         fails; ``selected`` unchanged when there is nothing to choose. At
         most ``practice_cap(max_decisions)`` of them are practice decisions:
         the picks beyond it are left out. The pool's most cited authorities
-        left out are then put back (:func:`keep_authorities`), on the
-        model's picks and on the fallback alike.
+        left out are then put back (:func:`keep_authorities`), and the
+        pool's decision stating the lowest daily rate is read beside them
+        (:func:`keep_low_award`), on the model's picks and on the fallback
+        alike.
     """
     report = on_outcome if on_outcome is not None else (lambda _: None)
     candidates = chooser_pool(ranked, plan.forum_canton, pool)
@@ -379,8 +452,11 @@ def choose_decisions(
             exc_info=True,
         )
         report(f"fallback:{type(exc).__name__}")
-        return keep_authorities(
-            selected, candidates, plan.forum_canton, max_decisions
+        return keep_low_award(
+            keep_authorities(
+                selected, candidates, plan.forum_canton, max_decisions
+            ),
+            candidates,
         )
     report("model")
     chosen: list[Candidate] = []
@@ -397,9 +473,12 @@ def choose_decisions(
             practice += 1
         chosen.append(candidate)
         keys.add(candidate.key)
-    return keep_authorities(
-        keep_forum(chosen, selected, plan.forum_canton),
+    return keep_low_award(
+        keep_authorities(
+            keep_forum(chosen, selected, plan.forum_canton),
+            candidates,
+            plan.forum_canton,
+            max_decisions,
+        ),
         candidates,
-        plan.forum_canton,
-        max_decisions,
     )

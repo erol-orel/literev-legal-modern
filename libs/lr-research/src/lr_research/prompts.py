@@ -322,7 +322,8 @@ BGE / DTF, Grand Chamber, the decisions most cited by the others) on that \
 issue;
 - when the question asks for an amount, decisions that award one for facts \
 like the client's (a similar duration, salary or harm): the memo brackets \
-the client's figure with them;
+the client's figure with them. Choose them beside the leading decisions on \
+the issue, never in their place;
 - for every issue listed, at least one decision on it, when there is one;
 - decisions that refused or reduced such claims, so the memo can face the \
 other side's authority;

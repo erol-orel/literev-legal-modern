@@ -411,6 +411,30 @@ def test_the_best_single_search_rank_and_the_pool_are_reported(
     assert "gold read 1/2, in pool 1/2" in report
     assert "found 1/2" in script.format_total([replay])
     assert script.replay_record(replay)["gold_pool"] == 1
+    # No decision of the pool states a daily rate: none is read for it.
+    assert replay.low_awards == []
+    assert "lowest daily rate" not in report
+
+
+def test_the_decision_read_for_the_lowest_daily_rate_is_reported(
+    script: ModuleType,
+) -> None:
+    replay = script.CaseReplay(
+        case="G1",
+        plan="plan.json",
+        forum_canton="GE",
+        searches=1,
+        dropped=[],
+        gold=[],
+        reading=[],
+        low_awards=[
+            {"citation": "AARP/605/2013", "rate": 100.0, "gold": True}
+        ],
+    )
+    assert (
+        "read for the lowest daily rate: AARP/605/2013 (100 a day, gold)"
+        in script.format_replay(replay)
+    )
 
 
 def test_a_stored_research_is_rebuilt_from_its_trace(

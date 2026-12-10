@@ -44,9 +44,12 @@ its level in any single search (``1-search``), whether the model choosing
 the reading set would see it (``pool``, ``lr_research.choosing
 .chooser_pool``), whether the quotas put it in the reading set (``read``)
 and how many of the decisions found cite it (``cited``,
-``lr_research.authority``); then the reading set and the searches the cap
-dropped. ``MRR`` is the mean over the gold decisions of 1 / rank within the
-level (0 for a decision not retrieved). A gold decision missing from the
+``lr_research.authority``); then the reading set, the decision of the pool
+read beside the picks for the lowest daily rate its passages state
+(``lr_research.choosing.keep_low_award``, applied here to the quotas'
+reading set) and the searches the cap dropped. ``MRR`` is the mean over the
+gold decisions of 1 / rank within the level (0 for a decision not
+retrieved). A gold decision missing from the
 indexes cannot be retrieved: compare runs on the same indexes, or run
 ``scripts/diagnose_gold.py`` to see why a search misses it. The first line
 of each plan ends with the seconds the case-law stage took.
@@ -126,7 +129,7 @@ from lr_research.case_law import (
     similar_languages,
     similar_searches,
 )
-from lr_research.choosing import chooser_pool
+from lr_research.choosing import chooser_pool, keep_low_award, stated_rate
 from lr_research.i18n import t
 from lr_research.citations import decision_keys, find_decision_citations
 from lr_research.model import Plan, PlannedIssue, RegimeChange
@@ -630,6 +633,7 @@ class CaseReplay:
     similar: int = 0
     seconds: float = 0.0
     warnings: list[str] = field(default_factory=list)
+    low_awards: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def valid(self) -> bool:
@@ -676,10 +680,8 @@ def score(
     """Locate each gold decision in ``result``."""
     rows = gold_rows(gold)
     selected = {candidate.key for candidate in result.selected}
-    pool = {
-        candidate.key
-        for candidate in chooser_pool(result.ranked, plan.forum_canton)
-    }
+    pooled = chooser_pool(result.ranked, plan.forum_canton)
+    pool = {candidate.key for candidate in pooled}
     level_seen: dict[str, int] = {}
     for rank, candidate in enumerate(result.ranked, start=1):
         level = candidate.hit.level
@@ -718,6 +720,18 @@ def score(
         gold=rows,
         reading=reading,
         similar=sum(1 for s in result.searches if s.kind == "similar"),
+        low_awards=[
+            {
+                "citation": candidate.display,
+                "rate": stated_rate(candidate),
+                "gold": any(
+                    row.key in decision_keys(candidate.hit) for row in rows
+                ),
+            }
+            for candidate in keep_low_award(result.selected, pooled)[
+                len(result.selected) :
+            ]
+        ],
     )
 
 
@@ -771,6 +785,11 @@ def format_replay(replay: CaseReplay) -> str:
             f"    {entry['level']}{canton}: {entry['citation']} "
             f"(score {entry['score']}, forum {entry['forum_score']}; "
             f"{','.join(entry['issues'])})"
+        )
+    for award in replay.low_awards:
+        lines.append(
+            f"  read for the lowest daily rate: {award['citation']} "
+            f"({award['rate']:g} a day{', gold' if award['gold'] else ''})"
         )
     for search in replay.dropped:
         lines.append(
