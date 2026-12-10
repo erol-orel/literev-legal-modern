@@ -1645,17 +1645,25 @@ included), advice to the lawyer and sentences about the sources are left out.
 Advice is a sentence opening as advice (« Il faut obtenir le détail des
 frais », « Il est prudent de… », « Relever immédiatement… », « Les examiner
 avec la cliente », « Es empfiehlt sich… », « Occorre… », « Esaminarli… »,
-« It is advisable… »), a sentence about the sources one whose subject they
-are (« Les sources ne tranchent pas le cumul des réparations »); either is
-left out only when it holds no figure, time limit, duration given with its
-number (« dans les dix jours », not « les jours indemnisables »), reference,
-court, authority or case-law word: « Il faut agir dans le délai de recours »,
+« It is advisable… »), or one saying what someone should gather or what
+remains to be checked (« La cliente devrait reconstituer ses recettes… »,
+« Une compensation doit être examinée poste par poste », « … ist im
+Einzelfall zu prüfen », « … vanno verificate »; not « La cliente devrait
+obtenir une indemnité » nor « Le dommage doit être établi », which state the
+law); a sentence about the sources is one whose subject they are (« Les
+sources ne tranchent pas le cumul des réparations »). Either is left out only
+when it holds no figure, time limit, duration given with its number (« dans
+les dix jours », not « les jours indemnisables »), reference, court,
+authority or case-law word: « Il faut agir dans le délai de recours »,
 « Déposer la demande auprès du Ministère public » and « Les sources ne fixent
 pas de délai pour déposer la demande » stay listed, and so does a condition
-(« il faut que la détention soit illicite »). A sentence about the decisions
-the one before it cites (« Ces affaires concernaient des dépenses de
-défense ») is backed by that citation. In the G1 runs 47, 48 and 53, about
-half the listed sentences were advice or remarks on the sources.
+(« il faut que la détention soit illicite »). A time limit the authority
+sets, of no length (« répondre dans le délai fixé », « innert der
+angesetzten Frist »), is no time limit a source could ground. A sentence
+about the decisions the one before it cites (« Ces affaires concernaient
+des dépenses de défense ») is backed by that citation. In the G1 runs 47,
+48 and 53, about half the listed sentences were advice or remarks on the
+sources; in run 61, 6 of 14 were still advice put as what should be done.
 
 Before an amount counts as unsupported, the Swiss ways of writing it are all
 read as the same number: `69'795`, `69 795`, `69’795.–`, `CHF 69'795.00`,
@@ -1772,14 +1780,18 @@ and a memo stored before has none of them (see "Older memos" below).
     on the line's basis count, else those under the same article, else those
     of no stated basis (never on another basis: CHF 50 a day for the
     conditions of detention), so an award on the basis for 24 days does not
-    hide one of no stated basis for 171 days (research 61). The lowest of them becomes the line's `low_rate`, cited to
-    the decisions awarding it, the model's rate the top of the range; the
-    calculation's `text` is written by the engine (« Tort moral : 137 jours
-    × CHF 100 – 200 [S3] [S5] [S9] = CHF 13'700 – 27'400. »), a sentence
-    after the short answer's sentence giving the top says so (« Pour des
-    durées comparables, des décisions lues n'allouent que CHF 100 par jour
-    [S5] [S9] : le montant se situe ainsi dans une fourchette de CHF 13'700
-    – 27'400. ») and `warn.calculation_range_comparable` too. A lower rate
+    hide one of no stated basis for 171 days (research 61). Each decision
+    counts for its highest comparable rate, the base rate it starts from,
+    not one it reduced for its own claimant (research 62: ACPR/434/2014 set
+    CHF 100 a day for 123 days and allowed 30, the claimant having no ties
+    to Switzerland; the range read CHF 4'110 – 27'400). The lowest of these
+    becomes the line's `low_rate`, cited to the decisions awarding it, the
+    model's rate the top of the range; the calculation's `text` is written
+    by the engine (« Tort moral : 137 jours × CHF 100 – 200 [S3] [S5]
+    [S9] = CHF 13'700 – 27'400. »), a sentence after the short answer's
+    sentence giving the top says so (« Pour des durées comparables, la
+    jurisprudence lue retient CHF 100 par jour [S5] [S9] : le montant se
+    situe ainsi dans une fourchette de CHF 13'700 – 27'400. ») and `warn.calculation_range_comparable` too. A lower rate
     the model wrote itself is kept, and an award above the model's rate
     adds nothing. In G1 research 48, 49 and 53 the model took CHF 160, 150
     and 200 a day from three different decisions while the decisions read

@@ -417,11 +417,15 @@ def comparable_low_rate(
     :data:`COMPARABLE_DAYS_FACTOR` of ``days``. The comparable awards on the
     same legal basis count, else those under the same article, else those
     of no stated basis, never one on another basis (50 fr. a day for the
-    conditions of detention is no rate for the detention). In G1 research
-    48, 49 and 53 the writer took CHF 160, 150 and 200 a day from three
-    different decisions, while the decisions read awarded CHF 100 a day for
-    76 and for 180 days; in research 61 the only award on the basis was for
-    24 days, and one of no stated basis gave CHF 26'100 for 171 days.
+    conditions of detention is no rate for the detention). Each decision
+    counts for its highest comparable rate: the base rate it starts from,
+    not one it reduced for its own claimant. In G1 research 48, 49 and 53
+    the writer took CHF 160, 150 and 200 a day from three different
+    decisions, while the decisions read awarded CHF 100 a day for 76 and for
+    180 days; in research 61 the only award on the basis was for 24 days,
+    and one of no stated basis gave CHF 26'100 for 171 days; in research 62
+    ACPR/434/2014 set CHF 100 a day as its base rate for 123 days and
+    allowed 30, its claimant having no ties to Switzerland.
     """
     if days <= 0:
         return None
@@ -450,13 +454,15 @@ def comparable_low_rate(
     )
     if not comparable:
         return None
-    low = min(daily.rate for daily in comparable)
-    ids = list(
-        dict.fromkeys(
-            daily.source_id for daily in comparable if _equal(daily.rate, low)
+    rates: dict[str, float] = {}
+    for daily in comparable:
+        rates[daily.source_id] = max(
+            daily.rate, rates.get(daily.source_id, daily.rate)
         )
-    )
-    return low, ids
+    low = min(rates.values())
+    return low, [
+        source_id for source_id, rate in rates.items() if _equal(rate, low)
+    ]
 
 
 # How far a quantity may be from a duration the sources give: one day (a

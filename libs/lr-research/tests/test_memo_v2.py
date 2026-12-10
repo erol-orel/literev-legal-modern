@@ -804,8 +804,8 @@ def test_one_rate_becomes_a_range_down_to_comparable_awards() -> None:
     )
     assert memo["short_answer"] == (
         "Le tort moral peut être estimé à CHF 27'400 avant réduction [S3]. "
-        "Pour des durées comparables, des décisions lues n'allouent que CHF "
-        "100 par jour [S5] [S9] : le montant se situe ainsi dans une "
+        "Pour des durées comparables, la jurisprudence lue retient CHF 100 "
+        "par jour [S5] [S9] : le montant se situe ainsi dans une "
         "fourchette de CHF 13'700 \N{EN DASH} 27'400. La réduction pour "
         "plusieurs mois de détention reste à apprécier."
     )
@@ -890,6 +890,18 @@ def test_an_award_on_the_basis_for_too_few_days_does_not_hide_others() -> None:
         152.63,
         ["S12"],
     )
+
+
+def test_a_decision_counts_for_its_base_rate_not_its_reduced_one() -> None:
+    # Research 62: ACPR/434/2014 set CHF 100 a day as its base rate for 123
+    # days, then allowed CHF 30 (no ties to Switzerland), CHF 3'690 in all.
+    sources = _r47_sources(
+        DailyRate("S2", 30, "CHF", basis_key(C_BASIS), False, 123),
+        DailyRate("S2", 30, "CHF", basis_key(C_BASIS), True, 123),
+        DailyRate("S2", 100, "CHF", basis_key(C_BASIS), True, 123),
+        DailyRate("S1", 152.63, "CHF", "", False, 171),
+    )
+    assert comparable_low_rate(C_BASIS, 137, sources, "CHF") == (100, ["S2"])
 
 
 def test_a_cited_decisions_implied_daily_rate_is_written() -> None:

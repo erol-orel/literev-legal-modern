@@ -473,6 +473,23 @@ def test_engine_fallback_statement_is_not_unsupported() -> None:
 
 # Research 47 (G1): advice the writer gave without a source.
 ADVICE = [
+    # Research 61: advice put as what the client should do, what remains to
+    # be checked, or opening with a verb the rule did not know.
+    "La cliente devrait reconstituer ses recettes habituelles et les charges "
+    "économisées, les périodes réellement travaillées et l'interruption "
+    "causée par la détention, au moyen notamment d'agendas, relevés "
+    "bancaires, pièces comptables et témoignages.",
+    "Une compensation et les réductions invoquées doivent être examinées "
+    "poste par poste.",
+    "Reconstituer toutes les sanctions et imputations avant de chiffrer ce "
+    "poste.",
+    "Die Höhe der Genugtuung ist im Einzelfall genau zu prüfen.",
+    "Le singole voci vanno verificate con la cliente prima del deposito.",
+    # Research 61 and 62: a time limit the authority sets, of no length.
+    "Obtenir immédiatement les actes et répondre à toute invitation dans le "
+    "délai fixé.",
+    "Obtenir immédiatement l'invitation et répondre dans le délai fixé.",
+    "Constituer un dossier cohérent avant de chiffrer.",
     "Pour le tort moral, documenter les conditions et conséquences "
     "personnelles.",
     "Il faut donc obtenir le détail des frais, prestations et comportements "
@@ -500,8 +517,14 @@ ADVICE = [
 ]
 # What stays a legal claim though it reads as advice.
 CLAIMS = [
+    # What someone should obtain, or what must be established, is law.
+    "La cliente devrait obtenir une indemnité pour le tort moral subi.",
+    "Le dommage doit être établi par la partie qui en demande réparation.",
+    "La recevabilité et la désignation des autorités doivent être vérifiées "
+    "sur le prononcé.",
     "Il faut que la détention ait été injustifiée pour fonder une indemnité.",
     "Il faut agir dans le délai de recours contre l'ordonnance de classement.",
+    "Répondre dans le délai fixé de dix jours.",
     "Il convient de retenir un montant réduit selon la jurisprudence "
     "constante.",
     "Il faut déposer la demande dans les dix jours suivant la notification.",
@@ -513,7 +536,6 @@ CLAIMS = [
     "l'instruction.",
     "Statuer sur l'indemnité relève de l'autorité pénale qui clôt la "
     "procédure.",
-    "Obtenir immédiatement l'invitation et répondre dans le délai fixé.",
     "Les sources ne fixent pas de délai chiffré autonome pour déposer la "
     "demande.",
     "Réunir les pièces dans un mois au plus tard après la notification.",

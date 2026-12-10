@@ -1150,7 +1150,8 @@ _ADVICE_VERBS = (
     "anticiper pr[ée]server clarifier identifier lister pr[ée]voir "
     "planifier envisager privil[ée]gier [ée]viter veiller faire prendre "
     "transmettre soumettre [ée]tablir fournir d[ée]poser compl[ée]ter "
-    "d[ée]tailler ventiler rechercher interroger recenser "
+    "d[ée]tailler ventiler rechercher interroger recenser reconstituer "
+    "constituer pr[ée]senter distinguer "
     # en
     "examine document verify gather collect obtain request keep note "
     "prepare check consider record establish"
@@ -1179,6 +1180,33 @@ _ADVICE_RE = re.compile(
     rf"|(?:{'|'.join(_ADVICE_VERBS_IT)})(?:e|l[aeio]|ne|gli)\b)",
     re.IGNORECASE,
 )
+# Advice put as what someone should do or what remains to check (research
+# 61): « La cliente devrait reconstituer ses recettes… », « Une compensation
+# doit être examinée poste par poste », « Die Kosten sind zu prüfen ». Only
+# verbs of gathering and checking: « La cliente devrait obtenir une
+# indemnité » and « Le dommage doit être établi » state the law.
+_SHOULD_VERBS = (
+    "reconstituer r[ée]unir rassembler recueillir collecter documenter "
+    "v[ée]rifier examiner contr[ôo]ler produire conserver garder pr[ée]parer "
+    "chiffrer consulter demander solliciter fournir noter relever lister "
+    "identifier"
+).split()
+_SHOULD_RE = re.compile(
+    r"\b(?:devrai(?:t|ent)|dovrebbero|dovrebbe|should)\s+(?:d['\N{RIGHT SINGLE QUOTATION MARK}]abord\s+"
+    r"|encore\s+|donc\s+|first\s+|also\s+|anche\s+)?"
+    rf"(?:{'|'.join(_SHOULD_VERBS)}"
+    r"|gather|collect|document|verify|check|examine|prepare|keep"
+    r"|raccoglier\w*|documentar\w*|verificar\w*|esaminar\w*|conservar\w*)\b"
+    r"|\b(?:doi(?:t|vent)|devront|devra|deve|devono|must|should)\s+(?:encore\s+|donc\s+"
+    r"|still\s+|ancora\s+)?(?:[êe]tre|essere|be)\s+(?:\w+\s+)?"
+    r"(?:examin|v[ée]rifi|contr[ôo]l|confirm|clarifi|esaminat|verificat"
+    r"|controllat|chiarit|checked|verified|examined|confirmed|clarified)\w*"
+    r"|\b(?:ist|sind|bleibt|bleiben)\s+(?:\w+\s+){0,6}?(?:zu\s+pr[üu]fen"
+    r"|abzukl[äa]ren|zu\s+kl[äa]ren|zu\s+[üu]berpr[üu]fen|zu\s+verifizieren)\b"
+    r"|\bvanno\s+(?:\w+\s+)?(?:verificat|esaminat|controllat)\w*"
+    r"|\bva\s+(?:\w+\s+)?(?:verificat|esaminat|controllat)\w*",
+    re.IGNORECASE,
+)
 # What makes a sentence a legal claim even when it gives advice or speaks
 # of the sources: a time limit (« Il faut agir dans le délai de recours »,
 # « dans les dix jours »; not « chiffrer les jours indemnisables »), a
@@ -1188,6 +1216,16 @@ _TIME_LIMIT_RE = re.compile(
     r"\b(?:d[ée]lais?|prescri\w*|p[ée]rim\w*|frist\w*|verj[äa]hr\w*"
     r"|verwirk\w*|termin[ei]|perent\w*|deadlines?|time[- ]limits?"
     r"|limitation)\b",
+    re.IGNORECASE,
+)
+# A time limit the authority sets, of no length (« répondre dans le délai
+# fixé », « innert der angesetzten Frist », research 61 and 62): no rule a
+# source could ground.
+_SET_LIMIT_RE = re.compile(
+    r"\b(?:d[ée]lais?|frist\w*|termin[ei]|time[- ]limits?|deadlines?)\s+"
+    r"(?:fix[ée]e?s?|impartie?s?|accord[ée]e?s?|indiqu[ée]e?s?|angesetzt\w*"
+    r"|gesetzt\w*|fissat[oi]|assegnat[oi]|set|given)\b"
+    r"|\b(?:angesetzt|gesetzt)\w*\s+frist\w*",
     re.IGNORECASE,
 )
 _DURATION_WORDS = (
@@ -1231,7 +1269,7 @@ def _legal_content(sentence: str) -> bool:
     court, an authority or a word of case law."""
     return bool(
         re.search(r"\d", sentence)
-        or _TIME_LIMIT_RE.search(sentence)
+        or _TIME_LIMIT_RE.search(_SET_LIMIT_RE.sub(" ", sentence))
         or _WITHIN_RE.search(sentence)
         or (
             number_word_values(sentence) and _DURATION_WORD_RE.search(sentence)
@@ -1250,7 +1288,11 @@ def _needs_no_source(sentence: str, after_citation: bool) -> bool:
     if after_citation and _ABOUT_CITED_RE.match(sentence):
         return True
     return bool(
-        (_ADVICE_RE.match(sentence) or _ABOUT_SOURCES_RE.match(sentence))
+        (
+            _ADVICE_RE.match(sentence)
+            or _SHOULD_RE.search(sentence)
+            or _ABOUT_SOURCES_RE.match(sentence)
+        )
         and not _legal_content(sentence)
     )
 
