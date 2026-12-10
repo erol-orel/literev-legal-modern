@@ -53,6 +53,7 @@ from .citations import (
 )
 from .content_rules import (
     CLIENT_RE,
+    EURO_RE,
     CalculationSources,
     DailyRate,
     check_calculation,
@@ -1193,31 +1194,46 @@ _ADVICE_RE = re.compile(
     re.IGNORECASE,
 )
 # Advice put as what someone should do (research 61): « La cliente devrait
-# reconstituer ses recettes… », « La cliente peut réunir relevés et
-# agendas » (research 62). Only verbs of gathering and checking: « La
-# cliente devrait obtenir une indemnité » and « La cliente peut demander
-# une indemnité » state the law.
+# reconstituer ses recettes… ». Only verbs of gathering and checking: « La
+# cliente devrait obtenir une indemnité » states the law.
 _SHOULD_VERBS = (
     "reconstituer r[ée]unir rassembler recueillir collecter documenter "
     "v[ée]rifier examiner contr[ôo]ler produire conserver garder pr[ée]parer "
     "chiffrer consulter demander solliciter fournir noter relever lister "
     "identifier"
 ).split()
-# What a client « peut » do that is no right of hers: gathering papers
-# (not « conserver », « La cliente peut conserver l'indemnité »).
-_MAY_VERBS = (
-    "reconstituer r[ée]unir rassembler recueillir collecter documenter lister"
-).split()
 _SHOULD_RE = re.compile(
     r"\b(?:devrai(?:t|ent)|dovrebbero|dovrebbe|should)\s+(?:d['\N{RIGHT SINGLE QUOTATION MARK}]abord\s+"
     r"|encore\s+|donc\s+|first\s+|also\s+|anche\s+)?"
     rf"(?:{'|'.join(_SHOULD_VERBS)}"
     r"|gather|collect|document|verify|check|examine|prepare|keep"
-    r"|raccoglier\w*|documentar\w*|verificar\w*|esaminar\w*|conservar\w*)\b"
-    r"|\b(?:peu(?:t|vent)|pourr(?:a|ait|ont|aient)|pu[oò]|possono|can|may"
-    r"|could)\s+(?:d['\N{RIGHT SINGLE QUOTATION MARK}]abord\s+|encore\s+|aussi\s+|also\s+|anche\s+)?"
-    rf"(?:{'|'.join(_MAY_VERBS)}"
-    r"|gather|collect|document|raccoglier\w*|documentar\w*)\b",
+    r"|raccoglier\w*|documentar\w*|verificar\w*|esaminar\w*|conservar\w*)\b",
+    re.IGNORECASE,
+)
+# What the client or the reader « peut » gather is advice (research 62:
+# « La cliente peut réunir relevés et agendas », « Sie können die Belege
+# sammeln »). With any other subject it is a right the law gives: « La
+# partie plaignante peut documenter son dommage par tout moyen de preuve »,
+# « Le lésé peut réunir ses prétentions civiles et pénales dans une seule
+# demande » state the law. Only verbs of gathering papers (not
+# « conserver »: « La cliente peut conserver l'indemnité »; not
+# « demander »: « La cliente peut demander une indemnité »).
+_MAY_VERBS = (
+    "reconstituer r[ée]unir rassembler recueillir collecter documenter lister"
+).split()
+_READER_SUBJECT = (
+    r"(?:(?:la|le|l['\N{RIGHT SINGLE QUOTATION MARK}]|notre|votre|il|lo|the|our|your|die|der|unsere?"
+    r"|ihre?)\s*)?(?:client(?:e|es|s)?|clienti|mandant(?:e|es|s|in|en)?"
+    r"|klient(?:in|en)?|assistit[oa])|vous|you|(?-i:Sie)"
+)
+_MAY_RE = re.compile(
+    rf"^(?:[^,;:]{{0,60}},\s*)?(?:{_READER_SUBJECT})\s+(?:peu(?:t|vent)|pouvez"
+    r"|pourr\w*|pu[oò]|possono|potete|can|may|could|kann|k[öo]nn(?:en|te|ten))"
+    r"\s+(?:d['\N{RIGHT SINGLE QUOTATION MARK}]abord\s+|encore\s+|aussi\s+|d[ée]j[àa]\s+|also\s+"
+    r"|already\s+|anche\s+|gi[àa]\s+)?"
+    rf"(?:(?:{'|'.join(_MAY_VERBS)}|gather|collect|document|raccoglier\w*"
+    r"|documentar\w*)\b|(?:\S+\s+){0,8}?(?:sammeln|zusammentragen"
+    r"|zusammenstellen|dokumentieren)\b)",
     re.IGNORECASE,
 )
 # What remains to check (research 61): « Une compensation doit être
@@ -1285,22 +1301,55 @@ _CROSS_REFERENCE_RE = re.compile(
 # A fact still unknown (« La part éventuellement excessive n'est pas encore
 # connue », research 66; « Aucun montant de perte de gain ne peut
 # actuellement être chiffré », research 61; « leur départ reste à
-# déterminer »): no rule. Not « n'est pas établi », a finding on the facts.
+# déterminer »): no rule. Not « n'est pas établi », a finding on the facts,
+# nor what the law, the courts or a fault settle or leave open (« Le taux
+# journalier n'est pas précisé par la loi », « La responsabilité de l'État
+# n'est pas déterminée par la faute de ses agents »): « déterminé » and
+# « précisé » (« bestimmt », « determinato », « determined ») say a fact is
+# unknown only when the file or the sources lack it (« pas encore », « à ce
+# stade », « dans le dossier », « par la cliente », « par les sources »).
+_NOT_BY_RULE = (
+    r"(?!\w*\s+(?:par|selon|dans|en\s+vertu\s+d\w*|du|des|de|d['\N{RIGHT SINGLE QUOTATION MARK}]|dalla|dal"
+    r"|nella|nel|by|in|under|to)\s*(?:la\s+|le\s+|les\s+|l['\N{RIGHT SINGLE QUOTATION MARK}]|the\s+|il\s+|lo\s+"
+    r"|sa\s+|son\s+|ses\s+|leur\s+|its\s+|their\s+)?(?:lois?\b|l[ée]gislat"
+    r"|jurisprudence|faute|code|r[èe]gle|ordonnance|convention|constitution"
+    r"|ordre\s+juridique|droit\b|tribuna|juge"
+    r"|legge|giurisprudenza|colpa|law\b|case\s+law|statute|fault|courts?\b"
+    r"|rules?\b))"
+)
+_IN_THE_FILE = (
+    r"(?=\w*\s+(?:[àa]\s+ce\s+(?:stade|jour)|en\s+l['\N{RIGHT SINGLE QUOTATION MARK}][ée]tat"
+    r"|pour\s+l['\N{RIGHT SINGLE QUOTATION MARK}]instant|actuellement|ici\b|(?:dans|par)\s+(?:la\s+question"
+    r"|le\s+dossier|les\s+pi[èe]ces|la\s+demande|l['\N{RIGHT SINGLE QUOTATION MARK}][ée]nonc[ée]|les\s+faits"
+    r"|les\s+sources|les\s+d[ée]cisions)|par\s+(?:la\s+|le\s+|l['\N{RIGHT SINGLE QUOTATION MARK}]|notre\s+"
+    r"|votre\s+)?(?:client|mandant)|in\s+questa\s+fase|allo\s+stato"
+    r"|(?:nel|dal)\s+fascicolo|(?:nella|dalla)\s+domanda|(?:dalla|dal)\s+cliente"
+    r"|(?:dalle|nelle)\s+(?:fonti|decisioni)|at\s+this\s+stage|in\s+the\s+file"
+    r"|(?:by|in)\s+the\s+(?:question|sources|decisions)|by\s+the\s+client))"
+)
 _UNKNOWN_RE = re.compile(
-    r"\b(?:n['\N{RIGHT SINGLE QUOTATION MARK}]\s*(?:est|sont)|ne\s+(?:sont|est))\s+(?:pas\s+)?(?:encore\s+|actuellement\s+)?"
-    r"(?:connu|chiffr|quantifi|d[ée]termin|pr[ée]cis)\w*"
+    r"\b(?:n['\N{RIGHT SINGLE QUOTATION MARK}]\s*(?:est|sont)|ne\s+(?:sont|est))\s+(?:pas\s+)?"
+    r"(?:(?:encore|actuellement)\s+(?:connu|chiffr|quantifi|d[ée]termin"
+    rf"|pr[ée]cis)\w*{_NOT_BY_RULE}|(?:connu|chiffr|quantifi)\w*{_NOT_BY_RULE}"
+    rf"|(?:d[ée]termin|pr[ée]cis)\w*{_IN_THE_FILE})"
+    r"|\b(?:est|sont|reste(?:nt)?|demeure(?:nt)?)\s+(?:encore\s+)?inconnu\w*"
+    rf"{_NOT_BY_RULE}"
     r"|\bne\s+peu(?:t|vent)\s+(?:pas\s+)?(?:encore\s+|actuellement\s+)?"
     r"(?:pas\s+)?[êe]tre\s+(?:chiffr|quantifi|calcul|d[ée]termin"
-    r"|tenu\w*\s+pour\s+acquis)\w*"
+    rf"|tenu\w*\s+pour\s+acquis)\w*(?!\w*\s+qu){_NOT_BY_RULE}"
     r"|\breste(?:nt)?\s+(?:encore\s+)?[àa]\s+(?:d[ée]terminer|pr[ée]ciser"
     r"|chiffrer|[ée]tablir|clarifier|confirmer|v[ée]rifier)\b"
-    r"|\b(?:ist|sind)\s+(?:noch\s+)?(?:nicht\s+(?:bekannt|beziffert|bestimmt)"
-    r"|unbekannt)\b|\bsteh(?:t|en)\s+noch\s+nicht\s+fest\b"
+    r"|\b(?:ist|sind)\s+(?:noch\s+nicht\s+(?:bekannt|beziffert|bestimmt)"
+    r"|nicht\s+(?:bekannt|beziffert)|(?:noch\s+)?unbekannt)\b"
+    r"|\bsteh(?:t|en)\s+noch\s+nicht\s+fest\b"
     r"|\bbleib(?:t|en)\s+(?:noch\s+)?(?:offen|zu\s+bestimmen|zu\s+kl[äa]ren)\b"
-    r"|\bnon\s+(?:è|sono)\s+(?:ancora\s+)?(?:not[oaie]|quantificat\w*"
-    r"|determinat\w*)|\bresta(?:no)?\s+da\s+(?:determinare|precisare"
+    r"|\bnon\s+(?:è|sono)\s+(?:ancora\s+(?:not[oaie]|quantificat\w*"
+    rf"|determinat\w*)|not[oaie]|quantificat\w*){_NOT_BY_RULE}"
+    rf"|\bnon\s+(?:è|sono)\s+determinat\w*{_IN_THE_FILE}"
+    r"|\bresta(?:no)?\s+da\s+(?:determinare|precisare"
     r"|quantificare|stabilire|chiarire|verificare)\b"
-    r"|\b(?:is|are)\s+not\s+(?:yet\s+)?(?:known|quantified|determined)\b"
+    r"|\b(?:is|are)\s+not\s+(?:yet\s+(?:known|quantified|determined)|known"
+    rf"|quantified)\b{_NOT_BY_RULE}|\b(?:is|are)\s+not\s+determined{_IN_THE_FILE}"
     r"|\bremains?\s+to\s+be\s+(?:determined|quantified|established"
     r"|clarified|confirmed)\b",
     re.IGNORECASE,
@@ -1415,7 +1464,80 @@ def _legal_content(sentence: str) -> bool:
 # doivent être demandés »), and a label before a colon (« Pour y parer : »,
 # « Mitigation: »).
 _CLAUSE_RE = re.compile(r"\s*[;:]\s+")
+_LABEL_HEAD_RE = re.compile(r"^([^;:]*?)\s*:\s+\S")
 MAX_LABEL_WORDS = 3
+# A label states nothing: the remedy of a risk (``risk.mitigation``,
+# « Mitigation: »), a heading (« Risque : », « À vérifier : », « Hinweis: »,
+# « Nota: », « Note: », « Estimation : », a scenario's letter), a purpose or
+# a topic (« Pour le tort moral : », « Quant aux frais : »), on folded text.
+# Any other first clause is checked like the rest: « L'indemnité est
+# exclue : », « Die Klage verjährt: », « Indemnité due : » state the law.
+_HEADINGS = (
+    # fr
+    r"risques?|remarques?|notes?|nota(?:\s+bene)?|n\.?\s?b\.?|attention"
+    r"|important|conseils?|recommandations?|parades?|mitigation|attenuation"
+    r"|exemples?|conclusions?|resume|bilan|strategie|estimations?"
+    r"|avertissement|rappel|observations?|precisions?|options?|pistes?"
+    r"|preuves?|pieces?|prochaines?\s+etapes?|points?\s+ouverts?"
+    r"|points?\s+d['\N{RIGHT SINGLE QUOTATION MARK}]attention|en\s+(?:pratique|resume|bref|somme)|concretement"
+    # de
+    r"|risik(?:o|en)|hinweise?|bemerkungen?|anmerkungen?|achtung|vorsicht"
+    r"|wichtig|empfehlungen?|gegenma(?:ss|ß)nahmen?|abhilfe|fazit|beispiele?"
+    r"|strategie|schatzung|zusammenfassung|beweise?|belege"
+    r"|nachste[rn]?\s+schritte?|offene\s+punkte|in\s+der\s+praxis|konkret"
+    # it
+    r"|rischi?o?|osservazion[ei]|attenzione|avvertenza|importante"
+    r"|raccomandazion[ei]|rimedi?o?|mitigazione|esempi?o?|conclusion[ei]"
+    r"|strategia|stima|prov[ae]|prossimi\s+passi|punti\s+aperti"
+    r"|in\s+(?:pratica|sintesi)|concretamente"
+    # en
+    r"|risks?|remarks?|caution|caveat|warning|recommendations?|remedy"
+    r"|examples?|strategy|estimate|evidence|summary|next\s+steps?"
+    r"|open\s+points|in\s+(?:practice|short)"
+)
+_LABEL_RE = re.compile(
+    r"^(?:"
+    # A purpose or a topic: « Pour y parer », « Per ovviare », « Zur Höhe ».
+    r"(?:pour|afin\s+d|quant\s+aux?|s['\N{RIGHT SINGLE QUOTATION MARK}]agissant\s+d|concernant"
+    r"|en\s+ce\s+qui\s+concerne|fur|zur|zum|bezuglich|hinsichtlich"
+    r"|betreffend|per|quanto\s+a|riguardo\s+a|for|to|as\s+(?:to|for)"
+    r"|regarding|concerning)\b.*"
+    # What remains to do: « À vérifier », « Zu prüfen », « Da verificare ».
+    r"|(?:a|da)\s+(?:verifier|controler|examiner|noter|retenir|prevoir"
+    r"|clarifier|preciser|confirmer|documenter|eviter|surveiller|verificare"
+    r"|controllare|notare|chiarire|evitare|documentare)"
+    r"|(?:noch\s+)?zu\s+(?:prufen|beachten|klaren|verifizieren|dokumentieren"
+    r"|vermeiden)"
+    # A heading, alone or with its complement (« Risque principal »,
+    # « Hinweis zur Frist »).
+    rf"|(?:{_HEADINGS})(?:\s+(?:principale?|majeure?|importante?|essentielle?"
+    r"|cles?|haupt\w*|wichtig\w*|maggiore|main|key|major)"
+    r"|\s+(?:de|d['\N{RIGHT SINGLE QUOTATION MARK}]|du|des|sur|pour|zur?|zum|der|bei|fur|di|del\w*|su|of"
+    r"|on|for)\b.*)?"
+    # A scenario's letter (« A : », « B/C : »).
+    r"|[a-h](?:\s*[/,-]\s*[a-h])*"
+    r")$"
+)
+
+
+def _label_key(text: str) -> str:
+    """``text`` folded, without markdown or end punctuation, for matching
+    a label."""
+    return " ".join(fold(_plain(text)).strip(" *_-•.").split())
+
+
+def _is_label(clause: str, titles: frozenset[str]) -> bool:
+    """Whether ``clause``, before a colon, is a label: a heading, the
+    remedy of a risk, a purpose, a topic, or one of ``titles`` (the memo's
+    issue questions and amount labels, :func:`_label_key`)."""
+    key = _label_key(clause)
+    if key in titles:
+        return True
+    return bool(
+        len(clause.split()) <= MAX_LABEL_WORDS
+        and not _hard_content(clause)
+        and _LABEL_RE.match(key)
+    )
 
 
 def _clause_needs_no_source(clause: str) -> bool:
@@ -1438,27 +1560,28 @@ def _clause_needs_no_source(clause: str) -> bool:
         (
             _ADVICE_RE.match(clause)
             or _SHOULD_RE.search(clause)
+            or _MAY_RE.match(clause)
             or _ABOUT_SOURCES_RE.match(clause)
         )
         and not _legal_content(clause)
     )
 
 
-def _needs_no_source(sentence: str, after_citation: bool) -> bool:
+def _needs_no_source(
+    sentence: str, after_citation: bool, titles: frozenset[str] = frozenset()
+) -> bool:
     """Whether ``sentence`` is no legal assertion: every clause of it
     advice, a sentence about the sources, a pointer to another part of the
     memo, a fact still unknown or a check still to make, holding no
     figure, reference or case law (advice and sentences about the sources
-    no time limit, court or authority either); or a sentence about the
-    decisions the sentence before it cites."""
+    no time limit, court or authority either), after a label before a
+    colon (:func:`_is_label`, ``titles`` the memo's own); or a sentence
+    about the decisions the sentence before it cites."""
     if after_citation and _ABOUT_CITED_RE.match(sentence):
         return True
     clauses = [c for c in _CLAUSE_RE.split(sentence) if c.strip()]
-    if (
-        len(clauses) > 1
-        and len(clauses[0].split()) <= MAX_LABEL_WORDS
-        and not _hard_content(clauses[0])
-    ):
+    head = _LABEL_HEAD_RE.match(sentence)
+    if len(clauses) > 1 and head and _is_label(head.group(1), titles):
         clauses = clauses[1:]
     return all(_clause_needs_no_source(clause) for clause in clauses)
 
@@ -1519,7 +1642,10 @@ def _restates_calculation(sentence: str, figures: frozenset[float]) -> bool:
 
 
 def _assertions(
-    text: str, ignored: set[str], figures: frozenset[float] = frozenset()
+    text: str,
+    ignored: set[str],
+    figures: frozenset[float] = frozenset(),
+    titles: frozenset[str] = frozenset(),
 ) -> list[str]:
     found: list[str] = []
     after_citation = False
@@ -1534,7 +1660,7 @@ def _assertions(
             plain.endswith((":", "?"))
             or len(plain.split()) < MIN_STATEMENT_WORDS
             or normalize(plain) in ignored
-            or _needs_no_source(plain, after_citation)
+            or _needs_no_source(plain, after_citation, titles)
             or _restates_calculation(plain, figures)
         ):
             found.append(plain)
@@ -1561,11 +1687,14 @@ def unsupported_statements(
     amount's included) are ignored. So are, holding no figure, reference or
     case law, a pointer to another part of the memo (« Les délais sont
     détaillés ci-dessous »), a fact still unknown (« La part excessive n'est
-    pas encore connue »), what the memo does not do (« Ces bases ne sont pas
-    additionnées ici »), a point left to its own examination and a check
-    still to make (« La voie doit être contrôlée sur la décision reçue »,
-    not what an authority examines « d'office »), each clause of a sentence
-    on its own; and a sentence whose only figures are the verified
+    pas encore connue »; not « n'est pas précisé par la loi »), what the
+    memo does not do (« Ces bases ne sont pas additionnées ici »), a point
+    left to its own examination, a check still to make (« La voie doit
+    être contrôlée sur la décision reçue », not what an authority examines
+    « d'office ») and what the client or the reader may gather (« La
+    cliente peut réunir relevés… »), each clause of a sentence on its own
+    after a label before a colon (« Risque : », not « L'indemnité est
+    exclue : »); and a sentence whose only figures are the verified
     calculation's, which cites its sources.
     """
     ignored = {normalize(statement) for statement in statements}
@@ -1573,6 +1702,20 @@ def unsupported_statements(
     if calculation and not calculation.get("determined", True):
         ignored.add(normalize(calculation.get("text") or ""))
     figures = _calculation_figures(memo)
+    titles = frozenset(
+        key
+        for key in [
+            *(
+                _label_key(issue.get("question") or "")
+                for issue in memo["issues"]
+            ),
+            *(
+                _label_key(item.get("label") or "")
+                for item in memo["amounts"]["items"]
+            ),
+        ]
+        if key
+    )
     found: list[str] = []
 
     def add(items: list[str]) -> None:
@@ -1580,14 +1723,17 @@ def unsupported_statements(
             if item and item not in found:
                 found.append(item)
 
-    add(_assertions(memo["short_answer"], ignored, figures))
+    def check(text: str) -> list[str]:
+        return _assertions(text, ignored, figures, titles)
+
+    add(check(memo["short_answer"]))
     for issue in memo["issues"]:
-        add(_assertions(issue["analysis"], ignored, figures))
+        add(check(issue["analysis"]))
         if not issue["citations"]:
-            add(_assertions(issue["conclusion"], ignored, figures))
-    add(_assertions(memo["amounts"]["summary"], ignored, figures))
+            add(check(issue["conclusion"]))
+    add(check(memo["amounts"]["summary"]))
     for risk in memo["risks"]:
-        add(_assertions(risk, ignored, figures))
+        add(check(risk))
     for side in ("for", "against"):
         for argument in memo["arguments"][side]:
             if not argument["citations"]:
@@ -2129,7 +2275,7 @@ def calculation_sources(
         own = [decision["quote"]] if decision.get("quote_verified") else []
         own += [point["quote"] for point in decision.get("points", [])]
         for text in own:
-            if _EURO_RE.search(text):
+            if EURO_RE.search(text):
                 continue
             written: dict[float, bool] = {}
             for value, specific in per_day_rates(text):
@@ -2169,9 +2315,6 @@ def calculation_sources(
         daily_rates=tuple(daily),
         length_reduction=tuple(reducing),
     )
-
-
-_EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
 
 
 def _award_rate(source_id: str, amount: dict[str, Any]) -> list[DailyRate]:

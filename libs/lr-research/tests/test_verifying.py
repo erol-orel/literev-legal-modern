@@ -620,6 +620,78 @@ def test_pointers_unknown_facts_and_checks_are_not_unsupported() -> None:
     assert unsupported_statements(memo, []) == STILL_CLAIMS
 
 
+# Review of candidate D: a short first clause before a colon was taken for
+# a label whatever it said, « n'est pas déterminé / précisé » for a fact
+# still unknown whatever followed, and « peut réunir / documenter » for
+# advice whoever its subject: these state the law and stay listed.
+STATED_BEFORE_A_COLON = [
+    "L'indemnité est exclue : les revenus perdus doivent être documentés.",
+    "Die Klage verjährt: die Belege sind noch zu prüfen.",
+    "Indemnité due : son montant reste à déterminer.",
+]
+RULES_NOT_UNKNOWN_FACTS = [
+    "La responsabilité de l'État n'est pas déterminée par la faute de ses "
+    "agents.",
+    "Le taux journalier n'est pas précisé par la loi.",
+    "Le montant du tort moral n'est pas déterminé par la loi mais laissé à "
+    "l'appréciation du juge.",
+    "Der Tagessatz der Genugtuung ist nicht bestimmt.",
+]
+RIGHTS_NOT_ADVICE = [
+    "La partie plaignante peut documenter son dommage par tout moyen de "
+    "preuve.",
+    "Le lésé peut réunir ses prétentions civiles et pénales dans une seule "
+    "demande.",
+    "Die geschädigte Person kann ihre Ansprüche im Strafverfahren sammeln.",
+    "The injured party may document the damage by any means of evidence.",
+]
+# What is still left out: a real label, a fact the file lacks, what the
+# client or the reader may gather.
+STILL_LEFT_OUT = [
+    "Risque : la cliente devrait réunir ses relevés bancaires et agendas.",
+    "À vérifier : la date de notification doit être contrôlée sur la "
+    "décision.",
+    "Hinweis: die Belege sind im Einzelnen noch zu prüfen.",
+    "Nota: i singoli documenti vanno verificati con la cliente.",
+    "Note: the exact dates must be checked with the client.",
+    "Estimation : reconstituer les revenus perdus mois par mois.",
+    "Perte de gain : réunir les relevés et les attestations de revenus.",
+    "Le revenu mensuel de la cliente n'est pas précisé dans la question.",
+    "Le montant de la perte de gain n'est pas déterminé à ce stade.",
+    "La durée exacte de l'activité reste inconnue.",
+    "Vous pouvez rassembler relevés, quittances et agendas utiles.",
+    "Die Mandantin kann ihre Kontoauszüge und Agenden vollständig sammeln.",
+    "La cliente può raccogliere estratti conto e ricevute disponibili.",
+    "The client can gather bank statements, receipts and diaries.",
+]
+
+
+def test_only_labels_unknown_facts_and_the_readers_gathering_are_left_out() -> (
+    None
+):
+    listed = [
+        *STATED_BEFORE_A_COLON,
+        *RULES_NOT_UNKNOWN_FACTS,
+        *RIGHTS_NOT_ADVICE,
+    ]
+    memo = _memo(
+        risks=[*STILL_LEFT_OUT, *listed],
+        amounts={
+            "summary": "",
+            "items": [
+                {"label": "Perte de gain", "value": "", "citations": ["S1"]}
+            ],
+        },
+    )
+    assert unsupported_statements(memo, []) == listed
+    # A label is the memo's own title only as it is written.
+    memo["amounts"]["items"] = []
+    assert unsupported_statements(memo, []) == [
+        "Perte de gain : réunir les relevés et les attestations de revenus.",
+        *listed,
+    ]
+
+
 def test_a_restated_calculation_is_backed_by_the_calculation() -> None:
     # Research 68: the short answer restated the verified calculation
     # (137 days at CHF 200) without its markers.

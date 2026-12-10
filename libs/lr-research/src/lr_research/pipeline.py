@@ -264,6 +264,12 @@ def _run(
     sources = tuple(options.sources) if options.sources else None
     parent_context = options.parent_context or ""
     max_workers = max(1, options.max_workers)
+    # The European Court's case law is searched only when the sources hold
+    # it: the planner writes no ECtHR searches otherwise, and the engine
+    # requests no Convention article from them (lr_research.procedure).
+    echr_searched = options.include_international and (
+        sources is None or "echr" in sources
+    )
 
     progress("planning", 0, t("progress.planning.start", guessed))
     plan = _stage(
@@ -273,7 +279,7 @@ def _run(
             text,
             ports.llm,
             languages=languages,
-            include_international=options.include_international,
+            include_international=echr_searched,
             parent_context=parent_context,
             fallback_language=guessed,
         ),
@@ -312,9 +318,7 @@ def _run(
     )
 
     searched_languages = list(languages)
-    if options.include_international and (
-        sources is None or "echr" in sources
-    ):
+    if echr_searched:
         searched_languages.append("en")
     label = ", ".join(searched_languages)
     progress(
@@ -424,7 +428,10 @@ def _run(
             cited_targets(reads, known), chaining.MAX_CHAINED, 74, 3
         )
         # Then the authorities still unread: cited by the decisions read
-        # (the chained ones included) and by the decisions found.
+        # (the chained ones included) and by the decisions found. A round of
+        # its own: the chained reads' citations count as evidence, and their
+        # texts name the docket an ATF was published from (read_keys), so
+        # the same judgment is not read twice.
         for read in chained:
             known |= read_keys(read)
         return chained + read_more(

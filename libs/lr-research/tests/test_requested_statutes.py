@@ -4,20 +4,29 @@ the interest rate and Convention article the plan asks about."""
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
 from research_fixtures import (
+    ALL_ARTICLES,
     ART_5_CEDH,
     ART_51,
     ART_396,
     ART_429,
     ART_430,
     ART_431,
+    QUESTION,
+    FakeCaseLaw,
+    FakeLLM,
     FakeStatutes,
+    french_corpus,
+    plan_response,
+    reading_response,
 )
 
 from lr_contracts.research import StatuteArticle
+from lr_research import ResearchOptions, ResearchPorts, run_research
 from lr_research import statutes as statutes_stage
 from lr_research.model import Plan, PlannedBasis, PlannedIssue
 from lr_research.procedure import add_procedural_bases
@@ -153,35 +162,64 @@ def test_a_requested_article_not_in_the_index_makes_no_place(
 @pytest.mark.parametrize(
     ("language", "question", "expected"),
     [
-        ("fr", "Quels postes, montants et intérêts réclamer ?", "art. 73 CO"),
+        (
+            "fr",
+            "Quels postes, montants et intérêts réclamer ?",
+            ["art. 73 CO"],
+        ),
         (
             "fr",
             "Quel tort moral réclamer, avec quels intérêts et limites ?",
-            "art. 73 CO",
+            ["art. 73 CO"],
         ),
+        ("fr", "Quel intérêt réclamer sur l'indemnité ?", ["art. 73 CO"]),
         (
             "de",
             "Welche Entschädigung samt Zinsen ist geschuldet?",
-            "Art. 73 OR",
+            ["Art. 73 OR"],
         ),
-        ("it", "Quali importi e interessi moratori chiedere?", "art. 73 CO"),
-        ("en", "Which sums, and at what interest rate?", "art. 73 CO"),
+        # Default interest: its rate and start too (art. 104 CO).
+        (
+            "it",
+            "Quali importi e interessi moratori chiedere?",
+            ["art. 73 CO", "art. 104 CO"],
+        ),
+        (
+            "de",
+            "Welcher Verzugszins gilt auf der Forderung?",
+            ["Art. 73 OR", "Art. 104 OR"],
+        ),
+        (
+            "fr",
+            "Quelle indemnité, avec intérêts moratoires dès quand ?",
+            ["art. 73 CO", "art. 104 CO"],
+        ),
+        (
+            "en",
+            "Which default interest on the compensation?",
+            ["art. 73 CO", "art. 104 CO"],
+        ),
+        ("en", "Which sums, and at what interest rate?", ["art. 73 CO"]),
     ],
 )
 def test_an_issue_asking_for_interest_requests_the_interest_rate(
-    language: str, question: str, expected: str
+    language: str, question: str, expected: list[str]
 ) -> None:
     # G1: every memo asked for 5 % interest, citing a decision or the
     # claim's article; art. 73 CO was listed in 12 memos of 22.
     plan = _plan(
         language, _issue(1, "Base", "art. 41 CO"), _issue(2, question)
     )
-    assert add_procedural_bases(plan) == [expected]
-    basis = plan.issues[1].bases[-1]
-    assert basis.requested and basis.added and not basis.procedural
-    reference = parse_reference(basis.reference)
-    assert reference is not None
-    assert (canonical_act(reference.act), reference.article) == ("CO", "73")
+    assert add_procedural_bases(plan) == expected
+    added = plan.issues[1].bases[-len(expected) :]
+    for basis, article in zip(added, ["73", "104"]):
+        assert basis.requested and basis.added and not basis.procedural
+        reference = parse_reference(basis.reference)
+        assert reference is not None
+        assert (canonical_act(reference.act), reference.article) == (
+            "CO",
+            article,
+        )
 
 
 @pytest.mark.parametrize(
@@ -194,6 +232,20 @@ def test_an_issue_asking_for_interest_requests_the_interest_rate(
         "Überwiegen die privaten Interessen, und welche Entschädigung?",
         "Is the public interest served, and which damages?",
         "Quels intérêts sont en jeu ?",
+        # Damages, a conflict of interest (either apostrophe) and the
+        # interests protected are no interest on a sum (review of D).
+        "Le bailleur doit-il des dommages-intérêts pour le défaut de la "
+        "chose louée ?",
+        "Quels dommages-intérêts le travailleur peut-il réclamer ?",
+        "Quels dommages et intérêts le travailleur peut-il réclamer ?",
+        "Y a-t-il un conflit d\N{RIGHT SINGLE QUOTATION MARK}intérêts de l'avocat dans le montant des "
+        "honoraires ?",
+        "Y a-t-il un conflit d'intérêts de l'avocat dans le montant des "
+        "honoraires ?",
+        "Quels intérêts protégés justifient la restriction et quelle "
+        "indemnité ?",
+        "Is there a conflict of interest on the claim?",
+        "Is the public interest at stake, and which damages?",
     ],
 )
 def test_interests_weighed_or_rent_request_no_interest_rate(
@@ -267,6 +319,73 @@ def test_a_protocol_article_is_no_convention_article() -> None:
     assert add_procedural_bases(plan) == []
 
 
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        # A Protocol named after another article does not cancel this one.
+        (
+            "Switzerland Article 6 § 1 and Article 1 of Protocol No. 1",
+            ["art. 6 par. 1 CEDH"],
+        ),
+        (
+            "Article 1 of Protocol No. 1, Article 8 Switzerland",
+            ["art. 8 CEDH"],
+        ),
+        # An article of a Protocol named before it is the Protocol's.
+        ("Protocol No. 7 Article 4 ne bis in idem Switzerland", []),
+        ("Art. 1 des 1. Zusatzprotokolls Eigentum Schweiz", []),
+        ("article 1 du Protocole n° 1 propriété Suisse", []),
+        # An article of another act is no Convention article.
+        ("Suisse article 8 CEDH art. 13 Cst.", ["art. 8 CEDH"]),
+        ("Suisse art. 13 Cst. détention indemnité", []),
+        (
+            "Art. 5 Abs. 5 EMRK Schweiz Haftentschädigung",
+            ["art. 5 par. 5 CEDH"],
+        ),
+    ],
+)
+def test_only_the_conventions_own_articles_are_requested(
+    query: str, expected: list[str]
+) -> None:
+    plan = _plan("fr", _issue(1, "Indemnité", echr={"en": [query]}))
+    assert add_procedural_bases(plan) == expected
+
+
+def test_the_convention_limit_counts_articles_not_paragraphs() -> None:
+    # Two paragraphs of art. 5 took both places and art. 3 was dropped;
+    # they are merged into one article when the statutes are resolved.
+    plan = _plan(
+        "fr",
+        _issue(
+            1,
+            "Indemnité pour détention injustifiée ?",
+            echr={
+                "en": [
+                    "Switzerland Article 5 § 1 detention",
+                    "Switzerland Article 5 § 5 compensation",
+                    "Article 3 conditions of detention",
+                    "Article 8 private life",
+                ]
+            },
+        ),
+    )
+    assert add_procedural_bases(plan) == [
+        "art. 5 par. 1 CEDH",
+        "art. 5 par. 5 CEDH",
+        "art. 3 CEDH",
+    ]
+    result = resolve_statutes(
+        plan,
+        FakeStatutes([ART_5_CEDH, replace(ART_5_CEDH, article="3")]),
+        languages=["fr"],
+        on_step=lambda d, n: None,
+    )
+    assert [(e.article.article, e.paragraph) for e in result.entries] == [
+        ("5", ""),
+        ("3", ""),
+    ]
+
+
 def test_the_planners_convention_article_is_kept_and_its_paragraphs_merged() -> (
     None
 ):
@@ -301,3 +420,50 @@ def test_the_planners_convention_article_is_kept_and_its_paragraphs_merged() -> 
     )
     assert add_procedural_bases(plan) == []
     assert plan.issues[0].bases[0].requested
+
+
+@pytest.mark.parametrize(
+    ("sources", "requested"),
+    [
+        (None, True),
+        (("atf", "chambre_penale", "echr"), True),
+        (("atf", "chambre_penale"), False),
+    ],
+)
+def test_no_convention_article_is_requested_when_the_echr_is_not_searched(
+    sources: tuple[str, ...] | None, requested: bool
+) -> None:
+    # The planner wrote ECtHR searches naming art. 5 § 5 ECHR, which the
+    # engine requested although the run's sources left the Court out.
+    def plan(system: str, user: str) -> dict[str, Any]:
+        reply = plan_response()
+        for issue in reply["issues"]:
+            issue["legal_bases"] = [
+                basis
+                for basis in issue.get("legal_bases", [])
+                if "CEDH" not in basis["reference"]
+            ]
+        return reply
+
+    llm = FakeLLM(
+        planning=plan,
+        reading=reading_response,
+        writing=lambda s, u: {"short_answer": "Réponse.", "issues": []},
+    )
+    statutes = FakeStatutes(ALL_ARTICLES)
+    run_research(
+        QUESTION,
+        ResearchPorts(
+            case_law=FakeCaseLaw(french_corpus()), statutes=statutes, llm=llm
+        ),
+        ResearchOptions(sources=sources),
+    )
+    [(_, _, user)] = llm.stage_calls("planning")
+    assert ("for the ECHR" in user) is requested
+    assert (
+        any(
+            act == "CEDH" and article == "5"
+            for act, article, _ in statutes.get_calls
+        )
+        is requested
+    )
