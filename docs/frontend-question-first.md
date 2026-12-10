@@ -136,49 +136,50 @@ the contract is in [legal-research.md](legal-research.md), `/research/:id` and �
 The note and the full dossier ». Page 1, « L'essentiel », is what a lawyer reads
 before a call: the answer, at most three scenarios, the amount (a range, or why
 it cannot be determined), what to do with its deadline: at most three steps,
-forfeiture first and marked, each with its short deadline (the full one, trigger
-and authority collapsed below it), then a pointer to « Procédure et délais »
-when it holds more; the main risk, the chances (a neutral three-step gauge with
-its reason and a note that it is an estimate, never a guarantee) and one line in
-plain words on what the checks found, removed and left to verify. The body
-follows the note: the analysis by issue (its analysis, the provisions it cites
-as markers whose hover shows the article, its conclusion, then « Pour » and «
-Contre »: the arguments and risks sharing the most sources with it,
-`lib/research-memo.ts`; an issue whose sources are all the procedure's collapses
-its analysis under its conclusion and points to « Procédure et délais »), the
-arguments for that fit no issue, the quantum (one row per head of claim, awarded
-comparables only), the risks and opposing arguments that fit no issue, procedure
-and deadlines (the one table of time limits, short deadline in bold then the
-full one, and the other actions), « À compléter » (questions and documents by
-theme, the documents a checklist to tick), the limits of the research and «
-Projet d'acte » (the draft prayers for relief and the pleading outline beside
-them). The appendix holds the evidence: A the decisions (the cited ones as cards
-with outcome, facts, holding, verified quote opening the viewer at its passage,
-every other point with its rule and pinpoint, and the assistant's assessment;
-the others in a table with their outcome, holding, facts, stance and former-law
-note; "not relevant" feedback), B the statutory texts (cited paragraph, Fedlex
-link, the whole article collapsed, then the provisions found but not cited), C
-every amount with its kind, D method and verification (coverage per court level,
-sources without results, unsupported sentences, the verifier's remarks, then
-every query, semantic search and dropped query, one line each, collapsed). Long
-lists collapse behind their count on screen and print in full: the print, the
-full dossier and the copied text leave nothing out. On a phone each table row
-becomes a block whose cells carry their column name, so nothing scrolls
-sideways. Every label comes from one table, `lib/memo-labels.json`, in the
-memo's language (fr/de/it/en), shared with the Word and PDF exports; the app
-chrome stays English. `[L1]` / `[S1]` markers become chips that scroll to and
-highlight the cited item, and offer a "back to the text" button; on hover or
-keyboard focus they open a preview card (holding and verified quote, or the
-article text) with links to the passage, the memo item or Fedlex — Tab enters
-the card, Tab past its last link moves on in the text, Escape closes it. The
-Markdown fields are parsed by `lib/markdown.ts` into a small, bounded syntax
-tree rendered as React elements — never as HTML — so model output cannot inject
-markup, and only http(s), mailto and app paths reach a link (any other bracketed
-text stays as written). Actions: copy as text (same order), « Exporter » (the
-note or the full dossier, in Word or PDF), print (chrome hidden, collapsed parts
-expanded, citations and dates spelled out), a follow-up question (linked through
-`parent`, with the memo's suggested questions as one-click chips) and "open as
-project", which opens `/search/?q=<question>`.
+forfeiture first and marked, each with its short deadline and its basis, then a
+pointer to « Procédure et délais », which has them in full; the main risk, the
+chances (a neutral three-step gauge with its reason and a note that it is an
+estimate, never a guarantee) and one line in plain words on what the checks
+found, removed and left to verify. The body follows the note: the analysis by
+issue (its analysis, the provisions it cites as markers whose hover shows the
+article, its conclusion, then « Pour » and « Contre »: the arguments and risks
+sharing the most sources with it, `lib/research-memo.ts`; an issue three
+quarters of whose sources, two at least, the procedure or the next steps cite
+collapses its analysis under its conclusion and points to « Procédure et délais
+»), the arguments for that fit no issue, the quantum (one row per head of claim,
+awarded comparables only), the risks and opposing arguments that fit no issue,
+procedure and deadlines (every time limit: the steps, short deadline in bold
+then the full one, and under « Autres actions » every next step that is not a
+step, page 1's included, with trigger and authority), « À compléter » (questions
+and documents by theme, the documents a checklist to tick), the limits of the
+research and « Projet d'acte » (the draft prayers for relief and the pleading
+outline beside them). The appendix holds the evidence: A the decisions (the
+cited ones as cards with outcome, facts, holding, verified quote opening the
+viewer at its passage, every other point with its rule and pinpoint, and the
+assistant's assessment; the others in a table with their outcome, holding,
+facts, stance and former-law note; "not relevant" feedback), B the statutory
+texts (cited paragraph, Fedlex link, the whole article collapsed, then the
+provisions found but not cited), C every amount with its kind, D method and
+verification (coverage per court level, sources without results, unsupported
+sentences, the verifier's remarks, then every query, semantic search and dropped
+query, one line each, collapsed). Long lists collapse behind their count on
+screen and print in full: the print, the full dossier and the copied text leave
+nothing out. On a phone each table row becomes a block whose cells carry their
+column name, so nothing scrolls sideways. Every label comes from one table,
+`lib/memo-labels.json`, in the memo's language (fr/de/it/en), shared with the
+Word and PDF exports; the app chrome stays English. `[L1]` / `[S1]` markers
+become chips that scroll to and highlight the cited item, and offer a "back to
+the text" button; on hover or keyboard focus they open a preview card (holding
+and verified quote, or the article text) with links to the passage, the memo
+item or Fedlex — Tab enters the card, Tab past its last link moves on in the
+text, Escape closes it. The Markdown fields are parsed by `lib/markdown.ts` into
+a small, bounded syntax tree rendered as React elements — never as HTML — so
+model output cannot inject markup, and only http(s), mailto and app paths reach
+a link (any other bracketed text stays as written). Actions: copy as text (same
+order), « Exporter » (the note or the full dossier, in Word or PDF), print
+(chrome hidden, collapsed parts expanded, citations and dates spelled out), a
+follow-up question (linked through `parent`, with the memo's suggested questions
+as one-click chips) and "open as project", which opens `/search/?q=<question>`.
 
 ## The shell around the answer
 
