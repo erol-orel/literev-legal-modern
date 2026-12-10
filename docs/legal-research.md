@@ -200,6 +200,17 @@ CC/ZGB, CO/OR, Cst./BV, LTF/BGG, CEDH/EMRK/CEDU, LP/SchKG, LAVI/OHG, LEI/AIG, �
 and the unambiguous official abbreviations of every act in force: LCD/UWG,
 LCart/KG, OLT 1/ArGV 1, …) mapped to SR numbers.
 
+A numbered item (« ch. / Ziff. / n. / cifra ») named without a paragraph is
+no paragraph: the engine's `ArticleReference` keeps it as `item` (« Art. 128
+Ziff. 3 OR », « Art. 83 lit. c Ziff. 2 BGG »; a treaty's numbers are its
+paragraphs, « Art. 5 Ziff. 5 EMRK »). The statutes stage and the verifier
+(`statutes.check_subdivision`) find it as the article's paragraph of that
+number where the index stores the points so (art. 197 ch. 2 Cst.: kept as
+that paragraph, as before), else as a list item of the article (art. 128 CO)
+or an item written in the named letter's text (art. 83 let. c LTF). The
+entry then cites the article, or its letter, without the item; an item the
+article does not have is dropped with a warning like a paragraph.
+
 ## Pipeline
 
 `lr_research.run_research(question, ports, options, on_progress, on_snapshot)`
@@ -453,7 +464,10 @@ the fusion, `lr_research.authority.add_authorities` reads the decisions cited
 (`lr_research.citations`) in the matched passages of the best `AUTHORITY_POOL`
 (100) candidates and of the forum's best `FORUM_CITING` (10, by
 `forum_score`): passages are where a search's terms are, so a decision cited
-there is cited for the point searched, not for the admissibility of an appeal. A decision's `Candidate.cited_by` is the number of
+there is cited for the point searched, not for the admissibility of an appeal. Every ATF of a list counts, also after the page or the
+references of the one before it (« ATF 143 IV 469 consid. 4.1 p. 472; 142
+IV 129 … », « S. 246 f.; », « pag. 284; », « mit Hinweisen; », « et les
+références citées; », « ss; », « … et 142 IV 129 »). A decision's `Candidate.cited_by` is the number of
 those candidates citing it, under any of its citations (an ATF and its docket
 are one decision); a candidate never counts for itself. A decision cited by at
 least `COCITED_MIN` (3) of them is an authority:
@@ -1697,7 +1711,11 @@ that no retrieved source supports are kept without any label in the text:
 each is a warning, and `verification.unverified` counts them (with the
 deadlines no statute supports and an undetermined calculation). A deadline
 no cited statute supports still ends with « (à vérifier) » in the memo's
-language. `verification.removed` counts what the checks deleted: citations,
+language. A statute's durations include the German declined number words
+and one-word time limits: « während dreier Monate » (art. 209 al. 3 CPC),
+« zweier Jahre », « einer Woche », « binnen Monatsfrist », « Jahresfrist »,
+« Dreimonatsfrist », so a deadline « innert drei Monaten » citing art. 209
+CPC is the statute's own. `verification.removed` counts what the checks deleted: citations,
 pinpoints, unsupported sentences, unfound quotations, and the quotes, points
 and amounts the reading stage could not find in the decision. It counts each
 removal, while `warnings` lists each message once: a sentence removed twice
@@ -1805,8 +1823,14 @@ injustifiée ; » and « b) une atteinte grave » on the lines under « sont
 remplies : »; nor under a considérant divided the modern way, 2.1, 2.2),
 « Erw. 4.2 », « cons. 2.3 », and ranges in any language (« consid. 3.1 et
 3.2 », « E. 6.3.1-6.3.2 »); a number that is no heading of the decision (a page or line
-number, « consid. 70 ») is dropped. A heading is a number closed by `.`, `)` or,
-in older decisions, `.-` (« 9.- ») that opens a line or a sentence, and not: one
+number, « consid. 70 ») is dropped. A considérant whose own number is not
+written but whose parts are (« consid. 4.6 » over « 4.6.1 » and « 4.6.2 ») is
+found, and so is a letter followed by a sub-letter (« c) aa) Pour clarifier »,
+no list going on in lower case). A heading is a number closed by `.`, `)` or,
+in older decisions, `.-` (« 9.- ») that opens a line or a sentence (blanks
+include the no-break spaces Ticino indents its considérants with), or that
+follows its own parent heading on the parent's line (Geneva: « 3.   3.1. À
+teneur … », « 2. 2.1.1. »), and not: one
 followed by a month (a date wrapped onto a new line, « 15. Mai 2024 » under
 « kündigte am »); one going on in lower case under a line without final
 punctuation (« 3. del contratto » under « la cifra »); one after a sentence on

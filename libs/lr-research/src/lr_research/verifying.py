@@ -477,7 +477,7 @@ class SourceIndex:
             if not _same_act(reference.act, article):
                 continue
             _, _, dropped = check_subdivision(
-                article, reference.paragraph, reference.letter
+                article, reference.paragraph, reference.letter, reference.item
             )
             return source.id, not dropped
         return None, False
