@@ -396,7 +396,8 @@ For each `<source>_sections`, smallest first:
    vector out of `_source`), the old index's number of shards, **no replica and
    no refresh** (replicas indexed with the primary would build every HNSW graph
    twice and need their disk from the start), in batches of 250 chunks.
-2. **Finish.** Give the copy the old index's `number_of_replicas` and
+2. **Finish.** Give the copy the old index's replicas (its
+   `auto_expand_replicas` rule, else its `number_of_replicas`) and
    `refresh_interval` (the replicas are then copied from the primary as
    files), refresh it, check that **every chunk of the copy has a vector** (an
    `exists` count equal to the old count), and wait until the copy is as

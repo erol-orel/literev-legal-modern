@@ -24,6 +24,7 @@ from collections.abc import Mapping
 from typing import Any
 
 __all__ = [
+    "AUTO_EXPAND_REPLICAS",
     "CASE_LAW_ANALYZER",
     "CASE_LAW_MAPPING_VERSION",
     "CASE_LAW_TEXT_FIELDS",
@@ -36,6 +37,11 @@ __all__ = [
 CASE_LAW_MAPPING_VERSION = 1
 _META_KEY = "lr_case_law_mapping"
 CASE_LAW_ANALYZER = "case_law_text"
+
+# One replica when the cluster has a second node to hold it, none on a
+# single node: Elasticsearch's default of one replica leaves a single-node
+# cluster yellow for good, which hides a real yellow or red alert.
+AUTO_EXPAND_REPLICAS = "0-1"
 CASE_LAW_TEXT_FIELDS: tuple[str, ...] = (
     "title",
     "descriptors",
@@ -113,6 +119,7 @@ def case_law_index_body(
     fields.update({name: _text_field() for name in CASE_LAW_TEXT_FIELDS})
     return {
         "settings": {
+            "auto_expand_replicas": AUTO_EXPAND_REPLICAS,
             "analysis": {
                 "filter": {
                     "case_law_elision": {
@@ -128,7 +135,7 @@ def case_law_index_body(
                         "filter": ["case_law_elision", "lowercase"],
                     }
                 },
-            }
+            },
         },
         "mappings": {
             "_meta": {_META_KEY: CASE_LAW_MAPPING_VERSION},
