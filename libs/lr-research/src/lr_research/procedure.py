@@ -528,10 +528,12 @@ def _reference(act: str, article: str, paragraph: str, language: str) -> str:
 
 
 # An issue asking which interest to claim on a sum (« Quels postes, montants
-# et intérêts ? », « Quel tort moral réclamer, avec quels intérêts ? »,
-# « Quel intérêt réclamer sur l'indemnité ? », « Welche Entschädigung samt
-# Zinsen? »), on folded text: interest as money, a rate, interest on a sum or
-# running from a date, or interest claimed beside the sum. Not damages
+# et intérêts ? », « Quels postes, montants, intérêts et réductions ? »,
+# « Quel tort moral réclamer, avec quels intérêts ? », « Quel intérêt
+# réclamer sur l'indemnité ? », « Welche Entschädigung samt Zinsen? »), on
+# folded text: interest as money, a rate, interest on a sum or running from
+# a date, or interest claimed beside the sum (after « et », or listed after
+# a money item: « montants, intérêts »). Not damages
 # (« dommages-intérêts », « dommages et intérêts »), the interests weighed
 # in public law (« pesée des intérêts », « intérêts prépondérants »,
 # « intérêts protégés », « interessi pubblici », « public interest »), a
@@ -560,6 +562,20 @@ _MONEY_IT = (
     r"(?:indennit|import|somm|capital|credit|salari|risarciment|riparazion"
     r"|tort)\w*"
 )
+# A money item a list names just before the interest (« postes, montants,
+# intérêts et réductions », « frais, intérêts »).
+_MONEY_ITEM_FR = (
+    r"(?:postes?|montants?|sommes?|frais|indemnites?|pertes?\s+de\s+gains?"
+    r"|tort\s+moral|salaires?|creances?|capital|reparations?|prestations?)"
+)
+_MONEY_ITEM_IT = (
+    r"(?:voci|import[oi]|somm[ae]|spese|indennita|risarciment[oi]"
+    r"|riparazion[ei]|credit[oi]|salari[oi]?|perdit[ae]\s+di\s+guadagno)"
+)
+_MONEY_ITEM_EN = (
+    r"(?:heads|items|amounts?|sums?|costs|expenses|compensation|damages"
+    r"|wages?|lost\s+earnings)"
+)
 _INTEREST_RE = re.compile(
     r"\b(?:"
     # fr
@@ -574,6 +590,8 @@ _INTEREST_RE = re.compile(
     r"|faire\s+valoir|sont\s+dus|courent)"
     r"|(?:avec|plus|et|ainsi\s+que|compris)\s+(?:les\s+|des\s+|quels\s+"
     rf"|leurs\s+|ses\s+)?{_NOT_DAMAGES}interets\b{_NOT_WEIGHED_FR}"
+    rf"|{_MONEY_ITEM_FR}\s*,\s*(?:les\s+|des\s+|leurs\s+)?interets\b"
+    rf"{_NOT_WEIGHED_FR}"
     # de
     r"|zinsen|zins|verzugszins\w*|zinssatz\w*|schadenszins\w*|zinsfuss\w*"
     r"|zinslauf\w*|verzinsung\w*|zu\s+verzinsen"
@@ -588,6 +606,7 @@ _INTEREST_RE = re.compile(
     r"|quali\s+interessi\s+(?:chiedere|richiedere|pretendere|sono\s+dovuti)"
     r"|(?:e|con|piu|oltre\s+agli?|nonche)\s+(?:gli\s+|quali\s+|i\s+"
     rf"|relativi\s+)?interessi\b{_NOT_WEIGHED_IT}"
+    rf"|{_MONEY_ITEM_IT}\s*,\s*(?:gli\s+|i\s+)?interessi\b{_NOT_WEIGHED_IT}"
     # en
     r"|(?<!conflict of )(?<!conflicts of )interest\s+(?:rate|on\s+(?:the\s+"
     r"|any\s+|this\s+|that\s+|each\s+|its\s+|their\s+)?(?:sums?|amounts?"
@@ -599,6 +618,7 @@ _INTEREST_RE = re.compile(
     r"\s+interest|rates?\s+of\s+interest"
     r"|(?:with|plus|and)\s+(?:what\s+|which\s+)?interest(?!\s+(?:groups?"
     r"|of\s+justice))"
+    rf"|{_MONEY_ITEM_EN}\s*,\s*interest\b(?!\s+(?:groups?|of\s+justice))"
     r")\b"
 )
 # Default interest (« intérêts moratoires », « Verzugszins », « interessi
@@ -609,14 +629,19 @@ _DEFAULT_INTEREST_RE = re.compile(
     r"|interesse\s+moratorio|(?:default|moratory|late[- ]payment)\s+interest"
     r"|interest\s+for\s+late\s+payment)\b"
 )
-# The sum the interest is on, named in the same question.
+# The sum the interest is on, named in the same question: an amount, a head
+# of claim (« postes », « frais », « pertes de gain », « Erwerbsausfall »,
+# « spese »), a wage or a claim.
 _SUM_RE = re.compile(
     r"\b(?:montants?|sommes?|indemni\w*|reparation\w*|tort\s+moral"
-    r"|dommages?|salaires?|creances?|postes?|chf|francs?|betra\w*|summen?"
+    r"|dommages?|salaires?|creances?|postes?|frais|pertes?\s+de\s+gains?"
+    r"|chf|francs?|betra\w*|summen?"
     r"|entschadigung\w*|genugtuung\w*|schaden\w*|lohn\w*|forderung\w*"
+    r"|erwerbsausfall\w*|\w*kosten"
     r"|import[oi]|somm[ae]|indennit\w*|risarciment\w*|riparazion\w*"
-    r"|crediti?|salari[oi]?|amounts?|sums?|compensation|damages|awards?"
-    r"|wages?|claims?)\b"
+    r"|crediti?|salari[oi]?|spese|perdit[ae]\s+di\s+guadagno"
+    r"|amounts?|sums?|compensation|damages|awards?|wages?|claims?|costs"
+    r"|expenses|lost\s+earnings)\b"
 )
 
 

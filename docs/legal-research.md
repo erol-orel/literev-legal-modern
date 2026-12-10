@@ -2439,12 +2439,17 @@ brief keeps its first detail level with 128,000 tokens (162,000 of 352,500
 characters, `test_writing_budget`); the memo lists only the articles it
 cites and the procedural ones.
 
-When a question asks about sums (« montant », « indemnité », « Betrag »,
-« importo », « amount »…) and their interest as money (« intérêts
-moratoires », « intérêts à 5 % », « intérêts sur l'indemnité », « Quel
-intérêt réclamer sur l'indemnité ? », « montants et intérêts », « taux
-d'intérêt », « Zinsen », « Verzugszins », « interessi di mora », « interest
-rate », « interest on the sum », « default interest »…; not damages,
+When a question asks about sums (« montant », « indemnité », « frais »,
+« pertes de gain », « postes », « Betrag », « Erwerbsausfall »,
+« Kosten », « importo », « spese », « amount », « costs »…) and their
+interest as money (« intérêts moratoires », « intérêts à 5 % », « intérêts
+sur l'indemnité », « Quel intérêt réclamer sur l'indemnité ? », « montants
+et intérêts », an interest listed with money items, « Quels postes,
+montants, intérêts et réductions… » (G1, research 14 and 15), « frais,
+pertes de gain et intérêts », « importi, interessi », « amounts, interest »,
+« taux d'intérêt », « Zinsen », « Verzugszins », « interessi di mora »,
+« interest rate », « interest on the sum », « default interest »…; not
+« montants, intérêts publics et privés », not damages,
 « dommages-intérêts » or « dommages et intérêts », nor « pesée des
 intérêts », « intérêts publics », « intérêts protégés », « conflit
 d'intérêts » with either apostrophe, « öffentliche Interessen », « conflict
