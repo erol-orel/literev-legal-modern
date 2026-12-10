@@ -2875,17 +2875,20 @@ def _note_range(
     """Say on page 1 that the amount is a range, after the sentence giving
     its upper end (else at the end of the short answer): the writer wrote
     one figure, the engine found a lower rate for comparable durations
-    (:func:`_comparable_range`)."""
+    (:func:`_comparable_range`). A scenario giving that figure alone gives
+    the range instead (:func:`_note_scenarios`)."""
     value = float(low_rate["amount"])
+    result = _money(
+        calculation, float(calculation["low"]), float(calculation["high"])
+    )
     note = t(
         "calculation.range_note",
         language,
         rate=_money(calculation, value, value),
         markers=" ".join(f"[{i}]" for i in low_rate.get("citations") or []),
-        result=_money(
-            calculation, float(calculation["low"]), float(calculation["high"])
-        ),
+        result=result,
     )
+    _note_scenarios(memo, calculation, float(calculation["high"]), result)
     text = memo.get("short_answer") or ""
     top = format_number(float(calculation["high"]))
     at = text.find(top)
@@ -2917,7 +2920,9 @@ def _note_ceiling(
     line, its bound is the total's: the calculation gets ``ceiling``. With
     several, the note names the line (its label, else its basis, else its
     quantity) and the calculation gets no ``ceiling``: « Total CHF 41'100.
-    Au plus CHF 27'400 » would read as a bound on the total."""
+    Au plus CHF 27'400 » would read as a bound on the total. A scenario
+    giving the line's figure alone says it is a ceiling too (« Au plus CHF
+    27'400 », :func:`_note_scenarios`)."""
     high = float(component["high"])
     rate = float(component["rate"]["amount"])
     markers = " ".join(f"[{i}]" for i in component["ceiling"])
@@ -2960,6 +2965,11 @@ def _note_ceiling(
         result=_money(calculation, high, high),
         sources=", ".join(f"[{i}]" for i in component["ceiling"]),
     )
+    # The note's opening words: « Au plus CHF 27'400 ».
+    at = note.find(values["result"])
+    if at >= 0:
+        bound = note[: at + len(values["result"])]
+        _note_scenarios(memo, calculation, high, bound)
     summary = memo.get("short_answer") or ""
     if note in summary:
         return
@@ -2976,6 +2986,54 @@ def _note_ceiling(
         len(summary),
     )
     memo["short_answer"] = f"{summary[:end].rstrip()} {note}{summary[end:]}"
+
+
+def _note_scenarios(
+    memo: dict[str, Any],
+    calculation: dict[str, Any],
+    figure: float,
+    replacement: str,
+) -> None:
+    """Write ``replacement`` (« CHF 13'700 - 27'400 », « Au plus CHF
+    27'400 ») in place of ``figure`` written alone in a scenario's
+    ``amount_range``, page 1's « Fourchette » column, which must not give
+    one figure beside the calculation's range: G1 research 22, 24 and 27
+    showed « CHF 27'400 » there beside CHF 13'700 - 27'400. The
+    figure goes with its approximation word and « .-- »; a range the
+    writer gave stays, as does a figure in another currency. Words
+    (« Au plus ») start lower case within a sentence."""
+    currency = calculation.get("currency") or "CHF"
+    assessment = memo.get("assessment")
+    scenarios = (
+        assessment.get("scenarios") if isinstance(assessment, dict) else None
+    )
+    for scenario in scenarios if isinstance(scenarios, list) else []:
+        text = (
+            scenario.get("amount_range")
+            if isinstance(scenario, dict)
+            else None
+        )
+        if not isinstance(text, str):
+            continue
+        edits = []
+        for found in money_ranges(text):
+            if len(found.values) != 1 or _currency(found.label) != currency:
+                continue
+            if not _among(figure, found.values[0]):
+                continue
+            start, end, _ = _figure_span(text, found)
+            new = replacement
+            before = text[:start].rstrip()
+            if (
+                before
+                and not before.endswith((".", "!", "?"))
+                and new[:1].isupper()
+                and new[1:2].islower()
+            ):
+                new = new[0].lower() + new[1:]
+            edits.append((start, end, new))
+        if edits:
+            scenario["amount_range"] = apply_edits(text, edits)
 
 
 def _rate_amount(component: dict[str, Any]) -> float | None:

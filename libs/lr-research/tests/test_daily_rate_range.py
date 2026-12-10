@@ -937,6 +937,133 @@ def test_a_ceiling_on_one_line_of_several_names_that_line() -> None:
         assert t("warn.calculation_low_rate_above", language)
 
 
+def _scenarios(*amounts: str) -> dict[str, Any]:
+    return {
+        "scenarios": [
+            {
+                "id": chr(65 + i),
+                "condition": "",
+                "outcome": "",
+                "amount_range": a,
+            }
+            for i, a in enumerate(amounts)
+        ]
+    }
+
+
+def test_a_range_is_written_in_the_scenario_giving_its_top_alone() -> None:
+    # rep27 (G1): page 1 showed « Montant CHF 13'700 - 27'400 » beside a
+    # scenario « Fourchette » of « CHF 27'400 à titre indicatif ».
+    memo = _r53()
+    memo["assessment"] = _scenarios(
+        "CHF 27'400 à titre indicatif (137 jours x CHF 200)",
+        "environ CHF 27'400.--",
+        "CHF 20'000 \N{EN DASH} 27'400",
+        "EUR 27'400",
+        "Aucune indemnité",
+    )
+    _run(
+        memo,
+        _sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 32),
+            DailyRate("S5", 100, "CHF", EXCESS, True, 263),
+            reducing=("S9",),
+        ),
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (13700, 27400)
+    assert [s["amount_range"] for s in memo["assessment"]["scenarios"]] == [
+        "CHF 13'700 \N{EN DASH} 27'400 à titre indicatif (137 jours x CHF 200)",
+        "CHF 13'700 \N{EN DASH} 27'400",
+        # The writer's own range, another currency, no figure: as written.
+        "CHF 20'000 \N{EN DASH} 27'400",
+        "EUR 27'400",
+        "Aucune indemnité",
+    ]
+
+
+def test_a_ceiling_is_written_in_the_scenario_giving_it_alone() -> None:
+    # Research 65, 66 and 68: « CHF 27'400 » alone in the scenario beside
+    # « Au plus CHF 27'400 » on page 1.
+    memo = _r53()
+    memo["assessment"] = _scenarios("CHF 27'400", "Montant : CHF 27'400")
+    _run(
+        memo,
+        _sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 9), reducing=("S9",)
+        ),
+    )
+    assert memo["amounts"]["calculation"]["ceiling"] is True
+    assert [s["amount_range"] for s in memo["assessment"]["scenarios"]] == [
+        "Au plus CHF 27'400",
+        "Montant : au plus CHF 27'400",
+    ]
+
+
+def test_a_line_ceiling_is_written_where_the_line_figure_stands() -> None:
+    memo = _r53()
+    other = _component(137, 100, rate_ids=["S3"], ids=["L4", "S3"])
+    other["label"] = "Perte de gain"
+    other["basis"] = "art. 429 al. 1 let. b CPP"
+    memo["amounts"]["calculation"]["components"].append(other)
+    memo["amounts"]["calculation"].update(
+        low=41100, high=41100, text="Total CHF 41'100."
+    )
+    memo["short_answer"] = "Le total peut être estimé à CHF 41'100 [S3]."
+    memo["assessment"] = _scenarios("CHF 41'100", "Tort moral : CHF 27'400")
+    sources = CalculationSources(
+        {"S9": [REDUCTION], "S3": ["perte de gain de 100 fr. par jour"]},
+        G1_QUESTION,
+        daily_rates=(DailyRate("S3", 200, "CHF", C_BASIS, True, 9),),
+        length_reduction=("S9",),
+    )
+    _run(memo, sources)
+    assert [s["amount_range"] for s in memo["assessment"]["scenarios"]] == [
+        "CHF 41'100",
+        "Tort moral : au plus CHF 27'400",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("de", "höchstens CHF 27'400"),
+        ("it", "al massimo CHF 27'400"),
+        ("en", "at most CHF 27'400"),
+    ],
+)
+def test_the_scenario_ceiling_is_in_the_memo_language(
+    language: str, expected: str
+) -> None:
+    memo = _r53()
+    memo["assessment"] = _scenarios("Betrag: CHF 27'400")
+    warnings: list[str] = []
+    check_calculation(
+        memo,
+        _sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 9), reducing=("S9",)
+        ),
+        lambda key, **_: warnings.append(key),
+        language,
+    )
+    assert memo["assessment"]["scenarios"][0]["amount_range"].endswith(
+        expected
+    )
+
+
+def test_no_scenario_is_touched_without_a_range_or_a_ceiling() -> None:
+    memo = _r53()
+    memo["assessment"] = _scenarios("CHF 27'400")
+    _run(
+        memo,
+        _sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 2),
+            DailyRate("S9", 60.91, "CHF", EXCESS, False, 197),
+        ),
+    )
+    assert memo["assessment"]["scenarios"][0]["amount_range"] == "CHF 27'400"
+
+
 def _rates_in_order(memo: dict[str, Any]) -> None:
     calculation = memo["amounts"]["calculation"]
     for component in calculation["components"]:

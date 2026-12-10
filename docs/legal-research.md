@@ -1959,7 +1959,14 @@ and a memo stored before has none of them (see "Older memos" below).
     sentence after the short answer's sentence giving the top says so
     (« Pour des durées comparables, la jurisprudence lue retient CHF 100
     par jour [S5] [S9] : le montant se situe ainsi dans une fourchette de
-    CHF 13'700 – 27'400. ») and `warn.calculation_range_comparable` too. A
+    CHF 13'700 – 27'400. ») and `warn.calculation_range_comparable` too;
+    a scenario whose `amount_range` gives the top alone gives the range
+    instead (« CHF 27'400 à titre indicatif » becomes « CHF 13'700 –
+    27'400 à titre indicatif »; the figure with its « environ » and its
+    « .-- »; a range of the model's own and a figure in another currency
+    stay), so page 1 never shows CHF 13'700 – 27'400 beside a
+    « Fourchette » of CHF 27'400 alone (G1 research 13, 22, 24 and 27;
+    `content_rules._note_scenarios`). A
     lower rate the model wrote itself is kept, unless it is below half the
     reference or the decisions read give it as a daily rate only specific
     to their case (`content_rules.low_rate_specific`): it is then left out
@@ -1995,10 +2002,13 @@ and a memo stored before has none of them (see "Older memos" below).
     la durée atteint plusieurs mois, la jurisprudence lue réduit en règle
     générale le taux de CHF 200 par jour [S3] [S9]. », the same sentence
     follows the short answer's sentence giving the figure (else ends the
-    short answer), and `warn.calculation_ceiling` says so. With one line
-    the calculation has `ceiling` `true` (absent otherwise; `low` and
-    `high` stay one sum); with several, the bound is the line's, not the
-    total's: the note names the line (« Au plus CHF 27'400 pour « Tort
+    short answer), and `warn.calculation_ceiling` says so; a scenario
+    whose `amount_range` gives the line's figure alone says it is a
+    ceiling, in the note's words (« CHF 27'400 » becomes « Au plus CHF
+    27'400 », « Montant : au plus CHF 27'400 » within a sentence). With
+    one line the calculation has `ceiling` `true` (absent otherwise; `low`
+    and `high` stay one sum); with several, the bound is the line's, not
+    the total's: the note names the line (« Au plus CHF 27'400 pour « Tort
     moral » : … ») and the calculation has no `ceiling`. G1 research 65, 66
     and 68 gave CHF 27'400, 137 days at the CHF 200 of a short detention,
     with no award read for a comparable duration. In G1 research 48, 49 and
