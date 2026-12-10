@@ -2117,8 +2117,10 @@ The engine also enforces these content rules deterministically:
 The planning stage also requests the forum's procedural provisions,
 whatever the planner listed (`lr_research.procedure.add_procedural_bases`):
 when the plan cites the compensation articles of the CPP (art. 429-436),
-art. 318, 396, 399, 89 (no court holidays) and 429-431 CPP and art. 100
-and 46 LTF (court holidays) are added, and art. 220 CPP (when detention
+art. 318, 393, 396, 399, 89 (no court holidays) and 429-431 CPP and art. 100
+and 46 LTF (court holidays) are added, art. 426 and 442 CPP (costs charged
+to the accused, which in principle exclude compensation, and their set-off
+against it: research 53 named neither), and art. 220 CPP (when detention
 begins and ends) when the plan speaks of detention; when it cites the employment contract
 (art. 319-362 CO), art. 113, 114, 209, 243 and 145 CPC, art. 128, 336b, 339
 and 341 CO and art. 74 and 46 LTF are added; each article

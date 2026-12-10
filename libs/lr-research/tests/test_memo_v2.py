@@ -1809,6 +1809,7 @@ def test_criminal_compensation_gets_its_procedure() -> None:
     added = add_procedural_bases(plan)
     assert added == [
         "art. 318 CPP",
+        "art. 393 CPP",
         "art. 396 CPP",
         "art. 399 CPP",
         "art. 89 CPP",
@@ -1816,9 +1817,35 @@ def test_criminal_compensation_gets_its_procedure() -> None:
         "art. 431 CPP",
         "art. 100 LTF",
         "art. 46 LTF",
+        "art. 426 CPP",
+        "art. 442 CPP",
     ]
     assert [b.reference for b in plan.issues[1].bases] == added
     assert all(b.added for b in plan.issues[1].bases)
+
+
+@pytest.mark.parametrize(
+    ("language", "costs", "set_off", "why"),
+    [
+        ("fr", "art. 426 CPP", "art. 442 CPP", "Frais mis à la charge"),
+        ("de", "Art. 426 StPO", "Art. 442 StPO", "Verfahrenskosten zulasten"),
+        ("it", "art. 426 CPP", "art. 442 CPP", "Spese a carico"),
+    ],
+)
+def test_compensation_of_the_accused_gets_the_costs_articles(
+    language: str, costs: str, set_off: str, why: str
+) -> None:
+    # Research 53: costs charged to the acquitted accused who caused the
+    # proceedings (art. 426 al. 2 CPP) in principle exclude compensation,
+    # and are set off against it (art. 442 al. 4 CPP); the memo named
+    # neither. Kept and listed like the remedies, with what they risk.
+    plan = _plan(language, "art. 429 al. 1 let. c CPP")
+    added = add_procedural_bases(plan)
+    assert costs in added and set_off in added
+    bases = {b.reference: b for b in plan.issues[-1].bases}
+    for reference in (costs, set_off):
+        assert bases[reference].procedural
+        assert bases[reference].why.startswith(why)
 
 
 def test_the_planners_own_procedural_articles_are_marked() -> None:
