@@ -4,17 +4,25 @@
 object. A reply that parses but does not have the required structure is
 treated the same way. Either failure triggers exactly one retry with the
 problem spelled out; a second failure propagates as ``ValueError``. Any other
-exception (network, quota, authentication) propagates unchanged.
+exception (network, quota, authentication) propagates unchanged. A
+:class:`CallTrace` passed to :func:`call_json` records the repair retry and
+whether the reply was cut off at the output limit, for the memo's
+``search_trace``.
 """
 
 from __future__ import annotations
 
+import json
+import logging
 import re
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from lr_contracts.research import LLMPort
+from lr_contracts.research import LLMPort, ReplyTruncated
+
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
@@ -35,6 +43,38 @@ REPAIR_INSTRUCTION = (
 RETRY_TOKEN_FACTOR = 1.5
 
 
+@dataclass(slots=True)
+class CallTrace:
+    """What one :func:`call_json` call went through.
+
+    ``max_tokens`` and ``retry_max_tokens`` are the output caps asked for
+    (0: none), ``retries`` the repair retries (0 or 1), ``truncated`` how
+    many replies were cut off at the output limit
+    (:class:`~lr_contracts.research.ReplyTruncated`), ``error`` the type of
+    the first reply's problem (``""`` when it was usable) and
+    ``reply_chars`` the length of the JSON reply kept. No reply text is
+    kept: it restates the client's facts.
+    """
+
+    max_tokens: int = 0
+    retry_max_tokens: int = 0
+    retries: int = 0
+    truncated: int = 0
+    error: str = ""
+    reply_chars: int = 0
+
+    def record(self) -> dict[str, Any]:
+        """The trace as the memo's ``search_trace.llm_calls`` holds it."""
+        return {
+            "max_tokens": self.max_tokens,
+            "retry_max_tokens": self.retry_max_tokens,
+            "retries": self.retries,
+            "truncated": self.truncated,
+            "error": self.error,
+            "reply_chars": self.reply_chars,
+        }
+
+
 def call_json(
     llm: LLMPort,
     *,
@@ -43,6 +83,7 @@ def call_json(
     validate: Callable[[dict[str, Any]], T],
     max_tokens: int | None = None,
     retry_max_tokens: int | None = None,
+    trace: CallTrace | None = None,
 ) -> T:
     """Ask the model for a JSON object and validate it.
 
@@ -60,6 +101,9 @@ def call_json(
     retry_max_tokens
         Output cap of the repair retry; defaults to ``max_tokens`` times
         ``RETRY_TOKEN_FACTOR`` (a cut-off reply needs more room).
+    trace
+        Filled with the caps, the repair retry and the truncations, when
+        given.
 
     Returns
     -------
@@ -71,25 +115,46 @@ def call_json(
     ValueError
         When the reply is still not usable after the repair retry.
     """
+    trace = trace if trace is not None else CallTrace()
+    trace.max_tokens = max_tokens or 0
     try:
-        return validate(_ask(llm, system, user, max_tokens))
+        return validate(_ask(llm, system, user, max_tokens, trace))
     except ValueError as exc:
         problem = str(exc) or exc.__class__.__name__
+        trace.error = type(exc).__name__
     repaired = user + REPAIR_INSTRUCTION.format(problem=problem[:500])
     retry_tokens = retry_max_tokens
     if retry_tokens is None and max_tokens is not None:
         retry_tokens = int(max_tokens * RETRY_TOKEN_FACTOR)
-    return validate(_ask(llm, system, repaired, retry_tokens))
+    trace.retries += 1
+    trace.retry_max_tokens = retry_tokens or 0
+    # The error's type only: its text can quote the reply.
+    logger.warning(
+        "Model reply unusable (%s%s); retrying once with %s output tokens.",
+        trace.error,
+        ", cut off at the output limit" if trace.truncated else "",
+        retry_tokens,
+    )
+    return validate(_ask(llm, system, repaired, retry_tokens, trace))
 
 
 def _ask(
-    llm: LLMPort, system: str, user: str, max_tokens: int | None
+    llm: LLMPort,
+    system: str,
+    user: str,
+    max_tokens: int | None,
+    trace: CallTrace,
 ) -> dict[str, Any]:
-    reply = llm.complete_json(
-        system=system, user=user, temperature=0.0, max_tokens=max_tokens
-    )
+    try:
+        reply = llm.complete_json(
+            system=system, user=user, temperature=0.0, max_tokens=max_tokens
+        )
+    except ReplyTruncated:
+        trace.truncated += 1
+        raise
     if not isinstance(reply, dict):
         raise SchemaError("the reply is not a JSON object")
+    trace.reply_chars = len(json.dumps(reply, ensure_ascii=False, default=str))
     return reply
 
 

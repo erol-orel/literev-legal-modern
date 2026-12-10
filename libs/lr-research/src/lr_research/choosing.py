@@ -30,9 +30,11 @@ cite (research 32: ATF 143 IV 339, the daily rate of moral damages, cited by
 five decisions found), so the ``AUTHORITY_READS`` most cited authorities of
 the pool are read whatever it picks (:func:`keep_authorities`).
 
-A failed or unusable reply keeps the case-law stage's own selection. The
-model's picks keep the case-law stage's cap on practice decisions
-(administrative authorities, private tribunals: ``model.practice_cap``).
+A failed or unusable reply keeps the case-law stage's own selection, with
+the pool's most cited authorities put back all the same, and the memo's
+``search_trace.chooser`` says so (``fallback:<error type>``). The model's
+picks keep the case-law stage's cap on practice decisions (administrative
+authorities, private tribunals: ``model.practice_cap``).
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from __future__ import annotations
 import logging
 import re
 
+from collections.abc import Callable
 from typing import Any
 
 from lr_contracts.research import LLMPort
@@ -308,6 +311,7 @@ def choose_decisions(
     *,
     max_decisions: int,
     pool: int = CHOOSING_POOL,
+    on_outcome: Callable[[str], None] | None = None,
 ) -> list[Candidate]:
     """The decisions to read, chosen by the model among the best ranked.
 
@@ -327,6 +331,9 @@ def choose_decisions(
         How many decisions to read.
     pool
         How many of ``ranked`` the model chooses from (``CHOOSING_POOL``).
+    on_outcome
+        Called with who chose: ``model``, ``fallback:<error type>`` when
+        the model failed, or ``ranking`` when there was nothing to choose.
 
     Returns
     -------
@@ -334,14 +341,17 @@ def choose_decisions(
         The model's picks among :func:`chooser_pool`, best first, completed
         from ``selected`` and then ``ranked`` when it picked fewer than
         ``max_decisions``, with the forum decisions of ``selected`` it left
-        out put back (:func:`keep_forum`); ``selected`` unchanged when there
-        is nothing to choose or the model fails. At most
-        ``practice_cap(max_decisions)`` of them are practice decisions: the
-        picks beyond it are left out. The pool's most cited authorities
-        the model left out are then put back (:func:`keep_authorities`).
+        out put back (:func:`keep_forum`); ``selected`` when the model
+        fails; ``selected`` unchanged when there is nothing to choose. At
+        most ``practice_cap(max_decisions)`` of them are practice decisions:
+        the picks beyond it are left out. The pool's most cited authorities
+        left out are then put back (:func:`keep_authorities`), on the
+        model's picks and on the fallback alike.
     """
+    report = on_outcome if on_outcome is not None else (lambda _: None)
     candidates = chooser_pool(ranked, plan.forum_canton, pool)
     if max_decisions <= 0 or len(candidates) <= max_decisions:
+        report("ranking")
         return selected
     room = practice_cap(max_decisions)
     system, user = choosing_messages(
@@ -362,13 +372,17 @@ def choose_decisions(
             validate=lambda value: parse_pick(value, len(candidates)),
             max_tokens=CHOOSING_MAX_TOKENS,
         )
-    except Exception:  # the reading set must not depend on this step
+    except Exception as exc:  # the reading set must not depend on this step
         logger.warning(
             "Choosing the decisions to read failed; keeping the ranked "
             "selection.",
             exc_info=True,
         )
-        return selected
+        report(f"fallback:{type(exc).__name__}")
+        return keep_authorities(
+            selected, candidates, plan.forum_canton, max_decisions
+        )
+    report("model")
     chosen: list[Candidate] = []
     keys: set[tuple[str, str]] = set()
     practice = 0

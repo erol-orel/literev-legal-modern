@@ -65,7 +65,9 @@ from typing import Any, Literal
 from lr_contracts.research import (
     COURT_LEVELS,
     CaseLawHit,
+    CaseLawHits,
     CaseLawSearchPort,
+    SearchReport,
     SimilarCaseLawPort,
 )
 
@@ -193,7 +195,10 @@ class CaseLawResult:
     ``searches`` lists the searches run, the ``similar`` ones (the dense
     leg) last; ``dropped`` the keyword searches of the plan that
     ``MAX_SEARCHES`` left out; ``results`` each search's hits, in the order
-    of ``searches`` (empty for a failed one).
+    of ``searches`` (empty for a failed one), and ``outcomes`` how each
+    went (:func:`search_outcome`). ``chooser`` says who chose the decisions
+    to read (:func:`lr_research.choosing.choose_decisions`): ``model``,
+    ``fallback:<error type>`` or ``ranking`` (nothing to choose from).
     """
 
     selected: list[Candidate]
@@ -204,6 +209,8 @@ class CaseLawResult:
     warnings: list[str] = field(default_factory=list)
     dropped: list[Search] = field(default_factory=list)
     results: list[list[CaseLawHit]] = field(default_factory=list)
+    outcomes: list[dict[str, Any]] = field(default_factory=list)
+    chooser: str = ""
 
 
 class SearchUnavailable(Exception):
@@ -556,9 +563,47 @@ def search_arguments(search: Search) -> dict[str, Any]:
     }
 
 
-def _run(port: CaseLawSearchPort, search: Search) -> list[CaseLawHit]:
-    """Run one keyword search (:func:`search_arguments`)."""
-    return list(port.search(search.query, **search_arguments(search)))
+def _run(port: CaseLawSearchPort, search: Search) -> CaseLawHits:
+    """Run one keyword search (:func:`search_arguments`), with the port's
+    report on it (an empty one when the port gives none)."""
+    found = port.search(search.query, **search_arguments(search))
+    if isinstance(found, CaseLawHits):
+        return found
+    return CaseLawHits(found)
+
+
+def search_outcome(
+    hits: int, *, failed: bool, report: SearchReport | None = None
+) -> dict[str, Any]:
+    """How one search went, as the memo's ``search_trace.outcomes`` holds it.
+
+    Parameters
+    ----------
+    hits
+        The hits it returned.
+    failed
+        Whether it failed (no hits kept).
+    report
+        The port's report (:class:`~lr_contracts.research.SearchReport`):
+        the shards that failed of those searched, the retries of
+        unanswered sub-searches and the court levels whose sub-search
+        failed outright.
+
+    Returns
+    -------
+    dict[str, Any]
+        ``hits``, ``failed``, ``failed_shards``, ``total_shards``,
+        ``retried`` and ``failed_levels``.
+    """
+    report = report if report is not None else SearchReport()
+    return {
+        "hits": hits,
+        "failed": failed,
+        "failed_shards": report.failed_shards,
+        "total_shards": report.total_shards,
+        "retried": report.retried,
+        "failed_levels": list(report.failed_levels),
+    }
 
 
 def _run_similar(
@@ -588,12 +633,12 @@ def _store_similar(
     future: Future[list[list[CaseLawHit]]],
     results: list[list[CaseLawHit]],
     start: int,
-) -> None:
+) -> bool:
     """Put the dense leg's hits in ``results`` from ``start``, failing open.
 
     A failure is logged and leaves the keyword searches' results as they
     are. Only counts and the error's type are logged: the texts restate the
-    client's facts.
+    client's facts. Returns whether the dense leg answered.
     """
     try:
         answers = future.result()
@@ -603,7 +648,7 @@ def _store_similar(
             "with the keyword searches.",
             type(exc).__name__,
         )
-        return
+        return False
     for offset, hits in enumerate(answers):
         results[start + offset] = hits
     logger.info(
@@ -611,6 +656,7 @@ def _store_similar(
         len(answers),
         sum(len(hits) for hits in answers),
     )
+    return True
 
 
 def _strong_issues(candidate: Candidate) -> list[str]:
@@ -1132,7 +1178,9 @@ def run_searches(
     tagged with one of ``languages`` or with none (no ``languages``: any).
     They come last, in the merge and in ``CaseLawResult.searches``. When
     the call fails, the failure is logged and the keyword searches' results
-    are kept: the dense leg never fails a research.
+    are kept: the dense leg never fails a research. Each search's hits,
+    failure and the port's report on it (failed shards, retries) are in
+    ``CaseLawResult.outcomes``.
 
     Raises
     ------
@@ -1156,7 +1204,9 @@ def run_searches(
             len(dropped),
         )
     results: list[list[CaseLawHit]] = [[] for _ in searches]
+    reports: dict[int, SearchReport] = {}
     failed: dict[int, Exception] = {}
+    similar_failed = False
     steps = len(keyword) + (1 if similar else 0)
     if steps:
         pool = ThreadPoolExecutor(max_workers=max(1, min(max_workers, steps)))
@@ -1169,7 +1219,7 @@ def run_searches(
                 _run_similar, similar_port, similar, languages
             )
             pending.append(similar_future)
-        futures: dict[Future[list[CaseLawHit]], int] = {
+        futures: dict[Future[CaseLawHits], int] = {
             pool.submit(_run, port, search): index
             for index, search in enumerate(keyword)
         }
@@ -1177,11 +1227,15 @@ def run_searches(
         try:
             for done, future in enumerate(as_completed(pending), start=1):
                 if similar_future is not None and future is similar_future:
-                    _store_similar(similar_future, results, len(keyword))
+                    similar_failed = not _store_similar(
+                        similar_future, results, len(keyword)
+                    )
                 else:
                     index = futures[future]
                     try:
-                        results[index] = future.result()
+                        found = future.result()
+                        results[index] = list(found)
+                        reports[index] = found.report
                     except Exception as exc:
                         logger.exception("Case-law search failed")
                         failed[index] = exc
@@ -1253,4 +1307,13 @@ def run_searches(
         warnings=warnings,
         dropped=dropped,
         results=results,
+        outcomes=[
+            search_outcome(
+                len(hits),
+                failed=index in failed
+                or (index >= len(keyword) and similar_failed),
+                report=reports.get(index),
+            )
+            for index, hits in enumerate(results)
+        ],
     )

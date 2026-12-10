@@ -70,7 +70,9 @@ from lr_contracts.research import (
     PRACTICE_LEVELS,
     PRACTICE_SHARE,
     CaseLawHit,
+    CaseLawHits,
     CourtLevel,
+    SearchReport,
 )
 from lr_legal import decision_outcome, outcome_from_label
 from lr_legal.structure import DecisionParts, split_decision
@@ -290,6 +292,7 @@ def msearch_with_retries(
     plan: list[tuple[Key, dict[str, Any], dict[str, Any]]],
     *,
     sleep: Callable[[float], None] = time.sleep,
+    retried: dict[Key, int] | None = None,
 ) -> dict[Key, dict[str, Any]]:
     """Run one ``msearch`` sub-search per ``(key, header, body)``.
 
@@ -307,6 +310,8 @@ def msearch_with_retries(
         The sub-searches, each under a distinct key.
     sleep
         Sleep function used between retries, injectable for tests.
+    retried
+        When given, counts per key the times its sub-search was sent again.
 
     Returns
     -------
@@ -331,6 +336,7 @@ def msearch_with_retries(
             response = client.msearch(searches=searches)
         except ApiError as exc:
             if _status_of(exc) == 429 and not last_attempt:
+                _count_retries(retried, pending)
                 sleep(MSEARCH_BACKOFF_S * 2**attempt)
                 continue
             raise CaseLawUnavailable(describe_error(exc)) from exc
@@ -350,9 +356,20 @@ def msearch_with_retries(
                 results[search[0]] = item
         if not retry:
             break
+        _count_retries(retried, retry)
         pending = retry
         sleep(MSEARCH_BACKOFF_S * 2**attempt)
     return {key: results[key] for key, _header, _body in plan}
+
+
+def _count_retries(
+    retried: dict[Key, int] | None,
+    searches: list[tuple[Key, dict[str, Any], dict[str, Any]]],
+) -> None:
+    if retried is None:
+        return
+    for key, _header, _body in searches:
+        retried[key] = retried.get(key, 0) + 1
 
 
 def resolve_sources(sources: Sequence[str] | None) -> list[SourceInfo]:
@@ -1088,7 +1105,7 @@ class ElasticsearchCaseLawSearch:
         size: int = 20,
         cantons: Sequence[str] | None = None,
         require_most_terms: bool = False,
-    ) -> list[CaseLawHit]:
+    ) -> CaseLawHits:
         """Return up to ``size`` court decisions matching ``query``, then
         the practice decisions (see :func:`interleave_levels`).
 
@@ -1100,6 +1117,11 @@ class ElasticsearchCaseLawSearch:
         interleaves the levels by rank. A lookup by reference
         (:func:`reference_key`) is never reranked: the cross-encoder
         reads a citation as text, and could drop the decision it names.
+
+        The hits carry a :class:`~lr_contracts.research.SearchReport`: the
+        shards that failed of those searched by the levels answered, the
+        retry rounds of the most retried sub-search, and the levels whose
+        sub-search failed.
 
         Raises
         ------
@@ -1124,8 +1146,9 @@ class ElasticsearchCaseLawSearch:
             require_most_terms=require_most_terms,
         )
         if not plan:
-            return []
-        results = self._msearch(plan)
+            return CaseLawHits()
+        retried: dict[str, int] = {}
+        results = self._msearch(plan, retried)
 
         failed = {
             level: result["error"]
@@ -1142,6 +1165,7 @@ class ElasticsearchCaseLawSearch:
             )
         groups: dict[str, list[CaseLawHit]] = {}
         factors: dict[tuple[str, str], float] = {}
+        failed_shards = total_shards = 0
         for level, result in results.items():
             if level in failed:
                 logger.warning(
@@ -1155,6 +1179,8 @@ class ElasticsearchCaseLawSearch:
                 )
                 continue
             shards = result.get("_shards") or {}
+            failed_shards += int(shards.get("failed") or 0)
+            total_shards += int(shards.get("total") or 0)
             if int(shards.get("failed") or 0) > 0:
                 logger.warning(
                     "Case-law search of the %s courts was partial "
@@ -1180,7 +1206,15 @@ class ElasticsearchCaseLawSearch:
 
         if rerank:
             groups = _rerank_by_level(text, groups, factors)
-        return interleave_levels(groups, size)
+        return CaseLawHits(
+            interleave_levels(groups, size),
+            SearchReport(
+                failed_shards=failed_shards,
+                total_shards=total_shards,
+                retried=max(retried.values(), default=0),
+                failed_levels=tuple(failed),
+            ),
+        )
 
     def level_searches(
         self,
@@ -1271,11 +1305,16 @@ class ElasticsearchCaseLawSearch:
         ]
 
     def _msearch(
-        self, plan: list[tuple[str, dict[str, Any], dict[str, Any]]]
+        self,
+        plan: list[tuple[str, dict[str, Any], dict[str, Any]]],
+        retried: dict[str, int] | None = None,
     ) -> dict[str, dict[str, Any]]:
         """Run one sub-search per ``(level, header, body)``; return each
-        response (:func:`msearch_with_retries`)."""
-        return msearch_with_retries(self._client, plan, sleep=self._sleep)
+        response (:func:`msearch_with_retries`), counting the retries in
+        ``retried``."""
+        return msearch_with_retries(
+            self._client, plan, sleep=self._sleep, retried=retried
+        )
 
     def fetch_text(self, source: str, record_key: str) -> str:
         """Return a decision's full text, or ``""`` when it cannot be found."""

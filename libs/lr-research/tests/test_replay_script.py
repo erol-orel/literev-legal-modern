@@ -98,8 +98,11 @@ def test_replaying_a_stored_research_runs_the_same_searches(
         plan, FakeCaseLaw(french_corpus()), options, (searches, dropped)
     )
     trace = memo["search_trace"]
-    # The trace records the searches once, not the plan they came from.
-    assert "plan" not in trace
+    # The trace records the validated plan beside the searches, which the
+    # replay rebuilds from the searches alone.
+    assert {issue["id"] for issue in trace["plan"]["issues"]} >= {
+        issue for search in trace["queries"] for issue in search["issues"]
+    }
     assert [search_record(s) for s in result.searches] == trace["queries"]
     assert "forum" in {s["kind"] for s in trace["queries"]}
     for level, counts in trace["levels"].items():

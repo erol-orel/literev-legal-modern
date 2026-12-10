@@ -130,7 +130,8 @@ def _brief(
 
 
 def test_writing_budget_splits_the_context() -> None:
-    assert writing_budget(32768) == (WRITE_MAX_TOKENS, 66804)
+    # A third of a small context, below WRITE_MAX_TOKENS.
+    assert writing_budget(32768) == (10922, 64038)
     output, brief = writing_budget(128000)
     assert output == WRITE_MAX_TOKENS
     assert brief == (128000 - WRITE_MAX_TOKENS - 500) * 3

@@ -31,11 +31,16 @@ STATUTE_SEARCH_SIZE = 5
 
 @dataclass(slots=True)
 class StatuteResult:
-    """Outcome of the statutes stage."""
+    """Outcome of the statutes stage.
+
+    ``cut`` labels the articles found that ``MAX_STATUTES`` left out, the
+    planner's first (for the memo's ``search_trace.statutes_cut``).
+    """
 
     entries: list[StatuteEntry]
     considered: int
     warnings: list[str] = field(default_factory=list)
+    cut: list[str] = field(default_factory=list)
 
 
 def statute_languages(memo_language: str, languages: list[str]) -> list[str]:
@@ -307,8 +312,16 @@ def resolve_statutes(
         )
     for number, entry in enumerate(kept, start=1):
         entry.id = f"L{number}"
+    chosen = {_key(entry.article) for entry in kept}
     return StatuteResult(
-        entries=kept, considered=len(entries), warnings=warnings
+        entries=kept,
+        considered=len(entries),
+        warnings=warnings,
+        cut=[
+            format_label(entry.article, entry.paragraph, entry.letter)
+            for entry in ordered
+            if _key(entry.article) not in chosen
+        ],
     )
 
 

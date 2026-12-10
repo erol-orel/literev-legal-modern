@@ -433,7 +433,8 @@ whole or on some of its shards, or that times out, is retried up to
 `MSEARCH_RETRIES` (3) times after 1, 2 and 4 seconds
 (`case_law.msearch_with_retries`, for the keyword, dense and gold-probe
 searches); the last answer is kept, and a partial one adds the warning that
-decisions of that level may be missing. In owner research 53 a force merge
+decisions of that level may be missing. The retries and the failed shards of
+each keyword search are recorded in `search_trace.search_outcomes`. In owner research 53 a force merge
 and parallel replays made the cluster reject 902 searches within two
 minutes, and one cantonal search lost 90 of its 93 shards; partial shard
 answers were not retried then.
@@ -536,9 +537,14 @@ research 32 the model left out ATF 143 IV 339, cited by five decisions found.
 Each missing one fills a free slot, else takes the place of the last pick that
 is neither the forum's nor an authority and whose issues the other decisions
 still cover; with no such pick it stays out. An unusable reply is retried
-once; if the model still fails, or there
-are no more candidates than slots, the quota selection is kept unchanged.
-Setting `CHOOSING_POOL` to 0 turns the step off.
+once; if the model still fails, the quota selection is kept, with the pool's
+most cited authorities put back as above, `search_trace.chooser` records
+`fallback:<error type>` and a warning says so. When there are no more
+candidates than slots, the quota selection is kept unchanged (`chooser`
+`ranking`). Setting `CHOOSING_POOL` to 0 turns the step off.
+`CHOOSING_TOP_EXTRA` and `CHOOSING_TOP_RANK` are module constants that the
+replay sets without a code change
+(`scripts/replay_retrieval.py --set lr_research.choosing:CHOOSING_TOP_EXTRA=6`).
 
 Replayed on the eight gold questions (their recorded searches, 12 slots), the
 quota selection read 6 of the 30 gold decisions; the model's choice read 13
@@ -724,7 +730,11 @@ models. A reasoning model's reasoning tokens count against
 visible output a stage asks for (16,384 tokens at its default effort, see
 [configuration.md](services/configuration.md#openai-chat-models)); the
 stages' own output budgets and `RESEARCH_LLM_MAX_OUTPUT_TOKENS` cap the
-visible part only.
+visible part only. The memo's `WRITE_MAX_TOKENS` (14,000) is below that cap
+(16,384 by default), so the port sends it whole; its repair retry asks for
+half as much again, which the cap brings back to 16,384. A reply that stops
+at the limit raises `ReplyTruncated` (a `ValueError`): the stage retries once
+and `search_trace.llm_calls` records it.
 
 The default comes from the whole gold set (8 cases), run on the production
 corpus in December 2026 after the model started choosing the decisions it
@@ -773,7 +783,8 @@ lever if the cost matters.
 The writing brief (`ResearchOptions.context_tokens`) is sized from the model
 that writes the memo: `RESEARCH_HACTAR_MAX_CONTEXT` (default 131,072) when
 `USE_HACTAR_LLM` is on, else `RESEARCH_LLM_MAX_CONTEXT` (default 128,000).
-The writing stage keeps a third of the context (at most 10,000 tokens) for the
+The writing stage keeps a third of the context (at most `WRITE_MAX_TOKENS`,
+14,000 tokens; at 10,000 the gold set's memos filled 94 to 99 % of it) for the
 answer and fits the brief in the rest, dropping detail
 level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
 128,000 tokens a brief of 28 statutes, the articles the engine requests
@@ -1677,7 +1688,68 @@ for decisions; the frontend turns them into links to the corresponding item.
       "international": { "found": 2, "read": 2, "retained": 1 }
     },
     "decisions_considered": 87,
-    "statutes_considered": 12
+    "statutes_considered": 12,
+    "plan": {
+      "issues": [
+        {
+          "id": "I1",
+          "question": "Tort moral pour la détention subie ?",
+          "bases": [
+            {
+              "reference": "art. 429 al. 1 let. c CPP",
+              "queried": true,
+              "added": false,
+              "procedural": false,
+              "requested": true
+            }
+          ],
+          "queries": { "fr": ["429 CPP tort moral détention"] },
+          "adverse_queries": { "fr": [] },
+          "echr_queries": {}
+        }
+      ],
+      "dropped": [
+        {
+          "kind": "basis",
+          "value": "art. 321 al. 2 CPC",
+          "reason": "cap",
+          "issue": "I3"
+        }
+      ]
+    },
+    "statutes_cut": ["Art. 431 al. 2 CPP"],
+    "search_outcomes": [
+      {
+        "hits": 40,
+        "failed": false,
+        "failed_shards": 0,
+        "total_shards": 12,
+        "retried": 0,
+        "failed_levels": []
+      }
+    ],
+    "chooser": "model",
+    "llm_calls": {
+      "planning": {
+        "max_tokens": 12000,
+        "retry_max_tokens": 0,
+        "retries": 0,
+        "truncated": 0,
+        "error": "",
+        "reply_chars": 6100
+      },
+      "writing": {
+        "max_tokens": 14000,
+        "retry_max_tokens": 21000,
+        "retries": 1,
+        "truncated": 1,
+        "error": "ReplyTruncated",
+        "reply_chars": 38500
+      }
+    },
+    "reader_amounts": [
+      { "decision": "S1", "citation": "ATF 143 IV 339", "found": 3, "kept": 3 }
+    ]
   },
   "disclaimer": "Short professional-use disclaimer in the memo language"
 }
@@ -2521,8 +2593,46 @@ lists the searches run and `dropped` those the cap left out, each with its
 again without the model. `similar` lists the semantic searches of the dense
 leg (kind `similar`, the question's one with no issue), empty when it was off;
 they are not in `queries`, so a client reading `queries` sees the keyword
-searches only. The planner's queries are recorded there only, not a second
-time as a plan. Memos stored before these fields existed lack them.
+searches only. Memos stored before these fields existed lack them.
+
+The rest of `search_trace` records what failed open, so a memo's weak spots
+can be told from its sources alone:
+
+- `plan`: the validated plan. Per issue (`id`, `question`), its `bases`, each
+  with whether one of the issue's own queries names the provision (`queried`,
+  `lr_research.mentions`: « 429 CPP tort moral », « Art. 321 Abs. 2 ZPO
+  Frist »), whether the engine `added` it, and whether it is `procedural` or
+  `requested`; and its `queries`, `adverse_queries` and `echr_queries` per
+  language. `plan.dropped` lists every part of the model's plan that the
+  validation left out, each with its `kind`, `value`, `reason` and `issue`:
+  a `basis`, `query`, `adverse_query` or `echr_query` beyond its cap
+  (`cap`, with the query's `language`) or written under a key that is no
+  language (`unknown_language`: « german »), an `issue` folded into the last
+  one kept (`folded`, with `into`), a `scenario` beyond the cap, a
+  `regime_change` without an act or an ISO date (`invalid`: « 01.01.2011 »)
+  or beyond the four kept, and a `forum_canton` that is no canton code
+  (`not_a_canton`: « Genève »).
+- `statutes_cut`: the labels of the articles found that `MAX_STATUTES` left
+  out.
+- `search_outcomes`: one per entry of `queries`, then of `similar`: its
+  `hits`, whether it `failed`, and the port's report on it
+  (`CaseLawHits.report`, a `SearchReport`): `failed_shards` of the
+  `total_shards` searched (the hits are partial when it is not 0), the
+  `retried` rounds after the cluster rejected it for load, and the
+  `failed_levels` that could not be searched at all. A port that returns a
+  plain list reports zeros.
+- `chooser`: who chose the decisions read, `model`, `ranking` (no more
+  candidates than slots) or `fallback:<error type>` (the model failed; a
+  warning says so in `verification.warnings`).
+- `llm_calls`: for `planning` and `writing`, the output caps asked
+  (`max_tokens`, `retry_max_tokens`), the repair `retries` (0 or 1), the
+  replies cut off at the output limit (`truncated`: the LLM port raises
+  `ReplyTruncated` when the model stopped at the limit), the first reply's
+  `error` type and the length of the JSON kept (`reply_chars`).
+- `reader_amounts`: per decision read with amounts, how many the reader gave
+  (`found`, before the reading stage's cap; read from
+  `ReadDecision.amounts_found` when the reading stage records it) and how many
+  the memo `kept`.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
 of amounts, `amounts.comparables`, `draft`, `gaps`, the per-decision

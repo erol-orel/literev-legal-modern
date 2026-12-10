@@ -25,6 +25,7 @@ from elasticsearch import ConnectionError as ESConnectionError
 
 from literev.libs.research import case_law
 from literev.libs.sources import SourceInfo
+from lr_contracts.research import CaseLawHits, SearchReport
 
 REGISTRY = (
     SourceInfo("bundesgericht", "Tribunal fédéral", "federal", "CH"),
@@ -616,6 +617,76 @@ class TestSearch:
         assert client.msearch.call_count == case_law.MSEARCH_RETRIES + 1
         assert [hit.record_key for hit in hits] == ["C1"]
         assert "partial results" in port.warnings[0]
+
+    def test_a_search_reports_its_partial_shards_and_retries(self) -> None:
+        # 2-F5 / 2-F9: a partial or retried search left no trace in the
+        # memo; the hits now carry the port's report.
+        client = MagicMock()
+        rejected = {
+            "_shards": {
+                "total": 5,
+                "successful": 3,
+                "failed": 2,
+                "failures": [
+                    {"reason": {"type": "es_rejected_execution_exception"}}
+                ],
+            },
+            "hits": {"hits": [_hit("vd_tc", "C1")]},
+        }
+        client.msearch.side_effect = [
+            _responses(
+                {"error": {"type": "index_closed_exception"}}, rejected
+            ),
+            *[_responses(rejected)] * case_law.MSEARCH_RETRIES,
+        ]
+        port = case_law.ElasticsearchCaseLawSearch(client, sleep=MagicMock())
+
+        hits = port.search("bail", sources=["atf", "vd_tc"])
+
+        assert isinstance(hits, CaseLawHits)
+        assert [hit.record_key for hit in hits] == ["C1"]
+        assert hits.report == SearchReport(
+            failed_shards=2,
+            total_shards=5,
+            retried=case_law.MSEARCH_RETRIES,
+            failed_levels=("federal",),
+        )
+
+    def test_a_whole_search_reports_its_shards(self) -> None:
+        client = MagicMock()
+        client.msearch.return_value = _responses(
+            {
+                "_shards": {"total": 4, "successful": 4, "failed": 0},
+                "hits": {"hits": [_hit("vd_tc", "C1")]},
+            }
+        )
+
+        hits = case_law.ElasticsearchCaseLawSearch(client).search(
+            "bail", sources=["vd_tc"]
+        )
+
+        assert hits.report == SearchReport(total_shards=4)
+
+    def test_retries_are_counted_per_sub_search(self) -> None:
+        client = MagicMock()
+        rejected = {
+            "error": {"type": "es_rejected_execution_exception"},
+            "status": 429,
+        }
+        client.msearch.side_effect = [
+            _responses(rejected, [_hit("vd_tc", "C1")]),
+            _responses([_hit("atf", "F1")]),
+        ]
+        retried: dict[str, int] = {}
+
+        case_law.msearch_with_retries(
+            client,
+            [("a", {"index": "atf"}, {}), ("b", {"index": "vd_tc"}, {})],
+            sleep=MagicMock(),
+            retried=retried,
+        )
+
+        assert retried == {"a": 1}
 
     def test_a_timed_out_search_is_retried(self) -> None:
         client = MagicMock()

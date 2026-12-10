@@ -122,7 +122,11 @@ class Plan:
     """The planner's analysis of the question.
 
     ``forum_canton`` is the two-letter code of the canton whose courts would
-    hear the matter, or ``""`` when the question names none.
+    hear the matter, or ``""`` when the question names none. ``dropped``
+    lists what validating the planner's reply left out, one record each
+    (``kind``, ``value``, ``reason`` and, for an issue's part, ``issue``;
+    :func:`lr_research.planning.validate_plan`), for the memo's
+    ``search_trace``.
     """
 
     language: str
@@ -138,6 +142,7 @@ class Plan:
     regime_changes: list[RegimeChange] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     forum_canton: str = ""
+    dropped: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
