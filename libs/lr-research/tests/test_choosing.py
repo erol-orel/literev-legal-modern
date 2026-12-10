@@ -15,8 +15,9 @@ from lr_research.choosing import (
     keep_authorities,
     keep_forum,
     keep_low_award,
+    low_awards,
     parse_pick,
-    stated_rate,
+    stated_rates,
 )
 from lr_research.llm import SchemaError
 from lr_research.model import Candidate, Plan, PlannedIssue
@@ -464,21 +465,20 @@ def _award(index: int, passage: str) -> Candidate:
 
 
 def test_a_passage_states_a_daily_rate_for_the_duration() -> None:
-    assert stated_rate(_award(1, "La Cour alloue 100 fr. par jour.")) == 100
-    # The lowest of a range; a sum claimed, a day-fine or another head of
+    assert stated_rates(_award(1, "La Cour alloue 100 fr. par jour.")) == [100]
+    # Both ends of a range; a sum claimed, a day-fine or another head of
     # damage is no rate for the duration.
-    assert (
-        stated_rate(_award(2, "Une indemnité de 100 à 200 fr. par jour."))
-        == 100
-    )
+    assert stated_rates(
+        _award(2, "Une indemnité de 100 à 200 fr. par jour.")
+    ) == [100, 200]
     claimed = _award(3, "Le recourant conclut à 300 fr. par jour.")
-    assert stated_rate(claimed) is None
+    assert stated_rates(claimed) == []
     fine = _award(4, "30 jours-amende, soit 30 fr. par jour.")
-    assert stated_rate(fine) is None
+    assert stated_rates(fine) == []
     earnings = _award(5, "La perte de gain s'élève à 450 fr. par jour.")
-    assert stated_rate(earnings) is None
-    assert stated_rate(_award(6, "Une indemnité de 5'000 fr.")) is None
-    assert stated_rate(_candidate(1)) is None
+    assert stated_rates(earnings) == []
+    assert stated_rates(_award(6, "Une indemnité de 5'000 fr.")) == []
+    assert stated_rates(_candidate(1)) == []
 
 
 def test_the_lowest_daily_rate_of_the_pool_is_read_beside_the_picks() -> None:
@@ -495,6 +495,7 @@ def test_the_lowest_daily_rate_of_the_pool_is_read_beside_the_picks() -> None:
     pool = [*picks, other, lower_claim, low]
 
     assert keep_low_award(picks, pool) == [*picks, low]
+    assert low_awards(picks, pool) == [(100, low)]
     # Already read, or no lower rate than the ones read: nothing changes.
     assert keep_low_award([*picks, low], pool) == [*picks, low]
     assert keep_low_award([low, *picks], pool) == [low, *picks]
@@ -503,6 +504,25 @@ def test_the_lowest_daily_rate_of_the_pool_is_read_beside_the_picks() -> None:
     # Equal rates: the pool's order decides.
     twin = _award(7, "La Cour alloue 100 fr. par jour.")
     assert keep_low_award(picks, [*picks, twin, low]) == [*picks, twin]
+
+
+def test_a_rate_below_half_the_highest_is_no_low_end() -> None:
+    # G1, candidate F, research 43: CHF 75 a day (6B_34/2018) came before
+    # CHF 100; under half the CHF 200 a day stated, the range never starts
+    # there (content_rules.comparable_low_rate).
+    guide = _award(1, "Un montant de 200 fr. par jour est approprié.")
+    picks = [guide, _award(2, "La Cour alloue 160 fr. par jour.")]
+    below = _award(3, "La Cour alloue 75 fr. par jour.")
+    low = _award(4, "La Cour alloue 100 fr. par jour.")
+
+    assert keep_low_award(picks, [*picks, below, low]) == [*picks, low]
+    # A rate read below the floor does not stop the low end either.
+    assert keep_low_award([*picks, below], [*picks, below, low]) == [
+        *picks,
+        below,
+        low,
+    ]
+    assert keep_low_award(picks, [*picks, below]) == picks
 
 
 def test_the_low_award_read_can_be_turned_off(monkeypatch: Any) -> None:

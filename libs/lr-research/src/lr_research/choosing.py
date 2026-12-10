@@ -54,7 +54,7 @@ from typing import Any
 from lr_contracts.research import LLMPort
 
 from . import case_law
-from .content_rules import per_day_rates
+from .content_rules import LOW_RATE_FLOOR, per_day_rates
 from .llm import SchemaError, call_json
 from .model import Candidate, Plan, is_practice, practice_cap
 from .prompts import choosing_messages
@@ -76,9 +76,10 @@ CHOOSING_TOP_EXTRA = 12
 # authority.COCITED_MIN of the decisions found) read whatever the model
 # picks; 0 turns it off.
 AUTHORITY_READS = 2
-# Decisions of the pool whose passages state the lowest daily rate read
-# beside the picks (:func:`keep_low_award`), when at least LOW_AWARD_MIN
-# decisions of the pool state one; 0 turns it off.
+# Decisions of the pool whose passages state the lowest daily rate (at
+# least content_rules.LOW_RATE_FLOOR of the highest stated) read beside the
+# picks (:func:`keep_low_award`), when at least LOW_AWARD_MIN decisions of
+# the pool state one; 0 turns it off.
 LOW_AWARD_READS = 1
 LOW_AWARD_MIN = 2
 CHOOSING_MAX_TOKENS = 1000
@@ -314,20 +315,60 @@ def keep_authorities(
     return kept
 
 
-def stated_rate(candidate: Candidate) -> float | None:
-    """The lowest daily rate the passages of ``candidate`` state as one for
-    the duration (:func:`~lr_research.content_rules.per_day_rates`, not
-    specific: no day-fine, sum claimed or other head of damage), ``None``
-    when they state none or it is a practice decision."""
+def stated_rates(candidate: Candidate) -> list[float]:
+    """The daily rates the passages of ``candidate`` state as ones for the
+    duration (:func:`~lr_research.content_rules.per_day_rates`, not
+    specific: no day-fine, sum claimed or other head of damage); none for
+    a practice decision."""
     if is_practice(candidate.hit):
-        return None
-    rates = [
+        return []
+    return [
         rate
         for passage in candidate.passages or list(candidate.hit.passages)
         for rate, specific in per_day_rates(passage)
         if not specific and rate > 0
     ]
-    return min(rates, default=None)
+
+
+def low_awards(
+    chosen: list[Candidate], candidates: list[Candidate]
+) -> list[tuple[float, Candidate]]:
+    """The decisions :func:`keep_low_award` reads beside ``chosen``, each
+    with the daily rate it is read for.
+
+    A rate below ``LOW_RATE_FLOOR`` of the highest one the passages of the
+    pool and of ``chosen`` state never counts: the memo's range never
+    starts below it (``content_rules.comparable_low_rate``). G1, candidate
+    F, research 43: CHF 75 a day (6B_34/2018) came before CHF 100.
+    """
+    if LOW_AWARD_READS <= 0:
+        return []
+    rates = [(candidate, stated_rates(candidate)) for candidate in candidates]
+    if sum(1 for _, found in rates if found) < LOW_AWARD_MIN:
+        return []
+    top = max(
+        rate
+        for found in [*(f for _, f in rates), *map(stated_rates, chosen)]
+        for rate in found
+    )
+    floor = LOW_RATE_FLOOR * top - 0.5
+
+    def lowest(found: list[float]) -> float | None:
+        return min((rate for rate in found if rate >= floor), default=None)
+
+    read = [
+        low for c in chosen if (low := lowest(stated_rates(c))) is not None
+    ]
+    ceiling = min(read, default=float("inf")) - 0.5
+    keys = {candidate.key for candidate in chosen}
+    lower = sorted(
+        (low, index, candidate)
+        for index, (candidate, found) in enumerate(rates)
+        if candidate.key not in keys
+        and (low := lowest(found)) is not None
+        and low < ceiling
+    )
+    return [(low, candidate) for low, _, candidate in lower[:LOW_AWARD_READS]]
 
 
 def keep_low_award(
@@ -347,30 +388,16 @@ def keep_low_award(
     list[Candidate]
         ``chosen`` with, at the end, the ``LOW_AWARD_READS`` decisions of
         ``candidates`` whose passages state the lowest daily rates
-        (:func:`stated_rate`; pool order between equal rates), each lower
+        (:func:`stated_rates`; pool order between equal rates), each lower
         than every rate the passages of ``chosen`` state, when at least
-        ``LOW_AWARD_MIN`` decisions of ``candidates`` state one. They are
-        read beside the picks, never in place of one: the cap on decisions
-        read does not count them.
+        ``LOW_AWARD_MIN`` decisions of ``candidates`` state one. A rate
+        below ``LOW_RATE_FLOOR`` of the highest one stated counts for
+        neither (:func:`low_awards`). They are read beside the picks, never
+        in place of one: the cap on decisions read does not count them.
     """
-    if LOW_AWARD_READS <= 0:
-        return chosen
-    keys = {candidate.key for candidate in chosen}
-    rated = [
-        (rate, index, candidate)
-        for index, candidate in enumerate(candidates)
-        if (rate := stated_rate(candidate)) is not None
+    return chosen + [
+        candidate for _, candidate in low_awards(chosen, candidates)
     ]
-    if len(rated) < LOW_AWARD_MIN:
-        return chosen
-    read = [rate for c in chosen if (rate := stated_rate(c)) is not None]
-    floor = min(read, default=float("inf"))
-    lower = sorted(
-        (rate, index, candidate)
-        for rate, index, candidate in rated
-        if candidate.key not in keys and rate < floor - 0.5
-    )
-    return chosen + [candidate for _, _, candidate in lower[:LOW_AWARD_READS]]
 
 
 def choose_decisions(

@@ -129,7 +129,7 @@ from lr_research.case_law import (
     similar_languages,
     similar_searches,
 )
-from lr_research.choosing import chooser_pool, keep_low_award, stated_rate
+from lr_research.choosing import chooser_pool, low_awards
 from lr_research.i18n import t
 from lr_research.citations import decision_keys, find_decision_citations
 from lr_research.model import Plan, PlannedIssue, RegimeChange
@@ -723,14 +723,12 @@ def score(
         low_awards=[
             {
                 "citation": candidate.display,
-                "rate": stated_rate(candidate),
+                "rate": rate,
                 "gold": any(
                     row.key in decision_keys(candidate.hit) for row in rows
                 ),
             }
-            for candidate in keep_low_award(result.selected, pooled)[
-                len(result.selected) :
-            ]
+            for rate, candidate in low_awards(result.selected, pooled)
         ],
     )
 

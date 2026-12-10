@@ -620,7 +620,10 @@ passages (`content_rules.per_day_rates`: not a sum claimed, a day-fine or
 another head of damage such as the loss of earnings; no practice decision),
 the `LOW_AWARD_READS` (1) one stating the lowest is read beside the picks
 when it is lower than every rate the passages of the decisions read state
-(`choosing.keep_low_award`; the pool's order between equal rates). It is
+(`choosing.keep_low_award`; the pool's order between equal rates). A rate
+below `LOW_RATE_FLOOR` (half) of the highest rate stated counts for neither,
+as the range never starts below it (in G1 research 43, CHF 75 a day came
+before CHF 100). It is
 read in addition, the cap on decisions read does not count it: the range's
 low end is the lowest rate the decisions read award for a comparable
 duration (`content_rules.comparable_low_rate`), and in the measure of
