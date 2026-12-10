@@ -308,6 +308,31 @@ def test_authorities_are_read_on_the_reads_and_the_decisions_found() -> None:
     ]
 
 
+def test_a_read_citing_a_decision_in_its_passages_counts_once() -> None:
+    # A cantonal decision read whose search passages cite ATF 141 IV 236
+    # made it cited by one decision found (``cited_by``); its reading
+    # citing it too counted 2 more, so one decision reached the evidence
+    # of three. It counts once, as a read.
+    geneva = _stored("ACPR/9001/2099").hit
+    read = _read(geneva, cited=["ATF 141 IV 236 consid. 3.3"])
+    read.candidate.passages = [
+        "Selon l'ATF 141 IV 236 consid. 3.3, le juge fixe l'indemnité."
+    ]
+    ranked = [_found("ATF 141 IV 236", 1, 0)]
+    assert authority_targets([read], ranked, known=set()) == []
+    # Another decision found citing it: one read and one found.
+    ranked = [_found("ATF 141 IV 236", 2, 0)]
+    assert [key for key, *_ in authority_targets([read], ranked, set())] == [
+        "atf:141:IV:236"
+    ]
+    # A read whose passages do not cite it adds to the found ones.
+    read.candidate.passages = ["Le juge fixe l'indemnité en équité."]
+    ranked = [_found("ATF 141 IV 236", 1, 0)]
+    assert [key for key, *_ in authority_targets([read], ranked, set())] == [
+        "atf:141:IV:236"
+    ]
+
+
 def test_authorities_found_are_taken_without_a_lookup(
     monkeypatch: Any,
 ) -> None:

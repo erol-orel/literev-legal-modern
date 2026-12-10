@@ -14,8 +14,9 @@ added here and not used costs nothing.
 
 Two rules of substance are requested the same way: the rate of interest the
 law sets (art. 73 CO) when an issue asks which interest to claim on a sum,
-and the Convention article the plan's searches of the European Court's case
-law target (art. 5 § 5 ECHR). Every article requested, procedural or not, is
+with default interest (art. 104 CO) when it asks about that, and the
+Convention articles the plan's searches of the European Court's case law
+target (art. 5 § 5 ECHR). Every article requested, procedural or not, is
 kept on top of the cap: it takes no place of the planner's other references.
 """
 
@@ -27,7 +28,12 @@ from dataclasses import dataclass, replace
 
 from .i18n import t
 from .model import Plan, PlannedBasis, PlannedIssue
-from .references import parse_reference, same_act
+from .references import (
+    canonical_act,
+    find_references,
+    parse_reference,
+    same_act,
+)
 from .text import fold
 
 # Acts in the memo language: (fr, de, it, en).
@@ -408,25 +414,85 @@ def _reference(act: str, article: str, paragraph: str, language: str) -> str:
 
 # An issue asking which interest to claim on a sum (« Quels postes, montants
 # et intérêts ? », « Quel tort moral réclamer, avec quels intérêts ? »,
-# « Welche Entschädigung samt Zinsen? »), on folded text. Not the interests
-# weighed in public law (« pesée des intérêts », « intérêts prépondérants »,
-# « interessi pubblici »), an interest to act or rent (« Mietzins »).
-_INTEREST_RE = re.compile(
-    r"\b(?:interets?\s+(?:moratoires?|compensatoires?|legaux|de\s+retard)"
-    r"|taux\s+d['\N{RIGHT SINGLE QUOTATION MARK}]interet"
-    r"|(?<!pesee des )(?<!balance des )(?<!conflit d')(?<!conflits d')"
-    r"(?<!ponderation des )interets\b(?!\s+(?:publics?|prives?"
-    r"|preponderants?|dignes?|legitimes?|superieurs?|en\s+presence"
-    r"|en\s+jeu|de\s+l['\N{RIGHT SINGLE QUOTATION MARK}]enfant"
-    r"|des\s+parties|personnels?))"
-    r"|zinsen|verzugszins\w*|zinssatz\w*|schadenszins\w*|zinsfuss\w*"
-    r"|interessi\s+(?:moratori|di\s+mora|compensativi|legali)"
-    r"|tasso\s+d['\N{RIGHT SINGLE QUOTATION MARK}]interesse"
-    r"|(?<!ponderazione degli )interessi\b(?!\s+(?:pubblic[io]|privat[io]"
-    r"|preponderant[ie]|legittim[io]|degn[io]|in\s+gioco|del\s+minore"
+# « Quel intérêt réclamer sur l'indemnité ? », « Welche Entschädigung samt
+# Zinsen? »), on folded text: interest as money, a rate, interest on a sum or
+# running from a date, or interest claimed beside the sum. Not damages
+# (« dommages-intérêts », « dommages et intérêts »), the interests weighed
+# in public law (« pesée des intérêts », « intérêts prépondérants »,
+# « intérêts protégés », « interessi pubblici », « public interest »), a
+# conflict of interest (« conflit d'intérêts », either apostrophe), an
+# interest to act or rent (« Mietzins »).
+_APOSTROPHE = "['\N{RIGHT SINGLE QUOTATION MARK}]"
+_NOT_DAMAGES = (
+    r"(?<!dommages-)(?<!dommage-)(?<!dommages et )(?<!dommage et )"
+    r"(?<!dommages-et-)"
+)
+_NOT_WEIGHED_FR = (
+    r"(?!\s+(?:publics?|prives?|preponderants?|dignes?|legitimes?"
+    r"|superieurs?|proteges?|juridiques?|economiques?|en\s+presence"
+    rf"|en\s+jeu|en\s+cause|de\s+l{_APOSTROPHE}enfant|des\s+parties|personnels?))"
+)
+_NOT_WEIGHED_IT = (
+    r"(?!\s+(?:pubblic[io]|privat[io]|preponderant[ie]|legittim[io]|degn[io]"
+    r"|protett[io]|giuridic[io]|economic[io]|in\s+gioco|del\s+minore"
     r"|delle\s+parti))"
-    r"|interest\s+(?:rate|on|at|from)|(?:default|moratory|statutory"
-    r"|late[- ]payment)\s+interest)\b"
+)
+_MONEY_FR = (
+    r"(?:indemni|montant|somme|capital|creance|salaire|tort|dommage"
+    r"|reparation|prix|dette|solde|prestation|loyer)\w*"
+)
+_MONEY_IT = (
+    r"(?:indennit|import|somm|capital|credit|salari|risarciment|riparazion"
+    r"|tort)\w*"
+)
+_INTEREST_RE = re.compile(
+    r"\b(?:"
+    # fr
+    r"interets?\s+(?:moratoires?|compensatoires?|legaux|legal|de\s+retard"
+    r"|conventionnels?|remuneratoires?)"
+    rf"|taux\s+(?:d{_APOSTROPHE}\s*|de\s+l{_APOSTROPHE}\s*)interets?"
+    rf"|{_NOT_DAMAGES}interets?\s+(?:a\s+\d|au\s+taux|de\s+\d"
+    rf"|(?:\w+\s+){{0,2}}?sur\s+(?:l{_APOSTROPHE}\s*|les?\s+|la\s+|ce\s+|cette\s+"
+    rf"|ces\s+|chaque\s+)?{_MONEY_FR}|des\s+(?:le|la|l{_APOSTROPHE}|leur|son|sa)\b"
+    r"|depuis|a\s+compter|courant|dus?\b|echus)"
+    r"|quels?\s+interets?\s+(?:reclam\w*|demand\w*|exig\w*|allou\w*"
+    r"|faire\s+valoir|sont\s+dus|courent)"
+    r"|(?:avec|plus|et|ainsi\s+que|compris)\s+(?:les\s+|des\s+|quels\s+"
+    rf"|leurs\s+|ses\s+)?{_NOT_DAMAGES}interets\b{_NOT_WEIGHED_FR}"
+    # de
+    r"|zinsen|zins|verzugszins\w*|zinssatz\w*|schadenszins\w*|zinsfuss\w*"
+    r"|zinslauf\w*|verzinsung\w*|zu\s+verzinsen"
+    # it
+    r"|interessi\s+(?:moratori|di\s+mora|compensativi|legali|di\s+ritardo"
+    r"|corrispettivi|convenzionali)"
+    r"|interesse\s+(?:moratorio|di\s+mora|compensativo|legale|di\s+ritardo)"
+    rf"|(?:tass[oi]|saggi[oi])\s+d{_APOSTROPHE}\s*interess[ei]"
+    rf"|interess[ei]\s+(?:al\s+\d|del\s+\d|(?:\w+\s+){{0,2}}?su(?:ll{_APOSTROPHE}"
+    rf"|l|lla|gli|i|lle)?\s*{_MONEY_IT}|dal(?:la|l{_APOSTROPHE})?\s|a\s+(?:partire"
+    r"|decorrere)|decorr\w*|dovuti)"
+    r"|quali\s+interessi\s+(?:chiedere|richiedere|pretendere|sono\s+dovuti)"
+    r"|(?:e|con|piu|oltre\s+agli?|nonche)\s+(?:gli\s+|quali\s+|i\s+"
+    rf"|relativi\s+)?interessi\b{_NOT_WEIGHED_IT}"
+    # en
+    r"|(?<!conflict of )(?<!conflicts of )interest\s+(?:rate|on\s+(?:the\s+"
+    r"|any\s+|this\s+|that\s+|each\s+|its\s+|their\s+)?(?:sums?|amounts?"
+    r"|compensation|awards?|damages|claims?|wages?|salar\w*|principal"
+    r"|debts?|capital|balance|indemnit\w*)|at\s+(?:\d|the\s+(?:statutory"
+    r"|legal|default)|a\s+rate)|of\s+\d|from\s+(?:the\s+date|\d)|accru\w*"
+    r"|runs?|running)"
+    r"|(?:default|moratory|compensatory|statutory|late[- ]payment|penalty)"
+    r"\s+interest|rates?\s+of\s+interest"
+    r"|(?:with|plus|and)\s+(?:what\s+|which\s+)?interest(?!\s+(?:groups?"
+    r"|of\s+justice))"
+    r")\b"
+)
+# Default interest (« intérêts moratoires », « Verzugszins », « interessi
+# di mora », « default interest »): art. 104 CO, requested with art. 73 CO.
+_DEFAULT_INTEREST_RE = re.compile(
+    r"\b(?:interets?\s+(?:moratoires?|de\s+retard)|verzugszins\w*"
+    r"|interess[ei]\s+(?:moratori\w*|di\s+mora|di\s+ritardo)"
+    r"|interesse\s+moratorio|(?:default|moratory|late[- ]payment)\s+interest"
+    r"|interest\s+for\s+late\s+payment)\b"
 )
 # The sum the interest is on, named in the same question.
 _SUM_RE = re.compile(
@@ -442,70 +508,141 @@ _SUM_RE = re.compile(
 def _request_interest_rate(plan: Plan) -> list[str]:
     """Request the interest rate the law sets when no other is fixed
     (art. 73 CO, 5 % a year) for the first issue asking which interest to
-    claim on a sum, in place; return the reference when it was added.
+    claim on a sum, with the rate and start of default interest (art. 104
+    CO) when it asks about default interest, in place; return the
+    references added.
 
     The memos of G1 asked for 5 % interest in every run, citing a decision
     or the claim's article, and listed art. 73 CO in 12 of 22: the planner
     named it late in the issue on the amounts, or not at all, and the cap
     cut it. A planner's own reference is marked requested, so it keeps its
-    place; the memo lists it only when it cites it.
+    place; the memo lists it only when it cites it. Art. 104 CO is in the
+    statute index as art. 73 CO is (the whole Code of obligations is), and
+    an article requested that is not found takes no place.
     """
     for issue in plan.issues:
         question = fold(issue.question)
         if not (_INTEREST_RE.search(question) and _SUM_RE.search(question)):
             continue
-        if _listed(plan, "CO", "73", False):
-            return []
-        reference = _reference("CO", "73", "", plan.language)
-        issue.bases.append(
-            PlannedBasis(
-                reference,
-                t("procedure.why.interest", plan.language),
-                added=True,
-                requested=True,
+        wanted = [("73", "procedure.why.interest")]
+        if _DEFAULT_INTEREST_RE.search(question):
+            wanted.append(("104", "procedure.why.default_interest"))
+        added: list[str] = []
+        for article, why in wanted:
+            if _listed(plan, "CO", article, False):
+                continue
+            reference = _reference("CO", article, "", plan.language)
+            issue.bases.append(
+                PlannedBasis(
+                    reference,
+                    t(why, plan.language),
+                    added=True,
+                    requested=True,
+                )
             )
-        )
-        return [reference]
+            added.append(reference)
+        return added
     return []
 
 
 # A Convention article the plan's searches of the European Court's case law
 # name (« Switzerland Article 5 § 5 compensation unlawful detention »,
 # « Suisse article 6 paragraphe 2 acquittement »): one of the Convention's
-# guarantees (art. 2 to 18), not an article of a Protocol (« Article 1 of
-# Protocol No. 1 »).
+# guarantees (art. 2 to 18).
 _CONVENTION_RE = re.compile(
-    r"\b(?:article|art\.?)\s*(\d{1,2})(?!\d)(?:\s*(?:§|par(?:agraphe?)?\.?"
-    r"|para\.?|ziff\.?|al\.?)\s*(\d)(?!\d))?(?![^,;]{0,30}protoco)",
+    r"\b(?:article|artikel|articolo|art\.?)\s*(\d{1,2})(?!\d)(?:\s*(?:§"
+    r"|par(?:agraphe?)?\.?|para\.?|ziff\.?|abs\.?|al\.?|cpv\.?)\s*(\d)"
+    r"(?!\d))?",
+    re.IGNORECASE,
+)
+# Not an article of a Protocol: the Protocol named right after it
+# (« Article 1 of Protocol No. 1 », « article 4 du Protocole n° 7 »,
+# « Art. 1 des 1. Zusatzprotokolls », « Art. 1 ZP 1 ») or right before it
+# (« Protocol No. 7 Article 4 »). A Protocol named further on (« Article
+# 6 § 1 and Article 1 of Protocol No. 1 ») is another article's.
+_PROTOCOL_AFTER_RE = re.compile(
+    r"\s*(?:(?:of|du|de|des|del|dello|zum|zu)\s+(?:the\s+|l[ae]\s+"
+    rf"|l{_APOSTROPHE}\s*)?(?:(?:\d{{1,2}}\S*|first|second|fourth|sixth|seventh"
+    r"|twelfth|thirteenth|premier|additionnel|additional|addizionale)\s+)"
+    r"{0,2})?(?:protoco|protokol|zusatzprotokol|prot\.|zp\b)",
+    re.IGNORECASE,
+)
+_PROTOCOL_BEFORE_RE = re.compile(
+    r"(?:protoco\w*|protokoll\w*|zusatzprotokoll\w*|prot\.|\bzp)\s*"
+    r"(?:no\.?|n[°o]\.?|nr\.?|n\.)?\s*\d{1,2}\s*[,:]?\s*$",
     re.IGNORECASE,
 )
 MAX_CONVENTION_ARTICLES = 2
 
 
+def _is_convention(act: str) -> bool:
+    """Whether the act a reference names is the Convention (« CEDH »,
+    « EMRK », « ECHR », « Convention »)."""
+    return canonical_act(act) == "CEDH" or fold(act).startswith(
+        ("convention", "konvention", "convenzione")
+    )
+
+
+def _convention_articles(query: str) -> list[tuple[str, str]]:
+    """The Convention articles a search of the European Court's case law
+    names, ``(article, paragraph)`` in order: not an article of a Protocol,
+    nor one of another act (« art. 13 Cst. »)."""
+    acts = find_references(query)
+    found: list[tuple[str, str]] = []
+    previous = 0
+    # Whether the Protocol after the article before is that article's.
+    attached = False
+    for match in _CONVENTION_RE.finditer(query):
+        article, paragraph = match.group(1), match.group(2) or ""
+        before = query[previous : match.start()]
+        previous = match.end()
+        after = bool(_PROTOCOL_AFTER_RE.match(query, match.end()))
+        protocol = after or (
+            not attached and bool(_PROTOCOL_BEFORE_RE.search(before))
+        )
+        attached = after
+        if protocol:
+            continue
+        cited = next(
+            (r for r in acts if r.start <= match.start() < r.end), None
+        )
+        if cited is not None and not any(
+            _is_convention(reference.act) and reference.article == article
+            for reference in cited.references
+        ):
+            continue
+        if 2 <= int(article) <= 18:
+            found.append((article, paragraph))
+    return found
+
+
 def _request_convention_articles(plan: Plan) -> list[str]:
     """Request the Convention articles the plan's searches of the European
-    Court's case law name, at most ``MAX_CONVENTION_ARTICLES``, for the
-    issue searching them, in place; return the references added.
+    Court's case law name, at most ``MAX_CONVENTION_ARTICLES`` articles
+    (each with the paragraphs named), for the issue searching them, in
+    place; return the references added.
 
     The planner searched the Court's case law on art. 5 § 5 ECHR in every
     G1 run and listed the article in 19 of 22: research 40 and 66 did not
     list it, research 62 only its paragraph 1. A paragraph the planner
     listed apart from the one searched is merged with it when the statutes
-    are resolved (the memo cites the article).
+    are resolved (the memo cites the article), so two paragraphs of one
+    article count once. The plan has ECtHR searches only when the run
+    searches the Court's case law (``lr_research.pipeline``).
     """
     added: list[str] = []
+    articles: list[str] = []
     seen: set[tuple[str, str]] = set()
     for issue in plan.issues:
         for queries in issue.echr_queries.values():
             for query in queries:
-                for match in _CONVENTION_RE.finditer(query):
-                    article, paragraph = match.group(1), match.group(2) or ""
-                    if not 2 <= int(article) <= 18:
-                        continue
+                for article, paragraph in _convention_articles(query):
                     if (article, paragraph) in seen:
                         continue
-                    if len(seen) >= MAX_CONVENTION_ARTICLES:
-                        return added
+                    if article not in articles:
+                        if len(articles) >= MAX_CONVENTION_ARTICLES:
+                            continue
+                        articles.append(article)
                     seen.add((article, paragraph))
                     if _listed(plan, "CEDH", article, False, paragraph):
                         continue

@@ -16,7 +16,8 @@ the evidence that they are the authorities on the point
 ``READ_CITATION_WEIGHT``, each decision found whose search passages cite it
 (``Candidate.cited_by``, :mod:`lr_research.authority`) one, and
 ``AUTHORITY_EVIDENCE`` is needed: cited by two decisions read, by one read
-and one found, or by three found. The chaining above follows the decisions
+and one found, or by three found. A decision read whose search passages cite
+it too counts once, as a read. The chaining above follows the decisions
 the reads cite most and, among those cited once (most of them), the first
 listed; the model choosing the reading set leaves out leading decisions the
 others cite. On the 23 saved G1 memos, the six leading gold decisions the
@@ -133,7 +134,10 @@ def authority_targets(
     ``cited_by`` when the searches found it: the decisions found whose search
     passages cite it (:mod:`lr_research.authority`). The citations of a read
     are counted once per decision, under any of its keys (an ATF and the
-    docket it was published from are one decision).
+    docket it was published from are one decision), and each citing
+    decision once, at its strongest weight: a read whose own search
+    passages cite the decision is in its ``cited_by`` as well, and counts
+    ``READ_CITATION_WEIGHT`` only.
 
     Parameters
     ----------
@@ -163,6 +167,9 @@ def authority_targets(
         for key in own_keys(candidate):
             owner.setdefault(key, index)
     citing: dict[str, set[int]] = {}
+    # The decisions each read's search passages cite: counted in their
+    # ``cited_by`` already.
+    in_passages: dict[int, set[str]] = {}
     labels: dict[str, str] = {}
     issues: dict[str, list[str]] = {}
     queries: dict[str, list[str]] = {}
@@ -171,6 +178,14 @@ def authority_targets(
         if not read.ok or read.relevance_level == "none":
             continue
         own = read_keys(read)
+        in_passages[number] = {
+            citation.key
+            for passage in (
+                *read.candidate.passages,
+                *read.candidate.twin_passages,
+            )
+            for citation in find_decision_citations(passage)
+        }
         for entry in read.cited:
             for citation in find_decision_citations(entry):
                 if citation.key in known or citation.key in own:
@@ -218,8 +233,12 @@ def authority_targets(
         ):
             continue
         target = f"#{index}"
-        reads_citing = len(citing.get(target, ()))
-        evidence = READ_CITATION_WEIGHT * reads_citing + candidate.cited_by
+        reads_citing = citing.get(target, set())
+        # A read whose passages cite it counts as a read, not twice.
+        counted = sum(1 for n in reads_citing if in_passages[n] & keys)
+        evidence = READ_CITATION_WEIGHT * len(reads_citing) + max(
+            0, candidate.cited_by - counted
+        )
         if evidence < AUTHORITY_EVIDENCE:
             continue
         key = min(keys, key=lambda k: (not k.startswith("atf:"), k))

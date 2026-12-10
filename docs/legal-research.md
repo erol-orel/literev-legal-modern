@@ -621,8 +621,18 @@ authority" above), and `AUTHORITY_EVIDENCE` (3) is needed: cited by two
 decisions read, by one read and one found, or by three found. The strongest
 evidence is read first, then the best ranked among those found, then the
 first cited; an ATF the reads cite and no search found is looked up by its
-citation. Practice decisions never qualify. Setting `AUTHORITY_CHAINED` to 0
-turns it off.
+citation. Practice decisions never qualify. A decision read whose search
+passages cite the decision is also in its `cited_by`: it counts once, as a
+read (2), not 3. Setting `AUTHORITY_CHAINED` to 0 turns it off.
+
+The authority reads are a round of their own, after the chained reads: the
+evidence counts the chained decisions' `cited` lists, and their full text
+gives the docket an ATF was published from (`chaining.read_keys`), which
+keeps the same judgment from being read twice; neither is known before the
+chained decisions are read. Reading both in one round would drop that
+evidence, a change the simulation below did not measure, and with the
+default four workers the four chained and two authority reads would still
+take two waves.
 
 Why: on the 23 saved G1 memos (one question, versions b3 to b11), the gold
 decisions read ranged from 2 to 7 of 11 (mean 4.65). Five gold decisions are
@@ -767,7 +777,8 @@ The writing stage keeps a third of the context (at most 10,000 tokens) for the
 answer and fits the brief in the rest, dropping detail
 level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
 128,000 tokens a brief of 28 statutes, the articles the engine requests
-on top of them (16 for G1) and 14 decisions keeps every detail (level 0). A reading call needs at most about 14,000 tokens (24,000
+on top of them (16 for G1) and 18 decisions (12 read, 4 chained and 2
+authority reads) keeps every detail (level 0). A reading call needs at most about 14,000 tokens (24,000
 characters of excerpts and up to about 9,000 of instructions, question,
 issues and database summary, at three characters a token, plus 2,500 tokens
 of answer), so its budget is fixed and fits any supported model.
@@ -1694,21 +1705,38 @@ sources ne tranchent pas le cumul des réparations »). Also left out: a
 pointer to another part of the memo (« Les délais et leurs points de départ
 sont détaillés ci-dessous »), a fact still unknown (« La part éventuellement
 excessive n'est pas encore connue », « Aucun montant de perte de gain ne
-peut actuellement être chiffré », « … reste à déterminer »), what the memo
+peut actuellement être chiffré », « … reste à déterminer », « … reste
+inconnue »; « n'est pas déterminé » or « précisé » only when the file or the
+sources lack it, « à ce stade », « dans la question », « par la cliente »,
+never what the law, the case law or a fault settles: « Le taux journalier
+n'est pas précisé par la loi » and « La responsabilité de l'État n'est pas
+déterminée par la faute de ses agents » stay listed), what the memo
 does not do (« Ces bases et postes ne sont pas additionnés ici »), a point
 left to its own examination (« Les conséquences concrètes exigent un examen
 séparé »), a check to make (« La voie et l'autorité exactes doivent être
 contrôlées sur la décision reçue », « Die Kosten sind zu prüfen »), what
-someone may gather (« La cliente peut réunir relevés, quittances… »), and a
+the client or the reader may gather (« La cliente peut réunir relevés,
+quittances… », « Vous pouvez rassembler… », « Sie können die Belege
+sammeln »; with another subject it is a right the law gives: « La partie
+plaignante peut documenter son dommage par tout moyen de preuve » and « Le
+lésé peut réunir ses prétentions civiles et pénales dans une seule
+demande » stay listed), and a
 sentence whose every number is a figure of the verified calculation (« Les
 quelque 137 jours donnent ainsi un repère brut de CHF 27'400, non une
 estimation ferme »: the calculation cites its sources). What an authority
 does of its own motion states the law (« Les prétentions doivent être
 examinées d'office » stays listed; « défense d'office » is a lawyer). Each
 clause of a sentence (split at « ; » and « : ») must be such a sentence for
-the sentence to be left out, after a label of at most three words before a
-colon (« Mitigation: », « Pour y parer : »): « Les intérêts doivent être
-expressément demandés ; leur départ reste à déterminer » stays listed.
+the sentence to be left out, after a label before a colon: a heading of at
+most three words (« Risque : », « À vérifier : », « Hinweis: », « Nota: »,
+« Note: », « Estimation : », « Mitigation: »), a purpose or a topic (« Pour
+y parer : », « Quant aux frais : ») or, as written, the question of one of
+the memo's issues or the label of one of its amounts (« Perte de gain : »).
+« Les intérêts doivent être expressément demandés ; leur départ reste à
+déterminer » stays listed, and so does a first clause stating something
+before a colon, which is no label: « L'indemnité est exclue : les revenus
+perdus doivent être documentés », « Die Klage verjährt: die Belege sind
+noch zu prüfen », « Indemnité due : son montant reste à déterminer ».
 Either is left out only
 when it holds no figure, time limit, duration given with its number (« dans
 les dix jours », not « les jours indemnisables »), reference, court,
@@ -2364,26 +2392,48 @@ own art. 393, 426 and 442 CPP, requested, were moved ahead into its places;
 growing the cap by the added articles only still lost art. 430 CPP, and
 art. 431 CPP, in about 4 % of 2,000 simulated G1 plans each. A requested
 article that is not in the statute index gives no warning and takes no
-place. A G1 brief then carries about 41 statutes instead of 28: 16 more
-articles of 2,000 characters add some 36,000 characters, and the brief
-keeps its first detail level with 128,000 tokens (151,000 of 352,500
+place. A G1 brief then carries about 44 statutes instead of 28: 16 more
+articles of 2,000 characters add some 36,000 characters, and with the 18
+decisions a research can read (12, 4 chained and 2 authority reads) the
+brief keeps its first detail level with 128,000 tokens (162,000 of 352,500
 characters, `test_writing_budget`); the memo lists only the articles it
 cites and the procedural ones.
 
 When a question asks about sums (« montant », « indemnité », « Betrag »,
-« importo », « amount »…) and their interest (« intérêts moratoires »,
-« Verzugszins », « interessi di mora », « interest on »…; not « pesée des
-intérêts », « intérêts publics », « öffentliche Interessen »), the engine
-requests the rate that applies when none is fixed, art. 73 CO, for that
-issue (`procedure._request_interest_rate`): 12 of the 25 saved G1 memos
-named the 5 % without it, citing comparable decisions instead (« ce taux a
-été alloué dans des affaires comparables » [S2] [S15], research 70). When an issue's ECtHR queries name an article of
-the Convention (« art. 5 § 5 CEDH », « Art. 5 Ziff. 5 EMRK »; articles 2
-to 18, at most two, not an article of a protocol), it requests that
-article with its paragraph (`procedure._request_convention_articles`): the
-three G1 memos without art. 5 al. 5 CEDH had searched the Court's case law
-on it all the same. An article the planner listed already is marked
-requested, not added again. These articles are procedural (`PlannedBasis.procedural`,
+« importo », « amount »…) and their interest as money (« intérêts
+moratoires », « intérêts à 5 % », « intérêts sur l'indemnité », « Quel
+intérêt réclamer sur l'indemnité ? », « montants et intérêts », « taux
+d'intérêt », « Zinsen », « Verzugszins », « interessi di mora », « interest
+rate », « interest on the sum », « default interest »…; not damages,
+« dommages-intérêts » or « dommages et intérêts », nor « pesée des
+intérêts », « intérêts publics », « intérêts protégés », « conflit
+d'intérêts » with either apostrophe, « öffentliche Interessen », « conflict
+of interest »), the engine requests the rate that applies when none is
+fixed, art. 73 CO, for that issue (`procedure._request_interest_rate`): 12
+of the 25 saved G1 memos named the 5 % without it, citing comparable
+decisions instead (« ce taux a été alloué dans des affaires comparables »
+[S2] [S15], research 70). When the question asks about default interest
+(« intérêts moratoires », « de retard », « Verzugszins », « di mora »,
+« default interest »), art. 104 CO (default interest: when it runs, at
+5 % at least) is requested as well; it is looked up like art. 73 CO, the
+whole Code of obligations being in the statute index. When an issue's
+ECtHR queries name an article of the Convention (« art. 5 § 5 CEDH »,
+« Art. 5 Abs. 5 EMRK »; articles 2 to 18), it requests that article with
+the paragraphs named (`procedure._request_convention_articles`): the three
+G1 memos without art. 5 al. 5 CEDH had searched the Court's case law on it
+all the same. At most two articles are requested, two paragraphs of one
+article counting once (« Article 5 § 1 », « Article 5 § 5 » and « Article
+3 » request all three: the paragraphs are merged into art. 5 when the
+statutes are resolved). An article of a Protocol, named right after it
+(« Article 1 of Protocol No. 1 », « article 4 du Protocole n° 7 ») or
+right before it (« Protocol No. 7 Article 4 »), is no Convention article,
+and a Protocol named further on does not cancel another article
+(« Article 6 § 1 and Article 1 of Protocol No. 1 » requests art. 6 § 1);
+nor is an article of another act (« article 8 CEDH art. 13 Cst. » requests
+art. 8 only). When the run's sources leave out the ECtHR, the planner
+writes no ECtHR search (`pipeline`: `include_international` only when the
+sources hold `echr`), so no Convention article is requested. An article
+the planner listed already is marked requested, not added again. These articles are procedural (`PlannedBasis.procedural`,
 `StatuteEntry.procedural`) whether the engine added them or the planner
 listed them itself (research 47 lost the planner's own art. 399 and 89
 CPP), but for the rules of substance among them (art. 429-431 CPP, 339 and
