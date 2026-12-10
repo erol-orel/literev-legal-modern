@@ -769,20 +769,31 @@ def _request_convention_articles(plan: Plan) -> list[str]:
     are resolved (the memo cites the article), so two paragraphs of one
     article count once. The plan has ECtHR searches only when the run
     searches the Court's case law (``lr_research.pipeline``).
+
+    The articles kept are those the most searches name, the first named
+    breaking a tie: keeping the first two named would leave out the article
+    most searches are on when the first ones name two others.
     """
+    searches: dict[str, int] = {}
+    for issue in plan.issues:
+        for queries in issue.echr_queries.values():
+            for query in queries:
+                for article in dict.fromkeys(
+                    article for article, _ in _convention_articles(query)
+                ):
+                    searches[article] = searches.get(article, 0) + 1
+    order = list(searches)
+    articles = sorted(
+        searches, key=lambda article: (-searches[article], order.index(article))
+    )[:MAX_CONVENTION_ARTICLES]
     added: list[str] = []
-    articles: list[str] = []
     seen: set[tuple[str, str]] = set()
     for issue in plan.issues:
         for queries in issue.echr_queries.values():
             for query in queries:
                 for article, paragraph in _convention_articles(query):
-                    if (article, paragraph) in seen:
+                    if (article, paragraph) in seen or article not in articles:
                         continue
-                    if article not in articles:
-                        if len(articles) >= MAX_CONVENTION_ARTICLES:
-                            continue
-                        articles.append(article)
                     seen.add((article, paragraph))
                     if _listed(plan, "CEDH", article, False, paragraph):
                         continue

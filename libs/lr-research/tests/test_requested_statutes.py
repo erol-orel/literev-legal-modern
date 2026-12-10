@@ -503,3 +503,25 @@ def test_no_convention_article_is_requested_when_the_echr_is_not_searched(
         )
         is requested
     )
+
+
+def test_the_convention_articles_the_most_searches_name_are_requested() -> None:
+    # The first searches name art. 3, then art. 13, and most name art. 8:
+    # keeping the first two named left art. 8 out.
+    plan = _plan(
+        "de",
+        _issue(
+            1,
+            "Widerruf der Niederlassungsbewilligung ?",
+            echr={
+                "en": [
+                    "Switzerland Article 3 expulsion risk",
+                    "Article 13 effective remedy expulsion",
+                    "Article 8 family life expulsion settled migrant",
+                    "Article 8 § 2 proportionality expulsion criminal",
+                    "Üner Article 8 criteria Switzerland",
+                ]
+            },
+        ),
+    )
+    assert add_procedural_bases(plan) == ["Art. 3 EMRK", "Art. 8 EMRK"]
