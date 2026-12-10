@@ -12,7 +12,12 @@ from .chaining import cited_targets, dedupe_reads, find_cited, read_keys
 from .choosing import choose_decisions
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR
-from .memo import assemble_memo, drop_uncited_statutes, mark_cited_in_body
+from .memo import (
+    assemble_memo,
+    drop_uncited_statutes,
+    mark_cited_in_body,
+    state_court_holidays,
+)
 from .model import ReadDecision
 from .options import ResearchError, ResearchOptions, ResearchPorts
 from .planning import plan_research
@@ -494,6 +499,7 @@ def _run(
             ),
         )
         drop_uncited_statutes(memo, statutes.entries, plan)
+        state_court_holidays(memo, statutes.entries, lang)
         mark_cited_in_body(memo)
         return memo
 

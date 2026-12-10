@@ -603,31 +603,62 @@ def check_component(
     sources: CalculationSources,
     language: str,
     currency: str = "CHF",
+    warn: Callable[..., None] | None = None,
 ) -> str:
     """Check and recompute one line of the calculation, in place.
 
     The rate may rest on the rate's own citations, else the line's and the
-    calculation's; the quantity only on what the line itself cites. Each
-    end of a range is grounded like a single quantity, its lower end may be
-    0, and its upper end a statute's maximum when the line's label or basis
-    says it is a ceiling (« au plus », « höchstens », « max. »); a range
-    whose two ends are the same is thus a single quantity. Returns the
-    reason it is not determined, or ``""``.
+    calculation's; the quantity only on what the line itself cites. A rate
+    its own citations do not write, but another source the line or the
+    calculation cites does (« 200 fr. par jour » cited to a judgment that
+    quashed such an award, written in the ATF read beside it), is cited to
+    those sources instead. A lower rate no cited source writes (one the
+    model worked out from another case's total) is left out: the line keeps
+    its rate alone. Each end of a range is grounded like a single quantity,
+    its lower end may be 0, and its upper end a statute's maximum when the
+    line's label or basis says it is a ceiling (« au plus », « höchstens »,
+    « max. »); a range whose two ends are the same is thus a single
+    quantity. Returns the reason it is not determined, or ``""``; ``warn``
+    is told of each rate cited anew or left out.
     """
     rate = component.get("rate")
-    low_rate = component.get("low_rate")
     quantity = component.get("quantity")
     if not rate or quantity is None:
         component.update(low=None, high=None)
         return t("calculation.incomplete", language)
     ids = list(component.get("citations", []))
     rate_ids = list(dict.fromkeys([*ids, *calculation_ids]))
-    for given in (rate, low_rate):
-        if given and not _rate_ok(
-            given, given["citations"] or rate_ids, sources, currency
-        ):
-            component.update(low=None, high=None)
-            return t("calculation.no_rate", language)
+    for key in ("rate", "low_rate"):
+        given = component.get(key)
+        if not given:
+            continue
+        own = list(given.get("citations") or [])
+        if _rate_ok(given, own or rate_ids, sources, currency):
+            continue
+        stating = [
+            source_id
+            for source_id in rate_ids
+            if source_id not in own
+            and _rate_ok(given, [source_id], sources, currency)
+        ]
+        figure = f"{currency} {format_number(float(given['amount']))}"
+        if stating:
+            given["citations"] = stating
+            if warn:
+                warn(
+                    "warn.calculation_rate_recited",
+                    rate=figure,
+                    sources=", ".join(f"[{i}]" for i in stating),
+                )
+            continue
+        if key == "low_rate":
+            component["low_rate"] = None
+            if warn:
+                warn("warn.calculation_low_rate_dropped", rate=figure)
+            continue
+        component.update(low=None, high=None)
+        return t("calculation.no_rate", language)
+    low_rate = component.get("low_rate")
     unit = component.get("unit", "day")
     high_quantity = component.get("quantity_high")
     if high_quantity is None:
@@ -1746,6 +1777,7 @@ def check_calculation(
             sources,
             language,
             currency,
+            warn,
         )
         for component in components
     ]
@@ -1798,8 +1830,20 @@ def check_calculation(
         return {round(value, 2) for pair in good for value in pair}
     low = sum(pair[0] for pair in good)
     high = sum(pair[1] for pair in good)
+    # Where the model wrote no figure, what its own quantities and rates
+    # make is what its prose says (« entre CHF 20'550 et 27'400 » from a
+    # lower rate left out).
+    figures: list[Pair | None] = [
+        line or product for line, product in zip(stated.lines, stated.products)
+    ]
+    totals = stated.totals
+    if totals is None and figures and all(figures):
+        totals = (
+            sum(pair[0] for pair in figures if pair),
+            sum(pair[1] for pair in figures if pair),
+        )
     corrections = _corrections(
-        stated, [(stated.totals, (low, high)), *zip(stated.lines, good)]
+        stated, [(totals, (low, high)), *zip(figures, good)]
     )
     rights = [float(low), float(high), *(v for pair in good for v in pair)]
     guard = _guard(calculation, sources, warn, determined=True, rights=rights)

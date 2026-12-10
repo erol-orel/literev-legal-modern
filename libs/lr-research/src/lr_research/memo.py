@@ -7,6 +7,8 @@ data, so the model never writes a source record.
 
 from __future__ import annotations
 
+import re
+
 from collections.abc import Sequence
 from typing import Any
 
@@ -16,9 +18,10 @@ from .case_law import CaseLawResult, canton_of, search_record
 from .i18n import canton_name, t
 from .markers import MARKER_RE
 from .model import LEVELS, Candidate, Plan, ReadDecision, StatuteEntry
+from .procedure import HOLIDAY_ARTICLES
 from .quantum import build_comparables
 from .references import format_label
-from .text import fold
+from .text import fold, sentence_spans
 
 
 def _number(value: float) -> int | float:
@@ -284,12 +287,16 @@ def drop_uncited_statutes(
     found by keyword search are there.
 
     Whether the planner or a search found it, an article no text of the
-    memo cites is not listed. A cited article that only a search found gets
-    the question of the first issue citing it as its relevance, in place of
-    « pertinence à confirmer ». Run after verification, when every citation
-    is a canonical ``[L1]`` marker or a ``citations`` entry.
+    memo cites is not listed, but for the forum's procedural articles the
+    engine added (``StatuteEntry.procedural``: remedies, time limits, court
+    holidays), which the lawyer needs whether the writer cited them or not.
+    A cited article that only a search found gets the question of the first
+    issue citing it as its relevance, in place of « pertinence à
+    confirmer ». Run after verification, when every citation is a
+    canonical ``[L1]`` marker or a ``citations`` entry.
     """
     cited = cited_ids(memo, _NOT_TEXT)
+    cited |= {entry.id for entry in statutes if entry.procedural}
     searched = {entry.id for entry in statutes if not entry.from_plan}
     questions = {issue.id: issue.question for issue in plan.issues}
     kept = []
@@ -324,6 +331,153 @@ def drop_uncited_statutes(
             )
         kept.append(basis)
     memo["legal_bases"] = kept
+
+
+# Court holidays, on folded text (« féries », « Gerichtsferien », « ferie
+# giudiziarie », « court holidays »).
+_HOLIDAYS_RE = re.compile(
+    r"\bferies?\b|\bferie\b|gerichtsferien|court holidays?"
+)
+# A sentence saying the sources leave a point open (« les sources fournies
+# ne permettent pas de déterminer », « les textes fournis ne déterminent
+# pas », « die Quellen regeln nicht », « i testi non precisano », « the
+# sources do not say »), on folded text; never a rule stated (« les délais
+# ne courent pas »).
+_LEFT_OPEN_RE = re.compile(
+    r"\b(?:sources?|textes?|extraits?|dispositions?|documents?|quellen|"
+    r"bestimmungen|unterlagen|fonti|testi|disposizioni|texts?|provisions?)"
+    r"\b.{0,60}?(?:"
+    r"\bne\s+(?:permett\w*|determin\w*|precis\w*|indiqu\w*|regl\w*|"
+    r"tranch\w*|dis(?:ent)?|enonc\w*|mentionn\w*|prevoi\w*|contien\w*|"
+    r"etabl\w*|repond\w*)\s+pas\b"
+    r"|\b(?:regeln|bestimmen|nennen|sagen|enthalten|beantworten|klaren)"
+    r"\b.{0,30}?\bnicht\b|\bnicht\s+(?:geregelt|bestimmt|ersichtlich|"
+    r"beantwortet|geklart)\b"
+    r"|\bnon\s+(?:precis\w*|indic\w*|determin\w*|regol\w*|permett\w*|"
+    r"dicono|stabil\w*|chiar\w*)"
+    r"|\bdo(?:es)?\s+not\s+(?:say|state|settle|determine|specify|show|"
+    r"address|indicate)\b)"
+)
+# Keys whose text is a source's, not the memo's.
+_SOURCE_KEYS = frozenset(
+    {
+        "case_law",
+        "legal_bases",
+        "search_trace",
+        "verification",
+        "question",
+        "facts",
+        "disclaimer",
+        "comparables",
+    }
+)
+
+
+def _holiday_paragraph(article: Any) -> tuple[str, str]:
+    """The number and text of the paragraph of a court-holidays article
+    that states the rule, with its letters (« La procédure pénale ne
+    connaît pas de féries judiciaires. », « Les délais … ne courent pas: a.
+    du 7e jour avant Pâques … »); else no number and the article's text."""
+    for paragraph in article.paragraphs:
+        text = " ".join(
+            [
+                paragraph.text,
+                *(f"{key}. {value}" for key, value in paragraph.letters),
+            ]
+        ).strip()
+        folded = fold(text)
+        if _HOLIDAYS_RE.search(folded) or re.search(
+            r"ne courent pas|stillstehen|stehen still|non decorrono"
+            r"|do not run",
+            folded,
+        ):
+            return paragraph.number, text
+    return "", article.text.strip()
+
+
+def _left_open(sentence: str) -> bool:
+    folded = fold(sentence)
+    return bool(_HOLIDAYS_RE.search(folded) and _LEFT_OPEN_RE.search(folded))
+
+
+def _drop_left_open(text: str) -> str:
+    """``text`` without its sentences saying the sources leave court
+    holidays open; the rest as written."""
+    parts: list[str] = []
+    last = 0
+    for start, end in sentence_spans(text):
+        if not _left_open(text[start:end]):
+            continue
+        parts.append(text[last:start])
+        last = end
+        while last < len(text) and text[last] in " \t":
+            last += 1
+    parts.append(text[last:])
+    return "".join(parts).strip()
+
+
+def _scrub_left_open(value: Any) -> Any:
+    if isinstance(value, str):
+        return _drop_left_open(value) if _left_open(value) else value
+    if isinstance(value, list):
+        items = [_scrub_left_open(item) for item in value]
+        return [
+            item
+            for item, before in zip(items, value)
+            if not (isinstance(before, str) and before and not item)
+        ]
+    if isinstance(value, dict):
+        return {
+            key: item if key in _SOURCE_KEYS else _scrub_left_open(item)
+            for key, item in value.items()
+        }
+    return value
+
+
+def state_court_holidays(
+    memo: dict[str, Any], statutes: list[StatuteEntry], language: str
+) -> None:
+    """State the court holidays from the article listed for them, in place.
+
+    For each article of :data:`~lr_research.procedure.HOLIDAY_ARTICLES` the
+    memo lists (art. 89 CPP, 145 CPC, 46 LTF) and no procedure step cites,
+    a step « Féries judiciaires » quotes the paragraph stating the rule,
+    with its marker. The memo's sentences saying the sources leave court
+    holidays open are then wrong and go: research 34 and 45 wrote it with
+    art. 89 CPP in their brief. Run after :func:`drop_uncited_statutes`.
+    """
+    listed = {basis["id"] for basis in memo["legal_bases"]}
+    holidays = [
+        entry
+        for entry in statutes
+        if entry.id in listed
+        and (entry.article.sr, entry.article.article) in HOLIDAY_ARTICLES
+    ]
+    if not holidays:
+        return
+    for key in list(memo):
+        if key not in _SOURCE_KEYS:
+            memo[key] = _scrub_left_open(memo[key])
+    cited: set[str] = set()
+    for step in memo["procedure"]:
+        cited.update(step.get("citations") or [])
+        for field_ in ("step", "details", "deadline"):
+            cited.update(MARKER_RE.findall(step.get(field_) or ""))
+    for entry in holidays:
+        if entry.id in cited:
+            continue
+        paragraph, text = _holiday_paragraph(entry.article)
+        memo["procedure"].append(
+            {
+                "step": t("procedure.holidays", language),
+                "details": f"{format_label(entry.article, paragraph)} : « "
+                f"{text} » [{entry.id}]",
+                "deadline": "",
+                "trigger": "",
+                "authority": "",
+                "citations": [entry.id],
+            }
+        )
 
 
 def mark_cited_in_body(memo: dict[str, Any]) -> None:

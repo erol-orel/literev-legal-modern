@@ -189,6 +189,14 @@ def _target(plan: Plan) -> PlannedIssue:
     return plan.issues[-1]
 
 
+# The articles saying whether court holidays suspend the time limits of
+# their code, by SR number: art. 89 CPP (none in criminal procedure), art.
+# 145 CPC and art. 46 LTF (when time limits do not run).
+HOLIDAY_ARTICLES: frozenset[tuple[str, str]] = frozenset(
+    {("312.0", "89"), ("272", "145"), ("173.110", "46")}
+)
+
+
 def add_procedural_bases(plan: Plan) -> list[str]:
     """Add the forum's procedural articles to ``plan``, in place.
 

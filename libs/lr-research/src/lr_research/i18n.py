@@ -739,11 +739,41 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "Quantificazione ricalcolata dal motore: {result}.",
         "en": "Amount recomputed by the engine: {result}.",
     },
+    "warn.calculation_rate_recited": {
+        "fr": "Le taux de {rate} n'est pas écrit dans la source citée pour "
+        "lui ; il est rattaché aux sources citées qui l'écrivent : "
+        "{sources}.",
+        "de": "Der Ansatz von {rate} steht nicht in der dafür zitierten "
+        "Quelle; er wird den zitierten Quellen zugeordnet, in denen er "
+        "steht: {sources}.",
+        "it": "La tariffa di {rate} non figura nella fonte citata per essa; "
+        "è ricondotta alle fonti citate che la riportano: {sources}.",
+        "en": "The rate of {rate} is not written in the source cited for "
+        "it; it is cited to the cited sources that write it: {sources}.",
+    },
+    "warn.calculation_low_rate_dropped": {
+        "fr": "Le taux bas de {rate} ne figure dans aucune source vérifiée "
+        "citée : le chiffrage retient le seul taux vérifié.",
+        "de": "Der tiefere Ansatz von {rate} steht in keiner überprüften "
+        "zitierten Quelle: Die Bezifferung beruht nur auf dem überprüften "
+        "Ansatz.",
+        "it": "La tariffa inferiore di {rate} non figura in alcuna fonte "
+        "verificata citata: la quantificazione si basa solo sulla tariffa "
+        "verificata.",
+        "en": "The lower rate of {rate} is in no verified cited source: "
+        "the amount rests on the verified rate alone.",
+    },
     "pinpoint.unpublished": {
         "fr": "non publié",
         "de": "nicht publiziert",
         "it": "non pubblicato",
         "en": "unpublished",
+    },
+    "procedure.holidays": {
+        "fr": "Féries judiciaires",
+        "de": "Gerichtsferien",
+        "it": "Ferie giudiziarie",
+        "en": "Court holidays",
     },
     "procedure.why.criminal_compensation": {
         "fr": "Procédure de la demande : quand la présenter, voies de "

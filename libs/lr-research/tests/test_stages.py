@@ -539,6 +539,16 @@ def test_a_g1_plan_keeps_the_remedies_and_court_holidays() -> None:
         ("LTF", "46"),
         ("LTF", "100"),
     } <= kept
+    # The engine's additions are marked, to stay listed uncited; the
+    # planner's own art. 100 LTF is not one of them.
+    procedural = {
+        (e.article.act_abbr, e.article.article)
+        for e in result.entries
+        if e.procedural
+    }
+    assert {("CPP", "399"), ("CPP", "89"), ("LTF", "46")} <= procedural
+    assert ("LTF", "100") not in procedural
+    assert ("CPP", "429") not in procedural
 
 
 def test_the_statute_cap_keeps_each_acts_first_provision(

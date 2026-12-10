@@ -245,6 +245,7 @@ def resolve_statutes(
                     keys.append(_key(article))
                 if basis.added and _key(article) not in procedural:
                     procedural.append(_key(article))
+                    entries[_key(article)].procedural = True
             done += 1
             on_step(done, total)
 

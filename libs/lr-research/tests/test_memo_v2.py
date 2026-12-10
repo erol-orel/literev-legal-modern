@@ -574,6 +574,87 @@ def test_g1_detention_is_computed_from_the_question() -> None:
     assert warnings == []
 
 
+# Research 45: CHF 200 cited to a judgment that quashed such awards, CHF 150
+# worked out from a cantonal total (75'300 / 502 days); « 200 fr. par jour »
+# is in the verified points of ATF 143 IV 339 [S12] and 149 IV 289 [S1].
+R45_SOURCES = {
+    "S5": [
+        "Les indemnités intégrales allouées par la cour cantonale sont "
+        "annulées."
+    ],
+    "S12": [
+        "Selon la jurisprudence, un montant de 200 fr. par jour en cas de "
+        "détention injustifiée de courte durée constitue une indemnité "
+        "appropriée."
+    ],
+    "S1": [
+        "En cas de détention excessive, le montant de référence "
+        "correspondant à 200 fr. par jour peut être relativisé."
+    ],
+    "S15": ["Ce montant peut être graduellement réduit jusqu'à CHF 100."],
+}
+
+
+def _r45(rate: float = 200) -> dict[str, Any]:
+    component = _component(137, rate, rate_ids=["S5"], ids=["L4", "S5", "S15"])
+    component["low_rate"] = {
+        "amount": 150,
+        "currency": "CHF",
+        "unit": "per_day",
+        "citations": ["S15"],
+    }
+    memo = _calc_memo(
+        [component],
+        short_answer="Le tort moral se situe entre CHF 20'550 et 27'400 "
+        "[S12].",
+    )
+    memo["amounts"]["calculation"]["citations"] = ["S15", "S5", "S12", "S1"]
+    return memo
+
+
+def test_a_rate_is_cited_to_the_cited_source_that_writes_it() -> None:
+    memo = _r45()
+    warnings: list[tuple[str, dict[str, Any]]] = []
+    check_calculation(
+        memo,
+        CalculationSources(R45_SOURCES, G1_QUESTION),
+        lambda key, **values: warnings.append((key, values)),
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    component = calculation["components"][0]
+    assert calculation["determined"] is True
+    assert (calculation["low"], calculation["high"]) == (27400, 27400)
+    assert component["rate"]["citations"] == ["S12", "S1"]
+    assert component["low_rate"] is None
+    assert "[montant à chiffrer]" not in memo["short_answer"]
+    assert "27'400" in memo["short_answer"]
+    assert "20'550" not in memo["short_answer"]
+    assert (
+        "warn.calculation_rate_recited",
+        {"rate": "CHF 200", "sources": "[S12], [S1]"},
+    ) in warnings
+    assert (
+        "warn.calculation_low_rate_dropped",
+        {"rate": "CHF 150"},
+    ) in warnings
+    for key, _ in warnings:
+        assert t(key, "fr") and t(key, "de") and t(key, "it")
+
+
+def test_a_rate_no_cited_source_writes_leaves_the_amount_open() -> None:
+    memo = _r45(rate=180)
+    check_calculation(
+        memo,
+        CalculationSources(R45_SOURCES, G1_QUESTION),
+        lambda key, **values: None,
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is False
+    assert calculation["reason"] == t("calculation.no_rate", "fr")
+
+
 G2_SOURCES = {
     "L1": [
         "Kündigungsfrist von zwei Monaten im zweiten bis neunten Dienstjahr"

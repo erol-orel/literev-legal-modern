@@ -133,7 +133,9 @@ class Plan:
 
 @dataclass(slots=True)
 class StatuteEntry:
-    """A statute article retrieved for the memo."""
+    """A statute article retrieved for the memo. ``procedural`` marks one
+    of the forum's procedural articles the engine added to the plan
+    (:func:`lr_research.procedure.add_procedural_bases`)."""
 
     article: StatuteArticle
     paragraph: str
@@ -142,6 +144,7 @@ class StatuteEntry:
     issues: list[str]
     from_plan: bool
     id: str = ""
+    procedural: bool = False
 
 
 @dataclass(slots=True)

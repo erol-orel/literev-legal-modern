@@ -1701,7 +1701,18 @@ and a memo stored before has none of them (see "Older memos" below).
     franchi », « thirty thousand francs »), with « .- », « .– » or « .— »
     after it and no currency (« 30 000.- »), or in thousands (« 30k »,
     « CHF 30k »); « art. 30k » is an article and « 1.- » a numbered point,
-    no sum;
+    no sum. A rate its own citations do not write, but another source the
+    component or the calculation cites does, is cited to those sources
+    instead (`warn.calculation_rate_recited`: research 45 cited « 200 fr.
+    par jour » to a judgment that quashed such awards, while ATF 143 IV 339
+    and 149 IV 289, cited by the calculation, write it). A `low_rate` no
+    cited source writes (research 45's CHF 150, worked out from a cantonal
+    total over 502 days) is left out and the component keeps its rate
+    alone (`warn.calculation_low_rate_dropped`), so its range becomes one
+    sum and the prose's range is rewritten as that sum; only a `rate` no
+    cited source writes leaves the calculation undetermined. Where the
+    model wrote no total or line figure, what its own quantities and rates
+    make is the figure its prose is checked against;
   - a quantity must be a duration, never a bare number (a year, a salary, a
     sum of money, the day of a date). A single quantity (no
     `quantity_high`) comes from the client's case: a duration of the
@@ -2063,7 +2074,10 @@ The engine also enforces these content rules deterministically:
   « Frist », « Klagefrist », « zuständig », « innert », « entro »…).
   Citing an article does not make a holding procedural;
 - `assessment.confidence` is lowered as described above;
-- every statute article the memo does not cite is dropped, whoever found it.
+- every statute article the memo does not cite is dropped, whoever found
+  it, but for the procedural articles the engine added (below);
+- the court holidays are stated from the article listed for them
+  (`lr_research.memo.state_court_holidays`, below).
 
 The planning stage also requests the forum's procedural provisions,
 whatever the planner listed (`lr_research.procedure.add_procedural_bases`):
@@ -2079,11 +2093,20 @@ issue about procedure (or the last one), are retrieved like the planner's
 own and are kept first under the cap of 28 (added after the planner's
 references of that issue, they lost every turn: research 33 gave no time
 limit for the appeal); an added article that is not in the statute index gives no
-warning, and one the memo does not cite is dropped like any other. The
-writer states once, in the procedure, whether court holidays suspend the
-time limits, with the marker of the article that says so (art. 89 CPP,
-145 CPC, 46 LTF), and never writes that the sources leave it open when
-such an article is listed (research 34 wrote it). The
+warning, and one the memo does not cite stays listed
+(`StatuteEntry.procedural`), with its reason as relevance: research 45
+dropped art. 399 and 89 CPP, uncited. The writer states once, in the
+procedure, whether court holidays suspend the time limits, with the marker
+of the article that says so (art. 89 CPP, 145 CPC, 46 LTF), and never
+writes that the sources leave it open when such an article is listed.
+Research 34 and 45 wrote it all the same, so after verification each such
+article listed (`procedure.HOLIDAY_ARTICLES`, by SR number) that no
+procedure step cites gets a step « Féries judiciaires » quoting the
+paragraph that states the rule (« Art. 89 al. 2 CPP : « … » [L23] »), and
+the memo's sentences saying the sources leave court holidays open
+(« les sources fournies ne permettent pas de déterminer si les féries… »,
+« die Quellen regeln nicht… », « i testi non precisano… ») are removed;
+without such an article listed they stay, as the honest answer. The
 issue about procedure is the first asking about procedure, remedies or time
 limits to act (« procédure », « recours », « délais », « Rechtsmittel »,
 « Frist(en) », « Wo ist zu klagen ? », « Klagefrist », « Zuständigkeit »,

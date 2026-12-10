@@ -863,9 +863,18 @@ those migrated from Chroma wherever the two cuttings differ.
     and with no court-holiday article in the brief the memo said it could not
     tell whether court holidays apply. The articles `procedure.py` adds are now
     kept first under the cap, and the supplements add the court holidays (art.
-    89 CPP and 46 LTF; art. 145 CPC and 46 LTF for employment). Check on the
-    next G1 run that the appeal (10 + 20 days) and the court holidays reach the
-    procedure.
+    89 CPP and 46 LTF; art. 145 CPC and 46 LTF for employment). Measured on 9
+    December (eval research 34, 40, 44; owner research 45): 22–23 statutes of 26
+    against 18–19, but the writer still left art. 89 or 399 CPP uncited in some
+    runs (so they were dropped) and research 34 and 45 wrote that the sources
+    did not say whether court holidays apply. The engine's procedural articles
+    now stay listed uncited, and each court-holidays article listed gets a
+    procedure step quoting it, the « left open » sentences removed
+    (`memo.state_court_holidays`). Research 45 also lost its whole amount: CHF
+    200 per day cited to the wrong judgment and a CHF 150 lower rate worked out
+    from another case; the rate is now cited to the calculation's source that
+    writes it and an ungrounded lower rate is left out
+    (`content_rules.check_component`). Check on the next G1 run.
 43. **Premises the search cannot reach: one query without the article.** A
     client's activity whose legal status matters (prostitution and the lost
     earnings it yields) is decided in judgments that never cite the provision at
@@ -1138,23 +1147,25 @@ those migrated from Chroma wherever the two cuttings differ.
     `depth` and `terms`). An ATF and its docket are still counted as two
     citations when neither is found and the ATF's index entry has no `aliases`.
 
-57. **Scheduled updates of the courts and the ECtHR: install the cron lines on
-    the server.** `update_entscheidsuche` (`makim federal.update`) keeps every
-    imported entscheidsuche source current by scrape date, from a high-water
-    mark kept in each index (`scraped_through` in the mapping's `_meta`: seeded
-    once from the newest real `scraped_at`, then moved only by runs from the
-    default start, never by a later `--since`, `--limit` or an import) less 14
-    days, plus the records decided since the newest decision held (placeholder
-    scrape dates). A listing, or a read by id, that ends before entscheidsuche's
-    count leaves the mark and fails the source (no failed run is counted against
-    the records of a short read). Records it could not write (rejected, or
-    listed but not returned, which count toward `--max-failures`) are kept by id
-    with their scrape date and read again by id by the next three runs, then
-    given up (named with the `--since` that lists them again, kept in `_meta`,
-    no longer counted nor read unless scraped again since or indexed whole
-    meanwhile; `--forget-retries` clears them); more than 100 in one run fail
-    it, and the others hold the listing back by date (a floor in `_meta`, lifted
-    once a run from it reads them all). `reindex_case_law` and
+57. **Scheduled updates of the courts and the ECtHR: installed on the server on
+    9 December** (baseline run done for the 116 sources; Wednesday 05:13, Friday
+    05:31 and the 2nd of the month 06:19). The steps, for a new server:
+    `update_entscheidsuche` (`makim federal.update`) keeps every imported
+    entscheidsuche source current by scrape date, from a high-water mark kept in
+    each index (`scraped_through` in the mapping's `_meta`: seeded once from the
+    newest real `scraped_at`, then moved only by runs from the default start,
+    never by a later `--since`, `--limit` or an import) less 14 days, plus the
+    records decided since the newest decision held (placeholder scrape dates). A
+    listing, or a read by id, that ends before entscheidsuche's count leaves the
+    mark and fails the source (no failed run is counted against the records of a
+    short read). Records it could not write (rejected, or listed but not
+    returned, which count toward `--max-failures`) are kept by id with their
+    scrape date and read again by id by the next three runs, then given up
+    (named with the `--since` that lists them again, kept in `_meta`, no longer
+    counted nor read unless scraped again since or indexed whole meanwhile;
+    `--forget-retries` clears them); more than 100 in one run fail it, and the
+    others hold the listing back by date (a floor in `_meta`, lifted once a run
+    from it reads them all). `reindex_case_law` and
     `import_entscheidsuche --recreate-index` carry the state into the new index,
     and an import keeps the documents it had rejected there. Every run that
     writes takes an exclusive, non-blocking `flock` on
