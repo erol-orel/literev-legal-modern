@@ -3383,10 +3383,19 @@ class _Writer:
                 levels,
             )
         searched, without = method_sources(memo)
-        if searched:
-            self.labelled(labels["sourcesSearched"], ", ".join(searched))
-        if without:
-            self.labelled(labels["noResultsFrom"], ", ".join(without))
+        if self.compact and searched:
+            # The full dossier names them: over a hundred courts.
+            self.note(
+                fill(
+                    plural(labels["sourcesInFull"], len(searched), language),
+                    empty=len(without),
+                )
+            )
+        else:
+            if searched:
+                self.labelled(labels["sourcesSearched"], ", ".join(searched))
+            if without:
+                self.labelled(labels["noResultsFrom"], ", ".join(without))
         v = memo["verification"]
         if v is None:
             self.note(labels["verificationUnavailable"])

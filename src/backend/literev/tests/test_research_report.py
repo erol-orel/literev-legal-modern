@@ -1508,6 +1508,12 @@ class TestNote:
         assert "3 recherches : voir le dossier complet." in method
         assert "Requêtes (1)" not in method
         assert "indemnité détention provisoire" not in method
+        # The courts are counted too: a research searches some 130.
+        assert (
+            "3 sources consultées (3 sans résultat) : voir le dossier complet."
+        ) in method
+        assert "Aucune décision trouvée dans" not in method
+        assert "Sources consultées" not in method
 
     def test_the_amounts_table_is_counted_in_chiffrage(self) -> None:
         document = _note(_v2())

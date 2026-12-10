@@ -595,6 +595,10 @@
         "one": "{count} recherche : voir le dossier complet.",
         "other": "{count} recherches : voir le dossier complet."
       },
+      "sourcesInFull": {
+        "one": "{count} source consultée ({empty} sans résultat) : voir le dossier complet.",
+        "other": "{count} sources consultées ({empty} sans résultat) : voir le dossier complet."
+      },
       "exportNote": "Note de recherche",
       "exportFull": "Dossier complet"
     },
@@ -912,6 +916,10 @@
       "searchesInFull": {
         "one": "{count} Suche: siehe vollständiges Dossier.",
         "other": "{count} Suchen: siehe vollständiges Dossier."
+      },
+      "sourcesInFull": {
+        "one": "{count} durchsuchte Quelle ({empty} ohne Ergebnis): siehe vollständiges Dossier.",
+        "other": "{count} durchsuchte Quellen ({empty} ohne Ergebnis): siehe vollständiges Dossier."
       },
       "exportNote": "Recherchenotiz",
       "exportFull": "Vollständiges Dossier"
@@ -1231,6 +1239,10 @@
         "one": "{count} ricerca: vedi il dossier completo.",
         "other": "{count} ricerche: vedi il dossier completo."
       },
+      "sourcesInFull": {
+        "one": "{count} fonte consultata ({empty} senza risultati): vedi il dossier completo.",
+        "other": "{count} fonti consultate ({empty} senza risultati): vedi il dossier completo."
+      },
       "exportNote": "Nota di ricerca",
       "exportFull": "Dossier completo"
     },
@@ -1548,6 +1560,10 @@
       "searchesInFull": {
         "one": "{count} search: see the full dossier.",
         "other": "{count} searches: see the full dossier."
+      },
+      "sourcesInFull": {
+        "one": "{count} source searched ({empty} without results): see the full dossier.",
+        "other": "{count} sources searched ({empty} without results): see the full dossier."
       },
       "exportNote": "Research note",
       "exportFull": "Full dossier"

@@ -2365,7 +2365,9 @@ counted (`otherDecisionsInFull`). **B** the cited articles, each with its
 SR number, its link and the cited paragraph or letter only
 (`statute_excerpt`); the provisions found and not cited are counted
 (`uncitedStatutesInFull`). **C** method and verification, without the
-list of searches, which is counted (`searchesInFull`). The table of all
+list of searches nor the lists of sources searched and without results,
+which are counted (`searchesInFull`, `sourcesInFull`: a G1 research
+searches some 130 courts). The table of all
 amounts is left out of the note; « Chiffrage » ends with
 `amountsInFull` in its place. The note's letters follow its own
 appendices (A, B, C).
