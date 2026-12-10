@@ -5,7 +5,10 @@ docs/legal-research.md. The produced ``.docx`` is re-opened with python-docx
 to check what a lawyer would read. The order and labels come from
 ``src/frontend/src/lib/memo-labels.json``, the table the web page reads too;
 the memo of the frontend tests (``research-memo-v2.json``) is rendered here
-as well, so both renderers are checked on the same memo.
+as well, so both renderers are checked on the same memo. Most tests read
+the full dossier (``mode="full"``, the export as it was before the note);
+``TestNote`` and the tests after it read the note, and the PDF tests run
+LibreOffice when it is installed.
 """
 
 from __future__ import annotations
@@ -14,6 +17,8 @@ import copy
 import datetime
 import json
 import re
+import shutil
+import time
 
 from io import BytesIO
 from pathlib import Path
@@ -22,20 +27,32 @@ from typing import Any
 import pytest
 
 from docx import Document
+from pypdf import PdfReader
 
+from literev.libs.research import report_pdf
 from literev.libs.research.report import (
     LABELS_FILE,
     annex_sections,
     body_comparables,
     build_research_docx,
+    cited_provisions,
     format_amount,
     format_number,
+    full_sections,
+    issue_arguments,
+    issue_for,
     label_table,
     memo_labels,
     memo_sections,
     normalize_memo,
+    note_todo,
+    procedure_issues,
     report_filename,
     verification_line,
+)
+from literev.libs.research.report_pdf import (
+    PdfConversionError,
+    build_research_pdf,
 )
 from lr_research import i18n
 
@@ -180,6 +197,12 @@ def _v2() -> dict[str, Any]:
 
 
 def _document(memo: dict[str, Any], **kwargs: Any) -> Any:
+    """The full dossier, unless ``mode`` says otherwise."""
+    kwargs.setdefault("mode", "full")
+    return Document(BytesIO(build_research_docx(memo, **kwargs)))
+
+
+def _note(memo: dict[str, Any], **kwargs: Any) -> Any:
     return Document(BytesIO(build_research_docx(memo, **kwargs)))
 
 
@@ -262,9 +285,9 @@ def _expected_headings(memo: dict[str, Any], language: str) -> list[str]:
             if key == "conclusions" and labels["sections"]["draft"] in present
             else key
         ]
-        for key in memo_sections()
+        for key in full_sections()
     }
-    body = [titles[key] for key in memo_sections() if titles[key] in present]
+    body = [titles[key] for key in full_sections() if titles[key] in present]
     annexes = [
         labels["annexSections"][key]
         for key in annex_sections()
@@ -322,7 +345,7 @@ class TestOrder:
         assert _headings(_document(memo)) == _expected_headings(memo, language)
         # Every body section and appendix of the fixture is there.
         assert len(_headings(_document(memo))) == (
-            len(memo_sections()) + 1 + len(annex_sections()) + 1
+            len(full_sections()) + 1 + len(annex_sections()) + 1
         )
 
     def test_old_memo_has_every_field_in_place(self) -> None:
@@ -454,11 +477,12 @@ class TestPageOne:
             question="Indemnisation ?",
             created_at=datetime.datetime(2026, 11, 30, 10, 0),
         )
-        assert document.paragraphs[2].text == (
+        assert document.paragraphs[1].text == "Dossier complet"
+        assert document.paragraphs[3].text == (
             "Canton du for : Genève · Recherche du 30 novembre 2026 · "
             "Droit en vigueur au 1 janvier 2024"
         )
-        assert document.paragraphs[3].text == "Question : Indemnisation ?"
+        assert document.paragraphs[4].text == "Question : Indemnisation ?"
 
     def test_old_memo_falls_back_to_amount_items_and_procedure(self) -> None:
         page = _page_one(_document(MEMO))
@@ -1154,3 +1178,644 @@ def test_report_filename_is_ascii() -> None:
         == "indemnisation-pour-detention-4-5-mois.docx"
     )
     assert report_filename("") == "literev-research.docx"
+
+
+# ---------------------------------------------------------------------------
+# The note (« The note and the full dossier » in docs/legal-research.md)
+# ---------------------------------------------------------------------------
+
+
+def _cells(document: Any) -> list[str]:
+    return [
+        cell.text
+        for table in document.tables
+        for row in table.rows
+        for cell in row.cells
+    ]
+
+
+def _step(action: str, **fields: Any) -> dict[str, Any]:
+    return {
+        "action": action,
+        "deadline": fields.pop("deadline", ""),
+        "trigger": fields.pop("trigger", ""),
+        "authority": fields.pop("authority", ""),
+        "citations": fields.pop("citations", []),
+        "forfeiture": fields.pop("forfeiture", False),
+        **fields,
+    }
+
+
+class TestNote:
+    def test_the_note_follows_the_page_order(self) -> None:
+        document = _note(_v2(), question="Indemnisation ?")
+        assert document.paragraphs[1].text == "Note de recherche"
+        assert _headings(document) == [
+            "L'essentiel",
+            "Analyse",
+            "Chiffrage",
+            # The risks and the arguments against are under the issue they
+            # concern: nothing is left for « Risques et arguments adverses ».
+            "Procédure et délais",
+            "À compléter",
+            "Limites de la recherche",
+            "Projet d'acte",
+            "Annexes",
+            "A. Jurisprudence",
+            "B. Textes légaux",
+            # No table of every amount: the method is C.
+            "C. Méthode et vérification",
+            "Questions complémentaires",
+        ]
+        assert document.paragraphs[-1].text.startswith("Document de travail")
+
+    def test_the_note_is_the_default(self) -> None:
+        memo = _v2()
+        assert _blocks(_note(memo)) == _blocks(_note(memo, mode="note"))
+        assert _blocks(_note(memo)) != _blocks(_document(memo))
+        with pytest.raises(ValueError):
+            build_research_docx(memo, mode="compact")
+
+    @pytest.mark.parametrize("language", LANGUAGES)
+    def test_every_language_has_the_note_labels(self, language: str) -> None:
+        labels = memo_labels(language)
+        document = _note({**_v2(), "language": language})
+        headings = _headings(document)
+        sections = [
+            labels["sections"][key]
+            for key in memo_sections()
+            if labels["sections"][key] in headings
+        ]
+        assert headings[: len(sections)] == sections
+        assert labels["sections"]["toComplete"] in headings
+        text = _text(document)
+        for key in ("exportNote", "issueFor", "issueAgainst"):
+            assert labels[key] in text, key
+        assert labels["exportFull"] not in text
+
+    def test_each_issue_names_its_statutes_never_their_text(self) -> None:
+        document = _note(_v2())
+        body = _body(document)
+        assert (
+            "Textes cités : Art. 429 al. 1 let. c CPP · Art. 73 al. 1 CO "
+            "(texte en annexe B)"
+        ) in body
+        # The full dossier quotes the paragraph under the issue.
+        assert "« 1 Si le prévenu est acquitté" not in body
+        full = _body(_document(_v2()))
+        assert "« 1 Si le prévenu est acquitté" in full
+        # The statutes named are not repeated among the sources.
+        assert "Sources : Art. 429 al. 1 let. c CPP" in full
+        assert "Sources :" not in body
+
+    def test_arguments_and_risks_go_under_their_issue(self) -> None:
+        analysis = _between(_note(_v2()), "Analyse", "Chiffrage").split("\n")
+        start = analysis.index("Pour")
+        assert analysis[start : start + 5] == [
+            "Pour",
+            "Détention longue et acquittement complet. "
+            "(Art. 429 al. 1 let. c CPP)",
+            "Contre",
+            # The argument against, then the second risk.
+            "Le taux journalier est réduit pour une longue détention. "
+            "(6B_1111/2022)",
+            "Réduction du taux pour une longue détention (6B_1111/2022).",
+        ]
+        # The first risk is page 1's main risk only.
+        assert "Prétention perdue" not in "\n".join(analysis)
+        assert "Arguments en faveur" not in analysis
+
+    def test_page_one_does_three_things_and_points_to_the_procedure(
+        self,
+    ) -> None:
+        memo = _v2()
+        memo["next_steps"] = [
+            _step(
+                "Recourir",
+                deadline="Recours écrit motivé dans les dix jours dès la "
+                "notification (art. 396 al. 1 CPP)",
+                deadline_short="10 jours",
+                trigger="notification",
+                authority="Chambre pénale de recours",
+                forfeiture=True,
+                citations=["L4"],
+            ),
+            _step(
+                "Annoncer l'appel",
+                deadline="dans les dix jours",
+                forfeiture=True,
+            ),
+            _step("Réunir les pièces", deadline="sans délai"),
+            # The procedure step's words: listed there already.
+            _step(
+                "1. Chiffrer et documenter les prétentions",
+                deadline="dans le délai fixé",
+            ),
+            _step(
+                "Consulter le dossier",
+                deadline="dès que possible",
+                deadline_short="sans délai",
+                trigger="ouverture de l'instruction",
+                authority="Ministère public",
+            ),
+        ]
+        document = _note(memo)
+        page = _page_one(document)
+        todo = page.split("À faire\n", 1)[1]
+        assert todo.startswith(
+            "Action | Délai | Base\n"
+            "Recourir | 10 jours — droit perdu si le délai est manqué | "
+            "Art. 396 al. 1 CPP\n"
+            "Annoncer l'appel | dans les dix jours — droit perdu si le délai "
+            "est manqué | \n"
+            "Réunir les pièces | sans délai | \n"
+        )
+        assert "Recours écrit motivé" not in page
+        assert "Point de départ" not in page
+        assert "Consulter le dossier" not in page
+        assert (
+            "Tous les délais, autorités et points de départ : voir "
+            "« Procédure et délais »."
+        ) in page
+        # Every next step, page 1's included, with trigger and authority;
+        # the one a procedure step already is, once.
+        procedure = _between(document, "Procédure et délais", "À compléter")
+        assert (
+            "Autres actions\n"
+            "Action | Délai | Point de départ | Autorité | Base\n"
+            "Recourir | 10 jours — droit perdu si le délai est manqué | "
+            "notification | Chambre pénale de recours | Art. 396 al. 1 CPP\n"
+            "Annoncer l'appel | dans les dix jours — droit perdu si le délai "
+            "est manqué |  |  | \n"
+            "Réunir les pièces | sans délai |  |  | \n"
+            "Consulter le dossier | sans délai | ouverture de l'instruction | "
+            "Ministère public | "
+        ) in procedure
+        assert procedure.count("Chiffrer et documenter") == 1
+
+        rows, others = note_todo(normalize_memo(memo))
+        assert [row["action"] for row in rows] == [
+            "Recourir",
+            "Annoncer l'appel",
+            "Réunir les pièces",
+        ]
+        assert [row["action"] for row in others] == [
+            "Recourir",
+            "Annoncer l'appel",
+            "Réunir les pièces",
+            "Consulter le dossier",
+        ]
+
+    def test_the_next_steps_alone_make_the_procedure_section(self) -> None:
+        memo = {**_v2(), "procedure": []}
+        document = _note(memo)
+        assert "Tous les délais" in _page_one(document)
+        procedure = _between(document, "Procédure et délais", "À compléter")
+        assert procedure.startswith(
+            "Procédure et délais\nAutres actions\n"
+            "Action | Délai | Point de départ | Autorité | Base\n"
+            "Chiffrer et documenter les prétentions |"
+        )
+
+    def test_without_steps_page_one_points_nowhere(self) -> None:
+        memo = {**_v2(), "procedure": [], "next_steps": []}
+        document = _note(memo)
+        assert "Tous les délais" not in _page_one(document)
+        assert "Procédure et délais" not in _headings(document)
+
+    def test_the_procedure_shows_the_short_deadline_alone(self) -> None:
+        memo = _v2()
+        memo["procedure"][0]["deadline_short"] = "délai fixé par l'autorité"
+        procedure = _between(_note(memo), "Procédure et délais", "À compléter")
+        assert "| délai fixé par l'autorité |" in procedure
+        assert "dans le délai fixé par le Ministère public" not in procedure
+        # The full dossier keeps the deadline as written.
+        full = _between(
+            _document(memo), "Procédure et délais", "Pièces à réunir"
+        )
+        assert "| dans le délai fixé par le Ministère public |" in full
+        assert "délai fixé par l'autorité" not in full
+
+    def test_without_a_short_deadline_the_deadline_shows(self) -> None:
+        memo = _v2()
+        page = _page_one(_note(memo))
+        assert (
+            "Chiffrer et documenter les prétentions | dans le délai fixé par "
+            "le Ministère public — droit perdu si le délai est manqué"
+        ) in page
+        procedure = _between(_note(memo), "Procédure et délais", "À compléter")
+        assert "| dans le délai fixé par le Ministère public |" in procedure
+
+    def test_to_complete_merges_the_client_questions_and_documents(
+        self,
+    ) -> None:
+        section = _between(
+            _note(_v2(), question="Indemnisation ?"),
+            "À compléter",
+            "Limites de la recherche",
+        )
+        assert section.split("\n") == [
+            "À compléter",
+            "Questions au client",
+            "Les dates exactes d'arrestation et de libération.",
+            "Quelles sont les dates exactes d'arrestation et de libération ?",
+            "Pièces",
+            "☐ Décisions de mise en détention et de libération",
+            "☐ Réunir l'ordonnance d'acquittement",
+            "Hypothèses retenues : La détention n'a pas été imputée sur une "
+            "autre peine.",
+            "Faits retenus : La cliente a été détenue 137 jours puis "
+            "acquittée.",
+        ]
+
+    def test_to_complete_by_theme(self) -> None:
+        memo = _v2()
+        memo["to_complete"] = [
+            {
+                "theme": "Détention",
+                "questions": ["Quelles sont les dates exactes ?"],
+                "documents": ["ordres de détention", "décision de libération"],
+            },
+            {"theme": "Revenus", "questions": [], "documents": ["relevés"]},
+            {"theme": "", "questions": [], "documents": []},
+            "pas un thème",
+        ]
+        section = _between(
+            _note(memo, question="Indemnisation ?"),
+            "À compléter",
+            "Limites de la recherche",
+        )
+        assert section.split("\n")[:6] == [
+            "À compléter",
+            "Détention",
+            "Quelles sont les dates exactes ?",
+            "Pièces : ordres de détention; décision de libération",
+            "Revenus",
+            "Pièces : relevés",
+        ]
+        assert "Questions au client" not in section
+        assert "Réunir l'ordonnance" not in section
+        assert "Hypothèses retenues" in section
+        # The full dossier shows the lists the themes come from.
+        headings = _headings(_document(memo))
+        assert "À demander au client" in headings
+        assert "À compléter" not in headings
+
+    def test_appendix_a_is_a_table_and_counts_the_others(self) -> None:
+        document = _note(_v2())
+        case_law = _between(document, "A. Jurisprudence", "B. Textes légaux")
+        assert "Décision | Ce qui a été jugé" in case_law
+        assert (
+            "6B_1111/2022\nTribunal fédéral, 1 février 2023\n"
+            "recours partiellement admis\nquestion 1 | CHF 200 par jour"
+        ) in case_law
+        assert (
+            "« un montant de 200 francs par jour » (consid. 2.1) — "
+            "Extrait vérifié"
+        ) in case_law
+        # No cards, no other passages, no table of the others: counted.
+        assert "Autres passages" not in case_law
+        assert "6B_3333/2019" not in case_law
+        assert "1 autre décision consultée : voir le dossier complet." in (
+            case_law
+        )
+
+    def test_an_unverified_quote_is_not_shown(self) -> None:
+        text = _text(_note(MEMO))
+        assert "citation inventée" not in text
+        assert "ACPR/1/2021" in text
+
+    def test_appendix_b_quotes_the_cited_paragraph_only(self) -> None:
+        statutes = _between(
+            _note(_v2()), "B. Textes légaux", "C. Méthode et vérification"
+        )
+        assert "Art. 429 al. 1 let. c CPP — Prétentions" in statutes
+        assert "[…] c. une réparation du tort moral" in statutes
+        assert "Texte complet de l'article" not in statutes
+        assert "b. une indemnité pour le dommage économique" not in statutes
+        assert "Art. 431 al. 2 CPP" not in statutes
+        assert (
+            "1 autre disposition trouvée, non citée : voir le dossier complet."
+        ) in statutes
+
+    def test_appendix_c_counts_the_searches(self) -> None:
+        method = _between(
+            _note(_v2()),
+            "C. Méthode et vérification",
+            "Questions complémentaires",
+        )
+        assert "Références : 9 sur 9" in method
+        assert "3 recherches : voir le dossier complet." in method
+        assert "Requêtes (1)" not in method
+        assert "indemnité détention provisoire" not in method
+
+    def test_the_amounts_table_is_counted_in_chiffrage(self) -> None:
+        document = _note(_v2())
+        amounts = _between(document, "Chiffrage", "Procédure et délais")
+        assert "Décisions comparables" in amounts
+        assert "5 montants relevés dans les décisions : voir le dossier " in (
+            amounts
+        )
+        assert "en annexe" not in amounts
+        assert "Tableau complet des montants" not in _text(document)
+
+    def test_old_amounts_alone_make_chiffrage(self) -> None:
+        memo = {
+            "language": "fr",
+            "short_answer": "Réponse.",
+            "case_law": [
+                {
+                    "id": "S1",
+                    "citation": "6B_1/2020",
+                    "amounts": [{"amount": 200, "unit": "per_day"}],
+                }
+            ],
+        }
+        amounts = _between(_note(memo), "Chiffrage", None)
+        assert "1 montant relevé dans les décisions" in amounts
+
+
+class TestNoteRules:
+    def test_the_issue_sharing_the_most_sources_wins(self) -> None:
+        issues = [["L1", "S1"], ["S1", "S2", "L2"], ["S3"]]
+        assert issue_for(["S1", "S2"], issues) == 1
+        # A tie goes to the first issue in memo order.
+        assert issue_for(["S1"], issues) == 0
+        assert issue_for(["L1", "S3"], issues) == 0
+        # No shared source, no issue.
+        assert issue_for(["S9"], issues) is None
+        assert issue_for([], issues) is None
+
+    def _memo(self) -> dict[str, Any]:
+        return {
+            "language": "fr",
+            "legal_bases": [
+                {"id": "L1", "label": "Art. 429 CPP"},
+                {"id": "L2", "label": "Art. 430 CPP"},
+            ],
+            "case_law": [
+                {"id": key, "citation": f"6B_{key[1:]}/2020"}
+                for key in ("S1", "S2", "S7")
+            ],
+            "issues": [
+                {
+                    "id": "I1",
+                    "question": "Droit à l'indemnité",
+                    "analysis": "Selon [L1] et [S1].",
+                    "citations": [],
+                },
+                {
+                    "id": "I2",
+                    "question": "Montant",
+                    "analysis": "Voir [S1].",
+                    "conclusion": "CHF 200 par jour [S2].",
+                    "citations": ["L2"],
+                },
+            ],
+            "arguments": {
+                "for": [
+                    {"text": "Acquittement [S1].", "citations": []},
+                    {"text": "Sans source.", "citations": []},
+                ],
+                "against": [
+                    {"text": "Taux réduit.", "citations": ["S2"]},
+                    {"text": "Faute de la prévenue.", "citations": ["S7"]},
+                    {"text": "Taux réduit [S2].", "citations": ["S1"]},
+                ],
+            },
+            "risks": [
+                "Prétention perdue [S2].",
+                "Taux réduit [L2].",
+                "Frais du recours.",
+            ],
+        }
+
+    def test_arguments_and_risks_are_placed_once(self) -> None:
+        placed = issue_arguments(normalize_memo(self._memo()))
+        texts = [
+            {kind: [i["text"] for i in group[kind]] for kind in group}
+            for group in placed["issues"]
+        ]
+        assert texts == [
+            # S1 is shared by both issues: the first one wins.
+            {"for": ["Acquittement [S1]."], "against": []},
+            {
+                # Against first, then the risks; the repeated words once.
+                "for": [],
+                "against": ["Taux réduit."],
+            },
+        ]
+        assert [i["text"] for i in placed["for"]] == ["Sans source."]
+        # The first risk is page 1's; the rest under no issue stays apart.
+        assert [i["text"] for i in placed["risks"]] == [
+            "Frais du recours.",
+            "Faute de la prévenue.",
+        ]
+
+    def test_the_document_writes_them_where_they_were_placed(self) -> None:
+        document = _note(self._memo())
+        analysis = _between(
+            document, "Analyse", "Risques et arguments adverses"
+        )
+        assert analysis.split("\n") == [
+            "Analyse",
+            "1. Droit à l'indemnité",
+            "Degré de confiance : moyen",
+            "Selon (Art. 429 CPP) et (6B_1/2020).",
+            "Textes cités : Art. 429 CPP (texte en annexe B)",
+            "Pour",
+            "Acquittement (6B_1/2020).",
+            "2. Montant",
+            "Degré de confiance : moyen",
+            "Voir (6B_1/2020).",
+            "Textes cités : Art. 430 CPP (texte en annexe B)",
+            "Conclusion : CHF 200 par jour (6B_2/2020).",
+            "Contre",
+            "Taux réduit. (6B_2/2020)",
+            "Arguments en faveur",
+            "Sans source.",
+        ]
+        risks = _between(document, "Risques et arguments adverses", None)
+        assert risks.split("\n")[1:3] == [
+            "Frais du recours.",
+            "Faute de la prévenue. (6B_7/2020)",
+        ]
+
+    def test_an_issue_on_procedure_points_to_the_table(self) -> None:
+        memo = _v2()
+        memo["issues"].append(
+            {
+                "id": "I2",
+                "question": "Délais",
+                "analysis": "Le recours se fait dans les dix jours [L4].",
+                "conclusion": "Recourir dans les dix jours [L4].",
+                "citations": ["L2"],
+            }
+        )
+        assert procedure_issues(normalize_memo(memo)) == [False, True]
+        analysis = _between(_note(memo), "Analyse", "Chiffrage")
+        part = analysis.split("2. Délais\n", 1)[1]
+        assert part.startswith(
+            "Conclusion : Recourir dans les dix jours (Art. 396 al. 1 CPP).\n"
+            "Délais et voies de droit : voir « Procédure et délais »."
+        )
+        assert "Le recours se fait" not in analysis
+        # The full dossier keeps its analysis.
+        assert "Le recours se fait" in _body(_document(memo))
+
+    def test_three_quarters_of_its_sources_two_at_least(self) -> None:
+        memo = {
+            "procedure": [{"step": "Recourir", "citations": ["L1", "L2"]}],
+            "next_steps": [{"action": "Agir", "deadline": "10 jours [L3]"}],
+            "issues": [
+                {"id": "I1", "analysis": "[L1] [L2] [L3] [S1]"},
+                {"id": "I2", "analysis": "[L1] [L2] [S1]"},
+                {"id": "I3", "analysis": "[L1]"},
+                {"id": "I4", "analysis": "Sans source."},
+            ],
+        }
+        assert procedure_issues(normalize_memo(memo)) == [
+            True,  # 3 of 4
+            False,  # 2 of 3
+            False,  # 1 of 1: two at least
+            False,
+        ]
+        # Without « Procédure et délais » no issue points to it.
+        bare = {**memo, "procedure": [], "next_steps": []}
+        assert procedure_issues(normalize_memo(bare)) == [False] * 4
+
+    def test_cited_provisions_follow_the_legal_bases(self) -> None:
+        memo = {
+            "legal_bases": [
+                {"id": "L1", "label": "Art. 1 CO"},
+                {"id": "L2", "label": "Art. 2 CO"},
+                {"id": "L3", "label": "Art. 3 CO"},
+            ],
+            "issues": [
+                {
+                    "id": "I1",
+                    "analysis": "[L3] puis [L1]",
+                    "citations": ["S1"],
+                },
+                {"id": "I2", "analysis": "Sans texte légal [S1]."},
+            ],
+        }
+        cited = cited_provisions(normalize_memo(memo))
+        assert [[basis["id"] for basis in group] for group in cited] == [
+            ["L1", "L3"],
+            [],
+        ]
+
+    def test_new_fields_are_read_tolerantly(self) -> None:
+        memo = normalize_memo(_v2())
+        assert memo["to_complete"] == []
+        assert memo["next_steps"][0]["deadline_short"] == ""
+        assert memo["procedure"][0]["deadline_short"] == ""
+        odd = normalize_memo(
+            {
+                "to_complete": [
+                    {"theme": 3, "questions": "x", "documents": [None, "a"]}
+                ],
+                "next_steps": [
+                    {"action": "A", "deadline_short": ["10 jours"]}
+                ],
+            }
+        )
+        assert odd["to_complete"] == [
+            {"theme": "3", "questions": [], "documents": ["a"]}
+        ]
+        assert odd["next_steps"][0]["deadline_short"] == "10 jours"
+        assert normalize_memo({"to_complete": "x"})["to_complete"] == []
+
+
+def test_report_filename_names_the_full_dossier() -> None:
+    title = "Indemnisation pour détention"
+    assert report_filename(title) == "indemnisation-pour-detention.docx"
+    assert (
+        report_filename(title, mode="full", language="fr")
+        == "indemnisation-pour-detention-dossier-complet.docx"
+    )
+    assert (
+        report_filename(title, mode="full", language="de", extension="pdf")
+        == "indemnisation-pour-detention-vollstandiges-dossier.pdf"
+    )
+    assert report_filename(title, extension="pdf").endswith("detention.pdf")
+
+
+def _converter(path: Path, body: str) -> str:
+    """A fake ``soffice``: a shell script running ``body``."""
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(0o755)
+    return str(path)
+
+
+class TestPdf:
+    """``docx_to_pdf``: LibreOffice in a fresh directory, or a fixed error."""
+
+    def test_the_converter_gets_its_own_profile_and_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        record = tmp_path / "arguments"
+        script = (
+            f'printf "%s\\n" "$@" > {record}\n'
+            'out=""; previous=""\n'
+            'for argument in "$@"; do\n'
+            '  [ "$previous" = "--outdir" ] && out="$argument"\n'
+            '  previous="$argument"\n'
+            "done\n"
+            f'cp "$out/memo.docx" {tmp_path}/received.docx\n'
+            'printf "%%PDF-1.4 converted" > "$out/memo.pdf"'
+        )
+        soffice = _converter(tmp_path / "soffice", script)
+        monkeypatch.setattr(report_pdf, "SOFFICE", soffice)
+
+        assert report_pdf.docx_to_pdf(b"PK word") == b"%PDF-1.4 converted"
+
+        arguments = record.read_text().splitlines()
+        folder = Path(arguments[arguments.index("--outdir") + 1])
+        assert arguments[:3] == ["--headless", "--norestore", "--nologo"]
+        assert arguments[3] == (
+            f"-env:UserInstallation={(folder / 'profile').as_uri()}"
+        )
+        assert arguments[4:6] == ["--convert-to", "pdf"]
+        assert arguments[-1] == str(folder / "memo.docx")
+        assert (tmp_path / "received.docx").read_bytes() == b"PK word"
+        # Nothing of the memo stays on disk.
+        assert not folder.exists()
+
+    def test_a_missing_converter_is_an_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(report_pdf, "SOFFICE", str(tmp_path / "none"))
+        with pytest.raises(PdfConversionError, match="not installed"):
+            report_pdf.docx_to_pdf(b"PK")
+
+    def test_a_failed_conversion_is_an_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        for body in ("exit 3", "exit 0"):  # an error, or no PDF written
+            soffice = _converter(tmp_path / "soffice", body)
+            monkeypatch.setattr(report_pdf, "SOFFICE", soffice)
+            with pytest.raises(PdfConversionError, match="failed"):
+                report_pdf.docx_to_pdf(b"PK")
+
+    def test_a_slow_conversion_is_stopped(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        soffice = _converter(tmp_path / "soffice", "sleep 30 & wait")
+        monkeypatch.setattr(report_pdf, "SOFFICE", soffice)
+        started = time.monotonic()
+        with pytest.raises(PdfConversionError, match="too long"):
+            report_pdf.docx_to_pdf(b"PK", timeout=0.5)
+        assert time.monotonic() - started < 10
+
+    @pytest.mark.skipif(
+        shutil.which("soffice") is None, reason="LibreOffice is not installed"
+    )
+    def test_libreoffice_converts_the_note(self) -> None:
+        pdf = build_research_pdf(_v2(), question="Une question ?")
+        assert pdf.startswith(b"%PDF")
+        reader = PdfReader(BytesIO(pdf))
+        assert len(reader.pages) >= 1
+        first = reader.pages[0].extract_text()
+        assert "Note de recherche" in first

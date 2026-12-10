@@ -62,6 +62,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | RAG evaluation   | ragas ≥0.2.14, plus the offline harness `scripts/eval_rag.py`                                                                      |
 | Fuzzy matching   | rapidfuzz ≥3.14.3                                                                                                                  |
 | Report export    | python-docx (Word memo, imported lazily)                                                                                           |
+| PDF export       | LibreOffice Writer headless (`soffice`, in the app image): converts the research memo's Word file to PDF                           |
 | Deep learning    | PyTorch ≥2.5.1                                                                                                                     |
 | Visualization    | matplotlib ≥3.9, bokeh 3.8 (cluster map; pinned to the vendored BokehJS)                                                           |
 | Authentication   | django-allauth headless API under the React account pages, MFA (TOTP + recovery codes; QR code drawn by `uqr`), session login only |
@@ -123,7 +124,7 @@ src/
         account_emails.py  Records User.email as an allauth address at sign-in (users made outside allauth)
         research/          Legal research assistant: ES case-law port, similar-decision (dense) port,
                            LLM port (OpenAI/Hactar), statute port, Celery runner, service layer,
-                           feedback, Word memo, gold-decision probe (scripts/diagnose_gold.py)
+                           feedback, Word memo (note or full dossier) and its PDF (LibreOffice), gold-decision probe (scripts/diagnose_gold.py)
         etl.py             Loading documents into Elasticsearch
         extract_minor_major.py  Legal section classification
                                (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion)
@@ -396,7 +397,9 @@ All models live in
   [libs/rag_runs.py](src/backend/literev/libs/rag_runs.py)
 - Research assistant endpoints live under `/api/project/research/` (paginated
   list with `?q=` / create, `<id>/` detail/delete, `<id>/rerun/`,
-  `<id>/feedback/`, `<id>/report.docx/`), plus
+  `<id>/feedback/`, `<id>/report.docx/` and `<id>/report.pdf/`, each with
+  `?mode=note` (the default) or `?mode=full`: the note or the full dossier;
+  `report.pdf` answers 503 when LibreOffice cannot convert), plus
   `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
   the sections and links of its text),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
@@ -883,7 +886,7 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/api/table_selection.py](src/backend/literev/api/table_selection.py)                                           | Table-selection workspace APIs                                    |
 | [src/backend/literev/api/rag_workspace.py](src/backend/literev/api/rag_workspace.py)                                               | RAG context, deletion, and `.docx` report APIs                    |
 | [src/backend/literev/api/research.py](src/backend/literev/api/research.py)                                                         | Research assistant and decision viewer APIs                       |
-| [src/backend/literev/libs/research/](src/backend/literev/libs/research/)                                                           | Research ports (ES, LLM, statutes), Celery runner, Word memo      |
+| [src/backend/literev/libs/research/](src/backend/literev/libs/research/)                                                           | Research ports (ES, LLM, statutes), Celery runner, Word/PDF memo  |
 | [libs/lr-research/src/lr_research/](libs/lr-research/src/lr_research/)                                                             | Research engine: prompts, pipeline stages, verification           |
 | [libs/lr-fedlex/src/lr_fedlex/](libs/lr-fedlex/src/lr_fedlex/)                                                                     | Fedlex catalogue, parser, citation parser, statute store          |
 | [libs/lr-echr/src/lr_echr/](libs/lr-echr/src/lr_echr/)                                                                             | HUDOC client, citations, mapping                                  |
