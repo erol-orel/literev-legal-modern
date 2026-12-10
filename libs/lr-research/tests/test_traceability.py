@@ -57,9 +57,10 @@ def _plan(*issues: PlannedIssue) -> Plan:
 
 
 def test_validate_plan_records_what_it_leaves_out() -> None:
-    # G4: the planner listed art. 321 al. 2 CPC thirteenth, beyond the cap
-    # of 12, and queried it; 1-F10: a language name as a key, a Swiss date
-    # and a canton's name were dropped without a trace.
+    # 1-F5: a basis beyond the cap of 12 (G4's thirteenth basis was art.
+    # 321 al. 2 CPC: since S7 the queried one stays and another goes);
+    # 1-F10: a language name as a key, a Swiss date and a canton's name were
+    # dropped without a trace.
     bases = [f"art. {n} CPC" for n in range(300, 312)]
     plan = validate_plan(
         {
@@ -85,17 +86,17 @@ def test_validate_plan_records_what_it_leaves_out() -> None:
     assert plan.regime_changes == []
     assert plan.dropped == [
         {
-            "kind": "basis",
-            "value": "art. 321 al. 2 CPC",
-            "reason": "cap",
-            "issue": "I1",
-        },
-        {
             "kind": "query",
             "value": "Art. 321 Abs. 2 ZPO Frist",
             "reason": "unknown_language",
             "issue": "I1",
             "language": "german",
+        },
+        {
+            "kind": "basis",
+            "value": "art. 311 CPC",
+            "reason": "cap",
+            "issue": "I1",
         },
         {
             "kind": "regime_change",

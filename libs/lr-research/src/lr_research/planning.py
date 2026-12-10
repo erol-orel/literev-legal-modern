@@ -14,6 +14,7 @@ from lr_contracts.research import (
 
 from .i18n import normalize_language, t
 from .llm import CallTrace, SchemaError, as_text, as_text_list, call_json
+from .mentions import Article, is_queried, named_articles
 from .model import (
     CANTON_LANGUAGES,
     Plan,
@@ -28,6 +29,13 @@ from .text import fold
 
 MAX_ISSUES = MEMO_MAX_ISSUES
 MAX_BASES_PER_ISSUE = 12
+# Before the cap of MAX_BASES_PER_ISSUE, and for the statutes' cap, the
+# bases an issue's own queries name come first: the planner searched « 321
+# CPC » and art. 321 al. 2 CPC was missing from all four G4 memos (audit S7).
+# False keeps the reply's order (and the statutes' turns).
+KEEP_QUERIED_BASES = True
+# The cut provisions a warning names, at most.
+MAX_NAMED_CUTS = 8
 MAX_QUERIES_PER_LANGUAGE = 4
 MAX_ADVERSE_PER_LANGUAGE = 2
 MAX_ECHR_PER_LANGUAGE = 3
@@ -208,13 +216,20 @@ def _forum(value: object, caps: _Caps) -> str:
     return ""
 
 
-def _bases(value: object, caps: _Caps) -> list[PlannedBasis]:
+def _bases(
+    value: object, caps: _Caps, queried: frozenset[Article] = frozenset()
+) -> list[PlannedBasis]:
+    """The issue's legal bases, at most ``MAX_BASES_PER_ISSUE``.
+
+    With ``KEEP_QUERIED_BASES``, those that ``queried`` (the articles the
+    issue's queries name) holds are kept first; the kept ones stay in the
+    reply's order. Each basis cut is recorded in ``caps``.
+    """
     bases: list[PlannedBasis] = []
     if isinstance(value, (dict, str)):
         value = [value]
     if not isinstance(value, list):
         return bases
-    cut: list[str] = []
     for entry in value:
         if isinstance(entry, dict):
             reference = as_text(
@@ -225,14 +240,21 @@ def _bases(value: object, caps: _Caps) -> list[PlannedBasis]:
             reference, why = as_text(entry, 200), ""
         if not reference or reference in {b.reference for b in bases}:
             continue
-        if len(bases) >= MAX_BASES_PER_ISSUE:
-            caps.cut.add("bases")
-            if reference not in cut:
-                cut.append(reference)
-                caps.drop("basis", reference, "cap")
-            continue
         bases.append(PlannedBasis(reference, why))
-    return bases
+    if len(bases) <= MAX_BASES_PER_ISSUE:
+        return bases
+    caps.cut.add("bases")
+    first = (
+        [b.reference for b in bases if is_queried(b.reference, queried)]
+        if KEEP_QUERIED_BASES
+        else []
+    )[:MAX_BASES_PER_ISSUE]
+    others = [b.reference for b in bases if b.reference not in first]
+    keep = {*first, *others[: MAX_BASES_PER_ISSUE - len(first)]}
+    for basis in bases:
+        if basis.reference not in keep:
+            caps.drop("basis", basis.reference, "cap")
+    return [basis for basis in bases if basis.reference in keep]
 
 
 def _facts(value: object) -> str:
@@ -384,25 +406,33 @@ def validate_plan(
             for query in legacy["en"]:
                 if query not in echr["en"]:
                     echr["en"].append(query)
+        queries = _queries(
+            entry.get("queries"),
+            query_languages,
+            MAX_QUERIES_PER_LANGUAGE,
+            default_query_language,
+            caps,
+        )
+        adverse = _queries(
+            entry.get("adverse_queries"),
+            query_languages,
+            MAX_ADVERSE_PER_LANGUAGE,
+            default_query_language,
+            caps,
+            "adverse_query",
+        )
+        searched = named_articles(
+            query
+            for pool in (queries, adverse, echr)
+            for texts in pool.values()
+            for query in texts
+        )
         issue = PlannedIssue(
             id=f"I{len(issues) + 1}",
             question=question,
-            bases=_bases(entry.get("legal_bases"), caps),
-            queries=_queries(
-                entry.get("queries"),
-                query_languages,
-                MAX_QUERIES_PER_LANGUAGE,
-                default_query_language,
-                caps,
-            ),
-            adverse_queries=_queries(
-                entry.get("adverse_queries"),
-                query_languages,
-                MAX_ADVERSE_PER_LANGUAGE,
-                default_query_language,
-                caps,
-                "adverse_query",
-            ),
+            bases=_bases(entry.get("legal_bases"), caps, searched),
+            queries=queries,
+            adverse_queries=adverse,
             echr_queries=echr,
         )
         if len(issues) >= MAX_ISSUES:
@@ -442,7 +472,18 @@ def validate_plan(
         )
     if "bases" in caps.cut:
         warnings.append(
-            t("warn.plan_bases_truncated", language, kept=MAX_BASES_PER_ISSUE)
+            t(
+                "warn.plan_bases_truncated",
+                language,
+                kept=MAX_BASES_PER_ISSUE,
+                cut=named_cuts(
+                    [
+                        record["value"]
+                        for record in caps.dropped
+                        if record["kind"] == "basis"
+                    ]
+                ),
+            )
         )
     if "queries" in caps.cut:
         warnings.append(t("warn.plan_queries_truncated", language))
@@ -467,6 +508,15 @@ def validate_plan(
         or canton_in(question),
         dropped=caps.dropped,
     )
+
+
+def named_cuts(names: list[str]) -> str:
+    """``names`` for a warning: the first ``MAX_NAMED_CUTS``, then how many
+    more (« art. 13 CO, art. 14 CO (+3) »)."""
+    unique = list(dict.fromkeys(names))
+    shown = ", ".join(unique[:MAX_NAMED_CUTS])
+    more = len(unique) - MAX_NAMED_CUTS
+    return f"{shown} (+{more})" if more > 0 else shown
 
 
 def fold_issue(

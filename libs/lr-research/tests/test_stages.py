@@ -314,7 +314,8 @@ def test_validate_plan_caps_and_warns() -> None:
     assert plan.warnings == [
         "Les 10 questions juridiques proposées sont regroupées en 4 : les "
         "dernières sont traitées dans la quatrième.",
-        "Dispositions proposées limitées à 12 par question.",
+        "Dispositions proposées limitées à 12 par question ; non retenues "
+        ": art. 13 CO, art. 14 CO.",
         "Une partie des requêtes de recherche proposées n'a pas été exécutée "
         "(nombre limité par langue).",
         "Analyse limitée aux 3 premiers scénarios proposés.",

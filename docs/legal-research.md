@@ -2547,6 +2547,20 @@ brief keeps its first detail level with 128,000 tokens (162,000 of 352,500
 characters, `test_writing_budget`); the memo lists only the articles it
 cites and the procedural ones.
 
+The bases an issue's own queries name come first under both caps
+(`planning.KEEP_QUERIED_BASES`, `lr_research.mentions`): the plan keeps at
+most `MAX_BASES_PER_ISSUE` (12) bases per issue, the queried ones first and
+the others in the model's order, each kept in its place; at the statutes
+stage each issue's queried references take the turns before its others
+(each group's acts taking turns). The G4 plans listed art. 321 al. 2 CPC,
+the appeal's deadline, thirteenth and searched « 321 CPC délai recours »:
+the cap cut it, and it was missing from all four memos. Both warnings name
+what they left out, at most eight (`MAX_NAMED_CUTS`) then the count of the
+rest: « Dispositions proposées limitées à 12 par question ; non retenues :
+art. 13 CO, art. 14 CO. », « Dispositions légales limitées aux 28 plus
+pertinentes sur 31 trouvées ; non retenues : … ». `KEEP_QUERIED_BASES =
+False` keeps the model's order and the acts' turns, for comparison.
+
 When a question asks about sums (« montant », « indemnité », « Betrag »,
 « importo », « amount »…) and their interest as money (« intérêts
 moratoires », « intérêts à 5 % », « intérêts sur l'indemnité », « Quel
@@ -2653,8 +2667,8 @@ can be told from its sources alone:
   `requested`; and its `queries`, `adverse_queries` and `echr_queries` per
   language. `plan.dropped` lists every part of the model's plan that the
   validation left out, each with its `kind`, `value`, `reason` and `issue`:
-  a `basis`, `query`, `adverse_query` or `echr_query` beyond its cap
-  (`cap`, with the query's `language`) or written under a key that is no
+  a `basis` (the queried ones kept first), `query`, `adverse_query` or
+  `echr_query` beyond its cap (`cap`, with the query's `language`) or written under a key that is no
   language (`unknown_language`: « german »), an `issue` folded into the last
   one kept (`folded`, with `into`), a `scenario` beyond the cap, a
   `regime_change` without an act or an ISO date (`invalid`: « 01.01.2011 »)
