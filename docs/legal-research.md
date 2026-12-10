@@ -836,7 +836,8 @@ its creator can read or delete it.
 | POST   | `/api/project/research/<id>/rerun/`                  | —                                                                           | `201` new research object (status `pending`)     |
 | GET    | `/api/project/research/<id>/feedback/`               | —                                                                           | feedback object (empty when none was given)      |
 | PUT    | `/api/project/research/<id>/feedback/`               | feedback object                                                             | `200` feedback object                            |
-| GET    | `/api/project/research/<id>/report.docx/`            | —                                                                           | Word memo                                        |
+| GET    | `/api/project/research/<id>/report.docx/`            | `?mode=note` (default) or `?mode=full`                                      | Word memo: the note or the full dossier          |
+| GET    | `/api/project/research/<id>/report.pdf/`             | `?mode=note` (default) or `?mode=full`                                      | the same memo as PDF                             |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/` | `?page=1` (1–50)                                                            | cited-by object                          |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`  | —                                                                           | history object                           |
@@ -887,14 +888,16 @@ Validation and status codes:
   at most 2,000 characters, `not_relevant` ids of the memo's `case_law`.
 - `404` for another user's research, an unknown source or a missing decision or
   article.
-- `409` for `report.docx` and `feedback` before the research is completed, and
-  for `rerun` while it is still pending or running.
+- `400` for a `mode` other than `note` or `full`.
+- `409` for `report.docx`, `report.pdf` and `feedback` before the research is
+  completed, and for `rerun` while it is still pending or running.
 - `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
   pending or running, or the app `RESEARCH_MAX_RUNNING_GLOBAL` (also for
   `rerun`).
 - `503` from the decisions, cited-by and history endpoints when
-  Elasticsearch is unreachable, and from the statute endpoints when the
-  statute index or the case-law search is.
+  Elasticsearch is unreachable, from the statute endpoints when the
+  statute index or the case-law search is, and from `report.pdf` when the
+  PDF converter is missing, fails or takes longer than 60 seconds.
 
 While a research is pending, `stage` is `planning`; `title` is derived from the
 question until the memo provides one.
@@ -2066,6 +2069,21 @@ and a memo stored before has none of them (see "Older memos" below).
   the flag: under transitional law (art. 453 CPP) a court may apply the
   former version after the change.
 - `procedure[].trigger`, `procedure[].authority`: as for `next_steps`.
+- `next_steps[].deadline_short`, `procedure[].deadline_short`: the time
+  limit alone, in at most six words (« 10 jours », « 30 jours dès la
+  notification », « délai fixé par l'autorité »), for the note's tables;
+  `""` when the step has none. The engine keeps it only when every number
+  and duration it writes is in the step's `deadline` once that is checked,
+  else sets it to `""`; a renderer then shows `deadline`.
+- `to_complete`: what the lawyer must still obtain, by theme, at most six:
+  `[{"theme", "questions": [...], "documents": [...]}]` (« Détention » :
+  the exact dates; the detention orders and release decisions), each
+  question asked and each document listed once. When the writer gives it,
+  `facts.missing_facts` is every question and `court_preparation.evidence`
+  every document, in its order, so the full dossier and older renderers
+  show the same lists; the figure rewrites cover its texts like those
+  lists'. `[]` in older memos: renderers then show `facts.missing_facts`
+  and `court_preparation.evidence`.
 - `conclusions`: the prayers for relief to file, drafted and quantified, at
   most five, without list numbers. They replace `draft` (title and outline),
   which v2 memos no longer have; a stored `draft` stays readable.
@@ -2269,6 +2287,76 @@ language, « non précisé » for a row without `kind`) and never be shown as
 an award. A placeholder of an undetermined
 figure (« [montant à chiffrer] ») is shown as written.
 
+### The note and the full dossier
+
+The memo is exported in two forms, in Word and in PDF (`report.docx` and
+`report.pdf`, `?mode=`): the **note** (`note`, the default), which says
+each thing once, and the **full dossier** (`full`), the export as it was
+before the note: every section in the order of `fullSections` of
+`memo-labels.json`, nothing left out. The PDF is the Word file of the same
+mode converted by LibreOffice (`soffice --headless --convert-to pdf`, a
+fresh profile per conversion, 60 seconds at most). The note's file name is
+the memo's; the full dossier's adds the slug of `exportFull` in the memo's
+language (`…-dossier-complet.docx`); the document's subtitle is
+`exportNote` or `exportFull`. The web page follows the note's order
+(`sections`) and shows everything: what the note leaves out is collapsed,
+printed and copied in full.
+
+Rules both renderers (`report.py` and `research-memo.ts`) apply the same
+way, in the note and on the page:
+
+- **Sources** of an item: its `citations` and the `[L…]`/`[S…]` markers of
+  its text, without repeats; of an issue: its `citations` and the markers
+  of its `analysis` and `conclusion`.
+- **Arguments and risks under their issue**: each of `arguments.for`,
+  `arguments.against` and `risks` from the second on (the first is page 1's
+  main risk) goes under the issue that shares the most sources with it, the
+  first in memo order on a tie, none when it shares no source with any
+  issue. Under each issue, after its conclusion: « Pour » (its arguments
+  for), then « Contre » (its arguments against, then its risks, without
+  repeats as in « Risques et arguments adverses »). What goes under no
+  issue stays where it was: the arguments for after the issues, the rest
+  in « Risques et arguments adverses », left out when nothing remains.
+- **Cited provisions**: each issue lists the statutes it cites
+  (`citedProvisions`: « art. 429 CPP · art. 430 CPP »), never their text:
+  on the page each is a marker whose hover shows the article; in the note,
+  followed by `provisionsInAnnex` (« texte en annexe B »).
+- **Procedure issue**: an issue whose sources are all cited by `procedure`
+  or `next_steps` (one at least) repeats the procedure table. The note
+  shows its question and conclusion and `procedureInSection`; the page
+  collapses its analysis under the conclusion.
+- **Page 1 « À faire »**: the first three rows of today's list (forfeiture
+  first), each with its action, its deadline (`deadline_short`, else
+  `deadline`), whether missing it forfeits a right, and its basis; then
+  `allDeadlinesIn` when the memo has procedure steps or more next steps.
+  The other next steps go to « Procédure et délais » under `otherActions`
+  (with trigger and authority), but for those whose action is a procedure
+  step's (same key as `dedupe`).
+- **« Procédure et délais »**: the one table of time limits: each step
+  with `deadline_short` and `deadline` (the note shows `deadline_short`
+  alone when there is one), trigger, authority and basis.
+- **« À compléter »** (`toComplete`) takes the place of « À demander au
+  client » and « Pièces à réunir »: with `to_complete`, one entry per
+  theme, the theme, its questions, then `documentsLabel` and its
+  documents; without, `questionsLabel` and the questions of « À demander
+  au client », then `documentsLabel` and the documents of « Pièces à
+  réunir ». Then the assumptions, and the facts summary when it adds to
+  the question.
+
+The note's appendices: **A** the decisions the body cites, as a table, a
+row per decision: the decision (citation, court, date, outcome, the
+issues it addresses as « question N ») and what was judged (its holding,
+then its quote, marked `quoteVerified` or not); practice under its own
+heading as in the full dossier; the decisions consulted and not cited are
+counted (`otherDecisionsInFull`). **B** the cited articles, each with its
+SR number, its link and the cited paragraph or letter only
+(`statute_excerpt`); the provisions found and not cited are counted
+(`uncitedStatutesInFull`). **C** method and verification, without the
+list of searches, which is counted (`searchesInFull`). The table of all
+amounts is left out of the note; « Chiffrage » ends with
+`amountsInFull` in its place. The note's letters follow its own
+appendices (A, B, C).
+
 ### Older memos
 
 Memos stored before v2 keep their shape and must still render: `draft`
@@ -2381,7 +2469,10 @@ included (read-only, each opening logged); keep that group small.
   grows: the research plan (issues and facts to establish, marked as not
   checked against the sources), the provisions with their Fedlex links and the
   decisions as each is read (holding checked like the memo's, verified quote).
-  Then the memo, in the order the Word export follows too:
+  Then the memo, in the order of the note (« The note and the full
+  dossier » above says what the note and the page group or collapse; the
+  full dossier keeps the order below, its « À demander au client » before
+  « Chiffrage »):
   - **Page 1, « L'essentiel »**: the header (forum canton, date of the
     research, « droit en vigueur au … » from the `version=` of the cited
     Fedlex URLs), the answer, at most three scenarios (their range with its
@@ -2441,8 +2532,9 @@ included (read-only, each opening logged); keep that group small.
     other searches; the decisions they found are in A like any other.
   - Then the follow-up questions and the disclaimer.
 
-  The page, its print, the Word export and the copied text carry the same
-  content: what the screen collapses is printed and exported in full.
+  The page, its print, the full dossier and the copied text carry the same
+  content: what the screen collapses is printed and copied in full. The
+  note leaves out what « The note and the full dossier » says.
 
   The order and every label (fr/de/it/en) come from one table,
   `src/frontend/src/lib/memo-labels.json`, which the page imports and
@@ -2460,9 +2552,9 @@ included (read-only, each opening logged); keep that group small.
   `[L…]`/`[S…]` marker links to its item and, on hover or
   keyboard focus, previews the holding and verified quote (or the article
   text) with a link to the passage; decisions open in the decision viewer at
-  the quote, and each point's quote has its own link. Actions: copy, Word
-  export, update (`rerun`), follow-up question, open the searches as a
-  project, feedback (useful / not useful with a comment, "not relevant" per
+  the quote, and each point's quote has its own link. Actions: copy,
+  export (note or full dossier, Word or PDF), update (`rerun`), follow-up
+  question, open the searches as a project, feedback (useful / not useful with a comment, "not relevant" per
   decision).
 - `/decision/:source/*` — full-text viewer for any case-law index document:
   find in text (`?q=`), cited decisions and federal statute articles clickable
