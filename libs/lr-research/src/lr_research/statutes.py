@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -98,7 +99,7 @@ def _key(article: StatuteArticle) -> tuple[str, str]:
 
 
 def check_subdivision(
-    article: StatuteArticle, paragraph: str, letter: str
+    article: StatuteArticle, paragraph: str, letter: str, item: str = ""
 ) -> tuple[str, str, bool]:
     """Keep only the paragraph and letter the article really has.
 
@@ -108,17 +109,28 @@ def check_subdivision(
         The article as stored.
     paragraph, letter
         The subdivision the reference names.
+    item
+        The numbered item (ch. / Ziff. / n.) it names without a paragraph.
+        It is found as a paragraph of that number (the points of art. 197
+        Cst. are stored so: it is then kept as the paragraph), else as a
+        list item of the article (art. 128 ch. 3 CO) or one written in the
+        letter's text (art. 83 let. c ch. 2 LTF); the item itself is not
+        kept.
 
     Returns
     -------
     tuple[str, str, bool]
         The subdivision to keep and whether part of it was dropped. When the
         article carries no structured paragraphs nothing can be checked and
-        the reference is kept as written.
+        the reference is kept as written (without its item).
     """
-    if not article.paragraphs or not (paragraph or letter):
+    if not article.paragraphs or not (paragraph or letter or item):
         return paragraph, letter, False
     paragraphs = {p.number.strip().lower(): p for p in article.paragraphs}
+    if item and not paragraph:
+        if item in paragraphs:
+            return check_subdivision(article, item, letter)
+        return _check_item(article, letter, item)
     if paragraph:
         found = paragraphs.get(paragraph)
         if found is None:
@@ -137,6 +149,31 @@ def check_subdivision(
     if letter not in letters:
         return "", "", True
     return "", letter, False
+
+
+def _check_item(
+    article: StatuteArticle, letter: str, item: str
+) -> tuple[str, str, bool]:
+    """:func:`check_subdivision` of an item that is not a paragraph: a list
+    item of the article, or, with ``letter``, an item written in that
+    letter's text (« 1. … 2. … »)."""
+    if letter:
+        texts = [
+            text
+            for p in article.paragraphs
+            for code, text in p.letters
+            if code.strip().lower().rstrip(".") == letter
+        ]
+        if not texts:
+            return "", "", True
+        written = re.compile(rf"(?<![\w.]){re.escape(item)}\.(?=\s)")
+        return "", letter, not any(written.search(text) for text in texts)
+    items = {
+        code.strip().lower().rstrip(".")
+        for p in article.paragraphs
+        for code, _ in p.letters
+    }
+    return "", "", item not in items
 
 
 def _issue_query(issue: PlannedIssue, lang: str) -> str:
@@ -233,7 +270,10 @@ def resolve_statutes(
                     )
                     continue
                 paragraph, letter, dropped = check_subdivision(
-                    article, reference.paragraph, reference.letter
+                    article,
+                    reference.paragraph,
+                    reference.letter,
+                    reference.item,
                 )
                 if dropped:
                     warn(

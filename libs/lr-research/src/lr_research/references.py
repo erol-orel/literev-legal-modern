@@ -78,6 +78,12 @@ class ArticleReference:
     implied
         For an article inside a cited range (``art. 429 à 431``: 430), which
         the text does not name itself.
+    item
+        Number of a numbered item (ch. / Ziff. / n. / cifra) named without a
+        paragraph (``art. 128 ch. 3 CO``, ``Art. 83 lit. c Ziff. 2 BGG``),
+        or ``""``. It is no paragraph, although some articles store their
+        numbered points as paragraphs (``art. 197 ch. 2 Cst.``); see
+        :func:`lr_research.statutes.check_subdivision`.
     """
 
     act: str
@@ -87,6 +93,7 @@ class ArticleReference:
     written_act: str = ""
     sr: str = ""
     implied: bool = False
+    item: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -367,25 +374,36 @@ def same_article(first: str, second: str) -> bool:
     return one.lower() == two.lower()
 
 
-def _subdivisions(reference: StatuteReference) -> list[tuple[str, str]]:
+def _subdivisions(
+    reference: StatuteReference,
+) -> list[tuple[str, str, str]]:
+    """``(paragraph, letter, item)`` of each subdivision ``reference``
+    names."""
     paragraphs = list(reference.paragraphs) or (
         [reference.paragraph] if reference.paragraph else []
     )
-    if not paragraphs and reference.numbers:
-        # "art. 140 ch. 1 CP": the number designates the paragraph.
-        paragraphs = list(reference.numbers)
     letters = list(reference.letters) or (
         [reference.letter] if reference.letter else []
     )
+    if not paragraphs and reference.numbers:
+        # "art. 128 ch. 3 CO", "Art. 83 lit. c Ziff. 2 BGG": a numbered
+        # item, not a paragraph (a treaty's are paragraphs, read so by
+        # lr_fedlex). Several items take no letter, as several paragraphs.
+        items = list(reference.numbers)
+        if len(items) == 1:
+            return [("", letter, items[0]) for letter in letters] or [
+                ("", "", items[0])
+            ]
+        return [("", "", item) for item in items]
     if not paragraphs:
-        return [("", letter) for letter in letters] or [("", "")]
+        return [("", letter, "") for letter in letters] or [("", "", "")]
     if len(paragraphs) == 1:
-        return [(paragraphs[0], letter) for letter in letters] or [
-            (paragraphs[0], "")
+        return [(paragraphs[0], letter, "") for letter in letters] or [
+            (paragraphs[0], "", "")
         ]
     # "al. 1, al. 2 let. a et al. 5": which paragraph a letter belongs to
     # is not recorded, so the letters are not checked.
-    return [(paragraph, "") for paragraph in paragraphs]
+    return [(paragraph, "", "") for paragraph in paragraphs]
 
 
 def _article_references(reference: StatuteReference) -> list[ArticleReference]:
@@ -411,9 +429,15 @@ def _article_references(reference: StatuteReference) -> list[ArticleReference]:
         ]
     return [
         ArticleReference(
-            canonical, reference.article, paragraph, letter, written, sr
+            canonical,
+            reference.article,
+            paragraph,
+            letter,
+            written,
+            sr,
+            item=item,
         )
-        for paragraph, letter in _subdivisions(reference)
+        for paragraph, letter, item in _subdivisions(reference)
     ]
 
 
