@@ -736,13 +736,22 @@ the question, e.g. whether the forum canton's practice was found}}. \
 "chances" rates the client's case; "confidence" rates the research.
 - "next_steps": [at most five steps, most urgent first, a step whose missed \
 deadline forfeits a right first: {"action", "deadline" (the time limit with \
-the article that sets it, or that it must be confirmed and how), "trigger" \
+the article that sets it, or that it must be confirmed and how), \
+"deadline_short" (the time limit alone, in at most six words, e.g. "10 \
+jours", "30 jours dès la notification", "délai fixé par l'autorité"; "" \
+when there is none), "trigger" \
 (the event it runs from, e.g. the notification of the decision), \
 "authority" (the court or authority, named in full), "forfeiture" (true if \
 missing it loses the right), "citations"}].
 - "facts": {"summary": only facts the question does not state, \
-"assumptions": [...], "missing_facts": [each fact to establish or question \
-for the client, with why it matters]}.
+"assumptions": [...]}.
+- "to_complete": [what the lawyer must still obtain, by theme, at most six \
+themes in the order the lawyer works them (e.g. the proceedings, the \
+detention, the income, the defence): {"theme" (two or three words), \
+"questions": [each fact to establish or question for the client, with why \
+it matters], "documents": [the documents and testimony to gather for that \
+theme, specific to this matter]}]. Ask each question and list each \
+document once, under one theme.
 - "issues": one entry per issue of the brief, same id, same order: {"id", \
 "question", "analysis", "conclusion" (one or two sentences), "confidence", \
 "citations" (every id cited in the analysis)}. "confidence" agrees with the \
@@ -770,11 +779,11 @@ quantity no source gives.
 "citations"}]}: the client's best arguments, and the other side's (the \
 State, the prosecution, the opposing party), including every adverse \
 decision.
-- "procedure": [{"step", "details", "deadline", "trigger", "authority", \
-"citations"}] in chronological order; "deadline", "trigger" and \
-"authority" as in "next_steps".
-- "court_preparation": {"evidence": [documents and testimony to gather, \
-specific to this matter], "pleading_outline": [the headings of the oral \
+- "procedure": [{"step", "details", "deadline", "deadline_short", \
+"trigger", "authority", "citations"}] in chronological order; \
+"deadline", "deadline_short", "trigger" and "authority" as in \
+"next_steps".
+- "court_preparation": {"pleading_outline": [the headings of the oral \
 argument, in order]}.
 - "conclusions": [the prayers for relief to file, drafted and quantified, \
 three to five, without numbers, with markers].
@@ -792,8 +801,8 @@ Before you reply, check: the short answer agrees with every issue's \
 conclusion and with the holdings it cites; every condition, test or bar you \
 state is the one the cited source applies to this kind of claim (a test for \
 another head of claim, or a condition the statute does not set, is an \
-error); no missing fact asks for what the question gives; every figure \
-follows from "amounts.calculation".
+error); no question in "to_complete" asks for what the question gives; \
+every figure follows from "amounts.calculation".
 
 Write in the register of a Swiss law firm, with the Swiss legal terminology \
 of the memo language (fr "détention provisoire", "tort moral", "consid."; de \
@@ -815,10 +824,11 @@ WRITING_SCHEMA = """\
     "chances": {"rating": "good | uncertain | poor", "reason": ""},
     "confidence": {"level": "high | medium | low", "reason": ""}
   },
-  "next_steps": [{"action": "", "deadline": "", "trigger": "",
-                  "authority": "", "forfeiture": false,
+  "next_steps": [{"action": "", "deadline": "", "deadline_short": "",
+                  "trigger": "", "authority": "", "forfeiture": false,
                   "citations": ["L2"]}],
-  "facts": {"summary": "", "assumptions": [""], "missing_facts": [""]},
+  "facts": {"summary": "", "assumptions": [""]},
+  "to_complete": [{"theme": "", "questions": [""], "documents": [""]}],
   "issues": [
     {"id": "I1", "question": "", "analysis": "", "conclusion": "",
      "confidence": "high | medium | low", "citations": ["L1", "S1"]}
@@ -841,9 +851,10 @@ WRITING_SCHEMA = """\
   },
   "arguments": {"for": [{"text": "", "citations": ["S1"]}],
                 "against": [{"text": "", "citations": ["S2"]}]},
-  "procedure": [{"step": "", "details": "", "deadline": "", "trigger": "",
-                 "authority": "", "citations": ["L2"]}],
-  "court_preparation": {"evidence": [""], "pleading_outline": [""]},
+  "procedure": [{"step": "", "details": "", "deadline": "",
+                 "deadline_short": "", "trigger": "", "authority": "",
+                 "citations": ["L2"]}],
+  "court_preparation": {"pleading_outline": [""]},
   "conclusions": [""],
   "risks": [""],
   "gaps": [""],

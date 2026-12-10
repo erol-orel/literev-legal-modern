@@ -1,13 +1,30 @@
-import { Check, Copy, FileText, FolderInput, Printer } from "lucide-react";
-import { useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  Download,
+  FileText,
+  FolderInput,
+  Printer,
+} from "lucide-react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router";
 
 import {
   researchReportUrl,
+  type ReportFormat,
+  type ReportMode,
   type Research,
   type ResearchMemo,
 } from "@/api/research";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useToast } from "@/hooks/use-toast";
 import { researchMessages } from "@/i18n/messages/research";
@@ -15,10 +32,28 @@ import { useT } from "@/i18n/use-t";
 import { memoToText } from "@/lib/research-memo";
 import { routes } from "@/lib/routes";
 
+type ExportKey =
+  | "exportNoteWord"
+  | "exportNotePdf"
+  | "exportFullWord"
+  | "exportFullPdf";
+
+/** The exports, the note first: each mode in Word, then in PDF. */
+const EXPORTS: ReadonlyArray<{
+  mode: ReportMode;
+  format: ReportFormat;
+  label: ExportKey;
+}> = [
+  { mode: "note", format: "docx", label: "exportNoteWord" },
+  { mode: "note", format: "pdf", label: "exportNotePdf" },
+  { mode: "full", format: "docx", label: "exportFullWord" },
+  { mode: "full", format: "pdf", label: "exportFullPdf" },
+];
+
 /**
- * Memo actions: copy as text, Word export, print, and "open as project",
- * which hands the question to the search workflow for a document-by-document
- * review (`/search/?q=…`).
+ * Memo actions: copy as text, export (the note or the full dossier, in Word
+ * or PDF), print, and "open as project", which hands the question to the
+ * search workflow for a document-by-document review (`/search/?q=…`).
  */
 export function MemoActions({
   research,
@@ -71,11 +106,33 @@ export function MemoActions({
         )}
         {t("copyMemo")}
       </Button>
-      <Button asChild variant="ghost" size="sm" className={action}>
-        <a href={researchReportUrl(apiUrls, research.id)} download>
-          <FileText aria-hidden /> {t("word")}
-        </a>
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" className={action}>
+            <Download aria-hidden /> {t("exportMemo")}
+            <ChevronDown aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {EXPORTS.map(({ mode, format, label }, index) => (
+            <Fragment key={label}>
+              {index > 0 && mode !== EXPORTS[index - 1].mode && (
+                <DropdownMenuSeparator />
+              )}
+              <DropdownMenuItem asChild>
+                <a
+                  href={researchReportUrl(apiUrls, research.id, format, mode)}
+                  download
+                  className="cursor-pointer"
+                >
+                  <FileText className="text-muted-foreground" aria-hidden />
+                  {t(label)}
+                </a>
+              </DropdownMenuItem>
+            </Fragment>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button
         variant="ghost"
         size="sm"

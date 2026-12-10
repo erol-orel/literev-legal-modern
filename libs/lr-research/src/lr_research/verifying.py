@@ -599,6 +599,9 @@ def _units(memo: dict[str, Any]) -> Iterator[_Unit]:
 def _string_lists(memo: dict[str, Any]) -> Iterator[list[str]]:
     yield memo["facts"]["assumptions"]
     yield memo["facts"]["missing_facts"]
+    for theme in memo.get("to_complete", []):
+        yield theme["questions"]
+        yield theme["documents"]
     for key in (
         "checklist",
         "evidence",
@@ -659,6 +662,12 @@ def _drop_empty_entries(memo: dict[str, Any]) -> None:
     for side in ("for", "against"):
         memo["arguments"][side] = [
             a for a in memo["arguments"][side] if a["text"].strip()
+        ]
+    if "to_complete" in memo:
+        memo["to_complete"] = [
+            theme
+            for theme in memo["to_complete"]
+            if theme["questions"] or theme["documents"]
         ]
     memo["amounts"]["items"] = [
         item
@@ -2034,6 +2043,7 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
     if determined:
         grounds = replace(grounds, money=grounds.money | determined)
     check_figures(memo, index, grounds, log)
+    check_short_deadlines(memo, data.language)
     complete_triggers(memo, data.language)
     settle_confidence(memo, data.forum_canton, data.language)
     quotes = [d for d in memo["case_law"] if d["quote"]]
@@ -2047,6 +2057,47 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         "unsupported_statements": unsupported_statements(memo, statements),
         "warnings": log.warnings,
     }
+
+
+# Words a short deadline may have (« 30 jours dès la notification »).
+SHORT_DEADLINE_WORDS = 8
+
+_DIGITS_RE = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def check_short_deadlines(memo: dict[str, Any], language: str) -> None:
+    """Keep a step's ``deadline_short`` only when it says no more than its
+    checked ``deadline``: at most :data:`SHORT_DEADLINE_WORDS` words,
+    every duration and number in it written in the deadline, and the
+    deadline not marked to be verified. Otherwise it is ``""`` and the
+    renderers show the deadline."""
+    flag = t("deadline.to_verify", language)
+    for step in [*memo.get("next_steps", []), *memo["procedure"]]:
+        short = step.get("deadline_short", "")
+        deadline = step.get("deadline", "")
+        if short and (
+            flag in deadline or not _says_no_more(short.strip(), deadline)
+        ):
+            step["deadline_short"] = ""
+
+
+def _says_no_more(short: str, deadline: str) -> bool:
+    """Whether ``short`` is a short form of ``deadline``: few words, and
+    only durations and numbers the deadline writes."""
+    if not deadline or len(short.split()) > SHORT_DEADLINE_WORDS:
+        return False
+    durations = durations_by_unit(deadline)
+    for unit, values in durations_by_unit(short).items():
+        if not values <= durations.get(unit, set()):
+            return False
+    allowed = {
+        float(number.replace(",", "."))
+        for number in _DIGITS_RE.findall(deadline)
+    } | {value for values in durations.values() for value in values}
+    return all(
+        float(number.replace(",", ".")) in allowed
+        for number in _DIGITS_RE.findall(short)
+    )
 
 
 def _scrub_ids(memo: dict[str, Any], data: VerificationInput) -> None:

@@ -39,6 +39,7 @@ from lr_research.memo import (
     localized_labels,
     mark_cited_in_body,
     merged,
+    to_complete_lists,
 )
 from lr_research.model import (
     Amount,
@@ -70,6 +71,7 @@ from lr_research.text import (
 )
 from lr_research.verifying import (
     _Log,
+    check_short_deadlines,
     remove_case_law_sentences,
     without_citations,
 )
@@ -2319,6 +2321,95 @@ def test_client_questions_merge_into_missing_facts() -> None:
     assert merged(
         ["Revenus effectifs ?"], ["revenus effectifs", "Domicile ?"]
     ) == ["Revenus effectifs ?", "Domicile ?"]
+
+
+def test_to_complete_is_read_by_theme_and_gives_the_flat_lists() -> None:
+    written = validate_written(
+        {
+            "short_answer": "Oui.",
+            "issues": [],
+            "to_complete": [
+                {
+                    "theme": "Détention",
+                    "questions": ["Dates exactes ?"],
+                    "documents": ["Ordres de détention"],
+                },
+                {
+                    "theme": "Revenus",
+                    "questions": ["Recettes ?", "dates exactes ?"],
+                    "documents": [],
+                },
+                {"theme": "Vide", "questions": [], "documents": []},
+                "Une phrase",
+            ],
+        }
+    )
+    assert [theme["theme"] for theme in written["to_complete"]] == [
+        "Détention",
+        "Revenus",
+    ]
+    assert to_complete_lists(written, "questions") == [
+        "Dates exactes ?",
+        "Recettes ?",
+    ]
+    assert to_complete_lists(written, "documents") == ["Ordres de détention"]
+    assert (
+        validate_written(
+            {"short_answer": "Oui.", "issues": [], "to_complete": "Dates ?"}
+        )["to_complete"]
+        == []
+    )
+
+
+def _steps(deadline: str, short: str) -> dict[str, Any]:
+    return {
+        "next_steps": [{"deadline": deadline, "deadline_short": short}],
+        "procedure": [{"deadline": deadline, "deadline_short": short}],
+    }
+
+
+@pytest.mark.parametrize(
+    ("deadline", "short", "kept"),
+    [
+        (
+            "Recours écrit et motivé dans les dix jours dès la notification "
+            "(art. 396 al. 1 CPP).",
+            "10 jours",
+            True,
+        ),
+        (
+            "Annonce dans les dix jours, déclaration dans les vingt jours "
+            "(art. 399 al. 1 et 3 CPP).",
+            "10 jours, puis 20 jours",
+            True,
+        ),
+        ("Délai fixé par l'autorité, avant la clôture.", "délai fixé", True),
+        # A duration the deadline does not write, a number it does not
+        # write, a long text, no deadline.
+        ("Dans les dix jours (art. 396 al. 1 CPP).", "30 jours", False),
+        (
+            "Dans les dix jours (art. 396 al. 1 CPP).",
+            "10 jours, art. 397",
+            False,
+        ),
+        (
+            "Dans les dix jours (art. 396 al. 1 CPP).",
+            "dans les dix jours dès la notification de la décision attaquée",
+            False,
+        ),
+        ("", "10 jours", False),
+        # The deadline failed its check.
+        ("Dans les quinze jours (à vérifier).", "15 jours", False),
+    ],
+)
+def test_a_short_deadline_says_no_more_than_the_deadline(
+    deadline: str, short: str, kept: bool
+) -> None:
+    memo = _steps(deadline, short)
+    check_short_deadlines(memo, "fr")
+    expected = short if kept else ""
+    assert memo["next_steps"][0]["deadline_short"] == expected
+    assert memo["procedure"][0]["deadline_short"] == expected
 
 
 def test_cited_in_body_ignores_the_comparables() -> None:

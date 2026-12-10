@@ -194,6 +194,11 @@ export interface MemoAssessment {
 export interface MemoNextStep {
   action: string;
   deadline: string;
+  /**
+   * The time limit alone, in a few words (« 10 jours »); optional in the
+   * contract: "" when the engine did not write one (then `deadline` shows).
+   */
+  deadline_short: string;
   trigger: string;
   authority: string;
   /** Missing the deadline loses a right (art. 429 al. 2 CPP): shown first. */
@@ -349,11 +354,23 @@ export interface MemoProcedureStep {
   step: string;
   details: string;
   deadline: string;
+  /** The time limit alone, as for `MemoNextStep` ("" when none). */
+  deadline_short: string;
   /** The event that starts the deadline ("" in older memos). */
   trigger: string;
   /** The authority to address ("" in older memos). */
   authority: string;
   citations: string[];
+}
+
+/**
+ * What the lawyer must still obtain on one theme: the questions to ask and
+ * the documents to gather.
+ */
+export interface MemoToComplete {
+  theme: string;
+  questions: string[];
+  documents: string[];
 }
 
 export interface MemoCourtPreparation {
@@ -446,6 +463,11 @@ export interface ResearchMemo {
   court_preparation: MemoCourtPreparation;
   /** What to do, in order; [] in older memos (see `assessment.next_action`). */
   next_steps: MemoNextStep[];
+  /**
+   * What is left to obtain, by theme; optional in the contract: [] when the
+   * engine did not give it (then the missing facts and the evidence show).
+   */
+  to_complete: MemoToComplete[];
   risks: string[];
   /** Drafted, quantified prayers for relief; [] in older memos. */
   conclusions: string[];
@@ -1052,6 +1074,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
       step: str(step.step),
       details: str(step.details),
       deadline: str(step.deadline),
+      deadline_short: str(step.deadline_short),
       trigger: str(step.trigger),
       authority: str(step.authority),
       citations: strList(step.citations),
@@ -1065,11 +1088,17 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
     next_steps: list(memo.next_steps, (step) => ({
       action: str(step.action),
       deadline: str(step.deadline),
+      deadline_short: str(step.deadline_short),
       trigger: str(step.trigger),
       authority: str(step.authority),
       forfeiture: step.forfeiture === true,
       citations: strList(step.citations),
     })).filter((step) => step.action),
+    to_complete: list(memo.to_complete, (entry) => ({
+      theme: str(entry.theme),
+      questions: strList(entry.questions),
+      documents: strList(entry.documents),
+    })).filter((entry) => entry.questions.length || entry.documents.length),
     risks: strList(memo.risks),
     conclusions: strList(memo.conclusions),
     draft: normalizeDraft(memo.draft),
@@ -1269,8 +1298,20 @@ export function parseDecisionPath(
   return recordKey ? { source, recordKey } : null;
 }
 
-export function researchReportUrl(apiUrls: ApiUrls, id: number): string {
-  return `${apiUrls.researchBase}${id}/report.docx/`;
+/** The exported memo's file format: Word, or PDF converted from it. */
+export type ReportFormat = "docx" | "pdf";
+
+/** The note, which says each thing once, or the full dossier. */
+export type ReportMode = "note" | "full";
+
+/** The export of a research memo (`report.docx/?mode=note`). */
+export function researchReportUrl(
+  apiUrls: ApiUrls,
+  id: number,
+  format: ReportFormat,
+  mode: ReportMode,
+): string {
+  return `${apiUrls.researchBase}${id}/report.${format}/?mode=${mode}`;
 }
 
 /**

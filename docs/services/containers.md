@@ -33,6 +33,11 @@ at start (`start.sh`). So rebuilding the image is what ships a new frontend;
 restarting a container does not. In dev, `compose.dev.yaml` mounts `src/`
 over the image's, so the host's own build (`makim reactjs.build`) is served.
 
+The image also carries LibreOffice Writer, headless, with fonts metric-compatible
+with Calibri and Cambria (Carlito, Caladea): the research memo's PDF export
+(`report.pdf`) converts its Word file with `soffice`. Without it that export
+answers 503 and the Word export still works.
+
 To start in detached mode (non-blocking):
 
 ```bash

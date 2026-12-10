@@ -927,6 +927,7 @@ def test_court_holidays_are_stated_from_the_listed_article() -> None:
         "details": "Art. 89 al. 2 CPP : « La procédure pénale ne connaît pas "
         "de féries » [L23]",
         "deadline": "",
+        "deadline_short": "",
         "trigger": "",
         "authority": "",
         "citations": ["L23"],
