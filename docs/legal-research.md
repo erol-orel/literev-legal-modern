@@ -515,7 +515,11 @@ constants are to be swept on the server's replay), with the question, the
 issues and the forum canton, and returns the ids of the
 `max_decisions` worth reading, best first (`{"pick": ["c3", "c0", …]}`),
 favouring decisions on the same issue, the leading and most cited decisions
-on it, at least one per issue, the adverse ones and the forum's. A short pick
+on it, when the question asks for an amount those awarding one for facts
+like the client's (a similar duration, salary or harm: in the A/B measure of
+December, only one G1 run of three read an award for a duration within half
+to twice the client's, and the range stayed a single figure), at least one
+per issue, the adverse ones and the forum's. A short pick
 is completed from the quota selection above. When the model picks fewer of the
 forum's decisions than the quota selection reserved (up to `FORUM_MIN`, 2),
 the reserved ones replace its last picks from other courts
@@ -2107,6 +2111,9 @@ The engine also enforces these content rules deterministically:
   them); the engine's gap on cantonal law is left out when the writer
   already stated one; when the question names a forum canton and no
   decision of its courts was read, a gap says so;
+- a `risks` entry's English label for its remedy (« Mitigation: ») is
+  written in the memo's language (« Pour y parer : », « Gegenmassnahme: »,
+  « Per ovviare: »): research 63 ended every risk of a French memo with it;
 - an issue id (« I3 ») in the writer's texts or in the reader's texts about
   a decision is replaced by the issue's question;
 - a deadline without its `trigger` gets « point de départ à confirmer »

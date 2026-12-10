@@ -778,6 +778,12 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "The rate of {rate} is in no verified source: the amount rests "
         "on the daily rate of {reference} that {sources} apply.",
     },
+    "risk.mitigation": {
+        "fr": "Pour y parer :",
+        "de": "Gegenmassnahme:",
+        "it": "Per ovviare:",
+        "en": "Mitigation:",
+    },
     "calculation.range_note": {
         "fr": "Pour des durées comparables, la jurisprudence lue retient "
         "{rate} par jour {markers} : le montant se situe ainsi dans une "
