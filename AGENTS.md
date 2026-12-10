@@ -399,7 +399,8 @@ All models live in
   list with `?q=` / create, `<id>/` detail/delete, `<id>/rerun/`,
   `<id>/feedback/`, `<id>/report.docx/` and `<id>/report.pdf/`, each with
   `?mode=note` (the default) or `?mode=full`: the note or the full dossier;
-  `report.pdf` answers 503 when LibreOffice cannot convert), plus
+  `report.pdf` answers 503 when LibreOffice cannot convert, with `Retry-After`
+  when a conversion already runs), plus
   `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
   the sections and links of its text),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the

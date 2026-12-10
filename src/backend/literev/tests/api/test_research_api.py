@@ -32,7 +32,10 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.libs.research import runner, service
-from literev.libs.research.report_pdf import PdfConversionError
+from literev.libs.research.report_pdf import (
+    PdfConversionError,
+    PdfConverterBusy,
+)
 from literev.models import LegalResearch, ResearchFeedback
 
 DELAY = "literev.tasks.run_legal_research.delay"
@@ -989,6 +992,28 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
         self.assertIn("(Art. 429 al. 1 let. c CPP)", text)
         self.assertNotIn("[L1]", text)
 
+    def test_report_links_each_decision_to_its_page_in_the_app(self) -> None:
+        # 6-F8: the note cited the decisions with no way to open them.
+        from docx.opc.constants import RELATIONSHIP_TYPE
+
+        research = self._completed()
+
+        response = self.client.get(
+            reverse("api-research-report-docx", args=[research.pk])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        document = WordDocument(BytesIO(response.content))
+        targets = {
+            rel.target_ref
+            for rel in document.part.rels.values()
+            if rel.reltype == RELATIONSHIP_TYPE.HYPERLINK
+        }
+        self.assertIn(
+            "http://testserver/decision/bundesgericht/CH_BGer_6B-1234-2020/",
+            targets,
+        )
+
     def test_full_mode_is_the_full_dossier(self) -> None:
         research = self._completed()
 
@@ -1061,6 +1086,33 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
         self.assertEqual(
             response.json(),
             {"detail": "The PDF export is unavailable; try the Word export."},
+        )
+
+    def test_pdf_answers_503_with_retry_after_when_the_converter_is_busy(
+        self,
+    ) -> None:
+        # X5: a conversion beyond the cap is refused at once rather than
+        # hold another gunicorn worker.
+        research = self._completed()
+
+        with patch(
+            TO_PDF,
+            side_effect=PdfConverterBusy("Every slot is taken."),
+        ):
+            response = self.client.get(
+                reverse("api-research-report-pdf", args=[research.pk])
+            )
+
+        self.assertEqual(
+            response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+        self.assertEqual(response["Retry-After"], "10")
+        self.assertEqual(
+            response.json(),
+            {
+                "detail": "The PDF export is busy; try again in a moment, "
+                "or use the Word export."
+            },
         )
 
     def test_report_survives_control_characters(self) -> None:

@@ -921,13 +921,135 @@ export function courtWithCanton(
   return named ? court : `${court}, ${name}`;
 }
 
+/*
+ * The article, paragraph and letter of a legal basis (« art. 429 al. 1 let. c
+ * CPP », « Art. 429 Abs. 1 lit. c StPO », « art. 429 cpv. 1 lett. c CPP »).
+ * The act is not compared: its abbreviation depends on the language.
+ */
+const BASIS_ARTICLE = /\b(?:art|article|artikel|articolo)s?\.?\s*(\d+[a-z]*)/i;
+const BASIS_PARAGRAPH = /\b(?:al|abs|cpv|para|par)\.?\s*(\d+)/i;
+const BASIS_LETTER = /\b(?:lett|let|lit)\.?\s*([a-z])\b/i;
+
+/**
+ * Durations within this factor of the client's are comparable (68 to 274
+ * days for 137), as the engine's `COMPARABLE_DAYS_FACTOR`.
+ */
+export const COMPARABLE_FACTOR = 2;
+
+/**
+ * The article, paragraph and letter ("" when not named) of the first
+ * provision a basis names; null without an article.
+ */
+export function basisParts(basis: string): [string, string, string] | null {
+  const article = BASIS_ARTICLE.exec(basis);
+  if (!article) return null;
+  let rest = basis.slice(article.index + article[0].length);
+  const following = BASIS_ARTICLE.exec(rest);
+  if (following) rest = rest.slice(0, following.index);
+  return [
+    article[1].toLowerCase(),
+    BASIS_PARAGRAPH.exec(rest)?.[1] ?? "",
+    BASIS_LETTER.exec(rest)?.[1].toLowerCase() ?? "",
+  ];
+}
+
+/**
+ * How well an amount's basis fits a calculation line's: 0 the same
+ * provision; 1 a basis unknown on either side, or the same article named
+ * less precisely; 2 another provision (another article, or another
+ * paragraph or letter: « let. a », the defence costs, for a line on
+ * « let. c », the moral damages).
+ */
+export function basisMatch(row: string, line: string): number {
+  const mine = basisParts(row);
+  const theirs = basisParts(line);
+  if (!mine || !theirs) return 1;
+  if (
+    mine[0] !== theirs[0] ||
+    [1, 2].some((i) => mine[i] && theirs[i] && mine[i] !== theirs[i])
+  ) {
+    return 2;
+  }
+  return mine.every((part, i) => part === theirs[i]) ? 0 : 1;
+}
+
+/** One line of the client's calculation, as the comparables are ranked. */
+export interface ClientLine {
+  basis: string;
+  unit: "day" | "month";
+  /** Its quantity (days or months); null when unknown. */
+  low: number | null;
+  high: number | null;
+}
+
+/**
+ * The client's lines: one per line of the calculation, an older memo's
+ * single line from `days` and `basis`.
+ */
+export function calculationLines(memo: ResearchMemo): ClientLine[] {
+  const calc = memo.amounts.calculation;
+  if (!calc) return [];
+  const lines: ClientLine[] = calc.components.map((line) => ({
+    basis: line.basis || calc.basis,
+    unit: line.unit,
+    low: line.quantity,
+    high: line.quantity_high ?? line.quantity,
+  }));
+  if (lines.length === 0 && (calc.days !== null || calc.basis)) {
+    lines.push({
+      basis: calc.basis,
+      unit: "day",
+      low: calc.days,
+      high: calc.days,
+    });
+  }
+  return lines;
+}
+
+/**
+ * `[basis, duration, distance]` of an amount for a calculation line, each
+ * the lower the closer: `basis` is {@link basisMatch}; `duration` 0 when the
+ * amount's duration (days, or months for a line in months) is within half to
+ * twice the line's quantity, 1 for another, 2 for none; `distance` how far it
+ * is from the line's quantity, as a share of it.
+ */
+export function comparableFit(
+  row: AmountComparable,
+  line: ClientLine | null,
+): [number, number, number] {
+  if (!line) {
+    return [1, row.days !== null || row.months !== null ? 1 : 2, 0];
+  }
+  const value = line.unit === "month" ? row.months : row.days;
+  const basis = basisMatch(row.basis, line.basis);
+  const { low, high } = line;
+  if (value === null) return [basis, 2, 0];
+  if (!low || high === null) return [basis, 1, 0];
+  const inside =
+    low / COMPARABLE_FACTOR <= value && value <= high * COMPARABLE_FACTOR;
+  const distance =
+    low <= value && value <= high
+      ? 0
+      : Math.min(Math.abs(value - low), Math.abs(value - high));
+  return [basis, inside ? 0 : 1, distance / low];
+}
+
+function compareKeys(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
 /**
  * The comparables of « Chiffrage »: awarded amounts only — claims, costs,
- * fees, VAT and percentages never are comparables. The forum canton's
- * decisions first, then those with a daily rate or a duration; at most
- * five. Older memos do not say which amounts were awarded: their amounts
- * stay in the appendix (`unclassified` counts them) rather than show court
- * costs or claims as comparables.
+ * fees, VAT and percentages never are comparables — one per decision, at
+ * most five. Ranked by their fit to the calculation line they fit best
+ * ({@link comparableFit}): the line's basis, then a duration comparable to
+ * the client's, then the forum canton, then the closest duration, then the
+ * engine's order. Older memos do not say which amounts were awarded: their
+ * amounts stay in the appendix (`unclassified` counts them) rather than show
+ * court costs or claims as comparables.
  */
 export function bodyComparables(memo: ResearchMemo): {
   rows: AmountComparable[];
@@ -945,16 +1067,28 @@ export function bodyComparables(memo: ResearchMemo): {
   const cantons = new Map(memo.case_law.map((d) => [d.id, d.canton]));
   const canton = (row: AmountComparable) =>
     (row.canton || cantons.get(row.source_id) || "").toUpperCase();
-  const rank = (row: AmountComparable) =>
-    (forum && canton(row) === forum ? 0 : 4) +
-    (row.daily_rate !== null || row.months !== null ? 0 : 2) +
-    (row.days !== null || row.months !== null ? 0 : 1);
-  const rows = all
-    .map((row, position) => ({ row, position }))
+  const clientLines = calculationLines(memo);
+  const lines: Array<ClientLine | null> =
+    clientLines.length > 0 ? clientLines : [null];
+  const rank = (row: AmountComparable, position: number): number[] => {
+    const [basis, duration, distance] = lines
+      .map((line) => comparableFit(row, line))
+      .reduce((best, fit) => (compareKeys(fit, best) < 0 ? fit : best));
+    const local = forum && canton(row) === forum ? 0 : 1;
+    return [basis, duration, local, distance, position];
+  };
+  const ranked = all
+    .map((row, position) => ({ row, key: rank(row, position) }))
     .filter(({ row }) => row.unit !== "percent" && row.kind === "awarded")
-    .sort((a, b) => rank(a.row) - rank(b.row) || a.position - b.position)
-    .slice(0, BODY_COMPARABLES)
-    .map(({ row }) => row);
+    .sort((a, b) => compareKeys(a.key, b.key));
+  const rows: AmountComparable[] = [];
+  const seen = new Set<string>();
+  for (const { row } of ranked) {
+    if (row.source_id && seen.has(row.source_id)) continue;
+    seen.add(row.source_id);
+    rows.push(row);
+    if (rows.length === BODY_COMPARABLES) break;
+  }
   return { rows, unclassified: 0, more: total - rows.length };
 }
 
@@ -1040,48 +1174,6 @@ export function issueArguments(memo: ResearchMemo): {
       byText,
     ),
   };
-}
-
-/** Share of an issue's sources the procedure must cite to be its subject. */
-const PROCEDURE_SHARE = 3 / 4;
-
-/**
- * Whether an issue restates the procedure: the memo has « Procédure et
- * délais », and three quarters of the issue's sources at least, two at
- * least, are cited by a procedure step or a next step. The page collapses
- * its analysis under its conclusion and points to « Procédure et délais ».
- */
-export function isProcedureIssue(
-  memo: ResearchMemo,
-  issue: MemoIssue,
-): boolean {
-  if (!hasProcedureSection(memo)) return false;
-  const sources = issueSources(issue);
-  const cited = new Set([
-    ...memo.procedure.flatMap((step) =>
-      itemSources(
-        step.citations,
-        step.step,
-        step.details,
-        step.deadline,
-        step.deadline_short,
-        step.trigger,
-        step.authority,
-      ),
-    ),
-    ...memo.next_steps.flatMap((step) =>
-      itemSources(
-        step.citations,
-        step.action,
-        step.deadline,
-        step.deadline_short,
-        step.trigger,
-        step.authority,
-      ),
-    ),
-  ]);
-  const shared = sources.filter((id) => cited.has(id)).length;
-  return shared >= 2 && shared >= sources.length * PROCEDURE_SHARE;
 }
 
 /**
@@ -1961,18 +2053,11 @@ export function memoToText(
         `${labels.citedProvisions}${c}${provisions.map(statuteLabel).join(" · ")}`;
       const conclusion =
         issue.conclusion && `${labels.conclusion}${c}${md(issue.conclusion)}`;
-      // The procedure issue's analysis is collapsed under its conclusion.
-      const parts = isProcedureIssue(memo, issue)
-        ? [
-            conclusion,
-            procedureLink(labels.procedureInSection),
-            md(issue.analysis),
-            cited,
-          ]
-        : [md(issue.analysis), cited, conclusion];
       return [
         `${position + 1}. ${md(stripNumbering(issue.question))}`,
-        ...parts,
+        md(issue.analysis),
+        cited,
+        conclusion,
         `${labels.confidence}${c}${labels.confidenceLevels[issue.confidence]}`,
         argumentList(labels.issueFor, args.issues[position].for),
         argumentList(labels.issueAgainst, args.issues[position].against),

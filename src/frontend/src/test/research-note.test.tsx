@@ -1,5 +1,4 @@
 import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { normalizeMemo, type ResearchMemo } from "@/api/research";
@@ -9,7 +8,6 @@ import {
   closestIssue,
   essentialTodo,
   hasProcedureSection,
-  isProcedureIssue,
   issueArguments,
   issueProvisions,
   memoToText,
@@ -58,7 +56,7 @@ const decision = (id: string, citation: string, holding: string) => ({
   holding,
 });
 
-/** Three issues — the third restates the procedure — and five next steps. */
+/** Three issues — the third on the procedure — and five next steps. */
 const RAW = {
   language: "fr",
   title: "Indemnité pour détention",
@@ -316,79 +314,22 @@ describe("arguments and risks under their issue", () => {
   });
 });
 
-describe("the procedure issue", () => {
-  it("is an issue three quarters of whose sources, two at least, the procedure cites", () => {
-    const memo = noteMemo();
-    expect(memo.issues.map((issue) => isProcedureIssue(memo, issue))).toEqual(
-      [false, false, true],
-    );
-    // L4 and S3 (procedure step), L2 (next step) are cited there; S1, S2 not.
-    const citing = (...citations: string[]) =>
-      isProcedureIssue(memo, {
-        ...memo.issues[2],
-        analysis: "",
-        conclusion: "",
-        citations,
-      });
-    expect(citing("L4", "S3", "L2", "S1")).toBe(true);
-    expect(citing("L4", "S3", "S1", "S2")).toBe(false);
-    expect(citing("L4")).toBe(false);
-    expect(citing()).toBe(false);
-    // The markers of its analysis and conclusion count, once each.
-    expect(
-      isProcedureIssue(memo, {
-        ...memo.issues[2],
-        analysis: "Délai [L4] dès la notification [S3].",
-        conclusion: "Recourir [L2].",
-        citations: [],
-      }),
-    ).toBe(true);
-    expect(
-      isProcedureIssue(memo, {
-        ...memo.issues[2],
-        analysis: "Délai [L4], [L4] dès la notification [S3].",
-        conclusion: "Recourir [S1].",
-        citations: ["L4"],
-      }),
-    ).toBe(false);
-    // Next steps citing them are enough.
-    const fromSteps = noteMemo({
-      procedure: [],
-      next_steps: [
-        ...RAW.next_steps,
-        { action: "Lire l'arrêt", deadline: "", citations: ["S3"] },
-      ],
-    });
-    expect(isProcedureIssue(fromSteps, fromSteps.issues[2])).toBe(true);
-    // Without « Procédure et délais », none is.
-    const none = noteMemo({ procedure: [], next_steps: [] });
-    expect(none.issues.some((issue) => isProcedureIssue(none, issue))).toBe(
-      false,
-    );
-  });
-
-  it("shows its conclusion, collapses its analysis and points to the procedure", async () => {
-    const user = userEvent.setup();
+describe("the issue on the procedure", () => {
+  it("keeps its analysis in place, like every issue", () => {
+    // rep26 and rep1 (G7): an issue citing the sources of « Procédure et
+    // délais » lost its analysis behind « voir Procédure et délais », though
+    // the procedure table holds none of its reasoning.
     renderMemo(noteMemo());
     const analysis = screen.getByRole("region", { name: "Analyse" });
     const issue = within(analysis).getAllByRole("article")[2];
     expect(issue).toHaveTextContent(
-      /Délais.*Conclusion.*Recourir dans les dix jours.*Délais et voies de droit : voir « Procédure et délais »\./,
+      /Délais.*Le recours se forme dans les dix jours.*Textes cités.*Conclusion.*Recourir dans les dix jours/,
     );
-    const text = within(issue).getByText(/Le recours se forme/);
-    expect(text).not.toBeVisible();
-    // Printed in full.
-    expect(text.closest(".print\\:block\\!")).not.toBeNull();
-    const toggle = within(issue).getByRole("button", { name: "Analyse" });
-    await user.click(toggle);
-    expect(text).toBeVisible();
-
-    await user.click(
-      within(issue).getByRole("link", { name: "Procédure et délais" }),
-    );
+    expect(within(issue).getByText(/Le recours se forme/)).toBeVisible();
+    expect(issue).not.toHaveTextContent(/Délais et voies de droit/);
     expect(
-      screen.getByRole("region", { name: "Procédure et délais" }),
-    ).toHaveFocus();
+      within(issue).queryByRole("button", { name: "Analyse" }),
+    ).toBeNull();
   });
 });
 
@@ -613,16 +554,16 @@ describe("the copied text", () => {
         "Contre\n- Taux réduit pour une longue détention. (6B_1/2020)",
       ].join("\n\n"),
     );
-    // The procedure issue: its conclusion first, its analysis in full.
+    // The issue on the procedure: its analysis, then its conclusion.
     expect(text).toContain(
       [
         "3. Délais",
-        "Conclusion : Recourir dans les dix jours (Art. 396 al. 1 CPP).",
-        "Délais et voies de droit : voir « Procédure et délais ».",
         "Le recours se forme dans les dix jours (Art. 396 al. 1 CPP) dès la notification (6B_3/2022).",
         "Textes cités : Art. 396 al. 1 CPP",
+        "Conclusion : Recourir dans les dix jours (Art. 396 al. 1 CPP).",
       ].join("\n\n"),
     );
+    expect(text).not.toContain("Délais et voies de droit");
     expect(text).toContain(
       "Délai : 10 jours — dans le délai de dix jours dès la notification (Art. 396 al. 1 CPP)",
     );

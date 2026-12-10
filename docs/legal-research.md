@@ -972,7 +972,11 @@ Validation and status codes:
 - `503` from the decisions, cited-by and history endpoints when
   Elasticsearch is unreachable, from the statute endpoints when the
   statute index or the case-law search is, and from `report.pdf` when the
-  PDF converter is missing, fails or takes longer than 60 seconds.
+  PDF converter is missing, fails or takes longer than 60 seconds; from
+  `report.pdf` with `Retry-After: 10` and « The PDF export is busy; try
+  again in a moment, or use the Word export. » when a conversion already
+  runs (`report_pdf.MAX_CONVERSIONS`, one per app container): the request
+  is refused at once instead of holding a second gunicorn worker.
 
 While a research is pending, `stage` is `planning`; `title` is derived from the
 question until the memo provides one.
@@ -2009,7 +2013,14 @@ and a memo stored before has none of them (see "Older memos" below).
     sentence after the short answer's sentence giving the top says so
     (« Pour des durées comparables, la jurisprudence lue retient CHF 100
     par jour [S5] [S9] : le montant se situe ainsi dans une fourchette de
-    CHF 13'700 – 27'400. ») and `warn.calculation_range_comparable` too. A
+    CHF 13'700 – 27'400. ») and `warn.calculation_range_comparable` too;
+    a scenario whose `amount_range` gives the top alone gives the range
+    instead (« CHF 27'400 à titre indicatif » becomes « CHF 13'700 –
+    27'400 à titre indicatif »; the figure with its « environ » and its
+    « .-- »; a range of the model's own and a figure in another currency
+    stay), so page 1 never shows CHF 13'700 – 27'400 beside a
+    « Fourchette » of CHF 27'400 alone (G1 research 13, 22, 24 and 27;
+    `content_rules._note_scenarios`). A
     lower rate the model wrote itself is kept, unless it is below half the
     reference or the decisions read give it as a daily rate only specific
     to their case (`content_rules.low_rate_specific`): it is then left out
@@ -2045,10 +2056,13 @@ and a memo stored before has none of them (see "Older memos" below).
     la durée atteint plusieurs mois, la jurisprudence lue réduit en règle
     générale le taux de CHF 200 par jour [S3] [S9]. », the same sentence
     follows the short answer's sentence giving the figure (else ends the
-    short answer), and `warn.calculation_ceiling` says so. With one line
-    the calculation has `ceiling` `true` (absent otherwise; `low` and
-    `high` stay one sum); with several, the bound is the line's, not the
-    total's: the note names the line (« Au plus CHF 27'400 pour « Tort
+    short answer), and `warn.calculation_ceiling` says so; a scenario
+    whose `amount_range` gives the line's figure alone says it is a
+    ceiling, in the note's words (« CHF 27'400 » becomes « Au plus CHF
+    27'400 », « Montant : au plus CHF 27'400 » within a sentence). With
+    one line the calculation has `ceiling` `true` (absent otherwise; `low`
+    and `high` stay one sum); with several, the bound is the line's, not
+    the total's: the note names the line (« Au plus CHF 27'400 pour « Tort
     moral » : … ») and the calculation has no `ceiling`. G1 research 65, 66
     and 68 gave CHF 27'400, 137 days at the CHF 200 of a short detention,
     with no award read for a comparable duration. In G1 research 48, 49 and
@@ -2645,7 +2659,20 @@ each thing once, and the **full dossier** (`full`), the export as it was
 before the note: every section in the order of `fullSections` of
 `memo-labels.json`, nothing left out. The PDF is the Word file of the same
 mode converted by LibreOffice (`soffice --headless --convert-to pdf`, a
-fresh profile per conversion, 60 seconds at most). The note's file name is
+fresh profile per conversion, 60 seconds at most). The conversion runs in
+the request, in a gunicorn sync worker: one at a time per app container
+(`report_pdf.MAX_CONVERSIONS`, an exclusive lock on a slot file, released
+even when the worker dies), a second one answered `503` with `Retry-After`
+at once, so a double click never holds every worker while progress polling
+waits (keep `GUNICORN_WORKERS` above it). The image installs
+`libreoffice-writer-nogui` and the Carlito, Caladea and DejaVu fonts
+(`containers/literev/Dockerfile`). In both modes and both formats each
+decision's citation links to its page in the app,
+`/decision/<source>/<record_key>/` (`report.decision_path`, encoded as the
+page's `decisionPath`), absolute at the host of the export request: the
+appendix A row or card, the table of the other decisions, the comparables
+and the amounts appendix; a decision without a record key has no link. The
+note's file name is
 the memo's; the full dossier's adds the slug of `exportFull` in the memo's
 language (`…-dossier-complet.docx`); the document's subtitle is
 `exportNote` or `exportFull`. The web page follows the note's order
@@ -2671,12 +2698,12 @@ way, in the note and on the page:
   (`citedProvisions`: « art. 429 CPP · art. 430 CPP »), never their text:
   on the page each is a marker whose hover shows the article; in the note,
   followed by `provisionsInAnnex` (« texte en annexe B »).
-- **Procedure issue**: when the memo has « Procédure et délais », an issue
-  three quarters of whose sources at least (two at least) are cited by
-  `procedure` or `next_steps` repeats that section (in G1 and G3, the
-  procedure issue has 10 of its 11 sources there, the others at most 5 of
-  9). The note shows its question and conclusion and `procedureInSection`;
-  the page collapses its analysis under the conclusion.
+- **Every issue keeps its analysis**, an issue on the procedure too: the
+  note and the page show it in full before the conclusion. An earlier rule
+  replaced the analysis of an issue whose sources « Procédure et délais »
+  cites with a pointer to it; 74 % of those sentences (342 of 462, in 31
+  of 42 memos) were nowhere else, and substantive issues were caught too
+  (art. 26 LPD in G7).
 - **Page 1 « À faire »**: the first three rows of today's list (forfeiture
   first), each with its action, its deadline (`deadline_short`, else
   `deadline`), whether missing it forfeits a right, and its basis; then
@@ -2686,8 +2713,12 @@ way, in the note and on the page:
   1's included, with trigger and authority) but those whose action is a
   procedure step's (same key as `dedupe`, list numbers removed), so every
   time limit, authority and starting point is in it.
-  Each step shows `deadline_short` and `deadline` (the note shows
-  `deadline_short` alone when there is one), trigger, authority and basis.
+  Each step shows its deadline, trigger, authority and basis: on the page
+  and in the note `deadline_short` in bold, the `deadline` in full on the
+  line under it when it differs (its starting point and caveats: « 30
+  jours dès la notification de l'expédition complète, sous réserve des
+  règles de suspension »), `deadline` alone without a short one; page 1
+  shows the short one alone (`report.step_deadline`).
 - **« À compléter »** (`toComplete`) takes the place of « À demander au
   client » and « Pièces à réunir »: with `to_complete`, one entry per
   theme, the theme, its questions, then `documentsLabel` and its
@@ -2697,10 +2728,14 @@ way, in the note and on the page:
   the question.
 
 The note's appendices: **A** the decisions the body cites, as a table, a
-row per decision: the decision (citation, court, date, outcome, the
-issues it addresses as « question N ») and what was judged (its holding,
-then its quote, marked `quoteVerified` or not); practice under its own
-heading as in the full dossier; the decisions consulted and not cited are
+row per decision: the decision (citation linked to its page, court, date,
+outcome, the issues it addresses as « question N ») and what was judged
+(its holding, its `facts` in italics, its verified quote with its
+pinpoint, marked `quoteVerified`, then under `otherPassages` every other
+point: its rule with its pinpoint, and its quote when it was verified;
+the rule of a point quoting the main passage stays, an unverified quote is
+never shown); practice under its own heading as in the full dossier; the
+decisions consulted and not cited are
 counted (`otherDecisionsInFull`). **B** the cited articles, each with its
 SR number, its link and the cited paragraph or letter only
 (`statute_excerpt`); the provisions found and not cited are counted
@@ -2854,9 +2889,19 @@ included (read-only, each opening logged); keep that group small.
     as quantity × rate, `low_rate` giving the low end, months for `per_month`
     amounts; a calculation without components is one row, its formula when
     `determined`, else « Montant non déterminé » and its reason; then the
-    other `amounts.items`; comparables are awarded amounts
-    only, forum canton first, at most five; an older memo's comparables, whose
-    `kind` is unknown, stay in the appendix), the analysis by issue
+    other `amounts.items`; comparables are awarded amounts only, one row
+    per decision (its first award; the others stay in appendix C), at most
+    five, the closest to the client first: an award on the calculation's
+    basis (the same article, paragraph and letter; the act's name does not
+    count, a basis naming less is unknown, not another) before one of
+    unknown basis before another basis, then a duration within the engine's
+    window (half the calculation's low quantity to twice its high one,
+    `COMPARABLE_FACTOR`) before one outside it or unknown, then the forum
+    canton, then the nearest duration, the memo's order last
+    (`report.body_comparables`, `bodyComparables`); in G1 research 1 the
+    rows were four awards of one decision (art. 429 al. 1 let. a, b and c
+    and art. 434) beside a 137-day client; an older memo's comparables,
+    whose `kind` is unknown, stay in the appendix), the analysis by issue
     (confidence, analysis, the cited statute paragraph, conclusion, arguments
     for), risks and opposing arguments, procedure and deadlines, documents to
     gather, limits of the research (the gaps a lawyer acts on; the list of

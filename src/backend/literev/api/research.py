@@ -34,7 +34,9 @@ from literev.libs.research.report import (
     report_filename,
 )
 from literev.libs.research.report_pdf import (
+    RETRY_AFTER_S,
     PdfConversionError,
+    PdfConverterBusy,
     build_research_pdf,
 )
 from literev.libs.research.service import (
@@ -66,6 +68,10 @@ _NOT_FOUND = {"detail": "Research not found."}
 _NO_MEMO = {"detail": "The research has no memo yet."}
 _BAD_MODE = {"detail": "mode must be 'note' or 'full'."}
 _NO_PDF = {"detail": "The PDF export is unavailable; try the Word export."}
+_PDF_BUSY = {
+    "detail": "The PDF export is busy; try again in a moment, or use the "
+    "Word export."
+}
 # Most decisions a lawyer can flag on one memo (far above a memo's size).
 MAX_FLAGGED_DECISIONS = 200
 
@@ -396,7 +402,9 @@ class ResearchFeedbackAPIView(APIView):
 class ResearchReportDocxAPIView(APIView):
     """Export a completed research memo as a Word (.docx) file.
 
-    ``?mode=note`` (the default) or ``?mode=full`` (the full dossier).
+    ``?mode=note`` (the default) or ``?mode=full`` (the full dossier). Each
+    decision links to its page in the app, at the host the request names
+    (``ALLOWED_HOSTS`` checks it).
     """
 
     permission_classes = [IsAuthenticated]
@@ -404,13 +412,18 @@ class ResearchReportDocxAPIView(APIView):
     content_type = _DOCX_CONTENT_TYPE
 
     def render(
-        self, research: LegalResearch, memo: dict[str, Any], mode: str
+        self,
+        research: LegalResearch,
+        memo: dict[str, Any],
+        mode: str,
+        app_url: str,
     ) -> bytes:
         return build_research_docx(
             memo,
             question=research.question,
             created_at=research.created_at,
             mode=mode,
+            app_url=app_url,
         )
 
     def get(
@@ -427,7 +440,15 @@ class ResearchReportDocxAPIView(APIView):
         if memo is None:
             return Response(_NO_MEMO, status=status.HTTP_409_CONFLICT)
         try:
-            content = self.render(research, memo, mode)
+            content = self.render(
+                research, memo, mode, request.build_absolute_uri("/")
+            )
+        except PdfConverterBusy:
+            return Response(
+                _PDF_BUSY,
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                headers={"Retry-After": str(RETRY_AFTER_S)},
+            )
         except PdfConversionError:
             return Response(
                 _NO_PDF, status=status.HTTP_503_SERVICE_UNAVAILABLE
@@ -447,20 +468,27 @@ class ResearchReportDocxAPIView(APIView):
 class ResearchReportPdfAPIView(ResearchReportDocxAPIView):
     """Export a completed research memo as PDF (its Word file, converted).
 
-    ``503`` when the converter is missing, fails or takes too long.
+    ``503`` when the converter is missing, fails or takes too long; ``503``
+    with ``Retry-After`` when every conversion slot is taken
+    (``report_pdf.MAX_CONVERSIONS``).
     """
 
     extension = "pdf"
     content_type = "application/pdf"
 
     def render(
-        self, research: LegalResearch, memo: dict[str, Any], mode: str
+        self,
+        research: LegalResearch,
+        memo: dict[str, Any],
+        mode: str,
+        app_url: str,
     ) -> bytes:
         return build_research_pdf(
             memo,
             question=research.question,
             created_at=research.created_at,
             mode=mode,
+            app_url=app_url,
         )
 
 

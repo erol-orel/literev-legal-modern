@@ -1272,10 +1272,12 @@ those migrated from Chroma wherever the two cuttings differ.
     confirm the packages exist there and to see what they add to its size. A
     conversion takes a few seconds and gunicorn runs one sync worker (120 s
     timeout): a PDF export blocks other requests meanwhile; raise the workers if
-    lawyers export often. The engine's part (`to_complete`, `deadline_short`)
-    changes the writing prompt, so it is measured like any engine change: 3 G1
-    runs against production, every quality measure at least equal, before it is
-    deployed.
+    lawyers export often. One conversion runs at a time per container
+    (`report_pdf.MAX_CONVERSIONS`), a second answers 503 with `Retry-After` at
+    once, so with two workers or more a double click no longer holds them all.
+    The engine's part (`to_complete`, `deadline_short`) changes the writing
+    prompt, so it is measured like any engine change: 3 G1 runs against
+    production, every quality measure at least equal, before it is deployed.
 
 ## Frontend contract (still applies)
 

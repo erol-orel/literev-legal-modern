@@ -17,12 +17,7 @@ import type {
 import { CitationList } from "@/components/research/citation-chip";
 import { Markdown } from "@/components/research/markdown";
 import { CellText, Deadline } from "@/components/research/memo-hero";
-import {
-  Disclosure,
-  FieldLabel,
-  MemoSection,
-  SectionPointer,
-} from "@/components/research/memo-section";
+import { FieldLabel, MemoSection } from "@/components/research/memo-section";
 import { MemoTable, type MemoColumn } from "@/components/research/memo-table";
 import { Badge } from "@/components/ui/badge";
 import { useMemoCitations } from "@/hooks/use-memo-citations";
@@ -31,7 +26,6 @@ import type { MemoLabels } from "@/lib/research-labels";
 import {
   essentialTodo,
   extraCitations,
-  isProcedureIssue,
   issueArguments,
   issueProvisions,
   limitsSection,
@@ -109,7 +103,6 @@ function IssueCard({
   labels,
   provisions,
   args,
-  procedure,
 }: {
   issue: MemoIssue;
   number: number;
@@ -117,11 +110,6 @@ function IssueCard({
   /** The statutes it cites: markers, their text in appendix B. */
   provisions: MemoLegalBasis[];
   args: IssueArguments;
-  /**
-   * It restates « Procédure et délais » (always on the page then): its
-   * analysis collapses under the conclusion, which points to that section.
-   */
-  procedure: boolean;
 }) {
   const provisionIds = provisions.map((basis) => basis.id);
   const extra = extraCitations(
@@ -170,30 +158,9 @@ function IssueCard({
           {labels.confidenceLevels[issue.confidence]}
         </Badge>
       </div>
-      {procedure ? (
-        <>
-          {conclusion}
-          <SectionPointer
-            template={labels.procedureInSection}
-            section={labels.sections.procedure}
-            target="memo-procedure"
-          />
-          {(analysis || cited) && (
-            <Disclosure label={labels.sections.analysis}>
-              <div className="mt-2 space-y-3">
-                {analysis}
-                {cited}
-              </div>
-            </Disclosure>
-          )}
-        </>
-      ) : (
-        <>
-          {analysis}
-          {cited}
-          {conclusion}
-        </>
-      )}
+      {analysis}
+      {cited}
+      {conclusion}
       {extra.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           <span>
@@ -213,9 +180,8 @@ function IssueCard({
  * « Analyse »: one part per issue — the reasoning, the provisions it cites
  * (markers whose preview shows the article), the conclusion and the
  * confidence, then « Pour » and « Contre »: the arguments and risks that
- * share its sources. An issue that restates the procedure shows its
- * conclusion first, its analysis collapsed. Then the arguments for the
- * client that go under no issue.
+ * share its sources. Then the arguments for the client that go under no
+ * issue.
  */
 export function AnalysisSection({ memo, labels }: SectionProps) {
   const args = issueArguments(memo);
@@ -235,7 +201,6 @@ export function AnalysisSection({ memo, labels }: SectionProps) {
             labels={labels}
             provisions={issueProvisions(memo, issue)}
             args={args.issues[index]}
-            procedure={isProcedureIssue(memo, issue)}
           />
         ))}
         {args.for.length > 0 && (
