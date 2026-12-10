@@ -2461,8 +2461,8 @@ secrecy (art. 321 CP). What leaves the server, and what stays in it:
   proxy's access log (nginx's default) records them, so treat it as holding
   client data too.
 - **Who accessed what.** Every create, list, view (the memo or the
-  feedback), Word export, feedback save and re-run (logged as `rerun` on the
-  original and `create` on the new research) is written to
+  feedback), Word or PDF export, feedback save and re-run (logged as
+  `rerun` on the original and `create` on the new research) is written to
   `ResearchAccessLog`: who acted, whose research, research id, action and
   time, never the question. Opening a research in the
   Django admin is logged as a view too. Every deletion is logged, whatever its

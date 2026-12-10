@@ -315,7 +315,7 @@ class ResearchAccessLog(models.Model):
         (ACTION_CREATE, "Created"),
         (ACTION_LIST, "Listed their research"),
         (ACTION_VIEW, "Viewed"),
-        (ACTION_EXPORT, "Exported (Word)"),
+        (ACTION_EXPORT, "Exported (Word or PDF)"),
         (ACTION_FEEDBACK, "Gave feedback"),
         (ACTION_RERUN, "Re-ran"),
         (ACTION_DELETE, "Deleted"),
