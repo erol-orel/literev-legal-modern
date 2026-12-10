@@ -433,6 +433,29 @@ def test_compacts_a_concrete_section_index() -> None:
     assert len(cluster.docs["atf-1"]) == 5
 
 
+def test_replicas_that_follow_the_nodes_keep_that_rule() -> None:
+    """A section index whose replicas follow the cluster's nodes keeps the
+    rule on its copy: a fixed count would turn a single node yellow."""
+    cluster = FakeCluster()
+    cluster.add("atf_sections-1", 2, alias="atf_sections", replicas=0)
+    cluster.settings["atf_sections-1"]["auto_expand_replicas"] = "0-1"
+
+    run(cluster, "--source", "atf")
+
+    new_index = _version_of(cluster, "atf_sections")
+    assert cluster.indices.put == [
+        (
+            new_index,
+            {
+                "index": {
+                    "auto_expand_replicas": "0-1",
+                    "refresh_interval": None,
+                }
+            },
+        )
+    ]
+
+
 def test_a_yellow_index_is_copied_to_yellow() -> None:
     cluster = FakeCluster()
     cluster.add("vd_tc_sections-1", 2, alias="vd_tc_sections")

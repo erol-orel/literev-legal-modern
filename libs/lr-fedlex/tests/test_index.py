@@ -69,6 +69,8 @@ def test_mapping_matches_the_contract() -> None:
     )
     assert properties["act_abbrs"]["normalizer"] == "abbreviation"
     assert "abbreviation" in mapping["settings"]["analysis"]["normalizer"]
+    # One replica only when a second node can hold it.
+    assert mapping["settings"]["auto_expand_replicas"] == "0-1"
     assert INDEX_NAME == "fedlex_articles"
 
 

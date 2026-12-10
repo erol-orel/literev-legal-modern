@@ -208,7 +208,14 @@ def _multilingual_text() -> dict[str, Any]:
 def index_mapping() -> dict[str, Any]:
     """Settings and mappings of the ``fedlex_articles`` index."""
     return {
-        "settings": {"number_of_shards": 1, "analysis": _analysis()},
+        "settings": {
+            "number_of_shards": 1,
+            # One replica when the cluster has a second node to hold it,
+            # none on a single node, which the default of one replica would
+            # leave yellow for good.
+            "auto_expand_replicas": "0-1",
+            "analysis": _analysis(),
+        },
         "mappings": {
             "dynamic": "strict",
             "_meta": {"lr_fedlex_mapping": MAPPING_VERSION},

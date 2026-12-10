@@ -66,6 +66,11 @@ class TestSectionIndexMapping:
         assert mappings["properties"][DEFAULT_VECTOR_FIELD]["index"] is True
         assert not vectors_in_source(mappings)
 
+    def test_replicas_follow_the_cluster_nodes(self) -> None:
+        assert section_index_mapping(8)["settings"] == {
+            "auto_expand_replicas": "0-1"
+        }
+
     def test_records_its_version(self) -> None:
         mappings = section_index_mapping(3072)["mappings"]
         assert mappings["_meta"] == {
