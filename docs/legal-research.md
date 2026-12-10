@@ -2331,20 +2331,23 @@ way, in the note and on the page:
   (`citedProvisions`: « art. 429 CPP · art. 430 CPP »), never their text:
   on the page each is a marker whose hover shows the article; in the note,
   followed by `provisionsInAnnex` (« texte en annexe B »).
-- **Procedure issue**: an issue whose sources are all cited by `procedure`
-  or `next_steps` (one at least) repeats the procedure table. The note
-  shows its question and conclusion and `procedureInSection`; the page
-  collapses its analysis under the conclusion.
+- **Procedure issue**: when the memo has « Procédure et délais », an issue
+  three quarters of whose sources at least (two at least) are cited by
+  `procedure` or `next_steps` repeats that section (in G1 and G3, the
+  procedure issue has 10 of its 11 sources there, the others at most 5 of
+  9). The note shows its question and conclusion and `procedureInSection`;
+  the page collapses its analysis under the conclusion.
 - **Page 1 « À faire »**: the first three rows of today's list (forfeiture
   first), each with its action, its deadline (`deadline_short`, else
   `deadline`), whether missing it forfeits a right, and its basis; then
-  `allDeadlinesIn` when the memo has procedure steps or more next steps.
-  The other next steps go to « Procédure et délais » under `otherActions`
-  (with trigger and authority), but for those whose action is a procedure
-  step's (same key as `dedupe`).
-- **« Procédure et délais »**: the one table of time limits: each step
-  with `deadline_short` and `deadline` (the note shows `deadline_short`
-  alone when there is one), trigger, authority and basis.
+  `allDeadlinesIn` when « Procédure et délais » exists.
+- **« Procédure et délais »** exists when the memo has procedure steps or
+  next steps: the steps, then under `otherActions` every next step (page
+  1's included, with trigger and authority) but those whose action is a
+  procedure step's (same key as `dedupe`, list numbers removed), so every
+  time limit, authority and starting point is in it.
+  Each step shows `deadline_short` and `deadline` (the note shows
+  `deadline_short` alone when there is one), trigger, authority and basis.
 - **« À compléter »** (`toComplete`) takes the place of « À demander au
   client » and « Pièces à réunir »: with `to_complete`, one entry per
   theme, the theme, its questions, then `documentsLabel` and its
