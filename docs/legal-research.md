@@ -2004,7 +2004,11 @@ and a memo stored before has none of them (see "Older memos" below).
   (court or authority, named in full), `forfeiture` and `citations`. A
   deadline is checked like a procedure step's (its duration must be in the
   text of the statute it cites, else « (à vérifier) »); a deadline without a
-  trigger gets « point de départ à confirmer ». `assessment.next_action` is
+  trigger gets « point de départ à confirmer ». A step that no time limit
+  binds has an empty `deadline`: a « deadline » without a figure that only
+  says to act at once or that none applies (« sans attendre », « umgehend
+  handeln », « keine konkrete Frist ») joins the `action` instead.
+  `assessment.next_action` is
   filled from the first step when the writer left it empty, so renderers
   that only know `next_action` still show it.
 - `amounts.calculation`: the client's figure, proposed by the model and
@@ -2553,7 +2557,10 @@ The engine also enforces these content rules deterministically:
 - an issue id (« I3 ») in the writer's texts or in the reader's texts about
   a decision is replaced by the issue's question;
 - a deadline without its `trigger` gets « point de départ à confirmer »
-  (in the memo language);
+  (in the memo language), unless it sets no time limit: without a figure,
+  « sans attendre », « umgehend handeln » or « keine konkrete Frist » joins
+  the step's action (its details for a procedure step) and the deadline is
+  left empty;
 - where no decision backs it (an issue without decisions, a memo without
   any), a sentence that says what the courts hold is removed unless it
   carries a decision's marker (`[S#]`; a statute's `[L#]` alone does not
