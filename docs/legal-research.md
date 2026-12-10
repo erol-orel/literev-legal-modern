@@ -368,6 +368,24 @@ keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
 as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
 score (without the leading and issue bonuses).
 
+When the planner reports that the law governing an issue changed
+(`regime_changes`: an act and the date from which it applies), a decision
+dated before that date keeps `FORMER_LAW_FACTOR` (0.5) of its score, its
+`forum_score` and its co-citation bonus (`case_law.apply_regime_changes`). A
+change applies only to the decisions on its act, at its own date
+(`REGIME_CHANGES_BY_ACT`): a decision is demoted when every issue it was found
+for (every issue for an authority found for none) names the change's act in
+its legal bases or its queries, with an article (« 243 ZPO », « art. 429 al. 1
+let. c CPP »; for a replayed plan, the queries of its searches), and a change
+whose act the catalogue does not know (« AIG: Einführung der migra… », a
+description cut at 40 characters) is ignored. A decision is demoted once,
+whatever the number of changes. Before, the latest date of all changes
+demoted every older decision: the ZPO revision of 2025 halved the four leading
+cases on art. 337 CO of G2 (1 of 4 read, against 2 of 4 without the change),
+and the unknown « acts » of G5 its three gold decisions (0 of 3 read, against
+2 of 3). The replay restores that with
+`--set lr_research.case_law:REGIME_CHANGES_BY_ACT=false`.
+
 #### Semantic searches (the dense leg)
 
 A keyword search only finds decisions sharing the plan's words: a decision on

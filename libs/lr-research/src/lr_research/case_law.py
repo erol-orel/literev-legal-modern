@@ -57,7 +57,7 @@ import logging
 import math
 import re
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -70,10 +70,12 @@ from lr_contracts.research import (
     SearchReport,
     SimilarCaseLawPort,
 )
+from lr_fedlex.catalogue import find_act
 
 from .citations import alias_keys, decision_keys
 from .duplicates import merge_duplicates
 from .i18n import t
+from .mentions import act_key, issue_queries, named_articles
 from .model import (
     CANTON_LANGUAGES,
     Candidate,
@@ -144,6 +146,11 @@ ADVERSE_MIN = 2
 # decision's score.
 SCORE_FLOOR = 0.25
 FORMER_LAW_FACTOR = 0.5
+# Each regime change demotes only the decisions dated before its own date
+# whose issues are all on its act (an act the catalogue knows); False
+# demotes every decision dated before the latest change (audit C2; the
+# replay compares both with --set).
+REGIME_CHANGES_BY_ACT = True
 # Reading slots kept for decisions of the forum canton's courts whose best
 # hit clears the score floor (of the best raw score, without bonuses).
 FORUM_MIN = 2
@@ -705,8 +712,36 @@ def final_score(candidate: Candidate, *, authority: bool = True) -> float:
     )
 
 
+def issue_acts(
+    plan: Plan, searches: Sequence[Search] = ()
+) -> dict[str, frozenset[str]]:
+    """The acts each issue is on: those its legal bases and its queries
+    name with an article (:func:`lr_research.mentions.named_articles`).
+
+    ``searches`` adds the queries of the keyword searches serving each
+    issue, so a replayed plan, rebuilt from its searches alone, gets the
+    same acts.
+    """
+    texts: dict[str, list[str]] = {}
+    for issue in plan.issues:
+        texts.setdefault(issue.id, []).extend(
+            [basis.reference for basis in issue.bases] + issue_queries(issue)
+        )
+    for search in searches:
+        if search.kind == "similar":
+            continue
+        for issue_id in search.issues:
+            texts.setdefault(issue_id, []).append(search.query)
+    return {
+        issue_id: frozenset(act for act, _ in named_articles(written))
+        for issue_id, written in texts.items()
+    }
+
+
 def apply_regime_changes(
-    candidates: list[Candidate], plan: Plan
+    candidates: list[Candidate],
+    plan: Plan,
+    searches: Sequence[Search] = (),
 ) -> list[Candidate]:
     """Down-weight decisions taken before the governing law applied.
 
@@ -716,14 +751,45 @@ def apply_regime_changes(
     and its co-citation bonus (run after ``lr_research.authority``, so the
     authorities no search found are demoted too). Candidates are returned
     re-ranked.
+
+    With ``REGIME_CHANGES_BY_ACT``, a change whose act the catalogue does
+    not know (« AIG: Einführung der migra… ») is ignored, and a change
+    demotes a decision only when every issue it was found for (every issue
+    of the plan for one found for none) is on the change's act
+    (:func:`issue_acts`, with ``searches``): a revision of the CPC (ZPO
+    2025) no longer halves the leading cases on art. 337 CO (G2). A decision
+    is demoted once, whatever the number of changes. Without it, every
+    decision dated before the latest change is demoted.
     """
-    dates = [change.since for change in plan.regime_changes]
-    if not dates:
+    changes = plan.regime_changes
+    if not changes:
         return candidates
-    cutoff = max(dates)
+    if REGIME_CHANGES_BY_ACT:
+        acts = issue_acts(plan, searches)
+        everything = list(acts) or [issue.id for issue in plan.issues]
+        known = [
+            (act_key(change.act), change.since)
+            for change in changes
+            if find_act(change.act) is not None
+        ]
+
+        def former(candidate: Candidate, decided: str) -> bool:
+            served = candidate.issues or everything
+            return any(
+                decided < since
+                and all(act in acts.get(issue, ()) for issue in served)
+                for act, since in known
+            )
+
+    else:
+        cutoff = max(change.since for change in changes)
+
+        def former(candidate: Candidate, decided: str) -> bool:
+            return decided < cutoff
+
     for candidate in candidates:
-        decided = candidate.hit.decision_date or ""
-        if decided and decided[:10] < cutoff:
+        decided = (candidate.hit.decision_date or "")[:10]
+        if decided and former(candidate, decided):
             candidate.score *= FORMER_LAW_FACTOR
             candidate.forum_score *= FORMER_LAW_FACTOR
             candidate.authority *= FORMER_LAW_FACTOR
@@ -1280,7 +1346,7 @@ def run_searches(
         forum=plan.forum_canton,
         language=plan.language,
     )
-    ranked = apply_regime_changes(ranked, plan)
+    ranked = apply_regime_changes(ranked, plan, searches)
     selected = select_decisions(
         ranked,
         max_decisions=max_decisions,

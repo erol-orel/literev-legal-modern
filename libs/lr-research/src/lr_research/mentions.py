@@ -34,7 +34,7 @@ _FIRST_YEAR = 1900
 Article = tuple[str, str]
 
 
-def _act_key(act: str) -> str:
+def act_key(act: str) -> str:
     """An act as compared: its catalogue abbreviation, lower case, no
     final dot (``Cst.`` and ``BV`` are ``cst``)."""
     return canonical_act(act).lower().rstrip(".")
@@ -66,7 +66,7 @@ def named_articles(texts: Iterable[str]) -> frozenset[Article]:
     for text in texts:
         for reference in parse_references(text):
             found.add(
-                (_act_key(reference.act), _article_key(reference.article))
+                (act_key(reference.act), _article_key(reference.article))
             )
         for match in _MENTION_RE.finditer(text or ""):
             number, act = match.group(1), match.group(2).rstrip(".")
@@ -74,7 +74,7 @@ def named_articles(texts: Iterable[str]) -> frozenset[Article]:
             if digits and int(digits.group()) >= _FIRST_YEAR:
                 continue
             if find_act(act) is not None:
-                found.add((_act_key(act), _article_key(number)))
+                found.add((act_key(act), _article_key(number)))
     return frozenset(found)
 
 

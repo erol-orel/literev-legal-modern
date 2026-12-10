@@ -7,6 +7,7 @@ import dataclasses
 import pytest
 
 from lr_contracts.research import CaseLawHit
+from lr_research import case_law
 from lr_research.case_law import (
     FORMER_LAW_FACTOR,
     OTHER_LANGUAGE_FACTOR,
@@ -20,7 +21,13 @@ from lr_research.case_law import (
     search_kind,
     select_decisions,
 )
-from lr_research.model import Candidate, Plan, PlannedIssue, RegimeChange
+from lr_research.model import (
+    Candidate,
+    Plan,
+    PlannedBasis,
+    PlannedIssue,
+    RegimeChange,
+)
 
 
 def _hit(
@@ -357,6 +364,8 @@ def test_decisions_under_the_former_law_rank_lower() -> None:
         new,
         undated,
     ]
+    # The issue is on the CPP (a change applies to the issues on its act).
+    plan.issues[0].bases.append(PlannedBasis("art. 429 al. 1 let. c CPP", ""))
     plan.regime_changes = [RegimeChange("CPP", "2011-01-01")]
     ranked = apply_regime_changes([old, new, undated], plan)
     assert [c.hit.record_key for c in ranked] == ["new", "undated", "old"]
@@ -586,3 +595,94 @@ def test_co_cited_decisions_leave_the_forum_and_leading_quotas_alone() -> None:
         "ge0",
         "ge1",
     ]
+
+
+# C2: a regime change applies to the decisions on its act, at its date ------
+
+
+def _regime_plan() -> Plan:
+    """G2: a dismissal with immediate effect (art. 337 CO) and the
+    simplified procedure (CPC), with the ZPO revision of 2025."""
+    plan = _plan()
+    plan.issues = [
+        PlannedIssue(
+            "I1",
+            "Licenciement immédiat",
+            bases=[PlannedBasis("art. 337 CO", "Justes motifs.")],
+            queries={"de": ["337 OR fristlose Kündigung wichtiger Grund"]},
+        ),
+        PlannedIssue(
+            "I2",
+            "Procédure simplifiée",
+            bases=[PlannedBasis("art. 243 CPC", "Valeur litigieuse.")],
+            queries={"de": ["243 ZPO vereinfachtes Verfahren"]},
+        ),
+    ]
+    plan.regime_changes = [
+        RegimeChange("ZPO", "2025-01-01"),
+        RegimeChange("AIG: Einführung der migra", "2019-01-01"),
+    ]
+    return plan
+
+
+def _dated(
+    key: str, date: str, order: int, issues: tuple[str, ...]
+) -> Candidate:
+    candidate = _candidate(key, "federal", order, issues=issues, score=5.0)
+    candidate.hit = dataclasses.replace(candidate.hit, decision_date=date)
+    return candidate
+
+
+def test_a_regime_change_demotes_only_the_decisions_on_its_act() -> None:
+    # G2: the ZPO revision of 2025 halved the four leading cases on art. 337
+    # CO; 1 of 4 gold decisions was read, 2 of 4 without the change.
+    leading = _dated("337_co", "2016-03-01", 0, ("I1",))
+    procedure = _dated("243_zpo", "2016-03-01", 1, ("I2",))
+    both = _dated("both", "2016-03-01", 2, ("I1", "I2"))
+    unfound = _dated("authority", "2016-03-01", 3, ())
+    recent = _dated("recent", "2025-06-01", 4, ("I2",))
+
+    ranked = apply_regime_changes(
+        [leading, procedure, both, unfound, recent], _regime_plan()
+    )
+
+    assert procedure.score == 5.0 * FORMER_LAW_FACTOR
+    assert [c.score for c in (leading, both, unfound, recent)] == [5.0] * 4
+    assert ranked[-1] is procedure
+
+
+def test_a_regime_change_on_an_unknown_act_is_ignored() -> None:
+    # G5: the « acts » were the planner's descriptions cut at 40 characters.
+    old = _dated("old", "2015-01-01", 0, ("I1",))
+    plan = _regime_plan()
+    plan.regime_changes = plan.regime_changes[1:]
+
+    apply_regime_changes([old], plan)
+
+    assert old.score == 5.0
+
+
+def test_the_searches_give_a_replayed_plan_its_acts() -> None:
+    # A replayed plan holds its issues' ids only, not their queries.
+    plan = _regime_plan()
+    plan.issues = [PlannedIssue(issue.id, "") for issue in plan.issues]
+    searches = [
+        Search("de", "243 ZPO vereinfachtes Verfahren", None, ("I2",), False)
+    ]
+    procedure = _dated("243_zpo", "2016-03-01", 0, ("I2",))
+
+    apply_regime_changes([procedure], plan)
+    assert procedure.score == 5.0
+    apply_regime_changes([procedure], plan, searches)
+    assert procedure.score == 5.0 * FORMER_LAW_FACTOR
+
+
+def test_the_latest_change_for_every_decision_can_be_restored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(case_law, "REGIME_CHANGES_BY_ACT", False)
+    leading = _dated("337_co", "2016-03-01", 0, ("I1",))
+
+    apply_regime_changes([leading], _regime_plan())
+
+    assert leading.score == 5.0 * FORMER_LAW_FACTOR
