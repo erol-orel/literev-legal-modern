@@ -64,13 +64,18 @@ class PlannedBasis:
     without a warning. ``procedural`` marks every provision of the forum's
     procedure the engine requests, added by it or already listed by the
     planner: it keeps its place under the statutes' cap and in the memo,
-    cited or not.
+    cited or not. ``requested`` marks every provision the engine requests,
+    procedural or of substance (the claim's own articles, the interest
+    rate, the Convention article the plan's searches target), added by it
+    or already listed by the planner: it is kept on top of the statutes'
+    cap and takes no place of the planner's other references.
     """
 
     reference: str
     why: str
     added: bool = False
     procedural: bool = False
+    requested: bool = False
 
 
 @dataclass(slots=True)

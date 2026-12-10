@@ -506,6 +506,12 @@ ADVICE = [
     # Research 53.
     "Établir les circonstances propres à la cliente.",
     "Les examiner avec la cliente avant dépôt.",
+    # A check to make on the ruling asserts nothing about the authority it
+    # names (research 61 and 64).
+    "La recevabilité et la désignation des autorités doivent être vérifiées "
+    "sur le prononcé.",
+    "La voie et l\N{RIGHT SINGLE QUOTATION MARK}autorité exactes doivent être contrôlées sur la décision "
+    "reçue.",
     "Obtenir les décomptes avant de chiffrer les jours indemnisables.",
     "Les sources ne tranchent pas le cumul des réparations pour la même "
     "détention.",
@@ -520,8 +526,8 @@ CLAIMS = [
     # What someone should obtain, or what must be established, is law.
     "La cliente devrait obtenir une indemnité pour le tort moral subi.",
     "Le dommage doit être établi par la partie qui en demande réparation.",
-    "La recevabilité et la désignation des autorités doivent être vérifiées "
-    "sur le prononcé.",
+    # What an authority examines is law (ATF 146 IV 332).
+    "Les prétentions en indemnité doivent être examinées d'office.",
     "Il faut que la détention ait été injustifiée pour fonder une indemnité.",
     "Il faut agir dans le délai de recours contre l'ordonnance de classement.",
     "Répondre dans le délai fixé de dix jours.",
@@ -547,6 +553,111 @@ def test_advice_to_the_lawyer_is_not_unsupported() -> None:
     memo = _memo(risks=[*ADVICE, *CLAIMS])
     unsupported = unsupported_statements(memo, [])
     assert unsupported == CLAIMS
+
+
+# The sentences candidate B (research 64, 66, 68) and its first version
+# (research 61, 62) still listed that assert no rule: a pointer to another
+# part of the memo, a fact still unknown, what the memo does not do, a
+# point left to its own examination, a check to make, a label before the
+# advice.
+META = [
+    "Les délais et leurs points de départ sont détaillés ci-dessous.",
+    "Les détails de computation et les féries sont exposés dans la procédure.",
+    "Die Fristen und ihr Beginn sind unten im Einzelnen dargestellt.",
+    "I termini e la loro decorrenza sono illustrati di seguito.",
+    "The time limits and when they start are set out below.",
+    "La part éventuellement excessive n\N{RIGHT SINGLE QUOTATION MARK}est pas encore connue.",
+    "Aucun revenu ni frais de défense de la cliente ne sont chiffrés.",
+    "Aucun montant de perte de gain ne peut actuellement être chiffré.",
+    "Aucun dommage n\N{RIGHT SINGLE QUOTATION MARK}est actuellement chiffrable.",
+    "Ici, ni issue ni sanction ni conditions concrètes ne sont connues : "
+    "aucune de ces bases ne peut encore être tenue pour acquise.",
+    "Der Anteil der Überhaft ist noch nicht bekannt.",
+    "La quota eccessiva della detenzione non è ancora nota.",
+    "The excessive part of the detention is not yet known.",
+    "Ces bases et postes ne sont pas additionnés ici.",
+    "Les conséquences concrètes exigent un examen séparé.",
+    "Les conséquences fiscales, sociales et administratives de la "
+    "production des revenus nécessitent une vérification spécialisée.",
+    "Les revenus nets perdus, les charges évitées et les prestations de "
+    "remplacement doivent être documentés.",
+    "La cliente peut réunir relevés, quittances disponibles, agendas, "
+    "déclarations, pièces comptables et témoignages.",
+    "Mitigation: contrôler chaque sanction et conserver séparément les "
+    "griefs d\N{RIGHT SINGLE QUOTATION MARK}illicéité.",
+    "Pour y parer : déposer un décompte documenté dans le délai fixé et "
+    "examiner immédiatement la restitution en cas d\N{RIGHT SINGLE QUOTATION MARK}empêchement.",
+    # Court-appointed counsel is no authority acting of its own motion.
+    "Produire convention, décompte détaillé et paiements, en distinguant "
+    "défense d'office et privée.",
+    "Il faut ventiler notes, paiements, défense d\N{RIGHT SINGLE QUOTATION MARK}office et prestations de "
+    "tiers.",
+]
+# What stays listed: a rule, a figure, a reference, a court, or a clause
+# stating the law beside a fact still unknown.
+STILL_CLAIMS = [
+    "Les intérêts doivent être expressément demandés ; leur départ reste à "
+    "déterminer.",
+    "La demande indicative de tort moral repose sur un cas de détention "
+    "courte ; le montant journalier est généralement réduit pour plusieurs "
+    "mois.",
+    "Il convient néanmoins de déposer spontanément des conclusions écrites "
+    "distinctes, chiffrées et documentées auprès de l\N{RIGHT SINGLE QUOTATION MARK}autorité saisie, "
+    "avant sa décision.",
+    "Les délais de dix jours et de trente jours sont détaillés ci-dessous "
+    "selon l'art. 396 CPP.",
+    "La réduction exige un examen des circonstances de la faute.",
+    "La cliente peut demander une indemnité pour le tort moral subi.",
+    "La faute de la cliente n'est pas établie par le dossier pénal.",
+    "Ces bases et périodes ne doivent pas être additionnées automatiquement.",
+    "Mitigation: la cliente a droit à une indemnité pour la détention.",
+    "Il faut ventiler les notes ; l'avocat d'office est rémunéré par l'État.",
+]
+
+
+def test_pointers_unknown_facts_and_checks_are_not_unsupported() -> None:
+    memo = _memo(risks=[*META, *STILL_CLAIMS])
+    assert unsupported_statements(memo, []) == STILL_CLAIMS
+
+
+def test_a_restated_calculation_is_backed_by_the_calculation() -> None:
+    # Research 68: the short answer restated the verified calculation
+    # (137 days at CHF 200) without its markers.
+    restated = (
+        "Les quelque 137 jours donnent ainsi un repère brut de CHF 27'400, "
+        "non une estimation ferme ni un minimum."
+    )
+    other = "Les quelque 137 jours donnent un repère brut de CHF 30'000."
+    calculation = {
+        "determined": True,
+        "text": "137 jours x CHF 200 = CHF 27'400 [S1].",
+        "low": 27400,
+        "high": 27400,
+        "components": [
+            {
+                "quantity": 137,
+                "quantity_high": None,
+                "rate": {"amount": 200, "currency": "CHF"},
+                "low_rate": None,
+                "low": 27400,
+                "high": 27400,
+            }
+        ],
+    }
+    memo = _memo(
+        short_answer=f"{restated} {other}",
+        amounts={"summary": "", "items": [], "calculation": calculation},
+    )
+    assert unsupported_statements(memo, []) == [other]
+    # An undetermined calculation backs nothing.
+    calculation["determined"] = False
+    assert unsupported_statements(memo, []) == [restated, other]
+    # Nor does it back a sentence naming a court.
+    calculation["determined"] = True
+    memo["short_answer"] = (
+        "Le Tribunal fédéral retient ainsi CHF 27'400 pour 137 jours."
+    )
+    assert unsupported_statements(memo, []) == [memo["short_answer"]]
 
 
 def test_a_sentence_about_the_decisions_just_cited_is_backed_by_them() -> None:

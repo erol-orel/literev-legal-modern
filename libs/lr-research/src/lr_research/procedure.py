@@ -11,6 +11,12 @@ own, and keep their place when the statutes are capped
 the procedure issue come last in the round, and the cap cut the remedies'
 time limits. The memo drops every article it does not cite, so an article
 added here and not used costs nothing.
+
+Two rules of substance are requested the same way: the rate of interest the
+law sets (art. 73 CO) when an issue asks which interest to claim on a sum,
+and the Convention article the plan's searches of the European Court's case
+law target (art. 5 § 5 ECHR). Every article requested, procedural or not, is
+kept on top of the cap: it takes no place of the planner's other references.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ _ACT_NAMES: dict[str, dict[str, str]] = {
     "LTF": {"fr": "LTF", "de": "BGG", "it": "LTF", "en": "LTF"},
     "CO": {"fr": "CO", "de": "OR", "it": "CO", "en": "CO"},
     "CPC": {"fr": "CPC", "de": "ZPO", "it": "CPC", "en": "CPC"},
+    "CEDH": {"fr": "CEDH", "de": "EMRK", "it": "CEDU", "en": "ECHR"},
 }
 _ARTICLE_WORD = {"fr": "art.", "de": "Art.", "it": "art.", "en": "art."}
 
@@ -194,9 +201,12 @@ def _shows_area(issue: PlannedIssue, supplement: Supplement) -> bool:
     return False
 
 
-def _listed(plan: Plan, act: str, article: str, mark: bool) -> bool:
-    """Whether the planner's own bases cite ``article`` of ``act``; with
-    ``mark``, they are marked procedural, in place."""
+def _listed(
+    plan: Plan, act: str, article: str, procedural: bool, paragraph: str = ""
+) -> bool:
+    """Whether the planner's own bases cite ``article`` of ``act`` (with
+    ``paragraph``, that paragraph or the whole article); they are marked
+    requested, and procedural with ``procedural``, in place."""
     found = False
     for issue in plan.issues:
         for index, basis in enumerate(issue.bases):
@@ -205,9 +215,13 @@ def _listed(plan: Plan, act: str, article: str, mark: bool) -> bool:
                 reference is not None
                 and same_act(reference.act, act)
                 and reference.article.lower() == article.lower()
+                and (not paragraph or reference.paragraph in ("", paragraph))
             ):
-                if mark:
-                    issue.bases[index] = replace(basis, procedural=True)
+                issue.bases[index] = replace(
+                    basis,
+                    requested=True,
+                    procedural=basis.procedural or procedural,
+                )
                 found = True
     return found
 
@@ -317,7 +331,13 @@ REQUIRED_STEPS: tuple[RequiredStep, ...] = (
 
 
 def add_procedural_bases(plan: Plan) -> list[str]:
-    """Add the forum's procedural articles to ``plan``, in place.
+    """Add the forum's procedural articles to ``plan``, in place, with the
+    interest rate an issue asks about (:func:`_request_interest_rate`) and
+    the Convention articles the plan's searches of the European Court
+    target (:func:`_request_convention_articles`).
+
+    Every provision the engine requests is marked ``requested``, added or
+    listed by the planner: it is kept on top of the statutes' cap.
 
     Returns the references added (``art. 396 CPP``…), in the memo
     language's form.
@@ -352,14 +372,153 @@ def add_procedural_bases(plan: Plan) -> list[str]:
             procedural = (act, article) not in _SUBSTANTIVE
             # The planner's own art. 399 CPP is as procedural as the one
             # added: research 47 lost it, uncited, with the rest.
-            if _listed(plan, act, article, mark=procedural):
+            if _listed(plan, act, article, procedural):
                 continue
-            name = _ACT_NAMES[act].get(language, act)
-            reference = (
-                f"{_ARTICLE_WORD.get(language, 'art.')} {article} {name}"
-            )
+            reference = _reference(act, article, "", language)
             target.bases.append(
-                PlannedBasis(reference, why, added=True, procedural=procedural)
+                PlannedBasis(
+                    reference,
+                    why,
+                    added=True,
+                    procedural=procedural,
+                    requested=True,
+                )
             )
             added.append(reference)
+    added += _request_interest_rate(plan)
+    added += _request_convention_articles(plan)
+    return added
+
+
+_PARAGRAPH_WORD = {
+    "CEDH": {"fr": "par.", "de": "Ziff.", "it": "par.", "en": "para."},
+}
+
+
+def _reference(act: str, article: str, paragraph: str, language: str) -> str:
+    """``art. 73 CO``, ``Art. 5 Ziff. 5 EMRK``: a reference in the memo
+    language's form."""
+    name = _ACT_NAMES[act].get(language, act)
+    parts = [_ARTICLE_WORD.get(language, "art."), article]
+    if paragraph:
+        words = _PARAGRAPH_WORD.get(act, {})
+        parts += [words.get(language, "al."), paragraph]
+    return " ".join([*parts, name])
+
+
+# An issue asking which interest to claim on a sum (« Quels postes, montants
+# et intérêts ? », « Quel tort moral réclamer, avec quels intérêts ? »,
+# « Welche Entschädigung samt Zinsen? »), on folded text. Not the interests
+# weighed in public law (« pesée des intérêts », « intérêts prépondérants »,
+# « interessi pubblici »), an interest to act or rent (« Mietzins »).
+_INTEREST_RE = re.compile(
+    r"\b(?:interets?\s+(?:moratoires?|compensatoires?|legaux|de\s+retard)"
+    r"|taux\s+d['\N{RIGHT SINGLE QUOTATION MARK}]interet"
+    r"|(?<!pesee des )(?<!balance des )(?<!conflit d')(?<!conflits d')"
+    r"(?<!ponderation des )interets\b(?!\s+(?:publics?|prives?"
+    r"|preponderants?|dignes?|legitimes?|superieurs?|en\s+presence"
+    r"|en\s+jeu|de\s+l['\N{RIGHT SINGLE QUOTATION MARK}]enfant"
+    r"|des\s+parties|personnels?))"
+    r"|zinsen|verzugszins\w*|zinssatz\w*|schadenszins\w*|zinsfuss\w*"
+    r"|interessi\s+(?:moratori|di\s+mora|compensativi|legali)"
+    r"|tasso\s+d['\N{RIGHT SINGLE QUOTATION MARK}]interesse"
+    r"|(?<!ponderazione degli )interessi\b(?!\s+(?:pubblic[io]|privat[io]"
+    r"|preponderant[ie]|legittim[io]|degn[io]|in\s+gioco|del\s+minore"
+    r"|delle\s+parti))"
+    r"|interest\s+(?:rate|on|at|from)|(?:default|moratory|statutory"
+    r"|late[- ]payment)\s+interest)\b"
+)
+# The sum the interest is on, named in the same question.
+_SUM_RE = re.compile(
+    r"\b(?:montants?|sommes?|indemni\w*|reparation\w*|tort\s+moral"
+    r"|dommages?|salaires?|creances?|postes?|chf|francs?|betra\w*|summen?"
+    r"|entschadigung\w*|genugtuung\w*|schaden\w*|lohn\w*|forderung\w*"
+    r"|import[oi]|somm[ae]|indennit\w*|risarciment\w*|riparazion\w*"
+    r"|crediti?|salari[oi]?|amounts?|sums?|compensation|damages|awards?"
+    r"|wages?|claims?)\b"
+)
+
+
+def _request_interest_rate(plan: Plan) -> list[str]:
+    """Request the interest rate the law sets when no other is fixed
+    (art. 73 CO, 5 % a year) for the first issue asking which interest to
+    claim on a sum, in place; return the reference when it was added.
+
+    The memos of G1 asked for 5 % interest in every run, citing a decision
+    or the claim's article, and listed art. 73 CO in 12 of 22: the planner
+    named it late in the issue on the amounts, or not at all, and the cap
+    cut it. A planner's own reference is marked requested, so it keeps its
+    place; the memo lists it only when it cites it.
+    """
+    for issue in plan.issues:
+        question = fold(issue.question)
+        if not (_INTEREST_RE.search(question) and _SUM_RE.search(question)):
+            continue
+        if _listed(plan, "CO", "73", False):
+            return []
+        reference = _reference("CO", "73", "", plan.language)
+        issue.bases.append(
+            PlannedBasis(
+                reference,
+                t("procedure.why.interest", plan.language),
+                added=True,
+                requested=True,
+            )
+        )
+        return [reference]
+    return []
+
+
+# A Convention article the plan's searches of the European Court's case law
+# name (« Switzerland Article 5 § 5 compensation unlawful detention »,
+# « Suisse article 6 paragraphe 2 acquittement »): one of the Convention's
+# guarantees (art. 2 to 18), not an article of a Protocol (« Article 1 of
+# Protocol No. 1 »).
+_CONVENTION_RE = re.compile(
+    r"\b(?:article|art\.?)\s*(\d{1,2})(?!\d)(?:\s*(?:§|par(?:agraphe?)?\.?"
+    r"|para\.?|ziff\.?|al\.?)\s*(\d)(?!\d))?(?![^,;]{0,30}protoco)",
+    re.IGNORECASE,
+)
+MAX_CONVENTION_ARTICLES = 2
+
+
+def _request_convention_articles(plan: Plan) -> list[str]:
+    """Request the Convention articles the plan's searches of the European
+    Court's case law name, at most ``MAX_CONVENTION_ARTICLES``, for the
+    issue searching them, in place; return the references added.
+
+    The planner searched the Court's case law on art. 5 § 5 ECHR in every
+    G1 run and listed the article in 19 of 22: research 40 and 66 did not
+    list it, research 62 only its paragraph 1. A paragraph the planner
+    listed apart from the one searched is merged with it when the statutes
+    are resolved (the memo cites the article).
+    """
+    added: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for issue in plan.issues:
+        for queries in issue.echr_queries.values():
+            for query in queries:
+                for match in _CONVENTION_RE.finditer(query):
+                    article, paragraph = match.group(1), match.group(2) or ""
+                    if not 2 <= int(article) <= 18:
+                        continue
+                    if (article, paragraph) in seen:
+                        continue
+                    if len(seen) >= MAX_CONVENTION_ARTICLES:
+                        return added
+                    seen.add((article, paragraph))
+                    if _listed(plan, "CEDH", article, False, paragraph):
+                        continue
+                    reference = _reference(
+                        "CEDH", article, paragraph, plan.language
+                    )
+                    issue.bases.append(
+                        PlannedBasis(
+                            reference,
+                            t("procedure.why.convention", plan.language),
+                            added=True,
+                            requested=True,
+                        )
+                    )
+                    added.append(reference)
     return added

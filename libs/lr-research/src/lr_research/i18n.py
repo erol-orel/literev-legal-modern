@@ -797,6 +797,64 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "For comparable durations, the case law read applies {rate} "
         "per day {markers}: the amount thus lies in a range of {result}.",
     },
+    "calculation.ceiling_note": {
+        "fr": "Au plus {result} : lorsque la durée atteint plusieurs mois, la "
+        "jurisprudence lue réduit en règle générale le taux de {rate} par "
+        "jour {markers}.",
+        "de": "Höchstens {result}: Bei einer Dauer von mehreren Monaten setzt "
+        "die gelesene Rechtsprechung den Ansatz von {rate} pro Tag in der "
+        "Regel herab {markers}.",
+        "it": "Al massimo {result}: quando la durata raggiunge diversi mesi, "
+        "la giurisprudenza letta riduce di regola la tariffa di {rate} al "
+        "giorno {markers}.",
+        "en": "At most {result}: when the duration reaches several months, "
+        "the case law read as a rule reduces the rate of {rate} per day "
+        "{markers}.",
+    },
+    "warn.calculation_ceiling": {
+        "fr": "Aucune décision lue n'alloue de taux de base pour une durée "
+        "comparable : {result} est un plafond, la jurisprudence lue "
+        "réduisant le taux pour une longue durée ({sources}).",
+        "de": "Kein gelesener Entscheid spricht einen Grundansatz für eine "
+        "vergleichbare Dauer zu: {result} ist eine Obergrenze, da die "
+        "gelesene Rechtsprechung den Ansatz bei langer Dauer herabsetzt "
+        "({sources}).",
+        "it": "Nessuna decisione letta applica una tariffa di base per una "
+        "durata comparabile: {result} è un tetto massimo, poiché la "
+        "giurisprudenza letta riduce la tariffa per una lunga durata "
+        "({sources}).",
+        "en": "No decision read awards a base rate for a comparable "
+        "duration: {result} is a ceiling, the case law read reducing the "
+        "rate for a long duration ({sources}).",
+    },
+    "warn.calculation_rate_shorter": {
+        "fr": "Le taux de {rate} par jour ne résulte que d'une indemnité pour "
+        "une durée bien plus courte : le chiffrage retient le taux de "
+        "{reference} par jour que retiennent {sources}.",
+        "de": "Der Ansatz von {rate} pro Tag ergibt sich nur aus einer "
+        "Entschädigung für eine viel kürzere Dauer: Die Bezifferung beruht "
+        "auf dem Ansatz von {reference} pro Tag gemäss {sources}.",
+        "it": "La tariffa di {rate} al giorno risulta solo da un'indennità "
+        "per una durata molto più breve: la quantificazione si basa sulla "
+        "tariffa di {reference} al giorno applicata da {sources}.",
+        "en": "The rate of {rate} per day comes only from an award for a "
+        "much shorter duration: the amount rests on the rate of "
+        "{reference} per day that {sources} apply.",
+    },
+    "warn.calculation_low_rate_specific": {
+        "fr": "Le taux bas de {rate} par jour tient aux circonstances propres "
+        "d'une autre affaire, ou est inférieur à la moitié du taux : il "
+        "n'est pas le bas de la fourchette.",
+        "de": "Der tiefere Ansatz von {rate} pro Tag beruht auf den "
+        "besonderen Umständen eines anderen Falls oder beträgt weniger als "
+        "die Hälfte des Ansatzes: Er ist nicht das untere Ende der Spanne.",
+        "it": "La tariffa inferiore di {rate} al giorno dipende dalle "
+        "circostanze proprie di un altro caso, o è inferiore alla metà della "
+        "tariffa: non è il limite inferiore della forchetta.",
+        "en": "The lower rate of {rate} per day rests on another case's own "
+        "circumstances, or is below half the rate: it is not the low end "
+        "of the range.",
+    },
     "calculation.line": {
         "fr": "{label} : {quantity} {unit} "
         "\N{MULTIPLICATION SIGN} {rate} = {result}.",
@@ -926,6 +984,26 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "ai crediti del contratto di lavoro.",
         "en": "Procedure, costs, court holidays, limitation and waiver of "
         "claims under the employment contract.",
+    },
+    "procedure.why.interest": {
+        "fr": "Taux de l'intérêt lorsqu'aucun autre n'est fixé : l'intérêt "
+        "à demander sur les montants.",
+        "de": "Zinssatz, wenn kein anderer bestimmt ist: der auf den "
+        "Beträgen zu verlangende Zins.",
+        "it": "Tasso d'interesse quando nessun altro è stabilito: gli "
+        "interessi da chiedere sugli importi.",
+        "en": "Interest rate when no other is set: the interest to claim on "
+        "the sums.",
+    },
+    "procedure.why.convention": {
+        "fr": "Garantie de la Convention dont la jurisprudence de la Cour "
+        "européenne des droits de l'homme est recherchée pour la question.",
+        "de": "Garantie der Konvention, zu der die Rechtsprechung des "
+        "Europäischen Gerichtshofs für Menschenrechte gesucht wird.",
+        "it": "Garanzia della Convenzione di cui si cerca la giurisprudenza "
+        "della Corte europea dei diritti dell'uomo.",
+        "en": "Convention guarantee whose case law of the European Court of "
+        "Human Rights is searched for the issue.",
     },
     "decision.former_law_note": {
         "fr": "{provision}, modifié le {since}",

@@ -137,8 +137,13 @@ def test_fabricated_prose_citations_and_marker_forms_do_not_survive() -> None:
         return reply
 
     memo, _ = _run(writer=writer)
+    # The 135 days at CHF 200 of a short detention are a ceiling: ATF 143
+    # IV 339 reduces the rate for several months.
     assert memo["short_answer"] == (
         "Voir aussi les arrêts [S1] [S2] [S3] ainsi que [S1] (consid. 3.2)."
+        "\n\nAu plus CHF 27'000 : lorsque la durée atteint plusieurs mois, la "
+        "jurisprudence lue réduit en règle générale le taux de CHF 200 par "
+        "jour [S1]."
     )
     assert memo["issues"][0]["conclusion"] == ""
     assert memo["risks"] == []
@@ -639,17 +644,27 @@ def test_errors_never_show_exception_details() -> None:
 def test_statute_truncation_is_reported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(statutes_module, "MAX_STATUTES", 3)
+    # No place left for the planner's other references: art. 51 CP is cut.
+    # The eight articles the engine requests stay on top of the cap (429,
+    # 430, 431, 396, 89 CPP, 100 and 46 LTF, the Convention article the
+    # plan's searches target); the memo lists those it cites and the
+    # procedural ones.
+    monkeypatch.setattr(statutes_module, "MAX_STATUTES", 0)
     memo, _ = _run(
         writer=lambda s, u: {
             "short_answer": "Réponse [L1] [L2] [L3] [L4].",
             "issues": [],
         }
     )
-    # Three articles retrieved, and the memo lists those it cites.
-    assert [b["id"] for b in memo["legal_bases"]] == ["L1", "L2", "L3"]
-    assert "Dispositions légales limitées aux 3 plus pertinentes" in _warnings(
-        memo
+    assert [b["id"] for b in memo["legal_bases"]] == [
+        f"L{n}" for n in range(1, 9)
+    ]
+    assert ("CP", "51") not in {
+        (b["act"], b["article"]) for b in memo["legal_bases"]
+    }
+    assert (
+        "Dispositions légales limitées aux 8 plus pertinentes sur 9"
+        in _warnings(memo)
     )
 
 

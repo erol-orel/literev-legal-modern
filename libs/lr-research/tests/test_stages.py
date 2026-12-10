@@ -588,10 +588,11 @@ def test_a_g1_plan_keeps_the_remedies_and_court_holidays() -> None:
         on_step=lambda d, n: None,
     )
     kept = {(e.article.act_abbr, e.article.article) for e in result.entries}
-    # The cap, plus the six articles the engine added and found (318, 396,
-    # 399, 89, 220 CPP and 46 LTF; 393, 426 and 442 CPP are not in this
-    # index, and the planner listed art. 100 LTF itself).
-    assert len(result.entries) == statutes_stage.MAX_STATUTES + 6
+    # The cap, plus the ten articles the engine requests and found: 318,
+    # 396, 399, 89, 220 CPP and 46 LTF it added, 429, 430, 431 CPP and
+    # 100 LTF the planner listed (393, 426 and 442 CPP are not in this
+    # index).
+    assert len(result.entries) == statutes_stage.MAX_STATUTES + 10
     assert {
         ("CPP", "396"),
         ("CPP", "399"),

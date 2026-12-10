@@ -210,9 +210,9 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
-| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28 plus the articles the engine adds: the forum's procedural articles first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
+| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
-| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded.                    |
+| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded. Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
 
@@ -604,6 +604,41 @@ retrieved is dropped and reported in `verification.warnings`. When the corpus
 has nothing relevant for an issue, the memo says so instead of answering from
 the model's memory.
 
+#### Citation chaining and authority reads
+
+After the first reading round, `lr_research.chaining` reads up to
+`MAX_CHAINED` (4) decisions the decisions read list in `cited` and that are
+not read yet: leading decisions (ATF / BGE / DTF) first, then the most cited,
+then in the order first cited; a decision the searches found is taken from
+them, any other is looked up by its citation (`MAX_CHAIN_LOOKUPS`, 12).
+
+Then up to `AUTHORITY_CHAINED` (2) more leading decisions still unread are
+read on the evidence that they are the authorities on the point
+(`chaining.authority_targets`): each decision read (not irrelevant) whose
+`cited` names it counts `READ_CITATION_WEIGHT` (2), each decision found whose
+search passages cite it counts 1 (its `Candidate.cited_by`, "Co-citation
+authority" above), and `AUTHORITY_EVIDENCE` (3) is needed: cited by two
+decisions read, by one read and one found, or by three found. The strongest
+evidence is read first, then the best ranked among those found, then the
+first cited; an ATF the reads cite and no search found is looked up by its
+citation. Practice decisions never qualify. Setting `AUTHORITY_CHAINED` to 0
+turns it off.
+
+Why: on the 23 saved G1 memos (one question, versions b3 to b11), the gold
+decisions read ranged from 2 to 7 of 11 (mean 4.65). Five gold decisions are
+almost never read (the searches rank them out of the pool or miss them); the
+spread comes from the six leading ones, read 106 times out of 138. Of the 32
+misses, 15 were cited by a decision read, and replays of the same engine put
+most of them among the authorities of the search (cited by 3 to 11 decisions
+found): the model choosing the reading set left them out, and chaining,
+taking the first listed among decisions cited once, took others. Simulated
+on the saved memos with the four G1 replay pools, the two authority reads
+raise the gold read from 4.65 to 5.11 (spread 2–7 to 3–7, standard deviation
+1.20 to 0.89) and add 6 gold decisions on 14 memos of the other questions
+(G4, G5, G8), for about 1.9 more reads per research. The two leading gold
+decisions no decision cites (ATF 149 IV 289 and 146 IV 332, recent) still
+depend on the model's choice.
+
 ### Reading excerpts
 
 The model reads at most 12,000 characters of a decision (24,000 for a leading
@@ -731,8 +766,8 @@ that writes the memo: `RESEARCH_HACTAR_MAX_CONTEXT` (default 131,072) when
 The writing stage keeps a third of the context (at most 10,000 tokens) for the
 answer and fits the brief in the rest, dropping detail
 level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
-128,000 tokens a brief of 28 statutes and 14 decisions keeps every detail
-(level 0). A reading call needs at most about 14,000 tokens (24,000
+128,000 tokens a brief of 28 statutes, the articles the engine requests
+on top of them (16 for G1) and 14 decisions keeps every detail (level 0). A reading call needs at most about 14,000 tokens (24,000
 characters of excerpts and up to about 9,000 of instructions, question,
 issues and database summary, at three characters a token, plus 2,500 tokens
 of answer), so its budget is fixed and fits any supported model.
@@ -758,9 +793,9 @@ later snapshots only add to earlier ones), from the calling thread, and its
 exceptions propagate unchanged like those of `on_progress`. Snapshots are
 published after planning (the plan), after the statutes stage (the provisions
 found), after the case-law search (the decisions selected for reading), when
-citation chaining adds decisions, and as each decision's reading completes. No
-LLM call is added and the memo's text is never streamed: the writer's output is
-only shown once the verifier has checked it.
+citation chaining or the authority reads add decisions, and as each decision's
+reading completes. No LLM call is added and the memo's text is never streamed:
+the writer's output is only shown once the verifier has checked it.
 
 What the preview shows of a decision has gone through the memo's checks:
 its `quote`, `points[].quote`, `pinpoint`, `amounts` and `cited` are the ones
@@ -1655,7 +1690,26 @@ remains to be checked (« La cliente devrait reconstituer ses recettes… »,
 Einzelfall zu prüfen », « … vanno verificate »; not « La cliente devrait
 obtenir une indemnité » nor « Le dommage doit être établi », which state the
 law); a sentence about the sources is one whose subject they are (« Les
-sources ne tranchent pas le cumul des réparations »). Either is left out only
+sources ne tranchent pas le cumul des réparations »). Also left out: a
+pointer to another part of the memo (« Les délais et leurs points de départ
+sont détaillés ci-dessous »), a fact still unknown (« La part éventuellement
+excessive n'est pas encore connue », « Aucun montant de perte de gain ne
+peut actuellement être chiffré », « … reste à déterminer »), what the memo
+does not do (« Ces bases et postes ne sont pas additionnés ici »), a point
+left to its own examination (« Les conséquences concrètes exigent un examen
+séparé »), a check to make (« La voie et l'autorité exactes doivent être
+contrôlées sur la décision reçue », « Die Kosten sind zu prüfen »), what
+someone may gather (« La cliente peut réunir relevés, quittances… »), and a
+sentence whose every number is a figure of the verified calculation (« Les
+quelque 137 jours donnent ainsi un repère brut de CHF 27'400, non une
+estimation ferme »: the calculation cites its sources). What an authority
+does of its own motion states the law (« Les prétentions doivent être
+examinées d'office » stays listed; « défense d'office » is a lawyer). Each
+clause of a sentence (split at « ; » and « : ») must be such a sentence for
+the sentence to be left out, after a label of at most three words before a
+colon (« Mitigation: », « Pour y parer : »): « Les intérêts doivent être
+expressément demandés ; leur départ reste à déterminer » stays listed.
+Either is left out only
 when it holds no figure, time limit, duration given with its number (« dans
 les dix jours », not « les jours indemnisables »), reference, court,
 authority or case-law word: « Il faut agir dans le délai de recours »,
@@ -1668,6 +1722,11 @@ about the decisions the one before it cites (« Ces affaires concernaient
 des dépenses de défense ») is backed by that citation. In the G1 runs 47,
 48 and 53, about half the listed sentences were advice or remarks on the
 sources; in run 61, 6 of 14 were still advice put as what should be done.
+Over the 21 saved G1 memos (runs 34 to 71), the clauses, labels, pointers,
+unknown facts and checks take the sentences listed from 105 to 78 (B runs
+64, 66 and 68: from 12 to 5); the sentences they bring back are clauses
+stating the law after advice (« … ; une majoration ou une réduction
+dépendra de leur appréciation »).
 
 Before an amount counts as unsupported, the Swiss ways of writing it are all
 read as the same number: `69'795`, `69 795`, `69’795.–`, `CHF 69'795.00`,
@@ -1775,33 +1834,87 @@ and a memo stored before has none of them (see "Older memos" below).
     and `warn.calculation_rate_replaced` says so. Only a `rate` with no
     such reference (another basis only, or rates written per day that
     disagree), or a monthly rate no cited source writes, leaves the
-    calculation undetermined. A daily line written with one rate and one
-    quantity becomes a range when the decisions read award less for a
-    comparable duration (`content_rules.comparable_low_rate`): the awards
-    whose days the reading found, within a factor
-    `COMPARABLE_DAYS_FACTOR` (2) of the client's (68 to 274 days for 137),
-    a total over its days counting as its daily rate; the comparable awards
-    on the line's basis count, else those under the same article, else those
-    of no stated basis (never on another basis: CHF 50 a day for the
-    conditions of detention), so an award on the basis for 24 days does not
-    hide one of no stated basis for 171 days (research 61). Each decision
-    counts for its highest comparable rate, the base rate it starts from,
-    not one it reduced for its own claimant (research 62: ACPR/434/2014 set
-    CHF 100 a day for 123 days and allowed 30, the claimant having no ties
-    to Switzerland; the range read CHF 4'110 – 27'400). The lowest of these
-    becomes the line's `low_rate`, cited to the decisions awarding it, the
-    model's rate the top of the range; the calculation's `text` is written
-    by the engine (« Tort moral : 137 jours × CHF 100 – 200 [S3] [S5]
-    [S9] = CHF 13'700 – 27'400. »), a sentence after the short answer's
-    sentence giving the top says so (« Pour des durées comparables, la
-    jurisprudence lue retient CHF 100 par jour [S5] [S9] : le montant se
-    situe ainsi dans une fourchette de CHF 13'700 – 27'400. ») and `warn.calculation_range_comparable` too. A lower rate
-    the model wrote itself is kept, and an award above the model's rate
-    adds nothing. In G1 research 48, 49 and 53 the model took CHF 160, 150
-    and 200 a day from three different decisions while the decisions read
-    awarded CHF 100 a day for 76 and for 180 days. Where the model wrote no
-    total or line figure, what its own quantities and rates make is the
-    figure its prose is checked against;
+    calculation undetermined. A daily `rate` that only a total awarded for
+    a much shorter duration gives (fewer than half the client's days) is
+    replaced by the highest rate the decisions read state per day for a
+    short duration on a basis of its rate, not specific (below), when there
+    is one and it is at least half the line's
+    (`content_rules.shorter_award_rate`, `warn.calculation_rate_shorter`):
+    research 47 took CHF 233.33 a day, CHF 5'600 for 24 days, for 137 days,
+    while the decisions read state CHF 200 for a short detention. A daily
+    line written with one rate and one quantity becomes a range when the
+    decisions read award less for a comparable duration
+    (`content_rules.comparable_low_rate`): the awards whose days the
+    reading found, within a factor `COMPARABLE_DAYS_FACTOR` (2) of the
+    client's (68 to 274 days for 137), a total over its days counting as
+    its daily rate, on a basis of the line's rate (`SAME_RATE_BASES`:
+    art. 429 al. 1 let. c and art. 431 al. 1 and 2 CPP give one rate, the
+    moral damages for a deprivation of liberty, which the case law read
+    sets and reduces alike; a less precise form, « art. 429 CPP », and no
+    stated basis count too; never another basis, « art. 429 al. 1 let. b
+    CPP », the loss of earnings), so an award on the basis for 24 days does
+    not hide one of no stated basis for 171 days (research 61). An award is
+    specific (`DailyRate.specific`, `content_rules.specific_rate`) when its
+    context sets it for the claimant's own circumstances (the cost or
+    standard of living, ties to Switzerland, prior convictions or fault,
+    unless denied), for another harm (the conditions of detention,
+    substitute measures, the length or publicity of the proceedings), when
+    it is a day-fine or, written in a verified quote, a sum claimed; a
+    reduction still to be weighed (« sous réserve d'une éventuelle
+    réduction ») makes none. A specific award never counts, and a decision
+    that has one counts only for a rate it states per day, never for a
+    total over its days, which holds the reduction (research 62:
+    ACPR/434/2014 set CHF 100 a day for 123 days and allowed 30, the
+    claimant having no ties to Switzerland; the range read CHF 4'110 –
+    27'400). Each decision counts for its highest comparable rate, the base
+    rate it starts from. A base rate below `LOW_RATE_FLOOR` (half) of the
+    reference (`content_rules.reference_top`: the highest rate the
+    decisions read state per day on a basis of the line's rate, not
+    specific, or the line's rate when higher; CHF 200 in G1) never counts
+    either: the case law read reduces the rate for several months down to
+    half of it, and a lower one is the decision's own case, whatever the
+    reading wrote of its context (research 64: CHF 61 a day for 197 days of
+    a convicted person's excessive detention, beside CHF 100 a day for 263
+    days, gives CHF 13'700 – 27'400, not 8'345 – 27'400; research 50: CHF
+    75.50 a day awarded in 1987, against a line of CHF 150). The lowest
+    remaining rate below the line's, not their median (the range spans
+    what the courts awarded for a comparable duration), becomes the line's
+    `low_rate`, cited to the decisions awarding it, the model's rate the
+    top of the range; the calculation's `text` is written by the engine
+    (« Tort moral : 137 jours × CHF 100 – 200 [S3] [S5] [S9] = CHF 13'700 –
+    27'400. »), a sentence after the short answer's sentence giving the top
+    says so (« Pour des durées comparables, la jurisprudence lue retient
+    CHF 100 par jour [S5] [S9] : le montant se situe ainsi dans une
+    fourchette de CHF 13'700 – 27'400. ») and
+    `warn.calculation_range_comparable` too. A lower rate the model wrote
+    itself is kept, unless it is below half the reference or the decisions
+    read give it as a daily rate only specific to their case
+    (`content_rules.low_rate_specific`): it is then left out
+    (`warn.calculation_low_rate_specific`) and the comparable awards give
+    the low end, if any (research 62's CHF 30 a day becomes CHF 100). An
+    award above the model's rate adds nothing. A daily line left with no
+    low end is a ceiling (`content_rules.ceiling_sources`) when the
+    client's duration reaches `LONG_DURATION_DAYS` (60 days, several
+    months), the line's rate is the reference, no award for as many days
+    or more gives that rate or a base rate for a comparable duration, and a
+    decision read says, in its verified quote or points, that the rate is
+    reduced for a long duration (`content_rules.states_length_reduction`:
+    « lorsque la durée de détention est de plusieurs mois, convient-il en
+    règle générale de réduire le montant journalier », « dégressif »,
+    « degressiv », « ridurre »…; `CalculationSources.length_reduction`).
+    The calculation then has `ceiling` `true` (absent otherwise; `low` and
+    `high` stay one sum), cites those decisions (at most two, the cited
+    ones first), its `text` ends with « Au plus CHF 27'400 : lorsque la
+    durée atteint plusieurs mois, la jurisprudence lue réduit en règle
+    générale le taux de CHF 200 par jour [S9]. », the same sentence follows
+    the short answer's sentence giving the figure (else ends the short
+    answer), and `warn.calculation_ceiling` says so: G1 research 65, 66 and
+    68 gave CHF 27'400, 137 days at the CHF 200 of a short detention, with
+    no award read for a comparable duration. In G1 research 48, 49 and 53
+    the model took CHF 160, 150 and 200 a day from three different
+    decisions while the decisions read awarded CHF 100 a day for 76 and for
+    180 days. Where the model wrote no total or line figure, what its own
+    quantities and rates make is the figure its prose is checked against;
   - a quantity must be a duration, never a bare number (a year, a salary, a
     sum of money, the day of a date). A single quantity (no
     `quantity_high`) comes from the client's case: a duration of the
@@ -2003,7 +2116,9 @@ and a memo stored before has none of them (see "Older memos" below).
   determined line's figures in an undetermined one, count as grounded
   wherever the memo repeats them. For a calculation whose first component
   is in days, `days`, `rate` and `low_rate` repeat it at the top level for
-  renderers that only know a single line. `interest` states the rate, its
+  renderers that only know a single line. `ceiling` (`true`, else absent)
+  says the calculation's one sum is an upper bound, the rate being reduced
+  for a long duration (above); the note saying so is in its `text`. `interest` states the rate, its
   start date and that it must be requested. When the question is not about
   money there is no `calculation`.
 - `amounts.comparables[].kind` and `case_law[].amounts[].kind`: what the sum
@@ -2184,12 +2299,37 @@ and 341 CO and art. 74 and 46 LTF are added; each article
 the plan does not list already, named in the memo's language (« Art. 243
 ZPO ») with a reason in that language as its relevance. They go to the
 issue about procedure (or the last one), are retrieved like the planner's
-own and are kept first under the cap of 28 (added after the planner's
+own and are kept first, on top of the cap of 28 (added after the planner's
 references of that issue, they lost every turn: research 33 gave no time
-limit for the appeal), which grows by their number: kept first, they took
-the planner's places (a G1 run lost art. 430 and 431 CPP to the costs
-articles); an added article that is not in the statute index gives no
-warning and takes no place. These articles are procedural (`PlannedBasis.procedural`,
+limit for the appeal). Every article the engine requests
+(`PlannedBasis.requested`) takes no place of the planner's: the cap grows by
+their number whoever listed them, the engine or the planner, so the
+planner's other references always share 28 places, as before any article
+was requested. Research 64 lost art. 430 and 431 CPP when the planner's
+own art. 393, 426 and 442 CPP, requested, were moved ahead into its places;
+growing the cap by the added articles only still lost art. 430 CPP, and
+art. 431 CPP, in about 4 % of 2,000 simulated G1 plans each. A requested
+article that is not in the statute index gives no warning and takes no
+place. A G1 brief then carries about 41 statutes instead of 28: 16 more
+articles of 2,000 characters add some 36,000 characters, and the brief
+keeps its first detail level with 128,000 tokens (151,000 of 352,500
+characters, `test_writing_budget`); the memo lists only the articles it
+cites and the procedural ones.
+
+When a question asks about sums (« montant », « indemnité », « Betrag »,
+« importo », « amount »…) and their interest (« intérêts moratoires »,
+« Verzugszins », « interessi di mora », « interest on »…; not « pesée des
+intérêts », « intérêts publics », « öffentliche Interessen »), the engine
+requests the rate that applies when none is fixed, art. 73 CO, for that
+issue (`procedure._request_interest_rate`): 12 of the 25 saved G1 memos
+named the 5 % without it, citing comparable decisions instead (« ce taux a
+été alloué dans des affaires comparables » [S2] [S15], research 70). When an issue's ECtHR queries name an article of
+the Convention (« art. 5 § 5 CEDH », « Art. 5 Ziff. 5 EMRK »; articles 2
+to 18, at most two, not an article of a protocol), it requests that
+article with its paragraph (`procedure._request_convention_articles`): the
+three G1 memos without art. 5 al. 5 CEDH had searched the Court's case law
+on it all the same. An article the planner listed already is marked
+requested, not added again. These articles are procedural (`PlannedBasis.procedural`,
 `StatuteEntry.procedural`) whether the engine added them or the planner
 listed them itself (research 47 lost the planner's own art. 399 and 89
 CPP), but for the rules of substance among them (art. 429-431 CPP, 339 and

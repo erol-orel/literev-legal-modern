@@ -866,21 +866,29 @@ def test_the_writers_own_lower_rate_is_kept() -> None:
     assert component["low_rate"]["citations"] == ["S11"]
 
 
-def test_comparable_awards_fall_back_to_the_same_article_then_no_basis() -> (
-    None
-):
+def test_comparable_awards_pool_the_bases_of_one_rate() -> None:
+    # Art. 429 al. 1 let. c and 431 CPP give one rate; « art. 429 CPP » is
+    # a less precise form of it; art. 429 al. 1 let. b (the loss of
+    # earnings) is another basis. A base rate below half the reference
+    # (CHF 90 of 200) is no low end.
     sources = _r47_sources(
         DailyRate("S5", 120, "CHF", basis_key("art. 429 CPP"), True, 100),
         DailyRate("S6", 90, "CHF", "", True, 100),
+        DailyRate(
+            "S7", 110, "CHF", basis_key("art. 429 al. 1 let. b CPP"), True, 100
+        ),
     )
     assert comparable_low_rate(
-        "art. 429 al. 1 let. c CPP", 137, sources, "CHF"
+        "art. 429 al. 1 let. c CPP", 137, 200, sources, "CHF"
     ) == (120, ["S5"])
-    assert comparable_low_rate("art. 431 al. 1 CPP", 137, sources, "CHF") == (
-        90,
-        ["S6"],
-    )
-    assert comparable_low_rate("", 137, _r47_sources(), "CHF") is None
+    assert comparable_low_rate(
+        "art. 431 al. 1 CPP", 137, 200, sources, "CHF"
+    ) == (120, ["S5"])
+    # Measured against CHF 160, CHF 90 is more than half the reference.
+    assert comparable_low_rate(
+        "art. 429 al. 1 let. c CPP", 137, 160, sources, "CHF"
+    ) == (90, ["S6"])
+    assert comparable_low_rate("", 137, 200, _r47_sources(), "CHF") is None
 
 
 def test_an_award_on_the_basis_for_too_few_days_does_not_hide_others() -> None:
@@ -891,7 +899,7 @@ def test_an_award_on_the_basis_for_too_few_days_does_not_hide_others() -> None:
         DailyRate("S4", 200, "CHF", basis_key("art. 431 al. 2 CPP"), True, 24),
         DailyRate("S12", 152.63, "CHF", "", False, 171),
     )
-    assert comparable_low_rate(C_BASIS, 137, sources, "CHF") == (
+    assert comparable_low_rate(C_BASIS, 137, 200, sources, "CHF") == (
         152.63,
         ["S12"],
     )
@@ -902,11 +910,14 @@ def test_a_decision_counts_for_its_base_rate_not_its_reduced_one() -> None:
     # days, then allowed CHF 30 (no ties to Switzerland), CHF 3'690 in all.
     sources = _r47_sources(
         DailyRate("S2", 30, "CHF", basis_key(C_BASIS), False, 123),
-        DailyRate("S2", 30, "CHF", basis_key(C_BASIS), True, 123),
+        DailyRate("S2", 30, "CHF", basis_key(C_BASIS), True, 123, True),
         DailyRate("S2", 100, "CHF", basis_key(C_BASIS), True, 123),
         DailyRate("S1", 152.63, "CHF", "", False, 171),
     )
-    assert comparable_low_rate(C_BASIS, 137, sources, "CHF") == (100, ["S2"])
+    assert comparable_low_rate(C_BASIS, 137, 200, sources, "CHF") == (
+        100,
+        ["S2"],
+    )
 
 
 def test_a_cited_decisions_implied_daily_rate_is_written() -> None:

@@ -60,9 +60,11 @@ from .content_rules import (
     date_day_spans,
     month_fractions,
     one_stance,
-    per_day_values,
+    per_day_rates,
     scrub_issue_ids,
     settle_confidence,
+    specific_rate,
+    states_length_reduction,
 )
 from .i18n import t
 from .markers import (
@@ -86,6 +88,7 @@ from .references import (
 from .statutes import check_subdivision
 from .text import (
     MIN_SEGMENT_WORDS,
+    NUMBER_PATTERN,
     QUOTE_MIN_SCORE,
     apply_edits,
     best_quote_match,
@@ -1180,16 +1183,21 @@ _ADVICE_RE = re.compile(
     rf"|(?:{'|'.join(_ADVICE_VERBS_IT)})(?:e|l[aeio]|ne|gli)\b)",
     re.IGNORECASE,
 )
-# Advice put as what someone should do or what remains to check (research
-# 61): « La cliente devrait reconstituer ses recettes… », « Une compensation
-# doit être examinée poste par poste », « Die Kosten sind zu prüfen ». Only
-# verbs of gathering and checking: « La cliente devrait obtenir une
-# indemnité » and « Le dommage doit être établi » state the law.
+# Advice put as what someone should do (research 61): « La cliente devrait
+# reconstituer ses recettes… », « La cliente peut réunir relevés et
+# agendas » (research 62). Only verbs of gathering and checking: « La
+# cliente devrait obtenir une indemnité » and « La cliente peut demander
+# une indemnité » state the law.
 _SHOULD_VERBS = (
     "reconstituer r[ée]unir rassembler recueillir collecter documenter "
     "v[ée]rifier examiner contr[ôo]ler produire conserver garder pr[ée]parer "
     "chiffrer consulter demander solliciter fournir noter relever lister "
     "identifier"
+).split()
+# What a client « peut » do that is no right of hers: gathering papers
+# (not « conserver », « La cliente peut conserver l'indemnité »).
+_MAY_VERBS = (
+    "reconstituer r[ée]unir rassembler recueillir collecter documenter lister"
 ).split()
 _SHOULD_RE = re.compile(
     r"\b(?:devrai(?:t|ent)|dovrebbero|dovrebbe|should)\s+(?:d['\N{RIGHT SINGLE QUOTATION MARK}]abord\s+"
@@ -1197,14 +1205,119 @@ _SHOULD_RE = re.compile(
     rf"(?:{'|'.join(_SHOULD_VERBS)}"
     r"|gather|collect|document|verify|check|examine|prepare|keep"
     r"|raccoglier\w*|documentar\w*|verificar\w*|esaminar\w*|conservar\w*)\b"
-    r"|\b(?:doi(?:t|vent)|devront|devra|deve|devono|must|should)\s+(?:encore\s+|donc\s+"
+    r"|\b(?:peu(?:t|vent)|pourr(?:a|ait|ont|aient)|pu[oò]|possono|can|may"
+    r"|could)\s+(?:d['\N{RIGHT SINGLE QUOTATION MARK}]abord\s+|encore\s+|aussi\s+|also\s+|anche\s+)?"
+    rf"(?:{'|'.join(_MAY_VERBS)}"
+    r"|gather|collect|document|raccoglier\w*|documentar\w*)\b",
+    re.IGNORECASE,
+)
+# What remains to check (research 61): « Une compensation doit être
+# examinée poste par poste », « Les revenus perdus doivent être
+# documentés » (research 64), « Die Kosten sind zu prüfen ». It asserts
+# nothing about the authority or the time limit it names (« La voie et
+# l'autorité exactes doivent être contrôlées sur la décision reçue »), but
+# for what an authority must examine (« Les prétentions doivent être
+# examinées d'office »: :data:`_BY_AUTHORITY_RE`). « Le dommage doit être
+# établi » states the law.
+_TO_CHECK_RE = re.compile(
+    r"\b(?:doi(?:t|vent)|devront|devra|deve|devono|must|should)\s+(?:encore\s+|donc\s+"
     r"|still\s+|ancora\s+)?(?:[êe]tre|essere|be)\s+(?:\w+\s+)?"
-    r"(?:examin|v[ée]rifi|contr[ôo]l|confirm|clarifi|esaminat|verificat"
-    r"|controllat|chiarit|checked|verified|examined|confirmed|clarified)\w*"
+    r"(?:examin|v[ée]rifi|contr[ôo]l|confirm|clarifi|document|esaminat"
+    r"|verificat|controllat|chiarit|documentat|checked|verified|examined"
+    r"|confirmed|clarified|documented)\w*"
     r"|\b(?:ist|sind|bleibt|bleiben)\s+(?:\w+\s+){0,6}?(?:zu\s+pr[üu]fen"
-    r"|abzukl[äa]ren|zu\s+kl[äa]ren|zu\s+[üu]berpr[üu]fen|zu\s+verifizieren)\b"
-    r"|\bvanno\s+(?:\w+\s+)?(?:verificat|esaminat|controllat)\w*"
-    r"|\bva\s+(?:\w+\s+)?(?:verificat|esaminat|controllat)\w*",
+    r"|abzukl[äa]ren|zu\s+kl[äa]ren|zu\s+[üu]berpr[üu]fen|zu\s+verifizieren"
+    r"|zu\s+dokumentieren)\b"
+    r"|\bvanno\s+(?:\w+\s+)?(?:verificat|esaminat|controllat|documentat)\w*"
+    r"|\bva\s+(?:\w+\s+)?(?:verificat|esaminat|controllat|documentat)\w*",
+    re.IGNORECASE,
+)
+# What an authority must do states the law: « examinées d'office »,
+# « vérifiées par l'autorité », « von Amtes wegen zu prüfen ».
+_BY_AUTHORITY_RE = re.compile(
+    r"\bd['\N{RIGHT SINGLE QUOTATION MARK}]office\b|\bvon\s+amtes\s+wegen\b|\bd['\N{RIGHT SINGLE QUOTATION MARK}]ufficio\b"
+    r"|\bex\s+officio\b|\bof\s+its\s+own\s+motion\b"
+    r"|\b(?:par|by|durch|da)\s+(?:l['\N{RIGHT SINGLE QUOTATION MARK}]|le\s+|la\s+|les\s+|the\s+|das\s+|die\s+"
+    r"|den\s+|il\s+|la\s+|lo\s+)?"
+    rf"(?:{_COURT_WORD}|autorit\w*|minist[èe]re\s+public|procureur\w*"
+    r"|beh[öo]rde\w*|staatsanwalt\w*|ministero\s+pubblico|procurator\w*"
+    r"|authorit\w*|prosecut\w*)\b",
+    re.IGNORECASE,
+)
+# Court-appointed counsel (« défense d'office », « difensore d'ufficio »,
+# research 61) names a lawyer, not something an authority does.
+_APPOINTED_COUNSEL_RE = re.compile(
+    r"\b(?:d[ée]fen(?:se|seur|seure)|avocate?|conseil|difes[ao]|difensore"
+    r"|avvocat[oa]|patrocinatore)\s+(?:(?:commise?|d[ée]sign[ée]e?|nomm[ée]e?"
+    r"|designat[oa]|nominat[oa])\s+)?d['\N{RIGHT SINGLE QUOTATION MARK}](?:office|ufficio)\b",
+    re.IGNORECASE,
+)
+# A pointer to another part of the memo (« Les délais et leurs points de
+# départ sont détaillés ci-dessous », research 68; « Les détails de
+# computation et les féries sont exposés dans la procédure », research 62):
+# it states nothing.
+_CROSS_REFERENCE_RE = re.compile(
+    r"\b(?:sont|est|seront|sera|figurent|figure)\s+(?:\w+\s+)?"
+    r"(?:d[ée]taill|expos|pr[ée]sent|indiqu|d[ée]crit|r[ée]capitul|trait|repris"
+    r"|list)\w*\s+(?:ci-dessous|ci-apr[èe]s|ci-dessus|plus\s+(?:bas|haut|loin)"
+    r"|dans\s+(?:la|les|le)\s+(?:section|partie|rubrique|proc[ée]dure|tableau"
+    r"|chapitre|calcul|suite|[ée]tapes?)\w*)"
+    r"|\b(?:sind|ist|werden|wird)\s+(?:\w+\s+){0,3}?(?:unten|oben|nachstehend"
+    r"|nachfolgend|im\s+abschnitt\s+\w+|im\s+verfahren)\s+(?:\w+\s+){0,2}"
+    r"(?:dargestellt|aufgef[üu]hrt|erl[äa]utert|beschrieben|dargelegt|behandelt)"
+    r"|\b(?:sono|è|vengono|viene)\s+(?:\w+\s+)?(?:illustrat|indicat|descritt"
+    r"|riportat|espost|dettagliat|elencat)\w*\s+(?:di\s+seguito|qui\s+sotto"
+    r"|sotto|sopra|nella\s+(?:sezione|procedura|parte))"
+    r"|\b(?:are|is)\s+(?:\w+\s+)?(?:set\s+out|described|detailed|listed"
+    r"|explained|shown|given)\s+(?:below|above|in\s+the\s+(?:section"
+    r"|procedure|table))\b",
+    re.IGNORECASE,
+)
+# A fact still unknown (« La part éventuellement excessive n'est pas encore
+# connue », research 66; « Aucun montant de perte de gain ne peut
+# actuellement être chiffré », research 61; « leur départ reste à
+# déterminer »): no rule. Not « n'est pas établi », a finding on the facts.
+_UNKNOWN_RE = re.compile(
+    r"\b(?:n['\N{RIGHT SINGLE QUOTATION MARK}]\s*(?:est|sont)|ne\s+(?:sont|est))\s+(?:pas\s+)?(?:encore\s+|actuellement\s+)?"
+    r"(?:connu|chiffr|quantifi|d[ée]termin|pr[ée]cis)\w*"
+    r"|\bne\s+peu(?:t|vent)\s+(?:pas\s+)?(?:encore\s+|actuellement\s+)?"
+    r"(?:pas\s+)?[êe]tre\s+(?:chiffr|quantifi|calcul|d[ée]termin"
+    r"|tenu\w*\s+pour\s+acquis)\w*"
+    r"|\breste(?:nt)?\s+(?:encore\s+)?[àa]\s+(?:d[ée]terminer|pr[ée]ciser"
+    r"|chiffrer|[ée]tablir|clarifier|confirmer|v[ée]rifier)\b"
+    r"|\b(?:ist|sind)\s+(?:noch\s+)?(?:nicht\s+(?:bekannt|beziffert|bestimmt)"
+    r"|unbekannt)\b|\bsteh(?:t|en)\s+noch\s+nicht\s+fest\b"
+    r"|\bbleib(?:t|en)\s+(?:noch\s+)?(?:offen|zu\s+bestimmen|zu\s+kl[äa]ren)\b"
+    r"|\bnon\s+(?:è|sono)\s+(?:ancora\s+)?(?:not[oaie]|quantificat\w*"
+    r"|determinat\w*)|\bresta(?:no)?\s+da\s+(?:determinare|precisare"
+    r"|quantificare|stabilire|chiarire|verificare)\b"
+    r"|\b(?:is|are)\s+not\s+(?:yet\s+)?(?:known|quantified|determined)\b"
+    r"|\bremains?\s+to\s+be\s+(?:determined|quantified|established"
+    r"|clarified|confirmed)\b",
+    re.IGNORECASE,
+)
+# What the memo itself does not do (« Ces bases et postes ne sont pas
+# additionnés ici », research 68).
+_NOT_HERE_RE = re.compile(
+    r"\b(?:pas|nicht|non|not)\s+(?:\w+\s+)?(?:additionn|cumul|addiert"
+    r"|summiert|sommat|added|combined|totall?ed)\w*\s+(?:ici|hier|qui|here)\b",
+    re.IGNORECASE,
+)
+# A point said to need its own examination (« Les conséquences concrètes
+# exigent un examen séparé », research 64; « … nécessitent une vérification
+# spécialisée », research 67): nothing more follows. « La réduction exige un
+# examen des circonstances » goes on and is listed.
+_NEEDS_REVIEW_RE = re.compile(
+    r"\b(?:exige\w*|n[ée]cessit\w*|requi[eè]r\w*|appell?e\w*|m[ée]rit\w*"
+    r"|erforder\w*|bedarf|bed[üu]rfen|verlang\w*|richied\w*|merit\w*"
+    r"|requires?|calls?\s+for|needs?|warrants?)\s+(?:un|une|eine[rn]?|un[ao]?"
+    r"|an?)\s+(?:\w+\s+)?(?:examen|v[ée]rification|analyse|pr[üu]fung"
+    r"|abkl[äa]rung|esame|verifica|analisi|review|examination|check"
+    r"|analysis)(?:\s+(?:s[ée]par[ée]e?|distincte?|sp[ée]cialis[ée]e?"
+    r"|particuli[èe]re?|approfondie?|compl[ée]mentaire|individuelle?"
+    r"|concr[èe]te?|gesondert\w*|separat\w*|vertieft\w*|separat[oa]"
+    r"|specific[oa]|approfondit[oa]|separate|specific|specialist|further"
+    r"|detailed))?\s*[.!]?\s*$",
     re.IGNORECASE,
 )
 # What makes a sentence a legal claim even when it gives advice or speaks
@@ -1264,40 +1377,141 @@ _ABOUT_CITED_RE = re.compile(
 )
 
 
-def _legal_content(sentence: str) -> bool:
-    """Whether ``sentence`` holds a figure, a time limit, a reference, a
-    court, an authority or a word of case law."""
+def _hard_content(sentence: str) -> bool:
+    """Whether ``sentence`` holds a figure, a reference or a word of case
+    law: what no pointer, unknown fact or check to make holds."""
     return bool(
         re.search(r"\d", sentence)
-        or _TIME_LIMIT_RE.search(_SET_LIMIT_RE.sub(" ", sentence))
-        or _WITHIN_RE.search(sentence)
-        or (
-            number_word_values(sentence) and _DURATION_WORD_RE.search(sentence)
-        )
-        or _AUTHORITY_RE.search(sentence)
         or _CASE_LAW_RE.search(sentence)
         or _CASE_LAW_CLAIM_RE.search(sentence)
         or find_references(sentence)
     )
 
 
-def _needs_no_source(sentence: str, after_citation: bool) -> bool:
-    """Whether ``sentence`` is no legal assertion: advice to the lawyer or
-    a sentence about the sources holding no legal content, or a sentence
-    about the decisions the sentence before it cites."""
-    if after_citation and _ABOUT_CITED_RE.match(sentence):
-        return True
+def _legal_content(sentence: str) -> bool:
+    """Whether ``sentence`` holds a figure, a time limit, a reference, a
+    court, an authority or a word of case law."""
     return bool(
-        (
-            _ADVICE_RE.match(sentence)
-            or _SHOULD_RE.search(sentence)
-            or _ABOUT_SOURCES_RE.match(sentence)
+        _hard_content(sentence)
+        or _TIME_LIMIT_RE.search(_SET_LIMIT_RE.sub(" ", sentence))
+        or _WITHIN_RE.search(sentence)
+        or (
+            number_word_values(sentence) and _DURATION_WORD_RE.search(sentence)
         )
-        and not _legal_content(sentence)
+        or _AUTHORITY_RE.search(sentence)
     )
 
 
-def _assertions(text: str, ignored: set[str]) -> list[str]:
+# Clauses of one sentence (« La part n'est pas encore connue ; les intérêts
+# doivent être demandés »), and a label before a colon (« Pour y parer : »,
+# « Mitigation: »).
+_CLAUSE_RE = re.compile(r"\s*[;:]\s+")
+MAX_LABEL_WORDS = 3
+
+
+def _clause_needs_no_source(clause: str) -> bool:
+    """Whether ``clause`` asserts no rule: advice, a sentence about the
+    sources, a pointer to another part of the memo, a fact still unknown, a
+    point left for its own examination, or a check still to make."""
+    if _BY_AUTHORITY_RE.search(_APPOINTED_COUNSEL_RE.sub(" ", clause)):
+        return False
+    if _hard_content(clause):
+        return False
+    if (
+        _CROSS_REFERENCE_RE.search(clause)
+        or _UNKNOWN_RE.search(clause)
+        or _NOT_HERE_RE.search(clause)
+        or _NEEDS_REVIEW_RE.search(clause)
+        or _TO_CHECK_RE.search(clause)
+    ):
+        return True
+    return bool(
+        (
+            _ADVICE_RE.match(clause)
+            or _SHOULD_RE.search(clause)
+            or _ABOUT_SOURCES_RE.match(clause)
+        )
+        and not _legal_content(clause)
+    )
+
+
+def _needs_no_source(sentence: str, after_citation: bool) -> bool:
+    """Whether ``sentence`` is no legal assertion: every clause of it
+    advice, a sentence about the sources, a pointer to another part of the
+    memo, a fact still unknown or a check still to make, holding no
+    figure, reference or case law (advice and sentences about the sources
+    no time limit, court or authority either); or a sentence about the
+    decisions the sentence before it cites."""
+    if after_citation and _ABOUT_CITED_RE.match(sentence):
+        return True
+    clauses = [c for c in _CLAUSE_RE.split(sentence) if c.strip()]
+    if (
+        len(clauses) > 1
+        and len(clauses[0].split()) <= MAX_LABEL_WORDS
+        and not _hard_content(clauses[0])
+    ):
+        clauses = clauses[1:]
+    return all(_clause_needs_no_source(clause) for clause in clauses)
+
+
+# A number written in a sentence.
+_FIGURE_RE = re.compile(rf"(?<![\d.,'\u2019])(?:{NUMBER_PATTERN})")
+
+
+def _calculation_figures(memo: dict[str, Any]) -> frozenset[float]:
+    """The figures of the memo's verified calculation: its totals, and each
+    line's quantity, rates and amounts."""
+    calculation = memo["amounts"].get("calculation")
+    if not calculation or not calculation.get("determined", True):
+        return frozenset()
+    figures: set[float] = set()
+
+    def note(value: Any) -> None:
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            figures.add(round(float(value), 2))
+
+    for name in ("low", "high"):
+        note(calculation.get(name))
+    for component in calculation.get("components") or []:
+        for name in ("quantity", "quantity_high", "low", "high"):
+            note(component.get(name))
+        for name in ("rate", "low_rate"):
+            rate = component.get(name)
+            if isinstance(rate, dict):
+                note(rate.get("amount"))
+    return frozenset(figures)
+
+
+def _restates_calculation(sentence: str, figures: frozenset[float]) -> bool:
+    """Whether ``sentence`` only restates the verified calculation, which
+    cites its own sources (« Les quelque 137 jours donnent ainsi un repère
+    brut de CHF 27'400, non une estimation ferme », research 68): each of
+    its numbers is a figure of the calculation, and it holds no reference,
+    case law, court, authority or time limit."""
+    tokens = [match.group(0) for match in _FIGURE_RE.finditer(sentence)]
+    if not figures or not tokens:
+        return False
+    if (
+        find_references(sentence)
+        or _CASE_LAW_RE.search(sentence)
+        or _CASE_LAW_CLAIM_RE.search(sentence)
+        or _AUTHORITY_RE.search(sentence)
+        or _TIME_LIMIT_RE.search(sentence)
+    ):
+        return False
+    return all(
+        any(
+            abs(value - figure) <= 0.5
+            for value in number_values(token)
+            for figure in figures
+        )
+        for token in tokens
+    )
+
+
+def _assertions(
+    text: str, ignored: set[str], figures: frozenset[float] = frozenset()
+) -> list[str]:
     found: list[str] = []
     after_citation = False
     for start, end in sentence_spans(text):
@@ -1312,6 +1526,7 @@ def _assertions(text: str, ignored: set[str]) -> list[str]:
             or len(plain.split()) < MIN_STATEMENT_WORDS
             or normalize(plain) in ignored
             or _needs_no_source(plain, after_citation)
+            or _restates_calculation(plain, figures)
         ):
             found.append(plain)
         after_citation = False
@@ -1334,12 +1549,21 @@ def unsupported_statements(
     pas… ») holding no figure, time limit, reference, court or authority, a
     sentence about the decisions the one before it cites (« Ces affaires
     concernaient… »), and the engine's own statements (an undetermined
-    amount's included) are ignored.
+    amount's included) are ignored. So are, holding no figure, reference or
+    case law, a pointer to another part of the memo (« Les délais sont
+    détaillés ci-dessous »), a fact still unknown (« La part excessive n'est
+    pas encore connue »), what the memo does not do (« Ces bases ne sont pas
+    additionnées ici »), a point left to its own examination and a check
+    still to make (« La voie doit être contrôlée sur la décision reçue »,
+    not what an authority examines « d'office »), each clause of a sentence
+    on its own; and a sentence whose only figures are the verified
+    calculation's, which cites its sources.
     """
     ignored = {normalize(statement) for statement in statements}
     calculation = memo["amounts"].get("calculation")
     if calculation and not calculation.get("determined", True):
         ignored.add(normalize(calculation.get("text") or ""))
+    figures = _calculation_figures(memo)
     found: list[str] = []
 
     def add(items: list[str]) -> None:
@@ -1347,14 +1571,14 @@ def unsupported_statements(
             if item and item not in found:
                 found.append(item)
 
-    add(_assertions(memo["short_answer"], ignored))
+    add(_assertions(memo["short_answer"], ignored, figures))
     for issue in memo["issues"]:
-        add(_assertions(issue["analysis"], ignored))
+        add(_assertions(issue["analysis"], ignored, figures))
         if not issue["citations"]:
-            add(_assertions(issue["conclusion"], ignored))
-    add(_assertions(memo["amounts"]["summary"], ignored))
+            add(_assertions(issue["conclusion"], ignored, figures))
+    add(_assertions(memo["amounts"]["summary"], ignored, figures))
     for risk in memo["risks"]:
-        add(_assertions(risk, ignored))
+        add(_assertions(risk, ignored, figures))
     for side in ("for", "against"):
         for argument in memo["arguments"][side]:
             if not argument["citations"]:
@@ -1849,15 +2073,24 @@ def calculation_sources(
     texts: dict[str, list[str]] = {}
     amounts: dict[str, frozenset[float]] = {}
     daily: list[DailyRate] = []
+    reducing: list[str] = []
     for decision in memo["case_law"]:
         own = [decision["quote"]] if decision.get("quote_verified") else []
         own += [point["quote"] for point in decision.get("points", [])]
         for text in own:
+            if _EURO_RE.search(text):
+                continue
+            written: dict[float, bool] = {}
+            for value, specific in per_day_rates(text):
+                written[value] = written.get(value, True) and specific
             daily += [
-                DailyRate(decision["id"], value, "CHF", "", True)
-                for value in sorted(per_day_values(text))
-                if not _EURO_RE.search(text)
+                DailyRate(
+                    decision["id"], value, "CHF", "", True, None, specific
+                )
+                for value, specific in sorted(written.items())
             ]
+        if any(states_length_reduction(text) for text in own):
+            reducing.append(decision["id"])
         found: set[float] = set()
         for amount in decision.get("amounts", []):
             if is_award(amount) or amount.get("kind") == "claimed":
@@ -1883,6 +2116,7 @@ def calculation_sources(
             for source_id, source in index.decisions.items()
         },
         daily_rates=tuple(daily),
+        length_reduction=tuple(reducing),
     )
 
 
@@ -1891,7 +2125,8 @@ _EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
 
 def _award_rate(source_id: str, amount: dict[str, Any]) -> list[DailyRate]:
     """The daily rate of a sum awarded: per day, or a total over its days,
-    with the days it was for when the reading found them."""
+    with the days it was for when the reading found them, and whether its
+    context makes it specific to its own case (:func:`specific_rate`)."""
     unit = amount.get("unit")
     if unit == "per_day":
         rate, stated = float(amount["amount"]), True
@@ -1910,6 +2145,7 @@ def _award_rate(source_id: str, amount: dict[str, Any]) -> list[DailyRate]:
             basis_key(amount.get("basis") or ""),
             stated,
             float(amount["days"]) if amount.get("days") else None,
+            specific_rate(amount.get("context") or ""),
         )
     ]
 

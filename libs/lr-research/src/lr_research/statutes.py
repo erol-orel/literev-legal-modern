@@ -159,11 +159,12 @@ def resolve_statutes(
     references belong to (any act when none was found): a keyword match in
     an unrelated act (road traffic, unemployment insurance for a detention
     claim) is noise. Articles are deduplicated by ``(sr, article)``, ordered
-    planner references first, and numbered ``L1``…. Above ``MAX_STATUTES``
-    the forum's procedural articles are kept first, then the issues take
-    turns (:func:`_within_cap`), so each keeps its first references. The
-    articles the engine adds (:mod:`lr_research.procedure`) take no place
-    of the planner's: the cap grows by their number.
+    planner references first, and numbered ``L1``…. The articles the
+    engine requests (:mod:`lr_research.procedure`: the forum's procedural
+    articles, the claim's own, the interest rate, the Convention article
+    searched), whoever listed them, are kept first and on top of
+    ``MAX_STATUTES``; the issues then take turns for the ``MAX_STATUTES``
+    places left (:func:`_within_cap`), so each keeps its first references.
 
     Parameters
     ----------
@@ -187,12 +188,10 @@ def resolve_statutes(
     entries: dict[tuple[str, str], StatuteEntry] = {}
     # Each issue's provisions in the order the planner gave them.
     planned: dict[str, list[tuple[str, str]]] = {}
-    # The forum's procedural articles (``procedure``), added by the engine
-    # or listed by the planner.
-    procedural: list[tuple[str, str]] = []
-    # The articles only the engine added, not the planner.
-    engine_added: set[tuple[str, str]] = set()
-    planner_listed: set[tuple[str, str]] = set()
+    # The articles the engine requests (:mod:`lr_research.procedure`),
+    # added by it or listed by the planner: the forum's procedural articles,
+    # the claim's own, the interest rate, the Convention article searched.
+    requested: list[tuple[str, str]] = []
     warnings: list[str] = []
     total = sum(len(issue.bases) for issue in plan.issues) + len(plan.issues)
     done = 0
@@ -246,15 +245,16 @@ def resolve_statutes(
                         )
                     )
                 _add(entries, article, paragraph, letter, basis.why, issue.id)
-                (engine_added if basis.added else planner_listed).add(
-                    _key(article)
-                )
+                key = _key(article)
                 keys = planned.setdefault(issue.id, [])
-                if _key(article) not in keys:
-                    keys.append(_key(article))
-                if basis.procedural and _key(article) not in procedural:
-                    procedural.append(_key(article))
-                    entries[_key(article)].procedural = True
+                if key not in keys:
+                    keys.append(key)
+                if (basis.requested or basis.procedural) and (
+                    key not in requested
+                ):
+                    requested.append(key)
+                if basis.procedural:
+                    entries[key].procedural = True
             done += 1
             on_step(done, total)
 
@@ -293,8 +293,8 @@ def resolve_statutes(
     kept = _within_cap(
         ordered,
         [_act_turns(planned.get(i.id, [])) for i in plan.issues],
-        procedural,
-        MAX_STATUTES + len(engine_added - planner_listed),
+        requested,
+        MAX_STATUTES + len(requested),
     )
     if len(ordered) > len(kept):
         warn(
@@ -338,25 +338,28 @@ def _act_turns(keys: list[tuple[str, str]]) -> list[tuple[str, str]]:
 def _within_cap(
     ordered: list[StatuteEntry],
     planned: list[list[tuple[str, str]]],
-    procedural: list[tuple[str, str]],
+    requested: list[tuple[str, str]],
     cap: int,
 ) -> list[StatuteEntry]:
     """Return the ``cap`` entries to keep, in their order.
 
-    The forum's procedural articles come first, whoever listed them: added
-    after the procedure issue's own references, they lost every turn (G1:
-    the time limits of the objection and the appeal, art. 396 and 399 CPP,
-    and the court holidays). Then the issues take turns, in plan order, each adding its next planner
+    The articles the engine requests come first, whoever listed them: the
+    forum's procedural articles, added after the procedure issue's own
+    references, lost every turn (G1: the time limits of the objection and
+    the appeal, art. 396 and 399 CPP, and the court holidays). Then the
+    issues take turns, in plan order, each adding its next planner
     reference not yet kept (each issue's acts taking turns among its
     references: :func:`_act_turns`): a plan with more references than the
     cap keeps the first references of every issue, not every reference of
     the first issues (the last issue, often the remedies and their
     deadlines, lost them all). Search hits fill the places left.
 
-    ``cap`` is ``MAX_STATUTES`` plus the articles only the engine added:
-    kept first, they took the planner's places (a G1 run: the costs
-    articles 393, 426 and 442 CPP, added with the compensation, cut
-    art. 430 and 431 CPP, the excessive detention).
+    ``cap`` is ``MAX_STATUTES`` plus the articles requested, so they take
+    no place of the planner's other references. Kept first within 28, they
+    did: G1 research 64 lost art. 430 and 431 CPP (the reduction and the
+    excessive detention), which the memo cited and verification removed,
+    once the costs articles 393, 426 and 442 CPP, listed by the planner
+    itself, were requested too and moved ahead of the planner's turns.
 
     Parameters
     ----------
@@ -364,8 +367,8 @@ def _within_cap(
         The entries, planner references first.
     planned
         Each issue's ``(sr, article)`` keys, in plan and planner order.
-    procedural
-        The keys of the forum's procedural articles
+    requested
+        The keys of the articles the engine requests
         (:mod:`lr_research.procedure`), in their order.
     cap
         How many entries to keep.
@@ -375,7 +378,7 @@ def _within_cap(
     list[StatuteEntry]
         At most ``cap`` entries, in the order of ``ordered``.
     """
-    chosen: set[tuple[str, str]] = set(procedural[:cap])
+    chosen: set[tuple[str, str]] = set(requested[:cap])
     rank = 0
     while len(chosen) < cap and any(rank < len(keys) for keys in planned):
         for keys in planned:

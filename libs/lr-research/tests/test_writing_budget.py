@@ -39,7 +39,7 @@ QUOTE = (
 )
 
 
-def _statutes() -> list[StatuteEntry]:
+def _statutes(count: int = 28) -> list[StatuteEntry]:
     # Fedlex articles cited in criminal-procedure research run from a few
     # hundred to a few thousand characters.
     text = (
@@ -58,7 +58,7 @@ def _statutes() -> list[StatuteEntry]:
             from_plan=n < 20,
             id=f"L{n + 1}",
         )
-        for n in range(28)
+        for n in range(count)
     ]
 
 
@@ -106,7 +106,7 @@ def _decisions() -> list[ReadDecision]:
     ]
 
 
-def _brief(context_tokens: int) -> tuple[str, str]:
+def _brief(context_tokens: int, statutes: int = 28) -> tuple[str, str]:
     plan = validate_plan(
         plan_response(),
         query_languages=["fr", "de", "it"],
@@ -115,7 +115,7 @@ def _brief(context_tokens: int) -> tuple[str, str]:
     decisions = _decisions()
     sources = {
         "plan": plan,
-        "statutes": _statutes(),
+        "statutes": _statutes(statutes),
         "decisions": decisions,
         "comparables": build_comparables(decisions),
         "parent_context": "",
@@ -137,6 +137,14 @@ def test_writing_budget_splits_the_context() -> None:
 
 def test_large_context_keeps_the_full_brief() -> None:
     full, fitted = _brief(128000)
+    assert fitted == full
+
+
+def test_requested_articles_keep_the_full_brief() -> None:
+    # The articles the engine requests come on top of the cap: 28 plus
+    # the G1 question's 16 (the forum's procedure, the claim's own
+    # articles, the interest rate and two Convention articles).
+    full, fitted = _brief(128000, statutes=28 + 16)
     assert fitted == full
     assert "[L28]" in full[1] and "[S14]" in full[1]
 

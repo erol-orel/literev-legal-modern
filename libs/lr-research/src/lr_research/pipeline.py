@@ -7,8 +7,17 @@ import logging
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+# Through the module: tests and replays patch its limits.
+from . import chaining
 from .case_law import SearchUnavailable, search_case_law
-from .chaining import cited_targets, dedupe_reads, find_cited, read_keys
+from .chaining import (
+    Target,
+    authority_targets,
+    cited_targets,
+    dedupe_reads,
+    find_cited,
+    read_keys,
+)
 from .choosing import choose_decisions
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR
@@ -378,32 +387,51 @@ def _run(
         ),
     )
 
-    def follow_citations() -> list[ReadDecision]:
-        known: set[str] = set()
-        for read in reads:
-            known |= read_keys(read)
+    def read_more(
+        targets: list[Target], limit: int, start: int, span: int
+    ) -> list[ReadDecision]:
+        """Find up to ``limit`` of ``targets`` and read them."""
         selected = {c.key for c in case_law.selected}
-        chained = find_cited(
+        more = find_cited(
             ports.case_law,
-            cited_targets(reads, known),
+            targets,
             first_order=len(case_law.ranked),
             found=[c for c in case_law.ranked if c.key not in selected],
+            limit=limit,
         )
-        if not chained:
+        if not more:
             return []
         ranked = {c.key for c in case_law.ranked}
-        case_law.selected.extend(chained)
-        case_law.ranked.extend(c for c in chained if c.key not in ranked)
-        preview.decisions(chained, found=len(case_law.ranked))
+        case_law.selected.extend(more)
+        case_law.ranked.extend(c for c in more if c.key not in ranked)
+        preview.decisions(more, found=len(case_law.ranked))
         return read_decisions(
-            chained,
+            more,
             question=text,
             plan=plan,
             case_law=ports.case_law,
             llm=ports.llm,
             max_workers=max_workers,
-            on_step=progress.steps("reading", 74, 5, reading_message),
+            on_step=progress.steps("reading", start, span, reading_message),
             on_read=preview.read,
+        )
+
+    def follow_citations() -> list[ReadDecision]:
+        known: set[str] = set()
+        for read in reads:
+            known |= read_keys(read)
+        chained = read_more(
+            cited_targets(reads, known), chaining.MAX_CHAINED, 74, 3
+        )
+        # Then the authorities still unread: cited by the decisions read
+        # (the chained ones included) and by the decisions found.
+        for read in chained:
+            known |= read_keys(read)
+        return chained + read_more(
+            authority_targets(reads + chained, case_law.ranked, known),
+            chaining.AUTHORITY_CHAINED,
+            77,
+            2,
         )
 
     reads += _stage("reading", lang, follow_citations)

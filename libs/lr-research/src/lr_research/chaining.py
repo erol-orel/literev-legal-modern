@@ -9,6 +9,19 @@ when its own citation designates the same decision. Targets missing from the
 index are skipped until ``MAX_CHAINED`` decisions are found. The same judgment
 appearing twice (as ``ATF 143 IV 339`` and as its docket ``6B_478/2016``) is
 read once.
+
+Then up to ``AUTHORITY_CHAINED`` leading decisions still unread are read on
+the evidence that they are the authorities on the point
+(:func:`authority_targets`): each decision read that cites one counts
+``READ_CITATION_WEIGHT``, each decision found whose search passages cite it
+(``Candidate.cited_by``, :mod:`lr_research.authority`) one, and
+``AUTHORITY_EVIDENCE`` is needed: cited by two decisions read, by one read
+and one found, or by three found. The chaining above follows the decisions
+the reads cite most and, among those cited once (most of them), the first
+listed; the model choosing the reading set leaves out leading decisions the
+others cite. On the 23 saved G1 memos, the six leading gold decisions the
+searches find were read 106 times out of 138: 15 of the 32 misses were cited
+by a decision read, and gold read ranged from 2 to 7 of 11 on one question.
 """
 
 from __future__ import annotations
@@ -19,9 +32,10 @@ from collections.abc import Sequence
 
 from lr_contracts.research import CaseLawHit, CaseLawSearchPort
 
+from .authority import own_keys
 from .case_law import is_leading
 from .citations import decision_keys, find_decision_citations, published_from
-from .model import Candidate, ReadDecision
+from .model import Candidate, ReadDecision, is_practice
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +44,16 @@ logger = logging.getLogger(__name__)
 MAX_CHAINED = 4
 MAX_CHAIN_LOOKUPS = 12
 CHAIN_SEARCH_SIZE = 5
+# Leading decisions read after the chained ones on the evidence that they are
+# authorities (0 turns it off), the evidence needed, and what one decision
+# read citing it counts (one decision found citing it counts 1).
+AUTHORITY_CHAINED = 2
+AUTHORITY_EVIDENCE = 3
+READ_CITATION_WEIGHT = 2
 _RELEVANCE_ORDER = {"high": 0, "medium": 1, "low": 2, "none": 3}
+
+# (citation key, citation to look it up by, issues, queries)
+Target = tuple[str, str, list[str], list[str]]
 
 
 def read_keys(read: ReadDecision) -> set[str]:
@@ -98,22 +121,144 @@ def cited_targets(
     ]
 
 
+def authority_targets(
+    reads: list[ReadDecision],
+    ranked: Sequence[Candidate],
+    known: set[str],
+) -> list[Target]:
+    """The unread leading decisions with the evidence of an authority.
+
+    A decision's evidence is ``READ_CITATION_WEIGHT`` for each decision read
+    (successfully, and not irrelevant) whose ``cited`` names it, plus its
+    ``cited_by`` when the searches found it: the decisions found whose search
+    passages cite it (:mod:`lr_research.authority`). The citations of a read
+    are counted once per decision, under any of its keys (an ATF and the
+    docket it was published from are one decision).
+
+    Parameters
+    ----------
+    reads
+        Every decision read so far, the chained ones included.
+    ranked
+        Every decision found, best first.
+    known
+        The keys of the decisions read (:func:`read_keys`).
+
+    Returns
+    -------
+    list[Target]
+        ``(key, citation, issues, queries)`` of the leading decisions not in
+        ``known`` whose evidence reaches ``AUTHORITY_EVIDENCE`` (an ATF /
+        BGE / DTF the reads cite, or a found candidate that is leading or
+        the judgment an ATF was published from; never a practice decision):
+        the strongest first, then the best ranked among those found, then
+        in order of first citation; at most ``MAX_CHAIN_LOOKUPS``.
+        ``issues`` and ``queries`` are those of the reads citing it (a found
+        decision keeps its own as well).
+    """
+    if AUTHORITY_CHAINED <= 0:
+        return []
+    owner: dict[str, int] = {}
+    for index, candidate in enumerate(ranked):
+        for key in own_keys(candidate):
+            owner.setdefault(key, index)
+    citing: dict[str, set[int]] = {}
+    labels: dict[str, str] = {}
+    issues: dict[str, list[str]] = {}
+    queries: dict[str, list[str]] = {}
+    order: list[str] = []
+    for number, read in enumerate(reads):
+        if not read.ok or read.relevance_level == "none":
+            continue
+        own = read_keys(read)
+        for entry in read.cited:
+            for citation in find_decision_citations(entry):
+                if citation.key in known or citation.key in own:
+                    continue
+                found_at = owner.get(citation.key)
+                # One entry per decision: a found one under its rank.
+                target = citation.key if found_at is None else f"#{found_at}"
+                if target not in citing:
+                    order.append(target)
+                    citing[target] = set()
+                    labels[target] = citation.label
+                    issues[target] = []
+                    queries[target] = []
+                citing[target].add(number)
+                for issue_id in read.issues:
+                    if issue_id not in issues[target]:
+                        issues[target].append(issue_id)
+                for query in read.candidate.queries:
+                    if query not in queries[target]:
+                        queries[target].append(query)
+    rows: list[tuple[int, int, int, Target]] = []
+    for target in order:
+        if target.startswith("#"):
+            continue
+        evidence = READ_CITATION_WEIGHT * len(citing[target])
+        if target.startswith("atf:") and evidence >= AUTHORITY_EVIDENCE:
+            rows.append(
+                (
+                    -evidence,
+                    len(ranked),
+                    order.index(target),
+                    (target, labels[target], issues[target], queries[target]),
+                )
+            )
+    for index, candidate in enumerate(ranked):
+        keys = own_keys(candidate)
+        leading = candidate.leading or any(k.startswith("atf:") for k in keys)
+        if (
+            not keys
+            or not leading
+            or is_practice(candidate.hit)
+            or keys & known
+            # A second candidate for a decision ranked higher.
+            or all(owner[key] != index for key in keys)
+        ):
+            continue
+        target = f"#{index}"
+        reads_citing = len(citing.get(target, ()))
+        evidence = READ_CITATION_WEIGHT * reads_citing + candidate.cited_by
+        if evidence < AUTHORITY_EVIDENCE:
+            continue
+        key = min(keys, key=lambda k: (not k.startswith("atf:"), k))
+        rows.append(
+            (
+                -evidence,
+                index,
+                order.index(target) if target in citing else len(order),
+                (
+                    key,
+                    candidate.hit.citation or labels.get(target, key),
+                    issues.get(target, []),
+                    queries.get(target, []),
+                ),
+            )
+        )
+    rows.sort(key=lambda row: row[:3])
+    return [row[3] for row in rows[:MAX_CHAIN_LOOKUPS]]
+
+
 def find_cited(
     port: CaseLawSearchPort,
-    targets: list[tuple[str, str, list[str], list[str]]],
+    targets: list[Target],
     first_order: int,
     *,
     found: Sequence[Candidate] = (),
+    limit: int | None = None,
 ) -> list[Candidate]:
-    """Find the cited decisions, until ``MAX_CHAINED`` are found.
+    """Find the cited decisions, until ``limit`` (default ``MAX_CHAINED``)
+    are found.
 
     A decision the searches already found (in ``found``) is taken from
     there; any other is looked up by its citation, and a hit is kept only if
     it is that decision.
     """
+    wanted = MAX_CHAINED if limit is None else limit
     candidates: list[Candidate] = []
     for key, label, issue_ids, queries in targets:
-        if len(candidates) >= MAX_CHAINED:
+        if len(candidates) >= wanted:
             break
         known = next((c for c in found if key in decision_keys(c.hit)), None)
         if known is not None:
