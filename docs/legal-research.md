@@ -1717,9 +1717,10 @@ and a memo stored before has none of them (see "Older memos" below).
     `rate` no decision read gives (research 47's CHF 233.33, cited to a
     decision that does not write it) is replaced by the reference rate
     (`content_rules.reference_rate`): the daily rate the most decisions
-    read award on the component's legal basis (`quantum.basis_key`; ties
-    go to the rate more of them award per day, then to the first
-    decision), or, without an award on that basis, the one rate their
+    read award on the component's legal basis (`quantum.basis_key`), else
+    under the same article (« art. 429 CPP » for « art. 429 al. 1 let. c
+    CPP »; ties go to the rate more of them award per day, then to the
+    first decision), or, without such an award, the one rate their
     verified quotes and points write per day (« 200 fr. par jour »,
     « Fr. 200.-- pro Tag », « CHF 200 al giorno »), when they all give the
     same. The rate takes those decisions as its citations, the component

@@ -361,16 +361,23 @@ def reference_rate(
     those decisions, in their order; ``None`` when none can be told.
 
     The sums awarded on the same legal basis come first (200 fr. for an
-    unjustified detention is never 50 fr. for its conditions); without one,
-    the rates the decisions' verified quotes and points write per day, when
-    they all give one rate. Ties go to the rate more decisions state per
-    day, then to the first decision.
+    unjustified detention is never 50 fr. for its conditions), then those
+    awarded under the same article (« art. 429 CPP » for « art. 429 al. 1
+    let. c CPP »); without one, the rates the decisions' verified quotes and
+    points write per day, when they all give one rate. Ties go to the rate
+    more decisions state per day, then to the first decision.
     """
     rates = [
         daily for daily in sources.daily_rates if daily.currency == currency
     ]
     key = basis_key(basis)
-    pool = [daily for daily in rates if key and daily.basis == key]
+    article = " ".join(key.split()[:2])
+    pool = [daily for daily in rates if key and daily.basis == key] or [
+        daily
+        for daily in rates
+        if article
+        and (daily.basis == article or daily.basis.startswith(f"{article} "))
+    ]
     if not pool:
         written = [daily for daily in rates if not daily.basis]
         if len({round(daily.rate, 2) for daily in written}) != 1:
