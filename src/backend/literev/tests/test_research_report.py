@@ -33,9 +33,12 @@ from literev.libs.research import report_pdf
 from literev.libs.research.report import (
     LABELS_FILE,
     annex_sections,
+    basis_match,
+    basis_parts,
     body_comparables,
     build_research_docx,
     cited_provisions,
+    decision_path,
     format_amount,
     format_number,
     full_sections,
@@ -46,12 +49,12 @@ from literev.libs.research.report import (
     memo_sections,
     normalize_memo,
     note_todo,
-    procedure_issues,
     report_filename,
     verification_line,
 )
 from literev.libs.research.report_pdf import (
     PdfConversionError,
+    PdfConverterBusy,
     build_research_pdf,
 )
 from lr_research import i18n
@@ -70,6 +73,10 @@ V2_FIXTURE = (
     / "fixtures"
     / "research-memo-v2.json"
 )
+
+# The comparables of rep1 (G1) beside fictitious decisions, shared with the
+# page's tests: one row per decision, the client's basis and duration first.
+COMPARABLES_FIXTURE = V2_FIXTURE.with_name("research-comparables.json")
 
 # A memo stored before v2: no next steps, calculation, kinds, conclusions,
 # search trace or limits.
@@ -794,6 +801,35 @@ class TestComparables:
         ):
             assert row in annex
 
+    def test_one_row_per_decision_the_clients_basis_and_duration_first(
+        self,
+    ) -> None:
+        # rep1 (G1): all five rows were ACPR/604/2022 (24 days, economic
+        # loss, defence costs, art. 434 CPP), beside awards for 120 and 150
+        # days; only 19 % of the G1 rows were within 68-274 days.
+        memo = json.loads(COMPARABLES_FIXTURE.read_text(encoding="utf-8"))
+        rows, unclassified, more = body_comparables(normalize_memo(memo))
+        assert [[row["source_id"], row["amount"]] for row in rows] == memo[
+            "_expected"
+        ]
+        assert (unclassified, more) == (0, 10 - 5)
+        amounts = _between(_document(memo), "Chiffrage", "Annexes")
+        assert amounts.count("ACPR/604/2022") == 1
+        for other in ("29'409", "8'100", "1'931"):
+            assert other not in amounts
+
+    def test_a_basis_is_its_article_paragraph_and_letter(self) -> None:
+        assert basis_parts("Art. 429 Abs. 1 lit. c StPO") == ("429", "1", "c")
+        assert basis_parts("art. 429 cpv. 1 lett. c CPP") == ("429", "1", "c")
+        assert basis_parts("art. 336c CO") == ("336c", "", "")
+        assert basis_parts("tort moral") is None
+        line = "art. 429 al. 1 let. c CPP"
+        assert basis_match("Art. 429 Abs. 1 lit. c StPO", line) == 0
+        assert basis_match("art. 429 CPP", line) == 1
+        assert basis_match("", line) == 1
+        assert basis_match("art. 429 al. 1 let. a CPP", line) == 2
+        assert basis_match("art. 434 CPP", line) == 2
+
     def test_old_comparables_stay_in_the_appendix(self) -> None:
         memo = copy.deepcopy(MEMO)
         memo["amounts"]["comparables"] = [
@@ -1104,6 +1140,73 @@ class TestComplete:
         assert memo["legal_bases"][1]["text"] == "Al. 1\nAl. 2"
 
 
+def _links(document: Any) -> list[tuple[str, str]]:
+    """Every hyperlink of a document: ``(text, target)``, in order."""
+    from docx.oxml.ns import qn
+
+    rels = document.part.rels
+    return [
+        (
+            "".join(t.text or "" for t in link.iter(qn("w:t"))),
+            rels[link.get(qn("r:id"))].target_ref,
+        )
+        for link in document.element.body.iter(qn("w:hyperlink"))
+    ]
+
+
+APP = "https://literev.example/"
+S1_PAGE = (
+    "https://literev.example/decision/bundesgericht/FIXTURE_V2_6B-1111-2022/"
+)
+
+
+class TestDecisionLinks:
+    """Each decision links to its page in the app (6-F8)."""
+
+    def test_the_path_is_encoded_as_the_page_encodes_it(self) -> None:
+        decision = {"source": "bundesgericht", "record_key": "CH/6B 1?x"}
+        assert decision_path(decision) == (
+            "/decision/bundesgericht/CH%2F6B%201%3Fx/"
+        )
+        assert decision_path({"source": "echr", "record_key": ""}) == ""
+
+    def test_the_note_links_each_decision_of_appendix_a(self) -> None:
+        links = _links(_note(_v2(), app_url=APP))
+        assert ("6B_1111/2022", S1_PAGE) in links
+        assert (
+            "AARP/222/2021",
+            "https://literev.example/decision/chambre_penale/"
+            "FIXTURE_V2_AARP-222-2021/",
+        ) in links
+        # The comparables link their decision too.
+        assert [text for text, _ in links].count("6B_1111/2022") == 2
+        # The link is the citation: the row's text is unchanged.
+        case_law = _between(
+            _note(_v2(), app_url=APP), "A. Jurisprudence", "B. Textes légaux"
+        )
+        assert "6B_1111/2022\nTribunal fédéral, 1 février 2023" in case_law
+
+    def test_the_full_dossier_links_its_cards_and_tables(self) -> None:
+        links = _links(_document(_v2(), app_url=APP))
+        texts = dict(links)
+        assert (
+            "Tribunal fédéral, 6B_1111/2022, 1 février 2023, consid. 2.1"
+            in texts
+        )
+        # The decisions consulted and not cited, in their table.
+        assert texts["6B_3333/2019"].endswith(
+            "/decision/bundesgericht/FIXTURE_V2_6B-3333-2019/"
+        )
+        assert all(url.startswith(APP) for _, url in links)
+
+    def test_no_link_without_the_app_url_or_a_record_key(self) -> None:
+        assert _links(_note(_v2())) == []
+        memo = _v2()
+        for decision in memo["case_law"]:
+            decision.pop("record_key")
+        assert _links(_note(memo, app_url=APP)) == []
+
+
 class TestLabelFile:
     def test_the_table_ships_beside_the_backend(self) -> None:
         assert LABELS_FILE.is_file()
@@ -1340,16 +1443,19 @@ class TestNote:
         # Every next step, page 1's included, with trigger and authority;
         # the one a procedure step already is, once.
         procedure = _between(document, "Procédure et délais", "À compléter")
+        # The short deadline leads, the deadline in full under it.
         assert (
             "Autres actions\n"
             "Action | Délai | Point de départ | Autorité | Base\n"
-            "Recourir | 10 jours — droit perdu si le délai est manqué | "
+            "Recourir | 10 jours — droit perdu si le délai est manqué\n"
+            "Recours écrit motivé dans les dix jours dès la notification "
+            "(art. 396 al. 1 CPP) | "
             "notification | Chambre pénale de recours | Art. 396 al. 1 CPP\n"
             "Annoncer l'appel | dans les dix jours — droit perdu si le délai "
             "est manqué |  |  | \n"
             "Réunir les pièces | sans délai |  |  | \n"
-            "Consulter le dossier | sans délai | ouverture de l'instruction | "
-            "Ministère public | "
+            "Consulter le dossier | sans délai\ndès que possible | "
+            "ouverture de l'instruction | Ministère public | "
         ) in procedure
         assert procedure.count("Chiffrer et documenter") == 1
 
@@ -1383,12 +1489,45 @@ class TestNote:
         assert "Tous les délais" not in _page_one(document)
         assert "Procédure et délais" not in _headings(document)
 
-    def test_the_procedure_shows_the_short_deadline_alone(self) -> None:
+    def test_the_procedure_leads_with_the_short_deadline_then_the_full(
+        self,
+    ) -> None:
+        # rep28: « 30 jours dès notification » alone lost « de l'expédition
+        # complète » and the suspension caveat of art. 100 al. 1 LTF.
         memo = _v2()
         memo["procedure"][0]["deadline_short"] = "délai fixé par l'autorité"
-        procedure = _between(_note(memo), "Procédure et délais", "À compléter")
-        assert "| délai fixé par l'autorité |" in procedure
-        assert "dans le délai fixé par le Ministère public" not in procedure
+        memo["procedure"].append(
+            {
+                "step": "Recours au Tribunal fédéral",
+                "deadline": "Selon l'art. 100 al. 1 LTF, 30 jours dès la "
+                "notification de l'expédition complète, sous réserve des "
+                "règles de suspension applicables",
+                "deadline_short": "30 jours dès notification",
+            }
+        )
+        document = _note(memo)
+        procedure = _between(document, "Procédure et délais", "À compléter")
+        assert (
+            "| délai fixé par l'autorité\n"
+            "dans le délai fixé par le Ministère public |"
+        ) in procedure
+        assert (
+            "| 30 jours dès notification\nSelon l'art. 100 al. 1 LTF, 30 "
+            "jours dès la notification de l'expédition complète, sous "
+            "réserve des règles de suspension applicables |"
+        ) in procedure
+        # The short deadline leads, in bold.
+        cell = next(
+            cell
+            for table in document.tables
+            for row in table.rows
+            for cell in row.cells
+            if cell.text.startswith("30 jours dès notification")
+        )
+        runs = cell.paragraphs[0].runs
+        assert runs[0].text == "30 jours dès notification"
+        assert runs[0].bold
+        assert not any(run.bold for run in runs[1:] if "Selon" in run.text)
         # The full dossier keeps the deadline as written.
         full = _between(
             _document(memo), "Procédure et délais", "Pièces à réunir"
@@ -1473,12 +1612,56 @@ class TestNote:
             "« un montant de 200 francs par jour » (consid. 2.1) — "
             "Extrait vérifié"
         ) in case_law
-        # No cards, no other passages, no table of the others: counted.
-        assert "Autres passages" not in case_law
+        # No cards, no table of the others: counted.
         assert "6B_3333/2019" not in case_law
         assert "1 autre décision consultée : voir le dossier complet." in (
             case_law
         )
+
+    def test_appendix_a_rows_carry_the_facts_and_the_verified_points(
+        self,
+    ) -> None:
+        # rep26: ATF 143 IV 339 consid. 3.1, « Lorsque la détention
+        # injustifiée dure plusieurs mois, le montant journalier doit en
+        # règle générale être réduit », was missing from the note while the
+        # note's figure was 137 x CHF 200.
+        memo = _v2()
+        memo["case_law"][0]["points"].append(
+            {
+                "rule": "Le montant journalier est réduit pour plusieurs mois.",
+                "quote": "Lorsque la détention injustifiée dure plusieurs "
+                "mois, le montant journalier doit en règle générale être "
+                "réduit",
+                "pinpoint": "consid. 3.1",
+                "quote_verified": True,
+            }
+        )
+        case_law = _between(
+            _note(memo), "A. Jurisprudence", "B. Textes légaux"
+        )
+        assert (
+            "CHF 200 par jour pour une courte détention ; le taux diminue "
+            "pour une longue détention.\n"
+            "Faits : 30 jours de détention provisoire, acquittement.\n"
+            "« un montant de 200 francs par jour » (consid. 2.1) — Extrait "
+            "vérifié\n"
+            "Autres passages :\n"
+            # The point quoting the main passage keeps its rule.
+            "• CHF 200 par jour pour une courte détention. (consid. 2.1)\n"
+            # An unverified quote is not shown: its rule is.
+            "• Le taux diminue pour une longue détention. (consid. 2.3)\n"
+            "• Le montant journalier est réduit pour plusieurs mois. "
+            "(consid. 3.1)\n"
+            "« Lorsque la détention injustifiée dure plusieurs mois, le "
+            "montant journalier doit en règle générale être réduit » — "
+            "Extrait vérifié"
+        ) in case_law
+        assert "le montant journalier peut être réduit" not in case_law
+        # The points the full dossier shows are all in the note.
+        full = _text(_document(memo))
+        for point in memo["case_law"][0]["points"]:
+            assert point["rule"] in full
+            assert point["rule"] in case_law
 
     def test_an_unverified_quote_is_not_shown(self) -> None:
         text = _text(_note(MEMO))
@@ -1647,48 +1830,37 @@ class TestNoteRules:
             "Faute de la prévenue. (6B_7/2020)",
         ]
 
-    def test_an_issue_on_procedure_points_to_the_table(self) -> None:
+    def test_an_issue_on_procedure_keeps_its_analysis(self) -> None:
+        # rep26 (G1): the issue on the procedure cited the same sources as
+        # « Procédure et délais » and lost its analysis to « voir Procédure
+        # et délais »: the waiver risk, the restoration of art. 94 CPP within
+        # 30 days, « dès la notification de l'expédition complète ». rep1
+        # (G7): the substantive answer under art. 26 LPD went the same way.
         memo = _v2()
         memo["issues"].append(
             {
                 "id": "I2",
                 "question": "Délais",
-                "analysis": "Le recours se fait dans les dix jours [L4].",
+                "analysis": "Le recours se fait dans les dix jours [L4]; "
+                "une renonciation tacite est un risque, la restitution "
+                "(art. 94 CPP) se demande dans les 30 jours.",
                 "conclusion": "Recourir dans les dix jours [L4].",
                 "citations": ["L2"],
             }
         )
-        assert procedure_issues(normalize_memo(memo)) == [False, True]
         analysis = _between(_note(memo), "Analyse", "Chiffrage")
         part = analysis.split("2. Délais\n", 1)[1]
         assert part.startswith(
-            "Conclusion : Recourir dans les dix jours (Art. 396 al. 1 CPP).\n"
-            "Délais et voies de droit : voir « Procédure et délais »."
+            "Degré de confiance : moyen\n"
+            "Le recours se fait dans les dix jours (Art. 396 al. 1 CPP); une "
+            "renonciation tacite est un risque, la restitution (art. 94 CPP) "
+            "se demande dans les 30 jours.\n"
         )
-        assert "Le recours se fait" not in analysis
-        # The full dossier keeps its analysis.
-        assert "Le recours se fait" in _body(_document(memo))
-
-    def test_three_quarters_of_its_sources_two_at_least(self) -> None:
-        memo = {
-            "procedure": [{"step": "Recourir", "citations": ["L1", "L2"]}],
-            "next_steps": [{"action": "Agir", "deadline": "10 jours [L3]"}],
-            "issues": [
-                {"id": "I1", "analysis": "[L1] [L2] [L3] [S1]"},
-                {"id": "I2", "analysis": "[L1] [L2] [S1]"},
-                {"id": "I3", "analysis": "[L1]"},
-                {"id": "I4", "analysis": "Sans source."},
-            ],
-        }
-        assert procedure_issues(normalize_memo(memo)) == [
-            True,  # 3 of 4
-            False,  # 2 of 3
-            False,  # 1 of 1: two at least
-            False,
-        ]
-        # Without « Procédure et délais » no issue points to it.
-        bare = {**memo, "procedure": [], "next_steps": []}
-        assert procedure_issues(normalize_memo(bare)) == [False] * 4
+        assert (
+            "Conclusion : Recourir dans les dix jours (Art. 396 al. 1 CPP)."
+            in part
+        )
+        assert "voir « Procédure et délais »" not in analysis
 
     def test_cited_provisions_follow_the_legal_bases(self) -> None:
         memo = {
@@ -1758,6 +1930,13 @@ def _converter(path: Path, body: str) -> str:
 class TestPdf:
     """``docx_to_pdf``: LibreOffice in a fresh directory, or a fixed error."""
 
+    @pytest.fixture(autouse=True)
+    def _own_slots(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Never share the conversion slots with another test run.
+        monkeypatch.setattr(report_pdf, "SLOT_DIR", tmp_path / "slots")
+
     def test_the_converter_gets_its_own_profile_and_folder(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1814,6 +1993,53 @@ class TestPdf:
         with pytest.raises(PdfConversionError, match="too long"):
             report_pdf.docx_to_pdf(b"PK", timeout=0.5)
         assert time.monotonic() - started < 10
+
+    def test_a_conversion_beyond_the_cap_is_refused_at_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # X5: a conversion holds a gunicorn sync worker up to 60 s; two at
+        # once (a double click) held every worker, progress polling too.
+        import fcntl
+        import os
+
+        ran = tmp_path / "ran"
+        soffice = _converter(
+            tmp_path / "soffice",
+            f'touch {ran}\nout=""; previous=""\n'
+            'for argument in "$@"; do\n'
+            '  [ "$previous" = "--outdir" ] && out="$argument"\n'
+            '  previous="$argument"\n'
+            "done\n"
+            'printf "%%PDF-1.4" > "$out/memo.pdf"',
+        )
+        monkeypatch.setattr(report_pdf, "SOFFICE", soffice)
+        (tmp_path / "slots").mkdir()
+        # Another worker holds the only slot.
+        held = os.open(
+            tmp_path / "slots" / "slot-0.lock", os.O_CREAT | os.O_RDWR
+        )
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            started = time.monotonic()
+            with pytest.raises(PdfConverterBusy):
+                report_pdf.docx_to_pdf(b"PK")
+            assert time.monotonic() - started < 1
+            assert not ran.exists()
+        finally:
+            os.close(held)
+        # Once it is free, the next conversion runs, and frees it after.
+        assert report_pdf.docx_to_pdf(b"PK") == b"%PDF-1.4"
+        assert ran.exists()
+        assert report_pdf.docx_to_pdf(b"PK") == b"%PDF-1.4"
+
+    def test_a_failed_conversion_frees_its_slot(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        soffice = _converter(tmp_path / "soffice", "exit 3")
+        monkeypatch.setattr(report_pdf, "SOFFICE", soffice)
+        for _ in range(2):
+            with pytest.raises(PdfConversionError, match="failed"):
+                report_pdf.docx_to_pdf(b"PK")
 
     @pytest.mark.skipif(
         shutil.which("soffice") is None, reason="LibreOffice is not installed"

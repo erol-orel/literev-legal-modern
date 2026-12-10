@@ -36,10 +36,12 @@ import json
 import re
 import unicodedata
 
+from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Sequence
+from urllib.parse import quote
 
 from literev.libs.report_docx import (
     as_text,
@@ -1396,13 +1398,122 @@ def annex_amounts(memo: Memo) -> list[dict[str, Any]]:
     return rows
 
 
+# The article, paragraph and letter of a legal basis (« art. 429 al. 1
+# let. c CPP », « Art. 429 Abs. 1 lit. c StPO », « art. 429 cpv. 1 lett. c
+# CPP »). The act is not compared: its abbreviation depends on the language.
+_BASIS_ARTICLE = re.compile(
+    r"\b(?:art|article|artikel|articolo)s?\.?\s*(\d+[a-z]*)", re.IGNORECASE
+)
+_BASIS_PARAGRAPH = re.compile(
+    r"\b(?:al|abs|cpv|para|par)\.?\s*(\d+)", re.IGNORECASE
+)
+_BASIS_LETTER = re.compile(r"\b(?:lett|let|lit)\.?\s*([a-z])\b", re.IGNORECASE)
+# Durations within this factor of the client's are comparable (68 to 274
+# days for 137), as the engine's ``COMPARABLE_DAYS_FACTOR``.
+COMPARABLE_FACTOR = 2.0
+
+
+def basis_parts(basis: str) -> tuple[str, str, str] | None:
+    """The article, paragraph and letter (``""`` when not named) of the
+    first provision ``basis`` names; ``None`` without an article."""
+    article = _BASIS_ARTICLE.search(basis or "")
+    if article is None:
+        return None
+    rest = basis[article.end() :]
+    following = _BASIS_ARTICLE.search(rest)
+    if following:
+        rest = rest[: following.start()]
+    paragraph = _BASIS_PARAGRAPH.search(rest)
+    letter = _BASIS_LETTER.search(rest)
+    return (
+        article.group(1).lower(),
+        paragraph.group(1) if paragraph else "",
+        letter.group(1).lower() if letter else "",
+    )
+
+
+def basis_match(row: str, line: str) -> int:
+    """How well an amount's basis fits a calculation line's.
+
+    0 the same provision; 1 a basis unknown on either side, or the same
+    article named less precisely; 2 another provision (another article, or
+    another paragraph or letter: « let. a », the defence costs, for a line
+    on « let. c », the moral damages).
+    """
+    mine, theirs = basis_parts(row), basis_parts(line)
+    if mine is None or theirs is None:
+        return 1
+    if mine[0] != theirs[0] or any(
+        a and b and a != b for a, b in zip(mine[1:], theirs[1:])
+    ):
+        return 2
+    return 0 if mine == theirs else 1
+
+
+def calculation_lines(memo: Memo) -> list[dict[str, Any]]:
+    """The client's lines: ``{"basis", "unit", "low", "high"}`` per line of
+    the calculation (``low`` and ``high`` its quantity, ``None`` unknown);
+    an older memo's single line from ``days`` and ``basis``."""
+    calc = memo["amounts"]["calculation"]
+    if calc is None:
+        return []
+    lines = [
+        {
+            "basis": line["basis"] or calc["basis"],
+            "unit": line["unit"],
+            "low": line["quantity"],
+            "high": line["quantity_high"] or line["quantity"],
+        }
+        for line in calc["components"]
+    ]
+    if not lines and (calc["days"] is not None or calc["basis"]):
+        days = calc["days"]
+        lines = [
+            {"basis": calc["basis"], "unit": "day", "low": days, "high": days}
+        ]
+    return lines
+
+
+def comparable_fit(
+    row: dict[str, Any], line: dict[str, Any] | None
+) -> tuple[int, int, float]:
+    """``(basis, duration, distance)`` of an amount for a calculation line,
+    each the lower the closer.
+
+    ``basis`` is ``basis_match``; ``duration`` 0 when the amount's duration
+    (days, or months for a line in months) is within half to twice the
+    line's quantity, 1 for another, 2 for none; ``distance`` how far it is
+    from the line's quantity, as a share of it.
+    """
+    if line is None:
+        known = row["days"] is not None or row["months"] is not None
+        return 1, 1 if known else 2, 0.0
+    value = row["months"] if line["unit"] == "month" else row["days"]
+    basis = basis_match(row["basis"], line["basis"])
+    low, high = line["low"], line["high"]
+    if value is None:
+        return basis, 2, 0.0
+    if not low or high is None:
+        return basis, 1, 0.0
+    inside = low / COMPARABLE_FACTOR <= value <= high * COMPARABLE_FACTOR
+    distance = (
+        0.0
+        if low <= value <= high
+        else min(abs(value - low), abs(value - high))
+    )
+    return basis, 0 if inside else 1, distance / low
+
+
 def body_comparables(memo: Memo) -> tuple[list[dict[str, Any]], int, int]:
     """The comparables of « Chiffrage »: ``(rows, unclassified, more)``.
 
     Awarded amounts only — claims, costs, fees, VAT and percentages never
-    are comparables; the forum canton first, then those with a daily rate or
-    a duration; at most five. Older memos do not say which amounts were
-    awarded: their amounts stay in the appendix (``unclassified``).
+    are comparables — one per decision, at most five. Ranked by their fit
+    to the calculation line they fit best (``comparable_fit``): the line's
+    basis, then a duration comparable to the client's, then the forum
+    canton, then the closest duration, then the engine's order. Older memos
+    do not say which amounts were awarded: their amounts stay in the
+    appendix (``unclassified``).
     """
     comparables = memo["amounts"]["comparables"]
     total = len(annex_amounts(memo))
@@ -1410,24 +1521,31 @@ def body_comparables(memo: Memo) -> tuple[list[dict[str, Any]], int, int]:
         return [], total, 0
     forum = memo["search_trace"]["forum_canton"].upper()
     cantons = {d["id"]: d["canton"].upper() for d in memo["case_law"]}
+    lines: list[dict[str, Any] | None] = [*calculation_lines(memo)] or [None]
 
-    def rank(item: tuple[int, dict[str, Any]]) -> tuple[int, int]:
+    def rank(item: tuple[int, dict[str, Any]]) -> tuple[Any, ...]:
         position, row = item
         canton = (row["canton"] or cantons.get(row["source_id"], "")).upper()
-        has_months = row["months"] is not None
-        score = (
-            (0 if forum and canton == forum else 4)
-            + (0 if row["daily_rate"] is not None or has_months else 2)
-            + (0 if row["days"] is not None or has_months else 1)
+        basis, duration, distance = min(
+            comparable_fit(row, line) for line in lines
         )
-        return score, position
+        local = 0 if forum and canton == forum else 1
+        return basis, duration, local, distance, position
 
     awarded = [
         (position, row)
         for position, row in enumerate(comparables)
         if row["unit"] != "percent" and row["kind"] == "awarded"
     ]
-    rows = [row for _, row in sorted(awarded, key=rank)[:BODY_COMPARABLES]]
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for _, row in sorted(awarded, key=rank):
+        if row["source_id"] and row["source_id"] in seen:
+            continue
+        seen.add(row["source_id"])
+        rows.append(row)
+        if len(rows) == BODY_COMPARABLES:
+            break
     return rows, 0, total - len(rows)
 
 
@@ -1747,6 +1865,25 @@ def decision_reference(
         pinpoint,
     ]
     return ", ".join(part for part in parts if part)
+
+
+# What ``encodeURIComponent`` leaves as it is, besides letters, digits and
+# « _.-~ » (``quote`` leaves those).
+_URI_COMPONENT_SAFE = "!*'()"
+
+
+def decision_path(decision: dict[str, Any]) -> str:
+    """The decision's page in the app: ``/decision/<source>/<record_key>/``.
+
+    Each part encoded as ``decisionPath`` in
+    ``src/frontend/src/api/research.ts`` does; ``""`` for a decision
+    without a source or a record key (an older memo's).
+    """
+    if not decision["source"] or not decision["record_key"]:
+        return ""
+    source = quote(decision["source"], safe=_URI_COMPONENT_SAFE)
+    key = quote(decision["record_key"], safe=_URI_COMPONENT_SAFE)
+    return f"/decision/{source}/{key}/"
 
 
 def verified_passage(decision: dict[str, Any]) -> tuple[str, str] | None:
@@ -2150,9 +2287,21 @@ def note_todo(
     return rows[:NOTE_TODO], others
 
 
-def step_deadline(row: dict[str, Any]) -> str:
-    """A step's time limit in the note: ``deadline_short``, else ``deadline``."""
-    return str(row.get("deadline_short") or row["deadline"])
+def step_deadline(row: dict[str, Any]) -> tuple[str, str]:
+    """A step's time limit in the note: ``(lead, full)``.
+
+    The lead is ``deadline_short``, else ``deadline``; ``full`` is the
+    deadline as written when the lead is the short one and differs from
+    it (its basis, starting point and caveats: « 30 jours dès la
+    notification de l'expédition complète »), else ``""``. Page 1 shows
+    the lead; « Procédure et délais » the lead in bold and ``full`` under
+    it, as the page's ``Deadline`` does.
+    """
+    short = str(row.get("deadline_short") or "")
+    deadline = str(row["deadline"])
+    if not short:
+        return deadline, ""
+    return short, deadline if deadline != short else ""
 
 
 def has_procedure_section(memo: Memo) -> bool:
@@ -2161,54 +2310,6 @@ def has_procedure_section(memo: Memo) -> bool:
     Page 1 then points to it (``allDeadlinesIn``).
     """
     return bool(memo["procedure"]) or bool(memo["next_steps"])
-
-
-def procedure_sources(memo: Memo) -> set[str]:
-    """Every source the procedure steps and the next steps cite."""
-    ids: set[str] = set()
-    for step in memo["procedure"]:
-        ids.update(
-            item_sources(
-                step["citations"],
-                step["step"],
-                step["details"],
-                step["deadline"],
-                step["deadline_short"],
-                step["trigger"],
-                step["authority"],
-            )
-        )
-    for row in memo["next_steps"]:
-        ids.update(
-            item_sources(
-                row["citations"],
-                row["action"],
-                row["deadline"],
-                row["deadline_short"],
-                row["trigger"],
-                row["authority"],
-            )
-        )
-    return ids
-
-
-def procedure_issues(memo: Memo) -> list[bool]:
-    """Per issue, whether it is about procedure.
-
-    An issue is when the note has « Procédure et délais » and three
-    quarters of its sources at least, two at least, are cited by the
-    procedure steps or the next steps: its analysis repeats that section,
-    so the note shows its question and conclusion and points to it
-    (``procedureInSection``).
-    """
-    if not has_procedure_section(memo):
-        return [False] * len(memo["issues"])
-    procedural = procedure_sources(memo)
-    flags = []
-    for sources in map(issue_sources, memo["issues"]):
-        shared = sum(1 for key in sources if key in procedural)
-        flags.append(shared >= 2 and 4 * shared >= 3 * len(sources))
-    return flags
 
 
 def to_complete_section(memo: Memo, question: str) -> dict[str, Any]:
@@ -2278,6 +2379,23 @@ def search_count(memo: Memo) -> int:
 # ---------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class Linked:
+    """A table cell opening with ``text`` linked to ``url``.
+
+    ``text`` is plain (bold with ``bold``); no link when ``url`` is empty.
+    ``rest`` (Markdown, already resolved) follows on the lines under it.
+    """
+
+    text: str
+    url: str
+    rest: str = ""
+    bold: bool = False
+
+    def __bool__(self) -> bool:
+        return bool(self.text or self.rest)
+
+
 def _set_widths(table: Any, shares: Sequence[float]) -> None:
     """Share a table's width between its columns (``shares`` of the whole)."""
     total = sum(column.width or 0 for column in table.columns)
@@ -2302,6 +2420,7 @@ class _Writer:
         *,
         compact: bool,
         annex_letters: dict[str, str],
+        app_url: str = "",
     ) -> None:
         self.memo = memo
         self.document = document
@@ -2309,6 +2428,10 @@ class _Writer:
         # The note (``compact``) or the full dossier.
         self.compact = compact
         self.annex_letters = annex_letters
+        # Where the app answers (``https://host``): the decisions link to
+        # their page in it. No links without.
+        self.app_url = app_url.rstrip("/")
+        self.decisions = {d["id"]: d for d in memo["case_law"] if d["id"]}
         self.language = memo_language(memo["language"])
         self.labels = memo_labels(self.language)
         self.index = citation_index(memo)
@@ -2459,8 +2582,8 @@ class _Writer:
         """A table of ``rows``; columns that no row fills are left out.
 
         Each column is ``(header, cell)`` where ``cell(row)`` returns the
-        cell's text (already resolved). ``shares`` gives each column its
-        share of the width (equal widths without).
+        cell's text (already resolved), or a ``Linked`` cell. ``shares``
+        gives each column its share of the width (equal widths without).
         """
         cells = [[cell(row) for _, cell in columns] for row in rows]
         shown = [i for i in range(len(columns)) if any(r[i] for r in cells)]
@@ -2473,10 +2596,66 @@ class _Writer:
         for row in cells:
             out = table.add_row().cells
             for position, column in enumerate(shown):
-                self.inline(out[position].paragraphs[0], row[column])
+                self.cell(out[position].paragraphs[0], row[column])
         if shares:
             _set_widths(table, [shares[column] for column in shown])
         self.document.add_paragraph()
+
+    def cell(self, paragraph: Any, value: str | Linked) -> None:
+        """A table cell's content: text, or a ``Linked`` cell."""
+        if not isinstance(value, Linked):
+            self.inline(paragraph, value)
+            return
+        self.link(paragraph, value.text, value.url, bold=value.bold)
+        if value.rest:
+            paragraph.add_run("\n")
+            self.inline(paragraph, value.rest)
+
+    def link(
+        self, paragraph: Any, text: str, url: str, *, bold: bool = False
+    ) -> Any:
+        """Add ``text`` to ``paragraph`` as a hyperlink to ``url``.
+
+        Underlined in the memo's blue, so it reads as a link in Word and in
+        the PDF LibreOffice makes of it; plain text when ``url`` is empty.
+        """
+        run = paragraph.add_run(text)
+        if bold:
+            run.bold = True
+        if not url:
+            return run
+        from docx.opc.constants import RELATIONSHIP_TYPE
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+
+        run.underline = True
+        run.font.color.rgb = self.color
+        hyperlink = OxmlElement("w:hyperlink")
+        hyperlink.set(
+            qn("r:id"),
+            paragraph.part.relate_to(
+                url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True
+            ),
+        )
+        run._r.addprevious(hyperlink)
+        hyperlink.append(run._r)
+        return run
+
+    def decision_url(self, decision: dict[str, Any] | None) -> str:
+        """The decision's page in the app, absolute; ``""`` without one."""
+        path = decision_path(decision) if decision else ""
+        return f"{self.app_url}{path}" if path and self.app_url else ""
+
+    def source_cell(
+        self, row: dict[str, Any], *, bold: bool = False
+    ) -> Linked:
+        """An amount's decision (``source_id``), linked to its page."""
+        label = self.index.get(row["source_id"], {}).get("label", "")
+        return Linked(
+            label or row["court"],
+            self.decision_url(self.decisions.get(row["source_id"])),
+            bold=bold,
+        )
 
     def page_break(self) -> None:
         from docx.enum.text import WD_BREAK
@@ -2611,6 +2790,41 @@ class _Writer:
         if calc["interest"]:
             self.labelled(labels["interest"], calc["interest"])
 
+    def deadline_texts(
+        self, row: dict[str, Any], short: bool, brief: bool
+    ) -> list[str]:
+        """The deadline texts a cell shows (``deadline_cell``)."""
+        if not short:
+            return [str(row["deadline"])]
+        lead, full = step_deadline(row)
+        return [lead] if brief or not full else [lead, full]
+
+    def deadline_cell(
+        self,
+        row: dict[str, Any],
+        *,
+        short: bool,
+        brief: bool = False,
+        forfeiture: bool = False,
+    ) -> str:
+        """A step's time limit as a cell, ``forfeiture`` flagged after it.
+
+        The full dossier shows the deadline as written. The note leads with
+        ``deadline_short``: alone on page 1 (``brief``); elsewhere in bold,
+        the deadline in full on the line under it, so no starting point or
+        caveat is lost (``step_deadline``).
+        """
+        texts = [
+            self.resolve(text)
+            for text in self.deadline_texts(row, short, brief)
+        ]
+        lead = texts[0]
+        if len(texts) > 1 and lead and "*" not in lead:
+            lead = f"**{lead}**"
+        flag = f"**{self.labels['forfeiture']}**" if forfeiture else ""
+        first = " — ".join(part for part in (lead, flag) if part)
+        return "\n".join(part for part in (first, *texts[1:]) if part)
+
     def todo_table(
         self,
         rows: list[dict[str, Any]],
@@ -2620,17 +2834,15 @@ class _Writer:
     ) -> None:
         """What to do: action, deadline, trigger, authority and basis.
 
-        ``short`` shows ``deadline_short`` when there is one (the note);
-        ``brief`` leaves out the trigger and the authority (the note's
-        page 1).
+        ``short`` (the note) leads with ``deadline_short`` when there is
+        one, the deadline in full under it (``step_deadline``); ``brief``
+        (the note's page 1) shows the lead alone and leaves out the trigger
+        and the authority.
         """
         labels = self.labels
 
-        def deadline(row: dict[str, Any]) -> str:
-            return step_deadline(row) if short else str(row["deadline"])
-
         def shown(row: dict[str, Any]) -> list[str]:
-            texts = [row["action"], deadline(row)]
+            texts = [row["action"], *self.deadline_texts(row, short, brief)]
             return (
                 texts if brief else [*texts, row["trigger"], row["authority"]]
             )
@@ -2642,15 +2854,8 @@ class _Writer:
             ),
             (
                 labels["columnDeadline"],
-                lambda r: " — ".join(
-                    part
-                    for part in (
-                        self.resolve(deadline(r)),
-                        f"**{labels['forfeiture']}**"
-                        if r["forfeiture"]
-                        else "",
-                    )
-                    if part
+                lambda r: self.deadline_cell(
+                    r, short=short, brief=brief, forfeiture=r["forfeiture"]
                 ),
             ),
         ]
@@ -2739,13 +2944,7 @@ class _Writer:
             self.field_label(labels["comparables"])
             self.table(
                 [
-                    (
-                        labels["columnDecision"],
-                        lambda r: (
-                            self.index.get(r["source_id"], {}).get("label", "")
-                            or r["court"]
-                        ),
-                    ),
+                    (labels["columnDecision"], self.source_cell),
                     (
                         labels["columnCourt"],
                         lambda r: court_with_canton(
@@ -2835,30 +3034,19 @@ class _Writer:
     def analysis_note(self) -> None:
         """The analysis by issue, as the note has it.
 
-        Each issue names the statutes it cites (their paragraph is in
-        appendix B) and ends with its arguments for and against; an issue
-        about procedure keeps its conclusion and points to « Procédure et
-        délais ».
+        Each issue keeps its whole analysis, names the statutes it cites
+        (their paragraph is in appendix B) and ends with its arguments for
+        and against. An issue about procedure too: its reasoning is rarely
+        in « Procédure et délais », whose table holds the steps only.
         """
         memo, labels = self.memo, self.labels
         self.heading(labels["sections"]["analysis"], 1)
         arguments = issue_arguments(memo)
         provisions = cited_provisions(memo)
-        procedural = procedure_issues(memo)
         for position, issue in enumerate(memo["issues"]):
             question = self.plain(strip_numbering(issue["question"]))
             self.heading(f"{position + 1}. {question}", 2)
-            if procedural[position]:
-                if issue["conclusion"]:
-                    self.labelled(labels["conclusion"], issue["conclusion"])
-                self.note(
-                    fill(
-                        labels["procedureInSection"],
-                        section=labels["sections"]["procedure"],
-                    )
-                )
-            else:
-                self.issue_body(issue, provisions[position])
+            self.issue_body(issue, provisions[position])
             group = arguments["issues"][position]
             if group["for"]:
                 self.field_label(labels["issueFor"])
@@ -2934,16 +3122,12 @@ class _Writer:
                 else text
             )
 
-        def deadline(row: dict[str, Any]) -> str:
-            # The note shows the short time limit alone when there is one.
-            return step_deadline(row) if self.compact else str(row["deadline"])
-
         self.table(
             [
                 (labels["columnStep"], step),
                 (
                     labels["columnDeadline"],
-                    lambda r: self.resolve(deadline(r)),
+                    lambda r: self.deadline_cell(r, short=self.compact),
                 ),
                 (
                     labels["columnTrigger"],
@@ -2959,7 +3143,7 @@ class _Writer:
                         r["citations"],
                         r["step"],
                         r["details"],
-                        deadline(r),
+                        *self.deadline_texts(r, self.compact, False),
                         r["trigger"],
                         r["authority"],
                     ).strip()[1:-1],
@@ -3077,7 +3261,9 @@ class _Writer:
                 [
                     (
                         labels["columnDecision"],
-                        lambda d: f"**{decision_label(d)}**",
+                        lambda d: Linked(
+                            decision_label(d), self.decision_url(d), bold=True
+                        ),
                     ),
                     (
                         labels["columnCourt"],
@@ -3129,8 +3315,9 @@ class _Writer:
                 plural(labels["otherDecisionsInFull"], len(others), language)
             )
 
-    def decision_cell(self, decision: dict[str, Any]) -> str:
-        """Citation, court and date, outcome, « questions 1, 3 »."""
+    def decision_cell(self, decision: dict[str, Any]) -> Linked:
+        """Citation (linked to its page), court and date, outcome,
+        « questions 1, 3 »."""
         court = court_with_canton(
             decision["court"], decision["canton"], self.language
         )
@@ -3140,25 +3327,62 @@ class _Writer:
             if part
         )
         lines = [
-            f"**{decision_label(decision)}**",
             when,
             self.plain(decision["outcome"]),
             issue_numbers_label(
                 decision["issues"], self.issue_numbers, self.labels
             ),
         ]
-        return "\n".join(line for line in lines if line)
+        return Linked(
+            decision_label(decision),
+            self.decision_url(decision),
+            "\n".join(line for line in lines if line),
+            bold=True,
+        )
+
+    def quoted(self, quote: str, pinpoint: str = "") -> str:
+        """``« quote » (pinpoint) — Extrait vérifié``, the quote in italics."""
+        # In italics, unless an asterisk of its own would break them.
+        text = f"« {quote} »" if "*" in quote else f"*« {quote} »*"
+        where = f" ({pinpoint})" if pinpoint else ""
+        return f"{text}{where} — {self.labels['quoteVerified']}"
 
     def judged_cell(self, decision: dict[str, Any]) -> str:
-        """The holding, then the verified passage and its pinpoint."""
+        """What was judged: the holding, the facts, the verified passage and
+        its pinpoint, then every other point the reading verified.
+
+        A point is its rule and its pinpoint, with its quote when the quote
+        was found in the decision (the note shows no unverified quote); the
+        rule of a point quoting the main passage stays (``other_points``).
+        """
+        labels = self.labels
         lines = [self.plain(decision["holding"])]
+        facts = self.plain(decision["facts"])
+        if facts and "*" not in facts:
+            facts = f"*{labels['decisionFacts']}{labels['colon']}{facts}*"
+        elif facts:
+            facts = f"{labels['decisionFacts']}{labels['colon']}{facts}"
+        lines.append(facts)
         passage = verified_passage(decision)
         if passage:
-            quote, pinpoint = passage
-            # In italics, unless an asterisk of its own would break them.
-            quoted = f"« {quote} »" if "*" in quote else f"*« {quote} »*"
-            where = f" ({pinpoint})" if pinpoint else ""
-            lines.append(f"{quoted}{where} — {self.labels['quoteVerified']}")
+            lines.append(self.quoted(*passage))
+        points = []
+        for point in other_points(decision):
+            rule = self.plain(point["rule"])
+            quote = point["quote"] if point["quote_verified"] else ""
+            pinpoint = point["pinpoint"]
+            if rule:
+                where = f" ({pinpoint})" if pinpoint else ""
+                points.append(f"• {rule}{where}")
+                if quote:
+                    points.append(self.quoted(quote))
+            elif quote:
+                points.append(f"• {self.quoted(quote, pinpoint)}")
+        if points:
+            lines.append(
+                f"{labels['otherPassages']}{labels['colon'].rstrip()}"
+            )
+            lines.extend(points)
         return "\n".join(line for line in lines if line)
 
     def other_holding(self, decision: dict[str, Any]) -> str:
@@ -3173,10 +3397,12 @@ class _Writer:
     def decision_card(self, decision: dict[str, Any]) -> None:
         labels = self.labels
         passage = verified_passage(decision)
-        paragraph = self.document.add_paragraph()
-        paragraph.add_run(
-            decision_reference(decision, self.language, decision["pinpoint"])
-        ).bold = True
+        self.link(
+            self.document.add_paragraph(),
+            decision_reference(decision, self.language, decision["pinpoint"]),
+            self.decision_url(decision),
+            bold=True,
+        )
         if decision["outcome"]:
             self.labelled(labels["outcome"], decision["outcome"])
         if decision["facts"]:
@@ -3303,13 +3529,7 @@ class _Writer:
         self.heading(title, 1)
         self.table(
             [
-                (
-                    labels["columnDecision"],
-                    lambda r: (
-                        self.index.get(r["source_id"], {}).get("label", "")
-                        or r["court"]
-                    ),
-                ),
+                (labels["columnDecision"], self.source_cell),
                 (labels["columnYear"], lambda r: _year(r["year"])),
                 (
                     labels["amount"],
@@ -3455,6 +3675,7 @@ def build_research_docx(
     question: str = "",
     created_at: datetime | None = None,
     mode: str = "note",
+    app_url: str = "",
 ) -> bytes:
     """Render ``memo`` into a ``.docx`` file and return its bytes.
 
@@ -3470,6 +3691,9 @@ def build_research_docx(
         ``note`` (the default), which says each thing once, or ``full``,
         the full dossier (« The note and the full dossier » in
         docs/legal-research.md).
+    app_url
+        Where the app answers (``https://host/``): each decision links to
+        its page there (``decision_path``). No links when empty.
 
     Returns
     -------
@@ -3499,6 +3723,7 @@ def build_research_docx(
         color,
         compact=compact,
         annex_letters={key: letter for key, letter in annexes},
+        app_url=app_url,
     )
 
     subtitle = labels["exportNote" if compact else "exportFull"]

@@ -1,0 +1,316 @@
+{
+  "_comment": "TEST FIXTURE shared by research-memo.test.tsx and test_research_report.py: the comparables of rep1 (G1), whose five rows were all ACPR/604/2022, beside fictitious decisions. The client was detained 137 days (art. 429 al. 1 let. c CPP); comparable durations are 68 to 274 days. _expected lists the body's comparables, in order.",
+  "_expected": [
+    [
+      "S2",
+      15000
+    ],
+    [
+      "S3",
+      20000
+    ],
+    [
+      "S1",
+      5600
+    ],
+    [
+      "S4",
+      7000
+    ],
+    [
+      "S6",
+      12000
+    ]
+  ],
+  "language": "fr",
+  "title": "Indemnisation pour 137 jours de détention",
+  "short_answer": "Une indemnité pour tort moral est due [L1].",
+  "legal_bases": [
+    {
+      "id": "L1",
+      "label": "Art. 429 al. 1 let. c CPP",
+      "act": "CPP",
+      "article": "429",
+      "paragraph": "1",
+      "letter": "c"
+    }
+  ],
+  "case_law": [
+    {
+      "id": "S1",
+      "source": "chambre_penale",
+      "record_key": "FIXTURE_ACPR-604-2022",
+      "court": "Chambre pénale de recours (GE)",
+      "level": "cantonal",
+      "canton": "GE",
+      "citation": "ACPR/604/2022",
+      "decision_date": "2021-03-01",
+      "holding": "",
+      "cited_in_body": true
+    },
+    {
+      "id": "S2",
+      "source": "chambre_penale",
+      "record_key": "FIXTURE_AARP-222-2021",
+      "court": "Chambre pénale d'appel et de révision (GE)",
+      "level": "cantonal",
+      "canton": "GE",
+      "citation": "AARP/222/2021",
+      "decision_date": "2021-03-01",
+      "holding": "",
+      "cited_in_body": true
+    },
+    {
+      "id": "S3",
+      "source": "bundesgericht",
+      "record_key": "FIXTURE_6B-3333-2019",
+      "court": "Tribunal fédéral",
+      "level": "federal",
+      "canton": "CH",
+      "citation": "6B_3333/2019",
+      "decision_date": "2021-03-01",
+      "holding": "",
+      "cited_in_body": true
+    },
+    {
+      "id": "S4",
+      "source": "vd_tribunal_cantonal",
+      "record_key": "FIXTURE_VD-1-2020",
+      "court": "Tribunal cantonal (VD)",
+      "level": "cantonal",
+      "canton": "VD",
+      "citation": "Jug/1/2020",
+      "decision_date": "2021-03-01",
+      "holding": "",
+      "cited_in_body": true
+    },
+    {
+      "id": "S5",
+      "source": "zh_obergericht",
+      "record_key": "FIXTURE_ZH-2-2020",
+      "court": "Obergericht (ZH)",
+      "level": "cantonal",
+      "canton": "ZH",
+      "citation": "UE/2/2020",
+      "decision_date": "2021-03-01",
+      "holding": "",
+      "cited_in_body": true
+    },
+    {
+      "id": "S6",
+      "source": "chambre_penale",
+      "record_key": "FIXTURE_ACPR-6-2023",
+      "court": "Chambre pénale de recours (GE)",
+      "level": "cantonal",
+      "canton": "GE",
+      "citation": "ACPR/6/2023",
+      "decision_date": "2021-03-01",
+      "holding": "",
+      "cited_in_body": true
+    }
+  ],
+  "amounts": {
+    "summary": "",
+    "calculation": {
+      "text": "Tort moral : 137 jours × CHF 100 – 200 [S2] = CHF 13'700 – 27'400.",
+      "basis": "art. 429 al. 1 let. c CPP",
+      "components": [
+        {
+          "label": "Tort moral",
+          "basis": "art. 429 al. 1 let. c CPP",
+          "quantity": 137,
+          "quantity_high": null,
+          "unit": "day",
+          "rate": {
+            "amount": 200,
+            "currency": "CHF",
+            "unit": "per_day",
+            "citations": [
+              "S3"
+            ]
+          },
+          "low_rate": {
+            "amount": 100,
+            "currency": "CHF",
+            "unit": "per_day",
+            "citations": [
+              "S2"
+            ]
+          },
+          "low": 13700,
+          "high": 27400,
+          "citations": [
+            "L1"
+          ]
+        }
+      ],
+      "days": 137,
+      "low": 13700,
+      "high": 27400,
+      "currency": "CHF",
+      "citations": [
+        "L1",
+        "S2",
+        "S3"
+      ],
+      "determined": true,
+      "reason": ""
+    },
+    "items": [],
+    "comparables": [
+      {
+        "source_id": "S1",
+        "court": "Chambre pénale de recours (GE)",
+        "canton": "GE",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 5600,
+        "currency": "CHF",
+        "unit": "total",
+        "days": 24,
+        "months": null,
+        "daily_rate": 233.33,
+        "basis": "art. 429 al. 1 let. c CPP",
+        "context": "tort moral, 24 jours de détention"
+      },
+      {
+        "source_id": "S1",
+        "court": "Chambre pénale de recours (GE)",
+        "canton": "GE",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 29409,
+        "currency": "CHF",
+        "unit": "total",
+        "days": null,
+        "months": null,
+        "daily_rate": null,
+        "basis": "art. 429 al. 1 let. b CPP",
+        "context": "dommage économique"
+      },
+      {
+        "source_id": "S1",
+        "court": "Chambre pénale de recours (GE)",
+        "canton": "GE",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 8100,
+        "currency": "CHF",
+        "unit": "total",
+        "days": null,
+        "months": null,
+        "daily_rate": null,
+        "basis": "art. 429 al. 1 let. a CPP",
+        "context": "frais de défense"
+      },
+      {
+        "source_id": "S1",
+        "court": "Chambre pénale de recours (GE)",
+        "canton": "GE",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 1931.25,
+        "currency": "CHF",
+        "unit": "total",
+        "days": null,
+        "months": null,
+        "daily_rate": null,
+        "basis": "art. 434 CPP",
+        "context": "dommage du tiers"
+      },
+      {
+        "source_id": "S1",
+        "court": "Chambre pénale de recours (GE)",
+        "canton": "GE",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 2422.85,
+        "currency": "CHF",
+        "unit": "total",
+        "days": null,
+        "months": null,
+        "daily_rate": null,
+        "basis": "art. 434 CPP",
+        "context": "frais du tiers"
+      },
+      {
+        "source_id": "S2",
+        "court": "Chambre pénale d'appel et de révision (GE)",
+        "canton": "GE",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 15000,
+        "currency": "CHF",
+        "unit": "total",
+        "days": 150,
+        "months": null,
+        "daily_rate": 100.0,
+        "basis": "art. 429 al. 1 let. c CPP",
+        "context": "tort moral, 150 jours"
+      },
+      {
+        "source_id": "S3",
+        "court": "Tribunal fédéral",
+        "canton": "CH",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 20000,
+        "currency": "CHF",
+        "unit": "total",
+        "days": 120,
+        "months": null,
+        "daily_rate": 166.67,
+        "basis": "Art. 429 Abs. 1 lit. c StPO",
+        "context": "Genugtuung, 120 Tage Haft"
+      },
+      {
+        "source_id": "S4",
+        "court": "Tribunal cantonal (VD)",
+        "canton": "VD",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 7000,
+        "currency": "CHF",
+        "unit": "total",
+        "days": 35,
+        "months": null,
+        "daily_rate": 200.0,
+        "basis": "art. 429 al. 1 let. c CPP",
+        "context": "tort moral, 35 jours"
+      },
+      {
+        "source_id": "S5",
+        "court": "Obergericht (ZH)",
+        "canton": "ZH",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 3000,
+        "currency": "CHF",
+        "unit": "total",
+        "days": 300,
+        "months": null,
+        "daily_rate": 10.0,
+        "basis": "Art. 429 Abs. 1 lit. b StPO",
+        "context": "Erwerbsausfall"
+      },
+      {
+        "source_id": "S6",
+        "court": "Chambre pénale de recours (GE)",
+        "canton": "GE",
+        "kind": "awarded",
+        "year": 2021,
+        "amount": 12000,
+        "currency": "CHF",
+        "unit": "total",
+        "days": 140,
+        "months": null,
+        "daily_rate": 85.71,
+        "basis": "",
+        "context": "indemnité, 140 jours"
+      }
+    ]
+  },
+  "search_trace": {
+    "forum_canton": "GE"
+  }
+}

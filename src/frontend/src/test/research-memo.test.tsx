@@ -24,6 +24,8 @@ import {
   VERIFIER_UNVERIFIED,
 } from "@/lib/research-labels";
 import {
+  basisMatch,
+  basisParts,
   bodyComparables,
   memoToText,
   otherPoints,
@@ -38,6 +40,7 @@ import {
   FIXTURE_QUESTION,
   researchMemoFixture,
 } from "@/test/fixtures/research-memo";
+import comparablesFixture from "@/test/fixtures/research-comparables.json";
 import v2Fixture from "@/test/fixtures/research-memo-v2.json";
 import { TestProviders } from "@/test/research-test-utils";
 
@@ -614,6 +617,37 @@ describe("Comparables", () => {
     expect(annex).toHaveTextContent(
       /CHF 30 par jour.*autre \(peine, restitution\)/,
     );
+  });
+
+  it("keeps one row per decision, the client's basis and duration first", () => {
+    // rep1 (G1): all five rows were ACPR/604/2022 (24 days, economic loss,
+    // defence costs, art. 434 CPP), beside awards for 120 and 150 days.
+    const memo = normalizeMemo(comparablesFixture);
+    const comparables = bodyComparables(memo);
+    expect(
+      comparables.rows.map((row) => [row.source_id, row.amount]),
+    ).toEqual(comparablesFixture._expected);
+    expect(comparables.more).toBe(10 - 5);
+
+    renderMemo(memo);
+    const table = within(
+      screen.getByRole("region", { name: "Chiffrage" }),
+    ).getByRole("table", { name: "Décisions comparables" });
+    expect(within(table).getAllByText("ACPR/604/2022")).toHaveLength(1);
+    expect(table).not.toHaveTextContent(/29'409|8'100|1'931/);
+  });
+
+  it("compares the article, paragraph and letter of a basis, not the act", () => {
+    expect(basisParts("Art. 429 Abs. 1 lit. c StPO")).toEqual(["429", "1", "c"]);
+    expect(basisParts("art. 429 cpv. 1 lett. c CPP")).toEqual(["429", "1", "c"]);
+    expect(basisParts("art. 336c CO")).toEqual(["336c", "", ""]);
+    expect(basisParts("tort moral")).toBeNull();
+    const line = "art. 429 al. 1 let. c CPP";
+    expect(basisMatch("Art. 429 Abs. 1 lit. c StPO", line)).toBe(0);
+    expect(basisMatch("art. 429 CPP", line)).toBe(1);
+    expect(basisMatch("", line)).toBe(1);
+    expect(basisMatch("art. 429 al. 1 let. a CPP", line)).toBe(2);
+    expect(basisMatch("art. 434 CPP", line)).toBe(2);
   });
 
   it("moves old comparables, whose kind is unknown, to the appendix", () => {
