@@ -55,15 +55,17 @@ class Supplement:
 SUPPLEMENTS: tuple[Supplement, ...] = (
     # Compensation of the accused (art. 429-431 CPP): the claim is raised
     # before the end of the investigation (art. 318), decided with the
-    # judgment or the discontinuance, challenged by appeal (art. 399) or
-    # objection (art. 396), then before the Federal Court (art. 100 LTF);
-    # no court holidays in criminal procedure (art. 89 al. 2), court
-    # holidays before the Federal Court (art. 46 LTF).
+    # judgment or the discontinuance, challenged by appeal (art. 399) or by
+    # objection to a discontinuance (art. 393 al. 1 let. a, 396), then
+    # before the Federal Court (art. 100 LTF); no court holidays in
+    # criminal procedure (art. 89 al. 2), court holidays before the Federal
+    # Court (art. 46 LTF).
     Supplement(
         act="CPP",
         articles=range(429, 437),
         provisions=(
             ("CPP", "318"),
+            ("CPP", "393"),
             ("CPP", "396"),
             ("CPP", "399"),
             ("CPP", "89"),
@@ -74,6 +76,17 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("LTF", "46"),
         ),
         why="procedure.why.criminal_compensation",
+    ),
+    # The costs decided before the compensation: costs charged to an
+    # acquitted accused who caused the proceedings (art. 426 al. 2) in
+    # principle exclude compensation (ATF 137 IV 352 consid. 2.4.2), and
+    # costs are set off against it (art. 442 al. 4). Research 53 named
+    # neither, though they are the claim's main risk.
+    Supplement(
+        act="CPP",
+        articles=range(429, 437),
+        provisions=(("CPP", "426"), ("CPP", "442")),
+        why="procedure.why.costs",
     ),
     # Compensation for detention: when it begins and ends (art. 220 CPP)
     # sets the days to count.

@@ -890,6 +890,17 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Procedure of the claim: when to raise it, remedies, time "
         "limits and court holidays.",
     },
+    "procedure.why.costs": {
+        "fr": "Frais mis à la charge du prévenu et leur compensation avec "
+        "l'indemnité : ce qui réduit ou exclut l'indemnité.",
+        "de": "Verfahrenskosten zulasten der beschuldigten Person und ihre "
+        "Verrechnung mit der Entschädigung: was die Entschädigung "
+        "herabsetzt oder ausschliesst.",
+        "it": "Spese a carico dell'imputato e loro compensazione con "
+        "l'indennità: ciò che riduce o esclude l'indennità.",
+        "en": "Costs charged to the accused and their set-off against the "
+        "compensation: what reduces or excludes the compensation.",
+    },
     "procedure.why.detention": {
         "fr": "Début et fin de la détention provisoire : les jours à "
         "indemniser.",
