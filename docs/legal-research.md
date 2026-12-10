@@ -567,7 +567,9 @@ could choose. `--dense` adds the dense leg (a stored research's recorded
 memo's issues and facts and its detail's `question`; a hand-written plan's
 from its `question`, `facts` and issues) and `--no-dense` leaves it out; with
 several plans a last line totals the gold decisions read, in the pool and
-found, the MRR and the seconds, so two runs compare directly:
+found, the MRR and the seconds, so two runs compare directly. A plan with a
+partial or failed search (the port's `warnings`, or failed searches) is marked
+`INVALID` and left out of the total:
 
 ```bash
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json research-*.json --no-dense --json keyword.json

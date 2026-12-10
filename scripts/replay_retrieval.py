@@ -51,11 +51,19 @@ indexes cannot be retrieved: compare runs on the same indexes, or run
 ``scripts/diagnose_gold.py`` to see why a search misses it. The first line
 of each plan ends with the seconds the case-law stage took.
 
+A plan is **invalid** when a search did not run whole: the port reported a
+partial or failed search (its ``warnings``, as the Django adapter reports
+shards that failed and court levels it could not search) or the engine
+reported searches that failed. Its gold ranks say nothing about the change
+measured: the report marks it ``INVALID`` with the warnings, the JSON has
+``valid: false`` and ``warnings``, and the totals leave it out. Each plan
+gets a port of its own, so that its warnings are its own.
+
 The default port is the Django adapter on ``ES_HOST_URL`` (``django.setup()``
 with ``DJANGO_SETTINGS_MODULE``, default ``config.settings.dev``); it only
 reads. ``--rerank`` / ``--no-rerank`` override ``RERANK_ENABLED`` for it.
 ``--port module:function`` names another factory returning a
-``CaseLawSearchPort``. ``--set module:NAME=<json>`` overrides a module
+``CaseLawSearchPort``, called once per plan. ``--set module:NAME=<json>`` overrides a module
 constant for the run (applied after the port is built), to measure a change
 before making it; ``lr_research.authority`` and ``lr_research.choosing``
 read the constants of ``lr_research.case_law`` through that module
@@ -63,7 +71,7 @@ read the constants of ``lr_research.case_law`` through that module
 them too, while a name a module imports into its own namespace keeps its
 value there. Nothing calls a chat model. With several plans, a last
 line totals the gold decisions read, in the chooser's pool and found, the
-MRR and the seconds over all of them.
+MRR and the seconds over the valid ones.
 
 Usage::
 
@@ -84,6 +92,7 @@ import importlib
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -118,6 +127,7 @@ from lr_research.case_law import (
     similar_searches,
 )
 from lr_research.choosing import chooser_pool
+from lr_research.i18n import t
 from lr_research.citations import decision_keys, find_decision_citations
 from lr_research.model import Plan, PlannedIssue, RegimeChange
 from lr_research.planning import validate_plan
@@ -371,7 +381,7 @@ def load_factory(spec: str) -> Callable[[], CaseLawSearchPort]:
 
 def django_ports(
     rerank: bool | None = None, dense: bool | None = None
-) -> tuple[CaseLawSearchPort, SimilarCaseLawPort | None]:
+) -> tuple[Callable[[], CaseLawSearchPort], SimilarCaseLawPort | None]:
     """The Django case-law adapters on ``ES_HOST_URL``.
 
     Parameters
@@ -384,8 +394,9 @@ def django_ports(
     Returns
     -------
     tuple
-        The keyword search, and the similar-decision search (``None`` when
-        the dense leg is off).
+        A factory of the keyword search (one port per plan, each with its
+        own warnings, on one client), and the similar-decision search
+        (``None`` when the dense leg is off).
     """
     sys.path.insert(0, str(ROOT / "src" / "backend"))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.dev")
@@ -400,8 +411,42 @@ def django_ports(
     if rerank is not None:
         settings.RERANK_ENABLED = rerank
     client = elasticsearch_client()
-    port: CaseLawSearchPort = ElasticsearchCaseLawSearch(client)
-    return port, build_similar_port(client, enabled=dense)
+
+    def keyword_port() -> CaseLawSearchPort:
+        port: CaseLawSearchPort = ElasticsearchCaseLawSearch(client)
+        return port
+
+    return keyword_port, build_similar_port(client, enabled=dense)
+
+
+# The engine's warning for searches that raised (``lr_research.case_law``),
+# in every language.
+_SEARCH_FAILED_RE = re.compile(
+    "^(?:"
+    + "|".join(
+        re.sub(
+            r"\\\{\w+\\\}", ".+?", re.escape(t("warn.search_failed", language))
+        )
+        for language in ("fr", "de", "it", "en")
+    )
+    + ")$",
+    re.DOTALL,
+)
+
+
+def search_warnings(
+    port: CaseLawSearchPort, result: CaseLawResult
+) -> list[str]:
+    """What made a replay's searches incomplete: the port's warnings (a
+    partial or failed search) and the engine's failed searches."""
+    reported = getattr(port, "warnings", None) or []
+    warnings = [str(warning) for warning in reported]
+    warnings += [
+        warning
+        for warning in result.warnings
+        if _SEARCH_FAILED_RE.match(warning) and warning not in warnings
+    ]
+    return warnings
 
 
 def similar_port_of(
@@ -584,6 +629,12 @@ class CaseReplay:
     reading: list[dict[str, Any]]
     similar: int = 0
     seconds: float = 0.0
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def valid(self) -> bool:
+        """Whether every search ran whole (no partial or failed search)."""
+        return not self.warnings
 
     @property
     def gold_read(self) -> int:
@@ -685,6 +736,12 @@ def format_replay(replay: CaseReplay) -> str:
         f"dropped, forum {replay.forum_canton or '-'}, "
         f"{replay.seconds:.1f} s"
     ]
+    if not replay.valid:
+        lines.append(
+            "  INVALID: some searches were partial or failed, the ranks are "
+            "void:"
+        )
+        lines += [f"    {warning}" for warning in replay.warnings]
     if replay.gold:
         width = max(len(row.label) for row in replay.gold)
         lines.append(
@@ -725,19 +782,28 @@ def format_replay(replay: CaseReplay) -> str:
 
 def format_total(replays: Sequence[CaseReplay]) -> str:
     """The gold decisions read, in the chooser's pool and found, the MRR in
-    level and the seconds over every replay."""
-    rows = [row for replay in replays for row in replay.gold]
+    level and the seconds over the valid replays; the invalid ones are
+    counted apart."""
+    valid = [replay for replay in replays if replay.valid]
+    rows = [row for replay in valid for row in replay.gold]
     read = sum(1 for row in rows if row.read)
     pool = sum(1 for row in rows if row.pool)
     found = sum(1 for row in rows if row.rank is not None)
     mrr = sum(1 / row.level_rank for row in rows if row.level_rank)
-    seconds = sum(replay.seconds for replay in replays)
-    return (
-        f"total over {len(replays)} plans: gold read {read}/{len(rows)}, "
+    seconds = sum(replay.seconds for replay in valid)
+    total = (
+        f"total over {len(valid)} plans: gold read {read}/{len(rows)}, "
         f"in pool {pool}/{len(rows)}, found {found}/{len(rows)}, "
         f"MRR in level {mrr / len(rows) if rows else 0.0:.2f}, "
         f"{seconds:.0f} s"
     )
+    invalid = len(replays) - len(valid)
+    if invalid:
+        total += (
+            f"; {invalid} invalid plan{'s' if invalid > 1 else ''} left out "
+            "(partial or failed searches)"
+        )
+    return total
 
 
 def replay_record(replay: CaseReplay) -> dict[str, Any]:
@@ -747,6 +813,7 @@ def replay_record(replay: CaseReplay) -> dict[str, Any]:
         "gold_read": replay.gold_read,
         "gold_pool": replay.gold_pool,
         "mrr": replay.mrr,
+        "valid": replay.valid,
     }
 
 
@@ -821,20 +888,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         for case in json.loads(args.gold.read_text(encoding="utf-8"))
     }
     similar: SimilarCaseLawPort | None
+    factory: Callable[[], CaseLawSearchPort]
     if args.port:
-        port = load_factory(args.port)()
+        factory = load_factory(args.port)
+        port = factory()
         similar = similar_port_of(port, args.dense)
     else:
-        port, similar = django_ports(args.rerank, args.dense)
+        factory, similar = django_ports(args.rerank, args.dense)
         if args.dense and similar is None:
             raise SystemExit(
                 "--dense: the dense leg stays off (see the warning above)"
             )
+        port = factory()
     for spec in args.overrides:
         apply_override(spec)
 
     replays = []
-    for path in args.plans:
+    for number, path in enumerate(args.plans):
+        if number:
+            # A port per plan: the port's warnings are the plan's alone.
+            port = factory()
+            if args.port:
+                similar = similar_port_of(port, args.dense)
         raw = load_plan(path)
         case = args.case or str(raw.get("case") or "") or path.stem
         if case not in gold:
@@ -869,6 +944,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             score(case, path.name, plan, result, gold.get(case, []))
         )
         replays[-1].seconds = seconds
+        replays[-1].warnings = search_warnings(port, result)
         print(format_replay(replays[-1]))
     if len(replays) > 1:
         print(format_total(replays))

@@ -209,6 +209,16 @@ decision is missed or ranked low (not indexed, dropped by the budget, matched
 too low, excluded by the language filter, lacking words of the query;
 [legal-research.md](legal-research.md), "Case-law searches").
 
+A plan whose searches did not all run whole is **invalid**: the port reported a
+partial or failed search (`warnings`: shards that failed, a court level that
+could not be searched) or the engine reported failed searches. The report marks
+it `INVALID` with the warnings, the JSON has `valid: false` and `warnings`, and
+the total leaves it out (and says how many plans it left out): a sweep that
+compares variants on partial searches compares the failures, not the variants.
+Each plan gets a port of its own, because the Django adapter reports each
+warning once for its lifetime. The replay scores `must_cite_decisions` only, as
+before; the G1 awards are scored by `eval_research.py`.
+
 ```bash
 # A hand-written plan (scripts/retrieval_plans/<case id>.json):
 python scripts/replay_retrieval.py scripts/retrieval_plans/G1-crim-detention-compensation.json
