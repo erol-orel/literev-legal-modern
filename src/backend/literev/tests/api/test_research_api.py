@@ -3,8 +3,9 @@
 Covers every endpoint for unauthenticated users, other users and the owner;
 creation (validation, queueing, the per-user limit, follow-ups), the
 contract's JSON shapes, the paginated list, the preview of a running job,
-stuck-job expiry, re-runs, feedback, deletion, the Word export and the
-decision viewer endpoint with a mocked Elasticsearch client.
+stuck-job expiry, re-runs, feedback, deletion, the Word and PDF exports (the
+converter mocked) and the decision viewer endpoint with a mocked
+Elasticsearch client.
 """
 
 from __future__ import annotations
@@ -31,9 +32,11 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.libs.research import runner, service
+from literev.libs.research.report_pdf import PdfConversionError
 from literev.models import LegalResearch, ResearchFeedback
 
 DELAY = "literev.tasks.run_legal_research.delay"
+TO_PDF = "literev.libs.research.report_pdf.docx_to_pdf"
 ES_CLIENT = "literev.libs.research.case_law.elasticsearch_client"
 
 SUMMARY_KEYS = {"id", "question", "title", "status", "created_at", "parent"}
@@ -100,6 +103,15 @@ MEMO: dict[str, Any] = {
 }
 
 
+def _word_text(content: bytes) -> str:
+    """Text of a Word file: its paragraphs, then its table cells."""
+    document = WordDocument(BytesIO(content))
+    lines = [paragraph.text for paragraph in document.paragraphs]
+    for table in document.tables:
+        lines.extend(cell.text for row in table.rows for cell in row.cells)
+    return "\n".join(lines)
+
+
 class ResearchApiTestCase(APITestCase):
     def setUp(self) -> None:
         user_model = get_user_model()
@@ -150,6 +162,7 @@ class ResearchPermissionTests(ResearchApiTestCase):
             ("get", reverse("api-research-detail", args=[research.pk])),
             ("delete", reverse("api-research-detail", args=[research.pk])),
             ("get", reverse("api-research-report-docx", args=[research.pk])),
+            ("get", reverse("api-research-report-pdf", args=[research.pk])),
             ("post", reverse("api-research-rerun", args=[research.pk])),
             ("get", reverse("api-research-feedback", args=[research.pk])),
             ("put", reverse("api-research-feedback", args=[research.pk])),
@@ -159,7 +172,11 @@ class ResearchPermissionTests(ResearchApiTestCase):
     def test_unauthenticated_requests_are_rejected(self) -> None:
         research = self._completed()
         self.client.force_authenticate(user=None)
-        with patch(DELAY) as delay, patch(ES_CLIENT) as es_client:
+        with (
+            patch(DELAY) as delay,
+            patch(ES_CLIENT) as es_client,
+            patch(TO_PDF) as to_pdf,
+        ):
             for method, url in self._urls(research):
                 response = getattr(self.client, method)(
                     url, {"question": QUESTION}, format="json"
@@ -171,6 +188,7 @@ class ResearchPermissionTests(ResearchApiTestCase):
                 )
         delay.assert_not_called()
         es_client.assert_not_called()
+        to_pdf.assert_not_called()
         self.assertTrue(LegalResearch.objects.filter(pk=research.pk).exists())
         self.assertEqual(LegalResearch.objects.count(), 1)
         self.assertFalse(ResearchFeedback.objects.exists())
@@ -181,10 +199,17 @@ class ResearchPermissionTests(ResearchApiTestCase):
         for name in (
             "api-research-detail",
             "api-research-report-docx",
+            "api-research-report-pdf",
             "api-research-feedback",
         ):
             response = self.client.get(reverse(name, args=[theirs.pk]))
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        # Another user's research is not found before the mode is read.
+        response = self.client.get(
+            reverse("api-research-report-docx", args=[theirs.pk]),
+            {"mode": "summary"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
         response = self.client.delete(
             reverse("api-research-detail", args=[theirs.pk])
@@ -956,12 +981,87 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
             'attachment; filename="indemnisation-pour-4-5-mois-de-detention-'
             'provisoire.docx"',
         )
-        document = WordDocument(BytesIO(response.content))
-        text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+        text = _word_text(response.content)
         self.assertIn(MEMO["title"], text)
+        self.assertIn("Note de recherche", text)
+        self.assertNotIn("Dossier complet", text)
         self.assertIn("6B_1234/2020", text)
         self.assertIn("(Art. 429 al. 1 let. c CPP)", text)
         self.assertNotIn("[L1]", text)
+
+    def test_full_mode_is_the_full_dossier(self) -> None:
+        research = self._completed()
+
+        response = self.client.get(
+            reverse("api-research-report-docx", args=[research.pk]),
+            {"mode": "full"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response["Content-Disposition"],
+            'attachment; filename="indemnisation-pour-4-5-mois-de-detention-'
+            'provisoire-dossier-complet.docx"',
+        )
+        text = _word_text(response.content)
+        self.assertIn("Dossier complet", text)
+        self.assertNotIn("Note de recherche", text)
+
+    def test_an_unknown_mode_answers_400(self) -> None:
+        research = self._completed()
+        for name in ("api-research-report-docx", "api-research-report-pdf"):
+            with patch(TO_PDF) as to_pdf:
+                response = self.client.get(
+                    reverse(name, args=[research.pk]), {"mode": "summary"}
+                )
+            self.assertEqual(
+                response.status_code, status.HTTP_400_BAD_REQUEST, name
+            )
+            self.assertEqual(
+                response.json(), {"detail": "mode must be 'note' or 'full'."}
+            )
+            to_pdf.assert_not_called()
+
+    def test_pdf_is_the_word_memo_converted(self) -> None:
+        research = self._completed()
+
+        for mode, suffix in (("note", ""), ("full", "-dossier-complet")):
+            with patch(TO_PDF, return_value=b"%PDF-1.7 memo") as to_pdf:
+                response = self.client.get(
+                    reverse("api-research-report-pdf", args=[research.pk]),
+                    {"mode": mode},
+                )
+            self.assertEqual(response.status_code, status.HTTP_200_OK, mode)
+            self.assertEqual(response["Content-Type"], "application/pdf")
+            self.assertEqual(
+                response["Content-Disposition"],
+                'attachment; filename="indemnisation-pour-4-5-mois-de-'
+                f'detention-provisoire{suffix}.pdf"',
+            )
+            self.assertEqual(response.content, b"%PDF-1.7 memo")
+            # The converter receives the Word file of the same mode.
+            (content,), _ = to_pdf.call_args
+            subtitle = "Dossier complet" if mode == "full" else "Note de"
+            self.assertIn(subtitle, _word_text(content))
+
+    def test_pdf_answers_503_when_the_conversion_fails(self) -> None:
+        research = self._completed()
+
+        with patch(
+            TO_PDF,
+            side_effect=PdfConversionError("The PDF conversion failed."),
+        ):
+            response = self.client.get(
+                reverse("api-research-report-pdf", args=[research.pk])
+            )
+
+        self.assertEqual(
+            response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+        self.assertEqual(
+            response.json(),
+            {"detail": "The PDF export is unavailable; try the Word export."},
+        )
 
     def test_report_survives_control_characters(self) -> None:
         memo = {
@@ -979,17 +1079,19 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        document = WordDocument(BytesIO(response.content))
-        text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+        text = _word_text(response.content)
         self.assertIn("Une question enregistrée avant le nettoyage", text)
         self.assertIn("« fin début »", text)
 
     def test_report_needs_a_completed_memo(self) -> None:
         research = self._research(status=LegalResearch.STATUS_RUNNING)
-        response = self.client.get(
-            reverse("api-research-report-docx", args=[research.pk])
-        )
-        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        for name in ("api-research-report-docx", "api-research-report-pdf"):
+            with patch(TO_PDF) as to_pdf:
+                response = self.client.get(reverse(name, args=[research.pk]))
+            self.assertEqual(
+                response.status_code, status.HTTP_409_CONFLICT, name
+            )
+            to_pdf.assert_not_called()
 
 
 class DecisionApiTests(ResearchApiTestCase):

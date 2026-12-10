@@ -192,9 +192,15 @@ def test_project_courts_say_a_body_is_not_a_court() -> None:
     ]
 
 
-def _report_text(memo: dict[str, Any]) -> list[str]:
-    document = Document(BytesIO(build_research_docx(memo)))
-    return [paragraph.text for paragraph in document.paragraphs]
+def _report_text(memo: dict[str, Any], mode: str = "full") -> list[str]:
+    document = Document(BytesIO(build_research_docx(memo, mode=mode)))
+    cells = [
+        cell.text
+        for table in document.tables
+        for row in table.rows
+        for cell in row.cells
+    ]
+    return [paragraph.text for paragraph in document.paragraphs] + cells
 
 
 def _decision(id_: str, level: str, citation: str) -> dict[str, Any]:
@@ -236,6 +242,20 @@ def test_the_word_memo_lists_practice_apart_from_case_law() -> None:
     assert federal < practice < arbitration
     card = paragraphs.index("x, Conseil fédéral, 8 octobre 2025")
     assert practice < card < arbitration
+
+    # The note lists them in tables, under the same headings.
+    note = _report_text(memo, mode="note")
+    assert "A. Jurisprudence et pratique" in note
+    assert (
+        note.index("Jurisprudence fédérale")
+        < note.index(
+            "Pratique administrative (autorités qui ne sont pas des tribunaux)"
+        )
+        < note.index(
+            "Arbitrage (tribunaux privés, pas des tribunaux étatiques)"
+        )
+    )
+    assert "Conseil fédéral, 8 octobre 2025\nx" in note
 
 
 def test_the_word_memo_without_practice_keeps_its_heading() -> None:

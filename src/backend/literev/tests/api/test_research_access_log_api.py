@@ -27,9 +27,11 @@ from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from literev.libs.research import access_log
+from literev.libs.research.report_pdf import PdfConversionError
 from literev.models import LegalResearch, ResearchAccessLog
 
 DELAY = "literev.tasks.run_legal_research.delay"
+TO_PDF = "literev.libs.research.report_pdf.docx_to_pdf"
 QUESTION = (
     "Mon client, Jean Dupont, a passé 4,5 mois en détention préventive à "
     "Genève : quelle indemnisation ?"
@@ -153,6 +155,22 @@ class ApiAccessLogTests(AccessLogTestCase):
                 ("lawyer", research.pk, "export"),
             ],
         )
+
+    def test_pdf_export_is_logged_unless_it_fails(self) -> None:
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED, result=MEMO
+        )
+        url = reverse("api-research-report-pdf", args=[research.pk])
+
+        with patch(TO_PDF, return_value=b"%PDF-1.7"):
+            self.assertEqual(
+                self.client.get(url, {"mode": "full"}).status_code, 200
+            )
+        with patch(TO_PDF, side_effect=PdfConversionError("failed")):
+            self.assertEqual(self.client.get(url).status_code, 503)
+        self.assertEqual(self.client.get(url, {"mode": "x"}).status_code, 400)
+
+        self.assertEqual(self._entries(), [("lawyer", research.pk, "export")])
 
     def test_rerun_is_logged_on_both_research(self) -> None:
         research = self._research(

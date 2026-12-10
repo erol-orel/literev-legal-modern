@@ -8,15 +8,21 @@ written before the newer keys still renders. The memo and the question are
 cleaned once (``text_cleaning``) before anything is written, so no control
 character can reach python-docx.
 
-The layout is the web page's (« Memo layout » in docs/legal-research.md), in
-the same order and with the same headings: page 1 « L'essentiel » (answer,
-scenarios, amount, what to do, main risk, chances, reliability, one line on
-verification), the body sections that have content, then the appendices
-(case law, statutes, every amount, method and verification), the follow-up
-questions and the disclaimer. The headings, the section order and the rules
-for each section come from ``memo-labels.json``, the table the web page
-reads too (``src/frontend/src/lib/memo-labels.json``), so the two cannot
-drift apart; the selection rules below mirror
+The memo is exported in two forms (« The note and the full dossier » in
+docs/legal-research.md). The **note** (``mode="note"``, the default) follows
+the web page's order (``sections``) and says each thing once: page 1
+« L'essentiel » (answer, scenarios, amount, the first three things to do,
+main risk, chances, reliability, one line on verification), the analysis by
+issue with its arguments for and against, the body sections that have
+content, « À compléter », then appendices A (the cited decisions as a
+table), B (the cited paragraphs) and C (method and verification). The
+**full dossier** (``mode="full"``) is the export as it was before the note,
+in the order of ``fullSections``: every section and appendix (case law,
+statutes, every amount, method and verification), nothing left out. Both end
+with the follow-up questions and the disclaimer. The headings, the section
+orders and the rules for each section come from ``memo-labels.json``, the
+table the web page reads too (``src/frontend/src/lib/memo-labels.json``), so
+the two cannot drift apart; the selection rules below mirror
 ``src/frontend/src/lib/research-memo.ts``: change one, change the other.
 
 Inline ``[L1]`` / ``[S1]`` markers become the references they cite
@@ -69,6 +75,9 @@ ECHR_CREDIT = "© ECHR-CEDH"
 # Page 1 limits and body limits, as on the web page.
 BODY_COMPARABLES = 5
 ESSENTIAL_TODO = 5
+# Rows of page 1's « À faire » in the note; the others go to « Procédure et
+# délais ».
+NOTE_TODO = 3
 ESSENTIAL_AMOUNT_ITEMS = 3
 # Share of a facts summary's words the question must contain for the
 # summary to add nothing.
@@ -179,6 +188,9 @@ _NUMBER_FORMATS: dict[str, tuple[str, str, int]] = {
     "en": (",", ".", 4),
 }
 
+# The export modes: the note (the default) and the full dossier.
+MODES: tuple[str, ...] = ("note", "full")
+
 _TABLE_STYLE = "Light Grid Accent 1"
 _EN_DASH = " \u2013 "
 _TIMES = " \u00d7 "
@@ -227,8 +239,13 @@ def memo_labels(language: Any) -> dict[str, Any]:
 
 
 def memo_sections() -> list[str]:
-    """Body sections in reading order, page 1 first."""
+    """The note's sections in reading order, page 1 first (the web page's)."""
     return list(label_table()["sections"])
+
+
+def full_sections() -> list[str]:
+    """The full dossier's sections in reading order, page 1 first."""
+    return list(label_table()["fullSections"])
 
 
 def annex_sections() -> list[str]:
@@ -561,6 +578,7 @@ def _assessment(raw: Any) -> dict[str, Any]:
         "next_action": {
             "action": text_of(next_action.get("action")),
             "deadline": text_of(next_action.get("deadline")),
+            "deadline_short": "",
             "trigger": "",
             "authority": "",
             "citations": _strings(next_action.get("citations")),
@@ -708,6 +726,7 @@ def normalize_memo(raw: Any) -> Memo:
                 "step": text_of(step.get("step")),
                 "details": text_of(step.get("details")),
                 "deadline": text_of(step.get("deadline")),
+                "deadline_short": text_of(step.get("deadline_short")),
                 "trigger": text_of(step.get("trigger")),
                 "authority": text_of(step.get("authority")),
                 "citations": _strings(step.get("citations")),
@@ -727,6 +746,7 @@ def normalize_memo(raw: Any) -> Memo:
             {
                 "action": text_of(step.get("action")),
                 "deadline": text_of(step.get("deadline")),
+                "deadline_short": text_of(step.get("deadline_short")),
                 "trigger": text_of(step.get("trigger")),
                 "authority": text_of(step.get("authority")),
                 "forfeiture": step.get("forfeiture") is True,
@@ -734,6 +754,18 @@ def normalize_memo(raw: Any) -> Memo:
             }
             for step in _records(memo.get("next_steps"))
             if text_of(step.get("action"))
+        ],
+        "to_complete": [
+            theme
+            for theme in (
+                {
+                    "theme": text_of(item.get("theme")),
+                    "questions": _strings(item.get("questions")),
+                    "documents": _strings(item.get("documents")),
+                }
+                for item in _records(memo.get("to_complete"))
+            )
+            if theme["theme"] or theme["questions"] or theme["documents"]
         ],
         "risks": _strings(memo.get("risks")),
         "conclusions": _strings(memo.get("conclusions")),
@@ -1147,6 +1179,7 @@ def todo_rows(memo: Memo) -> list[dict[str, Any]]:
             {
                 "action": strip_numbering(step["step"]),
                 "deadline": step["deadline"],
+                "deadline_short": step["deadline_short"],
                 "trigger": step["trigger"],
                 "authority": step["authority"],
                 "forfeiture": False,
@@ -1465,8 +1498,18 @@ def conclusions_title(memo: Memo, labels: dict[str, Any]) -> str:
     return str(labels["sections"]["conclusions" if alone else "draft"])
 
 
+def _has_amounts(memo: Memo) -> bool:
+    """Whether « Chiffrage » has a summary, a calculation, items or comparables."""
+    return bool(
+        memo["amounts"]["summary"]
+        or memo["amounts"]["calculation"]
+        or memo["amounts"]["items"]
+        or body_comparables(memo)[0]
+    )
+
+
 def present_sections(memo: Memo, question: str) -> list[str]:
-    """Body sections that have something to show, in order."""
+    """The full dossier's sections that have something to show, in order."""
     client = client_section(memo, question)
     has = {
         "essentials": True,
@@ -1475,12 +1518,7 @@ def present_sections(memo: Memo, question: str) -> list[str]:
             or client["assumptions"]
             or client["facts_summary"]
         ),
-        "amounts": bool(
-            memo["amounts"]["summary"]
-            or memo["amounts"]["calculation"]
-            or memo["amounts"]["items"]
-            or body_comparables(memo)[0]
-        ),
+        "amounts": _has_amounts(memo),
         "analysis": bool(memo["issues"] or memo["arguments"]["for"]),
         "risks": bool(risks_section(memo)),
         "procedure": bool(memo["procedure"]),
@@ -1488,7 +1526,7 @@ def present_sections(memo: Memo, question: str) -> list[str]:
         "limits": bool(limits_section(memo)),
         "conclusions": conclusions_section(memo) is not None,
     }
-    return [key for key in memo_sections() if has[key]]
+    return [key for key in full_sections() if has[key]]
 
 
 def case_law_annex(
@@ -1581,13 +1619,17 @@ def method_sources(memo: Memo) -> tuple[list[str], list[str]]:
     )
 
 
-def present_annexes(memo: Memo) -> list[tuple[str, str]]:
-    """Appendix sections that have something to show, with their letter."""
+def present_annexes(memo: Memo, mode: str) -> list[tuple[str, str]]:
+    """Appendix sections that have something to show, with their letter.
+
+    The note has no table of all amounts (« Chiffrage » counts them), so
+    its letters follow its own appendices.
+    """
     trace = memo["search_trace"]
     has = {
         "caseLaw": bool(memo["case_law"]),
         "statutes": bool(memo["legal_bases"]),
-        "amounts": bool(annex_amounts(memo)),
+        "amounts": mode == "full" and bool(annex_amounts(memo)),
         "method": memo["verification"] is not None
         or bool(trace["queries"])
         or bool(trace["similar"])
@@ -1681,20 +1723,27 @@ def group_case_law(
     return [(level, group) for level, group in groups if group]
 
 
-def decision_reference(
-    decision: dict[str, Any], language: str, pinpoint: str = ""
-) -> str:
-    """``Tribunal fédéral, 6B_1234/2020, 1 mars 2021, consid. 2.3``."""
-    # ECHR citations carry their date already (« …, 12.1.2021 »).
+def decision_date_label(decision: dict[str, Any], language: str) -> str:
+    """``1 mars 2021``; nothing when the citation carries the date already.
+
+    ECHR citations do (« …, 12.1.2021 »).
+    """
     match = _ISO_DATE.match(decision["decision_date"])
     dated = match is not None and (
         f"{int(match.group(3))}.{int(match.group(2))}.{match.group(1)}"
         in decision["citation"]
     )
+    return "" if dated else format_date(decision["decision_date"], language)
+
+
+def decision_reference(
+    decision: dict[str, Any], language: str, pinpoint: str = ""
+) -> str:
+    """``Tribunal fédéral, 6B_1234/2020, 1 mars 2021, consid. 2.3``."""
     parts = [
         decision["court"],
         decision["citation"],
-        "" if dated else format_date(decision["decision_date"], language),
+        decision_date_label(decision, language),
         pinpoint,
     ]
     return ", ".join(part for part in parts if part)
@@ -1926,17 +1975,340 @@ def _year(value: float | None) -> str:
 
 
 # ---------------------------------------------------------------------------
+# The note (« The note and the full dossier » in docs/legal-research.md):
+# the same rules as src/frontend/src/lib/research-memo.ts
+# ---------------------------------------------------------------------------
+
+
+def item_sources(citations: Iterable[str], *texts: str) -> list[str]:
+    """The sources of an item: its citations, then its texts' markers.
+
+    Parameters
+    ----------
+    citations
+        The item's ``citations``.
+    *texts
+        Its texts, whose ``[L…]`` / ``[S…]`` markers cite sources too.
+
+    Returns
+    -------
+    list[str]
+        Each source id once, in that order.
+    """
+    marked = [key for text in texts for key in marker_ids(text)]
+    return list(dict.fromkeys([*citations, *marked]))
+
+
+def issue_sources(issue: dict[str, Any]) -> list[str]:
+    """An issue's sources: its citations, its analysis's and conclusion's markers."""
+    return item_sources(
+        issue["citations"], issue["analysis"], issue["conclusion"]
+    )
+
+
+def issue_for(
+    sources: Iterable[str], issues: Sequence[Sequence[str]]
+) -> int | None:
+    """The issue an argument or a risk goes under.
+
+    Parameters
+    ----------
+    sources
+        The item's sources (``item_sources``).
+    issues
+        Each issue's sources, in memo order (``issue_sources``).
+
+    Returns
+    -------
+    int | None
+        The position of the issue that shares the most sources with the
+        item, the first in memo order on a tie; ``None`` when it shares no
+        source with any issue.
+    """
+    wanted = set(sources)
+    best: int | None = None
+    most = 0
+    for position, candidate in enumerate(issues):
+        shared = len(wanted.intersection(candidate))
+        if shared > most:
+            best, most = position, shared
+    return best
+
+
+def issue_arguments(memo: Memo) -> dict[str, Any]:
+    """The arguments and risks under their issue, and those under none.
+
+    Each of ``arguments.for``, ``arguments.against`` and the risks from the
+    second on (the first is page 1's main risk) goes under the issue
+    ``issue_for`` its sources names. Under an issue, « Pour » lists its
+    arguments for, « Contre » its arguments against then its risks. What
+    goes under no issue stays where the full dossier has it: the arguments
+    for after the issues, the risks then the arguments against in « Risques
+    et arguments adverses ». « Contre » and that section never repeat an
+    item (same words, ``dedupe``).
+
+    Parameters
+    ----------
+    memo
+        The normalized memo.
+
+    Returns
+    -------
+    dict[str, Any]
+        ``issues``: per issue, ``{"for": [...], "against": [...]}``;
+        ``for`` and ``risks``: what goes under no issue. Each item is
+        ``{"text", "citations"}``.
+    """
+    sources = [issue_sources(issue) for issue in memo["issues"]]
+    groups: list[dict[str, list[dict[str, Any]]]] = [
+        {"for": [], "against": [], "risks": []} for _ in memo["issues"]
+    ]
+    rest: dict[str, list[dict[str, Any]]] = {
+        "for": [],
+        "against": [],
+        "risks": [],
+    }
+    risks = [{"text": text, "citations": []} for text in memo["risks"][1:]]
+    kinds = (
+        ("for", memo["arguments"]["for"]),
+        ("against", memo["arguments"]["against"]),
+        ("risks", risks),
+    )
+    for kind, items in kinds:
+        for item in items:
+            position = issue_for(
+                item_sources(item["citations"], item["text"]), sources
+            )
+            target = rest if position is None else groups[position]
+            target[kind].append(item)
+
+    def once(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return dedupe(items, lambda item: item["text"])
+
+    return {
+        "issues": [
+            {
+                "for": group["for"],
+                "against": once(group["against"] + group["risks"]),
+            }
+            for group in groups
+        ],
+        "for": rest["for"],
+        "risks": once(rest["risks"] + rest["against"]),
+    }
+
+
+def cited_provisions(memo: Memo) -> list[list[dict[str, Any]]]:
+    """Per issue, the statutes it cites, in the order of ``legal_bases``.
+
+    The note names them (``citedProvisions``) and never quotes them: their
+    cited paragraph is in appendix B.
+    """
+    result = []
+    for issue in memo["issues"]:
+        sources = set(issue_sources(issue))
+        result.append(
+            [
+                basis
+                for basis in memo["legal_bases"]
+                if basis["id"] and basis["id"] in sources
+            ]
+        )
+    return result
+
+
+def _step_key(text: str) -> str:
+    """The words of a step or an action, its numbering left out."""
+    return _dedupe_key(strip_numbering(text))
+
+
+def note_todo(
+    memo: Memo,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Page 1's « À faire » in the note, and the other actions.
+
+    Page 1 summarizes « Procédure et délais », which holds every time
+    limit, authority and starting point: its procedure steps, then under
+    « Autres actions » every row of ``todo_rows``, page 1's included, but
+    those whose action is a procedure step's.
+
+    Parameters
+    ----------
+    memo
+        The normalized memo.
+
+    Returns
+    -------
+    tuple[list[dict[str, Any]], list[dict[str, Any]]]
+        The first three rows of ``todo_rows`` (forfeiture first); then
+        every row whose action is not a procedure step's (same words as
+        ``dedupe``, list numbers removed), in the same order.
+    """
+    rows = todo_rows(memo)
+    steps = {_step_key(step["step"]) for step in memo["procedure"]}
+    others = [row for row in rows if _step_key(row["action"]) not in steps]
+    return rows[:NOTE_TODO], others
+
+
+def step_deadline(row: dict[str, Any]) -> str:
+    """A step's time limit in the note: ``deadline_short``, else ``deadline``."""
+    return str(row.get("deadline_short") or row["deadline"])
+
+
+def has_procedure_section(memo: Memo) -> bool:
+    """Whether the note has « Procédure et délais »: procedure or next steps.
+
+    Page 1 then points to it (``allDeadlinesIn``).
+    """
+    return bool(memo["procedure"]) or bool(memo["next_steps"])
+
+
+def procedure_sources(memo: Memo) -> set[str]:
+    """Every source the procedure steps and the next steps cite."""
+    ids: set[str] = set()
+    for step in memo["procedure"]:
+        ids.update(
+            item_sources(
+                step["citations"],
+                step["step"],
+                step["details"],
+                step["deadline"],
+                step["deadline_short"],
+                step["trigger"],
+                step["authority"],
+            )
+        )
+    for row in memo["next_steps"]:
+        ids.update(
+            item_sources(
+                row["citations"],
+                row["action"],
+                row["deadline"],
+                row["deadline_short"],
+                row["trigger"],
+                row["authority"],
+            )
+        )
+    return ids
+
+
+def procedure_issues(memo: Memo) -> list[bool]:
+    """Per issue, whether it is about procedure.
+
+    An issue is when the note has « Procédure et délais » and three
+    quarters of its sources at least, two at least, are cited by the
+    procedure steps or the next steps: its analysis repeats that section,
+    so the note shows its question and conclusion and points to it
+    (``procedureInSection``).
+    """
+    if not has_procedure_section(memo):
+        return [False] * len(memo["issues"])
+    procedural = procedure_sources(memo)
+    flags = []
+    for sources in map(issue_sources, memo["issues"]):
+        shared = sum(1 for key in sources if key in procedural)
+        flags.append(shared >= 2 and 4 * shared >= 3 * len(sources))
+    return flags
+
+
+def to_complete_section(memo: Memo, question: str) -> dict[str, Any]:
+    """« À compléter »: what the lawyer must still obtain, then the facts.
+
+    By theme when the memo has ``to_complete``; otherwise the questions of
+    « À demander au client » and the documents of « Pièces à réunir ».
+    Then the assumptions, and the facts summary when it adds to the
+    question (``client_section``).
+
+    Parameters
+    ----------
+    memo
+        The normalized memo.
+    question
+        The lawyer's question.
+
+    Returns
+    -------
+    dict[str, Any]
+        ``themes`` (``{"theme", "questions", "documents"}``), ``questions``
+        and ``documents`` (empty when there are themes), ``assumptions``
+        and ``facts_summary``.
+    """
+    client = client_section(memo, question)
+    themes = memo["to_complete"]
+    return {
+        "themes": themes,
+        "questions": [] if themes else client["questions"],
+        "documents": [] if themes else evidence_section(memo),
+        "assumptions": client["assumptions"],
+        "facts_summary": client["facts_summary"],
+    }
+
+
+def note_sections(memo: Memo, question: str) -> list[str]:
+    """The note's sections that have something to show, in order.
+
+    « Chiffrage » is there for the count of the amounts the decisions give
+    even without a calculation; « Procédure et délais » for the next steps
+    even without procedure steps.
+    """
+    complete = to_complete_section(memo, question)
+    has = {
+        "essentials": True,
+        "analysis": bool(memo["issues"] or memo["arguments"]["for"]),
+        "amounts": _has_amounts(memo) or bool(annex_amounts(memo)),
+        "risks": bool(issue_arguments(memo)["risks"]),
+        "procedure": has_procedure_section(memo),
+        "toComplete": any(bool(value) for value in complete.values()),
+        "limits": bool(limits_section(memo)),
+        "conclusions": conclusions_section(memo) is not None,
+    }
+    return [key for key in memo_sections() if has[key]]
+
+
+def search_count(memo: Memo) -> int:
+    """How many searches the full dossier lists: run, semantic, left out."""
+    trace = memo["search_trace"]
+    return (
+        len(trace["queries"]) + len(trace["similar"]) + len(trace["dropped"])
+    )
+
+
+# ---------------------------------------------------------------------------
 # Writing the document
 # ---------------------------------------------------------------------------
+
+
+def _set_widths(table: Any, shares: Sequence[float]) -> None:
+    """Share a table's width between its columns (``shares`` of the whole)."""
+    total = sum(column.width or 0 for column in table.columns)
+    weight = sum(shares)
+    if not total or not weight:
+        return
+    for column, share in zip(table.columns, shares):
+        width = int(total * share / weight)
+        column.width = width
+        for cell in column.cells:
+            cell.width = width
 
 
 class _Writer:
     """Writes the memo into a python-docx document, section by section."""
 
-    def __init__(self, memo: Memo, document: Any, color: Any) -> None:
+    def __init__(
+        self,
+        memo: Memo,
+        document: Any,
+        color: Any,
+        *,
+        compact: bool,
+        annex_letters: dict[str, str],
+    ) -> None:
         self.memo = memo
         self.document = document
         self.color = color
+        # The note (``compact``) or the full dossier.
+        self.compact = compact
+        self.annex_letters = annex_letters
         self.language = memo_language(memo["language"])
         self.labels = memo_labels(self.language)
         self.index = citation_index(memo)
@@ -2079,12 +2451,16 @@ class _Writer:
         return paragraph
 
     def table(
-        self, columns: Sequence[tuple[str, Any]], rows: Sequence[Any]
+        self,
+        columns: Sequence[tuple[str, Any]],
+        rows: Sequence[Any],
+        shares: Sequence[float] = (),
     ) -> None:
         """A table of ``rows``; columns that no row fills are left out.
 
         Each column is ``(header, cell)`` where ``cell(row)`` returns the
-        cell's text (already resolved).
+        cell's text (already resolved). ``shares`` gives each column its
+        share of the width (equal widths without).
         """
         cells = [[cell(row) for _, cell in columns] for row in rows]
         shown = [i for i in range(len(columns)) if any(r[i] for r in cells)]
@@ -2098,6 +2474,8 @@ class _Writer:
             out = table.add_row().cells
             for position, column in enumerate(shown):
                 self.inline(out[position].paragraphs[0], row[column])
+        if shares:
+            _set_widths(table, [shares[column] for column in shown])
         self.document.add_paragraph()
 
     def page_break(self) -> None:
@@ -2166,7 +2544,9 @@ class _Writer:
                     + (f" ({support})" if support else ""),
                 )
         todo = todo_rows(memo)
-        if todo:
+        if self.compact:
+            self.essential_todo()
+        elif todo:
             self.field_label(labels["todo"])
             self.todo_table(todo)
         if memo["risks"]:
@@ -2188,6 +2568,21 @@ class _Writer:
         if state != "unavailable":
             parts = [*parts, labels["verificationDetails"]]
         self.note(" · ".join(parts))
+
+    def essential_todo(self) -> None:
+        """Page 1's « À faire » in the note: three rows, then the pointer."""
+        labels = self.labels
+        rows = note_todo(self.memo)[0]
+        if rows:
+            self.field_label(labels["todo"])
+            self.todo_table(rows, short=True, brief=True)
+        if has_procedure_section(self.memo):
+            self.note(
+                fill(
+                    labels["allDeadlinesIn"],
+                    section=labels["sections"]["procedure"],
+                )
+            )
 
     def amount_line(self, calc: dict[str, Any]) -> None:
         labels = self.labels
@@ -2216,29 +2611,51 @@ class _Writer:
         if calc["interest"]:
             self.labelled(labels["interest"], calc["interest"])
 
-    def todo_table(self, rows: list[dict[str, Any]]) -> None:
+    def todo_table(
+        self,
+        rows: list[dict[str, Any]],
+        *,
+        short: bool = False,
+        brief: bool = False,
+    ) -> None:
+        """What to do: action, deadline, trigger, authority and basis.
+
+        ``short`` shows ``deadline_short`` when there is one (the note);
+        ``brief`` leaves out the trigger and the authority (the note's
+        page 1).
+        """
         labels = self.labels
-        self.table(
-            [
-                (
-                    labels["columnAction"],
-                    lambda r: (
-                        f"**{self.plain(strip_numbering(r['action']))}**"
-                    ),
+
+        def deadline(row: dict[str, Any]) -> str:
+            return step_deadline(row) if short else str(row["deadline"])
+
+        def shown(row: dict[str, Any]) -> list[str]:
+            texts = [row["action"], deadline(row)]
+            return (
+                texts if brief else [*texts, row["trigger"], row["authority"]]
+            )
+
+        columns: list[tuple[str, Any]] = [
+            (
+                labels["columnAction"],
+                lambda r: f"**{self.plain(strip_numbering(r['action']))}**",
+            ),
+            (
+                labels["columnDeadline"],
+                lambda r: " — ".join(
+                    part
+                    for part in (
+                        self.resolve(deadline(r)),
+                        f"**{labels['forfeiture']}**"
+                        if r["forfeiture"]
+                        else "",
+                    )
+                    if part
                 ),
-                (
-                    labels["columnDeadline"],
-                    lambda r: " — ".join(
-                        part
-                        for part in (
-                            self.resolve(r["deadline"]),
-                            f"**{labels['forfeiture']}**"
-                            if r["forfeiture"]
-                            else "",
-                        )
-                        if part
-                    ),
-                ),
+            ),
+        ]
+        if not brief:
+            columns += [
                 (
                     labels["columnTrigger"],
                     lambda r: self.resolve(r["trigger"]),
@@ -2247,19 +2664,14 @@ class _Writer:
                     labels["columnAuthority"],
                     lambda r: self.resolve(r["authority"]),
                 ),
-                (
-                    labels["columnBasis"],
-                    lambda r: self.refs(
-                        r["citations"],
-                        r["action"],
-                        r["deadline"],
-                        r["trigger"],
-                        r["authority"],
-                    ).strip()[1:-1],
-                ),
-            ],
-            rows,
+            ]
+        columns.append(
+            (
+                labels["columnBasis"],
+                lambda r: self.refs(r["citations"], *shown(r)).strip()[1:-1],
+            )
         )
+        self.table(columns, rows)
 
     # -- body ---------------------------------------------------------------
 
@@ -2372,6 +2784,12 @@ class _Writer:
                 ],
                 rows,
             )
+        if self.compact:
+            # The table of every amount is in the full dossier only.
+            count = len(annex_amounts(memo))
+            if count:
+                self.note(plural(labels["amountsInFull"], count, language))
+            return
         if more:
             self.note(plural(labels["moreAmountsInAnnex"], more, language))
         if unclassified:
@@ -2380,6 +2798,9 @@ class _Writer:
             )
 
     def analysis(self) -> None:
+        if self.compact:
+            self.analysis_note()
+            return
         memo, labels = self.memo, self.labels
         self.heading(labels["sections"]["analysis"], 1)
         statutes = issue_statutes(memo)
@@ -2409,19 +2830,95 @@ class _Writer:
                 )
         if memo["arguments"]["for"]:
             self.field_label(labels["argumentsFor"])
-            for argument in memo["arguments"]["for"]:
-                self.paragraph(
-                    self.resolve(argument["text"])
-                    + self.refs(argument["citations"], argument["text"]),
-                    "List Bullet",
+            self.items(memo["arguments"]["for"])
+
+    def analysis_note(self) -> None:
+        """The analysis by issue, as the note has it.
+
+        Each issue names the statutes it cites (their paragraph is in
+        appendix B) and ends with its arguments for and against; an issue
+        about procedure keeps its conclusion and points to « Procédure et
+        délais ».
+        """
+        memo, labels = self.memo, self.labels
+        self.heading(labels["sections"]["analysis"], 1)
+        arguments = issue_arguments(memo)
+        provisions = cited_provisions(memo)
+        procedural = procedure_issues(memo)
+        for position, issue in enumerate(memo["issues"]):
+            question = self.plain(strip_numbering(issue["question"]))
+            self.heading(f"{position + 1}. {question}", 2)
+            if procedural[position]:
+                if issue["conclusion"]:
+                    self.labelled(labels["conclusion"], issue["conclusion"])
+                self.note(
+                    fill(
+                        labels["procedureInSection"],
+                        section=labels["sections"]["procedure"],
+                    )
                 )
+            else:
+                self.issue_body(issue, provisions[position])
+            group = arguments["issues"][position]
+            if group["for"]:
+                self.field_label(labels["issueFor"])
+                self.items(group["for"])
+            if group["against"]:
+                self.field_label(labels["issueAgainst"])
+                self.items(group["against"])
+        if arguments["for"]:
+            self.field_label(labels["argumentsFor"])
+            self.items(arguments["for"])
+
+    def issue_body(
+        self, issue: dict[str, Any], provisions: list[dict[str, Any]]
+    ) -> None:
+        """An issue's confidence, analysis, cited provisions and conclusion."""
+        labels = self.labels
+        self.labelled(
+            labels["confidence"],
+            labels["confidenceLevels"][issue["confidence"]],
+        )
+        if issue["analysis"]:
+            self.markdown(issue["analysis"])
+        if provisions:
+            names = " · ".join(statute_label(basis) for basis in provisions)
+            letter = self.annex_letters.get("statutes")
+            if letter:
+                names += (
+                    f" ({fill(labels['provisionsInAnnex'], letter=letter)})"
+                )
+            self.labelled(labels["citedProvisions"], names)
+        if issue["conclusion"]:
+            self.labelled(labels["conclusion"], issue["conclusion"])
+        # The statutes are named above: the other sources only.
+        named = {basis["id"] for basis in provisions}
+        extra = [
+            key
+            for key in extra_citations(
+                issue["citations"], issue["analysis"], issue["conclusion"]
+            )
+            if key not in named
+        ]
+        sources = self.refs(extra, " ").strip()[1:-1]
+        if sources:
+            self.labelled(labels["sources"], sources)
 
     def risks(self) -> None:
         self.heading(self.labels["sections"]["risks"], 1)
-        for risk in risks_section(self.memo):
+        risks = (
+            issue_arguments(self.memo)["risks"]
+            if self.compact
+            else risks_section(self.memo)
+        )
+        self.items(risks)
+
+    def items(self, items: list[dict[str, Any]]) -> None:
+        """Arguments or risks as bullets, each with its references."""
+        for item in items:
             self.paragraph(
-                self.resolve(risk["text"])
-                + self.refs(risk["citations"], risk["text"]),
+                self.resolve(item["text"])
+                + self.refs(item["citations"], item["text"]),
                 "List Bullet",
             )
 
@@ -2437,12 +2934,16 @@ class _Writer:
                 else text
             )
 
+        def deadline(row: dict[str, Any]) -> str:
+            # The note shows the short time limit alone when there is one.
+            return step_deadline(row) if self.compact else str(row["deadline"])
+
         self.table(
             [
                 (labels["columnStep"], step),
                 (
                     labels["columnDeadline"],
-                    lambda r: self.resolve(r["deadline"]),
+                    lambda r: self.resolve(deadline(r)),
                 ),
                 (
                     labels["columnTrigger"],
@@ -2458,7 +2959,7 @@ class _Writer:
                         r["citations"],
                         r["step"],
                         r["details"],
-                        r["deadline"],
+                        deadline(r),
                         r["trigger"],
                         r["authority"],
                     ).strip()[1:-1],
@@ -2466,6 +2967,38 @@ class _Writer:
             ],
             self.memo["procedure"],
         )
+        others = note_todo(self.memo)[1] if self.compact else []
+        if others:
+            self.field_label(labels["otherActions"])
+            self.todo_table(others, short=True)
+
+    def to_complete(self, question: str) -> None:
+        """« À compléter »: by theme, or the client questions and documents."""
+        labels = self.labels
+        section = to_complete_section(self.memo, question)
+        self.heading(labels["sections"]["toComplete"], 1)
+        for theme in section["themes"]:
+            if theme["theme"]:
+                self.field_label(self.plain(theme["theme"]))
+            self.bullets(theme["questions"])
+            if theme["documents"]:
+                self.labelled(
+                    labels["documentsLabel"],
+                    _join_sentences(theme["documents"]),
+                )
+        if section["questions"]:
+            self.field_label(labels["questionsLabel"])
+            self.bullets(section["questions"])
+        if section["documents"]:
+            self.field_label(labels["documentsLabel"])
+            for item in section["documents"]:
+                self.paragraph(f"☐ {self.resolve(item)}")
+        if section["assumptions"]:
+            self.labelled(
+                labels["assumptions"], _join_sentences(section["assumptions"])
+            )
+        if section["facts_summary"]:
+            self.labelled(labels["factsSummary"], section["facts_summary"])
 
     def evidence(self) -> None:
         self.heading(self.labels["sections"]["evidence"], 1)
@@ -2496,6 +3029,34 @@ class _Writer:
         if pleading:
             self.field_label(labels["pleadingOutline"])
             self.bullets(pleading)
+
+    # -- dispatch -----------------------------------------------------------
+
+    def section(self, name: str, question: str) -> None:
+        """Write the body section ``name`` (a key of ``sections``)."""
+        writers: dict[str, Any] = {
+            "essentials": self.essentials,
+            "client": lambda: self.client(question),
+            "amounts": self.amounts,
+            "analysis": self.analysis,
+            "risks": self.risks,
+            "procedure": self.procedure,
+            "evidence": self.evidence,
+            "toComplete": lambda: self.to_complete(question),
+            "limits": self.limits,
+            "conclusions": self.conclusions,
+        }
+        writers[name]()
+
+    def annex(self, key: str, title: str) -> None:
+        """Write the appendix ``key`` (a key of ``annexSections``)."""
+        writers: dict[str, Any] = {
+            "caseLaw": self.case_law_note if self.compact else self.case_law,
+            "statutes": self.statutes_note if self.compact else self.statutes,
+            "amounts": self.amounts_annex,
+            "method": self.method,
+        }
+        writers[key](title)
 
     # -- appendix -----------------------------------------------------------
 
@@ -2539,6 +3100,66 @@ class _Writer:
             )
             if any(d["source"] == ECHR_SOURCE for d in others):
                 self.note(ECHR_CREDIT)
+
+    def case_law_note(self, title: str) -> None:
+        """Appendix A of the note: a table row per decision the body cites.
+
+        The decision (citation, court, date, outcome, the issues it
+        addresses) and what was judged (holding, then the verified
+        passage); grouped by level, practice under its own heading. The
+        others are counted: the full dossier lists them.
+        """
+        labels, language = self.labels, self.language
+        cited, others = case_law_annex(self.memo)
+        self.heading(title, 1)
+        for level, decisions in group_case_law(cited):
+            self.heading(labels["levels"][level], 3)
+            self.table(
+                [
+                    (labels["columnDecision"], self.decision_cell),
+                    (labels["columnHolding"], self.judged_cell),
+                ],
+                decisions,
+                shares=(1, 2),
+            )
+        if any(d["source"] == ECHR_SOURCE for d in cited):
+            self.note(ECHR_CREDIT)
+        if others:
+            self.note(
+                plural(labels["otherDecisionsInFull"], len(others), language)
+            )
+
+    def decision_cell(self, decision: dict[str, Any]) -> str:
+        """Citation, court and date, outcome, « questions 1, 3 »."""
+        court = court_with_canton(
+            decision["court"], decision["canton"], self.language
+        )
+        when = ", ".join(
+            part
+            for part in (court, decision_date_label(decision, self.language))
+            if part
+        )
+        lines = [
+            f"**{decision_label(decision)}**",
+            when,
+            self.plain(decision["outcome"]),
+            issue_numbers_label(
+                decision["issues"], self.issue_numbers, self.labels
+            ),
+        ]
+        return "\n".join(line for line in lines if line)
+
+    def judged_cell(self, decision: dict[str, Any]) -> str:
+        """The holding, then the verified passage and its pinpoint."""
+        lines = [self.plain(decision["holding"])]
+        passage = verified_passage(decision)
+        if passage:
+            quote, pinpoint = passage
+            # In italics, unless an asterisk of its own would break them.
+            quoted = f"« {quote} »" if "*" in quote else f"*« {quote} »*"
+            where = f" ({pinpoint})" if pinpoint else ""
+            lines.append(f"{quoted}{where} — {self.labels['quoteVerified']}")
+        return "\n".join(line for line in lines if line)
 
     def other_holding(self, decision: dict[str, Any]) -> str:
         """The holding, whole, and the facts of a decision in the table."""
@@ -2645,6 +3266,38 @@ class _Writer:
                 for basis in uncited
             )
 
+    def statutes_note(self, title: str) -> None:
+        """Appendix B of the note: the cited paragraph of each cited article.
+
+        Its SR number, its heading and its link; the provisions found and
+        not cited are counted (the full dossier lists them).
+        """
+        labels = self.labels
+        self.heading(title, 1)
+        cited_bases, uncited = statutes_annex(self.memo)
+        for basis in cited_bases:
+            paragraph = self.document.add_paragraph()
+            heading = statute_label(basis)
+            if basis["sr"]:
+                number = fill(labels["classifiedNumber"], sr=basis["sr"])
+                heading = f"{heading} · {number}"
+            if basis["heading"]:
+                heading = f"{heading} — {basis['heading']}"
+            paragraph.add_run(heading).bold = True
+            for line in statute_excerpt(basis)[0].split("\n"):
+                if line.strip():
+                    self.document.add_paragraph(line.strip())
+            if basis["url"]:
+                self.document.add_paragraph(basis["url"])
+        if uncited:
+            self.note(
+                plural(
+                    labels["uncitedStatutesInFull"],
+                    len(uncited),
+                    self.language,
+                )
+            )
+
     def amounts_annex(self, title: str) -> None:
         labels, language = self.labels, self.language
         self.heading(title, 1)
@@ -2739,6 +3392,12 @@ class _Writer:
             self.note(labels["verificationUnavailable"])
         else:
             self.verification(v)
+        if self.compact:
+            # The full dossier lists the searches.
+            count = search_count(memo)
+            if count:
+                self.note(plural(labels["searchesInFull"], count, language))
+            return
         # The searches, one line each: the printed page lists them too.
         for label, queries in search_query_groups(memo, labels):
             self.field_label(f"{label} ({len(queries)})")
@@ -2786,6 +3445,7 @@ def build_research_docx(
     *,
     question: str = "",
     created_at: datetime | None = None,
+    mode: str = "note",
 ) -> bytes:
     """Render ``memo`` into a ``.docx`` file and return its bytes.
 
@@ -2797,12 +3457,24 @@ def build_research_docx(
         The lawyer's question, shown under the title.
     created_at
         When the research was run, shown under the title.
+    mode
+        ``note`` (the default), which says each thing once, or ``full``,
+        the full dossier (« The note and the full dossier » in
+        docs/legal-research.md).
 
     Returns
     -------
     bytes
         The ``.docx`` file.
+
+    Raises
+    ------
+    ValueError
+        For a ``mode`` other than those of ``MODES``.
     """
+    if mode not in MODES:
+        raise ValueError("The memo export mode must be 'note' or 'full'.")
+    compact = mode == "note"
     # Every string written below derives from these two values: clean them
     # once so no control character can reach python-docx.
     raw = clean_json(memo) if isinstance(memo, dict) else {}
@@ -2811,8 +3483,17 @@ def build_research_docx(
     labels = memo_labels(normalized["language"])
     title = normalized["title"] or question or str(labels["app"])
     document, color = new_memo_document(title)
-    writer = _Writer(normalized, document, color)
+    annexes = present_annexes(normalized, mode)
+    writer = _Writer(
+        normalized,
+        document,
+        color,
+        compact=compact,
+        annex_letters={key: letter for key, letter in annexes},
+    )
 
+    subtitle = labels["exportNote" if compact else "exportFull"]
+    document.add_paragraph(str(subtitle), style="Subtitle")
     document.add_paragraph().add_run(str(labels["app"])).italic = True
     facts = header_facts(normalized, created_at)
     if facts:
@@ -2820,43 +3501,21 @@ def build_research_docx(
     if question and question != title:
         writer.labelled(str(labels["question"]), question)
 
-    sections = present_sections(normalized, question)
+    sections = (
+        note_sections(normalized, question)
+        if compact
+        else present_sections(normalized, question)
+    )
     for name in sections:
-        if name == "essentials":
-            writer.essentials()
-            if len(sections) > 1:
-                writer.page_break()
-        elif name == "client":
-            writer.client(question)
-        elif name == "amounts":
-            writer.amounts()
-        elif name == "analysis":
-            writer.analysis()
-        elif name == "risks":
-            writer.risks()
-        elif name == "procedure":
-            writer.procedure()
-        elif name == "evidence":
-            writer.evidence()
-        elif name == "limits":
-            writer.limits()
-        elif name == "conclusions":
-            writer.conclusions()
+        writer.section(name, question)
+        if name == "essentials" and len(sections) > 1:
+            writer.page_break()
 
-    annexes = present_annexes(normalized)
     if annexes:
         writer.page_break()
         writer.heading(str(labels["sections"]["annex"]), 1)
     for key, letter in annexes:
-        title_text = annex_title(key, letter, normalized, labels)
-        if key == "caseLaw":
-            writer.case_law(title_text)
-        elif key == "statutes":
-            writer.statutes(title_text)
-        elif key == "amounts":
-            writer.amounts_annex(title_text)
-        else:
-            writer.method(title_text)
+        writer.annex(key, annex_title(key, letter, normalized, labels))
 
     if normalized["follow_up_questions"]:
         writer.heading(str(labels["sections"]["followUp"]), 1)
@@ -2867,12 +3526,42 @@ def build_research_docx(
     return document_bytes(document)
 
 
-def report_filename(title: str) -> str:
-    """A safe ASCII ``.docx`` filename derived from the memo title."""
-    ascii_title = (
-        unicodedata.normalize("NFKD", title or "")
+def _slug(text: str) -> str:
+    ascii_text = (
+        unicodedata.normalize("NFKD", text or "")
         .encode("ascii", "ignore")
         .decode("ascii")
     )
-    slug = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower()).strip("-")
-    return f"{slug[:60].rstrip('-') or 'literev-research'}.docx"
+    return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
+
+
+def report_filename(
+    title: str,
+    *,
+    mode: str = "note",
+    language: Any = "fr",
+    extension: str = "docx",
+) -> str:
+    """A safe ASCII file name derived from the memo title.
+
+    Parameters
+    ----------
+    title
+        The memo's title (or the question).
+    mode
+        ``note`` or ``full``: the full dossier's name adds the slug of
+        ``exportFull`` in the memo's language (``…-dossier-complet.docx``).
+    language
+        The memo's language.
+    extension
+        ``docx`` or ``pdf``.
+
+    Returns
+    -------
+    str
+        ``indemnisation-pour-detention.docx``.
+    """
+    slug = _slug(title)[:60].rstrip("-") or "literev-research"
+    if mode == "full":
+        slug = f"{slug}-{_slug(str(memo_labels(language)['exportFull']))}"
+    return f"{slug}.{extension}"
