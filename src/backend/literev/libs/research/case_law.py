@@ -164,6 +164,21 @@ LEVEL_NAMES: dict[str, str] = {
 }
 MAX_RERANK_POOL = 100
 TITLE_FALLBACK_CHARS = 200
+# The research searches find only decisions with a text to read
+# (``document_text``, or the ``document`` markup :meth:`fetch_text` falls
+# back to): 5,502 Geneva decisions have neither, and a chosen one wasted a
+# reading slot (audit S5). False lets them be found again (replay: --set
+# literev.libs.research.case_law:REQUIRE_TEXT=false).
+REQUIRE_TEXT = True
+TEXT_FILTER: dict[str, Any] = {
+    "bool": {
+        "should": [
+            {"exists": {"field": "document_text"}},
+            {"exists": {"field": "document"}},
+        ],
+        "minimum_should_match": 1,
+    }
+}
 # The international level holds the ECtHR's cases against Switzerland and its
 # leading case law against every State (docs/echr-integration.md). For the
 # same text match, a case against Switzerland ranks first, then Grand Chamber
@@ -518,9 +533,13 @@ def build_search_body(
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
     highlighting limit, has no passages: the engine then reads the text
-    itself rather than being handed the opening of the decision.
+    itself rather than being handed the opening of the decision. With
+    ``REQUIRE_TEXT``, a filter (no score) keeps only the decisions with a
+    text to read (:data:`TEXT_FILTER`), after the language filter.
     """
     filters, should = language_clauses(languages)
+    if REQUIRE_TEXT:
+        filters = [*filters, TEXT_FILTER]
     text_match: dict[str, Any] = {
         "query": query,
         "fields": list(SEARCH_FIELDS),

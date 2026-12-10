@@ -299,6 +299,13 @@ of 41 there against 16 without it, within the 1 or 2 decisions of noise
 between runs, and lowered the MRR of the local G1 plan (0.21 to 0.12): the
 present form is to be measured again, over repeated runs, before it is kept.
 
+The Elasticsearch adapter finds only decisions with a text to read: a filter
+(no score) requires `document_text` or the `document` markup the reading falls
+back to (`case_law.TEXT_FILTER`, `REQUIRE_TEXT`). 5,502 Geneva decisions
+(5,199 of the `chambre_administrative`, 303 of the `chambre_civile`) have
+neither, and one chosen took a reading slot for nothing;
+`--set literev.libs.research.case_law:REQUIRE_TEXT=false` finds them again.
+
 Each search asks for `SEARCH_SIZE` (40) hits, shared round-robin by court
 level (20 per level for the federal and cantonal courts; a forum search,
 cantonal only, keeps 40). The Swiss keyword searches (rule and adverse) leave

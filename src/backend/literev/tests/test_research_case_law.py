@@ -308,8 +308,27 @@ class TestBuildSearchBody:
 
     def test_no_language_means_no_language_clause(self) -> None:
         query = case_law.build_search_body("bail", languages=())["query"]
-        assert "filter" not in query["bool"]
+        # The only filter left asks for a text to read.
+        assert query["bool"]["filter"] == [case_law.TEXT_FILTER]
         assert "should" not in query["bool"]
+
+    def test_only_decisions_with_a_text_are_found(self) -> None:
+        # S5: 5,502 Geneva decisions have neither document_text nor
+        # document; a chosen one wasted a reading slot.
+        body = case_law.build_search_body("bail", languages=["fr"])
+        text_filter = body["query"]["bool"]["filter"][-1]
+        assert text_filter == {
+            "bool": {
+                "should": [
+                    {"exists": {"field": "document_text"}},
+                    {"exists": {"field": "document"}},
+                ],
+                "minimum_should_match": 1,
+            }
+        }
+        with patch.object(case_law, "REQUIRE_TEXT", False):
+            query = case_law.build_search_body("bail", languages=())["query"]
+        assert "filter" not in query["bool"]
 
     def test_language_is_a_preference_not_a_hard_filter(self) -> None:
         """Untagged and mis-tagged decisions (``lt``, ``sl``) stay eligible.
