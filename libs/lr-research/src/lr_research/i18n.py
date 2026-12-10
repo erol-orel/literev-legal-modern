@@ -811,6 +811,20 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "the case law read as a rule reduces the rate of {rate} per day "
         "{markers}.",
     },
+    "calculation.ceiling_note_line": {
+        "fr": "Au plus {result} pour « {label} » : lorsque la durée atteint "
+        "plusieurs mois, la jurisprudence lue réduit en règle générale le "
+        "taux de {rate} par jour {markers}.",
+        "de": "Höchstens {result} für «{label}»: Bei einer Dauer von mehreren "
+        "Monaten setzt die gelesene Rechtsprechung den Ansatz von {rate} pro "
+        "Tag in der Regel herab {markers}.",
+        "it": "Al massimo {result} per «{label}»: quando la durata raggiunge "
+        "diversi mesi, la giurisprudenza letta riduce di regola la tariffa di "
+        "{rate} al giorno {markers}.",
+        "en": 'At most {result} for "{label}": when the duration reaches '
+        "several months, the case law read as a rule reduces the rate of "
+        "{rate} per day {markers}.",
+    },
     "warn.calculation_ceiling": {
         "fr": "Aucune décision lue n'alloue de taux de base pour une durée "
         "comparable : {result} est un plafond, la jurisprudence lue "
@@ -840,6 +854,18 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "The rate of {rate} per day comes only from an award for a "
         "much shorter duration: the amount rests on the rate of "
         "{reference} per day that {sources} apply.",
+    },
+    "warn.calculation_low_rate_above": {
+        "fr": "Le taux bas de {rate} par jour dépasse le taux de {reference} "
+        "par jour retenu : il n'est pas le bas de la fourchette.",
+        "de": "Der tiefere Ansatz von {rate} pro Tag liegt über dem "
+        "angewandten Ansatz von {reference} pro Tag: Er ist nicht das untere "
+        "Ende der Spanne.",
+        "it": "La tariffa inferiore di {rate} al giorno supera la tariffa di "
+        "{reference} al giorno applicata: non è il limite inferiore della "
+        "forchetta.",
+        "en": "The lower rate of {rate} per day is above the rate of "
+        "{reference} per day applied: it is not the low end of the range.",
     },
     "warn.calculation_low_rate_specific": {
         "fr": "Le taux bas de {rate} par jour tient aux circonstances propres "

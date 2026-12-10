@@ -2120,7 +2120,11 @@ def calculation_sources(
     )
 
 
-_EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
+# A sum in euros: « EUR » or « euro(s) » as a word, « € » (not « inférieur »,
+# « supérieur », « plusieurs », « demandeur », « leur », « européenne »).
+_EURO_RE = re.compile(
+    r"(?<![^\W\d_])(?:eur|euros?)(?![^\W\d_])|€", re.IGNORECASE
+)
 
 
 def _award_rate(source_id: str, amount: dict[str, Any]) -> list[DailyRate]:

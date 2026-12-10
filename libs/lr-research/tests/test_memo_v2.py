@@ -778,7 +778,9 @@ R53_RATES = (
     DailyRate("S11", 160, "CHF", C_BASIS, True, 373),
     DailyRate("S12", 35, "CHF", C_BASIS, True, 27),
     DailyRate("S13", 25, "CHF", C_BASIS, True),
-    # Comparable, but on another basis (the conditions of detention).
+    # Comparable, on art. 431 al. 1 CPP, a basis of the same rate, but
+    # below half the reference of CHF 200 (the conditions of detention):
+    # never the low end.
     DailyRate("S14", 50, "CHF", basis_key("art. 431 al. 1 CPP"), True, 140),
 )
 

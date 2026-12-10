@@ -1851,67 +1851,118 @@ and a memo stored before has none of them (see "Older memos" below).
     art. 429 al. 1 let. c and art. 431 al. 1 and 2 CPP give one rate, the
     moral damages for a deprivation of liberty, which the case law read
     sets and reduces alike; a less precise form, « art. 429 CPP », and no
-    stated basis count too; never another basis, « art. 429 al. 1 let. b
-    CPP », the loss of earnings), so an award on the basis for 24 days does
-    not hide one of no stated basis for 171 days (research 61). An award is
-    specific (`DailyRate.specific`, `content_rules.specific_rate`) when its
-    context sets it for the claimant's own circumstances (the cost or
-    standard of living, ties to Switzerland, prior convictions or fault,
-    unless denied), for another harm (the conditions of detention,
-    substitute measures, the length or publicity of the proceedings), when
-    it is a day-fine or, written in a verified quote, a sum claimed; a
-    reduction still to be weighed (« sous réserve d'une éventuelle
-    réduction ») makes none. A specific award never counts, and a decision
-    that has one counts only for a rate it states per day, never for a
-    total over its days, which holds the reduction (research 62:
+    stated basis count too, and a line on a less precise basis (« art. 429
+    CPP », « art. 429 al. 1 CPP ») takes the bases of the rate it shortens;
+    never another basis, « art. 429 al. 1 let. b CPP », the loss of
+    earnings), so an award on the basis for 24 days does not hide one of no
+    stated basis for 171 days (research 61). An award is specific
+    (`DailyRate.specific`, `content_rules.specific_rate`) when its context
+    sets it for the claimant's own circumstances (the cost or standard of
+    living, ties to Switzerland, « attaches avec », a home abroad,
+    « Ausland », prior convictions or fault, « faute de sa part », not
+    « faute de », for lack of, unless denied), for another harm (the
+    conditions of detention however worded: « conditions carcérales »,
+    « conditions de sa détention », « surpopulation », « traitement
+    dégradant », « art. 3 CEDH », « cellule forte », « isolement »,
+    « Überbelegung », « Haftbedingungen », « Art. 3 EMRK »,
+    « Isolationshaft », « condizioni detentive », « sovraffollamento »,
+    « isolamento », « overcrowding », « prison conditions », « degrading
+    treatment », « solitary confinement »; substitute measures, the length
+    or publicity of the proceedings; never « illicite » alone, a detention
+    beyond the sentence, art. 431 al. 2 CPP, being the duration's), or when
+    it is a day-fine (« jour-amende », « peine pécuniaire », « Geldstrafe »,
+    « 30 Tagessätze zu », « pena pecuniaria », « monetary penalty »;
+    « Tagessatz » alone is also the daily rate of the compensation). A
+    rate a verified quote or point writes is read in its clause, the
+    sentence cut at « ; », « alors que », « tandis que », « mais »,
+    « whereas », « but », « wohingegen », « mentre » and, after a comma,
+    « while », « während », « jedoch », « invece », « ma »: it is specific
+    when its clause says so, when it is claimed (a claim word, « réclame »,
+    « conclut à », « a demandé », « verlangt », « beantragt », « chiede »,
+    « claimed »…, stands before it with no award word, « alloue »,
+    « fixe », « retient », « zugesprochen », « riconosce », « awarded »…,
+    in between: in « Le recourant conclut à 300 fr. par jour, alors que la
+    Cour lui alloue 200 fr. par jour » only CHF 300 is claimed, and « la
+    Cour conclut que », « au demandeur », « the claimant », « wie er
+    verlangt » after the sum claim nothing), or when it is for another head
+    of damage, written before it or just after it (the loss of earnings, a
+    salary or income, costs: « La perte de gain s'élève à 450 fr. par
+    jour »; a quote's rate carries no basis, and would otherwise raise the
+    reference below). A reduction still to be weighed (« sous réserve
+    d'une éventuelle réduction », « avant adaptation »; « détention avant
+    jugement » is the pre-trial detention) makes none: 6B_909/2015's « base
+    de 100 fr. par jour … sous réserve de majorations pour les périodes de
+    cellule forte et d'isolement » is a base rate. A specific award never
+    counts, nor does a decision's total over its days that comes to one of
+    its specific rates, which holds the reduction (research 62:
     ACPR/434/2014 set CHF 100 a day for 123 days and allowed 30, the
-    claimant having no ties to Switzerland; the range read CHF 4'110 –
-    27'400). Each decision counts for its highest comparable rate, the base
-    rate it starts from. A base rate below `LOW_RATE_FLOOR` (half) of the
-    reference (`content_rules.reference_top`: the highest rate the
-    decisions read state per day on a basis of the line's rate, not
-    specific, or the line's rate when higher; CHF 200 in G1) never counts
-    either: the case law read reduces the rate for several months down to
-    half of it, and a lower one is the decision's own case, whatever the
-    reading wrote of its context (research 64: CHF 61 a day for 197 days of
-    a convicted person's excessive detention, beside CHF 100 a day for 263
-    days, gives CHF 13'700 – 27'400, not 8'345 – 27'400; research 50: CHF
-    75.50 a day awarded in 1987, against a line of CHF 150). The lowest
-    remaining rate below the line's, not their median (the range spans
-    what the courts awarded for a comparable duration), becomes the line's
-    `low_rate`, cited to the decisions awarding it, the model's rate the
-    top of the range; the calculation's `text` is written by the engine
-    (« Tort moral : 137 jours × CHF 100 – 200 [S3] [S5] [S9] = CHF 13'700 –
-    27'400. »), a sentence after the short answer's sentence giving the top
-    says so (« Pour des durées comparables, la jurisprudence lue retient
-    CHF 100 par jour [S5] [S9] : le montant se situe ainsi dans une
-    fourchette de CHF 13'700 – 27'400. ») and
-    `warn.calculation_range_comparable` too. A lower rate the model wrote
-    itself is kept, unless it is below half the reference or the decisions
-    read give it as a daily rate only specific to their case
-    (`content_rules.low_rate_specific`): it is then left out
+    claimant having no ties to Switzerland, CHF 3'690 in all; the range
+    read CHF 4'110 – 27'400); a total coming to another rate counts (CHF
+    14'000 for 140 days beside CHF 50 a day for that detention's
+    conditions is a base rate of CHF 100). Each decision counts for its
+    highest comparable rate, the base rate it starts from. A base rate
+    below `LOW_RATE_FLOOR` (half) of the reference
+    (`content_rules.reference_top`: the highest rate the decisions read
+    state per day on a basis of the line's rate, not specific, or the
+    line's rate when higher; CHF 200 in G1) never counts either: the case
+    law read reduces the rate for several months down to half of it, and a
+    lower one is the decision's own case, whatever the reading wrote of its
+    context (research 64: CHF 61 a day for 197 days of a convicted
+    person's excessive detention, beside CHF 100 a day for 263 days, gives
+    CHF 13'700 – 27'400, not 8'345 – 27'400; research 50: CHF 75.50 a day
+    awarded in 1987, against a line of CHF 150). The lowest remaining rate
+    below the line's, not their median (the range spans what the courts
+    awarded for a comparable duration), becomes the line's `low_rate`,
+    cited to the decisions awarding it, the model's rate the top of the
+    range; the calculation's `text` is written by the engine (« Tort moral :
+    137 jours × CHF 100 – 200 [S3] [S5] [S9] = CHF 13'700 – 27'400. »), a
+    sentence after the short answer's sentence giving the top says so
+    (« Pour des durées comparables, la jurisprudence lue retient CHF 100
+    par jour [S5] [S9] : le montant se situe ainsi dans une fourchette de
+    CHF 13'700 – 27'400. ») and `warn.calculation_range_comparable` too. A
+    lower rate the model wrote itself is kept, unless it is below half the
+    reference or the decisions read give it as a daily rate only specific
+    to their case (`content_rules.low_rate_specific`): it is then left out
     (`warn.calculation_low_rate_specific`) and the comparable awards give
-    the low end, if any (research 62's CHF 30 a day becomes CHF 100). An
-    award above the model's rate adds nothing. A daily line left with no
-    low end is a ceiling (`content_rules.ceiling_sources`) when the
-    client's duration reaches `LONG_DURATION_DAYS` (60 days, several
-    months), the line's rate is the reference, no award for as many days
-    or more gives that rate or a base rate for a comparable duration, and a
-    decision read says, in its verified quote or points, that the rate is
-    reduced for a long duration (`content_rules.states_length_reduction`:
-    « lorsque la durée de détention est de plusieurs mois, convient-il en
-    règle générale de réduire le montant journalier », « dégressif »,
-    « degressiv », « ridurre »…; `CalculationSources.length_reduction`).
-    The calculation then has `ceiling` `true` (absent otherwise; `low` and
-    `high` stay one sum), cites those decisions (at most two, the cited
-    ones first), its `text` ends with « Au plus CHF 27'400 : lorsque la
-    durée atteint plusieurs mois, la jurisprudence lue réduit en règle
-    générale le taux de CHF 200 par jour [S9]. », the same sentence follows
-    the short answer's sentence giving the figure (else ends the short
-    answer), and `warn.calculation_ceiling` says so: G1 research 65, 66 and
-    68 gave CHF 27'400, 137 days at the CHF 200 of a short detention, with
-    no award read for a comparable duration. In G1 research 48, 49 and 53
-    the model took CHF 160, 150 and 200 a day from three different
+    the low end, if any (research 62's CHF 30 a day becomes CHF 100). A
+    line's lower rate is always below its rate: one above it (CHF 250 once
+    a rate of CHF 300 from a 10-day award gave way to the CHF 200 stated
+    for a short detention) is left out too
+    (`warn.calculation_low_rate_above`). An award above the model's rate
+    adds nothing. A daily line left with no low end is a ceiling
+    (`content_rules.ceiling_sources`) when the client's duration reaches
+    `LONG_DURATION_DAYS` (60 days, several months), the line's rate is the
+    reference (a decision read states it per day,
+    `content_rules.stating_sources`, and none states a higher one: a rate
+    only a total over its days gives, research 47's CHF 233.33, is none,
+    and the note would name a rate its sources do not write), no award for
+    as many days or more gives that rate or a base rate for a comparable
+    duration, and a decision read says, in its verified quote or points,
+    that the rate is reduced for a long duration
+    (`content_rules.states_length_reduction`: « lorsque la durée de
+    détention est de plusieurs mois, convient-il en règle générale de
+    réduire le montant journalier », « dégressif », « degressiv »,
+    « ridurre »…; `CalculationSources.length_reduction`); a reduction
+    negated in its clause (« il n'y a pas lieu de réduire le montant
+    journalier », « rechtfertigt sich nicht »; a negation in its reason,
+    « dès lors que le caractère pénible de la détention ne s'accroît
+    pas… », does not count) or bearing on the sentence, not on the rate or
+    the compensation (« sa peine a été réduite »), is none: a decision
+    saying the opposite is never cited for a ceiling, and a reduction
+    missed only leaves the ceiling out. The note cites those decisions (at
+    most two, the cited ones first), after a decision stating the rate when
+    none of them does: its `text` ends with « Au plus CHF 27'400 : lorsque
+    la durée atteint plusieurs mois, la jurisprudence lue réduit en règle
+    générale le taux de CHF 200 par jour [S3] [S9]. », the same sentence
+    follows the short answer's sentence giving the figure (else ends the
+    short answer), and `warn.calculation_ceiling` says so. With one line
+    the calculation has `ceiling` `true` (absent otherwise; `low` and
+    `high` stay one sum); with several, the bound is the line's, not the
+    total's: the note names the line (« Au plus CHF 27'400 pour « Tort
+    moral » : … ») and the calculation has no `ceiling`. G1 research 65, 66
+    and 68 gave CHF 27'400, 137 days at the CHF 200 of a short detention,
+    with no award read for a comparable duration. In G1 research 48, 49 and
+    53 the model took CHF 160, 150 and 200 a day from three different
     decisions while the decisions read awarded CHF 100 a day for 76 and for
     180 days. Where the model wrote no total or line figure, what its own
     quantities and rates make is the figure its prose is checked against;
@@ -2118,9 +2169,12 @@ and a memo stored before has none of them (see "Older memos" below).
   is in days, `days`, `rate` and `low_rate` repeat it at the top level for
   renderers that only know a single line. `ceiling` (`true`, else absent)
   says the calculation's one sum is an upper bound, the rate being reduced
-  for a long duration (above); the note saying so is in its `text`. `interest` states the rate, its
-  start date and that it must be requested. When the question is not about
-  money there is no `calculation`.
+  for a long duration (above), set only when the calculation has one line;
+  the note saying so is in its `text`. The engine's own `ceiling` on a
+  component is never kept, in an undetermined calculation either.
+  `interest` states the rate, its start date and that it must be
+  requested. When the question is not about money there is no
+  `calculation`.
 - `amounts.comparables[].kind` and `case_law[].amounts[].kind`: what the sum
   is, as the reading stage classified it — `awarded` (allowed, fixed or
   confirmed by the court), `claimed` (asked by a party and not awarded),
