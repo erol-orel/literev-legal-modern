@@ -466,7 +466,7 @@ def test_the_statute_cap_keeps_the_added_procedural_articles(
             bases=[
                 PlannedBasis("art. 51 CP", ""),
                 PlannedBasis("art. 100 LTF", ""),
-                PlannedBasis("art. 396 CPP", "", added=True),
+                PlannedBasis("art. 396 CPP", "", added=True, procedural=True),
             ],
         ),
     )
@@ -539,6 +539,23 @@ def test_a_g1_plan_keeps_the_remedies_and_court_holidays() -> None:
         ("LTF", "46"),
         ("LTF", "100"),
     } <= kept
+    # The forum's procedural articles are marked, to stay listed uncited,
+    # whoever listed them (research 47: the planner's own art. 399 CPP was
+    # dropped); the planner's other articles are not.
+    procedural = {
+        (e.article.act_abbr, e.article.article)
+        for e in result.entries
+        if e.procedural
+    }
+    assert {
+        ("CPP", "399"),
+        ("CPP", "89"),
+        ("LTF", "46"),
+        ("LTF", "100"),
+    } <= procedural
+    # Rules of substance are listed when cited, like the planner's own.
+    assert ("CP", "51") not in procedural
+    assert ("CPP", "429") not in procedural
 
 
 def test_the_statute_cap_keeps_each_acts_first_provision(

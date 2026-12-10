@@ -185,7 +185,8 @@ def resolve_statutes(
     entries: dict[tuple[str, str], StatuteEntry] = {}
     # Each issue's provisions in the order the planner gave them.
     planned: dict[str, list[tuple[str, str]]] = {}
-    # The forum's procedural articles the planner left out (``procedure``).
+    # The forum's procedural articles (``procedure``), added by the engine
+    # or listed by the planner.
     procedural: list[tuple[str, str]] = []
     warnings: list[str] = []
     total = sum(len(issue.bases) for issue in plan.issues) + len(plan.issues)
@@ -243,8 +244,9 @@ def resolve_statutes(
                 keys = planned.setdefault(issue.id, [])
                 if _key(article) not in keys:
                     keys.append(_key(article))
-                if basis.added and _key(article) not in procedural:
+                if basis.procedural and _key(article) not in procedural:
                     procedural.append(_key(article))
+                    entries[_key(article)].procedural = True
             done += 1
             on_step(done, total)
 
@@ -331,7 +333,7 @@ def _within_cap(
 ) -> list[StatuteEntry]:
     """Return the ``MAX_STATUTES`` entries to keep, in their order.
 
-    The forum's procedural articles the planner left out come first: added
+    The forum's procedural articles come first, whoever listed them: added
     after the procedure issue's own references, they lost every turn (G1:
     the time limits of the objection and the appeal, art. 396 and 399 CPP,
     and the court holidays). Then the issues take turns, in plan order, each adding its next planner
@@ -348,7 +350,7 @@ def _within_cap(
     planned
         Each issue's ``(sr, article)`` keys, in plan and planner order.
     procedural
-        The keys of the procedural articles added to the plan
+        The keys of the forum's procedural articles
         (:mod:`lr_research.procedure`), in their order.
 
     Returns

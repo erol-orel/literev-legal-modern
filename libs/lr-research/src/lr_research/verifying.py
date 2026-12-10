@@ -54,11 +54,13 @@ from .citations import (
 from .content_rules import (
     CLIENT_RE,
     CalculationSources,
+    DailyRate,
     check_calculation,
     complete_triggers,
     date_day_spans,
     month_fractions,
     one_stance,
+    per_day_values,
     scrub_issue_ids,
     settle_confidence,
 )
@@ -72,7 +74,7 @@ from .markers import (
     tidy_removed,
 )
 from .model import ReadDecision
-from .quantum import is_award
+from .quantum import basis_key, is_award
 from .references import (
     ArticleReference,
     FoundReference,
@@ -1672,15 +1674,23 @@ def calculation_sources(
     a figure citing it. The facts the writer states never ground."""
     texts: dict[str, list[str]] = {}
     amounts: dict[str, frozenset[float]] = {}
+    daily: list[DailyRate] = []
     for decision in memo["case_law"]:
         own = [decision["quote"]] if decision.get("quote_verified") else []
         own += [point["quote"] for point in decision.get("points", [])]
+        for text in own:
+            daily += [
+                DailyRate(decision["id"], value, "CHF", "", True)
+                for value in sorted(per_day_values(text))
+                if not _EURO_RE.search(text)
+            ]
         found: set[float] = set()
         for amount in decision.get("amounts", []):
             if is_award(amount) or amount.get("kind") == "claimed":
                 found.add(float(amount["amount"]))
             if not is_award(amount):
                 continue
+            daily += _award_rate(decision["id"], amount)
             own.append(
                 f"{amount['currency']} {amount['amount']} — {amount['context']}"
             )
@@ -1698,7 +1708,34 @@ def calculation_sources(
             source_id: source.keys
             for source_id, source in index.decisions.items()
         },
+        daily_rates=tuple(daily),
     )
+
+
+_EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
+
+
+def _award_rate(source_id: str, amount: dict[str, Any]) -> list[DailyRate]:
+    """The daily rate of a sum awarded: per day, or a total over its days."""
+    unit = amount.get("unit")
+    if unit == "per_day":
+        rate, stated = float(amount["amount"]), True
+    elif unit == "total" and amount.get("days"):
+        rate, stated = (
+            round(float(amount["amount"]) / float(amount["days"]), 2),
+            False,
+        )
+    else:
+        return []
+    return [
+        DailyRate(
+            source_id,
+            rate,
+            amount.get("currency") or "CHF",
+            basis_key(amount.get("basis") or ""),
+            stated,
+        )
+    ]
 
 
 def _merge(report: MarkerReport, local: MarkerReport) -> None:

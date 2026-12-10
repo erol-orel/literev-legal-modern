@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from research_fixtures import ART_396, ART_429, ART_430, ATF_TEXT, GE_TEXT
+import pytest
+
+from research_fixtures import (
+    ART_89,
+    ART_396,
+    ART_429,
+    ART_430,
+    ATF_TEXT,
+    GE_TEXT,
+)
 
 from lr_research.markers import MarkerReport, normalize_markers
 from lr_research.verifying import (
@@ -625,3 +634,314 @@ def test_uncited_statutes_are_dropped_after_writing() -> None:
     assert memo["legal_bases"][2]["relevance"] == (
         "Citée pour la question « Q »."
     )
+
+
+def _holiday_entry(source_id: str = "L23") -> Any:
+    from lr_research.model import StatuteEntry
+
+    return StatuteEntry(
+        article=ART_89,
+        paragraph="",
+        letter="",
+        relevance="Procédure de la demande",
+        issues=["I1"],
+        from_plan=True,
+        id=source_id,
+        procedural=True,
+    )
+
+
+def test_court_holidays_are_stated_from_the_listed_article() -> None:
+    # Research 34 and 45: art. 89 CPP was in the brief, and the memo wrote
+    # that the sources did not say whether court holidays apply.
+    from lr_research.memo import state_required_steps
+
+    left_open = (
+        "Les sources fournies ne permettent pas de déterminer si les féries "
+        "judiciaires suspendent les délais du CPP: vérifier le texte "
+        "applicable."
+    )
+    memo = _memo(
+        legal_bases=[{"id": "L5"}, {"id": "L23"}],
+        issues=[
+            _issue(
+                f"Le délai court dès la notification [L5]. {left_open} "
+                "Pour la LTF, voir l'art. 46 LTF.",
+                ["L5"],
+            )
+        ],
+        procedure=[
+            {
+                "step": "Appel",
+                "details": f"Annonce dans les 10 jours [L5]. {left_open}",
+                "deadline": "10 jours",
+                "trigger": "notification",
+                "authority": "",
+                "citations": ["L5"],
+            }
+        ],
+        gaps=[
+            "Les textes fournis ne déterminent pas les féries applicables "
+            "aux délais du CPP.",
+            "Revenus à documenter.",
+        ],
+    )
+    state_required_steps(memo, [_holiday_entry()], "fr")
+    assert memo["issues"][0]["analysis"] == (
+        "Le délai court dès la notification [L5]. Pour la LTF, voir l'art. "
+        "46 LTF."
+    )
+    assert memo["procedure"][0]["details"] == "Annonce dans les 10 jours [L5]."
+    assert memo["gaps"] == ["Revenus à documenter."]
+    assert memo["procedure"][-1] == {
+        "step": "Féries judiciaires",
+        "details": "Art. 89 al. 2 CPP : « La procédure pénale ne connaît pas "
+        "de féries » [L23]",
+        "deadline": "",
+        "trigger": "",
+        "authority": "",
+        "citations": ["L23"],
+    }
+
+
+def test_court_holidays_already_stated_are_left_alone() -> None:
+    from lr_research.memo import state_required_steps
+
+    stated = "La procédure pénale ne connaît pas de féries judiciaires [L23]."
+    rule = (
+        "Selon les dispositions de la LTF, les délais ne courent pas pendant "
+        "les féries [L28]."
+    )
+    memo = _memo(
+        legal_bases=[{"id": "L23"}],
+        procedure=[
+            {
+                "step": "Délais",
+                "details": f"{stated} {rule}",
+                "deadline": "",
+                "trigger": "",
+                "authority": "",
+                "citations": [],
+            }
+        ],
+    )
+    state_required_steps(memo, [_holiday_entry()], "fr")
+    assert len(memo["procedure"]) == 1
+    assert memo["procedure"][0]["details"] == f"{stated} {rule}"
+
+
+def test_court_holidays_left_open_stay_without_their_article() -> None:
+    # Without an article stating them, saying the sources leave court
+    # holidays open is the honest answer.
+    from lr_research.memo import state_required_steps
+
+    left_open = (
+        "Les sources ne permettent pas de déterminer si les féries "
+        "suspendent les délais."
+    )
+    memo = _memo(legal_bases=[{"id": "L5"}], gaps=[left_open])
+    state_required_steps(memo, [_holiday_entry("L23")], "fr")
+    assert memo["gaps"] == [left_open]
+    assert memo["procedure"] == []
+
+
+def _procedural_entry(article: Any, source_id: str) -> Any:
+    from lr_research.model import StatuteEntry
+
+    return StatuteEntry(
+        article=article,
+        paragraph="",
+        letter="",
+        relevance="Procédure de la demande",
+        issues=["I1"],
+        from_plan=True,
+        id=source_id,
+        procedural=True,
+    )
+
+
+def test_a_remedy_step_left_open_gets_its_article() -> None:
+    # Research 46: art. 396 CPP listed, and the objection step said the
+    # sources give no time limit.
+    from lr_research.memo import state_required_steps
+
+    memo = _memo(
+        legal_bases=[{"id": "L4"}],
+        procedure=[
+            {
+                "step": "Recours contre l'ordonnance de classement",
+                "details": "Contester le refus d'indemnité devant la Chambre "
+                "pénale de recours. Le délai ne figure pas dans les sources "
+                "fournies.",
+                "deadline": "à confirmer",
+                "trigger": "notification de l'ordonnance",
+                "authority": "Chambre pénale de recours",
+                "citations": [],
+            },
+            {
+                "step": "Recours au Tribunal fédéral",
+                "details": "Recours en matière pénale.",
+                "deadline": "",
+                "trigger": "",
+                "authority": "Tribunal fédéral",
+                "citations": [],
+            },
+        ],
+    )
+    state_required_steps(memo, [_procedural_entry(ART_396, "L4")], "fr")
+    objection, federal = memo["procedure"]
+    assert objection["details"] == (
+        "Contester le refus d'indemnité devant la Chambre pénale de recours. "
+        "Art. 396 al. 1 CPP : « Le recours contre les décisions notifiées » "
+        "[L4]"
+    )
+    assert objection["deadline"] == ""
+    assert objection["trigger"] == "notification de l'ordonnance"
+    assert objection["citations"] == ["L4"]
+    assert federal["details"] == "Recours en matière pénale."
+
+
+def test_a_missing_step_is_added_in_its_place() -> None:
+    # Research 47: art. 429 and 399 CPP listed, no step on the claim or the
+    # appeal; the claim comes first, the appeal last.
+    from lr_research.memo import state_required_steps
+
+    writers = {
+        "step": "Audience",
+        "details": "Plaider l'indemnité [S1].",
+        "deadline": "",
+        "trigger": "",
+        "authority": "",
+        "citations": ["S1"],
+    }
+    memo = _memo(
+        legal_bases=[{"id": "L1"}, {"id": "L6"}, {"id": "L7"}],
+        procedure=[dict(writers)],
+    )
+    state_required_steps(
+        memo,
+        [
+            _procedural_entry(ART_429, "L1"),
+            _procedural_entry(ART_430, "L6"),
+            _procedural_entry(ART_89, "L7"),
+        ],
+        "fr",
+    )
+    assert [step["step"] for step in memo["procedure"]] == [
+        "Faire valoir les prétentions en indemnisation",
+        "Audience",
+        "Féries judiciaires",
+    ]
+    assert memo["procedure"][0]["details"] == (
+        "Art. 429 al. 2 CPP : « L'autorité pénale examine d'office les "
+        "prétentions du prévenu. » [L1]"
+    )
+    assert memo["procedure"][1] == writers
+
+
+def test_an_article_the_procedure_cites_adds_no_step() -> None:
+    from lr_research.memo import state_required_steps
+
+    step = {
+        "step": "Recours",
+        "details": "Dans les dix jours [L4].",
+        "deadline": "10 jours",
+        "trigger": "notification",
+        "authority": "",
+        "citations": ["L4"],
+    }
+    memo = _memo(legal_bases=[{"id": "L4"}], procedure=[dict(step)])
+    state_required_steps(memo, [_procedural_entry(ART_396, "L4")], "fr")
+    assert memo["procedure"] == [step]
+
+
+@pytest.mark.parametrize(
+    ("sentence", "left_open"),
+    [
+        ("Le délai ne figure pas dans les sources fournies.", True),
+        ("Les sources fournies ne donnent pas ce délai.", True),
+        ("Die Frist steht nicht in den Quellen.", True),
+        ("Il termine non figura nelle fonti fornite.", True),
+        ("The time limit is not in the sources provided.", True),
+        ("Le recours est motivé et adressé dans les dix jours [L4].", False),
+    ],
+)
+def test_a_sentence_saying_the_sources_leave_a_point_open(
+    sentence: str, left_open: bool
+) -> None:
+    from lr_research.memo import _says_left_open
+
+    assert _says_left_open(sentence) is left_open
+
+
+@pytest.mark.parametrize(
+    ("sentence", "left_open"),
+    [
+        ("Die Quellen regeln nicht, ob Gerichtsferien gelten.", True),
+        (
+            "I testi forniti non precisano se valgono le ferie giudiziarie.",
+            True,
+        ),
+        ("The sources do not say whether court holidays apply.", True),
+        ("Im Strafverfahren gibt es keine Gerichtsferien [L23].", False),
+        (
+            "Nel procedimento penale non vi sono ferie giudiziarie [L23].",
+            False,
+        ),
+        (
+            "Selon les dispositions de la LTF, les délais ne courent pas "
+            "pendant les féries [L28].",
+            False,
+        ),
+    ],
+)
+def test_court_holidays_left_open_in_each_language(
+    sentence: str, left_open: bool
+) -> None:
+    from lr_research.memo import _left_open
+
+    assert _left_open(sentence) is left_open
+
+
+def test_procedural_articles_stay_listed_uncited() -> None:
+    # Research 45: the writer cited neither art. 399 nor art. 89 CPP, both
+    # added by the engine for the procedure; dropped, the memo gave no
+    # appeal time limit and no word on court holidays.
+    from lr_research.memo import drop_uncited_statutes
+    from lr_research.model import Plan, PlannedIssue, StatuteEntry
+
+    def entry(source_id: str, procedural: bool) -> StatuteEntry:
+        return StatuteEntry(
+            article=ART_429,
+            paragraph="",
+            letter="",
+            relevance="Procédure de la demande",
+            issues=["I1"],
+            from_plan=True,
+            id=source_id,
+            procedural=procedural,
+        )
+
+    memo = _memo(
+        short_answer="Droit à réparation [L1].",
+        legal_bases=[
+            {"id": "L1", "relevance": "Procédure de la demande"},
+            {"id": "L2", "relevance": "Procédure de la demande"},
+            {"id": "L3", "relevance": "Procédure de la demande"},
+        ],
+    )
+    plan = Plan(
+        language="fr",
+        title="",
+        facts="",
+        assumptions=[],
+        missing_facts=[],
+        issues=[PlannedIssue("I1", "Droit à réparation")],
+        procedure=[],
+        evidence=[],
+    )
+    drop_uncited_statutes(
+        memo, [entry("L1", False), entry("L2", True), entry("L3", False)], plan
+    )
+    assert [b["id"] for b in memo["legal_bases"]] == ["L1", "L2"]
+    assert memo["legal_bases"][1]["relevance"] == "Procédure de la demande"

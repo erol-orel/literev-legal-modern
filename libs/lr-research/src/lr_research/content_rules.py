@@ -4,8 +4,10 @@ What the writing prompt asks and the engine can check is checked here, on
 the memo dict, after the citation checks of :mod:`lr_research.verifying`:
 
 - ``amounts.calculation``: the rate must be written in a verified quote,
-  point or award of a cited decision, in a cited statute or, as a sum of
-  money, in the question; the quantity (days, months) must be a duration
+  point or award of a cited decision (a daily rate: also a total it awarded
+  over its days), in a cited statute or, as a sum of money, in the
+  question; a daily rate no source gives is replaced by the one most read
+  decisions award on the line's basis; the quantity (days, months) must be a duration
   or a span of dates of the question or the facts, or a duration a cited
   source writes; the arithmetic is recomputed and a wrong total is
   corrected where page 1 states it. Otherwise the figure is not determined
@@ -26,13 +28,14 @@ import calendar
 import re
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
 from .citations import find_decision_citations
 from .i18n import canton_name, t
 from .markers import MARKER_RE, marker_ids
+from .quantum import basis_key
 from .reading import amount_kind
 from .text import (
     NUMBER_PATTERN,
@@ -212,13 +215,48 @@ class CalculationSources:
     a sentence speaking of that decision and equal to one of them is not
     the calculation's. ``keys`` gives, per decision id, the keys it may be
     named by in prose (« ACPR/9001/2099 », « ATF 143 IV 339 »): a sentence
-    naming it cites it as its marker would.
+    naming it cites it as its marker would. ``daily_rates`` gives the daily
+    rates the decisions read award or write (:class:`DailyRate`).
     """
 
     rate_texts: dict[str, list[str]]
     question: str
     amounts: dict[str, frozenset[float]] = field(default_factory=dict)
     keys: dict[str, frozenset[str]] = field(default_factory=dict)
+    daily_rates: tuple[DailyRate, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class DailyRate:
+    """A daily rate a read decision gives, in the order of the decisions:
+    a sum it awarded per day or over its days (``basis``: its legal basis,
+    :func:`~lr_research.quantum.basis_key`), or a sum its verified quote or
+    points write per day (no basis). ``stated`` when written per day, not a
+    total divided by its days."""
+
+    source_id: str
+    rate: float
+    currency: str
+    basis: str
+    stated: bool
+
+
+# What follows a sum written per day (« 200 fr. par jour », « Fr. 200.--
+# pro Tag », « CHF 200 al giorno », « CHF 200/day »), on folded text.
+_PER_DAY_RE = re.compile(
+    r"[\s.\-]*(?:(?:par|pro|al|per|a|au)\s+(?:jour|tag|giorno|day)\b"
+    r"|/\s*(?:jour|tag|giorno|day|j\b))"
+)
+
+
+def per_day_values(text: str) -> set[float]:
+    """The sums ``text`` writes per day, each end of a range included."""
+    values: set[float] = set()
+    for figure in find_money(text):
+        if _PER_DAY_RE.match(fold(text[figure.end : figure.end + 24])):
+            for end in figure.values:
+                values |= end
+    return values
 
 
 _EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
@@ -279,10 +317,14 @@ def _rate_ok(
     ids: list[str],
     sources: CalculationSources,
     currency: str,
+    unit: str = "",
 ) -> bool:
     """Whether the rate is written in a cited source (a verified quote,
     point or award, a statute's text) or in the question (a salary, with
-    or without its currency), in the calculation's currency."""
+    or without its currency), in the calculation's currency. A rate per
+    ``day`` may also be a cited decision's daily rate (:class:`DailyRate`:
+    a total it awarded over its days, to the franc), as the brief's
+    comparables give it."""
     if not rate:
         return True
     if (rate.get("currency") or currency) != currency:
@@ -292,7 +334,69 @@ def _rate_ok(
         for text in sources.rate_texts.get(source_id, []):
             written |= money_values(text) | extract_numbers(text)
     value = round(float(rate["amount"]), 2)
-    return value in {round(known, 2) for known in written}
+    if value in {round(known, 2) for known in written}:
+        return True
+    return unit == "day" and any(
+        daily.source_id in ids
+        for daily in _daily_rates(value, sources, currency)
+    )
+
+
+def _daily_rates(
+    value: float, sources: CalculationSources, currency: str
+) -> list[DailyRate]:
+    """The daily rates of the decisions read equal to ``value``, to the
+    franc (233.33 written 233)."""
+    return [
+        daily
+        for daily in sources.daily_rates
+        if daily.currency == currency and _equal(daily.rate, value)
+    ]
+
+
+def reference_rate(
+    basis: str, sources: CalculationSources, currency: str
+) -> tuple[float, list[str]] | None:
+    """The daily rate the most decisions read give for ``basis``, and
+    those decisions, in their order; ``None`` when none can be told.
+
+    The sums awarded on the same legal basis come first (200 fr. for an
+    unjustified detention is never 50 fr. for its conditions), then those
+    awarded under the same article (« art. 429 CPP » for « art. 429 al. 1
+    let. c CPP »); without one, the rates the decisions' verified quotes and
+    points write per day, when they all give one rate. Ties go to the rate
+    more decisions state per day, then to the first decision.
+    """
+    rates = [
+        daily for daily in sources.daily_rates if daily.currency == currency
+    ]
+    key = basis_key(basis)
+    article = " ".join(key.split()[:2])
+    pool = [daily for daily in rates if key and daily.basis == key] or [
+        daily
+        for daily in rates
+        if article
+        and (daily.basis == article or daily.basis.startswith(f"{article} "))
+    ]
+    if not pool:
+        written = [daily for daily in rates if not daily.basis]
+        if len({round(daily.rate, 2) for daily in written}) != 1:
+            return None
+        pool = written
+    groups: dict[float, tuple[list[str], set[str], int]] = {}
+    for index, daily in enumerate(pool):
+        ids, stated, _ = groups.setdefault(
+            round(daily.rate, 2), ([], set(), index)
+        )
+        if daily.source_id not in ids:
+            ids.append(daily.source_id)
+        if daily.stated:
+            stated.add(daily.source_id)
+    rate, (ids, _, _) = min(
+        groups.items(),
+        key=lambda item: (-len(item[1][0]), -len(item[1][1]), item[1][2]),
+    )
+    return rate, ids
 
 
 # How far a quantity may be from a duration the sources give: one day (a
@@ -603,32 +707,96 @@ def check_component(
     sources: CalculationSources,
     language: str,
     currency: str = "CHF",
+    warn: Callable[..., None] | None = None,
 ) -> str:
     """Check and recompute one line of the calculation, in place.
 
     The rate may rest on the rate's own citations, else the line's and the
-    calculation's; the quantity only on what the line itself cites. Each
-    end of a range is grounded like a single quantity, its lower end may be
-    0, and its upper end a statute's maximum when the line's label or basis
-    says it is a ceiling (« au plus », « höchstens », « max. »); a range
-    whose two ends are the same is thus a single quantity. Returns the
-    reason it is not determined, or ``""``.
+    calculation's; the quantity only on what the line itself cites. A rate
+    its own citations do not write, but another source the line or the
+    calculation cites does (« 200 fr. par jour » cited to a judgment that
+    quashed such an award, written in the ATF read beside it), is cited to
+    those sources instead, as is a daily rate only a decision read but not
+    cited awards. A lower rate no cited source writes (one the model worked
+    out from another case's total) is left out: the line keeps its rate
+    alone. A daily rate no decision read gives (research 47: 233.33 fr.
+    worked out from nothing written) is replaced by :func:`reference_rate`,
+    with its decisions, and only without one is the line undetermined. Each end of a range is grounded like a single quantity,
+    its lower end may be 0, and its upper end a statute's maximum when the
+    line's label or basis says it is a ceiling (« au plus », « höchstens »,
+    « max. »); a range whose two ends are the same is thus a single
+    quantity. Returns the reason it is not determined, or ``""``; ``warn``
+    is told of each rate cited anew or left out.
     """
     rate = component.get("rate")
-    low_rate = component.get("low_rate")
     quantity = component.get("quantity")
     if not rate or quantity is None:
         component.update(low=None, high=None)
         return t("calculation.incomplete", language)
     ids = list(component.get("citations", []))
     rate_ids = list(dict.fromkeys([*ids, *calculation_ids]))
-    for given in (rate, low_rate):
-        if given and not _rate_ok(
-            given, given["citations"] or rate_ids, sources, currency
-        ):
+    unit = component.get("unit", "day")
+    for key in ("rate", "low_rate"):
+        given = component.get(key)
+        if not given:
+            continue
+        own = list(given.get("citations") or [])
+        if _rate_ok(given, own or rate_ids, sources, currency, unit):
+            continue
+        stating = [
+            source_id
+            for source_id in rate_ids
+            if source_id not in own
+            and _rate_ok(given, [source_id], sources, currency, unit)
+        ]
+        if not stating and unit == "day":
+            # A decision read but not cited for it awards that rate.
+            stating = list(
+                dict.fromkeys(
+                    daily.source_id
+                    for daily in _daily_rates(
+                        float(given["amount"]), sources, currency
+                    )
+                )
+            )
+        figure = f"{currency} {format_number(float(given['amount']))}"
+        if stating:
+            given["citations"] = stating
+            if warn:
+                warn(
+                    "warn.calculation_rate_recited",
+                    rate=figure,
+                    sources=", ".join(f"[{i}]" for i in stating),
+                )
+            continue
+        if key == "low_rate":
+            component["low_rate"] = None
+            if warn:
+                warn("warn.calculation_low_rate_dropped", rate=figure)
+            continue
+        reference = (
+            reference_rate(
+                str(component.get("basis") or ""), sources, currency
+            )
+            if unit == "day"
+            else None
+        )
+        if reference is None:
             component.update(low=None, high=None)
             return t("calculation.no_rate", language)
-    unit = component.get("unit", "day")
+        value, stating = reference
+        given.update(
+            amount=_number(value), currency=currency, citations=stating
+        )
+        component["citations"] = list(dict.fromkeys([*ids, *stating]))
+        if warn:
+            warn(
+                "warn.calculation_rate_replaced",
+                rate=figure,
+                reference=f"{currency} {format_number(value)}",
+                sources=", ".join(f"[{i}]" for i in stating),
+            )
+    low_rate = component.get("low_rate")
     high_quantity = component.get("quantity_high")
     if high_quantity is None:
         grounded = _quantity_ok(quantity, unit, ids, sources)
@@ -1739,6 +1907,7 @@ def check_calculation(
     currency = calculation.get("currency") or "CHF"
     stated = _stated(calculation)
     components = calculation.get("components", [])
+    rates_before = [_rate_amount(component) for component in components]
     reasons = [
         check_component(
             component,
@@ -1746,6 +1915,7 @@ def check_calculation(
             sources,
             language,
             currency,
+            warn,
         )
         for component in components
     ]
@@ -1798,8 +1968,34 @@ def check_calculation(
         return {round(value, 2) for pair in good for value in pair}
     low = sum(pair[0] for pair in good)
     high = sum(pair[1] for pair in good)
+    # Where the model wrote no figure, what its own quantities and rates
+    # make is what its prose says (« entre CHF 20'550 et 27'400 » from a
+    # lower rate left out).
+    figures: list[Pair | None] = [
+        line or product for line, product in zip(stated.lines, stated.products)
+    ]
+    totals = stated.totals
+    if totals is None and figures and all(figures):
+        totals = (
+            sum(pair[0] for pair in figures if pair),
+            sum(pair[1] for pair in figures if pair),
+        )
+    # A rate replaced by the reference rate is a wrong figure like any
+    # other: written as the reference where the prose gives it.
+    replaced: list[tuple[Pair | None, Pair]] = [
+        ((before, before), (after, after))
+        for before, after in zip(
+            rates_before, (_rate_amount(c) for c in components)
+        )
+        if before is not None and after is not None and before != after
+    ]
+    if replaced:
+        stated = replace(
+            stated,
+            rates=stated.rates - {pair[0] for pair, _ in replaced if pair},
+        )
     corrections = _corrections(
-        stated, [(stated.totals, (low, high)), *zip(stated.lines, good)]
+        stated, [(totals, (low, high)), *zip(figures, good), *replaced]
     )
     rights = [float(low), float(high), *(v for pair in good for v in pair)]
     guard = _guard(calculation, sources, warn, determined=True, rights=rights)
@@ -1813,6 +2009,8 @@ def check_calculation(
     calculation.update(
         determined=True, reason="", low=_number(low), high=_number(high)
     )
+    if replaced:
+        calculation["text"] = _calculation_text(calculation, language)
     first = components[0]
     if first.get("unit", "day") == "day":
         calculation.update(
@@ -1824,6 +2022,77 @@ def check_calculation(
     for pair in good:
         determined |= set(pair)
     return {round(value, 2) for value in determined}
+
+
+def _rate_amount(component: dict[str, Any]) -> float | None:
+    rate = component.get("rate")
+    return float(rate["amount"]) if rate else None
+
+
+def _calculation_text(calculation: dict[str, Any], language: str) -> str:
+    """The calculation's arithmetic, written by the engine: « Tort moral :
+    137 jours x CHF 200 [S3] [S7] = CHF 27'400. » per line (with the
+    multiplication sign), then the total
+    when there are several."""
+    lines = []
+    for component in calculation["components"]:
+        rate = component["rate"]
+        low_rate = component.get("low_rate")
+        rates = (
+            _money(
+                calculation, float(low_rate["amount"]), float(rate["amount"])
+            )
+            if low_rate
+            else _money(
+                calculation, float(rate["amount"]), float(rate["amount"])
+            )
+        )
+        markers = " ".join(
+            f"[{source_id}]"
+            for source_id in dict.fromkeys(
+                [
+                    *rate.get("citations", []),
+                    *((low_rate or {}).get("citations") or []),
+                ]
+            )
+        )
+        quantity = format_number(float(component["quantity"]))
+        if component.get("quantity_high") is not None:
+            quantity = (
+                f"{quantity} \N{EN DASH} "
+                f"{format_number(float(component['quantity_high']))}"
+            )
+        lines.append(
+            t(
+                "calculation.line",
+                language,
+                label=component.get("label") or "",
+                quantity=quantity,
+                unit=t(
+                    f"calculation.unit.{component.get('unit', 'day')}",
+                    language,
+                ),
+                rate=f"{rates} {markers}".strip(),
+                result=_money(
+                    calculation,
+                    float(component["low"]),
+                    float(component["high"]),
+                ),
+            )
+        )
+    if len(lines) > 1:
+        lines.append(
+            t(
+                "calculation.total",
+                language,
+                result=_money(
+                    calculation,
+                    float(calculation["low"]),
+                    float(calculation["high"]),
+                ),
+            )
+        )
+    return " ".join(lines)
 
 
 def _warn_awards(

@@ -668,9 +668,17 @@ def test_assessment_draft_and_gaps_are_filled_and_checked(
     assert assessment["chances"]["rating"] == "uncertain"
     # A time limit its statute does not state is marked in the memo itself.
     assert assessment["next_action"]["deadline"].endswith("[L1] (à vérifier)")
-    first_step, second_step = memo["procedure"]
+    # The engine states the claim (art. 429 al. 2 CPP) first and the
+    # Federal Court's court holidays (art. 46 LTF) last; the writer's step
+    # on the Federal Court gets art. 100 LTF quoted.
+    claim, first_step, second_step, holidays = memo["procedure"]
+    assert claim["step"] == "Faire valoir les prétentions en indemnisation"
+    assert holidays["step"] == "Féries judiciaires"
     assert not first_step["deadline"].endswith("(à vérifier)")
     assert second_step["deadline"] == "30 jours (à vérifier)"
+    assert second_step["details"].startswith(
+        "Recours en matière pénale. Art. 100 al. 1 LTF : « "
+    )
     assert memo["draft"]["title"].startswith("Requête en indemnisation")
     assert len(memo["draft"]["outline"]) == 3
     # The writer's gaps come first, then what the engine knows it missed.

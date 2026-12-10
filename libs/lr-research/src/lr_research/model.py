@@ -61,12 +61,16 @@ class PlannedBasis:
 
     ``added`` marks a procedural provision the engine added itself
     (:mod:`lr_research.procedure`): one the statute index lacks is skipped
-    without a warning.
+    without a warning. ``procedural`` marks every provision of the forum's
+    procedure the engine requests, added by it or already listed by the
+    planner: it keeps its place under the statutes' cap and in the memo,
+    cited or not.
     """
 
     reference: str
     why: str
     added: bool = False
+    procedural: bool = False
 
 
 @dataclass(slots=True)
@@ -133,7 +137,9 @@ class Plan:
 
 @dataclass(slots=True)
 class StatuteEntry:
-    """A statute article retrieved for the memo."""
+    """A statute article retrieved for the memo. ``procedural`` marks one
+    of the forum's procedural articles the engine requests, added to the
+    plan or already in it (:func:`lr_research.procedure.add_procedural_bases`)."""
 
     article: StatuteArticle
     paragraph: str
@@ -142,6 +148,7 @@ class StatuteEntry:
     issues: list[str]
     from_plan: bool
     id: str = ""
+    procedural: bool = False
 
 
 @dataclass(slots=True)
