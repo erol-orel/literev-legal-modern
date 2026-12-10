@@ -1135,6 +1135,78 @@ def _plain(sentence: str) -> str:
     return _MARKDOWN_RE.sub("", sentence).strip()
 
 
+# Advice to the lawyer states no rule: « Il faut obtenir le détail des
+# frais », « Il est prudent de déposer un mémoire ventilé », « Pour le tort
+# moral, documenter les conditions », « Relever immédiatement l'échéance ».
+# A condition (« il faut que la détention soit illicite ») is a rule.
+_ADVICE_VERBS = (
+    # fr: the infinitive a memo's advice opens with.
+    "examiner documenter v[ée]rifier r[ée]unir rassembler recueillir "
+    "collecter obtenir demander solliciter r[ée]clamer produire joindre "
+    "annexer conserver garder noter relever surveiller suivre calculer "
+    "chiffrer motiver justifier prouver formuler r[ée]diger pr[ée]parer "
+    "contr[ôo]ler consulter contacter informer discuter [ée]valuer "
+    "anticiper pr[ée]server clarifier identifier lister pr[ée]voir "
+    "planifier envisager privil[ée]gier [ée]viter veiller faire prendre "
+    "transmettre soumettre "
+    # it
+    "esaminare documentare verificare raccogliere ottenere chiedere "
+    "produrre conservare preparare controllare valutare formulare "
+    "annotare calcolare "
+    # en
+    "examine document verify gather collect obtain request keep note "
+    "prepare check consider record"
+).split()
+_ADVICE_RE = re.compile(
+    r"^(?:[^,;:]{0,60},\s*)?(?:"
+    r"il\s+(?:faut(?!\s+qu)|convient(?!\s+qu)|est\s+(?:\w+\s+)?"
+    r"(?:prudent|recommand[ée]|conseill[ée]|utile|indiqu[ée]|pr[ée]f[ée]rable"
+    r"|opportun))\b|nous\s+recommandons\b|il\s+ne\s+faut\s+(?:\w+\s+)?pas\b"
+    r"|es\s+(?:empfiehlt\s+sich|ist\s+(?:\w+\s+)?(?:ratsam|angezeigt"
+    r"|empfehlenswert|sinnvoll))\b|wir\s+empfehlen\b"
+    r"|(?:occorre|conviene|bisogna|si\s+raccomanda)\b(?!\s+che)"
+    r"|[èe]\s+(?:\w+\s+)?(?:opportuno|consigliabile|prudente|raccomandato"
+    r"|utile)\b"
+    r"|it\s+is\s+(?:\w+\s+)?(?:advisable|prudent|recommended|useful)\b"
+    r"|we\s+recommend\b"
+    rf"|(?:{'|'.join(_ADVICE_VERBS)})\b)",
+    re.IGNORECASE,
+)
+# What makes a sentence a legal claim even when it gives advice: a time
+# limit (« Il faut agir dans le délai de recours », « dans les dix jours »),
+# a figure, a reference, the courts or an authority (« Déposer la demande
+# auprès du Ministère public »: the forum).
+_DEADLINE_WORD_RE = re.compile(
+    r"\b(?:d[ée]lais?|prescri\w*|p[ée]rim\w*|frist\w*|verj[äa]hr\w*"
+    r"|verwirk\w*|termin[ei]|perent\w*|deadlines?|time[- ]limits?"
+    r"|limitation|jours?|semaines?|mois|ans|ann[ée]es?|tage?n?|wochen"
+    r"|monate?n?|jahre?n?|giorni|settimane|mesi|anni|days?|weeks?"
+    r"|months?|years?)\b",
+    re.IGNORECASE,
+)
+_AUTHORITY_RE = re.compile(
+    rf"\b(?:{_COURT_WORD}|autorit\w*|minist[èe]re\s+public|procureur\w*"
+    r"|police|beh[öo]rde\w*|staatsanwalt\w*|ministero\s+pubblico"
+    r"|procurator\w*|polizia|authorit\w*|prosecut\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def _advice(sentence: str) -> bool:
+    """Whether ``sentence`` is advice to the lawyer that needs no source:
+    an advice opening, and no figure, time limit, reference, court or
+    authority."""
+    return bool(
+        _ADVICE_RE.match(sentence)
+        and not re.search(r"\d", sentence)
+        and not _DEADLINE_WORD_RE.search(sentence)
+        and not _AUTHORITY_RE.search(sentence)
+        and not _CASE_LAW_RE.search(sentence)
+        and not _CASE_LAW_CLAIM_RE.search(sentence)
+        and not find_references(sentence)
+    )
+
+
 def _assertions(text: str, ignored: set[str]) -> list[str]:
     found: list[str] = []
     for start, end in sentence_spans(text):
@@ -1146,6 +1218,7 @@ def _assertions(text: str, ignored: set[str]) -> list[str]:
             plain.endswith((":", "?"))
             or len(plain.split()) < MIN_STATEMENT_WORDS
             or normalize(plain) in ignored
+            or _advice(plain)
         ):
             continue
         found.append(plain)
@@ -1163,9 +1236,14 @@ def unsupported_statements(
     whole, and each scenario outcome without citations. Facts, preparation
     lists, the outline of the draft filing and follow-up questions are not
     legal assertions and are not listed. Short sentences, questions, sentences
-    ending with a colon and the engine's own statements are ignored.
+    ending with a colon, advice to the lawyer (« Il faut obtenir le détail
+    des frais ») holding no figure, time limit, reference or court, and the
+    engine's own statements (an undetermined amount's included) are ignored.
     """
     ignored = {normalize(statement) for statement in statements}
+    calculation = memo["amounts"].get("calculation")
+    if calculation and not calculation.get("determined", True):
+        ignored.add(normalize(calculation.get("text") or ""))
     found: list[str] = []
 
     def add(items: list[str]) -> None:
