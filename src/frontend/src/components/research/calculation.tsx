@@ -6,7 +6,11 @@ import {
   CitationList,
 } from "@/components/research/citation-chip";
 import { Markdown } from "@/components/research/markdown";
-import { FieldLabel, MemoSection } from "@/components/research/memo-section";
+import {
+  AnnexBody,
+  FieldLabel,
+  MemoSection,
+} from "@/components/research/memo-section";
 import { MemoTable } from "@/components/research/memo-table";
 import { useMemoCitations } from "@/hooks/use-memo-citations";
 import {
@@ -259,78 +263,80 @@ export function AmountsAnnex({
   const rows = annexAmounts(memo);
   return (
     <MemoSection id="memo-annex-amounts" title={title} count={rows.length}>
-      <MemoTable<AnnexAmountRow>
-        caption={title}
-        labels={labels}
-        rows={rows}
-        limit={ANNEX_AMOUNT_ROWS}
-        rowKey={(row, position) => `${row.sourceId}-${position}`}
-        columns={[
-          {
-            key: "decision",
-            header: labels.columnDecision,
-            cell: (row) => (
-              <DecisionRef
-                id={row.sourceId}
-                fallback={index.get(row.sourceId)?.label ?? row.court}
-              />
-            ),
-          },
-          {
-            key: "year",
-            header: labels.columnYear,
-            cell: (row) => row.year ?? "",
-            has: (row) => row.year !== null,
-            numeric: true,
-          },
-          {
-            key: "amount",
-            header: labels.amount,
-            cell: (row) => formatAmount(row, labels),
-            numeric: true,
-            className: "font-semibold text-foreground",
-          },
-          {
-            key: "kind",
-            header: labels.columnKind,
-            cell: (row) => amountKindLabel(row.kind, labels),
-          },
-          {
-            key: "days",
-            header: labels.columnDays,
-            cell: (row) => row.days ?? "",
-            has: (row) => row.days !== null,
-            numeric: true,
-          },
-          {
-            key: "months",
-            header: labels.columnMonths,
-            cell: (row) =>
-              row.months === null ? "" : formatMemoNumber(row.months, labels),
-            has: (row) => row.months !== null,
-            numeric: true,
-          },
-          {
-            key: "basis",
-            header: labels.columnBasis,
-            cell: (row) => row.basis,
-            has: (row) => Boolean(row.basis),
-          },
-          {
-            key: "context",
-            header: labels.columnContext,
-            cell: (row) => (
-              <Markdown
-                source={row.context}
-                inline
-                className="text-xs text-muted-foreground"
-              />
-            ),
-            has: (row) => Boolean(row.context),
-            className: "sm:w-[40%]",
-          },
-        ]}
-      />
+      <AnnexBody count={rows.length} labels={labels}>
+        <MemoTable<AnnexAmountRow>
+          caption={title}
+          labels={labels}
+          rows={rows}
+          limit={ANNEX_AMOUNT_ROWS}
+          rowKey={(row, position) => `${row.sourceId}-${position}`}
+          columns={[
+            {
+              key: "decision",
+              header: labels.columnDecision,
+              cell: (row) => (
+                <DecisionRef
+                  id={row.sourceId}
+                  fallback={index.get(row.sourceId)?.label ?? row.court}
+                />
+              ),
+            },
+            {
+              key: "year",
+              header: labels.columnYear,
+              cell: (row) => row.year ?? "",
+              has: (row) => row.year !== null,
+              numeric: true,
+            },
+            {
+              key: "amount",
+              header: labels.amount,
+              cell: (row) => formatAmount(row, labels),
+              numeric: true,
+              className: "font-semibold text-foreground",
+            },
+            {
+              key: "kind",
+              header: labels.columnKind,
+              cell: (row) => amountKindLabel(row.kind, labels),
+            },
+            {
+              key: "days",
+              header: labels.columnDays,
+              cell: (row) => row.days ?? "",
+              has: (row) => row.days !== null,
+              numeric: true,
+            },
+            {
+              key: "months",
+              header: labels.columnMonths,
+              cell: (row) =>
+                row.months === null ? "" : formatMemoNumber(row.months, labels),
+              has: (row) => row.months !== null,
+              numeric: true,
+            },
+            {
+              key: "basis",
+              header: labels.columnBasis,
+              cell: (row) => row.basis,
+              has: (row) => Boolean(row.basis),
+            },
+            {
+              key: "context",
+              header: labels.columnContext,
+              cell: (row) => (
+                <Markdown
+                  source={row.context}
+                  inline
+                  className="text-xs text-muted-foreground"
+                />
+              ),
+              has: (row) => Boolean(row.context),
+              className: "sm:w-[40%]",
+            },
+          ]}
+        />
+      </AnnexBody>
     </MemoSection>
   );
 }

@@ -121,11 +121,33 @@ export function formatMemoDate(
   }).format(date);
 }
 
-/** A number in the memo's locale (`13 700`, `34,63`). */
+/*
+ * Group separator, decimal separator and the fewest integer digits that are
+ * grouped, per memo language: Swiss usage (`13'700`), written out rather
+ * than left to the browser's Intl data, which differs between engines
+ * (Chromium groups fr-CH with a narrow space). The Word export uses the
+ * same table (`report._NUMBER_FORMATS`).
+ */
+const NUMBER_FORMATS: Record<MemoLanguage, [string, string, number]> = {
+  fr: ["'", ",", 4],
+  de: ["'", ".", 4],
+  it: ["'", ".", 5],
+  en: [",", ".", 4],
+};
+
+/** A number in the memo's language (`13'700`, `34,63`), two decimals at most. */
 export function formatMemoNumber(value: number, labels: MemoLabels): string {
-  return new Intl.NumberFormat(labels.locale, {
-    maximumFractionDigits: 2,
-  }).format(value);
+  const [group, decimal, minDigits] =
+    NUMBER_FORMATS[memoLanguage(labels.locale)];
+  const rounded = Math.round(value * 100) / 100;
+  const [whole, cents = ""] = Math.abs(rounded).toFixed(2).split(".");
+  const integer =
+    whole.length >= minDigits
+      ? whole.replace(/\B(?=(\d{3})+$)/g, group)
+      : whole;
+  const fraction = cents.replace(/0+$/, "");
+  const text = fraction ? `${integer}${decimal}${fraction}` : integer;
+  return rounded < 0 ? `-${text}` : text;
 }
 
 /** `CHF 200 par jour`, `CHF 25 000 au total`, `15 %`. */

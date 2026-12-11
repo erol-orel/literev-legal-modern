@@ -249,6 +249,12 @@ export interface AmountCalculation {
   citations: string[];
   determined: boolean;
   reason: string;
+  /**
+   * The figure is a ceiling (« Au plus CHF 27'400 »): the engine found the
+   * rate of a short detention for several months and no award for a
+   * comparable duration. Absent (false) otherwise.
+   */
+  ceiling: boolean;
 }
 
 /** One row of the engine-built table of comparable awards. */
@@ -647,8 +653,8 @@ export function stageStates(
     index < currentIndex
       ? "done"
       : index === currentIndex
-      ? "current"
-      : "upcoming",
+        ? "current"
+        : "upcoming",
   );
 }
 
@@ -984,6 +990,8 @@ function normalizeCalculation(raw: unknown): AmountCalculation | null {
     citations: strList(calculation.citations),
     determined,
     reason: str(calculation.reason),
+    // Only an explicit true counts, and only on a checked figure.
+    ceiling: determined && calculation.ceiling === true,
   };
   return result.text ||
     result.reason ||

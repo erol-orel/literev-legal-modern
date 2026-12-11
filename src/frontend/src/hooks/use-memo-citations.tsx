@@ -18,7 +18,7 @@ import {
   type CitationTarget,
   type MemoContext,
 } from "@/lib/research-memo";
-import { scrollToElement } from "@/lib/scroll";
+import { revealElement, scrollToElement } from "@/lib/scroll";
 
 /** How long a cited item stays highlighted after its marker is clicked. */
 export const CITATION_HIGHLIGHT_MS = 2500;
@@ -116,6 +116,8 @@ export function MemoCitationsProvider({
     (id: string, origin?: HTMLElement | null) => {
       const element = document.getElementById(citationElementId(id));
       if (!element) return;
+      // The appendix holding the source opens first.
+      revealElement(element);
       scrollToElement(element, "center");
       element.focus({ preventScroll: true });
       setHighlightedId(id);

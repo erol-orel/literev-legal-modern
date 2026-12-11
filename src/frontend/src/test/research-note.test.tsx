@@ -6,6 +6,7 @@ import { MemoView } from "@/components/research/memo-view";
 import { __setAppContextForTests } from "@/lib/context";
 import {
   closestIssue,
+  coveredByStep,
   essentialTodo,
   hasProcedureSection,
   issueArguments,
@@ -24,7 +25,8 @@ import { TestProviders } from "@/test/research-test-utils";
  * the decisions are fictitious.
  */
 
-const QUESTION = "Indemnité pour une détention provisoire suivie d'un acquittement";
+const QUESTION =
+  "Indemnité pour une détention provisoire suivie d'un acquittement";
 
 const article = (
   id: string,
@@ -81,7 +83,8 @@ const RAW = {
     {
       id: "I3",
       question: "Délais",
-      analysis: "Le recours se forme dans les dix jours [L4] dès la notification [S3].",
+      analysis:
+        "Le recours se forme dans les dix jours [L4] dès la notification [S3].",
       conclusion: "Recourir dans les dix jours [L4].",
       confidence: "high",
       citations: ["L4", "S3"],
@@ -111,7 +114,11 @@ const RAW = {
     ),
   ],
   case_law: [
-    decision("S1", "6B_1/2020", "CHF 200 par jour, moins pour une longue détention."),
+    decision(
+      "S1",
+      "6B_1/2020",
+      "CHF 200 par jour, moins pour une longue détention.",
+    ),
     decision("S2", "6B_2/2021", "CHF 100 par jour à Genève."),
     decision("S3", "6B_3/2022", "Le délai court dès la notification."),
   ],
@@ -232,9 +239,7 @@ describe("normalizing the note's optional fields", () => {
     expect(bare.procedure[0].deadline_short).toBe("");
     expect(bare.next_steps[0].deadline_short).toBe("");
     expect(bare.to_complete).toEqual([]);
-    expect(
-      normalizeMemo({ to_complete: "x" }).to_complete,
-    ).toEqual([]);
+    expect(normalizeMemo({ to_complete: "x" }).to_complete).toEqual([]);
     expect(noteMemo().to_complete.map((entry) => entry.theme)).toEqual([
       "Détention",
       "Revenus",
@@ -279,7 +284,10 @@ describe("arguments and risks under their issue", () => {
   it("leaves « Risques et arguments adverses » out when nothing remains", () => {
     const memo = noteMemo({
       risks: RAW.risks.slice(0, 2),
-      arguments: { ...RAW.arguments, against: RAW.arguments.against.slice(0, 1) },
+      arguments: {
+        ...RAW.arguments,
+        against: RAW.arguments.against.slice(0, 1),
+      },
     });
     expect(issueArguments(memo).risks).toEqual([]);
     expect(presentSections(memo, QUESTION)).not.toContain("risks");
@@ -322,14 +330,80 @@ describe("the issue on the procedure", () => {
     renderMemo(noteMemo());
     const analysis = screen.getByRole("region", { name: "Analyse" });
     const issue = within(analysis).getAllByRole("article")[2];
+    // Its conclusion first, then its reasons.
     expect(issue).toHaveTextContent(
-      /Délais.*Le recours se forme dans les dix jours.*Textes cités.*Conclusion.*Recourir dans les dix jours/,
+      /Délais.*Conclusion.*Recourir dans les dix jours.*Le recours se forme dans les dix jours.*Textes cités/,
     );
     expect(within(issue).getByText(/Le recours se forme/)).toBeVisible();
     expect(issue).not.toHaveTextContent(/Délais et voies de droit/);
+    expect(within(issue).queryByRole("button", { name: "Analyse" })).toBeNull();
+  });
+});
+
+describe("a next step a procedure step covers", () => {
+  // G1 research 13: page 1's next step and the procedure's first step say
+  // the same thing in other words, on the same articles.
+  const step = {
+    step: "Contrôler le stade et les notifications",
+    details:
+      "Obtenir les actes et identifier si une décision sujette à recours ou un jugement a été communiqué. Conserver les enveloppes et preuves de notification.",
+    deadline:
+      "Selon le prononcé : art. 396 al. 1 CPP, dix jours dès la notification pour le recours écrit motivé ; art. 399 al. 1 CPP, dix jours dès la communication pour l'annonce d'appel [L3].",
+    deadline_short: "10 jours",
+  };
+
+  it("is listed once, under the step", () => {
     expect(
-      within(issue).queryByRole("button", { name: "Analyse" }),
-    ).toBeNull();
+      coveredByStep(
+        {
+          action:
+            "Obtenir immédiatement les décisions et leurs notifications ; si un prononcé défavorable vient d'être communiqué, identifier et exercer la voie de droit appropriée.",
+          deadline:
+            "Recours écrit motivé dans les dix jours dès la notification, selon l'art. 396 al. 1 CPP [L3] ; annonce d'appel dans les dix jours dès sa communication selon l'art. 399 al. 1 CPP.",
+          deadline_short: "10 jours",
+        },
+        [step],
+      ),
+    ).toBe(true);
+  });
+
+  it("stays when the steps say something else", () => {
+    expect(
+      coveredByStep(
+        {
+          action:
+            "Réunir les preuves du revenu, des charges et des frais de défense ; examiner avec la cliente les risques de divulgation avant production.",
+          deadline: "Avant le délai de justification fixé par l'autorité.",
+          deadline_short: "",
+        },
+        [step],
+      ),
+    ).toBe(false);
+    // No word of four letters: nothing to compare.
+    expect(
+      coveredByStep({ action: "—", deadline: "", deadline_short: "" }, [step]),
+    ).toBe(false);
+  });
+
+  it("stays when it is short and shares fewer than three words", () => {
+    const short = {
+      action: "Réunir les pièces",
+      deadline: "sans délai",
+      deadline_short: "",
+    };
+    const pieces = {
+      step: "Déposer la demande d'indemnisation",
+      details: "Joindre les pièces justificatives du revenu.",
+      deadline: "Dans le délai fixé par le Ministère public.",
+      deadline_short: "",
+    };
+    // Two of its four words (« pièces », « délai »): half, but only two.
+    expect(coveredByStep(short, [pieces])).toBe(false);
+    expect(
+      coveredByStep(short, [
+        { ...pieces, details: "Réunir les pièces justificatives." },
+      ]),
+    ).toBe(true);
   });
 });
 
@@ -381,7 +455,9 @@ describe("page 1 and « Procédure et délais »", () => {
     const older = noteMemo({
       procedure: [],
       next_steps: [],
-      assessment: { next_action: { action: "Appeler la cliente", deadline: "demain" } },
+      assessment: {
+        next_action: { action: "Appeler la cliente", deadline: "demain" },
+      },
     });
     expect(essentialTodo(older).otherActions.map((row) => row.action)).toEqual([
       "Appeler la cliente",
@@ -412,26 +488,32 @@ describe("page 1 and « Procédure et délais »", () => {
     ).toBeNull();
   });
 
-  it("shows the action, short deadline, forfeiture and basis on page 1", () => {
+  it("shows the action, short deadline and forfeiture on page 1, no sources", () => {
     renderMemo(noteMemo());
     const page = screen.getByRole("region", { name: "L'essentiel" });
     const table = within(page).getByRole("table", { name: "À faire" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
-    expect(within(rows[0]).getByText("délai fixé par l'autorité").closest(
-      "strong",
-    )).not.toBeNull();
-    expect(rows[0]).toHaveTextContent(/droit perdu si le délai est manqué/);
-    // Its basis: L2, which neither its action nor its short deadline marks.
     expect(
-      within(rows[0]).getByRole("button", { name: /Art\. 429 al\. 2 CPP/ }),
-    ).toBeInTheDocument();
+      within(rows[0]).getByText("délai fixé par l'autorité").closest("strong"),
+    ).not.toBeNull();
+    expect(rows[0]).toHaveTextContent(/droit perdu si le délai est manqué/);
+    // No sources on page 1: no « Base » column, no citation (L2 is cited in
+    // « Procédure et délais »).
+    expect(
+      within(table).queryByRole("columnheader", { name: "Base" }),
+    ).toBeNull();
+    expect(within(table).queryByRole("button", { name: /Art\./ })).toBeNull();
     // The full deadline, trigger and authority are in « Procédure et délais ».
     expect(
       within(page).queryByText(/dans le délai fixé par le Ministère public/),
     ).toBeNull();
-    expect(within(page).queryByText("invitation du Ministère public")).toBeNull();
-    expect(within(table).queryByRole("button", { name: /Autorité/ })).toBeNull();
+    expect(
+      within(page).queryByText("invitation du Ministère public"),
+    ).toBeNull();
+    expect(
+      within(table).queryByRole("button", { name: /Autorité/ }),
+    ).toBeNull();
     // Without a short form, the deadline itself.
     expect(rows[2]).toHaveTextContent(/Demander le dossier.*sans délai/);
     expect(page).toHaveTextContent(
@@ -463,9 +545,9 @@ describe("page 1 and « Procédure et délais »", () => {
     expect(otherRows).toHaveLength(4);
     // Page 1's first row, in full here.
     expect(
-      within(otherRows[0]).getByText("délai fixé par l'autorité").closest(
-        "strong",
-      ),
+      within(otherRows[0])
+        .getByText("délai fixé par l'autorité")
+        .closest("strong"),
     ).not.toBeNull();
     expect(otherRows[0]).toHaveTextContent(
       /Chiffrer les prétentions.*délai fixé par l'autorité.*dans le délai fixé par le Ministère public.*droit perdu si le délai est manqué.*invitation du Ministère public.*Ministère public/,
@@ -480,7 +562,10 @@ describe("page 1 and « Procédure et délais »", () => {
       "10 jours",
     );
     expect(
-      shortDeadline({ deadline: "dans les dix jours", deadline_short: "10 jours" }),
+      shortDeadline({
+        deadline: "dans les dix jours",
+        deadline_short: "10 jours",
+      }),
     ).toBe("10 jours");
   });
 });

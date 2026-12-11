@@ -1,9 +1,11 @@
 import { ChevronDown, type LucideIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { focusSection } from "@/lib/scroll";
+import { fill, type MemoLabels } from "@/lib/research-labels";
+import { focusSection, OPEN_DISCLOSURE_EVENT } from "@/lib/scroll";
 import { cn } from "@/lib/utils";
 
 /**
@@ -83,7 +85,10 @@ export function MemoSection({
         )}
         <div className="flex items-center gap-2 px-5 pb-3 pt-5 sm:px-6 print:break-after-avoid print:px-0">
           {Icon && (
-            <Icon className="size-[1.1rem] shrink-0 text-primary-text" aria-hidden />
+            <Icon
+              className="size-[1.1rem] shrink-0 text-primary-text"
+              aria-hidden
+            />
           )}
           <h2
             id={headingId}
@@ -128,25 +133,42 @@ export function FieldLabel({
 /**
  * A disclosure (button + region). The content stays in the DOM while
  * collapsed so printing the memo shows it in full, unless `printHidden`
- * keeps it off paper (the search queries).
+ * keeps it off paper (the search queries). `openLabel` replaces the label
+ * once open. A citation opens it before scrolling to what it holds
+ * (`OPEN_DISCLOSURE_EVENT`, lib/scroll.ts): the region opens at once, so
+ * the scroll that follows finds its target laid out. `annex` marks an
+ * appendix's body (`revealSection`).
  */
 export function Disclosure({
   label,
+  openLabel,
   children,
   defaultOpen = false,
   printHidden = false,
+  annex = false,
   className,
   buttonClassName,
 }: {
   label: ReactNode;
+  openLabel?: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
   printHidden?: boolean;
+  annex?: boolean;
   className?: string;
   buttonClassName?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const regionId = useId();
+  const regionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const region = regionRef.current;
+    if (!region) return;
+    // Synchronous: the caller scrolls right after the event.
+    const reveal = () => flushSync(() => setOpen(true));
+    region.addEventListener(OPEN_DISCLOSURE_EVENT, reveal);
+    return () => region.removeEventListener(OPEN_DISCLOSURE_EVENT, reveal);
+  }, []);
   return (
     <div className={cn(printHidden && "print:hidden", className)}>
       <button
@@ -166,12 +188,15 @@ export function Disclosure({
           )}
           aria-hidden
         />
-        {label}
+        {open && openLabel ? openLabel : label}
       </button>
       {/* An inline style, not the `hidden` attribute (`!important` in
           Tailwind): paper shows the content in full. */}
       <div
         id={regionId}
+        ref={regionRef}
+        data-disclosure=""
+        data-annex-body={annex ? "" : undefined}
         data-state={open ? "open" : "closed"}
         style={open ? undefined : { display: "none" }}
         className={cn(!open && !printHidden && "print:block!")}
@@ -179,5 +204,34 @@ export function Disclosure({
         {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * An appendix's content, collapsed on screen behind « Tout afficher (n) »
+ * (« Afficher » without a count), printed in full: the memo's body comes
+ * first, its sources a click away (docs/legal-research.md, « The note and
+ * the full dossier »).
+ */
+export function AnnexBody({
+  count,
+  labels,
+  children,
+}: {
+  count?: number;
+  labels: MemoLabels;
+  children: ReactNode;
+}) {
+  return (
+    <Disclosure
+      annex
+      label={
+        count == null ? labels.showSection : fill(labels.showAll, { count })
+      }
+      openLabel={labels.showLess}
+      buttonClassName="text-sm"
+    >
+      <div className="pt-3">{children}</div>
+    </Disclosure>
   );
 }
