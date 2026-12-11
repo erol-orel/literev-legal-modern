@@ -17,13 +17,13 @@ import { MemoTable, type MemoColumn } from "@/components/research/memo-table";
 import { VerificationSummary } from "@/components/research/verification-panel";
 import type { MemoLabels } from "@/lib/research-labels";
 import {
-  calculationRange,
+  amountHeadline,
+  bareText,
   essentialAmount,
   essentialTodo,
   ESSENTIAL_SCENARIOS,
   hasProcedureSection,
   extraCitations,
-  itemSources,
   shortDeadline,
   undeterminedReason,
   type TodoRow,
@@ -172,7 +172,11 @@ function Reliability({
   );
 }
 
-/** « Montant »: the checked calculation, or why there is no figure. */
+/**
+ * « Montant »: the checked figure first, on its own line and large (the
+ * range, « Au plus … » for a ceiling, else the figure), then the
+ * calculation with its sources; or why there is no figure.
+ */
 function AmountLine({
   calculation,
   labels,
@@ -180,36 +184,43 @@ function AmountLine({
   calculation: AmountCalculation;
   labels: MemoLabels;
 }) {
-  const range = calculationRange(calculation, labels);
   // Only an explicitly determined calculation shows a figure; otherwise
   // « Montant non déterminé » and its reason, never its text (which may
   // carry the figure the engine did not confirm).
   const { determined } = calculation;
+  const headline = determined ? amountHeadline(calculation, labels) : "";
   const text = determined ? calculation.text : undeterminedReason(calculation);
+  const sources = extraCitations(
+    [...calculation.citations, ...(calculation.rate?.citations ?? [])],
+    text,
+  );
   return (
     <div className="space-y-1">
       <FieldLabel>{labels.amount}</FieldLabel>
-      <p className="text-sm leading-relaxed text-foreground">
-        {determined ? (
-          range && (
-            <strong className="mr-1.5 font-semibold tabular-nums">
-              {range}
-            </strong>
-          )
-        ) : (
+      {headline && (
+        <p
+          className="text-2xl font-semibold tracking-tight text-foreground tabular-nums"
+          data-testid="memo-amount-headline"
+        >
+          {headline}
+        </p>
+      )}
+      <p
+        className={cn(
+          "leading-relaxed",
+          determined
+            ? "text-sm text-muted-foreground"
+            : "text-sm text-foreground",
+        )}
+      >
+        {!determined && (
           <strong className="mr-1.5 font-semibold">
             {labels.amountUndetermined}
             {text ? labels.colon : ""}
           </strong>
         )}
         {text && <Markdown source={text} inline />}
-        <CitationList
-          ids={extraCitations(
-            [...calculation.citations, ...(calculation.rate?.citations ?? [])],
-            text,
-          )}
-          className="ml-1"
-        />
+        <CitationList ids={sources} className="ml-1" />
       </p>
       {calculation.interest && (
         <p className="text-sm text-foreground/90">
@@ -224,45 +235,44 @@ function AmountLine({
   );
 }
 
-/** A page-1 row's sources that its action and deadline do not mark. */
-function todoBasis(row: TodoRow): string[] {
-  return extraCitations(
-    itemSources(row.citations, row.deadline, row.trigger, row.authority),
-    row.action,
-    shortDeadline(row),
-  );
-}
-
+/**
+ * Page 1's « À faire »: the action and its deadline, without sources (no
+ * markers, no « Base » column): « Procédure et délais » cites them.
+ */
 function todoColumns(labels: MemoLabels): MemoColumn<TodoRow>[] {
+  const bare = (text: string) => bareText(text, labels);
   return [
     {
       key: "action",
       header: labels.columnAction,
-      cell: (row) => <Markdown source={row.action} inline />,
+      cell: (row) => <Markdown source={bare(row.action)} inline />,
       className: "font-medium text-foreground",
     },
     {
       key: "deadline",
       header: labels.columnDeadline,
       cell: (row) => (
-        <Deadline step={row} forfeiture={row.forfeiture} labels={labels} />
+        <Deadline
+          step={{
+            deadline: bare(row.deadline),
+            deadline_short: bare(row.deadline_short),
+          }}
+          forfeiture={row.forfeiture}
+          labels={labels}
+        />
       ),
       has: (row) => Boolean(shortDeadline(row)) || row.forfeiture,
-    },
-    {
-      key: "basis",
-      header: labels.columnBasis,
-      cell: (row) => <CitationList ids={todoBasis(row)} />,
-      has: (row) => todoBasis(row).length > 0,
     },
   ];
 }
 
 /**
- * Page 1, « L'essentiel »: what a lawyer needs to call the client back —
- * the answer (with the scenarios when a decisive fact is open), the amount
- * when it was checked, what to do and by when, the main risk, the chances
- * and how reliable the research is, and one line on what was verified.
+ * Page 1, « L'essentiel »: what a lawyer needs to call the client back,
+ * read in one go — the answer, the amount (the figure first, large), the
+ * scenarios when a decisive fact is open, what to do and by when, the main
+ * risk, the chances and how reliable the research is, and one line on what
+ * was verified. Its tables show no sources: the answer and the body cite
+ * them.
  */
 export function EssentialsSection({
   memo,
@@ -298,48 +308,6 @@ export function EssentialsSection({
           )}
         </div>
 
-        {scenarios.length > 0 && (
-          <div className="space-y-1.5">
-            <FieldLabel>{labels.scenarios}</FieldLabel>
-            <MemoTable
-              caption={labels.scenarios}
-              labels={labels}
-              rows={scenarios}
-              limit={ESSENTIAL_SCENARIOS}
-              rowKey={(row, index) => row.id || String(index)}
-              columns={[
-                {
-                  key: "condition",
-                  header: labels.columnScenario,
-                  cell: (row) => (
-                    <span>
-                      {row.id && (
-                        <span className="mr-1 font-semibold">{row.id}.</span>
-                      )}
-                      <Markdown source={row.condition} inline />
-                    </span>
-                  ),
-                  className: "sm:w-[30%]",
-                },
-                {
-                  key: "outcome",
-                  header: labels.columnResult,
-                  cell: (row) => (
-                    <CellText text={row.outcome} citations={row.citations} />
-                  ),
-                },
-                {
-                  key: "range",
-                  header: labels.columnRange,
-                  cell: (row) => <Markdown source={row.amount_range} inline />,
-                  has: (row) => Boolean(row.amount_range),
-                  className: "sm:w-[18%]",
-                },
-              ]}
-            />
-          </div>
-        )}
-
         {amount?.kind === "calculation" && (
           <AmountLine calculation={amount.calculation} labels={labels} />
         )}
@@ -367,6 +335,57 @@ export function EssentialsSection({
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+
+        {scenarios.length > 0 && (
+          <div className="space-y-1.5">
+            <FieldLabel>{labels.scenarios}</FieldLabel>
+            <MemoTable
+              caption={labels.scenarios}
+              labels={labels}
+              rows={scenarios}
+              limit={ESSENTIAL_SCENARIOS}
+              rowKey={(row, index) => row.id || String(index)}
+              columns={[
+                {
+                  key: "condition",
+                  header: labels.columnScenario,
+                  cell: (row) => (
+                    <span>
+                      {row.id && (
+                        <span className="mr-1 font-semibold">{row.id}.</span>
+                      )}
+                      <Markdown
+                        source={bareText(row.condition, labels)}
+                        inline
+                      />
+                    </span>
+                  ),
+                  className: "sm:w-[30%]",
+                },
+                {
+                  key: "outcome",
+                  header: labels.columnResult,
+                  // No sources on page 1: the answer and the body cite them.
+                  cell: (row) => (
+                    <Markdown source={bareText(row.outcome, labels)} inline />
+                  ),
+                },
+                {
+                  key: "range",
+                  header: labels.columnRange,
+                  cell: (row) => (
+                    <Markdown
+                      source={bareText(row.amount_range, labels)}
+                      inline
+                    />
+                  ),
+                  has: (row) => Boolean(row.amount_range),
+                  className: "sm:w-[18%]",
+                },
+              ]}
+            />
           </div>
         )}
 

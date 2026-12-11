@@ -17,6 +17,7 @@ import table from "@/lib/memo-labels.json";
 import { formatNumber } from "@/lib/utils";
 import {
   fill,
+  formatMemoNumber,
   MEMO_ANNEX_SECTIONS,
   MEMO_SECTIONS,
   memoLabels,
@@ -76,6 +77,25 @@ function renderMemo(memo: ResearchMemo = researchMemoFixture) {
       <MemoView memo={memo} question={FIXTURE_QUESTION} />
     </TestProviders>,
   );
+}
+
+/** Open the appendices, collapsed on screen (« Tout afficher (n) »). */
+function openAppendices() {
+  for (const region of document.querySelectorAll<HTMLElement>(
+    "[data-annex-body][data-state='closed']",
+  )) {
+    const toggle = document.querySelector<HTMLElement>(
+      `[aria-controls="${region.id}"]`,
+    );
+    if (toggle) fireEvent.click(toggle);
+  }
+}
+
+/** The memo with its appendices open. */
+function renderMemoOpen(memo: ResearchMemo = researchMemoFixture) {
+  const view = renderMemo(memo);
+  openAppendices();
+  return view;
 }
 
 const SOURCE_LABELS = new Map([
@@ -166,6 +186,24 @@ describe("memo labels shared with the Word export", () => {
     }
   });
 
+  it.each([
+    ["fr", 27400, "27'400"],
+    ["fr", 2500.5, "2'500,5"],
+    ["fr", 34.634, "34,63"],
+    ["fr", 1234567, "1'234'567"],
+    ["fr", -1500, "-1'500"],
+    ["de", 13700.25, "13'700.25"],
+    ["it", 1000, "1000"],
+    ["it", 13700, "13'700"],
+    ["en", 13700, "13,700"],
+    ["fr", 200, "200"],
+  ])(
+    "writes numbers as the Word export does, whatever the browser (%s %d)",
+    (language, value, expected) => {
+      expect(formatMemoNumber(value, memoLabels(language))).toBe(expected);
+    },
+  );
+
   it("names every section of the order in every language", () => {
     for (const language of ["fr", "de", "it", "en"]) {
       const labels = memoLabels(language);
@@ -251,6 +289,81 @@ describe("MemoView order", () => {
 });
 
 describe("Page 1, « L'essentiel »", () => {
+  it("leads with the figure, on its own line, right after the answer", () => {
+    renderMemo(v2Memo());
+    const page = screen.getByRole("region", { name: "L'essentiel" });
+    const headline = within(page).getByTestId("memo-amount-headline");
+    expect(headline).toHaveTextContent(/^CHF 13'700 – 27'400$/);
+    // The calculation follows on its own line, then the scenarios.
+    expect(page).toHaveTextContent(
+      /Réponse.*Montant\s*CHF 13'700 – 27'400\s*137 jours × CHF 100 à 200 par jour/,
+    );
+    const text = page.textContent ?? "";
+    const scenarios = within(page).queryByRole("table", { name: "Scénarios" });
+    if (scenarios) {
+      expect(text.indexOf("Montant")).toBeLessThan(
+        text.indexOf(scenarios.textContent ?? ""),
+      );
+    }
+  });
+
+  it.each([
+    [{ low: 27400, high: 27400 }, "CHF 27'400"],
+    [{ low: 27400, high: 27400, ceiling: true }, "Au plus CHF 27'400"],
+  ])("gives one figure, or « Au plus » for a ceiling", (patch, expected) => {
+    const raw = structuredClone(v2Fixture) as Record<string, unknown> & {
+      amounts: { calculation: Record<string, unknown> };
+    };
+    Object.assign(raw.amounts.calculation, patch);
+    renderMemo(normalizeMemo(raw));
+    const page = screen.getByRole("region", { name: "L'essentiel" });
+    expect(within(page).getByTestId("memo-amount-headline")).toHaveTextContent(
+      new RegExp(`^${expected}$`),
+    );
+  });
+
+  it("never reads a ceiling on an unchecked figure", () => {
+    const raw = structuredClone(v2Fixture) as Record<string, unknown> & {
+      amounts: { calculation: Record<string, unknown> };
+    };
+    Object.assign(raw.amounts.calculation, {
+      determined: false,
+      ceiling: true,
+      reason: "le taux n'est pas établi",
+    });
+    const memo = normalizeMemo(raw);
+    expect(memo.amounts.calculation?.ceiling).toBe(false);
+    renderMemo(memo);
+    const page = screen.getByRole("region", { name: "L'essentiel" });
+    expect(within(page).queryByTestId("memo-amount-headline")).toBeNull();
+    expect(page).toHaveTextContent(/Montant non déterminé/);
+  });
+
+  it("shows the scenarios without their sources", () => {
+    const memo = v2Memo();
+    renderMemo({
+      ...memo,
+      assessment: memo.assessment && {
+        ...memo.assessment,
+        scenarios: [
+          {
+            id: "A",
+            condition: "Acquittement [L1]",
+            outcome: "Indemnité pleine [S1], réduite si faute [S2].",
+            amount_range: "CHF 13'700 – 27'400",
+            citations: ["S3"],
+          },
+        ],
+      },
+    });
+    const table = screen.getByRole("table", { name: "Scénarios" });
+    expect(table).toHaveTextContent(
+      /A\.\s*Acquittement.*Indemnité pleine, réduite si faute\./,
+    );
+    expect(within(table).queryAllByRole("button")).toHaveLength(0);
+    expect(table).not.toHaveTextContent(/\[[LS]\d/);
+  });
+
   it("shows the answer, the amount, what to do and by when, risk and chances", () => {
     renderMemo(v2Memo());
     const page = screen.getByRole("region", { name: "L'essentiel" });
@@ -624,9 +737,9 @@ describe("Comparables", () => {
     // defence costs, art. 434 CPP), beside awards for 120 and 150 days.
     const memo = normalizeMemo(comparablesFixture);
     const comparables = bodyComparables(memo);
-    expect(
-      comparables.rows.map((row) => [row.source_id, row.amount]),
-    ).toEqual(comparablesFixture._expected);
+    expect(comparables.rows.map((row) => [row.source_id, row.amount])).toEqual(
+      comparablesFixture._expected,
+    );
     expect(comparables.more).toBe(10 - 5);
 
     renderMemo(memo);
@@ -638,8 +751,16 @@ describe("Comparables", () => {
   });
 
   it("compares the article, paragraph and letter of a basis, not the act", () => {
-    expect(basisParts("Art. 429 Abs. 1 lit. c StPO")).toEqual(["429", "1", "c"]);
-    expect(basisParts("art. 429 cpv. 1 lett. c CPP")).toEqual(["429", "1", "c"]);
+    expect(basisParts("Art. 429 Abs. 1 lit. c StPO")).toEqual([
+      "429",
+      "1",
+      "c",
+    ]);
+    expect(basisParts("art. 429 cpv. 1 lett. c CPP")).toEqual([
+      "429",
+      "1",
+      "c",
+    ]);
     expect(basisParts("art. 336c CO")).toEqual(["336c", "", ""]);
     expect(basisParts("tort moral")).toBeNull();
     const line = "art. 429 al. 1 let. c CPP";
@@ -671,7 +792,7 @@ describe("Comparables", () => {
 
 describe("Appendix", () => {
   it("shows the decisions the body cites as cards, the others in a table", () => {
-    renderMemo(v2Memo());
+    renderMemoOpen(v2Memo());
     const annex = screen.getByRole("region", { name: "A. Jurisprudence" });
     const s1 = document.getElementById("memo-ref-S1") as HTMLElement;
     expect(s1.tagName).toBe("ARTICLE");
@@ -686,7 +807,7 @@ describe("Appendix", () => {
   });
 
   it("lists the cited articles in full, then the others on one line", () => {
-    renderMemo(v2Memo());
+    renderMemoOpen(v2Memo());
     const statutes = screen.getByRole("region", { name: "B. Textes légaux" });
     expect(statutes).toHaveTextContent("Art. 396 al. 1 CPP");
     const uncited = within(statutes)
@@ -702,7 +823,7 @@ describe("Appendix", () => {
 
   it("gives each article its number in the classified compilation", () => {
     const memo = v2Memo();
-    renderMemo({
+    renderMemoOpen({
       ...memo,
       legal_bases: memo.legal_bases.map((basis) =>
         basis.id === "L1" ? { ...basis, sr: "312.0" } : basis,
@@ -715,7 +836,7 @@ describe("Appendix", () => {
   });
 
   it("quotes the cited letter and collapses the rest of the article", () => {
-    renderMemo(v2Memo());
+    renderMemoOpen(v2Memo());
     const l1 = document.getElementById("memo-ref-L1") as HTMLElement;
     expect(l1).toHaveTextContent(/c\. une réparation du tort moral/);
     const toggle = within(l1).getByRole("button", {
@@ -746,7 +867,7 @@ describe("Appendix", () => {
         ],
       },
     }));
-    renderMemo();
+    renderMemoOpen();
     const l4 = document.getElementById("memo-ref-L4") as HTMLElement;
     await user.click(
       within(l4).getByRole("button", { name: "Texte complet de l'article" }),
@@ -767,7 +888,7 @@ describe("Appendix", () => {
         ? { body: statuteCitedByFixture }
         : { status: 404, body: {} },
     );
-    renderMemo(v2Memo());
+    renderMemoOpen(v2Memo());
     const l1 = document.getElementById("memo-ref-L1") as HTMLElement;
     const toggle = within(l1).getByRole("button", {
       name: "Décisions qui appliquent cet article",
@@ -805,7 +926,7 @@ describe("Appendix", () => {
 
   it("keeps the search queries collapsed on screen, printed", async () => {
     const user = userEvent.setup();
-    renderMemo();
+    renderMemoOpen();
     const method = screen.getByRole("region", {
       name: "D. Méthode et vérification",
     });
@@ -824,7 +945,7 @@ describe("Appendix", () => {
   });
 
   it("explains the verification for lawyers", () => {
-    renderMemo();
+    renderMemoOpen();
     const method = screen.getByRole("region", {
       name: "D. Méthode et vérification",
     });
@@ -841,7 +962,7 @@ describe("Appendix", () => {
 
   it("lists practice after the courts, under a heading of its own", () => {
     const [federal] = researchMemoFixture.case_law;
-    renderMemo({
+    renderMemoOpen({
       ...researchMemoFixture,
       short_answer: `${researchMemoFixture.short_answer} Voir aussi [S9].`,
       case_law: [
@@ -870,7 +991,7 @@ describe("Appendix", () => {
   });
 
   it("credits the Court wherever ECHR text appears", () => {
-    renderMemo();
+    renderMemoOpen();
     const annex = screen.getByRole("region", { name: "A. Jurisprudence" });
     expect(within(annex).getAllByText(/© ECHR-CEDH/)).toHaveLength(1);
     expect(within(annex).getByRole("link", { name: /HUDOC/ })).toHaveAttribute(
@@ -885,6 +1006,37 @@ describe("Appendix", () => {
 });
 
 describe("Citations", () => {
+  it("opens the collapsed appendix holding the cited decision, then scrolls", () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    renderMemo();
+    const annex = screen.getByRole("region", { name: /Jurisprudence/ });
+    const toggle = within(annex).getByRole("button", {
+      name: /^Tout afficher \(\d+\)$/,
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const target = document.getElementById("memo-ref-S1") as HTMLElement;
+    expect(target).not.toBeVisible();
+    const page = screen.getByRole("region", { name: "L'essentiel" });
+    const [chip] = within(page).getAllByRole("button", {
+      name: "6B_1234/2020 — Tribunal fédéral, 1 mars 2021",
+    });
+    fireEvent.click(chip);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Afficher moins");
+    expect(target).toBeVisible();
+    expect(target).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("opens the method appendix from page 1's verification line", () => {
+    renderMemo(v2Memo());
+    const method = document.getElementById("memo-annex-method") as HTMLElement;
+    const toggle = within(method).getByRole("button", { name: "Afficher" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("link", { name: "détails en annexe" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("reads as the reference, not the marker", () => {
     renderMemo();
     const page = screen.getByRole("region", { name: "L'essentiel" });
@@ -1284,9 +1436,11 @@ describe("Nothing left out of the page, the print or the copy", () => {
       },
     };
     renderMemo(withRange);
+    // Page 1's tables show no sources; the copy keeps them.
     const scenarios = screen.getByRole("table", { name: "Scénarios" });
     expect(scenarios).not.toHaveTextContent("[S1]");
-    expect(scenarios).toHaveTextContent("6B_1111/2022");
+    expect(scenarios).not.toHaveTextContent("6B_1111/2022");
+    expect(scenarios).toHaveTextContent("CHF 13'700 – 27'400");
     expect(memoToText(withRange, FIXTURE_QUESTION)).toContain(
       "(CHF 13'700 – 27'400 (6B_1111/2022))",
     );
@@ -1314,9 +1468,9 @@ describe("Nothing left out of the page, the print or the copy", () => {
       high: 27400,
     });
     renderMemo(memo);
-    expect(
-      screen.getByRole("region", { name: "Chiffrage" }),
-    ).toHaveTextContent(/Montant.*137 jours × CHF 100 – 200 par jour/);
+    expect(screen.getByRole("region", { name: "Chiffrage" })).toHaveTextContent(
+      /Montant.*137 jours × CHF 100 – 200 par jour/,
+    );
   });
 
   it("gives a chip whose label may be cut its whole label as a tooltip", () => {
