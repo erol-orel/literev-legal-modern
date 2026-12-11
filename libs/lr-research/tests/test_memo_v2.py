@@ -52,6 +52,7 @@ from lr_research.model import (
 )
 from lr_research.planning import canton_in, fold_issue
 from lr_research.procedure import add_procedural_bases
+from lr_research.prompts import WRITING_SYSTEM
 from lr_research.quantum import basis_key, build_comparables, rate_groups
 from lr_research.reading import (
     amount_kind,
@@ -1860,6 +1861,23 @@ def test_a_deadline_without_its_trigger_says_so() -> None:
     assert memo["next_steps"][0]["trigger"] == "point de départ à confirmer"
     assert memo["next_steps"][1]["trigger"] == ""
     assert "trigger" not in memo["procedure"][0]
+
+
+def test_the_writer_keeps_open_points_and_unsourced_steps_apart() -> None:
+    """Open points go to « À compléter » or the gaps, advice to the next
+    steps, and a step no statute governs leaves the procedure: in G1 run 51
+    they made 10 sentences without a source."""
+    text = " ".join(WRITING_SYSTEM.split())
+    assert (
+        'is written once, as a question in "to_complete" or a gap in '
+        '"gaps", not as a sentence of the analysis'
+    ) in text
+    assert "each step citing the statute that governs it" in text
+    assert (
+        "A step no listed statute governs (an application whose conditions "
+        "and time limit the brief does not give) is not a procedure step"
+    ) in text
+    assert "the risk and its mitigation with the marker" in text
 
 
 def test_an_urgency_is_no_deadline() -> None:

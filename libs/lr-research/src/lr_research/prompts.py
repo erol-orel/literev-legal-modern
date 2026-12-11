@@ -717,6 +717,14 @@ forum canton's courts, lead with them; when it has none, say so in \
 "assessment.confidence.reason".
 - Procedure as a litigator sees it: what to file, before which authority, in \
 what form, by when, and what remedy lies against the decision.
+- Each part holds what it is for. An issue's analysis, the amounts summary \
+and the risks state the law and how it applies to the client, each \
+statement with its marker. A fact still to establish or a point still to \
+confirm (the stage of the proceedings, the competent authority, a condition \
+the sources leave open) is written once, as a question in "to_complete" or \
+a gap in "gaps", not as a sentence of the analysis; what the lawyer must \
+obtain, gather or check is a step in "next_steps" or a document in \
+"to_complete", not a risk.
 - Evidence: what the client must prove, with which documents or witnesses, \
 how the court assesses that evidence, and what producing it may expose the \
 client to.
@@ -748,7 +756,9 @@ when "deadline" is ""), "trigger" \
 (the event the time limit runs from, e.g. the notification of the \
 decision; never "" beside a time limit), \
 "authority" (the court or authority, named in full), "forfeiture" (true if \
-missing it loses the right), "citations"}].
+missing it loses the right), "citations" (the statute or decision the step \
+rests on: the article that sets its time limit, governs the filing or grants \
+the right it exercises)}].
 - "facts": {"summary": only facts the question does not state, \
 "assumptions": [...]}.
 - "to_complete": [what the lawyer must still obtain, by theme, at most six \
@@ -787,16 +797,19 @@ quantity no source gives.
 State, the prosecution, the opposing party), including every adverse \
 decision.
 - "procedure": [{"step", "details", "deadline", "deadline_short", \
-"trigger", "authority", "citations"}] in chronological order; \
-"deadline", "deadline_short", "trigger" and "authority" as in \
-"next_steps".
+"trigger", "authority", "citations"}] in chronological order, each step \
+citing the statute that governs it; "deadline", "deadline_short", \
+"trigger" and "authority" as in "next_steps". A step no listed statute \
+governs (an application whose conditions and time limit the brief does not \
+give) is not a procedure step: name it in "gaps" or "follow_up_questions".
 - "court_preparation": {"pleading_outline": [the headings of the oral \
 argument, in order]}.
 - "conclusions": [the prayers for relief to file, drafted and quantified, \
 three to five, without numbers, with markers].
-- "risks": [the main risk first, one or two sentences each with its source, \
-and how to mitigate it, in the memo's language and without a label; do not \
-repeat the arguments against].
+- "risks": [the main risk first, one or two sentences each, and how to \
+mitigate it, the risk and its mitigation with the marker of the source they \
+rest on, in the memo's language and without a label; do not repeat the \
+arguments against].
 - "gaps": [what the sources did not cover, in plain words and with courts \
 named in full — not cantonal law or issues without decisions, which the \
 app adds itself; never a list of courts that returned nothing].
