@@ -72,6 +72,7 @@ export function VerificationSummary({
         aria-hidden
       />
       <span>
+        {line.state !== "unavailable" && `${labels.verificationLead} `}
         {line.parts.join(" · ")}
         {line.state !== "unavailable" && (
           <>

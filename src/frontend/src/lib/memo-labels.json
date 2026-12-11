@@ -318,7 +318,7 @@
       "columnRange": "Fourchette",
       "amount": "Montant",
       "amountUndetermined": "Montant non déterminé",
-      "amountAtMost": "Au plus {amount}",
+      "amountUnreduced": "{amount} avant réduction",
       "otherDecisionsCount": {
         "one": "{count} autre décision consultée, non citée : détail dans l'application et le dossier complet.",
         "other": "{count} autres décisions consultées, non citées : détail dans l'application et le dossier complet."
@@ -428,6 +428,7 @@
         }
       },
       "verificationDetails": "détails en annexe",
+      "verificationLead": "Contrôle automatique, non une validation juridique :",
       "verificationUnavailable": "Rapport de vérification indisponible : contrôlez chaque référence et chaque extrait avant de vous y fier.",
       "unverifiedMarkers": {
         "amount": "(montant non vérifié)",
@@ -438,8 +439,6 @@
       "factsSummary": "Faits retenus",
       "columnItem": "Poste",
       "columnCalculation": "Calcul",
-      "columnLow": "Bas",
-      "columnHigh": "Haut",
       "sources": "Sources",
       "comparables": "Décisions comparables",
       "comparablesInAnnex": {
@@ -650,7 +649,7 @@
       "columnRange": "Bandbreite",
       "amount": "Betrag",
       "amountUndetermined": "Betrag nicht bestimmt",
-      "amountAtMost": "Höchstens {amount}",
+      "amountUnreduced": "{amount} vor Kürzung",
       "otherDecisionsCount": {
         "one": "{count} weiterer geprüfter, nicht zitierter Entscheid: Einzelheiten in der App und im vollständigen Dossier.",
         "other": "{count} weitere geprüfte, nicht zitierte Entscheide: Einzelheiten in der App und im vollständigen Dossier."
@@ -760,6 +759,7 @@
         }
       },
       "verificationDetails": "Einzelheiten im Anhang",
+      "verificationLead": "Automatische Prüfung, keine rechtliche Validierung:",
       "verificationUnavailable": "Prüfbericht fehlt: Prüfen Sie jeden Verweis und jedes Zitat, bevor Sie sich darauf stützen.",
       "unverifiedMarkers": {
         "amount": "(Betrag nicht überprüft)",
@@ -770,8 +770,6 @@
       "factsSummary": "Sachverhalt",
       "columnItem": "Position",
       "columnCalculation": "Berechnung",
-      "columnLow": "Untergrenze",
-      "columnHigh": "Obergrenze",
       "sources": "Quellen",
       "comparables": "Vergleichbare Entscheide",
       "comparablesInAnnex": {
@@ -982,7 +980,7 @@
       "columnRange": "Forchetta",
       "amount": "Importo",
       "amountUndetermined": "Importo non determinato",
-      "amountAtMost": "Al massimo {amount}",
+      "amountUnreduced": "{amount} prima della riduzione",
       "otherDecisionsCount": {
         "one": "{count} altra decisione consultata, non citata: dettagli nell'app e nel dossier completo.",
         "other": "{count} altre decisioni consultate, non citate: dettagli nell'app e nel dossier completo."
@@ -1092,6 +1090,7 @@
         }
       },
       "verificationDetails": "dettagli negli allegati",
+      "verificationLead": "Controllo automatico, non una validazione giuridica:",
       "verificationUnavailable": "Rapporto di verifica mancante: controllate ogni riferimento ed estratto prima di farvi affidamento.",
       "unverifiedMarkers": {
         "amount": "(importo non verificato)",
@@ -1102,8 +1101,6 @@
       "factsSummary": "Fatti considerati",
       "columnItem": "Voce",
       "columnCalculation": "Calcolo",
-      "columnLow": "Minimo",
-      "columnHigh": "Massimo",
       "sources": "Fonti",
       "comparables": "Decisioni comparabili",
       "comparablesInAnnex": {
@@ -1314,7 +1311,7 @@
       "columnRange": "Range",
       "amount": "Amount",
       "amountUndetermined": "Amount not determined",
-      "amountAtMost": "At most {amount}",
+      "amountUnreduced": "{amount} before reduction",
       "otherDecisionsCount": {
         "one": "{count} other decision consulted, not cited: details in the app and the full dossier.",
         "other": "{count} other decisions consulted, not cited: details in the app and the full dossier."
@@ -1424,6 +1421,7 @@
         }
       },
       "verificationDetails": "details in the appendix",
+      "verificationLead": "Automatic check, not a legal review:",
       "verificationUnavailable": "The verification report is missing: check every citation and quote before relying on them.",
       "unverifiedMarkers": {
         "amount": "(amount not verified)",
@@ -1434,8 +1432,6 @@
       "factsSummary": "Facts as understood",
       "columnItem": "Item",
       "columnCalculation": "Calculation",
-      "columnLow": "Low",
-      "columnHigh": "High",
       "sources": "Sources",
       "comparables": "Comparable decisions",
       "comparablesInAnnex": {

@@ -250,9 +250,10 @@ export interface AmountCalculation {
   determined: boolean;
   reason: string;
   /**
-   * The figure is a ceiling (« Au plus CHF 27'400 »): the engine found the
-   * rate of a short detention for several months and no award for a
-   * comparable duration. Absent (false) otherwise.
+   * The figure applies the rate of a short detention before the reduction
+   * the case law makes for several months (« CHF 27'400 avant réduction »):
+   * no award read for a comparable duration. It is no ceiling the case law
+   * sets. Absent (false) otherwise.
    */
   ceiling: boolean;
 }

@@ -137,13 +137,13 @@ def test_fabricated_prose_citations_and_marker_forms_do_not_survive() -> None:
         return reply
 
     memo, _ = _run(writer=writer)
-    # The 135 days at CHF 200 of a short detention are a ceiling: ATF 143
-    # IV 339 reduces the rate for several months.
+    # The 135 days at CHF 200 of a short detention are given before the
+    # reduction ATF 143 IV 339 makes for several months.
     assert memo["short_answer"] == (
         "Voir aussi les arrêts [S1] [S2] [S3] ainsi que [S1] (consid. 3.2)."
-        "\n\nAu plus CHF 27'000 : lorsque la durée atteint plusieurs mois, la "
-        "jurisprudence lue réduit en règle générale le taux de CHF 200 par "
-        "jour [S1]."
+        "\n\nCHF 27'000 avant réduction : lorsque la durée atteint plusieurs "
+        "mois, la jurisprudence lue réduit en règle générale le taux de CHF "
+        "200 par jour [S1]."
     )
     assert memo["issues"][0]["conclusion"] == ""
     assert memo["risks"] == []

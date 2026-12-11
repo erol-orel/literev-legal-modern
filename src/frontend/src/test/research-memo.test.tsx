@@ -309,8 +309,8 @@ describe("Page 1, « L'essentiel »", () => {
 
   it.each([
     [{ low: 27400, high: 27400 }, "CHF 27'400"],
-    [{ low: 27400, high: 27400, ceiling: true }, "Au plus CHF 27'400"],
-  ])("gives one figure, or « Au plus » for a ceiling", (patch, expected) => {
+    [{ low: 27400, high: 27400, ceiling: true }, "CHF 27'400 avant réduction"],
+  ])("gives one figure, unreduced when it is a ceiling", (patch, expected) => {
     const raw = structuredClone(v2Fixture) as Record<string, unknown> & {
       amounts: { calculation: Record<string, unknown> };
     };
@@ -457,6 +457,9 @@ describe("Page 1, « L'essentiel »", () => {
     const status = within(page).getByText(/1 extrait retrouvé mot pour mot/);
     expect(status).toHaveTextContent(
       "Retirés car introuvables dans la source : 1 montant",
+    );
+    expect(status).toHaveTextContent(
+      /^Contrôle automatique, non une validation juridique : 1 extrait/,
     );
     expect(status.closest("div")?.innerHTML ?? "").not.toMatch(
       /text-success|bg-success/,

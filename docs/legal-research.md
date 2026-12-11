@@ -2253,18 +2253,23 @@ and a memo stored before has none of them (see "Older memos" below).
     saying the opposite is never cited for a ceiling, and a reduction
     missed only leaves the ceiling out. The note cites those decisions (at
     most two, the cited ones first), after a decision stating the rate when
-    none of them does: its `text` ends with « Au plus CHF 27'400 : lorsque
-    la durée atteint plusieurs mois, la jurisprudence lue réduit en règle
-    générale le taux de CHF 200 par jour [S3] [S9]. », the same sentence
+    none of them does: its `text` ends with « CHF 27'400 avant réduction :
+    lorsque la durée atteint plusieurs mois, la jurisprudence lue réduit en
+    règle générale le taux de CHF 200 par jour [S3] [S9]. », the same sentence
     follows the short answer's sentence giving the figure (else ends the
     short answer), and `warn.calculation_ceiling` says so; a scenario
-    whose `amount_range` gives the line's figure alone says it is a
-    ceiling, in the note's words (« CHF 27'400 » becomes « Au plus CHF
-    27'400 », « Montant : au plus CHF 27'400 » within a sentence). With
+    whose `amount_range` gives the line's figure alone says so
+    (`calculation.unreduced`: « CHF 27'400 » becomes « CHF 27'400 avant
+    réduction »). The note never says « au plus »: the CHF 200 of a short
+    detention is an order of magnitude the case law adjusts to the
+    circumstances, down as a rule for several months, not a cap (a lawyer's
+    review of the G1 dossier: « une extrapolation arithmétique d'un taux de
+    référence, pas un plafond juridique démontré »); `ceiling` is the
+    field's name only. With
     one line the calculation has `ceiling` `true` (absent otherwise; `low`
     and `high` stay one sum); with several, the bound is the line's, not
-    the total's: the note names the line (« Au plus CHF 27'400 pour « Tort
-    moral » : … ») and the calculation has no `ceiling`. G1 research 65, 66
+    the total's: the note names the line (« CHF 27'400 avant réduction pour
+    « Tort moral » : … ») and the calculation has no `ceiling`. G1 research 65, 66
     and 68 gave CHF 27'400, 137 days at the CHF 200 of a short detention,
     with no award read for a comparable duration. In G1 research 48, 49 and
     53 the model took CHF 160, 150 and 200 a day from three different
@@ -2948,13 +2953,24 @@ way, in the note and on the page:
   the scenarios and in « Montant » after them, and the range nowhere in
   sight. « Montant » leads with the figure on its own line, larger and in
   bold (`amountHeadline`): the range when the calculation has two ends
-  (« CHF 13'700 – 27'400 »), `amountAtMost` when it is a `ceiling` (« Au
-  plus CHF 27'400 »), else the figure; the calculation's `text` follows
+  (« CHF 13'700 – 27'400 »), `amountUnreduced` when it is a `ceiling`
+  (« CHF 27'400 avant réduction »: the rate of a short detention before
+  the reduction the case law makes for several months, an arithmetic
+  reference and no ceiling the case law sets, so never « au plus »), else
+  the figure; the calculation's `text` follows
   on the next line with its sources, then the interest. The scenarios
   table and « À faire » on page 1 show no sources (no markers, no
   « Base » column, `bareText`): the answer above them and the body below
   cite them, and page 1 stays a summary. The full dossier's page 1 keeps
   its full « À faire » table.
+- **The verification line** opens with `verificationLead` (« Contrôle
+  automatique, non une validation juridique : »): a quote found verbatim
+  and a reference that names a source retrieved say nothing of how the
+  memo reads them (a lawyer's review of the G1 dossier).
+- **« Chiffrage »** gives each line's amount in one column (`amount`):
+  its range when it has two ends, else its figure. The « Bas » and
+  « Haut » columns of the G1 dossier both said CHF 27'400 and read as a
+  range where there was one figure.
 - **An issue opens with its conclusion** (the note, the full dossier and
   the page): « Conclusion » first, then the analysis, the cited provisions
   and the sources, so each issue reads as its answer and then its reasons.

@@ -2846,3 +2846,16 @@ def test_a_risks_english_remedy_label_is_localized(
     assert localized_labels("Aucune mitigation possible.", "fr") == (
         "Aucune mitigation possible."
     )
+
+
+def test_the_writer_titles_the_legal_question_not_the_client() -> None:
+    """A lawyer's review of the G1 dossier: its title named the client's
+    occupation, which belongs in the analysis of lost income only."""
+    text = " ".join(WRITING_SYSTEM.split())
+    assert (
+        '"title": short title of the matter, at most 12 words, naming the '
+        "legal question"
+    ) in text
+    assert (
+        "never the client's occupation, origin or other personal trait" in text
+    )
