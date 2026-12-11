@@ -579,8 +579,8 @@
       "questionsLabel": "Questions au client",
       "documentsLabel": "Pièces",
       "otherDecisionsInFull": {
-        "one": "{count} autre décision consultée : voir le dossier complet.",
-        "other": "{count} autres décisions consultées : voir le dossier complet."
+        "one": "{count} autre décision consultée, non citée : {list} (détail dans le dossier complet).",
+        "other": "{count} autres décisions consultées, non citées : {list} (détail dans le dossier complet)."
       },
       "uncitedStatutesInFull": {
         "one": "{count} autre disposition trouvée, non citée : {list} (texte dans le dossier complet).",
@@ -900,8 +900,8 @@
       "questionsLabel": "Fragen an die Mandantschaft",
       "documentsLabel": "Unterlagen",
       "otherDecisionsInFull": {
-        "one": "{count} weiterer geprüfter Entscheid: siehe vollständiges Dossier.",
-        "other": "{count} weitere geprüfte Entscheide: siehe vollständiges Dossier."
+        "one": "{count} weiterer geprüfter, nicht zitierter Entscheid: {list} (Einzelheiten im vollständigen Dossier).",
+        "other": "{count} weitere geprüfte, nicht zitierte Entscheide: {list} (Einzelheiten im vollständigen Dossier)."
       },
       "uncitedStatutesInFull": {
         "one": "{count} weitere gefundene, nicht zitierte Bestimmung: {list} (Text im vollständigen Dossier).",
@@ -1221,8 +1221,8 @@
       "questionsLabel": "Domande al cliente",
       "documentsLabel": "Documenti",
       "otherDecisionsInFull": {
-        "one": "{count} altra decisione consultata: vedi il dossier completo.",
-        "other": "{count} altre decisioni consultate: vedi il dossier completo."
+        "one": "{count} altra decisione consultata, non citata: {list} (dettagli nel dossier completo).",
+        "other": "{count} altre decisioni consultate, non citate: {list} (dettagli nel dossier completo)."
       },
       "uncitedStatutesInFull": {
         "one": "{count} altra norma trovata, non citata: {list} (testo nel dossier completo).",
@@ -1542,8 +1542,8 @@
       "questionsLabel": "Questions for the client",
       "documentsLabel": "Documents",
       "otherDecisionsInFull": {
-        "one": "{count} other decision consulted: see the full dossier.",
-        "other": "{count} other decisions consulted: see the full dossier."
+        "one": "{count} other decision consulted, not cited: {list} (details in the full dossier).",
+        "other": "{count} other decisions consulted, not cited: {list} (details in the full dossier)."
       },
       "uncitedStatutesInFull": {
         "one": "{count} other provision found, not cited: {list} (text in the full dossier).",

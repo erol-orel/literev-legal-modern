@@ -3293,7 +3293,9 @@ class _Writer:
         The decision (citation, court, date, outcome, the issues it
         addresses) and what was judged (holding, then the verified
         passage); grouped by level, practice under its own heading. The
-        others are counted: the full dossier lists them.
+        others are named in one line, as the web page names them, their
+        details left to the full dossier: a decision the memo read without
+        citing it stays in the note.
         """
         labels, language = self.labels, self.language
         cited, others = case_law_annex(self.memo)
@@ -3312,7 +3314,12 @@ class _Writer:
             self.note(ECHR_CREDIT)
         if others:
             self.note(
-                plural(labels["otherDecisionsInFull"], len(others), language)
+                fill(
+                    plural(
+                        labels["otherDecisionsInFull"], len(others), language
+                    ),
+                    list=", ".join(decision_label(d) for d in others),
+                )
             )
 
     def decision_cell(self, decision: dict[str, Any]) -> Linked:

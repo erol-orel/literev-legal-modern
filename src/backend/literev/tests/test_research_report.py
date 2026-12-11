@@ -1612,11 +1612,13 @@ class TestNote:
             "« un montant de 200 francs par jour » (consid. 2.1) — "
             "Extrait vérifié"
         ) in case_law
-        # No cards, no table of the others: counted.
-        assert "6B_3333/2019" not in case_law
-        assert "1 autre décision consultée : voir le dossier complet." in (
-            case_law
-        )
+        # No cards, no table of the others: named in one line, their
+        # details left to the full dossier.
+        assert "6B_3333/2019 | Tribunal fédéral" not in case_law
+        assert (
+            "1 autre décision consultée, non citée : 6B_3333/2019 "
+            "(détail dans le dossier complet)."
+        ) in case_law
 
     def test_appendix_a_rows_carry_the_facts_and_the_verified_points(
         self,
