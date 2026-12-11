@@ -854,6 +854,19 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "comparable durations, the case law read applies {low} per day "
         "({sources}).",
     },
+    "warn.calculation_range_lowered": {
+        "fr": "Le taux bas de {given} par jour devient {low} : pour des "
+        "durées comparables, la jurisprudence lue retient {low} par jour "
+        "({sources}).",
+        "de": "Der untere Tagesansatz von {given} wird zu {low}: Für eine "
+        "vergleichbare Dauer geht die gelesene Rechtsprechung von {low} pro "
+        "Tag aus ({sources}).",
+        "it": "La tariffa inferiore di {given} al giorno diventa {low}: per "
+        "durate comparabili, la giurisprudenza letta applica {low} al giorno "
+        "({sources}).",
+        "en": "The low rate of {given} per day becomes {low}: for comparable "
+        "durations, the case law read applies {low} per day ({sources}).",
+    },
     "warn.calculation_rate_replaced": {
         "fr": "Le taux de {rate} ne figure dans aucune source vérifiée : le "
         "chiffrage retient le taux de {reference} par jour que retiennent "

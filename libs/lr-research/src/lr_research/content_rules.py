@@ -1596,6 +1596,20 @@ def check_component(
                 if not set(stating) & set(ceiling):
                     ceiling = [*stating[:2], *ceiling]
                 component["ceiling"] = ceiling
+    elif unit == "day" and low_rate is not None and high_quantity is None:
+        # The writer's lower rate is no lower than what the decisions read
+        # award for a comparable duration: G1, candidate J, run 3 took CHF
+        # 150 a day while 6B_909/2015, read, awards CHF 100 for 180 days.
+        low_rate = (
+            _comparable_range(
+                component,
+                sources,
+                currency,
+                warn,
+                below=float(low_rate["amount"]),
+            )
+            or low_rate
+        )
     low_value = float(quantity) * float((low_rate or rate)["amount"])
     high_value = float(high_quantity or quantity) * float(rate["amount"])
     component["low"] = _number(min(low_value, high_value))
@@ -1608,11 +1622,15 @@ def _comparable_range(
     sources: CalculationSources,
     currency: str,
     warn: Callable[..., None] | None,
+    below: float | None = None,
 ) -> dict[str, Any] | None:
-    """The lower rate of a daily line written with one rate: the lowest
-    base rate the decisions read award for a comparable duration below the
-    line's (:func:`comparable_low_rate`); set as the line's ``low_rate``,
-    with its decisions, and ``warn`` is told."""
+    """The lower rate of a daily line: the lowest base rate the decisions
+    read award for a comparable duration below the line's
+    (:func:`comparable_low_rate`); set as the line's ``low_rate``, with its
+    decisions, and ``warn`` is told. ``below`` is the lower rate the writer
+    gave, if any: only a lower one replaces it, the range spanning what the
+    courts awarded for a comparable duration whatever rate the writer
+    took."""
     rate = component["rate"]
     found = comparable_low_rate(
         str(component.get("basis") or ""),
@@ -1624,6 +1642,8 @@ def _comparable_range(
     if found is None:
         return None
     value, ids = found
+    if below is not None and value >= below - 0.5:
+        return None
     low_rate = {
         "amount": _number(value),
         "currency": currency,
@@ -1633,7 +1653,14 @@ def _comparable_range(
     component["citations"] = list(
         dict.fromkeys([*component.get("citations", []), *ids])
     )
-    if warn:
+    if warn and below is not None:
+        warn(
+            "warn.calculation_range_lowered",
+            given=f"{currency} {format_number(below)}",
+            low=f"{currency} {format_number(value)}",
+            sources=", ".join(f"[{i}]" for i in ids),
+        )
+    elif warn:
         warn(
             "warn.calculation_range_comparable",
             rate=f"{currency} {format_number(float(rate['amount']))}",
