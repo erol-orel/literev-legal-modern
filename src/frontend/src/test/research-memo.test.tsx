@@ -678,9 +678,39 @@ describe("Amounts", () => {
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent(
-      /Tort moral.*137 jours × CHF 100 – 200 par jour.*CHF 13'700.*CHF 27'400/,
+      /Tort moral.*137 jours × CHF 100 – 200 par jour.*CHF 13'700 – 27'400/,
     );
     expect(rows[1]).toHaveTextContent(/Intérêts moratoires.*5 % l'an/);
+  });
+
+  it("never shows one figure as a range", () => {
+    // A lawyer's review of the G1 dossier: « Bas » and « Haut » both at
+    // CHF 27'400 read as a range where there is one figure.
+    const raw = structuredClone(v2Fixture) as Record<string, unknown> & {
+      amounts: {
+        calculation: Record<string, unknown> & {
+          components: Record<string, unknown>[];
+        };
+      };
+    };
+    Object.assign(raw.amounts.calculation, { low: 27400, high: 27400 });
+    Object.assign(raw.amounts.calculation.components[0], {
+      low: 27400,
+      high: 27400,
+    });
+    renderMemo(normalizeMemo(raw));
+    const table = within(
+      screen.getByRole("region", { name: "Chiffrage" }),
+    ).getByRole("table", { name: "Chiffrage" });
+    const headers = within(table)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent);
+    expect(headers).toContain("Montant");
+    expect(headers).not.toContain("Bas");
+    expect(headers).not.toContain("Haut");
+    const [row] = within(table).getAllByRole("row").slice(1);
+    expect(row).toHaveTextContent("CHF 27'400");
+    expect(row).not.toHaveTextContent("CHF 27'400 – 27'400");
   });
 
   it("compares indemnities in months of salary", () => {
