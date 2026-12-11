@@ -1676,9 +1676,12 @@ class TestNote:
         assert "[…] c. une réparation du tort moral" in statutes
         assert "Texte complet de l'article" not in statutes
         assert "b. une indemnité pour le dommage économique" not in statutes
-        assert "Art. 431 al. 2 CPP" not in statutes
+        # The provisions found and not cited are named, their text left to
+        # the full dossier: a statute kept without citing it stays visible.
+        assert "Mesures de contrainte illicites" not in statutes
         assert (
-            "1 autre disposition trouvée, non citée : voir le dossier complet."
+            "1 autre disposition trouvée, non citée : Art. 431 al. 2 CPP "
+            "(texte dans le dossier complet)."
         ) in statutes
 
     def test_appendix_c_counts_the_searches(self) -> None:

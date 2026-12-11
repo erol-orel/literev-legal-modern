@@ -3496,7 +3496,9 @@ class _Writer:
         """Appendix B of the note: the cited paragraph of each cited article.
 
         Its SR number, its heading and its link; the provisions found and
-        not cited are counted (the full dossier lists them).
+        not cited are named in one line, as the web page names them, their
+        text and relevance left to the full dossier: a statute the memo
+        kept without citing it (art. 393 CPP in G1) stays in the note.
         """
         labels = self.labels
         self.heading(title, 1)
@@ -3517,10 +3519,13 @@ class _Writer:
                 self.document.add_paragraph(basis["url"])
         if uncited:
             self.note(
-                plural(
-                    labels["uncitedStatutesInFull"],
-                    len(uncited),
-                    self.language,
+                fill(
+                    plural(
+                        labels["uncitedStatutesInFull"],
+                        len(uncited),
+                        self.language,
+                    ),
+                    list=", ".join(statute_label(basis) for basis in uncited),
                 )
             )
 

@@ -583,8 +583,8 @@
         "other": "{count} autres décisions consultées : voir le dossier complet."
       },
       "uncitedStatutesInFull": {
-        "one": "{count} autre disposition trouvée, non citée : voir le dossier complet.",
-        "other": "{count} autres dispositions trouvées, non citées : voir le dossier complet."
+        "one": "{count} autre disposition trouvée, non citée : {list} (texte dans le dossier complet).",
+        "other": "{count} autres dispositions trouvées, non citées : {list} (texte dans le dossier complet)."
       },
       "amountsInFull": {
         "one": "{count} montant relevé dans les décisions : voir le dossier complet.",
@@ -904,8 +904,8 @@
         "other": "{count} weitere geprüfte Entscheide: siehe vollständiges Dossier."
       },
       "uncitedStatutesInFull": {
-        "one": "{count} weitere gefundene, nicht zitierte Bestimmung: siehe vollständiges Dossier.",
-        "other": "{count} weitere gefundene, nicht zitierte Bestimmungen: siehe vollständiges Dossier."
+        "one": "{count} weitere gefundene, nicht zitierte Bestimmung: {list} (Text im vollständigen Dossier).",
+        "other": "{count} weitere gefundene, nicht zitierte Bestimmungen: {list} (Text im vollständigen Dossier)."
       },
       "amountsInFull": {
         "one": "{count} in den Entscheiden erfasster Betrag: siehe vollständiges Dossier.",
@@ -1225,8 +1225,8 @@
         "other": "{count} altre decisioni consultate: vedi il dossier completo."
       },
       "uncitedStatutesInFull": {
-        "one": "{count} altra norma trovata, non citata: vedi il dossier completo.",
-        "other": "{count} altre norme trovate, non citate: vedi il dossier completo."
+        "one": "{count} altra norma trovata, non citata: {list} (testo nel dossier completo).",
+        "other": "{count} altre norme trovate, non citate: {list} (testo nel dossier completo)."
       },
       "amountsInFull": {
         "one": "{count} importo rilevato nelle decisioni: vedi il dossier completo.",
@@ -1546,8 +1546,8 @@
         "other": "{count} other decisions consulted: see the full dossier."
       },
       "uncitedStatutesInFull": {
-        "one": "{count} other provision found, not cited: see the full dossier.",
-        "other": "{count} other provisions found, not cited: see the full dossier."
+        "one": "{count} other provision found, not cited: {list} (text in the full dossier).",
+        "other": "{count} other provisions found, not cited: {list} (text in the full dossier)."
       },
       "amountsInFull": {
         "one": "{count} amount taken from the decisions: see the full dossier.",
