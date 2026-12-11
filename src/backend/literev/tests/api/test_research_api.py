@@ -1133,7 +1133,13 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         text = _word_text(response.content)
         self.assertIn("Une question enregistrée avant le nettoyage", text)
-        self.assertIn("« fin début »", text)
+        # The quotes are in the full dossier only.
+        response = self.client.get(
+            reverse("api-research-report-docx", args=[research.pk]),
+            {"mode": "full"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("« fin début »", _word_text(response.content))
 
     def test_report_needs_a_completed_memo(self) -> None:
         research = self._research(status=LegalResearch.STATUS_RUNNING)
