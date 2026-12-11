@@ -497,6 +497,8 @@ def _calculation(raw: Any) -> dict[str, Any] | None:
         "citations": _strings(raw.get("citations")),
         "determined": determined,
         "reason": text_of(raw.get("reason")),
+        # The figure is an upper bound (« Au plus CHF 27'400 »).
+        "ceiling": determined and raw.get("ceiling") is True,
     }
     has_figure = (
         calculation["low"] is not None or calculation["high"] is not None
@@ -1740,20 +1742,24 @@ def method_sources(memo: Memo) -> tuple[list[str], list[str]]:
 def present_annexes(memo: Memo, mode: str) -> list[tuple[str, str]]:
     """Appendix sections that have something to show, with their letter.
 
-    The note has no table of all amounts (« Chiffrage » counts them), so
-    its letters follow its own appendices.
+    The note has no table of all amounts (« Chiffrage » counts them) and
+    no method (page 1's verification line points to the page and the full
+    dossier), so its letters follow its own appendices.
     """
     trace = memo["search_trace"]
     has = {
         "caseLaw": bool(memo["case_law"]),
         "statutes": bool(memo["legal_bases"]),
         "amounts": mode == "full" and bool(annex_amounts(memo)),
-        "method": memo["verification"] is not None
-        or bool(trace["queries"])
-        or bool(trace["similar"])
-        or bool(trace["dropped"])
-        or bool(trace["sources_searched"])
-        or any(source_list_note(gap) for gap in memo["gaps"]),
+        "method": mode == "full"
+        and (
+            memo["verification"] is not None
+            or bool(trace["queries"])
+            or bool(trace["similar"])
+            or bool(trace["dropped"])
+            or bool(trace["sources_searched"])
+            or any(source_list_note(gap) for gap in memo["gaps"])
+        ),
     }
     keys = [key for key in annex_sections() if has[key]]
     return [(key, chr(65 + position)) for position, key in enumerate(keys)]
@@ -1938,6 +1944,63 @@ def format_range(
     return " ".join(
         part for part in (currency, " \u2013 ".join(unique)) if part
     )
+
+
+def amount_headline(calc: dict[str, Any], language: str) -> str:
+    """Page 1's figure, on its own line: the range when the calculation has
+    two ends (« CHF 13'700 - 27'400 »), « Au plus CHF 27'400 » when it is a
+    ceiling, else the figure; ``""`` for an undetermined calculation."""
+    if not calc["determined"]:
+        return ""
+    figure = format_range(
+        calc["low"], calc["high"], calc["currency"], language
+    )
+    single = calc["low"] is None or calc["low"] == calc["high"]
+    if figure and calc["ceiling"] and single:
+        return fill(memo_labels(language)["amountAtMost"], amount=figure)
+    return figure
+
+
+def strip_markers(text: str) -> str:
+    """``text`` without its ``[L1]``/``[S2]`` markers (page 1's tables)."""
+    return _MARKER.sub("", text)
+
+
+def words_of(*texts: str) -> set[str]:
+    """The words of four letters or more of ``texts``, lowercased, their
+    markers left out."""
+    return {
+        word.lower()
+        for text in texts
+        for word in _WORD.findall(strip_markers(str(text or "")))
+    }
+
+
+COVERED_SHARE = 0.5
+COVERED_WORDS = 3
+
+
+def covered_by_step(
+    row: dict[str, Any], steps: Sequence[dict[str, Any]]
+) -> bool:
+    """Whether a procedure step already says what a next step says: at
+    least half of the next step's words (action and deadline), and three
+    of them or more, are among a step's (step, details and deadline). Two
+    words in common (« pièces », « délai ») say little of a short step."""
+    words = words_of(row["action"], row["deadline"], row["deadline_short"])
+    for step in steps:
+        shared = len(
+            words
+            & words_of(
+                step["step"],
+                step["details"],
+                step["deadline"],
+                step["deadline_short"],
+            )
+        )
+        if shared >= COVERED_WORDS and shared >= COVERED_SHARE * len(words):
+            return True
+    return False
 
 
 def component_formula(
@@ -2279,11 +2342,17 @@ def note_todo(
     tuple[list[dict[str, Any]], list[dict[str, Any]]]
         The first three rows of ``todo_rows`` (forfeiture first); then
         every row whose action is not a procedure step's (same words as
-        ``dedupe``, list numbers removed), in the same order.
+        ``dedupe``, list numbers removed) nor said by one
+        (``covered_by_step``), in the same order.
     """
     rows = todo_rows(memo)
     steps = {_step_key(step["step"]) for step in memo["procedure"]}
-    others = [row for row in rows if _step_key(row["action"]) not in steps]
+    others = [
+        row
+        for row in rows
+        if _step_key(row["action"]) not in steps
+        and not covered_by_step(row, memo["procedure"])
+    ]
     return rows[:NOTE_TODO], others
 
 
@@ -2478,6 +2547,10 @@ class _Writer:
         )
         return re.sub(r"\s*\n\s*", " ", resolved).strip()
 
+    def bare(self, text: str) -> str:
+        """``text`` resolved without its sources (page 1's tables)."""
+        return self.resolve(strip_markers(text)).strip()
+
     # -- paragraphs ---------------------------------------------------------
 
     def inline(self, paragraph: Any, text: str) -> None:
@@ -2665,40 +2738,14 @@ class _Writer:
     # -- page 1 -------------------------------------------------------------
 
     def essentials(self) -> None:
+        """Page 1: the answer, the amount, the scenarios, what to do, the
+        main risk, the chances, the reliability and the verification line.
+        Its tables show no sources: the answer and the body cite them."""
         memo, labels = self.memo, self.labels
         a = memo["assessment"]
         self.heading(labels["sections"]["essentials"], 1)
         self.field_label(labels["answer"])
         self.markdown(memo["short_answer"] or "—")
-        if a["scenarios"]:
-            self.field_label(labels["scenarios"])
-            self.table(
-                [
-                    (
-                        labels["columnScenario"],
-                        lambda s: " ".join(
-                            part
-                            for part in (
-                                f"**{s['id']}.**" if s["id"] else "",
-                                self.resolve(s["condition"]),
-                            )
-                            if part
-                        ),
-                    ),
-                    (
-                        labels["columnResult"],
-                        lambda s: (
-                            self.resolve(s["outcome"])
-                            + self.refs(s["citations"], s["outcome"])
-                        ),
-                    ),
-                    (
-                        labels["columnRange"],
-                        lambda s: self.resolve(s["amount_range"]),
-                    ),
-                ],
-                a["scenarios"],
-            )
         amount = essential_amount(memo)
         if amount and amount[0] == "calculation":
             self.amount_line(amount[1])
@@ -2722,6 +2769,32 @@ class _Writer:
                     self.resolve(item["value"])
                     + (f" ({support})" if support else ""),
                 )
+        if a["scenarios"]:
+            self.field_label(labels["scenarios"])
+            self.table(
+                [
+                    (
+                        labels["columnScenario"],
+                        lambda s: " ".join(
+                            part
+                            for part in (
+                                f"**{s['id']}.**" if s["id"] else "",
+                                self.bare(s["condition"]),
+                            )
+                            if part
+                        ),
+                    ),
+                    (
+                        labels["columnResult"],
+                        lambda s: self.bare(s["outcome"]),
+                    ),
+                    (
+                        labels["columnRange"],
+                        lambda s: self.bare(s["amount_range"]),
+                    ),
+                ],
+                a["scenarios"],
+            )
         todo = todo_rows(memo)
         if self.compact:
             self.essential_todo()
@@ -2745,7 +2818,14 @@ class _Writer:
             )
         state, parts = verification_line(memo)
         if state != "unavailable":
-            parts = [*parts, labels["verificationDetails"]]
+            # The note has no method appendix: the page and the full
+            # dossier give the details.
+            details = (
+                "verificationElsewhere"
+                if self.compact
+                else "verificationDetails"
+            )
+            parts = [*parts, labels[details]]
         self.note(" · ".join(parts))
 
     def essential_todo(self) -> None:
@@ -2754,7 +2834,7 @@ class _Writer:
         rows = note_todo(self.memo)[0]
         if rows:
             self.field_label(labels["todo"])
-            self.todo_table(rows, short=True, brief=True)
+            self.todo_table(rows, short=True, brief=True, sourced=False)
         if has_procedure_section(self.memo):
             self.note(
                 fill(
@@ -2764,18 +2844,12 @@ class _Writer:
             )
 
     def amount_line(self, calc: dict[str, Any]) -> None:
+        """« Montant »: the figure on its own line, larger and in bold
+        (``amount_headline``), then the calculation's text with its sources
+        and the interest; an undetermined calculation gives its reason."""
         labels = self.labels
-        figure = format_range(
-            calc["low"], calc["high"], calc["currency"], self.language
-        )
         sources = calc["citations"] + (calc["rate"] or {}).get("citations", [])
-        if calc["determined"]:
-            text = " — ".join(
-                part
-                for part in (f"**{figure}**" if figure else "", calc["text"])
-                if part
-            )
-        else:
+        if not calc["determined"]:
             # Only an explicitly determined calculation shows a figure;
             # otherwise its reason, never its text (which may carry the
             # figure the engine did not confirm).
@@ -2786,7 +2860,21 @@ class _Writer:
                 if reason
                 else undetermined
             )
-        self.labelled(labels["amount"], text, sources)
+            self.labelled(labels["amount"], text, sources)
+        else:
+            from docx.shared import Pt
+
+            self.field_label(labels["amount"])
+            headline = amount_headline(calc, self.language)
+            if headline:
+                run = self.document.add_paragraph().add_run(headline)
+                run.bold = True
+                run.font.size = Pt(16)
+            if calc["text"] or sources:
+                self.paragraph(
+                    self.resolve(calc["text"])
+                    + self.refs(sources, calc["text"])
+                )
         if calc["interest"]:
             self.labelled(labels["interest"], calc["interest"])
 
@@ -2831,13 +2919,15 @@ class _Writer:
         *,
         short: bool = False,
         brief: bool = False,
+        sourced: bool = True,
     ) -> None:
         """What to do: action, deadline, trigger, authority and basis.
 
         ``short`` (the note) leads with ``deadline_short`` when there is
         one, the deadline in full under it (``step_deadline``); ``brief``
         (the note's page 1) shows the lead alone and leaves out the trigger
-        and the authority.
+        and the authority; without ``sourced`` (page 1), no basis column
+        and no markers.
         """
         labels = self.labels
 
@@ -2847,17 +2937,31 @@ class _Writer:
                 texts if brief else [*texts, row["trigger"], row["authority"]]
             )
 
+        def action(row: dict[str, Any]) -> str:
+            text = strip_numbering(row["action"])
+            return (
+                f"**{self.plain(text if sourced else strip_markers(text))}**"
+            )
+
+        def deadline(row: dict[str, Any]) -> str:
+            texts = (
+                row
+                if sourced
+                else {
+                    **row,
+                    "deadline": strip_markers(str(row["deadline"])),
+                    "deadline_short": strip_markers(
+                        str(row["deadline_short"] or "")
+                    ),
+                }
+            )
+            return self.deadline_cell(
+                texts, short=short, brief=brief, forfeiture=row["forfeiture"]
+            )
+
         columns: list[tuple[str, Any]] = [
-            (
-                labels["columnAction"],
-                lambda r: f"**{self.plain(strip_numbering(r['action']))}**",
-            ),
-            (
-                labels["columnDeadline"],
-                lambda r: self.deadline_cell(
-                    r, short=short, brief=brief, forfeiture=r["forfeiture"]
-                ),
-            ),
+            (labels["columnAction"], action),
+            (labels["columnDeadline"], deadline),
         ]
         if not brief:
             columns += [
@@ -2870,12 +2974,15 @@ class _Writer:
                     lambda r: self.resolve(r["authority"]),
                 ),
             ]
-        columns.append(
-            (
-                labels["columnBasis"],
-                lambda r: self.refs(r["citations"], *shown(r)).strip()[1:-1],
+        if sourced:
+            columns.append(
+                (
+                    labels["columnBasis"],
+                    lambda r: self.refs(r["citations"], *shown(r)).strip()[
+                        1:-1
+                    ],
+                )
             )
-        )
         self.table(columns, rows)
 
     # -- body ---------------------------------------------------------------
@@ -3061,8 +3168,11 @@ class _Writer:
     def issue_body(
         self, issue: dict[str, Any], provisions: list[dict[str, Any]]
     ) -> None:
-        """An issue's confidence, analysis, cited provisions and conclusion."""
+        """An issue's conclusion first, then its confidence, analysis and
+        cited provisions: the answer, then its reasons."""
         labels = self.labels
+        if issue["conclusion"]:
+            self.labelled(labels["conclusion"], issue["conclusion"])
         self.labelled(
             labels["confidence"],
             labels["confidenceLevels"][issue["confidence"]],
@@ -3071,14 +3181,15 @@ class _Writer:
             self.markdown(issue["analysis"])
         if provisions:
             names = " · ".join(statute_label(basis) for basis in provisions)
-            letter = self.annex_letters.get("statutes")
+            # The note's appendix B gives no text: no pointer to it.
+            letter = (
+                None if self.compact else self.annex_letters.get("statutes")
+            )
             if letter:
                 names += (
                     f" ({fill(labels['provisionsInAnnex'], letter=letter)})"
                 )
             self.labelled(labels["citedProvisions"], names)
-        if issue["conclusion"]:
-            self.labelled(labels["conclusion"], issue["conclusion"])
         # The statutes are named above: the other sources only.
         named = {basis["id"] for basis in provisions}
         extra = [
@@ -3291,11 +3402,10 @@ class _Writer:
         """Appendix A of the note: a table row per decision the body cites.
 
         The decision (citation, court, date, outcome, the issues it
-        addresses) and what was judged (holding, then the verified
-        passage); grouped by level, practice under its own heading. The
-        others are named in one line, as the web page names them, their
-        details left to the full dossier: a decision the memo read without
-        citing it stays in the note.
+        addresses) and what it brings (its holding); grouped by level,
+        practice under its own heading. No facts, quotes nor other
+        passages, and the others are counted in one line: the page and the
+        full dossier give them.
         """
         labels, language = self.labels, self.language
         cited, others = case_law_annex(self.memo)
@@ -3305,7 +3415,10 @@ class _Writer:
             self.table(
                 [
                     (labels["columnDecision"], self.decision_cell),
-                    (labels["columnHolding"], self.judged_cell),
+                    (
+                        labels["columnHolding"],
+                        lambda d: self.plain(d["holding"]),
+                    ),
                 ],
                 decisions,
                 shares=(1, 2),
@@ -3314,12 +3427,7 @@ class _Writer:
             self.note(ECHR_CREDIT)
         if others:
             self.note(
-                fill(
-                    plural(
-                        labels["otherDecisionsInFull"], len(others), language
-                    ),
-                    list=", ".join(decision_label(d) for d in others),
-                )
+                plural(labels["otherDecisionsCount"], len(others), language)
             )
 
     def decision_cell(self, decision: dict[str, Any]) -> Linked:
@@ -3353,44 +3461,6 @@ class _Writer:
         text = f"« {quote} »" if "*" in quote else f"*« {quote} »*"
         where = f" ({pinpoint})" if pinpoint else ""
         return f"{text}{where} — {self.labels['quoteVerified']}"
-
-    def judged_cell(self, decision: dict[str, Any]) -> str:
-        """What was judged: the holding, the facts, the verified passage and
-        its pinpoint, then every other point the reading verified.
-
-        A point is its rule and its pinpoint, with its quote when the quote
-        was found in the decision (the note shows no unverified quote); the
-        rule of a point quoting the main passage stays (``other_points``).
-        """
-        labels = self.labels
-        lines = [self.plain(decision["holding"])]
-        facts = self.plain(decision["facts"])
-        if facts and "*" not in facts:
-            facts = f"*{labels['decisionFacts']}{labels['colon']}{facts}*"
-        elif facts:
-            facts = f"{labels['decisionFacts']}{labels['colon']}{facts}"
-        lines.append(facts)
-        passage = verified_passage(decision)
-        if passage:
-            lines.append(self.quoted(*passage))
-        points = []
-        for point in other_points(decision):
-            rule = self.plain(point["rule"])
-            quote = point["quote"] if point["quote_verified"] else ""
-            pinpoint = point["pinpoint"]
-            if rule:
-                where = f" ({pinpoint})" if pinpoint else ""
-                points.append(f"• {rule}{where}")
-                if quote:
-                    points.append(self.quoted(quote))
-            elif quote:
-                points.append(f"• {self.quoted(quote, pinpoint)}")
-        if points:
-            lines.append(
-                f"{labels['otherPassages']}{labels['colon'].rstrip()}"
-            )
-            lines.extend(points)
-        return "\n".join(line for line in lines if line)
 
     def other_holding(self, decision: dict[str, Any]) -> str:
         """The holding, whole, and the facts of a decision in the table."""
@@ -3500,39 +3570,29 @@ class _Writer:
             )
 
     def statutes_note(self, title: str) -> None:
-        """Appendix B of the note: the cited paragraph of each cited article.
+        """Appendix B of the note: one line per cited article.
 
-        Its SR number, its heading and its link; the provisions found and
-        not cited are named in one line, as the web page names them, their
-        text and relevance left to the full dossier: a statute the memo
-        kept without citing it (art. 393 CPP in G1) stays in the note.
+        The article (linked to Fedlex), its SR number and its heading, no
+        text; the provisions found and not cited are counted in one line:
+        the page and the full dossier give their text.
         """
         labels = self.labels
         self.heading(title, 1)
         cited_bases, uncited = statutes_annex(self.memo)
         for basis in cited_bases:
-            paragraph = self.document.add_paragraph()
-            heading = statute_label(basis)
+            paragraph = self.document.add_paragraph(style="List Bullet")
+            self.link(paragraph, statute_label(basis), basis["url"], bold=True)
+            rest = []
             if basis["sr"]:
-                number = fill(labels["classifiedNumber"], sr=basis["sr"])
-                heading = f"{heading} · {number}"
+                rest.append(fill(labels["classifiedNumber"], sr=basis["sr"]))
             if basis["heading"]:
-                heading = f"{heading} — {basis['heading']}"
-            paragraph.add_run(heading).bold = True
-            for line in statute_excerpt(basis)[0].split("\n"):
-                if line.strip():
-                    self.document.add_paragraph(line.strip())
-            if basis["url"]:
-                self.document.add_paragraph(basis["url"])
+                rest.append(basis["heading"])
+            if rest:
+                paragraph.add_run(" — " + " · ".join(rest))
         if uncited:
             self.note(
-                fill(
-                    plural(
-                        labels["uncitedStatutesInFull"],
-                        len(uncited),
-                        self.language,
-                    ),
-                    list=", ".join(statute_label(basis) for basis in uncited),
+                plural(
+                    labels["uncitedStatutesCount"], len(uncited), self.language
                 )
             )
 

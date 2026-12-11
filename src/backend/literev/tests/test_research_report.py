@@ -38,6 +38,7 @@ from literev.libs.research.report import (
     body_comparables,
     build_research_docx,
     cited_provisions,
+    covered_by_step,
     decision_path,
     format_amount,
     format_number,
@@ -459,7 +460,9 @@ class TestPageOne:
     def test_answer_amount_todo_risk_chances_and_verification(self) -> None:
         document = _document(_v2())
         page = _page_one(document)
-        assert f"Montant : CHF 13'700 {DASH} 27'400" in page
+        # The figure on its own line, right after the answer.
+        assert f"Montant\nCHF 13'700 {DASH} 27'400\n" in page
+        assert page.index("Montant") < page.index("À faire")
         assert "Intérêts : 5 % dès la date moyenne de la détention" in page
         # The step whose deadline forfeits a right comes first, marked.
         assert (
@@ -1063,7 +1066,20 @@ class TestComplete:
         }
         assert "A. Textes légaux" in _headings(_document(memo))
 
-    def test_a_scenario_range_has_references_not_markers(self) -> None:
+    @pytest.mark.parametrize(
+        ("ceiling", "headline"),
+        [(True, "Au plus CHF 27'400"), (False, "CHF 27'400")],
+    )
+    def test_a_single_figure_leads_the_amount(
+        self, ceiling: bool, headline: str
+    ) -> None:
+        memo = _v2()
+        calculation = memo["amounts"]["calculation"]
+        calculation.update(low=27400, high=27400, ceiling=ceiling)
+        page = _page_one(_document(memo))
+        assert f"Montant\n{headline}\n" in page
+
+    def test_a_scenario_range_shows_no_sources(self) -> None:
         memo = _v2()
         memo["assessment"]["scenarios"] = [
             {
@@ -1074,7 +1090,10 @@ class TestComplete:
             }
         ]
         page = _page_one(_document(memo))
-        assert f"CHF 13'700 {DASH} 27'400 (6B_1111/2022)" in page
+        # Page 1's tables are a summary: the answer and the body cite.
+        assert (
+            f"A. Acquittement | Indemnité | CHF 13'700 {DASH} 27'400\n" in page
+        )
         assert "[S1]" not in page
 
     def test_a_forfeiting_step_without_deadline_says_so(self) -> None:
@@ -1200,11 +1219,15 @@ class TestDecisionLinks:
         assert all(url.startswith(APP) for _, url in links)
 
     def test_no_link_without_the_app_url_or_a_record_key(self) -> None:
-        assert _links(_note(_v2())) == []
+        def decisions(links: list[tuple[str, str]]) -> list[tuple[str, str]]:
+            # Appendix B links each article to Fedlex.
+            return [link for link in links if "fedlex" not in link[1]]
+
+        assert decisions(_links(_note(_v2()))) == []
         memo = _v2()
         for decision in memo["case_law"]:
             decision.pop("record_key")
-        assert _links(_note(memo, app_url=APP)) == []
+        assert decisions(_links(_note(memo, app_url=APP))) == []
 
 
 class TestLabelFile:
@@ -1326,8 +1349,8 @@ class TestNote:
             "Annexes",
             "A. Jurisprudence",
             "B. Textes légaux",
-            # No table of every amount: the method is C.
-            "C. Méthode et vérification",
+            # No table of every amount, no method: page 1 points to the
+            # page and the full dossier.
             "Questions complémentaires",
         ]
         assert document.paragraphs[-1].text.startswith("Document de travail")
@@ -1359,9 +1382,9 @@ class TestNote:
     def test_each_issue_names_its_statutes_never_their_text(self) -> None:
         document = _note(_v2())
         body = _body(document)
+        # Appendix B gives no text: no pointer to it.
         assert (
-            "Textes cités : Art. 429 al. 1 let. c CPP · Art. 73 al. 1 CO "
-            "(texte en annexe B)"
+            "Textes cités : Art. 429 al. 1 let. c CPP · Art. 73 al. 1 CO\n"
         ) in body
         # The full dossier quotes the paragraph under the issue.
         assert "« 1 Si le prévenu est acquitté" not in body
@@ -1425,13 +1448,13 @@ class TestNote:
         document = _note(memo)
         page = _page_one(document)
         todo = page.split("À faire\n", 1)[1]
+        # No sources on page 1: the body cites them.
         assert todo.startswith(
-            "Action | Délai | Base\n"
-            "Recourir | 10 jours — droit perdu si le délai est manqué | "
-            "Art. 396 al. 1 CPP\n"
+            "Action | Délai\n"
+            "Recourir | 10 jours — droit perdu si le délai est manqué\n"
             "Annoncer l'appel | dans les dix jours — droit perdu si le délai "
-            "est manqué | \n"
-            "Réunir les pièces | sans délai | \n"
+            "est manqué\n"
+            "Réunir les pièces | sans délai\n"
         )
         assert "Recours écrit motivé" not in page
         assert "Point de départ" not in page
@@ -1470,6 +1493,43 @@ class TestNote:
             "Annoncer l'appel",
             "Réunir les pièces",
             "Consulter le dossier",
+        ]
+
+    def test_a_next_step_a_procedure_step_says_is_listed_once(self) -> None:
+        # G1 research 13: page 1's first action under the first step.
+        memo = _v2()
+        memo["procedure"] = [
+            {
+                "step": "Contrôler le stade et les notifications",
+                "details": "Obtenir les actes et identifier si une décision "
+                "sujette à recours a été communiquée.",
+                "deadline": "Art. 396 al. 1 CPP : dix jours dès la "
+                "notification pour le recours [L4]",
+                "citations": ["L4"],
+            }
+        ]
+        memo["next_steps"] = [
+            _step(
+                "Obtenir immédiatement les décisions et leurs notifications",
+                deadline="Recours dans les dix jours dès la notification, "
+                "art. 396 al. 1 CPP [L4]",
+            ),
+            _step(
+                "Réunir les preuves du revenu et des frais de défense",
+                deadline="avant le délai de justification",
+            ),
+        ]
+        normalized = normalize_memo(memo)
+        assert covered_by_step(
+            normalized["next_steps"][0], normalized["procedure"]
+        )
+        rows, others = note_todo(normalized)
+        assert [row["action"] for row in rows] == [
+            "Obtenir immédiatement les décisions et leurs notifications",
+            "Réunir les preuves du revenu et des frais de défense",
+        ]
+        assert [row["action"] for row in others] == [
+            "Réunir les preuves du revenu et des frais de défense"
         ]
 
     def test_the_next_steps_alone_make_the_procedure_section(self) -> None:
@@ -1608,25 +1668,16 @@ class TestNote:
             "6B_1111/2022\nTribunal fédéral, 1 février 2023\n"
             "recours partiellement admis\nquestion 1 | CHF 200 par jour"
         ) in case_law
+        # One line per decision: no quote; the others are counted, never
+        # listed (the page and the full dossier give them).
+        assert "Extrait vérifié" not in case_law
+        assert "6B_3333/2019" not in case_law
         assert (
-            "« un montant de 200 francs par jour » (consid. 2.1) — "
-            "Extrait vérifié"
-        ) in case_law
-        # No cards, no table of the others: named in one line, their
-        # details left to the full dossier.
-        assert "6B_3333/2019 | Tribunal fédéral" not in case_law
-        assert (
-            "1 autre décision consultée, non citée : 6B_3333/2019 "
-            "(détail dans le dossier complet)."
+            "1 autre décision consultée, non citée : détail dans "
+            "l'application et le dossier complet."
         ) in case_law
 
-    def test_appendix_a_rows_carry_the_facts_and_the_verified_points(
-        self,
-    ) -> None:
-        # rep26: ATF 143 IV 339 consid. 3.1, « Lorsque la détention
-        # injustifiée dure plusieurs mois, le montant journalier doit en
-        # règle générale être réduit », was missing from the note while the
-        # note's figure was 137 x CHF 200.
+    def test_appendix_a_rows_give_the_holding_only(self) -> None:
         memo = _v2()
         memo["case_law"][0]["points"].append(
             {
@@ -1642,66 +1693,45 @@ class TestNote:
             _note(memo), "A. Jurisprudence", "B. Textes légaux"
         )
         assert (
-            "CHF 200 par jour pour une courte détention ; le taux diminue "
+            "| CHF 200 par jour pour une courte détention ; le taux diminue "
             "pour une longue détention.\n"
-            "Faits : 30 jours de détention provisoire, acquittement.\n"
-            "« un montant de 200 francs par jour » (consid. 2.1) — Extrait "
-            "vérifié\n"
-            "Autres passages :\n"
-            # The point quoting the main passage keeps its rule.
-            "• CHF 200 par jour pour une courte détention. (consid. 2.1)\n"
-            # An unverified quote is not shown: its rule is.
-            "• Le taux diminue pour une longue détention. (consid. 2.3)\n"
-            "• Le montant journalier est réduit pour plusieurs mois. "
-            "(consid. 3.1)\n"
-            "« Lorsque la détention injustifiée dure plusieurs mois, le "
-            "montant journalier doit en règle générale être réduit » — "
-            "Extrait vérifié"
         ) in case_law
-        assert "le montant journalier peut être réduit" not in case_law
-        # The points the full dossier shows are all in the note.
+        for left_out in ("Faits :", "Autres passages", "Extrait vérifié"):
+            assert left_out not in case_law
+        # The full dossier keeps every point.
         full = _text(_document(memo))
         for point in memo["case_law"][0]["points"]:
             assert point["rule"] in full
-            assert point["rule"] in case_law
 
     def test_an_unverified_quote_is_not_shown(self) -> None:
         text = _text(_note(MEMO))
         assert "citation inventée" not in text
         assert "ACPR/1/2021" in text
 
-    def test_appendix_b_quotes_the_cited_paragraph_only(self) -> None:
+    def test_appendix_b_names_each_cited_article_once(self) -> None:
         statutes = _between(
-            _note(_v2()), "B. Textes légaux", "C. Méthode et vérification"
+            _note(_v2()), "B. Textes légaux", "Questions complémentaires"
         )
         assert "Art. 429 al. 1 let. c CPP — Prétentions" in statutes
-        assert "[…] c. une réparation du tort moral" in statutes
-        assert "Texte complet de l'article" not in statutes
-        assert "b. une indemnité pour le dommage économique" not in statutes
-        # The provisions found and not cited are named, their text left to
-        # the full dossier: a statute kept without citing it stays visible.
-        assert "Mesures de contrainte illicites" not in statutes
+        # No text: the page and the full dossier give it.
+        assert "c. une réparation du tort moral" not in statutes
+        assert "Art. 431 al. 2 CPP" not in statutes
         assert (
-            "1 autre disposition trouvée, non citée : Art. 431 al. 2 CPP "
-            "(texte dans le dossier complet)."
+            "1 autre disposition trouvée, non citée : texte dans "
+            "l'application et le dossier complet."
         ) in statutes
 
-    def test_appendix_c_counts_the_searches(self) -> None:
-        method = _between(
-            _note(_v2()),
-            "C. Méthode et vérification",
-            "Questions complémentaires",
-        )
-        assert "Références : 9 sur 9" in method
-        assert "3 recherches : voir le dossier complet." in method
-        assert "Requêtes (1)" not in method
-        assert "indemnité détention provisoire" not in method
-        # The courts are counted too: a research searches some 130.
+    def test_the_note_has_no_method_appendix(self) -> None:
+        document = _note(_v2())
+        assert not any("Méthode" in h for h in _headings(document))
         assert (
-            "3 sources consultées (3 sans résultat) : voir le dossier complet."
-        ) in method
-        assert "Aucune décision trouvée dans" not in method
-        assert "Sources consultées" not in method
+            _page_one(document)
+            .rstrip()
+            .endswith("détails dans l'application et le dossier complet")
+        )
+        full = _text(_document(_v2()))
+        assert "Méthode et vérification" in full
+        assert "Références : 9 sur 9" in full
 
     def test_the_amounts_table_is_counted_in_chiffrage(self) -> None:
         document = _note(_v2())
@@ -1816,14 +1846,15 @@ class TestNoteRules:
             "1. Droit à l'indemnité",
             "Degré de confiance : moyen",
             "Selon (Art. 429 CPP) et (6B_1/2020).",
-            "Textes cités : Art. 429 CPP (texte en annexe B)",
+            "Textes cités : Art. 429 CPP",
             "Pour",
             "Acquittement (6B_1/2020).",
             "2. Montant",
+            # The conclusion first: the answer, then its reasons.
+            "Conclusion : CHF 200 par jour (6B_2/2020).",
             "Degré de confiance : moyen",
             "Voir (6B_1/2020).",
-            "Textes cités : Art. 430 CPP (texte en annexe B)",
-            "Conclusion : CHF 200 par jour (6B_2/2020).",
+            "Textes cités : Art. 430 CPP",
             "Contre",
             "Taux réduit. (6B_2/2020)",
             "Arguments en faveur",
@@ -1856,14 +1887,11 @@ class TestNoteRules:
         analysis = _between(_note(memo), "Analyse", "Chiffrage")
         part = analysis.split("2. Délais\n", 1)[1]
         assert part.startswith(
+            "Conclusion : Recourir dans les dix jours (Art. 396 al. 1 CPP).\n"
             "Degré de confiance : moyen\n"
             "Le recours se fait dans les dix jours (Art. 396 al. 1 CPP); une "
             "renonciation tacite est un risque, la restitution (art. 94 CPP) "
             "se demande dans les 30 jours.\n"
-        )
-        assert (
-            "Conclusion : Recourir dans les dix jours (Art. 396 al. 1 CPP)."
-            in part
         )
         assert "voir « Procédure et délais »" not in analysis
 

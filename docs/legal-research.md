@@ -2987,9 +2987,11 @@ way, in the note and on the page:
   next steps: the steps, then under `otherActions` every next step (page
   1's included, with trigger and authority) but those whose action is a
   procedure step's (same key as `dedupe`, list numbers removed) and but
-  those a step already covers (`coveredByStep`: at least half of the
-  words of four letters or more of the next step's action and deadline,
-  markers left out, are among the step's; G1 research 13 listed « Obtenir
+  those a step already covers (`coveredByStep`: at least half, and three
+  or more, of the words of four letters or more of the next step's action
+  and deadline,
+  markers left out, are among those of the step, its details and its
+  deadline; G1 research 13 listed « Obtenir
   les décisions et leurs notifications » under the step « Contrôler le
   stade et les notifications », both on art. 396 and 399 CPP), so every
   time limit, authority and starting point is in it once.
@@ -3012,7 +3014,7 @@ left to the page and the full dossier (« sans liste interminable » : a G1
 note gave 5,800 words to its decisions and 2,300 to its statutes, out of
 14,100). **A** the decisions the body cites, as a table, a row per
 decision: the decision (citation linked to its page, court, date,
-outcome), what it brings (its holding, first sentence) and the issues it
+outcome), what it brings (its holding, some fifty words) and the issues it
 addresses as « question N »; no facts, quotes nor other passages; practice
 under its own heading as in the full dossier; the decisions consulted and
 not cited are counted in one line (`otherDecisionsCount`), never listed.
