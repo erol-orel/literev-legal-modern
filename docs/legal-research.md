@@ -3028,10 +3028,17 @@ dans l'application et le dossier complet ») in place of
 follow its own appendices (A, B).
 
 On the page the appendices are collapsed (`Disclosure`, labelled
-`showAll` with their count; printed in full): the case law, the statutes,
-the amounts and the method. A citation in the body opens the appendix
-holding its source before scrolling to it, and its hover card still shows
+`showAll` with their count, or `showSection` for the method appendix,
+which has none; `showLess` once open; printed in full): the case law, the
+statutes, the amounts and the method. A citation in the body, a table of
+contents entry or the verification line's link opens the appendix it
+points to before scrolling to it, and a citation's hover card still shows
 the decision or the article without opening anything.
+
+The page writes numbers the way the Word memo does, whatever the browser's
+locale: groups of thousands with `'` in French, German and Italian (`,` in
+English), from 1'000 (10'000 in Italian), and at most two decimals
+(`34,63`).
 
 ### Older memos
 
