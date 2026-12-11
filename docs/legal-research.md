@@ -627,12 +627,18 @@ the 21 runs of G2 to G8 (employment, tenancy, debt collection, data
 protection), never read by the model. Simulated on the 33 stored runs of
 production, G and H, this read 6 more gold decisions on G1 and 2 decisions
 more per run on G2 to G8.
-Last, when at least `LOW_AWARD_MIN` (2) decisions of the pool state a daily rate in their
+Last, when at least `LOW_AWARD_MIN` (2) decisions of the pool, or of the forum
+canton's decisions found beyond it (`choosing.low_award_pool`, best forum score
+first; `LOW_AWARD_FORUM`), state a daily rate in their
 passages (`content_rules.per_day_rates`: not a sum claimed, a day-fine or
 another head of damage such as the loss of earnings; no practice decision),
 the `LOW_AWARD_READS` (1) one stating the lowest is read beside the picks
 when it is lower than every rate the passages of the decisions read state
-(`choosing.keep_low_award`; the pool's order between equal rates). A rate
+(`choosing.keep_low_award`; the pool's order, then the forum's, between equal
+rates). The forum's decisions count because its awards rarely reach the pool:
+in 4 of 12 stored G1 runs ACPR/434/2014, a gold award at CHF 100 a day ranked
+124th to 2,360th, was the one whose passages stated the lowest rate, and on
+G2 to G8 no decision of the forum stated a rate in its passages. A rate
 below `LOW_RATE_FLOOR` (half) of the highest rate stated counts for neither,
 as the range never starts below it (in G1 research 43, CHF 75 a day came
 before CHF 100). It is
@@ -670,8 +676,8 @@ the chooser sees it (`pool`), whether the quotas read it (`read`) and how many
 decisions found cite it (`cited`); then the leading decisions
 `keep_top_leading` reads beside the quotas' set (`read as a leading decision
 ranked on top`, with their pool rank; `top_leading` in the JSON) and the
-decision `keep_low_award` reads beside them for the lowest daily rate its
-passages state (`read for the lowest daily rate`, `gold` when it is a gold
+decision `keep_low_award` reads beside them, from the pool or the forum's
+decisions found, for the lowest daily rate its passages state (`read for the lowest daily rate`, `gold` when it is a gold
 decision; `low_awards` in the JSON). A stored research runs again the searches
 its `search_trace` records, exactly as they ran
 (`lr_research.case_law.run_searches`); with `--rebuild` its recorded searches,

@@ -34,7 +34,11 @@ the lowest is read beside the picks (:func:`keep_low_award`): the memo's
 range starts at the lowest rate the decisions read award
 (``content_rules.comparable_low_rate``), and the model picked the decisions
 at CHF 150 to 200 a day (G1, candidate F: the decisions awarding CHF 100 a
-day were in the pool in two runs of three, never picked).
+day were in the pool in two runs of three, never picked). The decisions of
+the forum canton's courts found beyond the pool count too
+(:func:`low_award_pool`): Geneva's awards rarely reach the pool, and in 4
+of 12 stored G1 runs ACPR/434/2014, a gold award at CHF 100 a day ranked
+124th to 2,360th, was the one whose passages stated the lowest rate.
 
 The model also left out leading decisions the fusion ranks on top of the
 pool (G1, candidate H, run 1: ATF 146 IV 332, 143 IV 339 and 137 IV 352,
@@ -92,6 +96,9 @@ AUTHORITY_READS = 2
 # the pool state one; 0 turns it off.
 LOW_AWARD_READS = 1
 LOW_AWARD_MIN = 2
+# Whether the forum canton's decisions found beyond the pool count for the
+# low award (:func:`low_award_pool`).
+LOW_AWARD_FORUM = True
 # Leading decisions of the Federal Court (ATF series) among the first
 # TOP_LEADING_RANK candidates of the pool read beside the picks
 # (:func:`keep_top_leading`), at most TOP_LEADING_READS of them, best ranked
@@ -390,8 +397,8 @@ def low_awards(
     """The decisions :func:`keep_low_award` reads beside ``chosen``, each
     with the daily rate it is read for.
 
-    A rate below ``LOW_RATE_FLOOR`` of the highest one the passages of the
-    pool and of ``chosen`` state never counts: the memo's range never
+    A rate below ``LOW_RATE_FLOOR`` of the highest one the passages of
+    ``candidates`` and of ``chosen`` state never counts: the memo's range never
     starts below it (``content_rules.comparable_low_rate``). G1, candidate
     F, research 43: CHF 75 a day (6B_34/2018) came before CHF 100.
     """
@@ -425,6 +432,36 @@ def low_awards(
     return [(low, candidate) for low, _, candidate in lower[:LOW_AWARD_READS]]
 
 
+def low_award_pool(
+    candidates: list[Candidate], ranked: list[Candidate], forum: str
+) -> list[Candidate]:
+    """The decisions :func:`keep_low_award` looks at.
+
+    Parameters
+    ----------
+    candidates
+        The pool the model chose from (:func:`chooser_pool`).
+    ranked
+        Every decision found, best first.
+    forum
+        The forum canton's code, or ``""``.
+
+    Returns
+    -------
+    list[Candidate]
+        ``candidates``, then, with ``LOW_AWARD_FORUM``, the decisions of the
+        forum canton's courts found beyond them, best ``forum_score`` first
+        (``case_law.forum_decisions``): the forum's practice on the daily
+        rate is what the lawyer pleads before it, and its awards rarely
+        reach the pool (G1: AARP/318/2021 ranked about 2,000th,
+        ACPR/434/2014 124th to 2,360th).
+    """
+    if not LOW_AWARD_FORUM:
+        return candidates
+    keys = {candidate.key for candidate in candidates}
+    return candidates + case_law.forum_decisions(ranked, forum, skip=keys)
+
+
 def keep_low_award(
     chosen: list[Candidate], candidates: list[Candidate]
 ) -> list[Candidate]:
@@ -435,14 +472,14 @@ def keep_low_award(
     chosen
         The reading set, best first.
     candidates
-        The pool the model chose from (:func:`chooser_pool`).
+        The decisions to look at (:func:`low_award_pool`).
 
     Returns
     -------
     list[Candidate]
         ``chosen`` with, at the end, the ``LOW_AWARD_READS`` decisions of
         ``candidates`` whose passages state the lowest daily rates
-        (:func:`stated_rates`; pool order between equal rates), each lower
+        (:func:`stated_rates`; their order between equal rates), each lower
         than every rate the passages of ``chosen`` state, when at least
         ``LOW_AWARD_MIN`` decisions of ``candidates`` state one. A rate
         below ``LOW_RATE_FLOOR`` of the highest one stated counts for
@@ -500,8 +537,9 @@ def choose_decisions(
         left out are then put back (:func:`keep_authorities`), the leading
         decisions ranked on top of the pool are read beside them
         (:func:`keep_top_leading`), and so is the pool's decision stating
-        the lowest daily rate (:func:`keep_low_award`), on the model's picks
-        and on the fallback alike.
+        the lowest daily rate among the pool and the forum's decisions found
+        (:func:`keep_low_award`, :func:`low_award_pool`), on the model's
+        picks and on the fallback alike.
     """
     report = on_outcome if on_outcome is not None else (lambda _: None)
     candidates = chooser_pool(ranked, plan.forum_canton, pool)
@@ -509,6 +547,7 @@ def choose_decisions(
         report("ranking")
         return selected
     room = practice_cap(max_decisions)
+    awards = low_award_pool(candidates, ranked, plan.forum_canton)
     system, user = choosing_messages(
         question,
         plan,
@@ -541,7 +580,7 @@ def choose_decisions(
                 ),
                 candidates,
             ),
-            candidates,
+            awards,
         )
     report("model")
     chosen: list[Candidate] = []
@@ -568,5 +607,5 @@ def choose_decisions(
             ),
             candidates,
         ),
-        candidates,
+        awards,
     )

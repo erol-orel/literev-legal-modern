@@ -17,6 +17,7 @@ from lr_research.choosing import (
     keep_forum,
     keep_low_award,
     keep_top_leading,
+    low_award_pool,
     low_awards,
     parse_pick,
     stated_rates,
@@ -620,3 +621,53 @@ def test_the_chooser_reads_the_top_leading_decisions_beyond_its_cap() -> None:
         "ATF 102 IV 2",
         "ATF 101 IV 1",
     ]
+
+
+def test_the_low_award_pool_adds_the_forums_decisions_found(
+    monkeypatch: Any,
+) -> None:
+    weak, strong = _local(1, 0.2), _local(2, 0.6)
+    ranked = [*RANKED, weak, strong]
+    pool = RANKED[:4]
+
+    assert low_award_pool(pool, ranked, "GE") == [*pool, strong, weak]
+    assert low_award_pool([*pool, strong], ranked, "GE") == [
+        *pool,
+        strong,
+        weak,
+    ]
+    assert low_award_pool(pool, ranked, "") == pool
+    monkeypatch.setattr(choosing, "LOW_AWARD_FORUM", False)
+    assert low_award_pool(pool, ranked, "GE") == pool
+
+
+def test_the_forums_decision_beyond_the_pool_is_read_for_the_low_award(
+    monkeypatch: Any,
+) -> None:
+    # G1, 4 of 12 stored runs: ACPR/434/2014, a gold award at CHF 100 a
+    # day, ranked 124th to 2,360th, far beyond the pool.
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 0)
+    ranked = [
+        _award(1, "La Cour alloue 160 fr. par jour."),
+        _award(2, "Un montant de 200 fr. par jour est approprié."),
+        *(_candidate(i) for i in range(3, 6)),
+        _award(6, "La Chambre alloue CHF 100.- par jour de détention."),
+    ]
+
+    def chosen() -> list[str]:
+        return [
+            c.hit.citation
+            for c in choose_decisions(
+                _LLM({"pick": ["c0", "c1"]}),
+                "Question ?",
+                _plan(),
+                ranked,
+                ranked[:2],
+                max_decisions=2,
+                pool=5,
+            )
+        ]
+
+    assert chosen() == ["AARP/1/2021", "AARP/2/2021", "AARP/6/2021"]
+    monkeypatch.setattr(choosing, "LOW_AWARD_FORUM", False)
+    assert chosen() == ["AARP/1/2021", "AARP/2/2021"]

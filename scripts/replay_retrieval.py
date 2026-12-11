@@ -46,7 +46,8 @@ the reading set would see it (``pool``, ``lr_research.choosing
 and how many of the decisions found cite it (``cited``,
 ``lr_research.authority``); then the reading set, the leading decisions
 ranked on top of the pool read beside the picks
-(``lr_research.choosing.keep_top_leading``), the decision of the pool read
+(``lr_research.choosing.keep_top_leading``), the decision of the pool or
+of the forum's decisions found beyond it (``choosing.low_award_pool``) read
 beside them for the lowest daily rate its passages state
 (``lr_research.choosing.keep_low_award``), both applied here to the quotas'
 reading set, and the searches the cap dropped. ``MRR`` is the mean over the
@@ -131,7 +132,12 @@ from lr_research.case_law import (
     similar_languages,
     similar_searches,
 )
-from lr_research.choosing import chooser_pool, keep_top_leading, low_awards
+from lr_research.choosing import (
+    chooser_pool,
+    keep_top_leading,
+    low_award_pool,
+    low_awards,
+)
 from lr_research.i18n import t
 from lr_research.citations import decision_keys, find_decision_citations
 from lr_research.model import Plan, PlannedIssue, RegimeChange
@@ -732,7 +738,9 @@ def score(
                     row.key in decision_keys(candidate.hit) for row in rows
                 ),
             }
-            for rate, candidate in low_awards(read, pooled)
+            for rate, candidate in low_awards(
+                read, low_award_pool(pooled, result.ranked, plan.forum_canton)
+            )
         ],
         top_leading=[
             {
