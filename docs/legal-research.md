@@ -614,14 +614,19 @@ decision) are read whatever the model picked (`choosing.keep_authorities`): in
 research 32 the model left out ATF 143 IV 339, cited by five decisions found.
 Each missing one fills a free slot, else takes the place of the last pick that
 is neither the forum's nor an authority and whose issues the other decisions
-still cover; with no such pick it stays out. Then the leading decisions (ATF
-series, ECtHR Grand Chamber cases; no practice decision) among the first
-`TOP_LEADING_RANK` (15) of the pool that the reading set lacks are read beside
-the picks, best ranked first, at most `TOP_LEADING_READS` (3)
-(`choosing.keep_top_leading`): in G1 run 1 of candidate H the model left out
-ATF 146 IV 332, 143 IV 339 and 137 IV 352, ranked 3rd, 12th and 13th of its
-pool, while the five other runs of candidates G and H missed at most one gold
-decision of their pool each. The cap on decisions read does not count them.
+still cover; with no such pick it stays out. Then the Federal Court's leading
+decisions (the ATF series) among the first `TOP_LEADING_RANK` (10) of the pool
+that the reading set lacks are read beside the picks, best ranked first, at
+most `TOP_LEADING_READS` (3) (`choosing.keep_top_leading`): in G1 run 1 of
+candidate H the model left out ATF 146 IV 332, 143 IV 339 and 137 IV 352,
+ranked 3rd, 12th and 13th of its pool, while the five other runs of candidates
+G and H missed at most one gold decision of their pool each. The cap on
+decisions read does not count them. The ECtHR's Grand Chamber cases are left
+out: Naït-Liman v. Switzerland ranked among the first 20 of the pool in 12 of
+the 21 runs of G2 to G8 (employment, tenancy, debt collection, data
+protection), never read by the model. Simulated on the 33 stored runs of
+production, G and H, this read 6 more gold decisions on G1 and 2 decisions
+more per run on G2 to G8.
 Last, when at least `LOW_AWARD_MIN` (2) decisions of the pool state a daily rate in their
 passages (`content_rules.per_day_rates`: not a sum claimed, a day-fine or
 another head of damage such as the loss of earnings; no practice decision),

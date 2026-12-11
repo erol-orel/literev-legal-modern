@@ -565,7 +565,7 @@ def test_the_leading_decisions_ranked_on_top_are_read_beside_the_picks() -> (
     # G1, candidate H, run 1: the model left out ATF 146 IV 332, 143 IV 339
     # and 137 IV 352, ranked 3rd, 12th and 13th of its pool.
     pool = [
-        _leading(i) if i in (2, 5, 11, 12, 13, 16) else _candidate(i)
+        _leading(i) if i in (2, 5, 6, 8, 9, 12) else _candidate(i)
         for i in range(20)
     ]
     picks = [pool[0], pool[5], pool[7]]
@@ -573,18 +573,23 @@ def test_the_leading_decisions_ranked_on_top_are_read_beside_the_picks() -> (
     assert keep_top_leading(picks, pool) == [
         *picks,
         pool[2],
-        pool[11],
-        pool[12],
+        pool[6],
+        pool[8],
     ]
     # Already read: nothing changes; beyond TOP_LEADING_RANK: never read.
-    every = [*picks, pool[2], pool[11], pool[12], pool[13]]
+    every = [*picks, pool[2], pool[6], pool[8], pool[9]]
     assert keep_top_leading(every, pool) == every
 
 
-def test_a_practice_decision_is_never_a_top_leading_read() -> None:
-    authority = _leading(1)
-    authority.hit = replace(authority.hit, level="administrative")
-    assert keep_top_leading([_candidate(0)], [_candidate(0), authority]) == [
+@pytest.mark.parametrize("level", ["international", "administrative"])
+def test_only_the_federal_courts_leading_decisions_are_read(
+    level: str,
+) -> None:
+    # Naït-Liman v. Switzerland [GC] ranked among the first 20 of the pool
+    # in 12 of 21 runs of G2 to G8 on employment, tenancy or debt collection.
+    other = _leading(1)
+    other.hit = replace(other.hit, level=level)
+    assert keep_top_leading([_candidate(0)], [_candidate(0), other]) == [
         _candidate(0)
     ]
 
