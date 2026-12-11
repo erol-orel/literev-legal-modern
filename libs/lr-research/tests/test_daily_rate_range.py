@@ -30,6 +30,7 @@ from lr_research.content_rules import (
 )
 from lr_research.i18n import t
 from lr_research.quantum import basis_key
+from lr_research.text import format_number
 from lr_research.verifying import calculation_sources
 
 # A line names its basis as written; the rates carry its key, as
@@ -1135,3 +1136,72 @@ def test_every_line_keeps_its_low_rate_below_its_rate(
     )
     _run(memo, sources)
     _rates_in_order(memo)
+
+
+def _writers_range(low: float) -> dict[str, Any]:
+    """Research 70 (G1, candidate J, run 3): the writer took CHF 150 to 200
+    a day for the client's 137 days."""
+    memo = _r53()
+    component = memo["amounts"]["calculation"]["components"][0]
+    component["low_rate"] = {
+        "amount": low,
+        "currency": "CHF",
+        "citations": ["S6"],
+    }
+    memo["amounts"]["calculation"].update(
+        low=137 * low,
+        high=27400,
+        text=f"137 jours x CHF {low:g} à 200 [S3] [S6].",
+    )
+    memo["short_answer"] = (
+        f"Le tort moral peut être estimé entre CHF {format_number(137 * low)}"
+        " et 27'400 [S3] [S6]."
+    )
+    memo["assessment"] = _scenarios(
+        f"CHF {format_number(137 * low)} \N{EN DASH} 27'400"
+    )
+    return memo
+
+
+JC3_RATES = (
+    DailyRate("S3", 200, "CHF", C_BASIS, True, 2),
+    DailyRate("S6", 150, "CHF", C_BASIS, True, 59),
+    # 6B_909/2015: CHF 100 a day for 180 days, read.
+    DailyRate("S9", 100, "CHF", C_BASIS, True, 180),
+)
+
+
+def test_a_writers_low_rate_above_the_comparable_awards_is_lowered() -> None:
+    memo = _writers_range(150)
+    warnings = _run(memo, _sources(*JC3_RATES))
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (13700, 27400)
+    assert calculation["components"][0]["low_rate"] == {
+        "amount": 100,
+        "currency": "CHF",
+        "citations": ["S9"],
+    }
+    assert "warn.calculation_range_lowered" in warnings
+    assert "CHF 13'700 et 27'400" in memo["short_answer"]
+    assert [s["amount_range"] for s in memo["assessment"]["scenarios"]] == [
+        "CHF 13'700 \N{EN DASH} 27'400"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("low", "rates"),
+    [
+        (100, JC3_RATES),
+        # 2 and 59 days: no award for a duration comparable to 137 days.
+        (150, JC3_RATES[:2]),
+    ],
+)
+def test_a_writers_low_rate_at_or_below_the_comparable_ones_stays(
+    low: float, rates: tuple[DailyRate, ...]
+) -> None:
+    memo = _writers_range(low)
+    warnings = _run(memo, _sources(*rates))
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["components"][0]["low_rate"]["amount"] == low
+    assert calculation["low"] == 137 * low
+    assert "warn.calculation_range_lowered" not in warnings

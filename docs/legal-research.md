@@ -2217,7 +2217,13 @@ and a memo stored before has none of them (see "Older memos" below).
     reference or the decisions read give it as a daily rate only specific
     to their case (`content_rules.low_rate_specific`): it is then left out
     (`warn.calculation_low_rate_specific`) and the comparable awards give
-    the low end, if any (research 62's CHF 30 a day becomes CHF 100). A
+    the low end, if any (research 62's CHF 30 a day becomes CHF 100). It
+    gives way, too, to a lower comparable award, so the low end does not
+    hang on the rate the model happened to write: G1, research 70, took
+    CHF 150 – 200 a day while 6B_909/2015, read, awards CHF 100 for 180
+    days; the line, the calculation's `text`, the short answer and the
+    scenarios then give CHF 13'700 – 27'400
+    (`warn.calculation_range_lowered`). A
     line's lower rate is always below its rate: one above it (CHF 250 once
     a rate of CHF 300 from a 10-day award gave way to the CHF 200 stated
     for a short detention) is left out too

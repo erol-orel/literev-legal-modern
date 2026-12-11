@@ -886,10 +886,30 @@ def test_the_writers_own_lower_rate_is_kept() -> None:
         "currency": "CHF",
         "citations": ["S11"],
     }
-    check_calculation(memo, _r47_sources(*R53_RATES), _no, "fr")
+    # Without S5 and S9: no award for a comparable duration below CHF 160.
+    check_calculation(
+        memo, _r47_sources(*R53_RATES[:1], *R53_RATES[3:]), _no, "fr"
+    )
     calculation = memo["amounts"]["calculation"]
     assert (calculation["low"], calculation["high"]) == (21920, 27400)
     assert component["low_rate"]["citations"] == ["S11"]
+
+
+def test_the_writers_lower_rate_gives_way_to_a_lower_comparable_award() -> (
+    None
+):
+    memo = _r53()
+    component = memo["amounts"]["calculation"]["components"][0]
+    component["low_rate"] = {
+        "amount": 160,
+        "currency": "CHF",
+        "citations": ["S11"],
+    }
+    check_calculation(memo, _r47_sources(*R53_RATES), _no, "fr")
+    calculation = memo["amounts"]["calculation"]
+    # S5 and S9: CHF 100 a day for 76 and 180 days, comparable to 137.
+    assert (calculation["low"], calculation["high"]) == (13700, 27400)
+    assert component["low_rate"]["citations"] == ["S5", "S9"]
 
 
 def test_comparable_awards_pool_the_bases_of_one_rate() -> None:
