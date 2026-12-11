@@ -2223,7 +2223,10 @@ and a memo stored before has none of them (see "Older memos" below).
     CHF 150 – 200 a day while 6B_909/2015, read, awards CHF 100 for 180
     days; the line, the calculation's `text`, the short answer and the
     scenarios then give CHF 13'700 – 27'400
-    (`warn.calculation_range_lowered`). A
+    (`warn.calculation_range_lowered`), and the note after the short
+    answer's sentence, which gives the range already, gives the rate alone
+    (« Pour des durées comparables, la jurisprudence lue retient CHF 100
+    par jour [S9]. »). A
     line's lower rate is always below its rate: one above it (CHF 250 once
     a rate of CHF 300 from a 10-day award gave way to the CHF 200 stated
     for a short detention) is left out too

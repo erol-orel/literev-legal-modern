@@ -1183,6 +1183,12 @@ def test_a_writers_low_rate_above_the_comparable_awards_is_lowered() -> None:
     }
     assert "warn.calculation_range_lowered" in warnings
     assert "CHF 13'700 et 27'400" in memo["short_answer"]
+    # The sentence gives the range already: the note gives the rate alone.
+    assert memo["short_answer"].count("13'700") == 1
+    assert (
+        "Pour des durées comparables, la jurisprudence lue retient CHF 100"
+        " par jour [S9]." in memo["short_answer"]
+    )
     assert [s["amount_range"] for s in memo["assessment"]["scenarios"]] == [
         "CHF 13'700 \N{EN DASH} 27'400"
     ]
