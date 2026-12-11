@@ -10,6 +10,7 @@ import {
 import { StatuteCitedBy } from "@/components/decision/statute-cited-by";
 import { Markdown } from "@/components/research/markdown";
 import {
+  AnnexBody,
   Disclosure,
   FieldLabel,
   MemoSection,
@@ -284,34 +285,36 @@ export function StatutesAnnex({
       title={title}
       count={cited.length + uncited.length}
     >
-      <div className="space-y-4">
-        {cited.length > 0 && (
-          <div className="space-y-3">
-            {cited.map((basis, index) => (
-              <StatuteCard
-                key={basis.id || index}
-                basis={basis}
-                language={memo.language}
-                labels={labels}
-              />
-            ))}
-          </div>
-        )}
-        {uncited.length > 0 && (
-          <div className="space-y-1.5">
-            <FieldLabel>{labels.uncitedStatutes}</FieldLabel>
-            <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed marker:text-muted-foreground">
-              {uncited.map((basis, index) => (
-                <UncitedStatute
+      <AnnexBody count={cited.length + uncited.length} labels={labels}>
+        <div className="space-y-4">
+          {cited.length > 0 && (
+            <div className="space-y-3">
+              {cited.map((basis, index) => (
+                <StatuteCard
                   key={basis.id || index}
                   basis={basis}
+                  language={memo.language}
                   labels={labels}
                 />
               ))}
-            </ul>
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+          {uncited.length > 0 && (
+            <div className="space-y-1.5">
+              <FieldLabel>{labels.uncitedStatutes}</FieldLabel>
+              <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed marker:text-muted-foreground">
+                {uncited.map((basis, index) => (
+                  <UncitedStatute
+                    key={basis.id || index}
+                    basis={basis}
+                    labels={labels}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </AnnexBody>
     </MemoSection>
   );
 }

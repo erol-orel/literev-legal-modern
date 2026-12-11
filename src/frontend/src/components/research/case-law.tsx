@@ -22,6 +22,7 @@ import {
 import { Markdown } from "@/components/research/markdown";
 import { NotRelevantToggle } from "@/components/research/memo-feedback";
 import {
+  AnnexBody,
   Disclosure,
   FieldLabel,
   MemoSection,
@@ -459,127 +460,132 @@ export function CaseLawAnnex({
       title={title}
       count={memo.case_law.length}
     >
-      <div className="space-y-6">
-        {groups.length > 0 && (
-          <div className="space-y-4">
-            <FieldLabel>{labels.citedDecisions}</FieldLabel>
-            {groups.map(({ level, decisions }) => (
-              <section
-                key={level}
-                aria-labelledby={`memo-case-law-${level}`}
-                className="space-y-3"
-              >
-                <h3
-                  id={`memo-case-law-${level}`}
-                  className="flex items-center gap-2 text-sm font-semibold text-foreground"
+      <AnnexBody count={memo.case_law.length} labels={labels}>
+        <div className="space-y-6">
+          {groups.length > 0 && (
+            <div className="space-y-4">
+              <FieldLabel>{labels.citedDecisions}</FieldLabel>
+              {groups.map(({ level, decisions }) => (
+                <section
+                  key={level}
+                  aria-labelledby={`memo-case-law-${level}`}
+                  className="space-y-3"
                 >
-                  {labels.levels[level]}
-                  <Badge variant="muted" className="tabular-nums">
-                    {decisions.length}
-                  </Badge>
-                </h3>
-                {decisions.map((decision, index) => (
-                  <DecisionCard
-                    key={decision.id || `${level}-${index}`}
-                    decision={decision}
-                    labels={labels}
-                    issueNumbers={issueNumbers}
-                  />
-                ))}
-              </section>
-            ))}
-          </div>
-        )}
-        {otherRows.length > 0 && (
-          <div className="space-y-2">
-            <FieldLabel>{labels.otherDecisions}</FieldLabel>
-            <MemoTable
-              caption={labels.otherDecisions}
-              labels={labels}
-              rows={otherRows}
-              rowKey={(row, position) => row.id || String(position)}
-              rowProps={(row) =>
-                row.id
-                  ? {
-                      id: citationElementId(row.id),
-                      tabIndex: -1,
-                      "data-highlighted": highlightedId === row.id,
-                    }
-                  : {}
-              }
-              columns={[
-                {
-                  key: "decision",
-                  header: labels.columnDecision,
-                  cell: (row) =>
-                    row.source && row.record_key ? (
-                      <Link
-                        to={decisionPath(row.source, row.record_key)}
-                        state={DECISION_LINK_STATE}
-                        className="font-medium text-primary-text hover:underline"
-                      >
-                        {decisionLabel(row)}
-                      </Link>
-                    ) : (
-                      <span className="font-medium">{decisionLabel(row)}</span>
+                  <h3
+                    id={`memo-case-law-${level}`}
+                    className="flex items-center gap-2 text-sm font-semibold text-foreground"
+                  >
+                    {labels.levels[level]}
+                    <Badge variant="muted" className="tabular-nums">
+                      {decisions.length}
+                    </Badge>
+                  </h3>
+                  {decisions.map((decision, index) => (
+                    <DecisionCard
+                      key={decision.id || `${level}-${index}`}
+                      decision={decision}
+                      labels={labels}
+                      issueNumbers={issueNumbers}
+                    />
+                  ))}
+                </section>
+              ))}
+            </div>
+          )}
+          {otherRows.length > 0 && (
+            <div className="space-y-2">
+              <FieldLabel>{labels.otherDecisions}</FieldLabel>
+              <MemoTable
+                caption={labels.otherDecisions}
+                labels={labels}
+                rows={otherRows}
+                rowKey={(row, position) => row.id || String(position)}
+                rowProps={(row) =>
+                  row.id
+                    ? {
+                        id: citationElementId(row.id),
+                        tabIndex: -1,
+                        "data-highlighted": highlightedId === row.id,
+                      }
+                    : {}
+                }
+                columns={[
+                  {
+                    key: "decision",
+                    header: labels.columnDecision,
+                    cell: (row) =>
+                      row.source && row.record_key ? (
+                        <Link
+                          to={decisionPath(row.source, row.record_key)}
+                          state={DECISION_LINK_STATE}
+                          className="font-medium text-primary-text hover:underline"
+                        >
+                          {decisionLabel(row)}
+                        </Link>
+                      ) : (
+                        <span className="font-medium">
+                          {decisionLabel(row)}
+                        </span>
+                      ),
+                  },
+                  {
+                    key: "court",
+                    header: labels.columnCourt,
+                    cell: (row) =>
+                      courtWithCanton(row.court, row.canton, labels),
+                    has: (row) => Boolean(row.court),
+                  },
+                  {
+                    key: "date",
+                    header: labels.columnDate,
+                    cell: (row) => formatMemoDate(row.decision_date, labels),
+                    has: (row) => Boolean(row.decision_date),
+                    className: "whitespace-nowrap",
+                  },
+                  {
+                    key: "outcome",
+                    header: labels.outcome,
+                    cell: (row) => <Markdown source={row.outcome} inline />,
+                    has: (row) => Boolean(row.outcome),
+                  },
+                  {
+                    key: "holding",
+                    header: labels.columnHolding,
+                    cell: (row) => (
+                      <span className="block space-y-0.5">
+                        {row.holding && (
+                          // Three lines on screen; paper has it whole.
+                          <span className="line-clamp-3 text-foreground/90 print:line-clamp-none">
+                            {holdingLine(clean(row.holding))}
+                          </span>
+                        )}
+                        {row.facts && (
+                          <span className="block text-xs text-muted-foreground">
+                            {labels.decisionFacts}
+                            {labels.colon}
+                            {holdingLine(clean(row.facts))}
+                          </span>
+                        )}
+                      </span>
                     ),
-                },
-                {
-                  key: "court",
-                  header: labels.columnCourt,
-                  cell: (row) => courtWithCanton(row.court, row.canton, labels),
-                  has: (row) => Boolean(row.court),
-                },
-                {
-                  key: "date",
-                  header: labels.columnDate,
-                  cell: (row) => formatMemoDate(row.decision_date, labels),
-                  has: (row) => Boolean(row.decision_date),
-                  className: "whitespace-nowrap",
-                },
-                {
-                  key: "outcome",
-                  header: labels.outcome,
-                  cell: (row) => <Markdown source={row.outcome} inline />,
-                  has: (row) => Boolean(row.outcome),
-                },
-                {
-                  key: "holding",
-                  header: labels.columnHolding,
-                  cell: (row) => (
-                    <span className="block space-y-0.5">
-                      {row.holding && (
-                        // Three lines on screen; paper has it whole.
-                        <span className="line-clamp-3 text-foreground/90 print:line-clamp-none">
-                          {holdingLine(clean(row.holding))}
-                        </span>
-                      )}
-                      {row.facts && (
-                        <span className="block text-xs text-muted-foreground">
-                          {labels.decisionFacts}
-                          {labels.colon}
-                          {holdingLine(clean(row.facts))}
-                        </span>
-                      )}
-                    </span>
-                  ),
-                  has: (row) => Boolean(row.holding || row.facts),
-                  className: "sm:w-[40%]",
-                },
-                {
-                  key: "assessment",
-                  header: labels.columnAssessment,
-                  cell: (row) => otherDecisionAssessment(row, labels),
-                  has: (row) => otherDecisionAssessment(row, labels) !== "",
-                },
-              ]}
-            />
-            {otherRows.some((row) => row.source === ECHR_SOURCE) && (
-              <EchrCredit labels={labels} />
-            )}
-          </div>
-        )}
-      </div>
+                    has: (row) => Boolean(row.holding || row.facts),
+                    className: "sm:w-[40%]",
+                  },
+                  {
+                    key: "assessment",
+                    header: labels.columnAssessment,
+                    cell: (row) => otherDecisionAssessment(row, labels),
+                    has: (row) => otherDecisionAssessment(row, labels) !== "",
+                  },
+                ]}
+              />
+              {otherRows.some((row) => row.source === ECHR_SOURCE) && (
+                <EchrCredit labels={labels} />
+              )}
+            </div>
+          )}
+        </div>
+      </AnnexBody>
     </MemoSection>
   );
 }

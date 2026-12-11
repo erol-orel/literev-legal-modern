@@ -9,6 +9,7 @@ import {
 import type { ResearchMemo } from "@/api/research";
 import { Markdown } from "@/components/research/markdown";
 import {
+  AnnexBody,
   Disclosure,
   FieldLabel,
   MemoSection,
@@ -28,7 +29,7 @@ import {
   methodSources,
   verificationLine,
 } from "@/lib/research-memo";
-import { scrollToElement } from "@/lib/scroll";
+import { revealSection, scrollToElement } from "@/lib/scroll";
 import { cn } from "@/lib/utils";
 
 /** DOM id of the method appendix, where the verification details are. */
@@ -81,6 +82,7 @@ export function VerificationSummary({
                 const target = document.getElementById(METHOD_ANNEX_ID);
                 if (!target) return;
                 event.preventDefault();
+                revealSection(target);
                 scrollToElement(target);
                 target.focus({ preventScroll: true });
               }}
@@ -160,148 +162,154 @@ export function MethodAnnex({
 
   return (
     <MemoSection id={METHOD_ANNEX_ID} title={title}>
-      <div className="space-y-4 text-sm">
-        {facts.length > 0 && (
-          <p className="text-muted-foreground">{facts.join(" · ")}</p>
-        )}
-        {levels.length > 0 && (
-          <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-sm">
-              <caption className="sr-only">{labels.coverage}</caption>
-              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-3 py-1.5 font-medium">
-                    {labels.coverage}
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-3 py-1.5 text-right font-medium"
-                  >
-                    {labels.coverageFound}
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-3 py-1.5 text-right font-medium"
-                  >
-                    {labels.coverageRead}
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-3 py-1.5 text-right font-medium"
-                  >
-                    {labels.coverageRetained}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {levels.map((level) => {
-                  const row = trace.levels[level];
-                  return (
-                    <tr key={level} className="border-t">
-                      <th
-                        scope="row"
-                        className="px-3 py-1.5 text-left font-normal"
-                      >
-                        {labels.levels[level]}
-                      </th>
-                      <td className="px-3 py-1.5 text-right tabular-nums">
-                        {show(row?.found ?? null)}
-                      </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">
-                        {show(row?.read ?? null)}
-                      </td>
-                      <td className="px-3 py-1.5 text-right font-semibold tabular-nums">
-                        {show(row?.retained ?? null)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      <AnnexBody labels={labels}>
+        <div className="space-y-4 text-sm">
+          {facts.length > 0 && (
+            <p className="text-muted-foreground">{facts.join(" · ")}</p>
+          )}
+          {levels.length > 0 && (
+            <div className="overflow-x-auto rounded-md border">
+              <table className="w-full text-sm">
+                <caption className="sr-only">{labels.coverage}</caption>
+                <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-3 py-1.5 font-medium">
+                      {labels.coverage}
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-3 py-1.5 text-right font-medium"
+                    >
+                      {labels.coverageFound}
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-3 py-1.5 text-right font-medium"
+                    >
+                      {labels.coverageRead}
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-3 py-1.5 text-right font-medium"
+                    >
+                      {labels.coverageRetained}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {levels.map((level) => {
+                    const row = trace.levels[level];
+                    return (
+                      <tr key={level} className="border-t">
+                        <th
+                          scope="row"
+                          className="px-3 py-1.5 text-left font-normal"
+                        >
+                          {labels.levels[level]}
+                        </th>
+                        <td className="px-3 py-1.5 text-right tabular-nums">
+                          {show(row?.found ?? null)}
+                        </td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">
+                          {show(row?.read ?? null)}
+                        </td>
+                        <td className="px-3 py-1.5 text-right font-semibold tabular-nums">
+                          {show(row?.retained ?? null)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="space-y-2">
+            <SourceNames
+              title={labels.sourcesSearched}
+              names={sources.searched}
+              colon={labels.colon}
+            />
+            <SourceNames
+              title={labels.noResultsFrom}
+              names={sources.withoutResults}
+              colon={labels.colon}
+            />
           </div>
-        )}
-        <div className="space-y-2">
-          <SourceNames
-            title={labels.sourcesSearched}
-            names={sources.searched}
-            colon={labels.colon}
-          />
-          <SourceNames
-            title={labels.noResultsFrom}
-            names={sources.withoutResults}
-            colon={labels.colon}
+
+          {v === null ? (
+            <p
+              className="flex items-start gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3"
+              role="note"
+            >
+              <ShieldAlert
+                className="mt-0.5 size-4 shrink-0 text-warning"
+                aria-hidden
+              />
+              {labels.verificationUnavailable}
+            </p>
+          ) : (
+            <div className="space-y-1">
+              <p>
+                {fill(labels.citationsChecked, {
+                  verified: v.citations_verified,
+                  total: v.citations_total,
+                })}
+              </p>
+              <p>
+                {fill(labels.quotesChecked, {
+                  verified: v.quotes_verified,
+                  total: v.quotes_total,
+                })}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {labels.verificationExplain}
+              </p>
+            </div>
+          )}
+
+          {v && v.unsupported_statements.length > 0 && (
+            <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/5 p-3">
+              <FieldLabel className="flex items-center gap-1 text-warning">
+                <MessageSquareWarning className="size-3.5" aria-hidden />
+                {labels.unsupportedStatements} (
+                {v.unsupported_statements.length})
+              </FieldLabel>
+              <ul className="space-y-1.5 text-foreground/90">
+                {v.unsupported_statements.map((statement, index) => (
+                  <li
+                    key={index}
+                    className="border-l-2 border-warning/50 pl-2.5"
+                  >
+                    <Markdown source={statement} inline />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {v && v.warnings.length > 0 && (
+            <div className="space-y-2 rounded-lg border p-3">
+              <FieldLabel className="flex items-center gap-1">
+                <AlertTriangle className="size-3.5 text-warning" aria-hidden />
+                {labels.warnings} ({v.warnings.length})
+              </FieldLabel>
+              <ul className="list-disc space-y-1 pl-5 text-foreground/80">
+                {v.warnings.map((warning, index) => (
+                  <li key={index}>
+                    <Markdown source={warning} inline />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <SearchQueries
+            memo={memo}
+            labels={labels}
+            issueNumbers={issueNumberMap(memo)}
           />
         </div>
-
-        {v === null ? (
-          <p
-            className="flex items-start gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3"
-            role="note"
-          >
-            <ShieldAlert
-              className="mt-0.5 size-4 shrink-0 text-warning"
-              aria-hidden
-            />
-            {labels.verificationUnavailable}
-          </p>
-        ) : (
-          <div className="space-y-1">
-            <p>
-              {fill(labels.citationsChecked, {
-                verified: v.citations_verified,
-                total: v.citations_total,
-              })}
-            </p>
-            <p>
-              {fill(labels.quotesChecked, {
-                verified: v.quotes_verified,
-                total: v.quotes_total,
-              })}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {labels.verificationExplain}
-            </p>
-          </div>
-        )}
-
-        {v && v.unsupported_statements.length > 0 && (
-          <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/5 p-3">
-            <FieldLabel className="flex items-center gap-1 text-warning">
-              <MessageSquareWarning className="size-3.5" aria-hidden />
-              {labels.unsupportedStatements} ({v.unsupported_statements.length})
-            </FieldLabel>
-            <ul className="space-y-1.5 text-foreground/90">
-              {v.unsupported_statements.map((statement, index) => (
-                <li key={index} className="border-l-2 border-warning/50 pl-2.5">
-                  <Markdown source={statement} inline />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {v && v.warnings.length > 0 && (
-          <div className="space-y-2 rounded-lg border p-3">
-            <FieldLabel className="flex items-center gap-1">
-              <AlertTriangle className="size-3.5 text-warning" aria-hidden />
-              {labels.warnings} ({v.warnings.length})
-            </FieldLabel>
-            <ul className="list-disc space-y-1 pl-5 text-foreground/80">
-              {v.warnings.map((warning, index) => (
-                <li key={index}>
-                  <Markdown source={warning} inline />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <SearchQueries
-          memo={memo}
-          labels={labels}
-          issueNumbers={issueNumberMap(memo)}
-        />
-      </div>
+      </AnnexBody>
     </MemoSection>
   );
 }

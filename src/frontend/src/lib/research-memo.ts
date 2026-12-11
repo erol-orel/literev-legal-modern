@@ -13,6 +13,7 @@ import type {
   MemoDraft,
   MemoIssue,
   MemoLegalBasis,
+  MemoProcedureStep,
   MemoToComplete,
   MemoVerification,
   PracticeLevel,
@@ -365,6 +366,23 @@ export function markerIds(text: string): string[] {
   return ids;
 }
 
+/**
+ * A text without its `[L…]`/`[S…]` markers: page 1's tables show no
+ * sources (the answer above them and the body cite them). The space a
+ * marker leaves before the punctuation goes; French keeps a space before
+ * « : » and « ; ».
+ */
+export function bareText(text: string, labels: MemoLabels): string {
+  return text
+    .replace(MARKERS, "")
+    .replace(
+      labels.locale.startsWith("fr") ? /[ \t]+([.,])/g : /[ \t]+([.,;:])/g,
+      "$1",
+    )
+    .replace(/(?<=\S)[ \t]{2,}(?=\S)/g, " ")
+    .trim();
+}
+
 /** Citations of an item that its text does not already mark. */
 export function extraCitations(ids: string[], ...texts: string[]): string[] {
   const marked = new Set(texts.flatMap(markerIds));
@@ -438,7 +456,11 @@ export function bodyTexts(memo: ResearchMemo): string[] {
       s.trigger,
       s.authority,
     ]),
-    ...memo.to_complete.flatMap((t) => [t.theme, ...t.questions, ...t.documents]),
+    ...memo.to_complete.flatMap((t) => [
+      t.theme,
+      ...t.questions,
+      ...t.documents,
+    ]),
     ...prep.evidence,
     ...prep.checklist,
     ...prep.client_questions,
@@ -617,11 +639,67 @@ export function shortDeadline(
   return step.deadline_short || step.deadline;
 }
 
+/** The words of four letters or more of texts, markers left out, lowercased. */
+function contentWords(...texts: string[]): Set<string> {
+  const words = new Set<string>();
+  for (const text of texts) {
+    for (const match of text
+      .replace(MARKERS, " ")
+      .toLowerCase()
+      .matchAll(/\p{L}{4,}/gu)) {
+      words.add(match[0]);
+    }
+  }
+  return words;
+}
+
+/** Share of a next step's words a procedure step must hold to cover it. */
+export const COVERED_BY_STEP = 0.5;
+/** Fewest words a next step shares with the procedure step covering it. */
+export const COVERED_BY_STEP_MIN_WORDS = 3;
+
+/**
+ * Whether a procedure step already covers a next step: at least three, and
+ * at least half, of the words of four letters or more of the next step's
+ * action and deadline are among one step's (its title, details and
+ * deadline). G1 research 13 listed « Obtenir les décisions et leurs
+ * notifications » under the step « Contrôler le stade et les
+ * notifications », both on art. 396 and 399 CPP. The floor of three keeps a
+ * short next step (« Réunir les pièces », « sans délai ») that shares two
+ * common words with a step. The Word export applies the same rule
+ * (`report.covered_by_step`).
+ */
+export function coveredByStep(
+  next: Pick<TodoRow, "action" | "deadline" | "deadline_short">,
+  steps: Pick<
+    MemoProcedureStep,
+    "step" | "details" | "deadline" | "deadline_short"
+  >[],
+): boolean {
+  const words = contentWords(next.action, next.deadline, next.deadline_short);
+  if (words.size === 0) return false;
+  return steps.some((step) => {
+    const covering = contentWords(
+      step.step,
+      step.details,
+      step.deadline,
+      step.deadline_short,
+    );
+    let shared = 0;
+    for (const word of words) if (covering.has(word)) shared += 1;
+    return (
+      shared >= COVERED_BY_STEP_MIN_WORDS &&
+      shared / words.size >= COVERED_BY_STEP
+    );
+  });
+}
+
 /**
  * Page 1's « À faire » and « Autres actions »: the first three rows of
  * {@link todoRows}; and every row, page 1's included, but those whose action
- * is a procedure step's (that table already has it), so « Procédure et
- * délais » holds every time limit, starting point and authority.
+ * is a procedure step's or that a step covers ({@link coveredByStep}: that
+ * table already has it), so « Procédure et délais » holds every time limit,
+ * starting point and authority once.
  */
 export function essentialTodo(memo: ResearchMemo): {
   rows: TodoRow[];
@@ -631,7 +709,9 @@ export function essentialTodo(memo: ResearchMemo): {
   return {
     rows: all.slice(0, ESSENTIAL_TODO),
     otherActions: all.filter(
-      (row) => !memo.procedure.some((step) => sameAction(step.step, row.action)),
+      (row) =>
+        !memo.procedure.some((step) => sameAction(step.step, row.action)) &&
+        !coveredByStep(row, memo.procedure),
     ),
   };
 }
@@ -1161,10 +1241,7 @@ export function issueArguments(memo: ResearchMemo): {
     issues: memo.issues.map((_issue, position) => ({
       for: kept(memo.arguments.for, position),
       against: dedupe(
-        [
-          ...kept(memo.arguments.against, position),
-          ...kept(risks, position),
-        ],
+        [...kept(memo.arguments.against, position), ...kept(risks, position)],
         byText,
       ),
     })),
@@ -1721,7 +1798,10 @@ export interface QuantumRow {
  * components): its formula, or its text once determined; an undetermined
  * one says so and why, never with a figure.
  */
-function singleLineRow(calc: AmountCalculation, labels: MemoLabels): QuantumRow {
+function singleLineRow(
+  calc: AmountCalculation,
+  labels: MemoLabels,
+): QuantumRow {
   const formula = componentFormula(
     {
       quantity: calc.days,
@@ -1831,6 +1911,29 @@ export function calculationRange(
     calculation.currency,
     labels,
   );
+}
+
+/**
+ * Page 1's « Montant » headline: the range when the calculation has two
+ * ends (« CHF 13'700 – 27'400 »), `amountAtMost` when its figure is a
+ * ceiling (« Au plus CHF 27'400 »), else the figure; "" without a checked
+ * figure. The Word export writes the same (`report.amount_headline`).
+ */
+export function amountHeadline(
+  calculation: AmountCalculation,
+  labels: MemoLabels,
+): string {
+  if (!calculation.determined) return "";
+  if (calculation.ceiling) {
+    const top = formatRange(
+      null,
+      calculation.high ?? calculation.low,
+      calculation.currency,
+      labels,
+    );
+    return top ? fill(labels.amountAtMost, { amount: top }) : "";
+  }
+  return calculationRange(calculation, labels);
 }
 
 /**
@@ -2208,7 +2311,8 @@ export function memoToText(
                     ]
                       .filter(Boolean)
                       .join(" — "),
-                    decision.holding && holdingLine(ctx.clean(decision.holding)),
+                    decision.holding &&
+                      holdingLine(ctx.clean(decision.holding)),
                     decision.facts &&
                       `${labels.decisionFacts}${c}${md(decision.facts)}`,
                     appraisal && `${labels.columnAssessment}${c}${appraisal}`,

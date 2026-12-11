@@ -460,6 +460,13 @@ describe("research routes", () => {
         "PUT /api/project/research/12/feedback/",
       ),
     );
+    // The appendix is collapsed on screen: open it.
+    const caseLaw = document.getElementById(
+      "memo-annex-case-law",
+    ) as HTMLElement;
+    await user.click(
+      within(caseLaw).getByRole("button", { name: /^Tout afficher/ }),
+    );
     const s2 = document.getElementById("memo-ref-S2") as HTMLElement;
     await user.click(
       within(s2).getByRole("button", { name: "Non pertinent : AARP/567/2021" }),

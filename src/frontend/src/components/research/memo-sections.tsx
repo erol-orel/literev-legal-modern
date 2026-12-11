@@ -158,9 +158,10 @@ function IssueCard({
           {labels.confidenceLevels[issue.confidence]}
         </Badge>
       </div>
+      {/* Its answer first, then its reasons. */}
+      {conclusion}
       {analysis}
       {cited}
-      {conclusion}
       {extra.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           <span>
@@ -177,11 +178,11 @@ function IssueCard({
 }
 
 /**
- * « Analyse »: one part per issue — the reasoning, the provisions it cites
- * (markers whose preview shows the article), the conclusion and the
- * confidence, then « Pour » and « Contre »: the arguments and risks that
- * share its sources. Then the arguments for the client that go under no
- * issue.
+ * « Analyse »: one part per issue — its conclusion first, then the
+ * reasoning, the provisions it cites (markers whose preview shows the
+ * article) and the confidence, then « Pour » and « Contre »: the arguments
+ * and risks that share its sources. Then the arguments for the client that
+ * go under no issue.
  */
 export function AnalysisSection({ memo, labels }: SectionProps) {
   const args = issueArguments(memo);
@@ -372,12 +373,7 @@ function otherActionColumns(labels: MemoLabels): MemoColumn<TodoRow>[] {
       key: "deadline",
       header: labels.columnDeadline,
       cell: (row) => (
-        <Deadline
-          step={row}
-          full
-          forfeiture={row.forfeiture}
-          labels={labels}
-        />
+        <Deadline step={row} full forfeiture={row.forfeiture} labels={labels} />
       ),
       has: (row) =>
         Boolean(row.deadline || row.deadline_short) || row.forfeiture,
