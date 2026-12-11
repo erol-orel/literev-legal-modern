@@ -314,7 +314,8 @@ def test_validate_plan_caps_and_warns() -> None:
     assert plan.warnings == [
         "Les 10 questions juridiques proposées sont regroupées en 4 : les "
         "dernières sont traitées dans la quatrième.",
-        "Dispositions proposées limitées à 12 par question.",
+        "Dispositions proposées limitées à 12 par question ; non retenues "
+        ": art. 13 CO, art. 14 CO.",
         "Une partie des requêtes de recherche proposées n'a pas été exécutée "
         "(nombre limité par langue).",
         "Analyse limitée aux 3 premiers scénarios proposés.",
@@ -478,14 +479,73 @@ def test_the_statute_cap_keeps_the_added_procedural_articles(
         languages=["fr"],
         on_step=lambda d, n: None,
     )
+    # The added article comes on top of the planner's four.
     assert [
         (e.article.act_abbr, e.article.article) for e in result.entries
     ] == [
         ("CPP", "429"),
         ("CPP", "430"),
         ("CP", "51"),
+        ("LTF", "100"),
         ("CPP", "396"),
     ]
+
+
+def test_the_articles_the_engine_adds_take_no_planner_place(
+    monkeypatch: Any,
+) -> None:
+    # G1, a run of the candidate: the costs articles added with the
+    # compensation (art. 426 and 442 CPP) were kept first and cut the
+    # planner's art. 430 and 431 CPP, the excessive detention.
+    monkeypatch.setattr(statutes_stage, "MAX_STATUTES", 4)
+    plan = _plan(
+        PlannedIssue(
+            "I1",
+            "Indemnité",
+            bases=[
+                PlannedBasis("art. 429 CPP", ""),
+                PlannedBasis("art. 430 CPP", ""),
+                PlannedBasis("art. 431 CPP", ""),
+            ],
+        ),
+        PlannedIssue(
+            "I2",
+            "Délais",
+            bases=[
+                PlannedBasis("art. 51 CP", ""),
+                PlannedBasis("art. 426 CPP", "", added=True, procedural=True),
+                PlannedBasis("art. 442 CPP", "", added=True, procedural=True),
+                # Not in the index: no place to make.
+                PlannedBasis("art. 393 CPP", "", added=True, procedural=True),
+            ],
+        ),
+    )
+    result = resolve_statutes(
+        plan,
+        FakeStatutes(
+            [
+                ART_429,
+                ART_430,
+                ART_431,
+                ART_51,
+                replace(ART_396, article="426"),
+                replace(ART_396, article="442"),
+            ]
+        ),
+        languages=["fr"],
+        on_step=lambda d, n: None,
+    )
+    assert [
+        (e.article.act_abbr, e.article.article) for e in result.entries
+    ] == [
+        ("CPP", "429"),
+        ("CPP", "430"),
+        ("CPP", "431"),
+        ("CP", "51"),
+        ("CPP", "426"),
+        ("CPP", "442"),
+    ]
+    assert not any("limitées" in w for w in result.warnings)
 
 
 def test_a_g1_plan_keeps_the_remedies_and_court_holidays() -> None:
@@ -529,7 +589,11 @@ def test_a_g1_plan_keeps_the_remedies_and_court_holidays() -> None:
         on_step=lambda d, n: None,
     )
     kept = {(e.article.act_abbr, e.article.article) for e in result.entries}
-    assert len(result.entries) == statutes_stage.MAX_STATUTES
+    # The cap, plus the ten articles the engine requests and found: 318,
+    # 396, 399, 89, 220 CPP and 46 LTF it added, 429, 430, 431 CPP and
+    # 100 LTF the planner listed (393, 426 and 442 CPP are not in this
+    # index).
+    assert len(result.entries) == statutes_stage.MAX_STATUTES + 10
     assert {
         ("CPP", "396"),
         ("CPP", "399"),

@@ -27,7 +27,13 @@ from lr_research.case_law import (
     search_case_law,
     select_decisions,
 )
-from lr_research.model import Candidate, Plan, PlannedIssue, RegimeChange
+from lr_research.model import (
+    Candidate,
+    Plan,
+    PlannedBasis,
+    PlannedIssue,
+    RegimeChange,
+)
 
 
 def _hit(
@@ -457,6 +463,7 @@ def _geneva_stage(
             PlannedIssue(
                 "I1",
                 "Montant de l'indemnité ?",
+                bases=[PlannedBasis("art. 429 al. 1 let. c CPP", "")],
                 queries={"fr": ["indemnisation détention journalier"]},
             )
         ],

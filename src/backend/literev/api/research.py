@@ -28,7 +28,17 @@ from literev.libs.research.feedback import (
     normalize_not_relevant,
     save_feedback,
 )
-from literev.libs.research.report import build_research_docx, report_filename
+from literev.libs.research.report import (
+    MODES,
+    build_research_docx,
+    report_filename,
+)
+from literev.libs.research.report_pdf import (
+    RETRY_AFTER_S,
+    PdfConversionError,
+    PdfConverterBusy,
+    build_research_pdf,
+)
 from literev.libs.research.service import (
     LIST_MAX_PAGE_SIZE,
     LIST_PAGE_SIZE,
@@ -56,6 +66,12 @@ _DOCX_CONTENT_TYPE = (
 )
 _NOT_FOUND = {"detail": "Research not found."}
 _NO_MEMO = {"detail": "The research has no memo yet."}
+_BAD_MODE = {"detail": "mode must be 'note' or 'full'."}
+_NO_PDF = {"detail": "The PDF export is unavailable; try the Word export."}
+_PDF_BUSY = {
+    "detail": "The PDF export is busy; try again in a moment, or use the "
+    "Word export."
+}
 # Most decisions a lawyer can flag on one memo (far above a memo's size).
 MAX_FLAGGED_DECISIONS = 200
 
@@ -384,9 +400,31 @@ class ResearchFeedbackAPIView(APIView):
 
 
 class ResearchReportDocxAPIView(APIView):
-    """Export a completed research memo as a Word (.docx) file."""
+    """Export a completed research memo as a Word (.docx) file.
+
+    ``?mode=note`` (the default) or ``?mode=full`` (the full dossier). Each
+    decision links to its page in the app, at the host the request names
+    (``ALLOWED_HOSTS`` checks it).
+    """
 
     permission_classes = [IsAuthenticated]
+    extension = "docx"
+    content_type = _DOCX_CONTENT_TYPE
+
+    def render(
+        self,
+        research: LegalResearch,
+        memo: dict[str, Any],
+        mode: str,
+        app_url: str,
+    ) -> bytes:
+        return build_research_docx(
+            memo,
+            question=research.question,
+            created_at=research.created_at,
+            mode=mode,
+            app_url=app_url,
+        )
 
     def get(
         self, request: Request, research_id: int
@@ -395,19 +433,63 @@ class ResearchReportDocxAPIView(APIView):
         research = get_user_research(user, research_id)
         if research is None:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        mode = request.query_params.get("mode", "note")
+        if mode not in MODES:
+            return Response(_BAD_MODE, status=status.HTTP_400_BAD_REQUEST)
         memo = completed_memo(research)
         if memo is None:
             return Response(_NO_MEMO, status=status.HTTP_409_CONFLICT)
-        content = build_research_docx(
-            memo,
-            question=research.question,
-            created_at=research.created_at,
+        try:
+            content = self.render(
+                research, memo, mode, request.build_absolute_uri("/")
+            )
+        except PdfConverterBusy:
+            return Response(
+                _PDF_BUSY,
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                headers={"Retry-After": str(RETRY_AFTER_S)},
+            )
+        except PdfConversionError:
+            return Response(
+                _NO_PDF, status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+        response = HttpResponse(content, content_type=self.content_type)
+        filename = report_filename(
+            research.title or research.question,
+            mode=mode,
+            language=memo.get("language"),
+            extension=self.extension,
         )
-        response = HttpResponse(content, content_type=_DOCX_CONTENT_TYPE)
-        filename = report_filename(research.title or research.question)
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         record_access(user, research.pk, ResearchAccessLog.ACTION_EXPORT)
         return response
+
+
+class ResearchReportPdfAPIView(ResearchReportDocxAPIView):
+    """Export a completed research memo as PDF (its Word file, converted).
+
+    ``503`` when the converter is missing, fails or takes too long; ``503``
+    with ``Retry-After`` when every conversion slot is taken
+    (``report_pdf.MAX_CONVERSIONS``).
+    """
+
+    extension = "pdf"
+    content_type = "application/pdf"
+
+    def render(
+        self,
+        research: LegalResearch,
+        memo: dict[str, Any],
+        mode: str,
+        app_url: str,
+    ) -> bytes:
+        return build_research_pdf(
+            memo,
+            question=research.question,
+            created_at=research.created_at,
+            mode=mode,
+            app_url=app_url,
+        )
 
 
 class DecisionAPIView(APIView):

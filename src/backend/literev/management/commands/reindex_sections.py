@@ -232,6 +232,19 @@ def _positive(value: str) -> int:
     return number
 
 
+def _replicas(settings: dict[str, Any]) -> dict[str, Any]:
+    """The replica setting of the copy: the old index's own.
+
+    An index whose replicas follow the cluster's nodes
+    (``auto_expand_replicas``) keeps that rule, so a single-node cluster
+    stays green; otherwise the copy gets the old index's replica count.
+    """
+    expand = settings.get("auto_expand_replicas")
+    if expand and str(expand) != "false":
+        return {"auto_expand_replicas": str(expand)}
+    return {"number_of_replicas": int(settings.get("number_of_replicas", 1))}
+
+
 def _stored(size: IndexSize) -> str:
     """An index's store, and what a merge into one segment would free."""
     stored = f"store {_gb(size.primaries)} primaries, {_gb(size.total)} total."
@@ -414,9 +427,7 @@ class Command(base.Command):
             index=new_index,
             settings={
                 "index": {
-                    "number_of_replicas": int(
-                        settings.get("number_of_replicas", 1)
-                    ),
+                    **_replicas(settings),
                     # None resets the interval to the cluster default.
                     "refresh_interval": settings.get("refresh_interval"),
                 }

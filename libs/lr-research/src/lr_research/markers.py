@@ -27,9 +27,10 @@ _URL_RE = re.compile(
     r"<?(?:https?://|www\.)[^\s)\]>]*[^\s)\].,;:!?>]>?", re.IGNORECASE
 )
 _BRACKET_RE = re.compile(r"[\[(]([^\[\]()\n]{1,80})[\])]")
-_ID_RE = re.compile(r"(?<![A-Za-z0-9])([LS])\s*(\d{1,5})(?![\d])", re.I)
+# An id is no word's end, in any script: « (après 267 jours) » holds none.
+_ID_RE = re.compile(r"(?<!\w)([LS])\s*(\d{1,5})(?![\d])", re.I)
 _RANGE_RE = re.compile(
-    r"(?<![A-Za-z0-9])([LS])\s*(\d{1,4})\s*[-\N{EN DASH}\N{EM DASH}]\s*"
+    r"(?<!\w)([LS])\s*(\d{1,4})\s*[-\N{EN DASH}\N{EM DASH}]\s*"
     r"(?:([LS])\s*)?(\d{1,4})(?!\d)",
     re.IGNORECASE,
 )

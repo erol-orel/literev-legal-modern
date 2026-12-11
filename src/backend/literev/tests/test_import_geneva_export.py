@@ -239,6 +239,21 @@ def test_repeated_key_keeps_the_last_record(tmp_path: Path) -> None:
     assert "1 repeated keys" in out
 
 
+def test_decisions_are_indexed_in_french(tmp_path: Path) -> None:
+    """The export records no language: without one, a Geneva decision loses
+    the language boost of French searches."""
+    cluster = FakeCluster()
+    path = _export(
+        tmp_path, [_record(1, "acjc"), _record(4, "parp", language="de")]
+    )
+
+    run(cluster, str(path), "--chamber", "chambre_civile,chambre_penale")
+
+    assert cluster.chamber("chambre_civile")["1"]["language"] == "fr"
+    # A language the export does record is kept.
+    assert cluster.chamber("chambre_penale")["4"]["language"] == "de"
+
+
 def test_unknown_date_format_is_indexed_without_the_date(
     tmp_path: Path,
 ) -> None:

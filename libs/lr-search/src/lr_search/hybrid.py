@@ -32,6 +32,8 @@ from collections.abc import Mapping
 from fnmatch import fnmatchcase
 from typing import Any
 
+from .case_law_mapping import AUTO_EXPAND_REPLICAS
+
 __all__ = [
     "DEFAULT_VECTOR_FIELD",
     "SECTION_MAPPING_VERSION",
@@ -94,8 +96,9 @@ def section_index_mapping(
     vector_field: str = DEFAULT_VECTOR_FIELD,
     index_type: str = "int8_hnsw",
 ) -> dict[str, Any]:
-    """Full ``mappings`` for a section index that carries BM25 text *and* the
-    dense vector on the same document — one store for both retrieval signals.
+    """``settings`` and full ``mappings`` for a section index that carries
+    BM25 text *and* the dense vector on the same document — one store for
+    both retrieval signals.
 
     The fields mirror what the section RAG pipeline needs: the decision it came
     from (``record_key``), the ``source`` index it belongs to, the ``section``
@@ -103,19 +106,23 @@ def section_index_mapping(
     ``text`` that is BM25-searchable, the ``decision_date`` for range filters,
     and the quantized ``section_vector``, which is indexed but not stored in
     ``_source`` (see the module docstring). ``_meta`` records
-    :data:`SECTION_MAPPING_VERSION`.
+    :data:`SECTION_MAPPING_VERSION`. The index has one replica only when the
+    cluster has a second node to hold it (:data:`AUTO_EXPAND_REPLICAS`).
     """
-    return _section_mappings(
-        {
-            "record_key": {"type": "keyword"},
-            "source": {"type": "keyword"},
-            "section": {"type": "keyword"},
-            "text": {"type": "text"},
-            "decision_date": {"type": "date"},
-            vector_field: dense_vector_field(dims, index_type=index_type),
-        },
-        vector_field,
-    )
+    return {
+        "settings": {"auto_expand_replicas": AUTO_EXPAND_REPLICAS},
+        **_section_mappings(
+            {
+                "record_key": {"type": "keyword"},
+                "source": {"type": "keyword"},
+                "section": {"type": "keyword"},
+                "text": {"type": "text"},
+                "decision_date": {"type": "date"},
+                vector_field: dense_vector_field(dims, index_type=index_type),
+            },
+            vector_field,
+        ),
+    }
 
 
 def section_mapping_version(mappings: Mapping[str, Any]) -> int:

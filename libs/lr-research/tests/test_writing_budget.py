@@ -39,7 +39,7 @@ QUOTE = (
 )
 
 
-def _statutes() -> list[StatuteEntry]:
+def _statutes(count: int = 28) -> list[StatuteEntry]:
     # Fedlex articles cited in criminal-procedure research run from a few
     # hundred to a few thousand characters.
     text = (
@@ -58,11 +58,11 @@ def _statutes() -> list[StatuteEntry]:
             from_plan=n < 20,
             id=f"L{n + 1}",
         )
-        for n in range(28)
+        for n in range(count)
     ]
 
 
-def _decisions() -> list[ReadDecision]:
+def _decisions(count: int = 14) -> list[ReadDecision]:
     hit = french_corpus()[0].hit
     return [
         ReadDecision(
@@ -102,22 +102,24 @@ def _decisions() -> list[ReadDecision]:
             source_text="",
             id=f"S{n + 1}",
         )
-        for n in range(14)
+        for n in range(count)
     ]
 
 
-def _brief(context_tokens: int) -> tuple[str, str]:
+def _brief(
+    context_tokens: int, statutes: int = 28, decisions: int = 14
+) -> tuple[str, str]:
     plan = validate_plan(
         plan_response(),
         query_languages=["fr", "de", "it"],
         fallback_language="fr",
     )
-    decisions = _decisions()
+    read = _decisions(decisions)
     sources = {
         "plan": plan,
-        "statutes": _statutes(),
-        "decisions": decisions,
-        "comparables": build_comparables(decisions),
+        "statutes": _statutes(statutes),
+        "decisions": read,
+        "comparables": build_comparables(read),
         "parent_context": "",
         "issue_status": {},
     }
@@ -128,7 +130,8 @@ def _brief(context_tokens: int) -> tuple[str, str]:
 
 
 def test_writing_budget_splits_the_context() -> None:
-    assert writing_budget(32768) == (WRITE_MAX_TOKENS, 66804)
+    # A third of a small context, below WRITE_MAX_TOKENS.
+    assert writing_budget(32768) == (10922, 64038)
     output, brief = writing_budget(128000)
     assert output == WRITE_MAX_TOKENS
     assert brief == (128000 - WRITE_MAX_TOKENS - 500) * 3
@@ -138,7 +141,16 @@ def test_writing_budget_splits_the_context() -> None:
 def test_large_context_keeps_the_full_brief() -> None:
     full, fitted = _brief(128000)
     assert fitted == full
-    assert "[L28]" in full[1] and "[S14]" in full[1]
+
+
+def test_requested_articles_keep_the_full_brief() -> None:
+    # The articles the engine requests come on top of the cap: 28 plus
+    # the G1 question's 16 (the forum's procedure, the claim's own
+    # articles, the interest rate and two Convention articles); and the
+    # decisions read reach 18 (12, 4 chained and 2 authorities).
+    full, fitted = _brief(128000, statutes=28 + 16, decisions=12 + 4 + 2)
+    assert fitted == full
+    assert "[L44]" in full[1] and "[S18]" in full[1]
 
 
 def test_default_context_trims_the_brief() -> None:

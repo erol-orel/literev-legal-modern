@@ -9,6 +9,7 @@ from .aliases import (
     versioned_index_name,
 )
 from .case_law_mapping import (
+    AUTO_EXPAND_REPLICAS,
     CASE_LAW_ANALYZER,
     CASE_LAW_MAPPING_VERSION,
     CASE_LAW_TEXT_FIELDS,
@@ -52,6 +53,7 @@ from .indexing import (
 )
 
 __all__ = [
+    "AUTO_EXPAND_REPLICAS",
     "CASE_LAW_ANALYZER",
     "CASE_LAW_MAPPING_VERSION",
     "CASE_LAW_TEXT_FIELDS",

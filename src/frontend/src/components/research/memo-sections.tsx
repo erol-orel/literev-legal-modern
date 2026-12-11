@@ -1,32 +1,38 @@
 import {
   AlertTriangle,
   CalendarClock,
-  ClipboardCheck,
   FileQuestion,
   Scale,
   SearchX,
 } from "lucide-react";
 import { useId, useState } from "react";
 
-import type { IssueConfidence, MemoIssue, ResearchMemo } from "@/api/research";
+import type {
+  IssueConfidence,
+  MemoArgument,
+  MemoIssue,
+  MemoLegalBasis,
+  ResearchMemo,
+} from "@/api/research";
 import { CitationList } from "@/components/research/citation-chip";
-import { InlineStatute } from "@/components/research/legal-bases";
 import { Markdown } from "@/components/research/markdown";
-import { CellText } from "@/components/research/memo-hero";
+import { CellText, Deadline } from "@/components/research/memo-hero";
 import { FieldLabel, MemoSection } from "@/components/research/memo-section";
-import { MemoTable } from "@/components/research/memo-table";
+import { MemoTable, type MemoColumn } from "@/components/research/memo-table";
 import { Badge } from "@/components/ui/badge";
 import { useMemoCitations } from "@/hooks/use-memo-citations";
 import { extractCitations, markdownToText } from "@/lib/markdown";
 import type { MemoLabels } from "@/lib/research-labels";
 import {
-  clientSection,
-  evidenceSection,
+  essentialTodo,
   extraCitations,
-  issueStatutes,
+  issueArguments,
+  issueProvisions,
   limitsSection,
-  risksSection,
   stripNumbering,
+  toCompleteSection,
+  type IssueArguments,
+  type TodoRow,
 } from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
 
@@ -59,53 +65,6 @@ export function MarkdownList({
   );
 }
 
-/**
- * 8. « À demander au client »: the facts to establish and the questions for
- * the client, once each; the assumptions in one line; the facts summary only
- * when it adds to the question.
- */
-export function ClientSection({
-  memo,
-  labels,
-  question,
-}: SectionProps & { question: string }) {
-  const { questions, assumptions, factsSummary } = clientSection(
-    memo,
-    question,
-  );
-  return (
-    <MemoSection
-      id="memo-client"
-      title={labels.sections.client}
-      icon={FileQuestion}
-    >
-      <div className="space-y-3 text-sm">
-        {questions.length > 0 && <MarkdownList items={questions} />}
-        {assumptions.length > 0 && (
-          <p className="text-foreground/90">
-            <span className="font-medium text-foreground">
-              {labels.assumptions}
-              {labels.colon}
-            </span>
-            {assumptions.map((assumption, index) => (
-              <span key={index}>
-                {index > 0 && " ; "}
-                <Markdown source={assumption} inline />
-              </span>
-            ))}
-          </p>
-        )}
-        {factsSummary && (
-          <div className="space-y-1">
-            <FieldLabel>{labels.factsSummary}</FieldLabel>
-            <Markdown source={factsSummary} className="text-foreground/90" />
-          </div>
-        )}
-      </div>
-    </MemoSection>
-  );
-}
-
 const CONFIDENCE_VARIANT: Record<
   IssueConfidence,
   "success" | "warning" | "destructive"
@@ -115,21 +74,69 @@ const CONFIDENCE_VARIANT: Record<
   low: "destructive",
 };
 
+/** « Pour » or « Contre » under an issue: the arguments (and risks) it shares sources with. */
+function IssueArgumentList({
+  label,
+  items,
+}: {
+  label: string;
+  items: MemoArgument[];
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className="space-y-1">
+      <FieldLabel>{label}</FieldLabel>
+      <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-foreground/90 marker:text-muted-foreground">
+        {items.map((item, index) => (
+          <li key={index} className="pl-1">
+            <CellText text={item.text} citations={item.citations} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function IssueCard({
   issue,
   number,
   labels,
-  statutes,
+  provisions,
+  args,
 }: {
   issue: MemoIssue;
   number: number;
   labels: MemoLabels;
-  statutes: ResearchMemo["legal_bases"];
+  /** The statutes it cites: markers, their text in appendix B. */
+  provisions: MemoLegalBasis[];
+  args: IssueArguments;
 }) {
+  const provisionIds = provisions.map((basis) => basis.id);
   const extra = extraCitations(
     issue.citations,
     issue.analysis,
     issue.conclusion,
+  ).filter((id) => !provisionIds.includes(id));
+  const analysis = issue.analysis && (
+    <Markdown source={issue.analysis} className="text-sm text-foreground/90" />
+  );
+  const cited = provisions.length > 0 && (
+    <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+      <span>
+        {labels.citedProvisions}
+        {labels.colon.trimEnd()}
+      </span>
+      <CitationList ids={provisionIds} />
+    </p>
+  );
+  const conclusion = issue.conclusion && (
+    <div className="rounded-md border-l-2 border-primary bg-muted/40 p-3">
+      <FieldLabel>{labels.conclusion}</FieldLabel>
+      <Markdown
+        source={issue.conclusion}
+        className="mt-1 text-sm font-medium text-foreground"
+      />
+    </div>
   );
   return (
     <article className="space-y-3 border-t pt-4 first:border-t-0 first:pt-0 print:break-inside-avoid-page">
@@ -151,24 +158,9 @@ function IssueCard({
           {labels.confidenceLevels[issue.confidence]}
         </Badge>
       </div>
-      {issue.analysis && (
-        <Markdown
-          source={issue.analysis}
-          className="text-sm text-foreground/90"
-        />
-      )}
-      {statutes.map((basis) => (
-        <InlineStatute key={basis.id} basis={basis} labels={labels} />
-      ))}
-      {issue.conclusion && (
-        <div className="rounded-md border-l-2 border-primary bg-muted/40 p-3">
-          <FieldLabel>{labels.conclusion}</FieldLabel>
-          <Markdown
-            source={issue.conclusion}
-            className="mt-1 text-sm font-medium text-foreground"
-          />
-        </div>
-      )}
+      {analysis}
+      {cited}
+      {conclusion}
       {extra.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           <span>
@@ -178,17 +170,21 @@ function IssueCard({
           <CitationList ids={extra} />
         </div>
       )}
+      <IssueArgumentList label={labels.issueFor} items={args.for} />
+      <IssueArgumentList label={labels.issueAgainst} items={args.against} />
     </article>
   );
 }
 
 /**
- * 10. « Analyse »: one part per issue — the reasoning with its citations,
- * the cited statute paragraph (collapsed), the conclusion and the
- * confidence — then the arguments for the client.
+ * « Analyse »: one part per issue — the reasoning, the provisions it cites
+ * (markers whose preview shows the article), the conclusion and the
+ * confidence, then « Pour » and « Contre »: the arguments and risks that
+ * share its sources. Then the arguments for the client that go under no
+ * issue.
  */
 export function AnalysisSection({ memo, labels }: SectionProps) {
-  const statutes = issueStatutes(memo);
+  const args = issueArguments(memo);
   return (
     <MemoSection
       id="memo-analysis"
@@ -203,14 +199,15 @@ export function AnalysisSection({ memo, labels }: SectionProps) {
             issue={issue}
             number={index + 1}
             labels={labels}
-            statutes={statutes.get(issue) ?? []}
+            provisions={issueProvisions(memo, issue)}
+            args={args.issues[index]}
           />
         ))}
-        {memo.arguments.for.length > 0 && (
+        {args.for.length > 0 && (
           <div className="space-y-1.5 border-t pt-4">
             <FieldLabel>{labels.argumentsFor}</FieldLabel>
             <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-foreground/90 marker:text-muted-foreground">
-              {memo.arguments.for.map((argument, index) => (
+              {args.for.map((argument, index) => (
                 <li key={index} className="pl-1">
                   <CellText
                     text={argument.text}
@@ -226,9 +223,9 @@ export function AnalysisSection({ memo, labels }: SectionProps) {
   );
 }
 
-/** 11. « Risques et arguments adverses ». */
+/** « Risques et arguments adverses »: the risks and arguments under no issue. */
 export function RisksSection({ memo, labels }: SectionProps) {
-  const risks = risksSection(memo);
+  const risks = issueArguments(memo).risks;
   return (
     <MemoSection
       id="memo-risks"
@@ -246,85 +243,164 @@ export function RisksSection({ memo, labels }: SectionProps) {
   );
 }
 
-/** 12. « Procédure et délais »: the steps as a calendar table. */
+/**
+ * « Procédure et délais »: every time limit — each step with its short
+ * deadline in bold and the deadline in full — then « Autres actions », every
+ * next step that is not a procedure step, page 1's included, with what
+ * starts it and before whom.
+ */
 export function ProcedureSection({ memo, labels }: SectionProps) {
+  const { otherActions } = essentialTodo(memo);
   return (
     <MemoSection
       id="memo-procedure"
       title={labels.sections.procedure}
       icon={CalendarClock}
     >
-      <MemoTable
-        caption={labels.sections.procedure}
-        labels={labels}
-        rows={memo.procedure}
-        rowKey={(_row, index) => String(index)}
-        columns={[
-          {
-            key: "step",
-            header: labels.columnStep,
-            cell: (row) => (
-              <div className="space-y-1">
-                <p className="font-medium text-foreground">
-                  <Markdown source={stripNumbering(row.step)} inline />
-                </p>
-                {row.details && (
-                  <Markdown
-                    source={row.details}
-                    className="text-xs text-muted-foreground"
-                  />
-                )}
-              </div>
-            ),
-            className: "sm:w-[40%]",
-          },
-          {
-            key: "deadline",
-            header: labels.columnDeadline,
-            cell: (row) => <Markdown source={row.deadline} inline />,
-            has: (row) => Boolean(row.deadline),
-          },
-          {
-            key: "trigger",
-            header: labels.columnTrigger,
-            cell: (row) => <Markdown source={row.trigger} inline />,
-            has: (row) => Boolean(row.trigger),
-          },
-          {
-            key: "authority",
-            header: labels.columnAuthority,
-            cell: (row) => <Markdown source={row.authority} inline />,
-            has: (row) => Boolean(row.authority),
-          },
-          {
-            key: "basis",
-            header: labels.columnBasis,
-            cell: (row) => (
-              <CitationList
-                ids={extraCitations(
+      <div className="space-y-4">
+        <MemoTable
+          caption={labels.sections.procedure}
+          labels={labels}
+          rows={memo.procedure}
+          rowKey={(_row, index) => String(index)}
+          columns={[
+            {
+              key: "step",
+              header: labels.columnStep,
+              cell: (row) => (
+                <div className="space-y-1">
+                  <p className="font-medium text-foreground">
+                    <Markdown source={stripNumbering(row.step)} inline />
+                  </p>
+                  {row.details && (
+                    <Markdown
+                      source={row.details}
+                      className="text-xs text-muted-foreground"
+                    />
+                  )}
+                </div>
+              ),
+              className: "sm:w-[40%]",
+            },
+            {
+              key: "deadline",
+              header: labels.columnDeadline,
+              cell: (row) => <Deadline step={row} full labels={labels} />,
+              has: (row) => Boolean(row.deadline || row.deadline_short),
+            },
+            {
+              key: "trigger",
+              header: labels.columnTrigger,
+              cell: (row) => <Markdown source={row.trigger} inline />,
+              has: (row) => Boolean(row.trigger),
+            },
+            {
+              key: "authority",
+              header: labels.columnAuthority,
+              cell: (row) => <Markdown source={row.authority} inline />,
+              has: (row) => Boolean(row.authority),
+            },
+            {
+              key: "basis",
+              header: labels.columnBasis,
+              cell: (row) => (
+                <CitationList
+                  ids={extraCitations(
+                    row.citations,
+                    row.step,
+                    row.details,
+                    row.deadline,
+                    row.deadline_short,
+                    row.trigger,
+                    row.authority,
+                  )}
+                />
+              ),
+              has: (row) =>
+                extraCitations(
                   row.citations,
                   row.step,
                   row.details,
                   row.deadline,
+                  row.deadline_short,
                   row.trigger,
                   row.authority,
-                )}
-              />
-            ),
-            has: (row) =>
-              extraCitations(
-                row.citations,
-                row.step,
-                row.details,
-                row.deadline,
-                row.trigger,
-                row.authority,
-              ).length > 0,
-          },
-        ]}
-      />
+                ).length > 0,
+            },
+          ]}
+        />
+        {otherActions.length > 0 && (
+          <div className="space-y-1.5">
+            <h3 className="text-sm font-semibold text-foreground">
+              {labels.otherActions}
+            </h3>
+            <MemoTable
+              caption={labels.otherActions}
+              labels={labels}
+              rows={otherActions}
+              rowKey={(_row, index) => String(index)}
+              columns={otherActionColumns(labels)}
+            />
+          </div>
+        )}
+      </div>
     </MemoSection>
   );
+}
+
+/** Citations of a next step that none of its texts marks. */
+function actionBasis(row: TodoRow): string[] {
+  return extraCitations(
+    row.citations,
+    row.action,
+    row.deadline,
+    row.deadline_short,
+    row.trigger,
+    row.authority,
+  );
+}
+
+function otherActionColumns(labels: MemoLabels): MemoColumn<TodoRow>[] {
+  return [
+    {
+      key: "action",
+      header: labels.columnAction,
+      cell: (row) => <Markdown source={row.action} inline />,
+      className: "font-medium text-foreground sm:w-[35%]",
+    },
+    {
+      key: "deadline",
+      header: labels.columnDeadline,
+      cell: (row) => (
+        <Deadline
+          step={row}
+          full
+          forfeiture={row.forfeiture}
+          labels={labels}
+        />
+      ),
+      has: (row) =>
+        Boolean(row.deadline || row.deadline_short) || row.forfeiture,
+    },
+    {
+      key: "trigger",
+      header: labels.columnTrigger,
+      cell: (row) => <Markdown source={row.trigger} inline />,
+      has: (row) => Boolean(row.trigger),
+    },
+    {
+      key: "authority",
+      header: labels.columnAuthority,
+      cell: (row) => <Markdown source={row.authority} inline />,
+      has: (row) => Boolean(row.authority),
+    },
+    {
+      key: "basis",
+      header: labels.columnBasis,
+      cell: (row) => <CitationList ids={actionBasis(row)} />,
+      has: (row) => actionBasis(row).length > 0,
+    },
+  ];
 }
 
 /** A checklist the lawyer can tick while preparing (not saved). */
@@ -384,20 +460,77 @@ function Checklist({ items }: { items: string[] }) {
   );
 }
 
-/** 13. « Pièces à réunir »: the evidence and the checklist, one list to tick. */
-export function EvidenceSection({ memo, labels }: SectionProps) {
+/**
+ * « À compléter »: what the lawyer must still obtain — by theme when the
+ * memo groups it (the theme, its questions, its documents), else the
+ * questions for the client and the documents to gather; the documents are a
+ * list to tick. Then the assumptions in one line, and the facts summary
+ * only when it adds to the question.
+ */
+export function ToCompleteSection({
+  memo,
+  labels,
+  question,
+}: SectionProps & { question: string }) {
+  const { entries, assumptions, factsSummary } = toCompleteSection(
+    memo,
+    question,
+  );
   return (
     <MemoSection
-      id="memo-evidence"
-      title={labels.sections.evidence}
-      icon={ClipboardCheck}
+      id="memo-to-complete"
+      title={labels.sections.toComplete}
+      icon={FileQuestion}
     >
-      <Checklist items={evidenceSection(memo)} />
+      <div className="space-y-4 text-sm">
+        {entries.map((entry, index) => (
+          <div key={index} className="space-y-2">
+            {entry.theme ? (
+              <h3 className="text-sm font-semibold text-foreground">
+                <Markdown source={entry.theme} inline />
+              </h3>
+            ) : (
+              entry.questions.length > 0 && (
+                <FieldLabel>{labels.questionsLabel}</FieldLabel>
+              )
+            )}
+            {entry.questions.length > 0 && (
+              <MarkdownList items={entry.questions} />
+            )}
+            {entry.documents.length > 0 && (
+              <div className="space-y-1">
+                <FieldLabel>{labels.documentsLabel}</FieldLabel>
+                <Checklist items={entry.documents} />
+              </div>
+            )}
+          </div>
+        ))}
+        {assumptions.length > 0 && (
+          <p className="text-foreground/90">
+            <span className="font-medium text-foreground">
+              {labels.assumptions}
+              {labels.colon}
+            </span>
+            {assumptions.map((assumption, index) => (
+              <span key={index}>
+                {index > 0 && " ; "}
+                <Markdown source={assumption} inline />
+              </span>
+            ))}
+          </p>
+        )}
+        {factsSummary && (
+          <div className="space-y-1">
+            <FieldLabel>{labels.factsSummary}</FieldLabel>
+            <Markdown source={factsSummary} className="text-foreground/90" />
+          </div>
+        )}
+      </div>
     </MemoSection>
   );
 }
 
-/** 14. « Limites de la recherche ». */
+/** « Limites de la recherche ». */
 export function LimitsSection({ memo, labels }: SectionProps) {
   return (
     <MemoSection id="memo-limits" title={labels.sections.limits} icon={SearchX}>

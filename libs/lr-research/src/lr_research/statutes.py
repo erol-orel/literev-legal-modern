@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -11,7 +12,9 @@ from rapidfuzz import fuzz
 
 from lr_contracts.research import StatuteArticle, StatutePort
 
+from . import planning
 from .i18n import SWISS_LANGUAGES, t
+from .mentions import is_queried, issue_queries, named_articles
 from .model import Plan, PlannedIssue, StatuteEntry
 from .references import (
     ArticleReference,
@@ -31,11 +34,16 @@ STATUTE_SEARCH_SIZE = 5
 
 @dataclass(slots=True)
 class StatuteResult:
-    """Outcome of the statutes stage."""
+    """Outcome of the statutes stage.
+
+    ``cut`` labels the articles found that ``MAX_STATUTES`` left out, the
+    planner's first (for the memo's ``search_trace.statutes_cut``).
+    """
 
     entries: list[StatuteEntry]
     considered: int
     warnings: list[str] = field(default_factory=list)
+    cut: list[str] = field(default_factory=list)
 
 
 def statute_languages(memo_language: str, languages: list[str]) -> list[str]:
@@ -98,7 +106,7 @@ def _key(article: StatuteArticle) -> tuple[str, str]:
 
 
 def check_subdivision(
-    article: StatuteArticle, paragraph: str, letter: str
+    article: StatuteArticle, paragraph: str, letter: str, item: str = ""
 ) -> tuple[str, str, bool]:
     """Keep only the paragraph and letter the article really has.
 
@@ -108,17 +116,28 @@ def check_subdivision(
         The article as stored.
     paragraph, letter
         The subdivision the reference names.
+    item
+        The numbered item (ch. / Ziff. / n.) it names without a paragraph.
+        It is found as a paragraph of that number (the points of art. 197
+        Cst. are stored so: it is then kept as the paragraph), else as a
+        list item of the article (art. 128 ch. 3 CO) or one written in the
+        letter's text (art. 83 let. c ch. 2 LTF); the item itself is not
+        kept.
 
     Returns
     -------
     tuple[str, str, bool]
         The subdivision to keep and whether part of it was dropped. When the
         article carries no structured paragraphs nothing can be checked and
-        the reference is kept as written.
+        the reference is kept as written (without its item).
     """
-    if not article.paragraphs or not (paragraph or letter):
+    if not article.paragraphs or not (paragraph or letter or item):
         return paragraph, letter, False
     paragraphs = {p.number.strip().lower(): p for p in article.paragraphs}
+    if item and not paragraph:
+        if item in paragraphs:
+            return check_subdivision(article, item, letter)
+        return _check_item(article, letter, item)
     if paragraph:
         found = paragraphs.get(paragraph)
         if found is None:
@@ -137,6 +156,31 @@ def check_subdivision(
     if letter not in letters:
         return "", "", True
     return "", letter, False
+
+
+def _check_item(
+    article: StatuteArticle, letter: str, item: str
+) -> tuple[str, str, bool]:
+    """:func:`check_subdivision` of an item that is not a paragraph: a list
+    item of the article, or, with ``letter``, an item written in that
+    letter's text (« 1. … 2. … »)."""
+    if letter:
+        texts = [
+            text
+            for p in article.paragraphs
+            for code, text in p.letters
+            if code.strip().lower().rstrip(".") == letter
+        ]
+        if not texts:
+            return "", "", True
+        written = re.compile(rf"(?<![\w.]){re.escape(item)}\.(?=\s)")
+        return "", letter, not any(written.search(text) for text in texts)
+    items = {
+        code.strip().lower().rstrip(".")
+        for p in article.paragraphs
+        for code, _ in p.letters
+    }
+    return "", "", item not in items
 
 
 def _issue_query(issue: PlannedIssue, lang: str) -> str:
@@ -159,9 +203,12 @@ def resolve_statutes(
     references belong to (any act when none was found): a keyword match in
     an unrelated act (road traffic, unemployment insurance for a detention
     claim) is noise. Articles are deduplicated by ``(sr, article)``, ordered
-    planner references first, and numbered ``L1``…. Above ``MAX_STATUTES``
-    the forum's procedural articles are kept first, then the issues take
-    turns (:func:`_within_cap`), so each keeps its first references.
+    planner references first, and numbered ``L1``…. The articles the
+    engine requests (:mod:`lr_research.procedure`: the forum's procedural
+    articles, the claim's own, the interest rate, the Convention article
+    searched), whoever listed them, are kept first and on top of
+    ``MAX_STATUTES``; the issues then take turns for the ``MAX_STATUTES``
+    places left (:func:`_within_cap`), so each keeps its first references.
 
     Parameters
     ----------
@@ -183,11 +230,14 @@ def resolve_statutes(
     language = plan.language
     lookup = _Lookup(port, statute_languages(language, languages))
     entries: dict[tuple[str, str], StatuteEntry] = {}
-    # Each issue's provisions in the order the planner gave them.
+    # Each issue's provisions in the order the planner gave them, and those
+    # its own queries name.
     planned: dict[str, list[tuple[str, str]]] = {}
-    # The forum's procedural articles (``procedure``), added by the engine
-    # or listed by the planner.
-    procedural: list[tuple[str, str]] = []
+    queried: dict[str, set[tuple[str, str]]] = {}
+    # The articles the engine requests (:mod:`lr_research.procedure`),
+    # added by it or listed by the planner: the forum's procedural articles,
+    # the claim's own, the interest rate, the Convention article searched.
+    requested: list[tuple[str, str]] = []
     warnings: list[str] = []
     total = sum(len(issue.bases) for issue in plan.issues) + len(plan.issues)
     done = 0
@@ -197,6 +247,7 @@ def resolve_statutes(
             warnings.append(message)
 
     for issue in plan.issues:
+        searched = named_articles(issue_queries(issue))
         for basis in issue.bases:
             references = parse_references(basis.reference)
             if not references:
@@ -229,7 +280,10 @@ def resolve_statutes(
                     )
                     continue
                 paragraph, letter, dropped = check_subdivision(
-                    article, reference.paragraph, reference.letter
+                    article,
+                    reference.paragraph,
+                    reference.letter,
+                    reference.item,
                 )
                 if dropped:
                     warn(
@@ -241,12 +295,18 @@ def resolve_statutes(
                         )
                     )
                 _add(entries, article, paragraph, letter, basis.why, issue.id)
+                key = _key(article)
                 keys = planned.setdefault(issue.id, [])
-                if _key(article) not in keys:
-                    keys.append(_key(article))
-                if basis.procedural and _key(article) not in procedural:
-                    procedural.append(_key(article))
-                    entries[_key(article)].procedural = True
+                if key not in keys:
+                    keys.append(key)
+                if is_queried(basis.reference, searched):
+                    queried.setdefault(issue.id, set()).add(key)
+                if (basis.requested or basis.procedural) and (
+                    key not in requested
+                ):
+                    requested.append(key)
+                if basis.procedural:
+                    entries[key].procedural = True
             done += 1
             on_step(done, total)
 
@@ -284,22 +344,46 @@ def resolve_statutes(
     ordered = sorted(entries.values(), key=lambda e: not e.from_plan)
     kept = _within_cap(
         ordered,
-        [_act_turns(planned.get(i.id, [])) for i in plan.issues],
-        procedural,
+        [
+            _issue_turns(planned.get(i.id, []), queried.get(i.id, set()))
+            for i in plan.issues
+        ],
+        requested,
+        MAX_STATUTES + len(requested),
     )
-    if len(ordered) > len(kept):
+    chosen = {_key(entry.article) for entry in kept}
+    cut = [
+        format_label(entry.article, entry.paragraph, entry.letter)
+        for entry in ordered
+        if _key(entry.article) not in chosen
+    ]
+    if cut:
         warn(
             t(
                 "warn.statutes_truncated",
                 language,
                 kept=len(kept),
                 total=len(ordered),
+                cut=planning.named_cuts(cut),
             )
         )
     for number, entry in enumerate(kept, start=1):
         entry.id = f"L{number}"
     return StatuteResult(
-        entries=kept, considered=len(entries), warnings=warnings
+        entries=kept, considered=len(entries), warnings=warnings, cut=cut
+    )
+
+
+def _issue_turns(
+    keys: list[tuple[str, str]], queried: set[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """An issue's references in the order they take the cap's places:
+    with ``planning.KEEP_QUERIED_BASES``, those its queries name first,
+    each group's acts taking turns (:func:`_act_turns`)."""
+    if not planning.KEEP_QUERIED_BASES:
+        return _act_turns(keys)
+    return _act_turns([key for key in keys if key in queried]) + _act_turns(
+        [key for key in keys if key not in queried]
     )
 
 
@@ -329,19 +413,28 @@ def _act_turns(keys: list[tuple[str, str]]) -> list[tuple[str, str]]:
 def _within_cap(
     ordered: list[StatuteEntry],
     planned: list[list[tuple[str, str]]],
-    procedural: list[tuple[str, str]],
+    requested: list[tuple[str, str]],
+    cap: int,
 ) -> list[StatuteEntry]:
-    """Return the ``MAX_STATUTES`` entries to keep, in their order.
+    """Return the ``cap`` entries to keep, in their order.
 
-    The forum's procedural articles come first, whoever listed them: added
-    after the procedure issue's own references, they lost every turn (G1:
-    the time limits of the objection and the appeal, art. 396 and 399 CPP,
-    and the court holidays). Then the issues take turns, in plan order, each adding its next planner
+    The articles the engine requests come first, whoever listed them: the
+    forum's procedural articles, added after the procedure issue's own
+    references, lost every turn (G1: the time limits of the objection and
+    the appeal, art. 396 and 399 CPP, and the court holidays). Then the
+    issues take turns, in plan order, each adding its next planner
     reference not yet kept (each issue's acts taking turns among its
     references: :func:`_act_turns`): a plan with more references than the
     cap keeps the first references of every issue, not every reference of
     the first issues (the last issue, often the remedies and their
     deadlines, lost them all). Search hits fill the places left.
+
+    ``cap`` is ``MAX_STATUTES`` plus the articles requested, so they take
+    no place of the planner's other references. Kept first within 28, they
+    did: G1 research 64 lost art. 430 and 431 CPP (the reduction and the
+    excessive detention), which the memo cited and verification removed,
+    once the costs articles 393, 426 and 442 CPP, listed by the planner
+    itself, were requested too and moved ahead of the planner's turns.
 
     Parameters
     ----------
@@ -349,28 +442,28 @@ def _within_cap(
         The entries, planner references first.
     planned
         Each issue's ``(sr, article)`` keys, in plan and planner order.
-    procedural
-        The keys of the forum's procedural articles
+    requested
+        The keys of the articles the engine requests
         (:mod:`lr_research.procedure`), in their order.
+    cap
+        How many entries to keep.
 
     Returns
     -------
     list[StatuteEntry]
-        At most ``MAX_STATUTES`` entries, in the order of ``ordered``.
+        At most ``cap`` entries, in the order of ``ordered``.
     """
-    chosen: set[tuple[str, str]] = set(procedural[:MAX_STATUTES])
+    chosen: set[tuple[str, str]] = set(requested[:cap])
     rank = 0
-    while len(chosen) < MAX_STATUTES and any(
-        rank < len(keys) for keys in planned
-    ):
+    while len(chosen) < cap and any(rank < len(keys) for keys in planned):
         for keys in planned:
-            if len(chosen) >= MAX_STATUTES:
+            if len(chosen) >= cap:
                 break
             if rank < len(keys):
                 chosen.add(keys[rank])
         rank += 1
     for entry in ordered:
-        if len(chosen) >= MAX_STATUTES:
+        if len(chosen) >= cap:
             break
         chosen.add(_key(entry.article))
     return [entry for entry in ordered if _key(entry.article) in chosen]

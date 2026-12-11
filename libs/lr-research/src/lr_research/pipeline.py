@@ -7,11 +7,20 @@ import logging
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+# Through the module: tests and replays patch its limits.
+from . import chaining
 from .case_law import SearchUnavailable, search_case_law
-from .chaining import cited_targets, dedupe_reads, find_cited, read_keys
+from .chaining import (
+    Target,
+    authority_targets,
+    cited_targets,
+    dedupe_reads,
+    find_cited,
+    read_keys,
+)
 from .choosing import choose_decisions
 from .i18n import SWISS_LANGUAGES, guess_language, t
-from .llm import RETRY_TOKEN_FACTOR
+from .llm import RETRY_TOKEN_FACTOR, CallTrace
 from .memo import (
     assemble_memo,
     drop_uncited_statutes,
@@ -255,7 +264,14 @@ def _run(
     sources = tuple(options.sources) if options.sources else None
     parent_context = options.parent_context or ""
     max_workers = max(1, options.max_workers)
+    # The European Court's case law is searched only when the sources hold
+    # it: the planner writes no ECtHR searches otherwise, and the engine
+    # requests no Convention article from them (lr_research.procedure).
+    echr_searched = options.include_international and (
+        sources is None or "echr" in sources
+    )
 
+    planning_call = CallTrace()
     progress("planning", 0, t("progress.planning.start", guessed))
     plan = _stage(
         "planning",
@@ -264,9 +280,10 @@ def _run(
             text,
             ports.llm,
             languages=languages,
-            include_international=options.include_international,
+            include_international=echr_searched,
             parent_context=parent_context,
             fallback_language=guessed,
+            trace=planning_call,
         ),
     )
     lang = plan.language
@@ -303,9 +320,7 @@ def _run(
     )
 
     searched_languages = list(languages)
-    if options.include_international and (
-        sources is None or "echr" in sources
-    ):
+    if echr_searched:
         searched_languages.append("en")
     label = ", ".join(searched_languages)
     progress(
@@ -339,6 +354,10 @@ def _run(
             similar_port=ports.similar_case_law,
         ),
     )
+
+    def chosen_by(outcome: str) -> None:
+        case_law.chooser = outcome
+
     case_law.selected = choose_decisions(
         ports.llm,
         question,
@@ -346,6 +365,7 @@ def _run(
         case_law.ranked,
         case_law.selected,
         max_decisions=max(1, options.max_decisions),
+        on_outcome=chosen_by,
     )
     preview.decisions(case_law.selected, found=len(case_law.ranked))
     progress(
@@ -378,32 +398,54 @@ def _run(
         ),
     )
 
-    def follow_citations() -> list[ReadDecision]:
-        known: set[str] = set()
-        for read in reads:
-            known |= read_keys(read)
+    def read_more(
+        targets: list[Target], limit: int, start: int, span: int
+    ) -> list[ReadDecision]:
+        """Find up to ``limit`` of ``targets`` and read them."""
         selected = {c.key for c in case_law.selected}
-        chained = find_cited(
+        more = find_cited(
             ports.case_law,
-            cited_targets(reads, known),
+            targets,
             first_order=len(case_law.ranked),
             found=[c for c in case_law.ranked if c.key not in selected],
+            limit=limit,
         )
-        if not chained:
+        if not more:
             return []
         ranked = {c.key for c in case_law.ranked}
-        case_law.selected.extend(chained)
-        case_law.ranked.extend(c for c in chained if c.key not in ranked)
-        preview.decisions(chained, found=len(case_law.ranked))
+        case_law.selected.extend(more)
+        case_law.ranked.extend(c for c in more if c.key not in ranked)
+        preview.decisions(more, found=len(case_law.ranked))
         return read_decisions(
-            chained,
+            more,
             question=text,
             plan=plan,
             case_law=ports.case_law,
             llm=ports.llm,
             max_workers=max_workers,
-            on_step=progress.steps("reading", 74, 5, reading_message),
+            on_step=progress.steps("reading", start, span, reading_message),
             on_read=preview.read,
+        )
+
+    def follow_citations() -> list[ReadDecision]:
+        known: set[str] = set()
+        for read in reads:
+            known |= read_keys(read)
+        chained = read_more(
+            cited_targets(reads, known), chaining.MAX_CHAINED, 74, 3
+        )
+        # Then the authorities still unread: cited by the decisions read
+        # (the chained ones included) and by the decisions found. A round of
+        # its own: the chained reads' citations count as evidence, and their
+        # texts name the docket an ATF was published from (read_keys), so
+        # the same judgment is not read twice.
+        for read in chained:
+            known |= read_keys(read)
+        return chained + read_more(
+            authority_targets(reads + chained, case_law.ranked, known),
+            chaining.AUTHORITY_CHAINED,
+            77,
+            2,
         )
 
     reads += _stage("reading", lang, follow_citations)
@@ -441,6 +483,7 @@ def _run(
             options.context_tokens - prompt_tokens - _TOKEN_MARGIN,
         ),
     )
+    writing_call = CallTrace()
     written = _stage(
         "writing",
         lang,
@@ -450,6 +493,7 @@ def _run(
             user=user,
             max_tokens=output_tokens,
             retry_max_tokens=retry_tokens,
+            trace=writing_call,
         ),
     )
     progress("writing", 94, t("progress.writing.done", lang))
@@ -458,6 +502,8 @@ def _run(
     warnings = (
         list(plan.warnings) + list(statutes.warnings) + list(case_law.warnings)
     )
+    if case_law.chooser.startswith("fallback:"):
+        warnings.append(t("warn.chooser_fallback", lang))
     for decision in decisions:
         warnings += decision.warnings
 
@@ -472,6 +518,11 @@ def _run(
             statutes_considered=statutes.considered,
             warnings=warnings,
             issue_status=issue_status,
+            statutes_cut=statutes.cut,
+            llm_calls={
+                "planning": planning_call.record(),
+                "writing": writing_call.record(),
+            },
         )
         articles = [entry.article for entry in statutes.entries]
         index = SourceIndex(
@@ -499,7 +550,7 @@ def _run(
             ),
         )
         drop_uncited_statutes(memo, statutes.entries, plan)
-        state_required_steps(memo, statutes.entries, lang)
+        state_required_steps(memo, statutes.entries, lang, question=text)
         mark_cited_in_body(memo)
         return memo
 

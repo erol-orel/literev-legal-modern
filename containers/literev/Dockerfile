@@ -52,6 +52,20 @@ RUN apt-get update -y \
     /var/cache/apt/archives \
     /tmp/*
 
+# The research memo's PDF export converts its Word file with LibreOffice
+# Writer, headless (`soffice`, libs/research/report_pdf.py). The memo is set
+# in Calibri and Cambria: Carlito and Caladea have the same metrics, so the
+# PDF breaks lines and pages as Word does; DejaVu has the symbols they lack.
+RUN apt-get update -y \
+  && apt-get install -y --no-install-recommends \
+    libreoffice-writer-nogui \
+    fonts-crosextra-carlito \
+    fonts-crosextra-caladea \
+    fonts-dejavu-core \
+  && rm -rf /var/lib/apt/lists/* \
+    /var/cache/apt/archives \
+    /tmp/*
+
 RUN addgroup --gid ${GID} literev \
   && useradd --uid ${UID} --gid ${GID} -ms /bin/bash literev \
   && mkdir -p /opt/services/literev /opt/data/literev /tmp/literev \

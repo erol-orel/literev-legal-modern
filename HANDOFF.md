@@ -898,7 +898,18 @@ those migrated from Chroma wherever the two cuttings differ.
     time limit, reference, court or authority, and the engine's own « Montant
     non déterminé » (docs/legal-research.md). A claim-level check of the
     remaining legal claims (the risks' « peut absorber toute la détention », «
-    peut être refusée ») is still open.
+    peut être refusée ») is still open. Owner research 53 (10 December, main
+    00ea118): 23/26 statutes, 6/11 gold read, 9/10 key points, 150/150 citations
+    and 16/16 quotes verified, 137 × CHF 200 = CHF 27'400, the six procedural
+    articles, but a cantonal search lost 90 of 93 shards to
+    `es_rejected_execution_exception` (a force merge and replays ran), the rate
+    was the third single figure in three runs (160, 150, 200), and 8 of its 10
+    unsupported sentences were advice or remarks on the sources. Now rejected
+    shards and timeouts are retried (`case_law.MSEARCH_RETRIES` 3, 1–4 s), a
+    daily rate becomes a range down to the lowest award for a comparable
+    duration (`content_rules.comparable_low_rate`), and the advice rule covers «
+    Établir… », « Les examiner… », durations without their number, remarks on
+    the sources and on the decisions just cited.
 43. **Premises the search cannot reach: one query without the article.** A
     client's activity whose legal status matters (prostitution and the lost
     earnings it yields) is decided in judgments that never cite the provision at
@@ -1248,6 +1259,25 @@ those migrated from Chroma wherever the two cuttings differ.
     records to read again: a record rejected or not returned there is read again
     only while it is in the scrape window, and a record held cut is tried again
     each time it is listed (never written over a whole text).
+
+58. **The note, the full dossier and the PDF export: check on the server before
+    merging #138.** The memo exports as a note (default, about 28 pages for G1
+    against 73 for the full dossier) or as the full dossier, in Word or PDF
+    (`report.docx/?mode=`, `report.pdf/?mode=`;
+    [docs/legal-research.md](docs/legal-research.md#the-note-and-the-full-dossier)).
+    The PDF is the Word file converted by LibreOffice Writer
+    (`libs/research/report_pdf.py`), which the Dockerfile now installs
+    (`libreoffice-writer-nogui` and the Carlito, Caladea and DejaVu fonts) on
+    the `condaforge/mambaforge` base: build the image once on the server to
+    confirm the packages exist there and to see what they add to its size. A
+    conversion takes a few seconds and gunicorn runs one sync worker (120 s
+    timeout): a PDF export blocks other requests meanwhile; raise the workers if
+    lawyers export often. One conversion runs at a time per container
+    (`report_pdf.MAX_CONVERSIONS`), a second answers 503 with `Retry-After` at
+    once, so with two workers or more a double click no longer holds them all.
+    The engine's part (`to_complete`, `deadline_short`) changes the writing
+    prompt, so it is measured like any engine change: 3 G1 runs against
+    production, every quality measure at least equal, before it is deployed.
 
 ## Frontend contract (still applies)
 

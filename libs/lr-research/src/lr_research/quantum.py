@@ -34,6 +34,8 @@ def basis_key(basis: str) -> str:
             reference.act,
             reference.article,
             reference.paragraph,
+            # The item where it stood as a paragraph: the keys stay the same.
+            reference.item,
             reference.letter,
         )
         if part

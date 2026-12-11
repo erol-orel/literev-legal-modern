@@ -129,34 +129,45 @@ redirect land on it. It follows the same three states.
 | `/research/<id>/`           | `pages/research-detail-page.tsx` | While running, a six-step stepper (planning → verifying) with the elapsed time and the percentage in the tab title, then what it has found so far, polled every ~2 s: the research plan (issues and facts to establish, labelled as not checked against the sources), the provisions found and each decision once read, its holding checked like the memo's (citations, quotes, amounts) with the relevance badge and verified passage; when done, the memo with "Update" (a new run of the same question) and feedback; when failed, the error with retry and "edit the question". |
 | `/decision/<source>/<key>/` | `pages/decision-page.tsx`        | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it), clickable cited decisions and statute articles, section jump links when known (the focus moves to the section), the subsequent history at the top (set aside, partly set aside or dismissed on appeal, with the operative words), a « Cited by (N) » tab (`?view=cited-by`, loaded once opened) and "Research from this decision". |
 
-The memo (`components/research/memo-view.tsx`) has three parts, in the same
-order in the Word export (`literev/libs/research/report.py`); the contract is in
-[legal-research.md](legal-research.md), `/research/:id`. Page 1,
-« L'essentiel », is what a lawyer reads before a call: the answer, at most three
-scenarios, the amount (a range, or why it cannot be determined), what to do with
-its deadline (steps whose deadline forfeits a right come first and are marked),
-the main risk, the chances (a neutral three-step gauge with its reason and a
-note that it is an estimate, never a guarantee) and one line in plain words on
-what the checks found, removed and left to verify. The body follows the work:
-what to ask the client, the quantum (one row per head of claim, awarded
-comparables only), the analysis by issue, risks and opposing arguments,
-procedure and deadlines, documents to gather (a checklist to tick), the limits
-of the research and « Projet d'acte » (the draft prayers for relief and the
-pleading outline beside them). The appendix holds the evidence: A the decisions
-(the cited ones as cards with outcome, facts, holding, verified quote opening
-the viewer at its passage, every other point with its rule and pinpoint, and
-the assistant's assessment; the others in a table with their outcome, holding,
+The memo (`components/research/memo-view.tsx`) has three parts, in the order of
+the note exported in Word and PDF (`literev/libs/research/report.py`), and shows
+everything: what the note leaves out is collapsed, printed and copied in full;
+the contract is in [legal-research.md](legal-research.md), `/research/:id` and «
+The note and the full dossier ». Page 1, « L'essentiel », is what a lawyer reads
+before a call: the answer, at most three scenarios, the amount (a range, or why
+it cannot be determined), what to do with its deadline: at most three steps,
+forfeiture first and marked, each with its short deadline and its basis, then a
+pointer to « Procédure et délais », which has them in full; the main risk, the
+chances (a neutral three-step gauge with its reason and a note that it is an
+estimate, never a guarantee) and one line in plain words on what the checks
+found, removed and left to verify. The body follows the note: the analysis by
+issue (its analysis, the provisions it cites as markers whose hover shows the
+article, its conclusion, then « Pour » and « Contre »: the arguments and risks
+sharing the most sources with it, `lib/research-memo.ts`; an issue three
+quarters of whose sources, two at least, the procedure or the next steps cite
+collapses its analysis under its conclusion and points to « Procédure et délais
+»), the arguments for that fit no issue, the quantum (one row per head of claim,
+awarded comparables only), the risks and opposing arguments that fit no issue,
+procedure and deadlines (every time limit: the steps, short deadline in bold
+then the full one, and under « Autres actions » every next step that is not a
+step, page 1's included, with trigger and authority), « À compléter » (questions
+and documents by theme, the documents a checklist to tick), the limits of the
+research and « Projet d'acte » (the draft prayers for relief and the pleading
+outline beside them). The appendix holds the evidence: A the decisions (the
+cited ones as cards with outcome, facts, holding, verified quote opening the
+viewer at its passage, every other point with its rule and pinpoint, and the
+assistant's assessment; the others in a table with their outcome, holding,
 facts, stance and former-law note; "not relevant" feedback), B the statutory
 texts (cited paragraph, Fedlex link, the whole article collapsed, then the
 provisions found but not cited), C every amount with its kind, D method and
 verification (coverage per court level, sources without results, unsupported
-sentences, the verifier's remarks, then every query, semantic search and
-dropped query, one line each, collapsed). Long lists collapse behind their
-count on screen and print in full: the print, the Word export and the copied
-text leave nothing out. On a phone each table row becomes a block whose cells
-carry their column name, so nothing scrolls sideways. Every label comes from
-one table, `lib/memo-labels.json`, in the memo's language (fr/de/it/en), shared
-with the Word export; the app chrome stays English. `[L1]` / `[S1]` markers
+sentences, the verifier's remarks, then every query, semantic search and dropped
+query, one line each, collapsed). Long lists collapse behind their count on
+screen and print in full: the print, the full dossier and the copied text leave
+nothing out. On a phone each table row becomes a block whose cells carry their
+column name, so nothing scrolls sideways. Every label comes from one table,
+`lib/memo-labels.json`, in the memo's language (fr/de/it/en), shared with the
+Word and PDF exports; the app chrome stays English. `[L1]` / `[S1]` markers
 become chips that scroll to and highlight the cited item, and offer a "back to
 the text" button; on hover or keyboard focus they open a preview card (holding
 and verified quote, or the article text) with links to the passage, the memo
@@ -165,10 +176,10 @@ text, Escape closes it. The Markdown fields are parsed by `lib/markdown.ts` into
 a small, bounded syntax tree rendered as React elements — never as HTML — so
 model output cannot inject markup, and only http(s), mailto and app paths reach
 a link (any other bracketed text stays as written). Actions: copy as text (same
-order), Word export, print (chrome hidden, collapsed parts
-expanded, citations and dates spelled out), a follow-up question (linked through
-`parent`, with the memo's suggested questions as one-click chips) and "open as
-project", which opens `/search/?q=<question>`.
+order), « Exporter » (the note or the full dossier, in Word or PDF), print
+(chrome hidden, collapsed parts expanded, citations and dates spelled out), a
+follow-up question (linked through `parent`, with the memo's suggested questions
+as one-click chips) and "open as project", which opens `/search/?q=<question>`.
 
 ## The shell around the answer
 

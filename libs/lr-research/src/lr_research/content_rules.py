@@ -217,6 +217,9 @@ class CalculationSources:
     named by in prose (« ACPR/9001/2099 », « ATF 143 IV 339 »): a sentence
     naming it cites it as its marker would. ``daily_rates`` gives the daily
     rates the decisions read award or write (:class:`DailyRate`).
+    ``length_reduction`` gives the decisions whose verified quote or points
+    say the daily rate is reduced for a long duration
+    (:func:`states_length_reduction`), in their order.
     """
 
     rate_texts: dict[str, list[str]]
@@ -224,6 +227,7 @@ class CalculationSources:
     amounts: dict[str, frozenset[float]] = field(default_factory=dict)
     keys: dict[str, frozenset[str]] = field(default_factory=dict)
     daily_rates: tuple[DailyRate, ...] = ()
+    length_reduction: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,13 +236,20 @@ class DailyRate:
     a sum it awarded per day or over its days (``basis``: its legal basis,
     :func:`~lr_research.quantum.basis_key`), or a sum its verified quote or
     points write per day (no basis). ``stated`` when written per day, not a
-    total divided by its days."""
+    total divided by its days; ``days`` the days an award was for, when the
+    reading found them; ``specific`` when the rate is not one for the
+    duration (:func:`specific_rate`): set for the claimant's own
+    circumstances, for another harm, a day-fine or, written in a quote, a
+    sum claimed or one for another head of damage (the loss of earnings,
+    costs). A specific rate is never the low end of a range."""
 
     source_id: str
     rate: float
     currency: str
     basis: str
     stated: bool
+    days: float | None = None
+    specific: bool = False
 
 
 # What follows a sum written per day (« 200 fr. par jour », « Fr. 200.--
@@ -248,23 +259,357 @@ _PER_DAY_RE = re.compile(
     r"|/\s*(?:jour|tag|giorno|day|j\b))"
 )
 
+# What makes a daily rate the claimant's own rather than one for the
+# duration, on folded text: the cost or standard of living where he lives,
+# his ties to Switzerland, his personal or financial situation, a home
+# abroad (« adapté au niveau de vie », « absence d'attaches avec la
+# Suisse », « coût de la vie »); another harm than the deprivation of
+# liberty itself: its conditions (« conditions carcérales », « conditions
+# de sa détention », « surpopulation », « traitement dégradant », « art. 3
+# CEDH », « cellule forte », « isolement », « Überbelegung »,
+# « Isolationshaft », « sovraffollamento », « overcrowding », « solitary
+# confinement »), substitute measures, the length of the proceedings, the
+# publicity of an arrest; a day-fine (« jour-amende », « Geldstrafe »,
+# « peine pécuniaire », « 30 Tagessätze zu »: « Tagessatz » alone is also
+# the daily rate of the compensation). Not « s'attache à », « ausländischen
+# Staatsangehörigen », nor « illicite » alone: a detention beyond the
+# sentence (art. 431 al. 2 CPP) is unlawful too, and is the duration's.
+_OWN_RATE_RE = re.compile(
+    r"\bcout de la vie\b|\bniveau de vie\b|\bpouvoir d.achat\b"
+    r"|\battaches\b|\battache avec\b"
+    r"|\bsituation (?:personnelle|financiere|economique)\b|\bl.etranger\b"
+    r"|\bpays d.origine\b"
+    r"|\bconditions (?:de (?:sa |leur |la )?detention|carcerales|illicites"
+    r"|illegales)\b"
+    r"|\bsurpopulation\b|\btraitements? (?:inhumains?|degradants?)\b"
+    r"|\bcellules? fortes?\b|\bisolement\b"
+    r"|\bart(?:icle|\.)?\s*3\s+(?:de la |der |della |of the )?"
+    r"(?:cedh|emrk|cedu|echr)\b"
+    r"|\bmesures? de substitution\b|\bduree (?:excessive )?de la procedure\b"
+    r"|\bpublicite\b|\bjours?.amendes?\b|\bpeines? pecuniaires?\b"
+    r"|\blebenshaltungskosten\b|\blebensstandard\b|\bkaufkraft\b"
+    r"|\b(?:bezug|beziehung\w*) zur schweiz\b"
+    r"|\b(?:personlich|wirtschaftlich|finanziell)\w* verhaltniss\w*"
+    r"|\bausland\b|\bheimat\w*|\bhaftbedingungen\b|\buberbelegung\b"
+    r"|\bisolationshaft\b|\bersatzmassnahm\w*|\bverfahrensdauer\b"
+    r"|\bgeldstrafe\w*|\btagessatz(?:e|en)?\s+zu\b"
+    r"|\bcosto della vita\b|\btenore di vita\b|\bpotere d.acquisto\b"
+    r"|\blegami\b|\bsituazione (?:personale|finanziaria|economica)\b"
+    r"|\bestero\b|\bpaese d.origine\b|\bcondizioni (?:di|della) detenzione\b"
+    r"|\bcondizioni detentive\b|\bsovraffollamento\b|\bisolamento\b"
+    r"|\bmisure sostitutive\b|\bdurata del procedimento\b"
+    r"|\baliquot\w* giornalier\w*|\bpen[ae] pecuniari[ae]\b"
+    r"|\bcost of living\b|\bstandard of living\b|\bpurchasing power\b"
+    r"|\bties\b|\b(?:personal|financial) situation\b|\babroad\b"
+    r"|\bhome country\b|\bconditions of detention\b"
+    r"|\b(?:detention|prison) conditions\b|\bovercrowding\b"
+    r"|\bdegrading treatment\b|\bsolitary confinement\b"
+    r"|\bsubstitute measures?\b|\blength of the proceedings\b"
+    r"|\bday.fines?\b|\bmonetary penalt(?:y|ies)\b"
+)
+# What reduces the rate for the claimant's record or conduct, unless
+# denied (« faiblement atténuée par les antécédents du demandeur »; not
+# « aucune réduction pour faute », nor « faute de circonstances
+# particulières », for lack of them).
+_OWN_FACTOR_RE = re.compile(
+    r"\bantecedents\b|\bfaut(?:if|ive)s?\b|\bfautes?\b(?!\s+d(?:e|u|es)?\b)"
+    r"|\bfaute de (?:sa|leur) part\b|\bvorstrafen\b|\b\w*verschulden\b"
+    r"|\bprecedenti penali\b|\bcolpa\b|\bprevious convictions?\b"
+    r"|\bcriminal record\b|\bfault\b"
+)
+_DENIED_RE = re.compile(
+    r"\b(?:sans|aucune?|pas|ni|non|kein\w*|ohne|nicht|nessun\w*|senza|no"
+    r"|not|without)\b[^.;]{0,25}$"
+)
+# A reduction still to decide, not applied (« sous réserve … d'une
+# éventuelle réduction liée au niveau de vie », « avant adaptation »;
+# « détention avant jugement », « detention before trial » is the
+# pre-trial detention), within :data:`PENDING_REACH` characters before the
+# word it bears on, in its clause (« sous réserve de majorations pour les
+# périodes de cellule forte et d'isolement »).
+_PENDING_RE = re.compile(
+    r"\b(?:sous reserve|eventuel\w*|le cas echeant|vorbehalt\w*"
+    r"|allenfall\w*|gegebenenfalls|eventuell\w*|riserva|eventual\w*"
+    r"|subject to|possible|possibly)\b"
+    r"|\bavant (?:toute |une |d.une )?(?:adaptation|reduction|ajustement)\b"
+    r"|\bbefore (?:any )?(?:adjustment|reduction)\b"
+)
+PENDING_REACH = 100
+# Where a clause ends inside a sentence, on folded text: a semicolon or a
+# contrast (« alors que », « tandis que », « mais », « whereas », « but »,
+# « wohingegen », « mentre »; « while », « während », « jedoch »,
+# « invece » and « ma » only after a comma, where they open a clause:
+# « während 150 Tagen », « er verlangt jedoch 300 Fr. », « ma détention »
+# do not).
+_CLAUSE_RE = re.compile(
+    r";|\b(?:alors|tandis) qu(?:e\b|['\N{RIGHT SINGLE QUOTATION MARK}])"
+    r"|\b(?:mais|whereas|but|wohingegen|mentre)\b"
+    r"|,\s*(?:while|wahrend|jedoch|invece|ma)\b"
+)
+# A word claiming a sum, in a quote (« le recourant réclame », « conclut
+# à », « a demandé », « verlangt », « chiede », « claimed »): not « la Cour
+# conclut que », « la demande est admise », « au demandeur », « the
+# claimant ».
+_CLAIMED_RE = re.compile(
+    r"\breclam\w*|\bconclu\w* (?:a|au|aux|en)\b|\bpretend\w*|\bsollicit\w*"
+    r"|\brequier\w*|\b(?:a|ont|avait|avaient) demandee?s?\b"
+    r"|\bdemand(?:ait|aient|ant)\b|\bdemande(?:nt)? (?:une?\b|\d|chf\b|fr\b)"
+    r"|\bverlang\w*|\bforder\w*|\bgefordert\b|\bbeantrag\w*|\bbegehr\w*"
+    r"|\bchied\w*|\bchiest\w*|\brichiest\w*"
+    r"|\bclaim(?:s|ed|ing)?\b|\bsought\b|\bseek(?:s|ing)?\b"
+    r"|\brequest(?:s|ed|ing)?\b|\bdemand(?:s|ed|ing)?\b"
+)
+# A word awarding a sum, in a quote (« la Cour lui alloue », « fixe »,
+# « zugesprochen », « riconosce », « awarded »): a sum after it is no
+# longer the one claimed before it.
+_AWARD_RE = re.compile(
+    r"\ballou\w*|\baccord(?!ance)[aei]\w*|\boctroi(?:e|ent)\b|\boctroy\w*"
+    r"|\bfix(?:e|ee|es|ees|ent|er|ait|ant|ed)\b"
+    r"|\barret(?:e|ee|es|ees|ent|er|ait)\b|\bretien\w*|\bretenu\w*"
+    r"|\bretenir\b|\bzu(?:zu)?sprechen\b|\bzuspr(?:icht|ach|achen)\b"
+    r"|\bzugesprochen\b|\bzuerkannt\b|\bzuzuerkennen\b"
+    r"|\bgewahr(?:t|te|ten|en)\b|\bfest(?:gesetzt|zusetzen|setzt)\b"
+    r"|\briconosc(?:e|ono|iut[aeio]|ere|endo)\b"
+    r"|\bassegn(?:a|ano|at[aeio]|are)\b"
+    r"|\bawarded\b|\bawarding\b|\bgranted\b|\bgranting\b|\ballowed\b"
+)
+# Another head of damage than the moral damages for the deprivation of
+# liberty, in a quoted clause: the loss of earnings, a salary or income,
+# costs (« La perte de gain s'élève à 450 fr. par jour », « 450 fr. par
+# jour de perte de gain »), before the sum or just after it
+# (:data:`OTHER_HEAD_REACH` characters, no comma between: not « alloue 200
+# fr. par jour, les frais étant à la charge de l'Etat »). A quote's rate
+# carries no basis: it would count for the line otherwise.
+_OTHER_HEAD_RE = re.compile(
+    r"\bperte de gain\b|\bsalaires?\b|\brevenus?\b|\bfrais\b"
+    r"|\bdepens(?:es?)?\b|\berwerbsausfall\w*|\bverdienstausfall\w*"
+    r"|\b\w*lohn\w*|\beinkommen\w*|\b\w*kosten\b|\bperdita di guadagno\b"
+    r"|\bsalari[oi]?\b|\bspese\b|\bloss of earnings\b|\bincome\b"
+    r"|\bwages?\b|\bcosts?\b"
+)
+OTHER_HEAD_REACH = 40
+
+
+def _clause_span(
+    folded: str, at: int, ends: re.Pattern[str] = _CLAUSE_RE
+) -> tuple[int, int]:
+    """The span of the clause of the sentence ``folded`` that holds the
+    offset ``at``, between the ``ends`` around it (:data:`_CLAUSE_RE`)."""
+    start, end = 0, len(folded)
+    for match in ends.finditer(folded):
+        if match.end() <= at:
+            start = match.end()
+        elif match.start() >= at:
+            end = match.start()
+            break
+    return start, end
+
+
+def _own_case(folded: str) -> bool:
+    """Whether ``folded`` sets a daily rate for the claimant's own case or
+    another harm (:data:`_OWN_RATE_RE`, :data:`_OWN_FACTOR_RE`): a cue
+    counts unless a reduction still to decide stands before it in its
+    clause (:data:`_PENDING_RE`) or, for his record or fault, it is
+    denied."""
+    for pattern in (_OWN_RATE_RE, _OWN_FACTOR_RE):
+        for match in pattern.finditer(folded):
+            start, _ = _clause_span(folded, match.start())
+            before = folded[
+                max(start, match.start() - PENDING_REACH) : match.start()
+            ]
+            if _PENDING_RE.search(before):
+                continue
+            if pattern is _OWN_FACTOR_RE and _DENIED_RE.search(before[-40:]):
+                continue
+            return True
+    return False
+
+
+def _claimed(clause: str, at: int) -> bool:
+    """Whether the sum at offset ``at`` of the folded ``clause`` is
+    claimed: a claim word stands before it (:data:`_CLAIMED_RE`) with no
+    award word in between (:data:`_AWARD_RE`)."""
+    claims = list(_CLAIMED_RE.finditer(clause[:at]))
+    return bool(claims) and not _AWARD_RE.search(clause[claims[-1].end() : at])
+
+
+def _other_head(clause: str, at: int) -> bool:
+    """Whether the sum at offset ``at`` of the folded ``clause`` is for
+    another head of damage (:data:`_OTHER_HEAD_RE`)."""
+    return any(
+        match.end() <= at
+        or (
+            match.start() - at <= OTHER_HEAD_REACH
+            and "," not in clause[at : match.start()]
+        )
+        for match in _OTHER_HEAD_RE.finditer(clause)
+    )
+
+
+def specific_rate(text: str, at: int | None = None) -> bool:
+    """Whether the daily rate ``text`` speaks of is not one for the
+    duration: set for the claimant's own circumstances (the cost of living
+    abroad, no ties to Switzerland, his situation, his record or fault),
+    for another harm (the conditions of detention, substitute measures, the
+    length of the proceedings), or a day-fine.
+
+    ``text`` is an award's context, or a sentence of a decision's verified
+    quote or points with ``at`` the offset of the sum it writes: then only
+    the clause holding the sum counts (:data:`_CLAUSE_RE`), and a sum
+    claimed (:func:`_claimed`) or for another head of damage (the loss of
+    earnings, costs: :func:`_other_head`) is specific too. In « Le
+    recourant conclut à 300 fr. par jour, alors que la Cour lui alloue 200
+    fr. par jour », 300 is claimed and 200 is not.
+    """
+    folded = fold(text or "")
+    if at is None:
+        return _own_case(folded)
+    start, end = _clause_span(folded, at)
+    clause = folded[start:end]
+    return (
+        _own_case(clause)
+        or _other_head(clause, at - start)
+        or _claimed(clause, at - start)
+    )
+
+
+def per_day_rates(text: str) -> list[tuple[float, bool]]:
+    """The sums ``text`` writes per day, each end of a range included, in
+    order, each with whether its sentence makes it specific
+    (:func:`specific_rate`, as a quote)."""
+    spans = sentence_spans(text)
+    found: list[tuple[float, bool]] = []
+    for figure in find_money(text):
+        if _PER_DAY_RE.match(fold(text[figure.end : figure.end + 24])):
+            start, end = next(
+                ((s, e) for s, e in spans if s <= figure.start < e),
+                (0, len(text)),
+            )
+            specific = specific_rate(text[start:end], at=figure.start - start)
+            for value in figure.values:
+                found += [(number, specific) for number in sorted(value)]
+    return found
+
 
 def per_day_values(text: str) -> set[float]:
     """The sums ``text`` writes per day, each end of a range included."""
-    values: set[float] = set()
-    for figure in find_money(text):
-        if _PER_DAY_RE.match(fold(text[figure.end : figure.end + 24])):
-            for end in figure.values:
-                values |= end
-    return values
+    return {value for value, _ in per_day_rates(text)}
 
 
-_EURO_RE = re.compile(r"EUR|€|euro", re.IGNORECASE)
+# A rate reduced for a long duration, on folded text: « lorsque la durée de
+# détention est de plusieurs mois, convient-il en règle générale de réduire
+# le montant journalier », « un montant dégressif est admis », « Bei
+# längerer Untersuchungshaft … ist der Tagessatz … herabzusetzen », « quando
+# la durata della carcerazione raggiunge diversi mesi … ridurre ».
+_LONG_DURATION_RE = re.compile(
+    r"\bplusieurs mois\b|\blongues? (?:duree|detention)s?\b"
+    r"|\bdetentions? (?:plus )?longues?\b|\bduree prolongee\b"
+    r"|\bmehrere\w* monat\w*|\blanger\w* (?:untersuchungs)?haft\w*"
+    r"|\blange\w* haftdauer\b|\blanger\w* dauer\b"
+    r"|\bdiversi mesi\b|\bpiu mesi\b|\blunga durata\b"
+    r"|\b(?:detenzione|carcerazione) (?:piu )?lunga\b"
+    r"|\bseveral months\b|\blong(?:er)? (?:detention|duration|period)s?\b"
+)
+_REDUCE_RE = re.compile(
+    r"\bredui\w*|\breduc\w*|\bdiminu\w*|\babaiss\w*|\bherab\w*|\breduzier\w*"
+    r"|\breduktion\w*|\btiefer\w*|\bniedriger\w*|\brid[ou]\w*"
+    r"|\blower(?:ed|ing|s)?\b(?!\s+(?:courts?|instances?))|\bdecreas\w*"
+)
+_DEGRESSIVE_RE = re.compile(r"\bdegressi\w*")
+# A negation in the clause of a reduction (« il n'y a pas lieu de
+# réduire », « rechtfertigt sich nicht », « non si giustifica », « is not
+# reduced »): the decision says the opposite.
+_NEGATION_RE = re.compile(
+    r"\b(?:ne|pas|aucune?|jamais|ni|sans|nicht|kein\w*|nie|niemals|ohne"
+    r"|non|nessun\w*|senza|not|no|never|without|cannot|neither|nor)\b"
+    r"|\bn['\N{RIGHT SINGLE QUOTATION MARK}]"
+    r"|n['\N{RIGHT SINGLE QUOTATION MARK}]t\b"
+)
+# A reduction's clause also ends where its reason begins (« … de réduire
+# le montant journalier, dès lors que le caractère pénible de la détention
+# ne s'accroît pas … »): a negation there is not the reduction's.
+_REASON_RE = re.compile(
+    _CLAUSE_RE.pattern
+    + r"|\b(?:des lors|parce|vu|etant donne|attendu|du fait|puis)"
+    r" ?qu(?:e\b|['\N{RIGHT SINGLE QUOTATION MARK}])"
+    r"|\b(?:car|weil|denn|zumal|poiche|perche|siccome|giacche|because)\b"
+    r"|,\s*(?:da|since|as)\b"
+)
+# What a reduction bears on: the daily rate or the compensation
+# (:data:`_RATE_WORD_RE`), or the sentence (:data:`_SENTENCE_WORD_RE`:
+# « sa peine a été réduite », « the sentence was reduced »).
+_RATE_WORD_RE = re.compile(
+    r"\bmontants?\b|\btaux\b|\btarif\w*|\bindemnit\w*|\btort moral\b"
+    r"|\breparation\w*|\bsommes?\b|\bjournali\w*|\bpar jour\b"
+    r"|\b\w*ansatz\w*|\btagessatz\w*|\bgenugtuung\w*|\b\w*entschadigung\w*"
+    r"|\bbetrag\w*|\bpro tag\b"
+    r"|\bimport[oi]\b|\briparazion\w*|\bsomm[ae]\b"
+    r"|\bgiornalier\w*|\bal giorno\b"
+    r"|\brates?\b|\bamounts?\b|\bcompensation\b|\bawards?\b|\bdamages\b"
+    r"|\bper day\b|\bdaily\b"
+)
+_SENTENCE_WORD_RE = re.compile(
+    r"\bpeines?\b|\bcondamnations?\b|\b\w*strafe\w*|\bstrafmass\w*"
+    r"|\bpen[ae]\b|\bcondann\w*|\bsentences?\b|\bpenalt(?:y|ies)\b"
+)
+
+
+def _gap(match: re.Match[str], start: int, end: int) -> int:
+    """Characters between ``match`` and the span ``start`` to ``end``."""
+    return max(match.start() - end, start - match.end(), 0)
+
+
+def _reduces_rate(folded: str, start: int, end: int) -> bool:
+    """Whether the reduction word at ``start`` to ``end`` of the folded
+    sentence reduces the daily rate or the compensation: its clause, up to
+    its reason (:data:`_REASON_RE`), holds no negation
+    (:data:`_NEGATION_RE`) and, of the words naming what is
+    reduced, the nearest names the rate or the compensation, not the
+    sentence."""
+    low, high = _clause_span(folded, start, _REASON_RE)
+    clause = folded[low:high]
+    if _NEGATION_RE.search(clause):
+        return False
+    objects = [
+        (_gap(match, start - low, end - low), rate)
+        for pattern, rate in (
+            (_RATE_WORD_RE, True),
+            (_SENTENCE_WORD_RE, False),
+        )
+        for match in pattern.finditer(clause)
+    ]
+    return bool(objects) and min(objects, key=lambda item: item[0])[1]
+
+
+def states_length_reduction(text: str) -> bool:
+    """Whether a sentence of ``text`` says the daily rate is reduced for a
+    long duration: a duration of several months and a reduction, or a
+    degressive rate, the reduction bearing on the rate or the compensation
+    (not on the sentence) and not negated (:func:`_reduces_rate`). A
+    decision saying the rate is not reduced is no reduction: a false
+    negative only leaves a ceiling out."""
+    for start, end in sentence_spans(text or ""):
+        folded = fold(text[start:end])
+        words = list(_DEGRESSIVE_RE.finditer(folded))
+        if _LONG_DURATION_RE.search(folded):
+            words += _REDUCE_RE.finditer(folded)
+        if any(
+            _reduces_rate(folded, word.start(), word.end()) for word in words
+        ):
+            return True
+    return False
+
+
+# A sum in euros: « EUR » or « euro(s) » as a word, « € » (not « inférieur »,
+# « plusieurs », « leur », « européenne »).
+EURO_RE = re.compile(
+    r"(?<![^\W\d_])(?:eur|euros?)(?![^\W\d_])|€", re.IGNORECASE
+)
 
 
 def _currency(label: str) -> str:
     """The currency a sum of money is written in: ``EUR`` or ``CHF``."""
-    return "EUR" if _EURO_RE.search(label) else "CHF"
+    return "EUR" if EURO_RE.search(label) else "CHF"
 
 
 # A salary word, on folded text (« Monatslohn », « salaire mensuel »,
@@ -368,7 +713,9 @@ def reference_rate(
     more decisions state per day, then to the first decision.
     """
     rates = [
-        daily for daily in sources.daily_rates if daily.currency == currency
+        daily
+        for daily in sources.daily_rates
+        if daily.currency == currency and not daily.specific
     ]
     key = basis_key(basis)
     article = " ".join(key.split()[:2])
@@ -397,6 +744,340 @@ def reference_rate(
         key=lambda item: (-len(item[1][0]), -len(item[1][1]), item[1][2]),
     )
     return rate, ids
+
+
+# The awards whose days are within this factor of the client's are for a
+# comparable duration: 68 to 274 days for 137.
+COMPARABLE_DAYS_FACTOR = 2.0
+
+# Legal bases whose daily rates are one rate: the moral damages for a
+# deprivation of liberty after an acquittal or a discontinuance (art. 429
+# al. 1 let. c CPP), for an unlawful coercive measure (art. 431 al. 1) and
+# for a detention beyond the sentence (art. 431 al. 2). The case law read
+# applies to all three the same reference rate for a short detention and
+# reduces it alike for a detention of several months; a rate set for the
+# conditions of detention (art. 431 al. 1 as well) is another harm, which
+# its award's context tells (:func:`specific_rate`).
+SAME_RATE_BASES: tuple[frozenset[str], ...] = (
+    frozenset({"CPP 429 1 c", "CPP 431", "CPP 431 1", "CPP 431 2"}),
+)
+
+# A comparable decision's base rate below this share of the reference rate
+# (:func:`reference_top`) is no reduction for the duration but one for its
+# own claimant or case: in the G1 memos, CHF 30 to 75 a day for 120 to 270
+# days (no ties to Switzerland, the standard of living abroad, prior
+# convictions, the excessive detention of a convicted person, an award of
+# 1987), while the case law read reduces the rate of CHF 200 for several
+# months down to half of it (CHF 100). Never the low end of a range. The
+# award's context alone cannot tell: the reading words it differently from
+# one run to the next.
+LOW_RATE_FLOOR = 0.5
+
+# From this many days, a detention lasts « several months »: a daily rate
+# set for a short one is then a ceiling (:func:`ceiling_sources`).
+LONG_DURATION_DAYS = 60
+
+
+def _same_rate(key: str, basis: str) -> bool:
+    """Whether a daily rate awarded on ``basis`` (a key) is one for a line
+    on ``key``: no stated basis, the line's basis or one of the same rate
+    (:data:`SAME_RATE_BASES`), or a less precise form of one (« art. 429
+    CPP »), never another basis (« art. 429 al. 1 let. b CPP », the loss of
+    earnings). A line on a less precise basis (« art. 429 CPP », « art. 429
+    al. 1 CPP ») takes the bases of the rate whose member it shortens
+    (« art. 429 al. 1 let. c CPP »)."""
+    if not basis:
+        return True
+    if not key:
+        return False
+    bases = frozenset({key}).union(
+        *(
+            family
+            for family in SAME_RATE_BASES
+            if any(
+                member == key or member.startswith(f"{key} ")
+                for member in family
+            )
+        )
+    )
+    return any(
+        basis == member or member.startswith(f"{basis} ") for member in bases
+    )
+
+
+def reference_top(
+    basis: str, rate: float, sources: CalculationSources, currency: str
+) -> float:
+    """The reference a daily line at ``rate`` is measured against: the
+    highest rate the decisions read state per day on a basis of its rate
+    (:func:`_same_rate`), not specific (:attr:`DailyRate.specific`), or
+    ``rate`` when higher. In G1, CHF 200 a day for a short detention, even
+    where the writer took CHF 150 or 160 from a longer one."""
+    key = basis_key(basis)
+    stated = [
+        daily.rate
+        for daily in sources.daily_rates
+        if daily.currency == currency
+        and daily.stated
+        and not daily.specific
+        and _same_rate(key, daily.basis)
+    ]
+    return max([rate, *stated])
+
+
+def comparable_rates(
+    basis: str, days: float, sources: CalculationSources, currency: str
+) -> dict[str, DailyRate]:
+    """The base award of each decision read that awards a daily rate for a
+    comparable duration on ``basis``, in their order.
+
+    An award is comparable when its days are within
+    :data:`COMPARABLE_DAYS_FACTOR` of ``days`` and its basis gives the
+    line's rate (:func:`_same_rate`: the bases of :data:`SAME_RATE_BASES`
+    together, a less precise one, or none). A decision counts for its
+    highest comparable rate, the base rate it starts from, not one it
+    reduced for its own claimant: a specific award
+    (:attr:`DailyRate.specific`) never counts, nor does a total over its
+    days that comes to one of the decision's specific rates, which holds
+    the reduction (research 62: ACPR/434/2014 set CHF 100 a day as its base
+    rate for 123 days and allowed 30, its claimant having no ties to
+    Switzerland, CHF 3'690 in all); a total coming to another rate stays
+    (CHF 14'000 for 140 days beside CHF 50 a day for the conditions of
+    that detention is a base rate of CHF 100). A decision with no other
+    rate does not count.
+    """
+    if days <= 0:
+        return {}
+    key = basis_key(basis)
+    awards: dict[str, list[DailyRate]] = {}
+    for daily in sources.daily_rates:
+        if (
+            daily.currency == currency
+            and daily.days
+            and days / COMPARABLE_DAYS_FACTOR
+            <= float(daily.days)
+            <= days * COMPARABLE_DAYS_FACTOR
+            and _same_rate(key, daily.basis)
+        ):
+            awards.setdefault(daily.source_id, []).append(daily)
+    rates: dict[str, DailyRate] = {}
+    for source_id, found in awards.items():
+        reduced = [
+            daily.rate
+            for daily in sources.daily_rates
+            if daily.source_id == source_id
+            and daily.currency == currency
+            and daily.specific
+        ]
+        kept = [
+            daily
+            for daily in found
+            if not daily.specific
+            and (daily.stated or not _among(daily.rate, reduced))
+        ]
+        if kept:
+            rates[source_id] = max(kept, key=lambda daily: daily.rate)
+    return rates
+
+
+def _base_rates(
+    basis: str,
+    days: float,
+    rate: float,
+    sources: CalculationSources,
+    currency: str,
+) -> dict[str, DailyRate]:
+    """:func:`comparable_rates` without the base rates below
+    :data:`LOW_RATE_FLOOR` of the reference (:func:`reference_top`)."""
+    floor = LOW_RATE_FLOOR * reference_top(basis, rate, sources, currency)
+    return {
+        source_id: daily
+        for source_id, daily in comparable_rates(
+            basis, days, sources, currency
+        ).items()
+        if daily.rate + 0.5 >= floor
+    }
+
+
+def comparable_low_rate(
+    basis: str,
+    days: float,
+    rate: float,
+    sources: CalculationSources,
+    currency: str,
+) -> tuple[float, list[str]] | None:
+    """The low end of a daily line at ``rate``: the lowest base rate the
+    decisions read award for a comparable duration (:func:`comparable_rates`)
+    below ``rate``, and the decisions awarding it; ``None`` when there is
+    none.
+
+    A base rate below :data:`LOW_RATE_FLOOR` of the reference
+    (:func:`reference_top`) is the decision's own case, not the duration's,
+    and never counts (G1 research 64: CHF 61 a day for 197 days of a
+    convicted person's excessive detention, beside CHF 100 a day for 263
+    days). The lowest, not the median: the range spans what the courts
+    awarded for a comparable duration. In G1 research 48, 49 and 53 the
+    writer took CHF 160, 150 and 200 a day from three different decisions,
+    while the decisions read awarded CHF 100 a day for 76 and for 180 days;
+    in research 61 the only award on the basis was for 24 days, and one of
+    no stated basis gave CHF 26'100 for 171 days.
+    """
+    lower = {
+        source_id: daily.rate
+        for source_id, daily in _base_rates(
+            basis, days, rate, sources, currency
+        ).items()
+        if daily.rate < rate - 0.5
+    }
+    if not lower:
+        return None
+    low = min(lower.values())
+    return low, [
+        source_id for source_id, value in lower.items() if _equal(value, low)
+    ]
+
+
+def low_rate_specific(
+    basis: str,
+    low: float,
+    rate: float,
+    sources: CalculationSources,
+    currency: str,
+) -> bool:
+    """Whether a lower daily rate the writer gave is no low end of its
+    line at ``rate``: below :data:`LOW_RATE_FLOOR` of the reference
+    (:func:`reference_top`), or, when decisions read give it as a daily
+    rate, only as one specific to their own case, a day-fine or a sum
+    claimed (G1 research 62: CHF 30 a day, set for a claimant with no ties
+    to Switzerland). A rate only the text of a source writes stays, as its
+    checks grounded it."""
+    if low + 0.5 < LOW_RATE_FLOOR * reference_top(
+        basis, rate, sources, currency
+    ):
+        return True
+    given = _daily_rates(low, sources, currency)
+    return bool(given) and all(daily.specific for daily in given)
+
+
+def shorter_award_rate(
+    basis: str,
+    days: float,
+    rate: float,
+    sources: CalculationSources,
+    currency: str,
+) -> tuple[float, list[str]] | None:
+    """The rate for a daily line whose ``rate`` only a total awarded for a
+    much shorter duration gives (fewer than ``days`` divided by
+    :data:`COMPARABLE_DAYS_FACTOR`), above the rate the decisions read state
+    per day for a short duration on its basis (for no stated days, or as
+    few): the highest of those, and the decisions stating it; ``None``
+    otherwise, or when that rate is below :data:`LOW_RATE_FLOOR` of
+    ``rate`` (a reduced rate, not the reference). The rate falls with the
+    duration: G1 research 47 took CHF 233.33 a day, CHF 5'600 for 24 days,
+    for 137 days, while the decisions read state CHF 200 for a short
+    detention."""
+    equal = [
+        daily
+        for daily in _daily_rates(rate, sources, currency)
+        if not daily.specific
+    ]
+    if not equal or any(
+        daily.stated
+        or not daily.days
+        or float(daily.days) * COMPARABLE_DAYS_FACTOR >= days
+        for daily in equal
+    ):
+        return None
+    key = basis_key(basis)
+    stated = [
+        daily
+        for daily in sources.daily_rates
+        if daily.currency == currency
+        and daily.stated
+        and not daily.specific
+        and daily.rate < rate - 0.5
+        and _same_rate(key, daily.basis)
+        and (
+            not daily.days or float(daily.days) * COMPARABLE_DAYS_FACTOR < days
+        )
+    ]
+    if not stated:
+        return None
+    top = max(daily.rate for daily in stated)
+    if top + 0.5 < LOW_RATE_FLOOR * rate:
+        return None
+    return top, list(
+        dict.fromkeys(d.source_id for d in stated if _equal(d.rate, top))
+    )
+
+
+def stating_sources(
+    basis: str,
+    rate: float,
+    sources: CalculationSources,
+    currency: str,
+    cited: list[str],
+) -> list[str]:
+    """The decisions read that state ``rate`` per day on a basis of the
+    line's rate (:func:`_same_rate`), not specific, those ``cited`` first:
+    a rate only a total over its days gives is stated by none (G1 research
+    47: CHF 233.33, CHF 5'600 for 24 days)."""
+    key = basis_key(basis)
+    stating = [
+        daily.source_id
+        for daily in _daily_rates(rate, sources, currency)
+        if daily.stated and not daily.specific and _same_rate(key, daily.basis)
+    ]
+    ordered = [i for i in cited if i in stating]
+    return ordered + [i for i in dict.fromkeys(stating) if i not in ordered]
+
+
+def ceiling_sources(
+    basis: str,
+    days: float,
+    rate: float,
+    sources: CalculationSources,
+    currency: str,
+    cited: list[str],
+) -> list[str]:
+    """The decisions that make a daily line at ``rate`` for ``days`` a
+    ceiling, at most two, those ``cited`` first; ``[]`` when it is none.
+
+    The line is a ceiling when the detention lasts several months
+    (:data:`LONG_DURATION_DAYS`), ``rate`` is the reference: a decision
+    read states it per day (:func:`stating_sources`; a rate no decision
+    states is no reference, and the note would name a rate its sources do
+    not write) and none states a higher one (:func:`reference_top`), no
+    award as long as ``days`` or longer gives it, no decision read awards a
+    base rate for a comparable duration as long or longer
+    (:func:`comparable_rates`; one for fewer days at the full rate does not
+    bound it below, the rate falling with the duration), and a decision
+    read says the rate is reduced for a long duration
+    (:attr:`CalculationSources.length_reduction`). G1 research 65, 66 and
+    68 gave CHF 27'400, 137 days at the CHF 200 of a short detention, with
+    no award read for a comparable duration.
+    """
+    if days < LONG_DURATION_DAYS or not sources.length_reduction:
+        return []
+    if reference_top(
+        basis, rate, sources, currency
+    ) > rate + 0.5 or not stating_sources(
+        basis, rate, sources, currency, cited
+    ):
+        return []
+    longer = [
+        *(
+            daily
+            for daily in _daily_rates(rate, sources, currency)
+            if not daily.specific
+        ),
+        *_base_rates(basis, days, rate, sources, currency).values(),
+    ]
+    if any(float(daily.days or 0) >= days for daily in longer):
+        return []
+    stating = [i for i in cited if i in sources.length_reduction]
+    stating += [i for i in sources.length_reduction if i not in stating]
+    return stating[:2]
 
 
 # How far a quantity may be from a duration the sources give: one day (a
@@ -721,15 +1402,28 @@ def check_component(
     out from another case's total) is left out: the line keeps its rate
     alone. A daily rate no decision read gives (research 47: 233.33 fr.
     worked out from nothing written) is replaced by :func:`reference_rate`,
-    with its decisions, and only without one is the line undetermined. Each end of a range is grounded like a single quantity,
+    with its decisions, and only without one is the line undetermined. A
+    lower rate is always below the line's rate: one above it is left out.
+    Each end of a range is grounded like a single quantity,
     its lower end may be 0, and its upper end a statute's maximum when the
     line's label or basis says it is a ceiling (« au plus », « höchstens »,
     « max. »); a range whose two ends are the same is thus a single
-    quantity. Returns the reason it is not determined, or ``""``; ``warn``
-    is told of each rate cited anew or left out.
+    quantity. A line giving only its upper end (``quantity`` null,
+    ``quantity_high`` set) is a ceiling: its quantity becomes 0. Returns
+    the reason it is not determined, or ``""``; ``warn`` is told of each
+    rate cited anew or left out.
     """
+    component.pop("ceiling", None)
     rate = component.get("rate")
     quantity = component.get("quantity")
+    # A line giving only its maximum (« höchstens sechs Monatslöhne »:
+    # ``quantity`` null, ``quantity_high`` 6) runs from 0: rep36/G2 lost
+    # CHF 33'600 to « höchstens [Betrag zu beziffern] ».
+    ceiling_only = (
+        quantity is None and component.get("quantity_high") is not None
+    )
+    if ceiling_only:
+        quantity = component["quantity"] = 0
     if not rate or quantity is None:
         component.update(low=None, high=None)
         return t("calculation.incomplete", language)
@@ -796,8 +1490,69 @@ def check_component(
                 reference=f"{currency} {format_number(value)}",
                 sources=", ".join(f"[{i}]" for i in stating),
             )
-    low_rate = component.get("low_rate")
     high_quantity = component.get("quantity_high")
+    shorter = (
+        shorter_award_rate(
+            str(component.get("basis") or ""),
+            float(quantity),
+            float(rate["amount"]),
+            sources,
+            currency,
+        )
+        if unit == "day" and high_quantity is None
+        else None
+    )
+    if shorter is not None:
+        value, stating = shorter
+        figure = f"{currency} {format_number(float(rate['amount']))}"
+        rate.update(
+            amount=_number(value), currency=currency, citations=stating
+        )
+        component["citations"] = list(dict.fromkeys([*ids, *stating]))
+        if warn:
+            warn(
+                "warn.calculation_rate_shorter",
+                rate=figure,
+                reference=f"{currency} {format_number(value)}",
+                sources=", ".join(f"[{i}]" for i in stating),
+            )
+    low_rate = component.get("low_rate")
+    if (
+        unit == "day"
+        and low_rate is not None
+        and low_rate_specific(
+            str(component.get("basis") or ""),
+            float(low_rate["amount"]),
+            float(rate["amount"]),
+            sources,
+            currency,
+        )
+    ):
+        # A rate set for another claimant's own case is no low end: the
+        # line gets the comparable range instead, or stays one figure.
+        component["low_rate"] = None
+        if warn:
+            warn(
+                "warn.calculation_low_rate_specific",
+                rate=f"{currency} {format_number(float(low_rate['amount']))}",
+            )
+        low_rate = None
+    if (
+        low_rate is not None
+        and float(low_rate["amount"]) > float(rate["amount"]) + 0.5
+    ):
+        # A lower rate above the line's rate is no low end (CHF 250 for a
+        # line at 200, once a rate only a much shorter award gives made way
+        # for the one stated for a short duration): the line keeps its
+        # rate.
+        component["low_rate"] = None
+        if warn:
+            warn(
+                "warn.calculation_low_rate_above",
+                rate=f"{currency} {format_number(float(low_rate['amount']))}",
+                reference=f"{currency} {format_number(float(rate['amount']))}",
+            )
+        low_rate = None
     if high_quantity is None:
         grounded = _quantity_ok(quantity, unit, ids, sources)
     else:
@@ -806,18 +1561,86 @@ def check_component(
         said = " ".join(
             str(component.get(key) or "") for key in ("label", "basis")
         )
-        top = "ceiling" if _CEILING_RE.search(fold(said)) else "high"
+        top = (
+            "ceiling"
+            if ceiling_only or _CEILING_RE.search(fold(said))
+            else "high"
+        )
         grounded = _quantity_ok(
             low_end, unit, ids, sources, end="low"
         ) and _quantity_ok(high_end, unit, ids, sources, end=top)
     if not grounded:
         component.update(low=None, high=None)
         return t("calculation.no_days", language)
+    if unit == "day" and low_rate is None and high_quantity is None:
+        low_rate = _comparable_range(component, sources, currency, warn)
+        if low_rate is None:
+            basis = str(component.get("basis") or "")
+            cited = list(
+                dict.fromkeys([*(rate.get("citations") or []), *rate_ids])
+            )
+            ceiling = ceiling_sources(
+                basis,
+                float(quantity),
+                float(rate["amount"]),
+                sources,
+                currency,
+                cited,
+            )
+            if ceiling:
+                # The note names the rate: it cites a decision stating it,
+                # before those reducing it when none of them does.
+                stating = stating_sources(
+                    basis, float(rate["amount"]), sources, currency, cited
+                )
+                if not set(stating) & set(ceiling):
+                    ceiling = [*stating[:2], *ceiling]
+                component["ceiling"] = ceiling
     low_value = float(quantity) * float((low_rate or rate)["amount"])
     high_value = float(high_quantity or quantity) * float(rate["amount"])
     component["low"] = _number(min(low_value, high_value))
     component["high"] = _number(max(low_value, high_value))
     return ""
+
+
+def _comparable_range(
+    component: dict[str, Any],
+    sources: CalculationSources,
+    currency: str,
+    warn: Callable[..., None] | None,
+) -> dict[str, Any] | None:
+    """The lower rate of a daily line written with one rate: the lowest
+    base rate the decisions read award for a comparable duration below the
+    line's (:func:`comparable_low_rate`); set as the line's ``low_rate``,
+    with its decisions, and ``warn`` is told."""
+    rate = component["rate"]
+    found = comparable_low_rate(
+        str(component.get("basis") or ""),
+        float(component["quantity"]),
+        float(rate["amount"]),
+        sources,
+        currency,
+    )
+    if found is None:
+        return None
+    value, ids = found
+    low_rate = {
+        "amount": _number(value),
+        "currency": currency,
+        "citations": ids,
+    }
+    component["low_rate"] = low_rate
+    component["citations"] = list(
+        dict.fromkeys([*component.get("citations", []), *ids])
+    )
+    if warn:
+        warn(
+            "warn.calculation_range_comparable",
+            rate=f"{currency} {format_number(float(rate['amount']))}",
+            low=f"{currency} {format_number(value)}",
+            sources=", ".join(f"[{i}]" for i in ids),
+        )
+    return low_rate
 
 
 Pair = tuple[float, float]
@@ -1013,8 +1836,8 @@ def _memo_fields(memo: dict[str, Any]) -> Iterable[_Text]:
     scenarios, the reasons of the chances and the confidence, the next
     action and its deadline, each next step's action, deadline, trigger
     and authority, the risks, the conclusions, each issue's analysis and
-    conclusion, the arguments, the court preparation and the draft's
-    outline."""
+    conclusion, the arguments, the court preparation, what remains to
+    complete and the draft's outline."""
     assessment = memo.get("assessment") or {}
     for scenario in assessment.get("scenarios") or []:
         ids = scenario.get("citations") or ()
@@ -1043,6 +1866,10 @@ def _memo_fields(memo: dict[str, Any]) -> Iterable[_Text]:
     preparation = memo.get("court_preparation") or {}
     for items in preparation.values() if isinstance(preparation, dict) else ():
         yield from _listed_all(items)
+    for theme in memo.get("to_complete") or []:
+        if isinstance(theme, dict):
+            yield from _listed_all(theme.get("questions"))
+            yield from _listed_all(theme.get("documents"))
     draft = memo.get("draft")
     if isinstance(draft, dict):
         yield from _listed_all(draft.get("outline"))
@@ -1908,6 +2735,7 @@ def check_calculation(
     stated = _stated(calculation)
     components = calculation.get("components", [])
     rates_before = [_rate_amount(component) for component in components]
+    lows_before = [component.get("low_rate") for component in components]
     reasons = [
         check_component(
             component,
@@ -1928,6 +2756,10 @@ def check_calculation(
     if not components:
         reason = t("calculation.incomplete", language)
     if reason:
+        # The decisions making a line a ceiling are for a determined sum.
+        calculation.pop("ceiling", None)
+        for component in components:
+            component.pop("ceiling", None)
         calculation.update(
             determined=False, reason=reason, low=None, high=None
         )
@@ -2009,8 +2841,32 @@ def check_calculation(
     calculation.update(
         determined=True, reason="", low=_number(low), high=_number(high)
     )
-    if replaced:
+    ranged = [
+        component
+        for component, before in zip(components, lows_before)
+        if component.get("low_rate") is not None
+        and component.get("low_rate") is not before
+    ]
+    # A lower rate the writer gave and the engine left out: the text the
+    # writer wrote still multiplies it.
+    dropped = [
+        component
+        for component, before in zip(components, lows_before)
+        if before is not None and component.get("low_rate") is None
+    ]
+    calculation.pop("ceiling", None)
+    if replaced or ranged or dropped:
         calculation["text"] = _calculation_text(calculation, language)
+    if ranged:
+        _note_range(memo, calculation, ranged[0]["low_rate"], language)
+    else:
+        capped = [c for c in components if c.get("ceiling")]
+        if capped:
+            _note_ceiling(memo, calculation, capped[0], language, warn)
+    # The decisions making a line a ceiling are cited by now: the memo
+    # keeps only ``calculation["ceiling"]``.
+    for component in components:
+        component.pop("ceiling", None)
     first = components[0]
     if first.get("unit", "day") == "day":
         calculation.update(
@@ -2022,6 +2878,176 @@ def check_calculation(
     for pair in good:
         determined |= set(pair)
     return {round(value, 2) for value in determined}
+
+
+def _note_range(
+    memo: dict[str, Any],
+    calculation: dict[str, Any],
+    low_rate: dict[str, Any],
+    language: str,
+) -> None:
+    """Say on page 1 that the amount is a range, after the sentence giving
+    its upper end (else at the end of the short answer): the writer wrote
+    one figure, the engine found a lower rate for comparable durations
+    (:func:`_comparable_range`). A scenario giving that figure alone gives
+    the range instead (:func:`_note_scenarios`)."""
+    value = float(low_rate["amount"])
+    result = _money(
+        calculation, float(calculation["low"]), float(calculation["high"])
+    )
+    note = t(
+        "calculation.range_note",
+        language,
+        rate=_money(calculation, value, value),
+        markers=" ".join(f"[{i}]" for i in low_rate.get("citations") or []),
+        result=result,
+    )
+    _note_scenarios(memo, calculation, float(calculation["high"]), result)
+    text = memo.get("short_answer") or ""
+    top = format_number(float(calculation["high"]))
+    at = text.find(top)
+    if at < 0:
+        memo["short_answer"] = f"{text.rstrip()}\n\n{note}".strip()
+        return
+    end = next(
+        (stop for start, stop in sentence_spans(text) if start <= at < stop),
+        len(text),
+    )
+    memo["short_answer"] = f"{text[:end].rstrip()} {note}{text[end:]}"
+
+
+def _note_ceiling(
+    memo: dict[str, Any],
+    calculation: dict[str, Any],
+    component: dict[str, Any],
+    language: str,
+    warn: Callable[..., None],
+) -> None:
+    """Say that a daily line's figure is a ceiling (:func:`ceiling_sources`):
+    a sentence after the short answer's sentence giving it (else at the end
+    of the short answer), the same at the end of the calculation's text,
+    and ``warn`` is told. The writer wrote the rate of a short detention
+    for several months and no decision read awards a rate for a comparable
+    duration (G1 research 65, 66 and 68: « CHF 27'400 » alone). The note
+    cites the decisions reducing the rate, after those stating it when
+    none of them does (:func:`stating_sources`). With one
+    line, its bound is the total's: the calculation gets ``ceiling``. With
+    several, the note names the line (its label, else its basis, else its
+    quantity) and the calculation gets no ``ceiling``: « Total CHF 41'100.
+    Au plus CHF 27'400 » would read as a bound on the total. A scenario
+    giving the line's figure alone says it is a ceiling too (« Au plus CHF
+    27'400 », :func:`_note_scenarios`)."""
+    high = float(component["high"])
+    rate = float(component["rate"]["amount"])
+    markers = " ".join(f"[{i}]" for i in component["ceiling"])
+    values = {
+        "result": _money(calculation, high, high),
+        "rate": _money(calculation, rate, rate),
+        "markers": markers,
+    }
+    if len(calculation.get("components", [])) > 1:
+        label = str(
+            component.get("label") or component.get("basis") or ""
+        ).strip() or " ".join(
+            (
+                format_number(float(component["quantity"])),
+                t(
+                    f"calculation.unit.{component.get('unit', 'day')}",
+                    language,
+                ),
+            )
+        )
+        note = t(
+            "calculation.ceiling_note_line", language, label=label, **values
+        )
+    else:
+        note = t("calculation.ceiling_note", language, **values)
+        calculation["ceiling"] = True
+    calculation["citations"] = list(
+        dict.fromkeys(
+            [*calculation.get("citations", []), *component["ceiling"]]
+        )
+    )
+    component["citations"] = list(
+        dict.fromkeys([*component.get("citations", []), *component["ceiling"]])
+    )
+    text = calculation.get("text") or ""
+    if note not in text:
+        calculation["text"] = f"{text.rstrip()} {note}".strip()
+    warn(
+        "warn.calculation_ceiling",
+        result=_money(calculation, high, high),
+        sources=", ".join(f"[{i}]" for i in component["ceiling"]),
+    )
+    # The note's opening words: « Au plus CHF 27'400 ».
+    at = note.find(values["result"])
+    if at >= 0:
+        bound = note[: at + len(values["result"])]
+        _note_scenarios(memo, calculation, high, bound)
+    summary = memo.get("short_answer") or ""
+    if note in summary:
+        return
+    at = summary.find(format_number(high))
+    if at < 0:
+        memo["short_answer"] = f"{summary.rstrip()}\n\n{note}".strip()
+        return
+    end = next(
+        (
+            stop
+            for start, stop in sentence_spans(summary)
+            if start <= at < stop
+        ),
+        len(summary),
+    )
+    memo["short_answer"] = f"{summary[:end].rstrip()} {note}{summary[end:]}"
+
+
+def _note_scenarios(
+    memo: dict[str, Any],
+    calculation: dict[str, Any],
+    figure: float,
+    replacement: str,
+) -> None:
+    """Write ``replacement`` (« CHF 13'700 - 27'400 », « Au plus CHF
+    27'400 ») in place of ``figure`` written alone in a scenario's
+    ``amount_range``, page 1's « Fourchette » column, which must not give
+    one figure beside the calculation's range: G1 research 22, 24 and 27
+    showed « CHF 27'400 » there beside CHF 13'700 - 27'400. The
+    figure goes with its approximation word and « .-- »; a range the
+    writer gave stays, as does a figure in another currency. Words
+    (« Au plus ») start lower case within a sentence."""
+    currency = calculation.get("currency") or "CHF"
+    assessment = memo.get("assessment")
+    scenarios = (
+        assessment.get("scenarios") if isinstance(assessment, dict) else None
+    )
+    for scenario in scenarios if isinstance(scenarios, list) else []:
+        text = (
+            scenario.get("amount_range")
+            if isinstance(scenario, dict)
+            else None
+        )
+        if not isinstance(text, str):
+            continue
+        edits = []
+        for found in money_ranges(text):
+            if len(found.values) != 1 or _currency(found.label) != currency:
+                continue
+            if not _among(figure, found.values[0]):
+                continue
+            start, end, _ = _figure_span(text, found)
+            new = replacement
+            before = text[:start].rstrip()
+            if (
+                before
+                and not before.endswith((".", "!", "?"))
+                and new[:1].isupper()
+                and new[1:2].islower()
+            ):
+                new = new[0].lower() + new[1:]
+            edits.append((start, end, new))
+        if edits:
+            scenario["amount_range"] = apply_edits(text, edits)
 
 
 def _rate_amount(component: dict[str, Any]) -> float | None:
@@ -2190,13 +3216,47 @@ def one_stance(memo: dict[str, Any], warn: Callable[..., None]) -> None:
 # Deadlines, confidence, issue ids -------------------------------------------------
 
 
+# A « deadline » that sets no time limit, only says to act at once or that
+# none applies (« sans attendre », « umgehend handeln », « keine konkrete
+# Frist »), on folded text.
+_URGENCY_RE = re.compile(
+    r"\b(?:sans attendre|sans tarder|sans delai|immediatement"
+    r"|des que possible|au plus vite|aucun delai"
+    r"|umgehend|sofort|unverzuglich|so rasch wie moglich"
+    r"|so bald wie moglich|keine (?:konkrete |gesetzliche |bestimmte )?frist"
+    r"|senza indugio|immediatamente|al piu presto|nessun termine"
+    r"|without delay|immediately|as soon as possible"
+    r"|no (?:statutory |set )?(?:time limit|deadline))\b"
+)
+
+
 def complete_triggers(memo: dict[str, Any], language: str) -> None:
     """A deadline without the event it runs from says that it must be
-    confirmed (next steps, and procedure steps of v2 memos)."""
+    confirmed (next steps, and procedure steps of v2 memos).
+
+    A « deadline » without a figure that only says to act at once, or that
+    no time limit applies, is none: it joins the step's action (its details
+    for a procedure step) and the deadline is left empty, rather than
+    marked as running from an event to confirm (« Keine konkrete Frist aus
+    den vorliegenden Quellen; umgehend handeln », four times in the G2 and
+    G8 memos of the candidate F measure)."""
     unknown = t("step.trigger_unknown", language)
     for step in [*memo.get("next_steps", []), *memo.get("procedure", [])]:
-        if "trigger" in step and step.get("deadline") and not step["trigger"]:
-            step["trigger"] = unknown
+        deadline = step.get("deadline") or ""
+        if "trigger" not in step or not deadline or step["trigger"]:
+            continue
+        if not re.search(r"\d", deadline) and _URGENCY_RE.search(
+            fold(deadline)
+        ):
+            key = "action" if "action" in step else "details"
+            urgency = deadline.strip().rstrip(".")
+            text = (step.get(key) or "").strip()
+            step[key] = f"{text} ({urgency})" if text else urgency
+            step["deadline"] = ""
+            if "deadline_short" in step:
+                step["deadline_short"] = ""
+            continue
+        step["trigger"] = unknown
 
 
 def settle_confidence(

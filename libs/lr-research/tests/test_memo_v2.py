@@ -21,6 +21,7 @@ from lr_research.content_rules import (
     DailyRate,
     _rate_ok,
     check_calculation,
+    comparable_low_rate,
     complete_triggers,
     date_day_spans,
     month_fractions,
@@ -33,7 +34,13 @@ from lr_research.content_rules import (
     settle_confidence,
 )
 from lr_research.i18n import t
-from lr_research.memo import engine_gaps, mark_cited_in_body, merged
+from lr_research.memo import (
+    engine_gaps,
+    localized_labels,
+    mark_cited_in_body,
+    merged,
+    to_complete_lists,
+)
 from lr_research.model import (
     Amount,
     Candidate,
@@ -45,6 +52,7 @@ from lr_research.model import (
 )
 from lr_research.planning import canton_in, fold_issue
 from lr_research.procedure import add_procedural_bases
+from lr_research.prompts import WRITING_SYSTEM
 from lr_research.quantum import basis_key, build_comparables, rate_groups
 from lr_research.reading import (
     amount_kind,
@@ -64,6 +72,7 @@ from lr_research.text import (
 )
 from lr_research.verifying import (
     _Log,
+    check_short_deadlines,
     remove_case_law_sentences,
     without_citations,
 )
@@ -357,6 +366,27 @@ def test_amount_kinds(kind: str, context: str, expected: str) -> None:
 )
 def test_costs_are_costs_whatever_the_phrase(context: str) -> None:
     assert amount_kind("awarded", context) == "costs"
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        # The audit (C7): « dépens » matched inside « dépenses »; ATF 142 IV
+        # 163 CHF 165'996.10, ATF 143 IV 293, ATA/1096/2017.
+        "Indemnité pour les dépenses de défense allouée après renvoi",
+        "Indemnité pour dépenses de défense obligatoire",
+        "Indemnité allouée pour les dépenses de défense",
+        # Art. 429 CPP cited: an award to the acquitted, whatever costs the
+        # head names.
+        "Indemnité de procédure au sens de l'art. 429 al. 1 let. a CPP",
+        "Entschädigung für das Berufungsverfahren (Art. 429 Abs. 1 lit. a "
+        "StPO)",
+    ],
+)
+def test_the_defence_expenses_of_the_acquitted_are_awarded(
+    context: str,
+) -> None:
+    assert amount_kind("awarded", context) == "awarded"
 
 
 def test_a_split_grouped_number_is_made_whole() -> None:
@@ -741,6 +771,179 @@ def test_a_rate_no_source_gives_is_replaced_by_the_reference_rate() -> None:
     ) in warnings
     for key, _ in warnings:
         assert t(key, "fr") and t(key, "de") and t(key, "it") and t(key, "en")
+
+
+def _r53() -> dict[str, Any]:
+    # Research 53: the writer took CHF 200 a day, the reference rate for a
+    # short detention, cited to S3, for the client's 137 days.
+    component = _component(137, 200, rate_ids=["S3"], ids=["L4", "S3"])
+    component["label"] = "Tort moral"
+    component["basis"] = "art. 429 al. 1 let. c CPP"
+    memo = _calc_memo(
+        [component],
+        short_answer="Le tort moral peut être estimé à CHF 27'400 avant "
+        "réduction [S3]. La réduction pour plusieurs mois de détention "
+        "reste à apprécier.",
+    )
+    memo["amounts"]["calculation"].update(
+        text="137 jours x CHF 200 = CHF 27'400 [S3].",
+        low=27400,
+        high=27400,
+        citations=["S3"],
+    )
+    return memo
+
+
+R53_RATES = (
+    DailyRate("S3", 200, "CHF", C_BASIS, True, 2),
+    DailyRate("S5", 100, "CHF", C_BASIS, True, 76),
+    DailyRate("S9", 100, "CHF", C_BASIS, False, 180),
+    # Not comparable: 373 days, 27 days, or no days told.
+    DailyRate("S11", 160, "CHF", C_BASIS, True, 373),
+    DailyRate("S12", 35, "CHF", C_BASIS, True, 27),
+    DailyRate("S13", 25, "CHF", C_BASIS, True),
+    # Comparable, on art. 431 al. 1 CPP, a basis of the same rate, but
+    # below half the reference of CHF 200 (the conditions of detention):
+    # never the low end.
+    DailyRate("S14", 50, "CHF", basis_key("art. 431 al. 1 CPP"), True, 140),
+)
+
+
+def test_one_rate_becomes_a_range_down_to_comparable_awards() -> None:
+    memo = _r53()
+    warnings: list[tuple[str, dict[str, Any]]] = []
+    determined = check_calculation(
+        memo,
+        _r47_sources(*R53_RATES),
+        lambda key, **values: warnings.append((key, values)),
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    component = calculation["components"][0]
+    assert calculation["determined"] is True
+    assert (calculation["low"], calculation["high"]) == (13700, 27400)
+    assert component["low_rate"] == {
+        "amount": 100,
+        "currency": "CHF",
+        "citations": ["S5", "S9"],
+    }
+    assert component["rate"]["amount"] == 200
+    assert component["citations"] == ["L4", "S3", "S5", "S9"]
+    assert calculation["text"] == (
+        "Tort moral : 137 jours \N{MULTIPLICATION SIGN} CHF 100 \N{EN DASH} "
+        "200 [S3] [S5] [S9] = CHF 13'700 \N{EN DASH} 27'400."
+    )
+    assert memo["short_answer"] == (
+        "Le tort moral peut être estimé à CHF 27'400 avant réduction [S3]. "
+        "Pour des durées comparables, la jurisprudence lue retient CHF 100 "
+        "par jour [S5] [S9] : le montant se situe ainsi dans une "
+        "fourchette de CHF 13'700 \N{EN DASH} 27'400. La réduction pour "
+        "plusieurs mois de détention reste à apprécier."
+    )
+    assert {13700, 27400} <= determined
+    assert (
+        "warn.calculation_range_comparable",
+        {"rate": "CHF 200", "low": "CHF 100", "sources": "[S5], [S9]"},
+    ) in warnings
+    for language in ("de", "it", "en"):
+        assert t("calculation.range_note", language)
+
+
+def test_no_comparable_award_keeps_the_single_rate() -> None:
+    memo = _r53()
+    check_calculation(
+        memo,
+        _r47_sources(*R53_RATES[:1], *R53_RATES[3:]),
+        _no,
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (27400, 27400)
+    assert calculation["components"][0]["low_rate"] is None
+    assert "fourchette" not in memo["short_answer"]
+
+
+def test_a_comparable_award_above_the_rate_adds_no_range() -> None:
+    memo = _r53()
+    check_calculation(
+        memo,
+        _r47_sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 2),
+            DailyRate("S5", 220, "CHF", C_BASIS, True, 120),
+        ),
+        _no,
+        "fr",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (27400, 27400)
+
+
+def test_the_writers_own_lower_rate_is_kept() -> None:
+    memo = _r53()
+    component = memo["amounts"]["calculation"]["components"][0]
+    component["low_rate"] = {
+        "amount": 160,
+        "currency": "CHF",
+        "citations": ["S11"],
+    }
+    check_calculation(memo, _r47_sources(*R53_RATES), _no, "fr")
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (21920, 27400)
+    assert component["low_rate"]["citations"] == ["S11"]
+
+
+def test_comparable_awards_pool_the_bases_of_one_rate() -> None:
+    # Art. 429 al. 1 let. c and 431 CPP give one rate; « art. 429 CPP » is
+    # a less precise form of it; art. 429 al. 1 let. b (the loss of
+    # earnings) is another basis. A base rate below half the reference
+    # (CHF 90 of 200) is no low end.
+    sources = _r47_sources(
+        DailyRate("S5", 120, "CHF", basis_key("art. 429 CPP"), True, 100),
+        DailyRate("S6", 90, "CHF", "", True, 100),
+        DailyRate(
+            "S7", 110, "CHF", basis_key("art. 429 al. 1 let. b CPP"), True, 100
+        ),
+    )
+    assert comparable_low_rate(
+        "art. 429 al. 1 let. c CPP", 137, 200, sources, "CHF"
+    ) == (120, ["S5"])
+    assert comparable_low_rate(
+        "art. 431 al. 1 CPP", 137, 200, sources, "CHF"
+    ) == (120, ["S5"])
+    # Measured against CHF 160, CHF 90 is more than half the reference.
+    assert comparable_low_rate(
+        "art. 429 al. 1 let. c CPP", 137, 160, sources, "CHF"
+    ) == (90, ["S6"])
+    assert comparable_low_rate("", 137, 200, _r47_sources(), "CHF") is None
+
+
+def test_an_award_on_the_basis_for_too_few_days_does_not_hide_others() -> None:
+    # Research 61: the only award on art. 429 al. 1 let. c CPP was for 24
+    # days; a decision of no stated basis allowed CHF 26'100 for 171 days.
+    sources = _r47_sources(
+        DailyRate("S13", 233.33, "CHF", basis_key(C_BASIS), False, 24),
+        DailyRate("S4", 200, "CHF", basis_key("art. 431 al. 2 CPP"), True, 24),
+        DailyRate("S12", 152.63, "CHF", "", False, 171),
+    )
+    assert comparable_low_rate(C_BASIS, 137, 200, sources, "CHF") == (
+        152.63,
+        ["S12"],
+    )
+
+
+def test_a_decision_counts_for_its_base_rate_not_its_reduced_one() -> None:
+    # Research 62: ACPR/434/2014 set CHF 100 a day as its base rate for 123
+    # days, then allowed CHF 30 (no ties to Switzerland), CHF 3'690 in all.
+    sources = _r47_sources(
+        DailyRate("S2", 30, "CHF", basis_key(C_BASIS), False, 123),
+        DailyRate("S2", 30, "CHF", basis_key(C_BASIS), True, 123, True),
+        DailyRate("S2", 100, "CHF", basis_key(C_BASIS), True, 123),
+        DailyRate("S1", 152.63, "CHF", "", False, 171),
+    )
+    assert comparable_low_rate(C_BASIS, 137, 200, sources, "CHF") == (
+        100,
+        ["S2"],
+    )
 
 
 def test_a_cited_decisions_implied_daily_rate_is_written() -> None:
@@ -1438,6 +1641,39 @@ def test_a_statutory_bound_and_zero_end_a_range() -> None:
         assert memo["amounts"]["calculation"]["determined"] is determined
 
 
+@pytest.mark.parametrize(
+    "label", [CEILING_DE, "Zusätzliche Entschädigung (Art. 337c Abs. 3 OR)"]
+)
+def test_a_line_giving_only_its_maximum_is_a_ceiling_from_zero(
+    label: str,
+) -> None:
+    # The audit (C6), rep36/G2 (production): the indemnity written as
+    # « quantity »: null, « quantity_high »: 6 was undetermined, and the
+    # short answer read « höchstens [Betrag zu beziffern] ».
+    wages = _component(2, 5600, unit="month", ids=["L1"])
+    indemnity = _component(0, 5600, unit="month", high=6, ids=["L2"])
+    indemnity.update(quantity=None, label=label)
+    memo = _calc_memo(
+        [wages, indemnity],
+        short_answer=(
+            "Lohnersatz CHF 11'200 [L1]; die zusätzliche Entschädigung "
+            "beträgt höchstens CHF 33'600 [L2]."
+        ),
+    )
+    check_calculation(
+        memo,
+        CalculationSources({"L1": [ART_335C], "L2": [ART_337C]}, G2_QUESTION),
+        _no,
+        "de",
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is True
+    assert indemnity["quantity"] == 0
+    assert (indemnity["low"], indemnity["high"]) == (0, 33600)
+    assert (calculation["low"], calculation["high"]) == (11200, 44800)
+    assert "höchstens CHF 33'600 [L2]" in memo["short_answer"]
+
+
 def test_only_the_lines_own_citations_ground_its_quantity() -> None:
     # Review 2: six months of wages passed because the calculation cited
     # art. 337c OR (its « sechs Monate » is the indemnity's bound).
@@ -1627,6 +1863,82 @@ def test_a_deadline_without_its_trigger_says_so() -> None:
     assert "trigger" not in memo["procedure"][0]
 
 
+def test_the_writer_keeps_open_points_and_unsourced_steps_apart() -> None:
+    """Open points go to « À compléter » or the gaps, advice to the next
+    steps, and a step no statute governs leaves the procedure: in G1 run 51
+    they made 10 sentences without a source."""
+    text = " ".join(WRITING_SYSTEM.split())
+    assert (
+        'is written once, as a question in "to_complete" or a gap in '
+        '"gaps", not as a sentence of the analysis'
+    ) in text
+    assert "each step citing the statute that governs it" in text
+    assert (
+        "A step no listed statute governs (an application whose conditions "
+        "and time limit the brief does not give) is not a procedure step"
+    ) in text
+    assert "the risk and its mitigation with the marker" in text
+    # German advice in the analyses made G5's 18 (candidate G).
+    assert "« … sind zu belegen », « … ist zu klären »" in text
+    assert "a rule on who must prove what stays in the analysis" in text
+
+
+def test_an_urgency_is_no_deadline() -> None:
+    """A « deadline » that only says to act at once sets no time limit: it
+    joins the action, and no event to confirm is added (candidate F, G2
+    and G8)."""
+    memo = {
+        "next_steps": [
+            {
+                "action": "Beweise sichern",
+                "deadline": "Keine konkrete Frist aus den vorliegenden "
+                "Quellen; umgehend handeln.",
+                "deadline_short": "",
+                "trigger": "",
+            },
+            {
+                "action": "Recours",
+                "deadline": "Délai fixé par l'autorité",
+                "trigger": "",
+            },
+            {
+                "action": "Réclamation",
+                "deadline": "Sans attendre",
+                "trigger": "dès la notification",
+            },
+            {
+                "action": "Appel",
+                "deadline": "10 jours, sans attendre",
+                "trigger": "",
+            },
+        ],
+        "procedure": [
+            {
+                "step": "Pièces",
+                "details": "Réunir les justificatifs.",
+                "deadline": "Sans attendre",
+                "trigger": "",
+            }
+        ],
+    }
+    complete_triggers(memo, "fr")
+    first, authority, given, figure = memo["next_steps"]
+    assert first["deadline"] == first["deadline_short"] == ""
+    assert first["trigger"] == ""
+    assert first["action"] == (
+        "Beweise sichern (Keine konkrete Frist aus den vorliegenden "
+        "Quellen; umgehend handeln)"
+    )
+    # A time limit the authority sets still runs from an event.
+    assert authority["trigger"] == "point de départ à confirmer"
+    # The writer's own trigger, and a figure, keep the deadline.
+    assert given["deadline"] == "Sans attendre"
+    assert figure["trigger"] == "point de départ à confirmer"
+    step = memo["procedure"][0]
+    assert step["deadline"] == ""
+    assert step["details"] == "Réunir les justificatifs. (Sans attendre)"
+
+
 def test_confidence_follows_what_was_found() -> None:
     memo = {
         "assessment": {"confidence": {"level": "high", "reason": "Clair."}},
@@ -1809,6 +2121,7 @@ def test_criminal_compensation_gets_its_procedure() -> None:
     added = add_procedural_bases(plan)
     assert added == [
         "art. 318 CPP",
+        "art. 393 CPP",
         "art. 396 CPP",
         "art. 399 CPP",
         "art. 89 CPP",
@@ -1816,9 +2129,35 @@ def test_criminal_compensation_gets_its_procedure() -> None:
         "art. 431 CPP",
         "art. 100 LTF",
         "art. 46 LTF",
+        "art. 426 CPP",
+        "art. 442 CPP",
     ]
     assert [b.reference for b in plan.issues[1].bases] == added
     assert all(b.added for b in plan.issues[1].bases)
+
+
+@pytest.mark.parametrize(
+    ("language", "costs", "set_off", "why"),
+    [
+        ("fr", "art. 426 CPP", "art. 442 CPP", "Frais mis à la charge"),
+        ("de", "Art. 426 StPO", "Art. 442 StPO", "Verfahrenskosten zulasten"),
+        ("it", "art. 426 CPP", "art. 442 CPP", "Spese a carico"),
+    ],
+)
+def test_compensation_of_the_accused_gets_the_costs_articles(
+    language: str, costs: str, set_off: str, why: str
+) -> None:
+    # Research 53: costs charged to the acquitted accused who caused the
+    # proceedings (art. 426 al. 2 CPP) in principle exclude compensation,
+    # and are set off against it (art. 442 al. 4 CPP); the memo named
+    # neither. Kept and listed like the remedies, with what they risk.
+    plan = _plan(language, "art. 429 al. 1 let. c CPP")
+    added = add_procedural_bases(plan)
+    assert costs in added and set_off in added
+    bases = {b.reference: b for b in plan.issues[-1].bases}
+    for reference in (costs, set_off):
+        assert bases[reference].procedural
+        assert bases[reference].why.startswith(why)
 
 
 def test_the_planners_own_procedural_articles_are_marked() -> None:
@@ -1847,6 +2186,9 @@ def test_the_planners_own_procedural_articles_are_marked() -> None:
 
 def test_employment_claims_get_their_procedure_in_german() -> None:
     plan = _plan("de", "Art. 337c Abs. 3 OR")
+    # One article of the contract alone no longer shows an employment
+    # claim (audit C1); G2's dismissal does.
+    plan.facts = "Der Lagerist wurde am 3. März fristlos entlassen."
     added = add_procedural_bases(plan)
     assert "Art. 336b OR" in added and "Art. 243 ZPO" in added
     assert "Art. 74 BGG" in added
@@ -2028,6 +2370,142 @@ def test_a_company_named_pg_is_no_staff_law() -> None:
     assert add_procedural_bases(public) == []
 
 
+# G8 (audit C1): a fall on an icy outdoor staircase, the building owner's
+# liability; the client's lost wages bring art. 324a OR into the plan.
+G8_FACTS = (
+    "Die Klientin stürzte im Januar auf einer unbeleuchteten, vereisten "
+    "Aussentreppe eines Mehrfamilienhauses und brach sich das Handgelenk "
+    "(drei Monate Lohnausfall)."
+)
+G8_ISSUES: list[tuple[str, list[str]]] = [
+    ("Haftet die Eigentümerin als Werkeigentümerin?", ["Art. 58 OR"]),
+    (
+        "Welcher Schaden (Lohnausfall, Heilungskosten) und welche Genugtuung?",
+        ["Art. 46 OR", "Art. 47 OR", "Art. 324a OR"],
+    ),
+    ("Welche Fristen gelten?", ["Art. 60 OR"]),
+]
+
+
+@pytest.mark.parametrize(
+    ("language", "facts", "issues"),
+    [
+        ("de", G8_FACTS, G8_ISSUES),
+        # G7: the employer refuses an access request; art. 328b CO.
+        (
+            "fr",
+            "Un ancien employé en litige prud'homal avec la cliente exige "
+            "une copie de toutes les données le concernant.",
+            [
+                (
+                    "Le droit d'accès peut-il être restreint ?",
+                    ["art. 25 LPD", "art. 328b CO"],
+                ),
+                ("Dans quel délai répondre ?", ["art. 25 al. 7 LPD"]),
+            ],
+        ),
+        # art. 324a and 328b CO together show no claim either.
+        (
+            "fr",
+            "Accident de la cliente, salaire versé par l'employeur.",
+            [("Quels dommages ?", ["art. 324a CO", "art. 328b CO"])],
+        ),
+    ],
+)
+def test_an_article_of_the_contract_alone_brings_no_employment_procedure(
+    language: str, facts: str, issues: list[tuple[str, list[str]]]
+) -> None:
+    # rep36/G8 (production): art. 324a OR added art. 336b OR, cited four
+    # times, and the step « Einsprache gegen die Kündigung ».
+    plan = _issues_plan(language, *issues)
+    plan.facts = facts
+    assert add_procedural_bases(plan) == []
+
+
+@pytest.mark.parametrize(
+    ("language", "facts", "issues", "dismissal"),
+    [
+        # Two articles of the contract the planner listed (not 324a/328b).
+        (
+            "fr",
+            "",
+            [("Quelles prétentions ?", ["art. 321c CO", "art. 322 CO"])],
+            "",
+        ),
+        # A claim under the contract, in words.
+        (
+            "fr",
+            "Le salarié réclame 200 heures supplémentaires.",
+            [("Quelles prétentions ?", ["art. 321c CO"])],
+            "",
+        ),
+        (
+            "it",
+            "",
+            [("Sono dovuti i salari arretrati?", ["art. 322 CO"])],
+            "",
+        ),
+        (
+            "de",
+            "",
+            [("Ist die Kündigung missbräuchlich?", ["Art. 336 OR"])],
+            "Art. 336b OR",
+        ),
+        (
+            "fr",
+            "",
+            [("Le congé est-il abusif ?", ["art. 336 CO"])],
+            "art. 336b CO",
+        ),
+        (
+            "en",
+            "",
+            [("Was the dismissal unfair?", ["art. 336 CO"])],
+            "art. 336b CO",
+        ),
+    ],
+)
+def test_an_employment_claim_gets_its_procedure(
+    language: str,
+    facts: str,
+    issues: list[tuple[str, list[str]]],
+    dismissal: str,
+) -> None:
+    plan = _issues_plan(language, *issues)
+    plan.facts = facts
+    added = add_procedural_bases(plan)
+    limitation = "Art. 128 OR" if language == "de" else "art. 128 CO"
+    assert limitation in added
+    # The objection to a dismissal only when the plan speaks of one.
+    objection = [reference for reference in added if "336b" in reference]
+    assert objection == ([dismissal] if dismissal else [])
+    if dismissal:
+        basis = next(
+            b for b in plan.issues[-1].bases if b.reference == dismissal
+        )
+        assert basis.procedural and basis.requested
+        assert basis.why == t("procedure.why.dismissal", language)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Jours de congé et congé maternité non pris.",
+        "Le recours a été rejeté (dismissal of the appeal).",
+        "Der Klient wurde nach der Haftentlassung angestellt.",
+        G8_FACTS,
+    ],
+)
+def test_words_that_are_no_dismissal(text: str) -> None:
+    plan = _issues_plan(
+        "fr", ("Quelles prétentions ?", ["art. 321c CO", "art. 322 CO"])
+    )
+    plan.facts = text
+    assert not any(
+        "336b" in reference for reference in add_procedural_bases(plan)
+    )
+
+
 def test_an_added_provision_the_index_lacks_is_skipped_silently() -> None:
     plan = _plan("fr", "art. 429 al. 1 let. c CPP")
     add_procedural_bases(plan)
@@ -2115,6 +2593,95 @@ def test_client_questions_merge_into_missing_facts() -> None:
     assert merged(
         ["Revenus effectifs ?"], ["revenus effectifs", "Domicile ?"]
     ) == ["Revenus effectifs ?", "Domicile ?"]
+
+
+def test_to_complete_is_read_by_theme_and_gives_the_flat_lists() -> None:
+    written = validate_written(
+        {
+            "short_answer": "Oui.",
+            "issues": [],
+            "to_complete": [
+                {
+                    "theme": "Détention",
+                    "questions": ["Dates exactes ?"],
+                    "documents": ["Ordres de détention"],
+                },
+                {
+                    "theme": "Revenus",
+                    "questions": ["Recettes ?", "dates exactes ?"],
+                    "documents": [],
+                },
+                {"theme": "Vide", "questions": [], "documents": []},
+                "Une phrase",
+            ],
+        }
+    )
+    assert [theme["theme"] for theme in written["to_complete"]] == [
+        "Détention",
+        "Revenus",
+    ]
+    assert to_complete_lists(written, "questions") == [
+        "Dates exactes ?",
+        "Recettes ?",
+    ]
+    assert to_complete_lists(written, "documents") == ["Ordres de détention"]
+    assert (
+        validate_written(
+            {"short_answer": "Oui.", "issues": [], "to_complete": "Dates ?"}
+        )["to_complete"]
+        == []
+    )
+
+
+def _steps(deadline: str, short: str) -> dict[str, Any]:
+    return {
+        "next_steps": [{"deadline": deadline, "deadline_short": short}],
+        "procedure": [{"deadline": deadline, "deadline_short": short}],
+    }
+
+
+@pytest.mark.parametrize(
+    ("deadline", "short", "kept"),
+    [
+        (
+            "Recours écrit et motivé dans les dix jours dès la notification "
+            "(art. 396 al. 1 CPP).",
+            "10 jours",
+            True,
+        ),
+        (
+            "Annonce dans les dix jours, déclaration dans les vingt jours "
+            "(art. 399 al. 1 et 3 CPP).",
+            "10 jours, puis 20 jours",
+            True,
+        ),
+        ("Délai fixé par l'autorité, avant la clôture.", "délai fixé", True),
+        # A duration the deadline does not write, a number it does not
+        # write, a long text, no deadline.
+        ("Dans les dix jours (art. 396 al. 1 CPP).", "30 jours", False),
+        (
+            "Dans les dix jours (art. 396 al. 1 CPP).",
+            "10 jours, art. 397",
+            False,
+        ),
+        (
+            "Dans les dix jours (art. 396 al. 1 CPP).",
+            "dans les dix jours dès la notification de la décision attaquée",
+            False,
+        ),
+        ("", "10 jours", False),
+        # The deadline failed its check.
+        ("Dans les quinze jours (à vérifier).", "15 jours", False),
+    ],
+)
+def test_a_short_deadline_says_no_more_than_the_deadline(
+    deadline: str, short: str, kept: bool
+) -> None:
+    memo = _steps(deadline, short)
+    check_short_deadlines(memo, "fr")
+    expected = short if kept else ""
+    assert memo["next_steps"][0]["deadline_short"] == expected
+    assert memo["procedure"][0]["deadline_short"] == expected
 
 
 def test_cited_in_body_ignores_the_comparables() -> None:
@@ -2224,3 +2791,38 @@ def test_comparables_put_forum_awards_first_and_skip_other_sums() -> None:
     ]
     [group] = rate_groups(rows)
     assert group.rates == (200.0, 100.0)
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "fr",
+            "Les frais peuvent exclure l'indemnité [S6]. Pour y parer : "
+            "déposer un décompte documenté.",
+        ),
+        (
+            "de",
+            "Les frais peuvent exclure l'indemnité [S6]. Gegenmassnahme: "
+            "déposer un décompte documenté.",
+        ),
+        (
+            "en",
+            "Les frais peuvent exclure l'indemnité [S6]. Mitigation: "
+            "déposer un décompte documenté.",
+        ),
+    ],
+)
+def test_a_risks_english_remedy_label_is_localized(
+    language: str, expected: str
+) -> None:
+    # G1 research 63: every risk of the French memo ended with
+    # « Mitigation: … ».
+    risk = (
+        "Les frais peuvent exclure l'indemnité [S6]. Mitigation: déposer un "
+        "décompte documenté."
+    )
+    assert localized_labels(risk, language) == expected
+    assert localized_labels("Aucune mitigation possible.", "fr") == (
+        "Aucune mitigation possible."
+    )

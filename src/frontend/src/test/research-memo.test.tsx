@@ -24,6 +24,8 @@ import {
   VERIFIER_UNVERIFIED,
 } from "@/lib/research-labels";
 import {
+  basisMatch,
+  basisParts,
   bodyComparables,
   memoToText,
   otherPoints,
@@ -38,6 +40,7 @@ import {
   FIXTURE_QUESTION,
   researchMemoFixture,
 } from "@/test/fixtures/research-memo";
+import comparablesFixture from "@/test/fixtures/research-comparables.json";
 import v2Fixture from "@/test/fixtures/research-memo-v2.json";
 import { TestProviders } from "@/test/research-test-utils";
 
@@ -45,11 +48,13 @@ import { TestProviders } from "@/test/research-test-utils";
 const v2Memo = (): ResearchMemo => normalizeMemo(v2Fixture);
 
 /**
- * The body headings of the v2 fixture: its conclusions and pleading outline
+ * The body headings of the v2 fixture, in the note's order: its risk and
+ * adverse argument share their source with its issue and go under it (no
+ * « Risques et arguments adverses »); its conclusions and pleading outline
  * go under « Projet d'acte ».
  */
 const v2Sections = (labels: ReturnType<typeof memoLabels>): string[] =>
-  MEMO_SECTIONS.map((key) =>
+  MEMO_SECTIONS.filter((key) => key !== "risks").map((key) =>
     key === "conclusions" ? labels.sections.draft : labels.sections[key],
   );
 
@@ -204,12 +209,11 @@ describe("MemoView order", () => {
     renderMemo();
     expect(h2s()).toEqual([
       "L'essentiel",
-      "À demander au client",
-      "Chiffrage",
       "Analyse",
+      "Chiffrage",
       "Risques et arguments adverses",
       "Procédure et délais",
-      "Pièces à réunir",
+      "À compléter",
       "Limites de la recherche",
       // No conclusions: the old draft outline takes their place.
       "Projet d'acte",
@@ -228,7 +232,9 @@ describe("MemoView order", () => {
     for (const language of ["de", "it", "en"] as const) {
       const labels = memoLabels(language);
       const { unmount } = renderMemo({ ...v2Memo(), language });
-      expect(h2s().slice(0, 9)).toEqual(v2Sections(labels));
+      expect(h2s().slice(0, v2Sections(labels).length)).toEqual(
+        v2Sections(labels),
+      );
       expect(h2s()).toContain(labels.sections.annex);
       expect(h2s()).toContain(`A. ${labels.annexSections.caseLaw}`);
       unmount();
@@ -253,11 +259,21 @@ describe("Page 1, « L'essentiel »", () => {
     const todo = within(page).getByRole("table", { name: "À faire" });
     const rows = within(todo).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(2);
-    // The step whose deadline forfeits a right comes first, and says so.
+    // The step whose deadline forfeits a right comes first, and says so;
+    // what starts it and before whom are in « Procédure et délais ».
     expect(rows[0]).toHaveTextContent(
-      /Chiffrer et documenter les prétentions.*dans le délai fixé par le Ministère public.*droit perdu si le délai est manqué.*invitation du Ministère public.*Ministère public du canton de Genève/,
+      /Chiffrer et documenter les prétentions.*dans le délai fixé par le Ministère public.*droit perdu si le délai est manqué/,
     );
+    expect(
+      within(page).queryByText("Ministère public du canton de Genève"),
+    ).toBeNull();
     expect(rows[1]).not.toHaveTextContent(/droit perdu/);
+    expect(page).toHaveTextContent(
+      "Tous les délais, autorités et points de départ : voir « Procédure et délais ».",
+    );
+    expect(
+      screen.getByRole("region", { name: "Procédure et délais" }),
+    ).toHaveTextContent(/Ministère public du canton de Genève/);
     expect(within(page).getByText("Risque principal")).toBeInTheDocument();
     expect(within(page).getByText("Bonnes chances")).toBeInTheDocument();
     expect(
@@ -431,11 +447,13 @@ describe("Body sections", () => {
     expect(method).toHaveTextContent(/Vaud — Tribunal cantonal/);
   });
 
-  it("merges the client questions with the missing facts", () => {
+  it("merges the client questions with the missing facts, then the documents", () => {
     renderMemo(v2Memo());
-    const client = screen.getByRole("region", { name: "À demander au client" });
-    expect(within(client).getAllByRole("listitem")).toHaveLength(2);
-    expect(client).toHaveTextContent(/Hypothèses retenues/);
+    const section = screen.getByRole("region", { name: "À compléter" });
+    expect(section).toHaveTextContent(
+      /Questions au client.*Les dates exactes.*Quelles sont les dates.*Pièces.*Décisions de mise en détention.*Réunir l'ordonnance.*Hypothèses retenues/,
+    );
+    expect(within(section).getAllByRole("checkbox")).toHaveLength(2);
   });
 
   it("numbers the conclusions and the analysis once", () => {
@@ -453,22 +471,30 @@ describe("Body sections", () => {
     );
   });
 
-  it("quotes the cited statute paragraph under the issue", async () => {
+  it("lists the provisions an issue cites as markers, their text on hover", async () => {
     const user = userEvent.setup();
     renderMemo(v2Memo());
     const analysis = screen.getByRole("region", { name: "Analyse" });
-    const toggle = within(analysis).getByRole("button", {
-      name: /^Texte légal\s*:\s*Art\. 429 al\. 1 let\. c CPP/,
+    // The statutes the issue cites, never their text (in appendix B).
+    expect(analysis).not.toHaveTextContent(/une réparation du tort moral/);
+    const cited = within(analysis).getByText(/^Textes cités/)
+      .parentElement as HTMLElement;
+    const chips = within(cited).getAllByRole("button");
+    expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
+      "Art. 429 al. 1 let. c CPP — Prétentions",
+      "Art. 73 al. 1 CO — Intérêts",
+    ]);
+    await user.hover(chips[0]);
+    const card = await screen.findByRole("dialog", {
+      name: "Art. 429 al. 1 let. c CPP — Prétentions",
     });
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(analysis).toHaveTextContent(/c\. une réparation du tort moral/);
+    expect(card).toHaveTextContent(/une réparation du tort moral/);
   });
 
   it("lets the lawyer tick the documents to gather", async () => {
     const user = userEvent.setup();
     renderMemo();
-    const evidence = screen.getByRole("region", { name: "Pièces à réunir" });
+    const evidence = screen.getByRole("region", { name: "À compléter" });
     const box = within(evidence).getByRole("checkbox", {
       name: /Calculer la durée exacte/,
     });
@@ -591,6 +617,37 @@ describe("Comparables", () => {
     expect(annex).toHaveTextContent(
       /CHF 30 par jour.*autre \(peine, restitution\)/,
     );
+  });
+
+  it("keeps one row per decision, the client's basis and duration first", () => {
+    // rep1 (G1): all five rows were ACPR/604/2022 (24 days, economic loss,
+    // defence costs, art. 434 CPP), beside awards for 120 and 150 days.
+    const memo = normalizeMemo(comparablesFixture);
+    const comparables = bodyComparables(memo);
+    expect(
+      comparables.rows.map((row) => [row.source_id, row.amount]),
+    ).toEqual(comparablesFixture._expected);
+    expect(comparables.more).toBe(10 - 5);
+
+    renderMemo(memo);
+    const table = within(
+      screen.getByRole("region", { name: "Chiffrage" }),
+    ).getByRole("table", { name: "Décisions comparables" });
+    expect(within(table).getAllByText("ACPR/604/2022")).toHaveLength(1);
+    expect(table).not.toHaveTextContent(/29'409|8'100|1'931/);
+  });
+
+  it("compares the article, paragraph and letter of a basis, not the act", () => {
+    expect(basisParts("Art. 429 Abs. 1 lit. c StPO")).toEqual(["429", "1", "c"]);
+    expect(basisParts("art. 429 cpv. 1 lett. c CPP")).toEqual(["429", "1", "c"]);
+    expect(basisParts("art. 336c CO")).toEqual(["336c", "", ""]);
+    expect(basisParts("tort moral")).toBeNull();
+    const line = "art. 429 al. 1 let. c CPP";
+    expect(basisMatch("Art. 429 Abs. 1 lit. c StPO", line)).toBe(0);
+    expect(basisMatch("art. 429 CPP", line)).toBe(1);
+    expect(basisMatch("", line)).toBe(1);
+    expect(basisMatch("art. 429 al. 1 let. a CPP", line)).toBe(2);
+    expect(basisMatch("art. 434 CPP", line)).toBe(2);
   });
 
   it("moves old comparables, whose kind is unknown, to the appendix", () => {
@@ -1192,7 +1249,7 @@ describe("Nothing left out of the page, the print or the copy", () => {
     // The column name, shown on a phone where the header row is hidden.
     expect(cell.firstElementChild).toHaveTextContent("Poste");
     expect(cell.firstElementChild).toHaveClass("sm:hidden");
-    const evidence = screen.getByRole("region", { name: "Pièces à réunir" });
+    const evidence = screen.getByRole("region", { name: "À compléter" });
     const counter = within(evidence).getByText(/^0\/\d+$/);
     expect(counter).toHaveAttribute("aria-hidden", "true");
     expect(counter).not.toHaveAttribute("aria-live");

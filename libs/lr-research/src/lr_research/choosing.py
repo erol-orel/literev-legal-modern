@@ -28,11 +28,33 @@ best place in a single search, a court of the forum canton, and the issues
 whose searches found it. The model still left out decisions the others
 cite (research 32: ATF 143 IV 339, the daily rate of moral damages, cited by
 five decisions found), so the ``AUTHORITY_READS`` most cited authorities of
-the pool are read whatever it picks (:func:`keep_authorities`).
+the pool are read whatever it picks (:func:`keep_authorities`). When the
+decisions of the pool state daily rates in their passages, the one stating
+the lowest is read beside the picks (:func:`keep_low_award`): the memo's
+range starts at the lowest rate the decisions read award
+(``content_rules.comparable_low_rate``), and the model picked the decisions
+at CHF 150 to 200 a day (G1, candidate F: the decisions awarding CHF 100 a
+day were in the pool in two runs of three, never picked). The decisions of
+the forum canton's courts found beyond the pool count too
+(:func:`low_award_pool`): Geneva's awards rarely reach the pool, and in 4
+of 12 stored G1 runs ACPR/434/2014, a gold award at CHF 100 a day ranked
+124th to 2,360th, was the one whose passages stated the lowest rate.
 
-A failed or unusable reply keeps the case-law stage's own selection. The
-model's picks keep the case-law stage's cap on practice decisions
-(administrative authorities, private tribunals: ``model.practice_cap``).
+The model also left out leading decisions the fusion ranks on top of the
+pool (G1, candidate H, run 1: ATF 146 IV 332, 143 IV 339 and 137 IV 352,
+ranked 3rd, 12th and 13th, while the five other runs of G and H missed at
+most one gold decision of their pool each), so the ``TOP_LEADING_READS``
+best ranked ATF among the first ``TOP_LEADING_RANK`` of the pool are read
+beside the picks (:func:`keep_top_leading`). Not the ECtHR's Grand Chamber
+cases: Naït-Liman v. Switzerland ranked among the first 20 of the pool in 12
+of the 21 runs of G2 to G8 (employment, tenancy, debt collection, data
+protection), and the model never read it.
+
+A failed or unusable reply keeps the case-law stage's own selection, with
+the pool's most cited authorities put back all the same, and the memo's
+``search_trace.chooser`` says so (``fallback:<error type>``). The model's
+picks keep the case-law stage's cap on practice decisions (administrative
+authorities, private tribunals: ``model.practice_cap``).
 """
 
 from __future__ import annotations
@@ -40,11 +62,13 @@ from __future__ import annotations
 import logging
 import re
 
+from collections.abc import Callable
 from typing import Any
 
 from lr_contracts.research import LLMPort
 
 from . import case_law
+from .content_rules import LOW_RATE_FLOOR, per_day_rates
 from .llm import SchemaError, call_json
 from .model import Candidate, Plan, is_practice, practice_cap
 from .prompts import choosing_messages
@@ -66,6 +90,22 @@ CHOOSING_TOP_EXTRA = 12
 # authority.COCITED_MIN of the decisions found) read whatever the model
 # picks; 0 turns it off.
 AUTHORITY_READS = 2
+# Decisions of the pool whose passages state the lowest daily rate (at
+# least content_rules.LOW_RATE_FLOOR of the highest stated) read beside the
+# picks (:func:`keep_low_award`), when at least LOW_AWARD_MIN decisions of
+# the pool state one; 0 turns it off.
+LOW_AWARD_READS = 1
+LOW_AWARD_MIN = 2
+# Whether the forum canton's decisions found beyond the pool count for the
+# low award (:func:`low_award_pool`).
+LOW_AWARD_FORUM = True
+# Leading decisions of the Federal Court (ATF series) among the first
+# TOP_LEADING_RANK candidates of the pool read beside the picks
+# (:func:`keep_top_leading`), at most TOP_LEADING_READS of them, best ranked
+# first; 0 turns it off. Simulated on the 33 stored runs of A, G and H: 6
+# gold decisions gained on G1, 2 reads more per run on G2 to G8.
+TOP_LEADING_RANK = 10
+TOP_LEADING_READS = 3
 CHOOSING_MAX_TOKENS = 1000
 _ID_RE = re.compile(r"^\s*c?(\d+)\s*$", re.IGNORECASE)
 
@@ -299,6 +339,158 @@ def keep_authorities(
     return kept
 
 
+def keep_top_leading(
+    chosen: list[Candidate], candidates: list[Candidate]
+) -> list[Candidate]:
+    """Read the Federal Court's leading decisions ranked on top of the pool.
+
+    Parameters
+    ----------
+    chosen
+        The reading set, best first.
+    candidates
+        The pool the model chose from (:func:`chooser_pool`), best ranked
+        first.
+
+    Returns
+    -------
+    list[Candidate]
+        ``chosen`` with, at the end, the leading decisions of the Federal
+        Court (``leading`` and of the ``federal`` level: the ATF series, not
+        the ECtHR's Grand Chamber cases) among the first
+        ``TOP_LEADING_RANK`` of ``candidates`` that ``chosen`` lacks, best
+        ranked first, at most ``TOP_LEADING_READS`` of them. They are read
+        beside the picks, never in place of one: the cap on decisions read
+        does not count them.
+    """
+    if TOP_LEADING_READS <= 0 or TOP_LEADING_RANK <= 0:
+        return chosen
+    keys = {candidate.key for candidate in chosen}
+    missing = [
+        candidate
+        for candidate in candidates[:TOP_LEADING_RANK]
+        if candidate.leading
+        and candidate.hit.level == "federal"
+        and candidate.key not in keys
+    ]
+    return chosen + missing[:TOP_LEADING_READS]
+
+
+def stated_rates(candidate: Candidate) -> list[float]:
+    """The daily rates the passages of ``candidate`` state as ones for the
+    duration (:func:`~lr_research.content_rules.per_day_rates`, not
+    specific: no day-fine, sum claimed or other head of damage); none for
+    a practice decision."""
+    if is_practice(candidate.hit):
+        return []
+    return [
+        rate
+        for passage in candidate.passages or list(candidate.hit.passages)
+        for rate, specific in per_day_rates(passage)
+        if not specific and rate > 0
+    ]
+
+
+def low_awards(
+    chosen: list[Candidate], candidates: list[Candidate]
+) -> list[tuple[float, Candidate]]:
+    """The decisions :func:`keep_low_award` reads beside ``chosen``, each
+    with the daily rate it is read for.
+
+    A rate below ``LOW_RATE_FLOOR`` of the highest one the passages of
+    ``candidates`` and of ``chosen`` state never counts: the memo's range never
+    starts below it (``content_rules.comparable_low_rate``). G1, candidate
+    F, research 43: CHF 75 a day (6B_34/2018) came before CHF 100.
+    """
+    if LOW_AWARD_READS <= 0:
+        return []
+    rates = [(candidate, stated_rates(candidate)) for candidate in candidates]
+    if sum(1 for _, found in rates if found) < LOW_AWARD_MIN:
+        return []
+    top = max(
+        rate
+        for found in [*(f for _, f in rates), *map(stated_rates, chosen)]
+        for rate in found
+    )
+    floor = LOW_RATE_FLOOR * top - 0.5
+
+    def lowest(found: list[float]) -> float | None:
+        return min((rate for rate in found if rate >= floor), default=None)
+
+    read = [
+        low for c in chosen if (low := lowest(stated_rates(c))) is not None
+    ]
+    ceiling = min(read, default=float("inf")) - 0.5
+    keys = {candidate.key for candidate in chosen}
+    lower = sorted(
+        (low, index, candidate)
+        for index, (candidate, found) in enumerate(rates)
+        if candidate.key not in keys
+        and (low := lowest(found)) is not None
+        and low < ceiling
+    )
+    return [(low, candidate) for low, _, candidate in lower[:LOW_AWARD_READS]]
+
+
+def low_award_pool(
+    candidates: list[Candidate], ranked: list[Candidate], forum: str
+) -> list[Candidate]:
+    """The decisions :func:`keep_low_award` looks at.
+
+    Parameters
+    ----------
+    candidates
+        The pool the model chose from (:func:`chooser_pool`).
+    ranked
+        Every decision found, best first.
+    forum
+        The forum canton's code, or ``""``.
+
+    Returns
+    -------
+    list[Candidate]
+        ``candidates``, then, with ``LOW_AWARD_FORUM``, the decisions of the
+        forum canton's courts found beyond them, best ``forum_score`` first
+        (``case_law.forum_decisions``): the forum's practice on the daily
+        rate is what the lawyer pleads before it, and its awards rarely
+        reach the pool (G1: AARP/318/2021 ranked about 2,000th,
+        ACPR/434/2014 124th to 2,360th).
+    """
+    if not LOW_AWARD_FORUM:
+        return candidates
+    keys = {candidate.key for candidate in candidates}
+    return candidates + case_law.forum_decisions(ranked, forum, skip=keys)
+
+
+def keep_low_award(
+    chosen: list[Candidate], candidates: list[Candidate]
+) -> list[Candidate]:
+    """Read the decision of the pool that states the lowest daily rate.
+
+    Parameters
+    ----------
+    chosen
+        The reading set, best first.
+    candidates
+        The decisions to look at (:func:`low_award_pool`).
+
+    Returns
+    -------
+    list[Candidate]
+        ``chosen`` with, at the end, the ``LOW_AWARD_READS`` decisions of
+        ``candidates`` whose passages state the lowest daily rates
+        (:func:`stated_rates`; their order between equal rates), each lower
+        than every rate the passages of ``chosen`` state, when at least
+        ``LOW_AWARD_MIN`` decisions of ``candidates`` state one. A rate
+        below ``LOW_RATE_FLOOR`` of the highest one stated counts for
+        neither (:func:`low_awards`). They are read beside the picks, never
+        in place of one: the cap on decisions read does not count them.
+    """
+    return chosen + [
+        candidate for _, candidate in low_awards(chosen, candidates)
+    ]
+
+
 def choose_decisions(
     llm: LLMPort,
     question: str,
@@ -308,6 +500,7 @@ def choose_decisions(
     *,
     max_decisions: int,
     pool: int = CHOOSING_POOL,
+    on_outcome: Callable[[str], None] | None = None,
 ) -> list[Candidate]:
     """The decisions to read, chosen by the model among the best ranked.
 
@@ -327,6 +520,9 @@ def choose_decisions(
         How many decisions to read.
     pool
         How many of ``ranked`` the model chooses from (``CHOOSING_POOL``).
+    on_outcome
+        Called with who chose: ``model``, ``fallback:<error type>`` when
+        the model failed, or ``ranking`` when there was nothing to choose.
 
     Returns
     -------
@@ -334,16 +530,24 @@ def choose_decisions(
         The model's picks among :func:`chooser_pool`, best first, completed
         from ``selected`` and then ``ranked`` when it picked fewer than
         ``max_decisions``, with the forum decisions of ``selected`` it left
-        out put back (:func:`keep_forum`); ``selected`` unchanged when there
-        is nothing to choose or the model fails. At most
-        ``practice_cap(max_decisions)`` of them are practice decisions: the
-        picks beyond it are left out. The pool's most cited authorities
-        the model left out are then put back (:func:`keep_authorities`).
+        out put back (:func:`keep_forum`); ``selected`` when the model
+        fails; ``selected`` unchanged when there is nothing to choose. At
+        most ``practice_cap(max_decisions)`` of them are practice decisions:
+        the picks beyond it are left out. The pool's most cited authorities
+        left out are then put back (:func:`keep_authorities`), the leading
+        decisions ranked on top of the pool are read beside them
+        (:func:`keep_top_leading`), and so is the pool's decision stating
+        the lowest daily rate among the pool and the forum's decisions found
+        (:func:`keep_low_award`, :func:`low_award_pool`), on the model's
+        picks and on the fallback alike.
     """
+    report = on_outcome if on_outcome is not None else (lambda _: None)
     candidates = chooser_pool(ranked, plan.forum_canton, pool)
     if max_decisions <= 0 or len(candidates) <= max_decisions:
+        report("ranking")
         return selected
     room = practice_cap(max_decisions)
+    awards = low_award_pool(candidates, ranked, plan.forum_canton)
     system, user = choosing_messages(
         question,
         plan,
@@ -362,13 +566,23 @@ def choose_decisions(
             validate=lambda value: parse_pick(value, len(candidates)),
             max_tokens=CHOOSING_MAX_TOKENS,
         )
-    except Exception:  # the reading set must not depend on this step
+    except Exception as exc:  # the reading set must not depend on this step
         logger.warning(
             "Choosing the decisions to read failed; keeping the ranked "
             "selection.",
             exc_info=True,
         )
-        return selected
+        report(f"fallback:{type(exc).__name__}")
+        return keep_low_award(
+            keep_top_leading(
+                keep_authorities(
+                    selected, candidates, plan.forum_canton, max_decisions
+                ),
+                candidates,
+            ),
+            awards,
+        )
+    report("model")
     chosen: list[Candidate] = []
     keys: set[tuple[str, str]] = set()
     practice = 0
@@ -383,9 +597,15 @@ def choose_decisions(
             practice += 1
         chosen.append(candidate)
         keys.add(candidate.key)
-    return keep_authorities(
-        keep_forum(chosen, selected, plan.forum_canton),
-        candidates,
-        plan.forum_canton,
-        max_decisions,
+    return keep_low_award(
+        keep_top_leading(
+            keep_authorities(
+                keep_forum(chosen, selected, plan.forum_canton),
+                candidates,
+                plan.forum_canton,
+                max_decisions,
+            ),
+            candidates,
+        ),
+        awards,
     )

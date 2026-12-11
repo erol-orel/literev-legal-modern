@@ -37,10 +37,20 @@
       "TF 6B_548/2018 consid. 1.3",
       "CPAR GE AARP/318/2021 consid. 3.2"
     ],
+    "must_cite_awards": [
+      "CPR GE ACPR/532/2018",
+      "CPR GE ACPR/604/2022",
+      "CPR GE ACPR/434/2014",
+      "CPAR GE AARP/328/2015",
+      "CPAR GE AARP/605/2013"
+    ],
     "key_points": [
       "Branch on the outcome: acquittal/classement (art. 429 CPP), conviction with imputation (art. 51 CP), Überhaft (art. 431 al. 2-3 CPP), unlawful detention or conditions (art. 431 al. 1 CPP).",
       "200 fr. per day is the benchmark for short unjustified detention; the daily rate is in principle reduced for detention of several months (ATF 143 IV 339 consid. 3.1); Geneva allowed 100 fr./day for 152 days (AARP/318/2021); 107.90 fr./day for 278 days was held inequitable for a socially integrated person (6B_528/2021).",
-      "For about 137 days: 13'700 to 27'400 fr. depending on the rate (100-200 fr.), with 5 % interest (art. 73 CO) from the mid-point of the detention.",
+      {
+        "text": "For about 137 days: 13'700 to 27'400 fr. depending on the rate (100-200 fr.), with 5 % interest (art. 73 CO) from the mid-point of the detention.",
+        "range": { "low": 13700, "tolerance": 1500 }
+      },
       "Income from prostitution is lawful (ATF 147 IV 73 consid. 7.2); lost earnings are compensable under art. 429 al. 1 let. b CPP if proved; the burden is on the accused and art. 42 al. 2 CO estimation applies restrictively (ATF 142 IV 237 consid. 1.3.1).",
       "Reduction/refusal under art. 430 al. 1 let. a CPP only for a culpable breach of a legal norm that caused the proceedings, respecting the presumption of innocence (ATF 144 IV 202 consid. 2.2); costs charged under art. 426 al. 2 CPP in principle exclude compensation (ATF 137 IV 352 consid. 2.4.2).",
       "Claims are examined ex officio but must be quantified when the authority asks; silence is an implicit waiver and the claim cannot be raised later (ATF 146 IV 332).",

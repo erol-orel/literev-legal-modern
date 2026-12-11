@@ -17,6 +17,7 @@ from lr_contracts.research import COURT_LEVELS, MEMO_MAX_ISSUES
 from .case_law import CaseLawResult, canton_of, search_record
 from .i18n import canton_name, t
 from .markers import MARKER_RE
+from .mentions import is_queried, issue_queries, named_articles
 from .model import LEVELS, Candidate, Plan, ReadDecision, StatuteEntry
 from .procedure import REQUIRED_STEPS, RequiredStep
 from .quantum import build_comparables
@@ -179,11 +180,71 @@ def reconcile_issues(
     return result
 
 
+def _copied(queries: dict[str, list[str]]) -> dict[str, list[str]]:
+    return {language: list(texts) for language, texts in queries.items()}
+
+
+def plan_record(plan: Plan) -> dict[str, Any]:
+    """The validated plan as the memo's ``search_trace.plan`` holds it.
+
+    Each issue's ``bases`` say whether its own queries name the provision
+    (``queried``: :mod:`lr_research.mentions`) and whether the engine
+    added or requested it (:class:`~lr_research.model.PlannedBasis`);
+    ``dropped`` lists what the validation left out of the model's reply
+    (:func:`lr_research.planning.validate_plan`).
+    """
+    issues = []
+    for issue in plan.issues:
+        queried = named_articles(issue_queries(issue))
+        issues.append(
+            {
+                "id": issue.id,
+                "question": issue.question,
+                "bases": [
+                    {
+                        "reference": basis.reference,
+                        "queried": is_queried(basis.reference, queried),
+                        "added": basis.added,
+                        "procedural": basis.procedural,
+                        "requested": basis.requested,
+                    }
+                    for basis in issue.bases
+                ],
+                "queries": _copied(issue.queries),
+                "adverse_queries": _copied(issue.adverse_queries),
+                "echr_queries": _copied(issue.echr_queries),
+            }
+        )
+    return {"issues": issues, "dropped": list(plan.dropped)}
+
+
+def reader_amounts(decisions: list[ReadDecision]) -> list[dict[str, Any]]:
+    """Per decision read with amounts: how many the reader gave (``found``,
+    before the reading stage's cap) and how many the memo kept."""
+    rows = []
+    for decision in decisions:
+        kept = len(decision.amounts)
+        found = max(kept, int(getattr(decision, "amounts_found", 0) or 0))
+        if found:
+            rows.append(
+                {
+                    "decision": decision.id,
+                    "citation": decision.candidate.hit.citation,
+                    "found": found,
+                    "kept": kept,
+                }
+            )
+    return rows
+
+
 def search_trace(
     plan: Plan,
     case_law: CaseLawResult,
     decisions: list[ReadDecision],
     statutes_considered: int,
+    *,
+    statutes_cut: Sequence[str] = (),
+    llm_calls: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The memo's ``search_trace``, with per-level coverage.
 
@@ -197,6 +258,14 @@ def search_trace(
     searches of the dense leg, empty without it), ``forum_canton`` and
     ``regime_changes`` let the retrieval be replayed without the model
     (``scripts/replay_retrieval.py``).
+
+    What failed open is recorded too: ``plan`` (:func:`plan_record`),
+    ``statutes_cut`` (the articles the statutes' cap left out),
+    ``search_outcomes`` (one per entry of ``queries`` then ``similar``:
+    :func:`lr_research.case_law.search_outcome`), ``chooser`` (who chose
+    the decisions read), ``llm_calls`` (per stage, the model call's caps,
+    repair retry and truncations: :class:`lr_research.llm.CallTrace`) and
+    ``reader_amounts`` (:func:`reader_amounts`).
     """
     levels = {
         level: {
@@ -235,6 +304,12 @@ def search_trace(
         "statutes_considered": statutes_considered,
         "levels": levels,
         "sources_without_results": list(case_law.sources_without_results),
+        "plan": plan_record(plan),
+        "statutes_cut": list(statutes_cut),
+        "search_outcomes": list(case_law.outcomes),
+        "chooser": case_law.chooser,
+        "llm_calls": dict(llm_calls or {}),
+        "reader_amounts": reader_amounts(decisions),
     }
 
 
@@ -528,7 +603,11 @@ def _settle(step: dict[str, Any], quote: str, entry_id: str) -> None:
 
 
 def state_required_steps(
-    memo: dict[str, Any], statutes: list[StatuteEntry], language: str
+    memo: dict[str, Any],
+    statutes: list[StatuteEntry],
+    language: str,
+    *,
+    question: str = "",
 ) -> None:
     """State each procedure step the memo's articles govern, in place.
 
@@ -542,8 +621,11 @@ def state_required_steps(
     added (the claim first, the others last). Research 46 and 47 listed art.
     396 CPP or 46 LTF and wrote that the sources give no time limit, or
     nothing on the court holidays. The memo's sentences saying the sources
-    leave court holidays open go too when it lists such an article. Run
-    after :func:`drop_uncited_statutes`.
+    leave court holidays open go too when it lists such an article. A step
+    with ``only_if`` is stated only when the lawyer's ``question`` shows it
+    (the objection to a dismissal, art. 336b CO, only when the question
+    speaks of a dismissal: rep36/G8, a fall on an icy staircase, got
+    one). Run after :func:`drop_uncited_statutes`.
     """
     listed = {basis["id"] for basis in memo["legal_bases"]}
     by_key = {
@@ -551,10 +633,12 @@ def state_required_steps(
         for entry in statutes
         if entry.id in listed
     }
+    asked = fold(question)
     required = [
         (step, by_key[(step.sr, step.article)])
         for step in REQUIRED_STEPS
         if (step.sr, step.article) in by_key
+        and (step.only_if is None or step.only_if.search(asked))
     ]
     if any(step.step == "procedure.holidays" for step, _ in required):
         for key in list(memo):
@@ -572,6 +656,7 @@ def state_required_steps(
             "step": t(step.step, language),
             "details": f"{quote} [{entry.id}]",
             "deadline": "",
+            "deadline_short": "",
             "trigger": "",
             "authority": "",
             "citations": [entry.id],
@@ -656,6 +741,8 @@ def assemble_memo(
     statutes_considered: int,
     warnings: list[str],
     issue_status: dict[str, str] | None = None,
+    statutes_cut: Sequence[str] = (),
+    llm_calls: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build the memo dict; ``verification`` is filled by the verifying stage.
 
@@ -677,6 +764,8 @@ def assemble_memo(
         Collects warnings raised while assembling.
     issue_status
         Per issue: ``retained``, ``not_read`` or ``none`` (for the gaps).
+    statutes_cut, llm_calls
+        For the ``search_trace`` (:func:`search_trace`).
 
     Returns
     -------
@@ -724,7 +813,9 @@ def assemble_memo(
             "summary": facts["summary"] or plan.facts,
             "assumptions": facts["assumptions"] or list(plan.assumptions),
             "missing_facts": merged(
-                facts["missing_facts"] or list(plan.missing_facts),
+                to_complete_lists(written, "questions")
+                or facts["missing_facts"]
+                or list(plan.missing_facts),
                 preparation.get("client_questions", []),
             ),
         },
@@ -739,13 +830,17 @@ def assemble_memo(
         "procedure": written["procedure"],
         "court_preparation": {
             "evidence": merged(
-                preparation.get("evidence", []),
+                to_complete_lists(written, "documents")
+                or preparation.get("evidence", []),
                 preparation.get("checklist", []),
             ),
             "pleading_outline": preparation.get("pleading_outline", []),
         },
+        "to_complete": written.get("to_complete", []),
         "conclusions": written.get("conclusions", []),
-        "risks": written["risks"],
+        "risks": [
+            localized_labels(risk, plan.language) for risk in written["risks"]
+        ],
         "gaps": gaps,
         "follow_up_questions": written["follow_up_questions"],
         "verification": {
@@ -757,7 +852,12 @@ def assemble_memo(
             "warnings": [],
         },
         "search_trace": search_trace(
-            plan, case_law, decisions, statutes_considered
+            plan,
+            case_law,
+            decisions,
+            statutes_considered,
+            statutes_cut=statutes_cut,
+            llm_calls=llm_calls,
         ),
         "disclaimer": t("disclaimer", language),
     }
@@ -765,6 +865,38 @@ def assemble_memo(
     if draft.get("title") or draft.get("outline"):
         memo["draft"] = draft
     return memo
+
+
+def to_complete_lists(written: dict[str, Any], key: str) -> list[str]:
+    """Every question (``key`` ``questions``) or document (``documents``)
+    of the writer's ``to_complete``, in its order, each once."""
+    return merged(
+        [],
+        [
+            text
+            for theme in written.get("to_complete", [])
+            for text in theme[key]
+        ],
+    )
+
+
+# The writer, asked for each risk « and how to mitigate it », sometimes
+# labels the remedy in English inside a memo in another language (G1
+# research 63: « … [S6]. Mitigation: déposer un décompte … », in every
+# risk).
+_MITIGATION_RE = re.compile(
+    r"\bMitigations?(?: strategy| measures?)?\s*:\s*", re.IGNORECASE
+)
+
+
+def localized_labels(text: str, language: str) -> str:
+    """``text`` with the English label of a risk's remedy in ``language``
+    (« Mitigation: » → « Pour y parer : »)."""
+    if language == "en":
+        return text
+    return _MITIGATION_RE.sub(
+        lambda _: t("risk.mitigation", language) + " ", text
+    )
 
 
 def merged(first: list[str], second: list[str]) -> list[str]:

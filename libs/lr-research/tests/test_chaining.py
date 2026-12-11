@@ -22,11 +22,12 @@ from research_fixtures import (
 )
 
 from lr_contracts.research import CaseLawHit
-from lr_research import ResearchOptions, ResearchPorts, run_research
+from lr_research import ResearchOptions, ResearchPorts, chaining, run_research
 from lr_research.case_law import Search, is_leading, merge_hits
 from lr_research.chaining import (
     MAX_CHAIN_LOOKUPS,
     MAX_CHAINED,
+    authority_targets,
     cited_targets,
     dedupe_reads,
     find_cited,
@@ -245,3 +246,141 @@ def test_chaining_stops_once_enough_decisions_are_found() -> None:
     found = find_cited(port, targets, first_order=0)
     assert len(found) == MAX_CHAINED
     assert len(port.calls) == MAX_CHAINED
+
+
+def _found(citation: str, cited_by: int, order: int) -> Candidate:
+    """A decision the searches found, cited by ``cited_by`` of them."""
+    hit = dataclasses.replace(
+        atf_143_iv_339().hit,
+        source="atf" if citation.startswith("ATF") else "bundesgericht",
+        record_key=citation.replace(" ", "_").replace("/", "_"),
+        citation=citation,
+    )
+    return Candidate(
+        hit=hit,
+        order=order,
+        issues=["I1"],
+        queries=[f"query {order}"],
+        leading=is_leading(hit),
+        cited_by=cited_by,
+    )
+
+
+def test_authorities_are_read_on_the_reads_and_the_decisions_found() -> None:
+    # G1: the model left out ATF 141 IV 236 (cited by five decisions found)
+    # and one read cited it; chaining took four others cited once.
+    geneva = _stored("ACPR/9001/2099").hit
+    vaud = _stored("CREP 2099/9001").hit
+    ranked = [
+        _found("6B_472/2012", 4, 0),  # cited, but not a leading decision
+        _found("ATF 145 IV 359", 2, 1),  # found and cited by two: too few
+        _found("ATF 142 IV 163", 3, 2),  # an authority of the search
+        _found("ATF 141 IV 236", 5, 3),
+        _found("ATF 140 I 246", 3, 4),
+    ]
+    reads = [
+        _read(geneva, cited=["ATF 141 IV 236", "ATF 113 Ib 155"]),
+        _read(vaud, cited=["ATF 113 Ib 155 consid. 3b", "ATF 135 IV 43"]),
+        # An irrelevant read counts for nothing.
+        _read(
+            vaud, cited=["ATF 135 IV 43", "ATF 145 IV 359"], relevance="none"
+        ),
+    ]
+    targets = authority_targets(reads, ranked, known=set())
+    assert [(key, label) for key, label, _, _ in targets] == [
+        # one read (2) and five found (5)
+        ("atf:141:IV:236", "ATF 141 IV 236"),
+        # two reads, no search found it: looked up by its citation
+        ("atf:113:Ib:155", "ATF 113 Ib 155"),
+        # three found each: the better ranked first
+        ("atf:142:IV:163", "ATF 142 IV 163"),
+        ("atf:140:I:246", "ATF 140 I 246"),
+    ]
+    assert targets[0][2] == ["I1"] and targets[0][3] == [
+        f"query {geneva.record_key}"
+    ]
+    # A decision read is never read again.
+    assert "atf:141:IV:236" not in [
+        key
+        for key, *_ in authority_targets(
+            reads, ranked, known={"atf:141:IV:236"}
+        )
+    ]
+
+
+def test_a_read_citing_a_decision_in_its_passages_counts_once() -> None:
+    # A cantonal decision read whose search passages cite ATF 141 IV 236
+    # made it cited by one decision found (``cited_by``); its reading
+    # citing it too counted 2 more, so one decision reached the evidence
+    # of three. It counts once, as a read.
+    geneva = _stored("ACPR/9001/2099").hit
+    read = _read(geneva, cited=["ATF 141 IV 236 consid. 3.3"])
+    read.candidate.passages = [
+        "Selon l'ATF 141 IV 236 consid. 3.3, le juge fixe l'indemnité."
+    ]
+    ranked = [_found("ATF 141 IV 236", 1, 0)]
+    assert authority_targets([read], ranked, known=set()) == []
+    # Another decision found citing it: one read and one found.
+    ranked = [_found("ATF 141 IV 236", 2, 0)]
+    assert [key for key, *_ in authority_targets([read], ranked, set())] == [
+        "atf:141:IV:236"
+    ]
+    # A read whose passages do not cite it adds to the found ones.
+    read.candidate.passages = ["Le juge fixe l'indemnité en équité."]
+    ranked = [_found("ATF 141 IV 236", 1, 0)]
+    assert [key for key, *_ in authority_targets([read], ranked, set())] == [
+        "atf:141:IV:236"
+    ]
+
+
+def test_authorities_found_are_taken_without_a_lookup(
+    monkeypatch: Any,
+) -> None:
+    geneva = _stored("ACPR/9001/2099").hit
+    ranked = [_found("ATF 142 IV 163", 3, 0), _found("ATF 141 IV 236", 5, 1)]
+    reads = [_read(geneva, cited=["ATF 141 IV 236"])]
+    port = FakeCaseLaw([])
+    added = find_cited(
+        port,
+        authority_targets(reads, ranked, known=set()),
+        first_order=10,
+        found=ranked,
+        limit=1,
+    )
+    assert added == [ranked[1]] and added[0].chained
+    assert port.calls == []
+    monkeypatch.setattr(chaining, "AUTHORITY_CHAINED", 0)
+    assert authority_targets(reads, ranked, known=set()) == []
+
+
+def test_pipeline_reads_the_authority_the_reads_cite_without_chaining(
+    monkeypatch: Any,
+) -> None:
+    # Chaining off: the decisions read that cite ATF 143 IV 339 still lead
+    # to it, looked up once and read once.
+    monkeypatch.setattr(chaining, "MAX_CHAINED", 0)
+    llm = FakeLLM(
+        planning=lambda s, u: plan_response(),
+        reading=reading_response,
+        writing=writing_response,
+    )
+    case_law = FakeCaseLaw(french_corpus(), citation_only=["ATF_143_IV_339"])
+    memo: dict[str, Any] = run_research(
+        QUESTION,
+        ResearchPorts(
+            case_law=case_law, statutes=FakeStatutes(ALL_ARTICLES), llm=llm
+        ),
+        ResearchOptions(),
+    )
+    lookups = [
+        query for query, languages, _ in case_law.calls if not languages
+    ]
+    assert lookups.count("ATF 143 IV 339") == 1
+    assert "ATF 143 IV 339" in [d["citation"] for d in memo["case_law"]]
+    assert (
+        sum(
+            "Citation: ATF 143 IV 339" in user
+            for _, _, user in llm.stage_calls("reading")
+        )
+        == 1
+    )

@@ -98,8 +98,11 @@ def test_replaying_a_stored_research_runs_the_same_searches(
         plan, FakeCaseLaw(french_corpus()), options, (searches, dropped)
     )
     trace = memo["search_trace"]
-    # The trace records the searches once, not the plan they came from.
-    assert "plan" not in trace
+    # The trace records the validated plan beside the searches, which the
+    # replay rebuilds from the searches alone.
+    assert {issue["id"] for issue in trace["plan"]["issues"]} >= {
+        issue for search in trace["queries"] for issue in search["issues"]
+    }
     assert [search_record(s) for s in result.searches] == trace["queries"]
     assert "forum" in {s["kind"] for s in trace["queries"]}
     for level, counts in trace["levels"].items():
@@ -408,6 +411,49 @@ def test_the_best_single_search_rank_and_the_pool_are_reported(
     assert "gold read 1/2, in pool 1/2" in report
     assert "found 1/2" in script.format_total([replay])
     assert script.replay_record(replay)["gold_pool"] == 1
+    # No decision of the pool states a daily rate: none is read for it.
+    assert replay.low_awards == []
+    assert "lowest daily rate" not in report
+
+
+def test_the_decision_read_for_the_lowest_daily_rate_is_reported(
+    script: ModuleType,
+) -> None:
+    replay = script.CaseReplay(
+        case="G1",
+        plan="plan.json",
+        forum_canton="GE",
+        searches=1,
+        dropped=[],
+        gold=[],
+        reading=[],
+        low_awards=[
+            {"citation": "AARP/605/2013", "rate": 100.0, "gold": True}
+        ],
+    )
+    assert (
+        "read for the lowest daily rate: AARP/605/2013 (100 a day, gold)"
+        in script.format_replay(replay)
+    )
+
+
+def test_the_leading_decisions_read_on_top_of_the_pool_are_reported(
+    script: ModuleType,
+) -> None:
+    replay = script.CaseReplay(
+        case="G1",
+        plan="plan.json",
+        forum_canton="GE",
+        searches=1,
+        dropped=[],
+        gold=[],
+        reading=[],
+        top_leading=[{"citation": "ATF 146 IV 332", "rank": 3, "gold": True}],
+    )
+    assert (
+        "read as a leading decision ranked on top: ATF 146 IV 332 "
+        "(pool rank 3, gold)" in script.format_replay(replay)
+    )
 
 
 def test_a_stored_research_is_rebuilt_from_its_trace(
@@ -473,3 +519,86 @@ def test_a_stored_research_is_rebuilt_from_its_trace(
     printed = capsys.readouterr().out
     assert printed.startswith("G1 (research.json): ")
     assert " dropped, forum GE, " in printed
+
+
+def test_a_plan_with_a_partial_search_is_invalid(
+    script: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Audit 5-F5: the fusion sweeps scored plans whose sub-searches were
+    # partial (3 of 11) as if they were whole. The second port built here
+    # reports a partial search, as the Django adapter does for failed
+    # shards; its warnings are deduplicated for the port's lifetime, so
+    # each plan needs a port of its own.
+    (tmp_path / "flaky_port.py").write_text(
+        "import itertools\n\n"
+        "from research_fixtures import FakeCaseLaw, french_corpus\n\n"
+        "BUILT = itertools.count()\n"
+        "PARTIAL = (\n"
+        "    'Some searches of the cantonal courts returned partial '\n"
+        "    'results: decisions from them may be missing.'\n"
+        ")\n\n\n"
+        "class Flaky(FakeCaseLaw):\n"
+        "    def __init__(self, partial):\n"
+        "        super().__init__(french_corpus())\n"
+        "        self.partial = partial\n"
+        "        self.warnings = []\n\n"
+        "    def search(self, query, **kwargs):\n"
+        "        if self.partial and not self.warnings:\n"
+        "            self.warnings.append(PARTIAL)\n"
+        "        return super().search(query, **kwargs)\n\n\n"
+        "def build():\n"
+        "    return Flaky(partial=next(BUILT) == 1)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    plan = str(PLANS / "G1-crim-detention-compensation.json")
+    out = tmp_path / "replays.json"
+
+    assert (
+        script.main(
+            [
+                plan,
+                plan,
+                plan,
+                "--port",
+                "flaky_port:build",
+                "--json",
+                str(out),
+            ]
+        )
+        == 0
+    )
+    printed = capsys.readouterr().out
+    assert printed.count("INVALID") == 1
+    assert "returned partial results" in printed
+    assert "total over 2 plans: gold read" in printed
+    assert "1 invalid plan left out" in printed
+    records = json.loads(out.read_text(encoding="utf-8"))
+    assert [record["valid"] for record in records] == [True, False, True]
+    assert records[1]["warnings"] == [
+        "Some searches of the cantonal courts returned partial results: "
+        "decisions from them may be missing."
+    ]
+
+
+def test_failed_searches_make_a_plan_invalid_in_any_language(
+    script: ModuleType,
+) -> None:
+    from lr_research.case_law import CaseLawResult
+    from lr_research.i18n import t
+
+    failed = t("warn.search_failed", "de", failed=2, total=9)
+    truncated = t("warn.searches_truncated", "de", kept=40, total=52)
+    result = CaseLawResult(
+        selected=[],
+        ranked=[],
+        searches=[],
+        sources_searched=[],
+        sources_without_results=[],
+        warnings=[truncated, failed],
+    )
+
+    assert script.search_warnings(FakeCaseLaw([]), result) == [failed]

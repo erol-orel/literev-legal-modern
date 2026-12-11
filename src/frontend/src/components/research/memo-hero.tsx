@@ -8,17 +8,23 @@ import type {
 } from "@/api/research";
 import { CitationList } from "@/components/research/citation-chip";
 import { Markdown } from "@/components/research/markdown";
-import { FieldLabel, MemoSection } from "@/components/research/memo-section";
+import {
+  FieldLabel,
+  MemoSection,
+  SectionPointer,
+} from "@/components/research/memo-section";
 import { MemoTable, type MemoColumn } from "@/components/research/memo-table";
 import { VerificationSummary } from "@/components/research/verification-panel";
 import type { MemoLabels } from "@/lib/research-labels";
 import {
   calculationRange,
   essentialAmount,
+  essentialTodo,
   ESSENTIAL_SCENARIOS,
-  ESSENTIAL_TODO,
+  hasProcedureSection,
   extraCitations,
-  todoRows,
+  itemSources,
+  shortDeadline,
   undeterminedReason,
   type TodoRow,
 } from "@/lib/research-memo";
@@ -42,6 +48,55 @@ export function CellText({
     <span className="leading-relaxed">
       <Markdown source={text} inline />
       <CitationList ids={extraCitations(citations, text)} className="ml-1" />
+    </span>
+  );
+}
+
+/**
+ * A step's time limit: `deadline_short` in bold, else `deadline`; with
+ * `full`, the deadline in full under the short one. The forfeiture flag
+ * follows.
+ */
+export function Deadline({
+  step,
+  full = false,
+  forfeiture = false,
+  labels,
+}: {
+  step: Pick<TodoRow, "deadline" | "deadline_short">;
+  full?: boolean;
+  forfeiture?: boolean;
+  labels: MemoLabels;
+}) {
+  const short = step.deadline_short;
+  const long = full && short && step.deadline !== short ? step.deadline : "";
+  return (
+    <span className="block space-y-1">
+      {short ? (
+        <strong className="block font-semibold text-foreground">
+          <Markdown source={short} inline />
+        </strong>
+      ) : (
+        step.deadline && (
+          <span className="block">
+            <Markdown source={step.deadline} inline />
+          </span>
+        )
+      )}
+      {long && (
+        <span className="block text-xs text-muted-foreground">
+          <Markdown source={long} inline />
+        </span>
+      )}
+      {forfeiture && (
+        <span className="flex items-start gap-1 text-xs font-semibold text-foreground">
+          <TriangleAlert
+            className="mt-px size-3.5 shrink-0 text-warning"
+            aria-hidden
+          />
+          {labels.forfeiture}
+        </span>
+      )}
     </span>
   );
 }
@@ -169,6 +224,15 @@ function AmountLine({
   );
 }
 
+/** A page-1 row's sources that its action and deadline do not mark. */
+function todoBasis(row: TodoRow): string[] {
+  return extraCitations(
+    itemSources(row.citations, row.deadline, row.trigger, row.authority),
+    row.action,
+    shortDeadline(row),
+  );
+}
+
 function todoColumns(labels: MemoLabels): MemoColumn<TodoRow>[] {
   return [
     {
@@ -181,55 +245,15 @@ function todoColumns(labels: MemoLabels): MemoColumn<TodoRow>[] {
       key: "deadline",
       header: labels.columnDeadline,
       cell: (row) => (
-        <span className="space-y-1">
-          <Markdown source={row.deadline} inline />
-          {row.forfeiture && (
-            <span className="flex items-start gap-1 text-xs font-semibold text-foreground">
-              <TriangleAlert
-                className="mt-px size-3.5 shrink-0 text-warning"
-                aria-hidden
-              />
-              {labels.forfeiture}
-            </span>
-          )}
-        </span>
+        <Deadline step={row} forfeiture={row.forfeiture} labels={labels} />
       ),
-      has: (row) => Boolean(row.deadline) || row.forfeiture,
-    },
-    {
-      key: "trigger",
-      header: labels.columnTrigger,
-      cell: (row) => <Markdown source={row.trigger} inline />,
-      has: (row) => Boolean(row.trigger),
-    },
-    {
-      key: "authority",
-      header: labels.columnAuthority,
-      cell: (row) => <Markdown source={row.authority} inline />,
-      has: (row) => Boolean(row.authority),
+      has: (row) => Boolean(shortDeadline(row)) || row.forfeiture,
     },
     {
       key: "basis",
       header: labels.columnBasis,
-      cell: (row) => (
-        <CitationList
-          ids={extraCitations(
-            row.citations,
-            row.action,
-            row.deadline,
-            row.trigger,
-            row.authority,
-          )}
-        />
-      ),
-      has: (row) =>
-        extraCitations(
-          row.citations,
-          row.action,
-          row.deadline,
-          row.trigger,
-          row.authority,
-        ).length > 0,
+      cell: (row) => <CitationList ids={todoBasis(row)} />,
+      has: (row) => todoBasis(row).length > 0,
     },
   ];
 }
@@ -250,7 +274,7 @@ export function EssentialsSection({
   const assessment = memo.assessment;
   const scenarios = assessment?.scenarios ?? [];
   const amount = essentialAmount(memo);
-  const todo = todoRows(memo);
+  const todo = essentialTodo(memo);
   const chances = assessment?.chances ?? null;
   const confidence = assessment?.confidence ?? null;
 
@@ -346,17 +370,23 @@ export function EssentialsSection({
           </div>
         )}
 
-        {todo.length > 0 && (
+        {todo.rows.length > 0 && (
           <div className="space-y-1.5">
             <FieldLabel>{labels.todo}</FieldLabel>
             <MemoTable
               caption={labels.todo}
               labels={labels}
-              rows={todo}
-              limit={ESSENTIAL_TODO}
+              rows={todo.rows}
               rowKey={(_row, index) => String(index)}
               columns={todoColumns(labels)}
             />
+            {hasProcedureSection(memo) && (
+              <SectionPointer
+                template={labels.allDeadlinesIn}
+                section={labels.sections.procedure}
+                target="memo-procedure"
+              />
+            )}
           </div>
         )}
 

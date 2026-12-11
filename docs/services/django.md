@@ -266,8 +266,12 @@ Django by:
   `runner.py` is the body of the `run_legal_research` Celery task (progress and
   preview writes), `service.py` validates, creates, lists (filtered,
   accent-insensitive), reruns and deletes research, `feedback.py` reads, saves
-  and exports feedback, `report.py` renders the Word memo, and `access_log.py`
-  records who accessed which research and purges what is past retention.
+  and exports feedback, `report.py` renders the Word memo (the note or the full
+  dossier), `report_pdf.py` converts it to PDF with LibreOffice (`soffice`
+  headless, a fresh profile and directory per call, stopped after 60 seconds,
+  one at a time per container: `MAX_CONVERSIONS` slot files locked with
+  `flock`, a further request refused at once), and `access_log.py` records who accessed which research and purges what is
+  past retention.
 - `models.ResearchAccessLog`: one row per access, never the question: who acted
   (`user`, empty for the system, and `username`, kept when the account is
   deleted), whose research it was (`owner_user_id`, `owner_username`, plain
@@ -290,7 +294,8 @@ Django by:
 | POST   | `/api/project/research/<id>/rerun/`                                 | `201` with a new research (same question, options and parent); `409` while the original is active; `429` like creation                                                             |
 | GET    | `/api/project/research/<id>/feedback/`                              | the user's feedback object (empty when none); `409` until the research is completed                                                                                                |
 | PUT    | `/api/project/research/<id>/feedback/`                              | replaces the feedback; `400` for an unknown rating, a comment over 2,000 characters or ids not in the memo's case law                                                              |
-| GET    | `/api/project/research/<id>/report.docx/`                           | the memo as a Word file; `409` until the research is completed                                                                                                                     |
+| GET    | `/api/project/research/<id>/report.docx/?mode=`                     | the memo as a Word file: `?mode=note` (the default, the note) or `?mode=full` (the full dossier, file name ending `-dossier-complet`); `400` for another mode, `409` until the research is completed |
+| GET    | `/api/project/research/<id>/report.pdf/?mode=`                      | the same memo as PDF (the Word file converted by LibreOffice); `400` and `409` as above, `503` when the converter is missing, fails or takes over 60 seconds, and `503` with `Retry-After: 10` when a conversion already runs |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                               |
@@ -324,7 +329,7 @@ Rules the endpoints enforce:
 - Each access is logged with one `record_access(user, research_id, action)` call
   in the view, after the action succeeded: `create` (POST), `list` (GET list,
   which returns the titles and questions), `view` (GET detail), `export` (each
-  `report.docx` download) and, from the memo stream, `feedback` and `rerun`.
+  `report.docx` or `report.pdf` download, either mode) and, from the memo stream, `feedback` and `rerun`.
   Repeated `list` or `view` reads by the same user (and research) within 10
   minutes count once, because the page polls while a job runs and refetches on
   focus. Requests answered `404` (another user's research) are not logged.

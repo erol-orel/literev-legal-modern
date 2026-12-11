@@ -46,6 +46,7 @@ MEMO_KEYS = {
     "court_preparation",
     "draft",
     "next_steps",
+    "to_complete",
     "conclusions",
     "risks",
     "gaps",
@@ -237,13 +238,21 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
         assert set(step) == {
             "action",
             "deadline",
+            "deadline_short",
             "trigger",
             "authority",
             "forfeiture",
             "citations",
         }
     for step in memo["procedure"]:
-        assert {"step", "details", "deadline", "citations"} <= set(step)
+        assert {
+            "step",
+            "details",
+            "deadline",
+            "deadline_short",
+            "citations",
+        } <= set(step)
+    assert memo["to_complete"] == []
     assert all(isinstance(entry, str) for entry in memo["conclusions"])
     for scenario in assessment["scenarios"]:
         assert set(scenario) == {
@@ -268,6 +277,8 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
         "citations_verified",
         "quotes_total",
         "quotes_verified",
+        "reader_total",
+        "reader_verified",
         "removed",
         "unverified",
         "unsupported_statements",

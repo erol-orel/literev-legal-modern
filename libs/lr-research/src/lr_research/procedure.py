@@ -11,6 +11,13 @@ own, and keep their place when the statutes are capped
 the procedure issue come last in the round, and the cap cut the remedies'
 time limits. The memo drops every article it does not cite, so an article
 added here and not used costs nothing.
+
+Two rules of substance are requested the same way: the rate of interest the
+law sets (art. 73 CO) when an issue asks which interest to claim on a sum,
+with default interest (art. 104 CO) when it asks about that, and the
+Convention articles the plan's searches of the European Court's case law
+target (art. 5 § 5 ECHR). Every article requested, procedural or not, is
+kept on top of the cap: it takes no place of the planner's other references.
 """
 
 from __future__ import annotations
@@ -21,7 +28,12 @@ from dataclasses import dataclass, replace
 
 from .i18n import t
 from .model import Plan, PlannedBasis, PlannedIssue
-from .references import parse_reference, same_act
+from .references import (
+    canonical_act,
+    find_references,
+    parse_reference,
+    same_act,
+)
 from .text import fold
 
 # Acts in the memo language: (fr, de, it, en).
@@ -30,6 +42,7 @@ _ACT_NAMES: dict[str, dict[str, str]] = {
     "LTF": {"fr": "LTF", "de": "BGG", "it": "LTF", "en": "LTF"},
     "CO": {"fr": "CO", "de": "OR", "it": "CO", "en": "CO"},
     "CPC": {"fr": "CPC", "de": "ZPO", "it": "CPC", "en": "CPC"},
+    "CEDH": {"fr": "CEDH", "de": "EMRK", "it": "CEDU", "en": "ECHR"},
 }
 _ARTICLE_WORD = {"fr": "art.", "de": "Art.", "it": "art.", "en": "art."}
 
@@ -48,22 +61,97 @@ class Supplement:
     # and ``excluded_by_written`` in the text as written (case kept).
     excluded_by: re.Pattern[str] | None = None
     excluded_by_written: re.Pattern[str] | None = None
-    # A plan that must show this (folded text), or the area is not enough.
+    # A plan that must show this (folded text), or the area is not enough;
+    # with ``bases_enough``, that many distinct articles of the area the
+    # planner listed itself, but for ``weak_articles``, are enough too.
     only_if: re.Pattern[str] | None = None
+    bases_enough: int = 0
+    weak_articles: frozenset[str] = frozenset()
+
+
+# Public-law employment, not heard under the CPC: searched in the folded
+# text of the plan.
+_PUBLIC_STAFF_RE = re.compile(
+    r"\b(?:LPers|BPG|LPAC|personalgesetz\w*"
+    r"|personalrecht\w*|personalverordnung|loi sur le personnel"
+    r"|statut du personnel|legge sul personale|LORD|fonctionnaires?"
+    r"|beamt\w*|staatspersonal|offentlich-rechtlich\w*"
+    r"|impiegat\w* pubblic\w*|dipendent\w* pubblic\w*"
+    r"|(?:public|civil) servants?)\b",
+    re.IGNORECASE,
+)
+# « § 18 PG », « Art. 12 lit. a PG », « nach dem PG »: the staff act,
+# written in capitals, not a company (« PG AG »).
+_STAFF_ACT_RE = re.compile(
+    r"\bPG\b(?!\s*(?:AG|SA|GmbH|S[aà]rl|Ltd|Inc|KG|Holding|&))"
+)
+# A dismissal (folded text): « licenciement », « licenciée », « congé
+# abusif », « délai de congé », « résiliation immédiate », « Kündigung »,
+# « fristlos entlassen », « licenziamento », « disdetta », « dismissal ».
+# Not leave (« jours de congé », « congé maternité »), a lease alone (the
+# area is the employment contract), nor an appeal dismissed.
+_DISMISSAL_RE = re.compile(
+    r"\b(?:licenci\w*|renvoi\s+(?:avec\s+effet\s+)?immediat"
+    r"|resiliation\s+(?:immediate|avec\s+effet\s+immediat|abusive|ordinaire"
+    r"|en\s+temps\s+inopportun|du\s+contrat\s+de\s+travail"
+    r"|des\s+rapports\s+de\s+travail)"
+    r"|conges?(?:[\s-]+[\w-]+){0,2}?[\s-]+(?:abusifs?|immediats?|ordinaires?"
+    r"|donnes?|notifies?|signifies?|represailles|en\s+temps\s+inopportun)"
+    r"|(?:contester|opposition\s+au|donner|donne|recevoir|recu|notifier"
+    r"|notifie|signifier|signifie)\s+(?:le\s+|son\s+|un\s+|du\s+|au\s+"
+    r"|leur\s+)?conge\b|delais?\s+de\s+conge"
+    r"|\w*kundigung\w*|gekundigt\w*|kundig(?:t|te|ten|en)\b|entlassung\w*"
+    r"|entlassen\w*|fristlos\w*"
+    r"|licenzia\w*|disdett\w*"
+    r"|dismissal(?!\s+of\s+(?:the\s+|an?\s+|his\s+|her\s+)?(?:appeal|claim"
+    r"|action|case|complaint|application|charges?|proceedings|request))"
+    r"|unfair(?:ly)?\s+dismiss\w*|fired|laid\s+off|notice\s+of\s+termination"
+    r"|termination\s+of\s+(?:the\s+|his\s+|her\s+|their\s+)?employment)"
+)
+# A claim under an employment contract (folded text): a dismissal, wages
+# owed, overtime, holidays, a work certificate, a bonus. Not wages lost to
+# an accident (« perte de salaire », « Lohnausfall »: a head of damage), the
+# employer's continued pay (art. 324a CO) or its handling of an employee's
+# data (art. 328b CO), nor a pending labour dispute named in passing.
+_EMPLOYMENT_CLAIM_RE = re.compile(
+    _DISMISSAL_RE.pattern
+    + r"|\b(?:salaires?\s+(?:impaye|dus?\b|non\s+(?:paye|verse)|arriere"
+    r"|en\s+souffrance)\w*|arrieres?\s+de\s+salaires?"
+    r"|creances?\s+(?:de\s+salaires?|salariales?)|heures\s+supplementaires"
+    r"|travail\s+supplementaire|certificat\s+de\s+travail|gratification\w*"
+    r"|indemnite\s+(?:de\s+depart|de\s+vacances|pour\s+(?:licenciement|conge"
+    r"|resiliation))|vacances\s+(?:non\s+prises|impayees)"
+    r"|lohnforderung\w*|ausstehende[nrms]?\s+(?:lohn|gehalt|salar)\w*"
+    r"|lohnruckstand\w*|lohnersatz\w*|uberstunden\w*|uberzeit\w*"
+    r"|arbeitszeugnis\w*|ferienlohn\w*|ferienanspruch\w*|gratifikation\w*"
+    r"|arbeitsrechtlich\w*\s+(?:forderung|anspruch|anspruche|klage"
+    r"|streitigkeit)\w*"
+    r"|salari\w*\s+(?:non\s+pagat|arretrat|dovut|impagat)\w*"
+    r"|credit\w*\s+salarial\w*|ore\s+straordinarie|lavoro\s+straordinario"
+    r"|certificato\s+di\s+lavoro|gratifica\w*"
+    r"|unpaid\s+(?:wages?|salary|overtime)|wage\s+claims?|overtime|back\s+pay"
+    r"|employment\s+(?:claims?|disputes?)|certificate\s+of\s+employment)"
+)
+# The employment articles that do not show an employment claim: the
+# employer's continued pay (an accident victim's lost wages) and its
+# handling of an employee's data.
+_EMPLOYMENT_WEAK = frozenset({"324a", "328b"})
 
 
 SUPPLEMENTS: tuple[Supplement, ...] = (
     # Compensation of the accused (art. 429-431 CPP): the claim is raised
     # before the end of the investigation (art. 318), decided with the
-    # judgment or the discontinuance, challenged by appeal (art. 399) or
-    # objection (art. 396), then before the Federal Court (art. 100 LTF);
-    # no court holidays in criminal procedure (art. 89 al. 2), court
-    # holidays before the Federal Court (art. 46 LTF).
+    # judgment or the discontinuance, challenged by appeal (art. 399) or by
+    # objection to a discontinuance (art. 393 al. 1 let. a, 396), then
+    # before the Federal Court (art. 100 LTF); no court holidays in
+    # criminal procedure (art. 89 al. 2), court holidays before the Federal
+    # Court (art. 46 LTF).
     Supplement(
         act="CPP",
         articles=range(429, 437),
         provisions=(
             ("CPP", "318"),
+            ("CPP", "393"),
             ("CPP", "396"),
             ("CPP", "399"),
             ("CPP", "89"),
@@ -74,6 +162,17 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("LTF", "46"),
         ),
         why="procedure.why.criminal_compensation",
+    ),
+    # The costs decided before the compensation: costs charged to an
+    # acquitted accused who caused the proceedings (art. 426 al. 2) in
+    # principle exclude compensation (ATF 137 IV 352 consid. 2.4.2), and
+    # costs are set off against it (art. 442 al. 4). Research 53 named
+    # neither, though they are the claim's main risk.
+    Supplement(
+        act="CPP",
+        articles=range(429, 437),
+        provisions=(("CPP", "426"), ("CPP", "442")),
+        why="procedure.why.costs",
     ),
     # Compensation for detention: when it begins and ends (art. 220 CPP)
     # sets the days to count.
@@ -89,12 +188,26 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             r"|custody|remand)\b"
         ),
     ),
-    # Employment contract (art. 319-362 CO): conciliation and simplified
-    # procedure, free of costs up to the threshold (art. 113, 114, 209, 243
-    # CPC), limitation (art. 128 CO), objection to an abusive dismissal
-    # (art. 336b CO), claims due at the end of the contract (art. 339 CO),
-    # no waiver (art. 341 CO), appeal threshold (art. 74 LTF); court
-    # holidays (art. 145 CPC, art. 46 LTF).
+    # Objection to an abusive dismissal and its time limits (art. 336b
+    # CO), when the plan speaks of a dismissal: research rep36/G8, a fall
+    # on an icy staircase whose plan cited art. 324a OR, stated the
+    # objection to a dismissal with its 180-day forfeiture.
+    Supplement(
+        act="CO",
+        articles=range(319, 363),
+        provisions=(("CO", "336b"),),
+        why="procedure.why.dismissal",
+        excluded_by=_PUBLIC_STAFF_RE,
+        excluded_by_written=_STAFF_ACT_RE,
+        only_if=_DISMISSAL_RE,
+    ),
+    # Employment contract (art. 319-362 CO), when the plan shows a claim
+    # under it (its words, or two articles of the contract the planner
+    # listed other than art. 324a and 328b CO): conciliation and
+    # simplified procedure, free of costs up to the threshold (art. 113,
+    # 114, 209, 243 CPC), limitation (art. 128 CO), claims due at the end
+    # of the contract (art. 339 CO), no waiver (art. 341 CO), appeal
+    # threshold (art. 74 LTF); court holidays (art. 145 CPC, art. 46 LTF).
     Supplement(
         act="CO",
         articles=range(319, 363),
@@ -105,27 +218,17 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("CPC", "243"),
             ("CPC", "145"),
             ("CO", "128"),
-            ("CO", "336b"),
             ("CO", "339"),
             ("CO", "341"),
             ("LTF", "74"),
             ("LTF", "46"),
         ),
         why="procedure.why.employment",
-        excluded_by=re.compile(
-            r"\b(?:LPers|BPG|LPAC|personalgesetz\w*"
-            r"|personalrecht\w*|personalverordnung|loi sur le personnel"
-            r"|statut du personnel|legge sul personale|LORD|fonctionnaires?"
-            r"|beamt\w*|staatspersonal|offentlich-rechtlich\w*"
-            r"|impiegat\w* pubblic\w*|dipendent\w* pubblic\w*"
-            r"|(?:public|civil) servants?)\b",
-            re.IGNORECASE,
-        ),
-        # « § 18 PG », « Art. 12 lit. a PG », « nach dem PG »: the staff
-        # act, written in capitals, not a company (« PG AG »).
-        excluded_by_written=re.compile(
-            r"\bPG\b(?!\s*(?:AG|SA|GmbH|S[aà]rl|Ltd|Inc|KG|Holding|&))"
-        ),
+        excluded_by=_PUBLIC_STAFF_RE,
+        excluded_by_written=_STAFF_ACT_RE,
+        only_if=_EMPLOYMENT_CLAIM_RE,
+        bases_enough=2,
+        weak_articles=_EMPLOYMENT_WEAK,
     ),
 )
 
@@ -181,9 +284,36 @@ def _shows_area(issue: PlannedIssue, supplement: Supplement) -> bool:
     return False
 
 
-def _listed(plan: Plan, act: str, article: str, mark: bool) -> bool:
-    """Whether the planner's own bases cite ``article`` of ``act``; with
-    ``mark``, they are marked procedural, in place."""
+def _planned_articles(plan: Plan, supplement: Supplement) -> set[str]:
+    """The distinct articles of the supplement's area the planner listed
+    itself (none the engine added), but its ``weak_articles``."""
+    found: set[str] = set()
+    for issue in plan.issues:
+        for basis in issue.bases:
+            reference = parse_reference(basis.reference)
+            if (
+                basis.added
+                or reference is None
+                or not same_act(reference.act, supplement.act)
+            ):
+                continue
+            article = reference.article.lower()
+            number = _article_number(article)
+            if (
+                number is not None
+                and number in supplement.articles
+                and article not in supplement.weak_articles
+            ):
+                found.add(article)
+    return found
+
+
+def _listed(
+    plan: Plan, act: str, article: str, procedural: bool, paragraph: str = ""
+) -> bool:
+    """Whether the planner's own bases cite ``article`` of ``act`` (with
+    ``paragraph``, that paragraph or the whole article); they are marked
+    requested, and procedural with ``procedural``, in place."""
     found = False
     for issue in plan.issues:
         for index, basis in enumerate(issue.bases):
@@ -192,9 +322,13 @@ def _listed(plan: Plan, act: str, article: str, mark: bool) -> bool:
                 reference is not None
                 and same_act(reference.act, act)
                 and reference.article.lower() == article.lower()
+                and (not paragraph or reference.paragraph in ("", paragraph))
             ):
-                if mark:
-                    issue.bases[index] = replace(basis, procedural=True)
+                issue.bases[index] = replace(
+                    basis,
+                    requested=True,
+                    procedural=basis.procedural or procedural,
+                )
                 found = True
     return found
 
@@ -217,6 +351,8 @@ class RequiredStep:
     stating the court holidays). ``topic`` finds the writer's own step on
     it in a step's title (folded), unless ``unless`` finds another
     remedy's there. ``first`` puts a new step before the writer's.
+    ``only_if``, when set, must be found in the lawyer's question (folded),
+    or the step is not stated.
     """
 
     sr: str
@@ -226,6 +362,7 @@ class RequiredStep:
     topic: re.Pattern[str]
     unless: re.Pattern[str] | None = None
     first: bool = False
+    only_if: re.Pattern[str] | None = None
 
 
 _FEDERAL_COURT = re.compile(
@@ -277,12 +414,15 @@ REQUIRED_STEPS: tuple[RequiredStep, ...] = (
         ("1",),
         _FEDERAL_COURT,
     ),
+    # The objection to a dismissal only when the question speaks of one:
+    # rep36/G8 (a fall on an icy staircase) stated it, art. 336b CO listed.
     RequiredStep(
         "220",
         "336b",
         "procedure.step.dismissal_objection",
         ("1", "2"),
         re.compile(r"opposition|einsprache|opposizione|objection"),
+        only_if=_DISMISSAL_RE,
     ),
     RequiredStep(
         "272",
@@ -304,7 +444,13 @@ REQUIRED_STEPS: tuple[RequiredStep, ...] = (
 
 
 def add_procedural_bases(plan: Plan) -> list[str]:
-    """Add the forum's procedural articles to ``plan``, in place.
+    """Add the forum's procedural articles to ``plan``, in place, with the
+    interest rate an issue asks about (:func:`_request_interest_rate`) and
+    the Convention articles the plan's searches of the European Court
+    target (:func:`_request_convention_articles`).
+
+    Every provision the engine requests is marked ``requested``, added or
+    listed by the planner: it is kept on top of the statutes' cap.
 
     Returns the references added (``art. 396 CPP``…), in the memo
     language's form.
@@ -323,7 +469,15 @@ def add_procedural_bases(plan: Plan) -> list[str]:
     for supplement in SUPPLEMENTS:
         if not any(_shows_area(i, supplement) for i in plan.issues):
             continue
-        if supplement.only_if and not supplement.only_if.search(fold(told)):
+        if (
+            supplement.only_if
+            and not supplement.only_if.search(fold(told))
+            and not (
+                supplement.bases_enough
+                and len(_planned_articles(plan, supplement))
+                >= supplement.bases_enough
+            )
+        ):
             continue
         if (
             supplement.excluded_by
@@ -339,14 +493,309 @@ def add_procedural_bases(plan: Plan) -> list[str]:
             procedural = (act, article) not in _SUBSTANTIVE
             # The planner's own art. 399 CPP is as procedural as the one
             # added: research 47 lost it, uncited, with the rest.
-            if _listed(plan, act, article, mark=procedural):
+            if _listed(plan, act, article, procedural):
                 continue
-            name = _ACT_NAMES[act].get(language, act)
-            reference = (
-                f"{_ARTICLE_WORD.get(language, 'art.')} {article} {name}"
-            )
+            reference = _reference(act, article, "", language)
             target.bases.append(
-                PlannedBasis(reference, why, added=True, procedural=procedural)
+                PlannedBasis(
+                    reference,
+                    why,
+                    added=True,
+                    procedural=procedural,
+                    requested=True,
+                )
             )
             added.append(reference)
+    added += _request_interest_rate(plan)
+    added += _request_convention_articles(plan)
+    return added
+
+
+_PARAGRAPH_WORD = {
+    "CEDH": {"fr": "par.", "de": "Ziff.", "it": "par.", "en": "para."},
+}
+
+
+def _reference(act: str, article: str, paragraph: str, language: str) -> str:
+    """``art. 73 CO``, ``Art. 5 Ziff. 5 EMRK``: a reference in the memo
+    language's form."""
+    name = _ACT_NAMES[act].get(language, act)
+    parts = [_ARTICLE_WORD.get(language, "art."), article]
+    if paragraph:
+        words = _PARAGRAPH_WORD.get(act, {})
+        parts += [words.get(language, "al."), paragraph]
+    return " ".join([*parts, name])
+
+
+# An issue asking which interest to claim on a sum (« Quels postes, montants
+# et intérêts ? », « Quels postes, montants, intérêts et réductions ? »,
+# « Quel tort moral réclamer, avec quels intérêts ? », « Quel intérêt
+# réclamer sur l'indemnité ? », « Welche Entschädigung samt Zinsen? »), on
+# folded text: interest as money, a rate, interest on a sum or running from
+# a date, or interest claimed beside the sum (after « et », or listed after
+# a money item: « montants, intérêts »). Not damages
+# (« dommages-intérêts », « dommages et intérêts »), the interests weighed
+# in public law (« pesée des intérêts », « intérêts prépondérants »,
+# « intérêts protégés », « interessi pubblici », « public interest »), a
+# conflict of interest (« conflit d'intérêts », either apostrophe), an
+# interest to act or rent (« Mietzins »).
+_APOSTROPHE = "['\N{RIGHT SINGLE QUOTATION MARK}]"
+_NOT_DAMAGES = (
+    r"(?<!dommages-)(?<!dommage-)(?<!dommages et )(?<!dommage et )"
+    r"(?<!dommages-et-)"
+)
+_NOT_WEIGHED_FR = (
+    r"(?!\s+(?:publics?|prives?|preponderants?|dignes?|legitimes?"
+    r"|superieurs?|proteges?|juridiques?|economiques?|en\s+presence"
+    rf"|en\s+jeu|en\s+cause|de\s+l{_APOSTROPHE}enfant|des\s+parties|personnels?))"
+)
+_NOT_WEIGHED_IT = (
+    r"(?!\s+(?:pubblic[io]|privat[io]|preponderant[ie]|legittim[io]|degn[io]"
+    r"|protett[io]|giuridic[io]|economic[io]|in\s+gioco|del\s+minore"
+    r"|delle\s+parti))"
+)
+_MONEY_FR = (
+    r"(?:indemni|montant|somme|capital|creance|salaire|tort|dommage"
+    r"|reparation|prix|dette|solde|prestation|loyer)\w*"
+)
+_MONEY_IT = (
+    r"(?:indennit|import|somm|capital|credit|salari|risarciment|riparazion"
+    r"|tort)\w*"
+)
+# A money item a list names just before the interest (« postes, montants,
+# intérêts et réductions », « frais, intérêts »).
+_MONEY_ITEM_FR = (
+    r"(?:postes?|montants?|sommes?|frais|indemnites?|pertes?\s+de\s+gains?"
+    r"|tort\s+moral|salaires?|creances?|capital|reparations?|prestations?)"
+)
+_MONEY_ITEM_IT = (
+    r"(?:voci|import[oi]|somm[ae]|spese|indennita|risarciment[oi]"
+    r"|riparazion[ei]|credit[oi]|salari[oi]?|perdit[ae]\s+di\s+guadagno)"
+)
+_MONEY_ITEM_EN = (
+    r"(?:heads|items|amounts?|sums?|costs|expenses|compensation|damages"
+    r"|wages?|lost\s+earnings)"
+)
+_INTEREST_RE = re.compile(
+    r"\b(?:"
+    # fr
+    r"interets?\s+(?:moratoires?|compensatoires?|legaux|legal|de\s+retard"
+    r"|conventionnels?|remuneratoires?)"
+    rf"|taux\s+(?:d{_APOSTROPHE}\s*|de\s+l{_APOSTROPHE}\s*)interets?"
+    rf"|{_NOT_DAMAGES}interets?\s+(?:a\s+\d|au\s+taux|de\s+\d"
+    rf"|(?:\w+\s+){{0,2}}?sur\s+(?:l{_APOSTROPHE}\s*|les?\s+|la\s+|ce\s+|cette\s+"
+    rf"|ces\s+|chaque\s+)?{_MONEY_FR}|des\s+(?:le|la|l{_APOSTROPHE}|leur|son|sa)\b"
+    r"|depuis|a\s+compter|courant|dus?\b|echus)"
+    r"|quels?\s+interets?\s+(?:reclam\w*|demand\w*|exig\w*|allou\w*"
+    r"|faire\s+valoir|sont\s+dus|courent)"
+    r"|(?:avec|plus|et|ainsi\s+que|compris)\s+(?:les\s+|des\s+|quels\s+"
+    rf"|leurs\s+|ses\s+)?{_NOT_DAMAGES}interets\b{_NOT_WEIGHED_FR}"
+    rf"|{_MONEY_ITEM_FR}\s*,\s*(?:les\s+|des\s+|leurs\s+)?interets\b"
+    rf"{_NOT_WEIGHED_FR}"
+    # de
+    r"|zinsen|zins|verzugszins\w*|zinssatz\w*|schadenszins\w*|zinsfuss\w*"
+    r"|zinslauf\w*|verzinsung\w*|zu\s+verzinsen"
+    # it
+    r"|interessi\s+(?:moratori|di\s+mora|compensativi|legali|di\s+ritardo"
+    r"|corrispettivi|convenzionali)"
+    r"|interesse\s+(?:moratorio|di\s+mora|compensativo|legale|di\s+ritardo)"
+    rf"|(?:tass[oi]|saggi[oi])\s+d{_APOSTROPHE}\s*interess[ei]"
+    rf"|interess[ei]\s+(?:al\s+\d|del\s+\d|(?:\w+\s+){{0,2}}?su(?:ll{_APOSTROPHE}"
+    rf"|l|lla|gli|i|lle)?\s*{_MONEY_IT}|dal(?:la|l{_APOSTROPHE})?\s|a\s+(?:partire"
+    r"|decorrere)|decorr\w*|dovuti)"
+    r"|quali\s+interessi\s+(?:chiedere|richiedere|pretendere|sono\s+dovuti)"
+    r"|(?:e|con|piu|oltre\s+agli?|nonche)\s+(?:gli\s+|quali\s+|i\s+"
+    rf"|relativi\s+)?interessi\b{_NOT_WEIGHED_IT}"
+    rf"|{_MONEY_ITEM_IT}\s*,\s*(?:gli\s+|i\s+)?interessi\b{_NOT_WEIGHED_IT}"
+    # en
+    r"|(?<!conflict of )(?<!conflicts of )interest\s+(?:rate|on\s+(?:the\s+"
+    r"|any\s+|this\s+|that\s+|each\s+|its\s+|their\s+)?(?:sums?|amounts?"
+    r"|compensation|awards?|damages|claims?|wages?|salar\w*|principal"
+    r"|debts?|capital|balance|indemnit\w*)|at\s+(?:\d|the\s+(?:statutory"
+    r"|legal|default)|a\s+rate)|of\s+\d|from\s+(?:the\s+date|\d)|accru\w*"
+    r"|runs?|running)"
+    r"|(?:default|moratory|compensatory|statutory|late[- ]payment|penalty)"
+    r"\s+interest|rates?\s+of\s+interest"
+    r"|(?:with|plus|and)\s+(?:what\s+|which\s+)?interest(?!\s+(?:groups?"
+    r"|of\s+justice))"
+    rf"|{_MONEY_ITEM_EN}\s*,\s*interest\b(?!\s+(?:groups?|of\s+justice))"
+    r")\b"
+)
+# Default interest (« intérêts moratoires », « Verzugszins », « interessi
+# di mora », « default interest »): art. 104 CO, requested with art. 73 CO.
+_DEFAULT_INTEREST_RE = re.compile(
+    r"\b(?:interets?\s+(?:moratoires?|de\s+retard)|verzugszins\w*"
+    r"|interess[ei]\s+(?:moratori\w*|di\s+mora|di\s+ritardo)"
+    r"|interesse\s+moratorio|(?:default|moratory|late[- ]payment)\s+interest"
+    r"|interest\s+for\s+late\s+payment)\b"
+)
+# The sum the interest is on, named in the same question: an amount, a head
+# of claim (« postes », « frais », « pertes de gain », « Erwerbsausfall »,
+# « spese »), a wage or a claim.
+_SUM_RE = re.compile(
+    r"\b(?:montants?|sommes?|indemni\w*|reparation\w*|tort\s+moral"
+    r"|dommages?|salaires?|creances?|postes?|frais|pertes?\s+de\s+gains?"
+    r"|chf|francs?|betra\w*|summen?"
+    r"|entschadigung\w*|genugtuung\w*|schaden\w*|lohn\w*|forderung\w*"
+    r"|erwerbsausfall\w*|\w*kosten"
+    r"|import[oi]|somm[ae]|indennit\w*|risarciment\w*|riparazion\w*"
+    r"|crediti?|salari[oi]?|spese|perdit[ae]\s+di\s+guadagno"
+    r"|amounts?|sums?|compensation|damages|awards?|wages?|claims?|costs"
+    r"|expenses|lost\s+earnings)\b"
+)
+
+
+def _request_interest_rate(plan: Plan) -> list[str]:
+    """Request the interest rate the law sets when no other is fixed
+    (art. 73 CO, 5 % a year) for the first issue asking which interest to
+    claim on a sum, with the rate and start of default interest (art. 104
+    CO) when it asks about default interest, in place; return the
+    references added.
+
+    The memos of G1 asked for 5 % interest in every run, citing a decision
+    or the claim's article, and listed art. 73 CO in 12 of 22: the planner
+    named it late in the issue on the amounts, or not at all, and the cap
+    cut it. A planner's own reference is marked requested, so it keeps its
+    place; the memo lists it only when it cites it. Art. 104 CO is in the
+    statute index as art. 73 CO is (the whole Code of obligations is), and
+    an article requested that is not found takes no place.
+    """
+    for issue in plan.issues:
+        question = fold(issue.question)
+        if not (_INTEREST_RE.search(question) and _SUM_RE.search(question)):
+            continue
+        wanted = [("73", "procedure.why.interest")]
+        if _DEFAULT_INTEREST_RE.search(question):
+            wanted.append(("104", "procedure.why.default_interest"))
+        added: list[str] = []
+        for article, why in wanted:
+            if _listed(plan, "CO", article, False):
+                continue
+            reference = _reference("CO", article, "", plan.language)
+            issue.bases.append(
+                PlannedBasis(
+                    reference,
+                    t(why, plan.language),
+                    added=True,
+                    requested=True,
+                )
+            )
+            added.append(reference)
+        return added
+    return []
+
+
+# A Convention article the plan's searches of the European Court's case law
+# name (« Switzerland Article 5 § 5 compensation unlawful detention »,
+# « Suisse article 6 paragraphe 2 acquittement »): one of the Convention's
+# guarantees (art. 2 to 18).
+_CONVENTION_RE = re.compile(
+    r"\b(?:article|artikel|articolo|art\.?)\s*(\d{1,2})(?!\d)(?:\s*(?:§"
+    r"|par(?:agraphe?)?\.?|para\.?|ziff\.?|abs\.?|al\.?|cpv\.?)\s*(\d)"
+    r"(?!\d))?",
+    re.IGNORECASE,
+)
+# Not an article of a Protocol: the Protocol named right after it
+# (« Article 1 of Protocol No. 1 », « article 4 du Protocole n° 7 »,
+# « Art. 1 des 1. Zusatzprotokolls », « Art. 1 ZP 1 ») or right before it
+# (« Protocol No. 7 Article 4 »). A Protocol named further on (« Article
+# 6 § 1 and Article 1 of Protocol No. 1 ») is another article's.
+_PROTOCOL_AFTER_RE = re.compile(
+    r"\s*(?:(?:of|du|de|des|del|dello|zum|zu)\s+(?:the\s+|l[ae]\s+"
+    rf"|l{_APOSTROPHE}\s*)?(?:(?:\d{{1,2}}\S*|first|second|fourth|sixth|seventh"
+    r"|twelfth|thirteenth|premier|additionnel|additional|addizionale)\s+)"
+    r"{0,2})?(?:protoco|protokol|zusatzprotokol|prot\.|zp\b)",
+    re.IGNORECASE,
+)
+_PROTOCOL_BEFORE_RE = re.compile(
+    r"(?:protoco\w*|protokoll\w*|zusatzprotokoll\w*|prot\.|\bzp)\s*"
+    r"(?:no\.?|n[°o]\.?|nr\.?|n\.)?\s*\d{1,2}\s*[,:]?\s*$",
+    re.IGNORECASE,
+)
+MAX_CONVENTION_ARTICLES = 2
+
+
+def _is_convention(act: str) -> bool:
+    """Whether the act a reference names is the Convention (« CEDH »,
+    « EMRK », « ECHR », « Convention »)."""
+    return canonical_act(act) == "CEDH" or fold(act).startswith(
+        ("convention", "konvention", "convenzione")
+    )
+
+
+def _convention_articles(query: str) -> list[tuple[str, str]]:
+    """The Convention articles a search of the European Court's case law
+    names, ``(article, paragraph)`` in order: not an article of a Protocol,
+    nor one of another act (« art. 13 Cst. »)."""
+    acts = find_references(query)
+    found: list[tuple[str, str]] = []
+    previous = 0
+    # Whether the Protocol after the article before is that article's.
+    attached = False
+    for match in _CONVENTION_RE.finditer(query):
+        article, paragraph = match.group(1), match.group(2) or ""
+        before = query[previous : match.start()]
+        previous = match.end()
+        after = bool(_PROTOCOL_AFTER_RE.match(query, match.end()))
+        protocol = after or (
+            not attached and bool(_PROTOCOL_BEFORE_RE.search(before))
+        )
+        attached = after
+        if protocol:
+            continue
+        cited = next(
+            (r for r in acts if r.start <= match.start() < r.end), None
+        )
+        if cited is not None and not any(
+            _is_convention(reference.act) and reference.article == article
+            for reference in cited.references
+        ):
+            continue
+        if 2 <= int(article) <= 18:
+            found.append((article, paragraph))
+    return found
+
+
+def _request_convention_articles(plan: Plan) -> list[str]:
+    """Request the Convention articles the plan's searches of the European
+    Court's case law name, at most ``MAX_CONVENTION_ARTICLES`` articles
+    (each with the paragraphs named), for the issue searching them, in
+    place; return the references added.
+
+    The planner searched the Court's case law on art. 5 § 5 ECHR in every
+    G1 run and listed the article in 19 of 22: research 40 and 66 did not
+    list it, research 62 only its paragraph 1. A paragraph the planner
+    listed apart from the one searched is merged with it when the statutes
+    are resolved (the memo cites the article), so two paragraphs of one
+    article count once. The plan has ECtHR searches only when the run
+    searches the Court's case law (``lr_research.pipeline``).
+    """
+    added: list[str] = []
+    articles: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for issue in plan.issues:
+        for queries in issue.echr_queries.values():
+            for query in queries:
+                for article, paragraph in _convention_articles(query):
+                    if (article, paragraph) in seen:
+                        continue
+                    if article not in articles:
+                        if len(articles) >= MAX_CONVENTION_ARTICLES:
+                            continue
+                        articles.append(article)
+                    seen.add((article, paragraph))
+                    if _listed(plan, "CEDH", article, False, paragraph):
+                        continue
+                    reference = _reference(
+                        "CEDH", article, paragraph, plan.language
+                    )
+                    issue.bases.append(
+                        PlannedBasis(
+                            reference,
+                            t("procedure.why.convention", plan.language),
+                            added=True,
+                            requested=True,
+                        )
+                    )
+                    added.append(reference)
     return added
