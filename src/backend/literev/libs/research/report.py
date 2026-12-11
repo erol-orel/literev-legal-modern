@@ -1551,26 +1551,6 @@ def body_comparables(memo: Memo) -> tuple[list[dict[str, Any]], int, int]:
     return rows, 0, total - len(rows)
 
 
-def issue_statutes(memo: Memo) -> list[list[dict[str, Any]]]:
-    """Per issue, the statutes it cites that no earlier issue quoted."""
-    bases = {basis["id"]: basis for basis in memo["legal_bases"]}
-    shown: set[str] = set()
-    result: list[list[dict[str, Any]]] = []
-    for issue in memo["issues"]:
-        ids = issue["citations"] + marker_ids(
-            f"{issue['analysis']}\n{issue['conclusion']}"
-        )
-        quoted: list[dict[str, Any]] = []
-        for key in ids:
-            basis = bases.get(key)
-            if not basis or key in shown or not basis["text"]:
-                continue
-            shown.add(key)
-            quoted.append(basis)
-        result.append(quoted)
-    return result
-
-
 def risks_section(memo: Memo) -> list[dict[str, Any]]:
     """The other risks, then the adverse arguments, without repeats."""
     items = [{"text": text, "citations": []} for text in memo["risks"][1:]]
@@ -3109,31 +3089,12 @@ class _Writer:
             return
         memo, labels = self.memo, self.labels
         self.heading(labels["sections"]["analysis"], 1)
-        statutes = issue_statutes(memo)
-        for position, issue in enumerate(memo["issues"], start=1):
+        provisions = cited_provisions(memo)
+        for position, issue in enumerate(memo["issues"]):
             question = self.plain(strip_numbering(issue["question"]))
-            self.heading(f"{position}. {question}", 2)
-            self.labelled(
-                labels["confidence"],
-                labels["confidenceLevels"][issue["confidence"]],
-            )
-            if issue["analysis"]:
-                self.markdown(issue["analysis"])
-            for basis in statutes[position - 1]:
-                cited = re.sub(r"\s*\n\s*", " ", statute_excerpt(basis)[0])
-                paragraph = self.document.add_paragraph()
-                label = f"{statute_label(basis)}{labels['colon']}"
-                paragraph.add_run(label).bold = True
-                paragraph.add_run(f"« {cited} »").italic = True
-            if issue["conclusion"]:
-                self.labelled(labels["conclusion"], issue["conclusion"])
-            extra = extra_citations(
-                issue["citations"], issue["analysis"], issue["conclusion"]
-            )
-            if extra:
-                self.labelled(
-                    labels["sources"], self.refs(extra, " ").strip()[1:-1]
-                )
+            self.heading(f"{position + 1}. {question}", 2)
+            # The provisions' text is in appendix B, once.
+            self.issue_body(issue, provisions[position])
         if memo["arguments"]["for"]:
             self.field_label(labels["argumentsFor"])
             self.items(memo["arguments"]["for"])

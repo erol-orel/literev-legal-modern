@@ -2913,7 +2913,10 @@ The memo is exported in two forms, in Word and in PDF (`report.docx` and
 `report.pdf`, `?mode=`): the **note** (`note`, the default), which says
 each thing once, and the **full dossier** (`full`), the export as it was
 before the note: every section in the order of `fullSections` of
-`memo-labels.json`, nothing left out. The PDF is the Word file of the same
+`memo-labels.json`, nothing left out, each provision's text quoted once,
+in its appendix B (its issues name the provisions, they no longer quote
+them: the G1 dossier gave the same thirteen articles twice, some 1,300
+words in its issue on procedure alone). The PDF is the Word file of the same
 mode converted by LibreOffice (`soffice --headless --convert-to pdf`, a
 fresh profile per conversion, 60 seconds at most). The conversion runs in
 the request, in a gunicorn sync worker: one at a time per app container
@@ -2952,9 +2955,9 @@ way, in the note and on the page:
   « Base » column, `bareText`): the answer above them and the body below
   cite them, and page 1 stays a summary. The full dossier's page 1 keeps
   its full « À faire » table.
-- **An issue opens with its conclusion**: « Conclusion » first, then the
-  analysis, the cited provisions and the sources, so each issue reads as
-  its answer and then its reasons.
+- **An issue opens with its conclusion** (the note, the full dossier and
+  the page): « Conclusion » first, then the analysis, the cited provisions
+  and the sources, so each issue reads as its answer and then its reasons.
 
 - **Sources** of an item: its `citations` and the `[L…]`/`[S…]` markers of
   its text, without repeats; of an issue: its `citations` and the markers

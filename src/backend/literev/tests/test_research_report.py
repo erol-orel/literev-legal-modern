@@ -1386,13 +1386,27 @@ class TestNote:
         assert (
             "Textes cités : Art. 429 al. 1 let. c CPP · Art. 73 al. 1 CO\n"
         ) in body
-        # The full dossier quotes the paragraph under the issue.
         assert "« 1 Si le prévenu est acquitté" not in body
-        full = _body(_document(_v2()))
-        assert "« 1 Si le prévenu est acquitté" in full
+        # The full dossier points to its appendix B, which quotes them once.
+        full_document = _document(_v2())
+        full = _body(full_document)
+        assert (
+            "Textes cités : Art. 429 al. 1 let. c CPP · Art. 73 al. 1 CO"
+            " (texte en annexe B)\n"
+        ) in full
+        assert "« 1 Si le prévenu est acquitté" not in full
+        assert "1 Si le prévenu est acquitté" in _between(
+            full_document, "B. Textes légaux", None
+        )
         # The statutes named are not repeated among the sources.
-        assert "Sources : Art. 429 al. 1 let. c CPP" in full
+        assert "Sources : Art. 429" not in full
         assert "Sources :" not in body
+
+    def test_a_full_dossier_issue_opens_with_its_conclusion(self) -> None:
+        analysis = _between(_document(_v2()), "Analyse", "Risques")
+        assert analysis.index("Conclusion :") < analysis.index(
+            "Degré de confiance :"
+        )
 
     def test_arguments_and_risks_go_under_their_issue(self) -> None:
         analysis = _between(_note(_v2()), "Analyse", "Chiffrage").split("\n")
