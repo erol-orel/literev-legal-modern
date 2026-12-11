@@ -318,6 +318,16 @@
       "columnRange": "Fourchette",
       "amount": "Montant",
       "amountUndetermined": "Montant non déterminé",
+      "amountAtMost": "Au plus {amount}",
+      "otherDecisionsCount": {
+        "one": "{count} autre décision consultée, non citée : détail dans l'application et le dossier complet.",
+        "other": "{count} autres décisions consultées, non citées : détail dans l'application et le dossier complet."
+      },
+      "uncitedStatutesCount": {
+        "one": "{count} autre disposition trouvée, non citée : texte dans l'application et le dossier complet.",
+        "other": "{count} autres dispositions trouvées, non citées : texte dans l'application et le dossier complet."
+      },
+      "verificationElsewhere": "détails dans l'application et le dossier complet",
       "interest": "Intérêts",
       "todo": "À faire",
       "columnAction": "Action",
@@ -639,6 +649,16 @@
       "columnRange": "Bandbreite",
       "amount": "Betrag",
       "amountUndetermined": "Betrag nicht bestimmt",
+      "amountAtMost": "Höchstens {amount}",
+      "otherDecisionsCount": {
+        "one": "{count} weiterer geprüfter, nicht zitierter Entscheid: Einzelheiten in der App und im vollständigen Dossier.",
+        "other": "{count} weitere geprüfte, nicht zitierte Entscheide: Einzelheiten in der App und im vollständigen Dossier."
+      },
+      "uncitedStatutesCount": {
+        "one": "{count} weitere gefundene, nicht zitierte Bestimmung: Wortlaut in der App und im vollständigen Dossier.",
+        "other": "{count} weitere gefundene, nicht zitierte Bestimmungen: Wortlaut in der App und im vollständigen Dossier."
+      },
+      "verificationElsewhere": "Einzelheiten in der App und im vollständigen Dossier",
       "interest": "Zins",
       "todo": "Zu tun",
       "columnAction": "Handlung",
@@ -960,6 +980,16 @@
       "columnRange": "Forchetta",
       "amount": "Importo",
       "amountUndetermined": "Importo non determinato",
+      "amountAtMost": "Al massimo {amount}",
+      "otherDecisionsCount": {
+        "one": "{count} altra decisione consultata, non citata: dettagli nell'app e nel dossier completo.",
+        "other": "{count} altre decisioni consultate, non citate: dettagli nell'app e nel dossier completo."
+      },
+      "uncitedStatutesCount": {
+        "one": "{count} altra disposizione trovata, non citata: testo nell'app e nel dossier completo.",
+        "other": "{count} altre disposizioni trovate, non citate: testo nell'app e nel dossier completo."
+      },
+      "verificationElsewhere": "dettagli nell'app e nel dossier completo",
       "interest": "Interessi",
       "todo": "Da fare",
       "columnAction": "Azione",
@@ -1281,6 +1311,16 @@
       "columnRange": "Range",
       "amount": "Amount",
       "amountUndetermined": "Amount not determined",
+      "amountAtMost": "At most {amount}",
+      "otherDecisionsCount": {
+        "one": "{count} other decision consulted, not cited: details in the app and the full dossier.",
+        "other": "{count} other decisions consulted, not cited: details in the app and the full dossier."
+      },
+      "uncitedStatutesCount": {
+        "one": "{count} other provision found, not cited: text in the app and the full dossier.",
+        "other": "{count} other provisions found, not cited: text in the app and the full dossier."
+      },
+      "verificationElsewhere": "details in the app and the full dossier",
       "interest": "Interest",
       "todo": "To do",
       "columnAction": "Action",

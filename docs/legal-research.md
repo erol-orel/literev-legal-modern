@@ -2938,6 +2938,24 @@ printed and copied in full.
 Rules both renderers (`report.py` and `research-memo.ts`) apply the same
 way, in the note and on the page:
 
+- **Page 1 reads in one go** (the note, the full dossier and the page): the
+  answer, then « Montant », then the scenarios, « À faire », the main
+  risk, the chances, the reliability and the verification line. Lawyers
+  read the figure first: page 1 used to give CHF 27'400 in the answer, in
+  the scenarios and in « Montant » after them, and the range nowhere in
+  sight. « Montant » leads with the figure on its own line, larger and in
+  bold (`amountHeadline`): the range when the calculation has two ends
+  (« CHF 13'700 – 27'400 »), `amountAtMost` when it is a `ceiling` (« Au
+  plus CHF 27'400 »), else the figure; the calculation's `text` follows
+  on the next line with its sources, then the interest. The scenarios
+  table and « À faire » on page 1 show no sources (no markers, no
+  « Base » column, `bareText`): the answer above them and the body below
+  cite them, and page 1 stays a summary. The full dossier's page 1 keeps
+  its full « À faire » table.
+- **An issue opens with its conclusion**: « Conclusion » first, then the
+  analysis, the cited provisions and the sources, so each issue reads as
+  its answer and then its reasons.
+
 - **Sources** of an item: its `citations` and the `[L…]`/`[S…]` markers of
   its text, without repeats; of an issue: its `citations` and the markers
   of its `analysis` and `conclusion`.
@@ -2952,8 +2970,9 @@ way, in the note and on the page:
   in « Risques et arguments adverses », left out when nothing remains.
 - **Cited provisions**: each issue lists the statutes it cites
   (`citedProvisions`: « art. 429 CPP · art. 430 CPP »), never their text:
-  on the page each is a marker whose hover shows the article; in the note,
-  followed by `provisionsInAnnex` (« texte en annexe B »).
+  on the page each is a marker whose hover shows the article; in the full
+  dossier, followed by `provisionsInAnnex` (« texte en annexe B »); the
+  note's appendix gives no text, so no pointer.
 - **Every issue keeps its analysis**, an issue on the procedure too: the
   note and the page show it in full before the conclusion. An earlier rule
   replaced the analysis of an issue whose sources « Procédure et délais »
@@ -2962,13 +2981,18 @@ way, in the note and on the page:
   (art. 26 LPD in G7).
 - **Page 1 « À faire »**: the first three rows of today's list (forfeiture
   first), each with its action, its deadline (`deadline_short`, else
-  `deadline`), whether missing it forfeits a right, and its basis; then
-  `allDeadlinesIn` when « Procédure et délais » exists.
+  `deadline`) and whether missing it forfeits a right, without sources;
+  then `allDeadlinesIn` when « Procédure et délais » exists.
 - **« Procédure et délais »** exists when the memo has procedure steps or
   next steps: the steps, then under `otherActions` every next step (page
   1's included, with trigger and authority) but those whose action is a
-  procedure step's (same key as `dedupe`, list numbers removed), so every
-  time limit, authority and starting point is in it.
+  procedure step's (same key as `dedupe`, list numbers removed) and but
+  those a step already covers (`coveredByStep`: at least half of the
+  words of four letters or more of the next step's action and deadline,
+  markers left out, are among the step's; G1 research 13 listed « Obtenir
+  les décisions et leurs notifications » under the step « Contrôler le
+  stade et les notifications », both on art. 396 and 399 CPP), so every
+  time limit, authority and starting point is in it once.
   Each step shows its deadline, trigger, authority and basis: on the page
   and in the note `deadline_short` in bold, the `deadline` in full on the
   line under it when it differs (its starting point and caveats: « 30
@@ -2983,28 +3007,29 @@ way, in the note and on the page:
   réunir ». Then the assumptions, and the facts summary when it adds to
   the question.
 
-The note's appendices: **A** the decisions the body cites, as a table, a
-row per decision: the decision (citation linked to its page, court, date,
-outcome, the issues it addresses as « question N ») and what was judged
-(its holding, its `facts` in italics, its verified quote with its
-pinpoint, marked `quoteVerified`, then under `otherPassages` every other
-point: its rule with its pinpoint, and its quote when it was verified;
-the rule of a point quoting the main passage stays, an unverified quote is
-never shown); practice under its own heading as in the full dossier; the
-decisions consulted and not cited are
-named in one line, their details left to the full dossier
-(`otherDecisionsInFull`), as the web page names them. **B** the cited articles, each with its
-SR number, its link and the cited paragraph or letter only
-(`statute_excerpt`); the provisions found and not cited are named in
-one line, their text left to the full dossier (`uncitedStatutesInFull`):
-the web page names them too, and a statute the memo kept without citing
-it (art. 393 CPP in G1 runs) must not vanish from the note. **C** method and verification, without the
-list of searches nor the lists of sources searched and without results,
-which are counted (`searchesInFull`, `sourcesInFull`: a G1 research
-searches some 130 courts). The table of all
-amounts is left out of the note; « Chiffrage » ends with
-`amountsInFull` in its place. The note's letters follow its own
-appendices (A, B, C).
+The note's appendices list the sources in one line each, their details
+left to the page and the full dossier (« sans liste interminable » : a G1
+note gave 5,800 words to its decisions and 2,300 to its statutes, out of
+14,100). **A** the decisions the body cites, as a table, a row per
+decision: the decision (citation linked to its page, court, date,
+outcome), what it brings (its holding, first sentence) and the issues it
+addresses as « question N »; no facts, quotes nor other passages; practice
+under its own heading as in the full dossier; the decisions consulted and
+not cited are counted in one line (`otherDecisionsCount`), never listed.
+**B** the cited articles, one line each: the article (linked to Fedlex)
+and its SR number, no text; the provisions found and not cited are counted
+in one line (`uncitedStatutesCount`). The note has no method appendix:
+page 1's verification line ends with `verificationElsewhere` (« détails
+dans l'application et le dossier complet ») in place of
+`verificationDetails`. The table of all amounts is left out of the note;
+« Chiffrage » ends with `amountsInFull` in its place. The note's letters
+follow its own appendices (A, B).
+
+On the page the appendices are collapsed (`Disclosure`, labelled
+`showAll` with their count; printed in full): the case law, the statutes,
+the amounts and the method. A citation in the body opens the appendix
+holding its source before scrolling to it, and its hover card still shows
+the decision or the article without opening anything.
 
 ### Older memos
 
